@@ -1,0 +1,55 @@
+Patch:  resent-id-retires-none-after-it
+For:    A NEW_CONNECTION_ID sent again after Retire Prior To was raised past its number stays a valid frame.
+Proof:  QuichePatchCidRetirementTests.anIdSentAgainAfterItsRetirementWasAskedForIsStillAValidFrame and
+        cid::tests::resent_new_connection_id_never_retires_past_itself
+Kind:   fix of quiche
+Order:  Applied after 0095-repeated-id-is-not-new.patch, beside whose tests it adds one.
+
+Details:
+
+  quiche builds the frame anew each time it sends it, with the Retire Prior To of that moment. An id that was lost, and that a later
+  id asked to retire, went again with a value above its own number. RFC 9000 19.15 has the peer close the connection for that with
+  FRAME_ENCODING_ERROR, and quiche does. The value is now at most the id's own number: the later id's frame carries the raised one.
+
+---
+diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
+--- a/quiche/src/cid.rs
++++ b/quiche/src/cid.rs
+@@ -877,7 +877,8 @@ impl ConnectionIdentifiers {
+         let e = self.scids.get(seq_num).ok_or(Error::InvalidState)?;
+         Ok(frame::Frame::NewConnectionId {
+             seq_num,
+-            retire_prior_to: self.retire_prior_to,
++            // socket-resent-id-retires-none-after-it: an id sent again after the value was raised past it.
++            retire_prior_to: cmp::min(self.retire_prior_to, seq_num),
+             conn_id: e.cid.to_vec(),
+             reset_token: e.reset_token.ok_or(Error::InvalidState)?.to_be_bytes(),
+         })
+@@ -1239,6 +1240,27 @@ mod tests {
+         seqs
+     }
+ 
++    #[test]
++    fn resent_new_connection_id_never_retires_past_itself() {
++        let (scid, _) = create_cid_and_reset_token(16);
++        let mut ids = ConnectionIdentifiers::new(4, &scid, 0, None);
++        ids.set_source_conn_id_limit(3);
++        for seq in 1..=4 {
++            let (cid, rt) = create_cid_and_reset_token(16);
++            assert_eq!(ids.new_scid(cid, Some(rt), true, None, true), Ok(seq));
++        }
++
++        // The last id asks for two to be retired; the first was lost, and goes again.
++        for seq in 1..=4 {
++            let sent = ids.get_new_connection_id_frame_for(seq);
++            assert!(matches!(
++                sent,
++                Ok(frame::Frame::NewConnectionId { retire_prior_to, .. })
++                    if retire_prior_to == cmp::min(seq, 2)
++            ));
++        }
++    }
++
+     #[test]
+     fn repeated_new_dcid_of_a_retired_id_changes_nothing() {
+         let mut ids = ids_of_peer(4);

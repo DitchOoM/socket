@@ -96,3 +96,5 @@ sim/0089-told-skips.patch  sim
 0092-unanswered-challenge-is-asked-again.patch
 0093-retired-id-leaves-every-path.patch
 0094-spent-allowance-waits.patch
+0095-repeated-id-is-not-new.patch
+0096-resent-id-retires-none-after-it.patch

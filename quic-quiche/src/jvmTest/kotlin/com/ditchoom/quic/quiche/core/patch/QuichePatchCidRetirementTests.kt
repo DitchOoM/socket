@@ -354,6 +354,103 @@ class QuichePatchCidRetirementTests {
         }
 
     /**
+     * An id is lost, and before it goes again the server issues ids past its room, which raises Retire Prior To past the lost one. The
+     * frame that goes again must not ask for more than ids before its own (RFC 9000 §19.15): the client closes the connection for it
+     * with FRAME_ENCODING_ERROR.
+     *
+     * Red against a quiche built without `0096-resent-id-retires-none-after-it.patch`.
+     */
+    @Test
+    fun anIdSentAgainAfterItsRetirementWasAskedForIsStillAValidFrame() =
+        recordedTest {
+            val pair = QuichePairByHand.open(env)
+            try {
+                val stream = QuicStreamId(0)
+                pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                pair.issueSpareCids(pair.server)
+                assertEquals(1, pair.sends(pair.server).size, "the server's ids must leave in one datagram, which is lost")
+
+                repeat(ISSUED_PAST_THE_ROOM) { pair.issueCid(pair.server) }
+                assertEquals(6, pair.streamSend(pair.server, SERVER_STREAM, "before", fin = false))
+                pair.elapse(PROBE_TIMEOUT_BOUND)
+                pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                assertEquals("open", pair.closed(pair.client), "the client's connection must stay open")
+                assertEquals("open", pair.closed(pair.server), "the server's connection must stay open")
+                assertTrue(pair.spareDcids(pair.client) > 1L, "the lost ids went again: the client holds ${pair.spareDcids(pair.client)}")
+
+                assertEquals(5, pair.streamSend(pair.client, stream, "after", fin = true))
+                pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                assertEquals("after" to true, pair.readText(pair.server, stream))
+            } finally {
+                pair.close()
+            }
+        }
+
+    /**
+     * A NEW_CONNECTION_ID that comes again for an id the client has retired changes nothing: the client neither has the id to use
+     * once more nor counts it among the ids it allows (RFC 9000 §19.15, §5.1.2). quiche took it as a new id: with a replacement
+     * already here it was one more than allowed, and the client closed the connection with CONNECTION_ID_LIMIT_ERROR.
+     *
+     * Red against a quiche built without `0095-repeated-id-is-not-new.patch`, both ways.
+     */
+    @Test
+    fun aRepeatedIdTheClientAlreadyRetiredChangesNothing() = repeatedIdChangesNothing(Replacement.NotYetHere)
+
+    @Test
+    fun aRepeatedIdTheClientAlreadyRetiredAndSawReplacedLeavesTheConnectionOpen() = repeatedIdChangesNothing(Replacement.Here)
+
+    /** Whether the server's replacement for the retired id reaches the client before the repeat does. */
+    private enum class Replacement { NotYetHere, Here }
+
+    private fun repeatedIdChangesNothing(replacement: Replacement) =
+        recordedTest {
+            val pair = QuichePairByHand.open(env)
+            try {
+                val stream = QuicStreamId(0)
+                pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                pair.issueSpareCids(pair.server)
+                val advertised = pair.sends(pair.server)
+                assertEquals(1, advertised.size, "the server's ids must leave in one datagram")
+
+                // Three later packets are acknowledged: the server calls the held one lost and sends its ids again.
+                val later =
+                    (0 until PACKET_THRESHOLD).flatMap { i ->
+                        assertEquals(2, pair.streamSend(pair.server, SERVER_STREAM, "s$i", fin = false))
+                        pair.sends(pair.server)
+                    }
+                pair.elapse(DEFAULT_PATH_LATENCY)
+                pair.deliver(later, pair.client)
+                pair.elapse(SERVER_ACK_DELAY)
+                pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                val spare = pair.spareDcids(pair.client)
+                assertTrue(spare > 1L, "the client must hold spare ids of the server's, holds $spare")
+
+                assertEquals(0, pair.retireDcid(FIRST_SPARE_SEQ), "the client must retire the server's id $FIRST_SPARE_SEQ")
+                pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                val held =
+                    when (replacement) {
+                        Replacement.NotYetHere -> spare - 1
+                        Replacement.Here -> {
+                            pair.issueSpareCids(pair.server)
+                            pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                            spare
+                        }
+                    }
+                assertEquals(held, pair.spareDcids(pair.client))
+
+                pair.deliver(advertised, pair.client)
+                assertEquals("open", pair.closed(pair.client), "a repeated id must not end the connection")
+                assertEquals(held, pair.spareDcids(pair.client), "the retired id came back as a spare one")
+
+                assertEquals(5, pair.streamSend(pair.client, stream, "after", fin = true))
+                pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                assertEquals("after" to true, pair.readText(pair.server, stream))
+            } finally {
+                pair.close()
+            }
+        }
+
+    /**
      * A peer keeps sending on the path a client leaves until it sees the client's packets on the new one, so its
      * packets sent before it saw the move land after the client has switched. The client must still read them: a
      * peer whose loss recovery cannot declare a left path's packets lost (stock quiche, as in Netty's QUIC server)
@@ -444,6 +541,12 @@ private const val CONGESTION_WINDOW_FILL_BYTES = 64_000
 private const val DELIVERY_ROUNDS = 8
 
 private const val INITIAL_DCID_SEQ = 0L
+
+private const val FIRST_SPARE_SEQ = 1L
+
+private const val ISSUED_PAST_THE_ROOM = 3
+
+private val SERVER_STREAM = QuicStreamId(1)
 
 private const val PACKET_THRESHOLD = 3
 

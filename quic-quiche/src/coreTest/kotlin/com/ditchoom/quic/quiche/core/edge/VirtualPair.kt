@@ -173,8 +173,10 @@ internal class VirtualPair private constructor(
     class Hop(
         val at: Long,
         val address: PathKey,
-        val size: Int,
-    )
+        val bytes: ByteArray,
+    ) {
+        val size: Int get() = bytes.size
+    }
 
     /** What reached the server's socket, by the address the link says it came from. */
     val receivedAtServer = ArrayList<Hop>()
@@ -646,7 +648,7 @@ internal class VirtualPair private constructor(
                 when (val port = deliveredTo(datagram)) {
                     null -> Unit
                     else -> {
-                        if (datagram.to == End.Server) receivedAtServer += Hop(now(), datagram.source, datagram.bytes.size)
+                        if (datagram.to == End.Server) receivedAtServer += Hop(now(), datagram.source, datagram.bytes)
                         waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port, datagram.source))
                     }
                 }
@@ -748,7 +750,7 @@ internal class VirtualPair private constructor(
                     } else {
                         when (val target = batch.targetOf(n)) {
                             is SendTarget.ServerReply -> {
-                                repliedTo += Hop(now(), target.to, bytes.size)
+                                repliedTo += Hop(now(), target.to, bytes)
                                 if (target.to in unbound) continue
                                 target.to.port
                             }

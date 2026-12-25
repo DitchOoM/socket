@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.io.loop.WorkInbox
+import com.ditchoom.io.loop.withinTurn
 import com.ditchoom.quic.quiche.currentThreadId
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicLong
@@ -86,7 +87,7 @@ internal class PoolWorker(
     fun runOn(handle: PoolThread) {
         thread.store(WorkerThread.Started(handle))
         while (true) {
-            if (turn() == Turned.NoWork) {
+            if (withinTurn { turn() } == Turned.NoWork) {
                 if (pool.runsOffPool()) break
                 rest(handle)
             }

@@ -11,6 +11,8 @@ import com.ditchoom.io.ByteLink
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlin.jvm.JvmInline
 
 // The stream calls HTTP/3 and WebTransport are written on, with the answers they branch on, until they move to the verbs
@@ -36,6 +38,10 @@ interface QuicReadSeam {
     /** How long a read waits for bytes when the call names no other policy. */
     val readPolicy: Deadline
 
+    /** The clock the waits of this stream's reads are measured on, and every [WaitEnd] given to it. */
+    @OptIn(ExperimentalSansIoApi::class)
+    val clock: Clock
+
     /**
      * The core [read] is inlined over; an application calls [read]. Waits for the stream's next bytes and answers
      * either the [ReadBuffer] they are in, which [read] hands to [readDone] once its block returns, or the
@@ -54,10 +60,10 @@ interface QuicReadSeam {
     /**
      * The core [readKeeping] is inlined over; an application calls [readKeeping]. [readNext], answering once the
      * stream has [atLeast] bytes in one piece, the ones it keeps counted, or its end: with fewer kept than [atLeast],
-     * the end is answered and they stay kept.
+     * the end is answered and they stay kept. It waits until [until].
      */
     suspend fun readNextKeeping(
-        policy: Deadline,
+        until: WaitEnd,
         atLeast: ReadAtLeast,
     ): Any
 
@@ -69,7 +75,7 @@ interface QuicReadSeam {
 
     /**
      * The core [receive] is inlined over; an application calls [receive]. Waits for the stream's next whole frame, as
-     * [framing] finds its end, held in one piece up to [maxFrameBytes], and answers what [decoder] made of it in the
+     * [framing] finds its end, held in one piece up to [maxFrameBytes], until [until] however many pieces it comes in, and answers what [decoder] made of it in the
      * stream's [ReceivedFrame], or the [ScopedRead.NoData] that says why there is none. The frame's bytes, and the
      * holder's value, are the caller's until [receiveDone].
      *
@@ -81,7 +87,7 @@ interface QuicReadSeam {
         decoder: Decoder<T>,
         framing: FrameDetector,
         maxFrameBytes: ByteCount,
-        policy: Deadline,
+        until: WaitEnd,
     ): NextFrame<T>
 
     /**
@@ -218,13 +224,14 @@ suspend inline fun <R> QuicReadSeam.read(
  * @throws QuicStreamReadException with [QuicStreamReadError.ReadInProgress] for a read made while another is out,
  *   its block included.
  */
+@OptIn(ExperimentalSansIoApi::class)
 @InternalQuicApi
 suspend inline fun <R> QuicReadSeam.readKeeping(
     policy: Deadline = readPolicy,
     atLeast: ReadAtLeast = ReadAtLeast.Any,
     block: (ReadBuffer) -> R,
 ): ScopedRead<R> =
-    ScopedRead<ReadBuffer>(readNextKeeping(policy, atLeast)).fold(
+    ScopedRead<ReadBuffer>(readNextKeeping(WaitEnd.of(policy.toDuration(), clock), atLeast)).fold(
         { bytes ->
             try {
                 ScopedRead.data(block(bytes))
@@ -299,6 +306,7 @@ suspend inline fun QuicReadSeam.readEach(block: (ReadBuffer) -> Unit): ScopedRea
  * @throws QuicStreamClosedException after [QuicReadSeam.stop].
  * @throws QuicStreamReadException with [QuicStreamReadError.ReadInProgress] for a read made while another is out.
  */
+@OptIn(ExperimentalSansIoApi::class)
 @InternalQuicApi
 suspend inline fun <T, R> QuicReadSeam.read(
     decoder: Decoder<T>,
@@ -307,7 +315,7 @@ suspend inline fun <T, R> QuicReadSeam.read(
     policy: Deadline = readPolicy,
     block: (T) -> R,
 ): ScopedRead<R> {
-    when (val got = receiveNext(decoder, framing, maxFrameBytes, policy)) {
+    when (val got = receiveNext(decoder, framing, maxFrameBytes, WaitEnd.of(policy.toDuration(), clock))) {
         is ScopedRead.NoData -> return ScopedRead.noData(got)
         is ReceivedFrame ->
             try {

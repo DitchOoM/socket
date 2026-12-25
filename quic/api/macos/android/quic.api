@@ -2841,14 +2841,15 @@ public final class com/ditchoom/quic/QuicRacedConnect {
 public abstract interface class com/ditchoom/quic/QuicReadSeam {
 	public static final field Companion Lcom/ditchoom/quic/QuicReadSeam$Companion;
 	public static final field MAX_FRAME_BYTES I
+	public abstract fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public abstract fun getId-_eCsS1Y ()J
 	public abstract fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
 	public abstract fun readDone (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public abstract fun readKept (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public abstract fun readNext (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun readNextKeeping-l95osFc (Lcom/ditchoom/io/Deadline;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun readNextKeeping-G5aB5IA (JJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun receiveDone ()V
-	public abstract fun receiveNext-0iRKGT8 (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun receiveNext-e2PUJu0 (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stop-OqLjwTk (J)V
 	public fun stopAfterLooking-OqLjwTk (J)V
 }
@@ -4541,6 +4542,25 @@ public final class com/ditchoom/quic/Urgency$Made$OutOfRange : com/ditchoom/quic
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/WaitEnd {
+	public static final field Companion Lcom/ditchoom/quic/WaitEnd$Companion;
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/quic/WaitEnd;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public static final fun left-5sfh64U (JLcom/ditchoom/sansio/Clock;)J
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/quic/WaitEnd$Companion {
+	public final fun getNever-cFbU2Iw ()J
+	public final fun of-Q__1hbM (JLcom/ditchoom/sansio/Clock;)J
 }
 
 public final class com/ditchoom/quic/X509PinFields {

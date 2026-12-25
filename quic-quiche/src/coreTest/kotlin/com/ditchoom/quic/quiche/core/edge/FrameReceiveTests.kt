@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAbortCodes
@@ -54,6 +55,22 @@ class FrameReceiveTests {
             pause()
             write(send, first.copyOfRange(half, first.size) + Framed.bytesOf("second") + "tail".encodeToByteArray(), SendEnd.Finish)
         }.also { assertEquals(listOf("a frame that arrives in two writes", "second", "tail", "PeerFinished"), it) }
+    }
+
+    /** The first byte, then half of the length, then the frame: each asks for more than the read before it, none begins the wait again. */
+    @Test
+    fun aFrameInPiecesIsWaitedForOnceHoweverOftenItsNeedGrows() {
+        val frame = Framed.bytesOf("slow")
+        withStream(serve = { receive ->
+            val late = receive.seam.read(Framed, MAX_FRAME.bytes, Deadline.Within(PAUSE * 3)).toString()
+            // What came is kept: the next read has the frame whole.
+            late to receive.seam.read(Framed, MAX_FRAME.bytes, Deadline.Within(PAUSE * 3)).toString()
+        }) { send ->
+            for (piece in listOf(0..0, 1..1, 2..<frame.size)) {
+                write(send, frame.sliceArray(piece))
+                repeat(2) { pause() }
+            }
+        }.also { assertEquals("DeadlinePassed" to "Data(slow)", it) }
     }
 
     @Test

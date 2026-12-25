@@ -1,0 +1,266 @@
+Patch:  repeated-id-is-not-new
+For:    Take a NEW_CONNECTION_ID the peer sent again, for an id already retired, as the repeat it is: no retired id is used again.
+Proof:  RepeatedFramesVirtualTests, QuichePatchCidRetirementTests.aRepeatedIdTheClientAlreadyRetiredChangesNothing and the
+        cid.rs tests this patch adds (`cargo test -p quiche --lib cid::`)
+Kind:   fix of quiche
+Order:  Applied after 0094-spent-allowance-waits.patch; edits no text of another patch.
+
+Details:
+
+  NEW_CONNECTION_ID is retransmitted like any frame, so its copies can arrive after the id was used and retired. RFC 9000 19.15:
+  receipt of the same frame multiple times is no error, and 5.1.2: a retired id is not used again. quiche looked a repeat up among
+  the ids it holds, and a retired one is not there: it came back as fresh and unused. The next move took it, the lowest number
+  first, and sent to an id its peer had forgotten; or it was one id more than the endpoint allows, and quiche closed the
+  connection with CONNECTION_ID_LIMIT_ERROR for a repeat.
+
+  The numbers that came are remembered in the window quiche keeps of packet numbers: the last 128, of fixed size, nothing
+  allocated, whatever gaps a peer leaves. Of an older number nobody can say whether it came. It is not used either; it is
+  answered with RETIRE_CONNECTION_ID, as a number below Retire Prior To is, so an id that really is late is not lost to the peer.
+
+---
+diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
+--- a/quiche/src/cid.rs
++++ b/quiche/src/cid.rs
+@@ -30,6 +30,7 @@ use std::cmp;
+ 
+ use crate::frame;
+ 
++use crate::packet;
+ use crate::packet::ConnectionId;
+ 
+ use std::collections::HashSet;
+@@ -250,6 +251,10 @@ pub struct ConnectionIdentifiers {
+     /// Largest sequence number we received from the peer.
+     largest_destination_seq: u64,
+ 
++    /// socket-repeated-id-is-not-new: which sequence numbers the peer's ids came with. A window
++    /// of fixed size, so that no gap a peer leaves makes it grow.
++    socket_dcid_seqs_seen: packet::PktNumWindow,
++
+     /// Next sequence number to use.
+     next_scid_seq: u64,
+ 
+@@ -444,6 +449,7 @@ impl ConnectionIdentifiers {
+     ) {
+         // Record the zero-length DCID status.
+         self.zero_length_dcid = cid.is_empty();
++        self.socket_dcid_seqs_seen.insert(0); // socket-repeated-id-is-not-new
+         self.dcids.clear_and_insert(ConnectionIdEntry {
+             cid,
+             seq: 0,
+@@ -494,6 +500,16 @@ impl ConnectionIdentifiers {
+             return Err(Error::InvalidFrame);
+         }
+ 
++        // socket-repeated-id-is-not-new: an id that came before and is not here was retired. The
++        // frame is a repeat, and a retired id is not used again. Of one too old to be remembered
++        // nobody can say whether it came: it is not used either, and the peer gets it back.
++        if self.socket_dcid_seqs_seen.contains(seq) {
++            if self.socket_dcid_seqs_seen.socket_forgot(seq) {
++                self.mark_retire_dcid_seq(seq, true)?;
++            }
++            return Ok(());
++        }
++
+         // An endpoint that receives a NEW_CONNECTION_ID frame with a sequence
+         // number smaller than the Retire Prior To field of a previously
+         // received NEW_CONNECTION_ID frame MUST send a corresponding
+@@ -501,6 +517,7 @@ impl ConnectionIdentifiers {
+         // ID, unless it has already done so for that sequence number.
+         if seq < self.largest_peer_retire_prior_to {
+             self.mark_retire_dcid_seq(seq, true)?;
++            self.socket_dcid_seqs_seen.insert(seq); // socket-repeated-id-is-not-new
+             return Ok(());
+         }
+ 
+@@ -555,6 +572,7 @@ impl ConnectionIdentifiers {
+         // Note that if no element has been retired and the `VecDeque` reaches
+         // its capacity limit, this will raise an `IdLimit`.
+         self.dcids.insert(new_entry)?;
++        self.socket_dcid_seqs_seen.insert(seq); // socket-repeated-id-is-not-new
+ 
+         // Propagate the error triggered when inserting a retired DCID seq to
+         // the queue.
+@@ -1183,4 +1201,167 @@ mod tests {
+         assert_eq!(ids.pop_retired_scid(), Some(scid2));
+         assert_eq!(ids.pop_retired_scid(), None);
+     }
++
++    /// An endpoint that allows `limit` ids, its peer's first one on path 0.
++    fn ids_of_peer(limit: usize) -> ConnectionIdentifiers {
++        let (scid, _) = create_cid_and_reset_token(16);
++        let (dcid, _) = create_cid_and_reset_token(16);
++
++        let mut ids = ConnectionIdentifiers::new(limit, &scid, 0, None);
++        ids.set_initial_dcid(dcid, None, Some(0));
++        ids
++    }
++
++    /// The peer's id `seq` arrives; the frame, to be repeated.
++    fn arrives(
++        ids: &mut ConnectionIdentifiers, seq: u64, retire_prior_to: u64,
++    ) -> (ConnectionId<'static>, u128) {
++        let (cid, rt) = create_cid_and_reset_token(16);
++        assert_eq!(again(ids, seq, retire_prior_to, &(cid.clone(), rt)), Ok(()));
++        (cid, rt)
++    }
++
++    fn again(
++        ids: &mut ConnectionIdentifiers, seq: u64, retire_prior_to: u64,
++        frame: &(ConnectionId<'static>, u128),
++    ) -> Result<()> {
++        let mut retired = SmallVec::new();
++        ids.new_dcid(frame.0.clone(), seq, frame.1, retire_prior_to, &mut retired)
++    }
++
++    /// The RETIRE_CONNECTION_ID frames waiting are sent.
++    fn retirements_sent(ids: &mut ConnectionIdentifiers) -> Vec<u64> {
++        let mut seqs: Vec<u64> = ids.retire_dcid_seqs().into_iter().collect();
++        seqs.sort_unstable();
++        for &seq in &seqs {
++            ids.mark_retire_dcid_seq(seq, false).unwrap();
++        }
++        seqs
++    }
++
++    #[test]
++    fn repeated_new_dcid_of_a_retired_id_changes_nothing() {
++        let mut ids = ids_of_peer(4);
++        let first = arrives(&mut ids, 1, 0);
++        arrives(&mut ids, 2, 0);
++        assert_eq!(ids.retire_dcid(1), Ok(None));
++        assert_eq!(retirements_sent(&mut ids), [1]);
++
++        assert_eq!(again(&mut ids, 1, 0, &first), Ok(()));
++        assert_eq!(ids.lowest_available_dcid_seq(), Some(2));
++        assert_eq!(ids.available_dcids(), 1);
++        assert!(!ids.has_retire_dcids());
++    }
++
++    #[test]
++    fn repeated_new_dcid_of_a_retired_id_takes_no_place() {
++        let mut ids = ids_of_peer(2);
++        let first = arrives(&mut ids, 1, 0);
++        assert_eq!(ids.retire_dcid(1), Ok(None));
++        arrives(&mut ids, 2, 0);
++
++        // As many ids as we allow are here: one more would end the connection.
++        assert_eq!(again(&mut ids, 1, 0, &first), Ok(()));
++        assert_eq!(ids.available_dcids(), 1);
++    }
++
++    #[test]
++    fn repeated_new_dcid_of_the_initial_id_changes_nothing() {
++        let mut ids = ids_of_peer(4);
++        arrives(&mut ids, 1, 0);
++        ids.link_dcid_to_path_id(1, 0).unwrap();
++        assert_eq!(ids.retire_dcid(0), Ok(Some(0)));
++
++        let (cid, rt) = create_cid_and_reset_token(16);
++        assert_eq!(again(&mut ids, 0, 0, &(cid, rt)), Ok(()));
++        assert_eq!(ids.available_dcids(), 0);
++    }
++
++    #[test]
++    fn repeated_new_dcid_of_the_id_in_use_changes_nothing() {
++        let mut ids = ids_of_peer(4);
++        let first = arrives(&mut ids, 1, 0);
++        ids.link_dcid_to_path_id(1, 0).unwrap();
++
++        assert_eq!(again(&mut ids, 1, 0, &first), Ok(()));
++        assert_eq!(ids.get_dcid(1).unwrap().path_id, Some(0));
++        assert_eq!(ids.available_dcids(), 0);
++    }
++
++    #[test]
++    fn reordered_new_dcid_is_taken_once() {
++        let mut ids = ids_of_peer(4);
++        let tenth = arrives(&mut ids, 10, 0);
++        assert_eq!(ids.retire_dcid(10), Ok(None));
++
++        // The one before it was late, not repeated.
++        let ninth = arrives(&mut ids, 9, 0);
++        assert_eq!(ids.lowest_available_dcid_seq(), Some(9));
++        assert_eq!(ids.retire_dcid(9), Ok(None));
++        assert_eq!(retirements_sent(&mut ids), [9, 10]);
++
++        for (seq, frame) in [(9, &ninth), (10, &tenth), (9, &ninth)] {
++            assert_eq!(again(&mut ids, seq, 0, frame), Ok(()));
++        }
++        assert_eq!(ids.available_dcids(), 0);
++        assert!(!ids.has_retire_dcids());
++    }
++
++    #[test]
++    fn repeated_new_dcid_below_retire_prior_to_is_retired_once() {
++        let mut ids = ids_of_peer(4);
++        let first = arrives(&mut ids, 1, 0);
++        arrives(&mut ids, 3, 3);
++        assert_eq!(retirements_sent(&mut ids), [0, 1]);
++
++        // Retired with the others, so it is only a repeat.
++        assert_eq!(again(&mut ids, 1, 0, &first), Ok(()));
++        assert!(!ids.has_retire_dcids());
++
++        // Never seen before, so it is given back, once.
++        let second = arrives(&mut ids, 2, 0);
++        assert_eq!(retirements_sent(&mut ids), [2]);
++        assert_eq!(again(&mut ids, 2, 0, &second), Ok(()));
++        assert!(!ids.has_retire_dcids());
++        assert_eq!(ids.dcids.len(), 1);
++    }
++
++    #[test]
++    fn new_dcid_too_old_to_remember_is_given_back() {
++        let mut ids = ids_of_peer(4);
++        let first = arrives(&mut ids, 1, 0);
++        assert_eq!(ids.retire_dcid(1), Ok(None));
++
++        // The peer leaves a gap before every id: what is remembered does not grow.
++        for seq in (4..1000).step_by(2) {
++            arrives(&mut ids, seq, 0);
++            assert_eq!(ids.retire_dcid(seq), Ok(None));
++            retirements_sent(&mut ids);
++        }
++
++        // Seen or not, an id that old is never used, and the peer gets it back.
++        assert_eq!(again(&mut ids, 1, 0, &first), Ok(()));
++        arrives(&mut ids, 3, 0);
++        assert_eq!(ids.available_dcids(), 0);
++        assert_eq!(retirements_sent(&mut ids), [1, 3]);
++
++        // A gap still remembered is filled as before.
++        arrives(&mut ids, 997, 0);
++        assert_eq!(ids.lowest_available_dcid_seq(), Some(997));
++    }
++
++    #[test]
++    fn repeated_new_dcid_with_zero_length_ids_is_an_error() {
++        let (scid, _) = create_cid_and_reset_token(16);
++        let mut ids = ConnectionIdentifiers::new(4, &scid, 0, None);
++        ids.set_initial_dcid(ConnectionId::default(), None, Some(0));
++
++        let (cid, rt) = create_cid_and_reset_token(16);
++        for _ in 0..2 {
++            assert_eq!(
++                again(&mut ids, 1, 0, &(cid.clone(), rt)),
++                Err(Error::InvalidState)
++            );
++        }
++    }
+ }
+diff --git a/quiche/src/packet.rs b/quiche/src/packet.rs
+--- a/quiche/src/packet.rs
++++ b/quiche/src/packet.rs
+@@ -1220,6 +1220,11 @@ impl PktNumWindow {
+         self.window & mask != 0
+     }
+ 
++    /// socket-repeated-id-is-not-new: whether `seq` is older than what the window remembers.
++    pub fn socket_forgot(&self, seq: u64) -> bool {
++        seq < self.lower
++    }
++
+     fn upper(&self) -> u64 {
+         self.lower.saturating_add(size_of::<u128>() as u64 * 8) - 1
+     }

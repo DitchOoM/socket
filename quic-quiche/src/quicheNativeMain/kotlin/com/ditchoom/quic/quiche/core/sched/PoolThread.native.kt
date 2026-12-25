@@ -53,6 +53,7 @@ internal actual fun startPoolThread(
     name: String,
     body: (PoolThread) -> Unit,
 ) {
+    // drained: each lane it takes is a turn (PoolWorker.runOn)
     val worker = Worker.start(name = name)
     worker.executeAfter(0L) {
         val thread = PoolThread(worker)

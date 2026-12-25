@@ -394,10 +394,12 @@ class CoreEntryTests {
                         listener.port.number,
                         clientOptions.withDatagrams(DatagramSupport.Enabled()),
                     ).getOrElse { throw AssertionError("$it") }
+                // Accepted before the client leaves: a connection that ended with nothing to read is handed to nobody, and a datagram
+                // `Sent` is only queued, so the client's immediate close right after it may go out without the datagram.
+                val accepted = assertIs<QuicAccept.Accepted>(withTimeout(WAIT) { listener.accept() })
                 assertSame(DatagramSend.Sent, client.datagrams.negotiated().send(bytes(payload(16))))
                 client.close(Shutdown.Immediate)
-                // The server's connection holds the datagram nobody received until its application lets the connection go.
-                assertIs<QuicAccept.Accepted>(withTimeout(WAIT) { listener.accept() }).connection.close(Shutdown.Immediate)
+                accepted.connection.close(Shutdown.Immediate)
             }
         }
 

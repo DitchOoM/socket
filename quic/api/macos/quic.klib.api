@@ -643,6 +643,8 @@ abstract interface com.ditchoom.quic/QuicListener { // com.ditchoom.quic/QuicLis
 }
 
 abstract interface com.ditchoom.quic/QuicReadSeam { // com.ditchoom.quic/QuicReadSeam|null[0]
+    abstract val clock // com.ditchoom.quic/QuicReadSeam.clock|{}clock[0]
+        abstract fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.quic/QuicReadSeam.clock.<get-clock>|<get-clock>(){}[0]
     abstract val id // com.ditchoom.quic/QuicReadSeam.id|{}id[0]
         abstract fun <get-id>(): com.ditchoom.quic/QuicStreamId // com.ditchoom.quic/QuicReadSeam.id.<get-id>|<get-id>(){}[0]
     abstract val readPolicy // com.ditchoom.quic/QuicReadSeam.readPolicy|{}readPolicy[0]
@@ -652,9 +654,9 @@ abstract interface com.ditchoom.quic/QuicReadSeam { // com.ditchoom.quic/QuicRea
     abstract fun readKept(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.quic/QuicReadSeam.readKept|readKept(com.ditchoom.buffer.ReadBuffer){}[0]
     abstract fun receiveDone() // com.ditchoom.quic/QuicReadSeam.receiveDone|receiveDone(){}[0]
     abstract fun stop(com.ditchoom.quic/QuicAppErrorCode) // com.ditchoom.quic/QuicReadSeam.stop|stop(com.ditchoom.quic.QuicAppErrorCode){}[0]
-    abstract suspend fun <#A1: kotlin/Any?> receiveNext(com.ditchoom.buffer.codec/Decoder<#A1>, com.ditchoom.buffer.codec/FrameDetector, com.ditchoom.buffer/ByteCount, com.ditchoom.io/Deadline): com.ditchoom.quic/NextFrame<#A1> // com.ditchoom.quic/QuicReadSeam.receiveNext|receiveNext(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;com.ditchoom.buffer.ByteCount;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
+    abstract suspend fun <#A1: kotlin/Any?> receiveNext(com.ditchoom.buffer.codec/Decoder<#A1>, com.ditchoom.buffer.codec/FrameDetector, com.ditchoom.buffer/ByteCount, com.ditchoom.quic/WaitEnd): com.ditchoom.quic/NextFrame<#A1> // com.ditchoom.quic/QuicReadSeam.receiveNext|receiveNext(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;com.ditchoom.buffer.ByteCount;com.ditchoom.quic.WaitEnd){0§<kotlin.Any?>}[0]
     abstract suspend fun readNext(com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.quic/QuicReadSeam.readNext|readNext(com.ditchoom.io.Deadline){}[0]
-    abstract suspend fun readNextKeeping(com.ditchoom.io/Deadline, com.ditchoom.quic/ReadAtLeast): kotlin/Any // com.ditchoom.quic/QuicReadSeam.readNextKeeping|readNextKeeping(com.ditchoom.io.Deadline;com.ditchoom.quic.ReadAtLeast){}[0]
+    abstract suspend fun readNextKeeping(com.ditchoom.quic/WaitEnd, com.ditchoom.quic/ReadAtLeast): kotlin/Any // com.ditchoom.quic/QuicReadSeam.readNextKeeping|readNextKeeping(com.ditchoom.quic.WaitEnd;com.ditchoom.quic.ReadAtLeast){}[0]
     open fun stopAfterLooking(com.ditchoom.quic/QuicAppErrorCode) // com.ditchoom.quic/QuicReadSeam.stopAfterLooking|stopAfterLooking(com.ditchoom.quic.QuicAppErrorCode){}[0]
 
     final object Companion { // com.ditchoom.quic/QuicReadSeam.Companion|null[0]
@@ -6407,6 +6409,20 @@ final value class com.ditchoom.quic/Urgency { // com.ditchoom.quic/Urgency|null[
             final fun <get-Lowest>(): com.ditchoom.quic/Urgency // com.ditchoom.quic/Urgency.Companion.Lowest.<get-Lowest>|<get-Lowest>(){}[0]
 
         final fun of(kotlin/Int): com.ditchoom.quic/Urgency.Made // com.ditchoom.quic/Urgency.Companion.of|of(kotlin.Int){}[0]
+    }
+}
+
+final value class com.ditchoom.quic/WaitEnd { // com.ditchoom.quic/WaitEnd|null[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/WaitEnd.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/WaitEnd.hashCode|hashCode(){}[0]
+    final fun left(com.ditchoom.sansio/Clock): kotlin.time/Duration // com.ditchoom.quic/WaitEnd.left|left(com.ditchoom.sansio.Clock){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.quic/WaitEnd.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.quic/WaitEnd.Companion|null[0]
+        final val Never // com.ditchoom.quic/WaitEnd.Companion.Never|{}Never[0]
+            final fun <get-Never>(): com.ditchoom.quic/WaitEnd // com.ditchoom.quic/WaitEnd.Companion.Never.<get-Never>|<get-Never>(){}[0]
+
+        final fun of(kotlin.time/Duration, com.ditchoom.sansio/Clock): com.ditchoom.quic/WaitEnd // com.ditchoom.quic/WaitEnd.Companion.of|of(kotlin.time.Duration;com.ditchoom.sansio.Clock){}[0]
     }
 }
 

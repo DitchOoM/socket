@@ -86,6 +86,9 @@ class ScopedReadTests {
         override val id = QuicStreamId(3)
         override val readPolicy: Deadline = Deadline.UntilClosed
 
+        @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+        override val clock: com.ditchoom.sansio.Clock get() = throw UnsupportedOperationException("no read here has a bound")
+
         override suspend fun readNext(policy: Deadline): Any {
             if (chunks == 0) return then
             chunks--
@@ -98,9 +101,9 @@ class ScopedReadTests {
         override fun readDone(bytes: ReadBuffer) = bytes.freeIfNeeded()
 
         override suspend fun readNextKeeping(
-            policy: Deadline,
+            until: WaitEnd,
             atLeast: ReadAtLeast,
-        ): Any = readNext(policy)
+        ): Any = readNext(Deadline.UntilClosed)
 
         override fun readKept(bytes: ReadBuffer) = readDone(bytes)
 
@@ -108,7 +111,7 @@ class ScopedReadTests {
             decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: ByteCount,
-            policy: Deadline,
+            until: WaitEnd,
         ): NextFrame<T> = throw UnsupportedOperationException()
 
         override fun receiveDone() = Unit

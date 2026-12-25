@@ -19,8 +19,11 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
+import com.ditchoom.quic.WaitEnd
+import com.ditchoom.sansio.Clock
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
 
 /** A [CoreReceiveStream]'s [QuicReadSeam], until HTTP/3's own streams speak the verbs. */
 internal class CoreReadSeam(
@@ -29,13 +32,14 @@ internal class CoreReadSeam(
 ) : QuicReadSeam {
     override val id: QuicStreamId get() = stream.id
     override val readPolicy: Deadline get() = stream.readPolicy
+    override val clock: Clock get() = stream.connection.clocks.monotonic
 
-    override suspend fun readNext(policy: Deadline): Any = next(policy, ReadWant.of(ReadAtLeast.Any, Unread.Dropped))
+    override suspend fun readNext(policy: Deadline): Any = next(deadlineOf(policy), ReadWant.of(ReadAtLeast.Any, Unread.Dropped))
 
     override suspend fun readNextKeeping(
-        policy: Deadline,
+        until: WaitEnd,
         atLeast: ReadAtLeast,
-    ): Any = next(policy, ReadWant.of(atLeast, Unread.Kept))
+    ): Any = next(until.left(clock), ReadWant.of(atLeast, Unread.Kept))
 
     override fun readDone(bytes: ReadBuffer) = stream.done(bytes, Unread.Dropped)
 
@@ -45,7 +49,7 @@ internal class CoreReadSeam(
         decoder: Decoder<T>,
         framing: FrameDetector,
         maxFrameBytes: ByteCount,
-        policy: Deadline,
+        until: WaitEnd,
     ): NextFrame<T> {
         val bound = maxFrameBytes.toIntClamped()
         if (bound !in 1..ReadWant.FRAME_MAX_BYTES) {
@@ -54,7 +58,7 @@ internal class CoreReadSeam(
         var want = ReadWant.frame(1)
         var held = 0
         while (true) {
-            when (val next = nextFrame(policy, want, decoder, framing, bound)) {
+            when (val next = nextFrame(until, want, decoder, framing, bound)) {
                 is ScopedRead.NoData -> return frameless(next, held)
                 is ReadBuffer -> {
                     val inbox = stream.inbox()
@@ -116,25 +120,25 @@ internal class CoreReadSeam(
      * holds only what it needs after the park.
      */
     private suspend fun next(
-        policy: Deadline,
+        wait: Duration,
         want: ReadWant,
     ): Any =
         when (val now = stream.openedWithoutWaiting()) {
-            is ReadInbox -> inboxRead(now, policy, want)
+            is ReadInbox -> inboxRead(now, wait, want)
             is Reading.AtEnd -> now.end
-            is Reading.Gated, is Reading.Open, is Reading.Given, is Reading.Received -> waitedNext(policy, want)
+            is Reading.Gated, is Reading.Open, is Reading.Given, is Reading.Received -> waitedNext(WaitEnd.of(wait, clock), want)
         }
 
     /** A plain read of a stream that may wait for its handshake first: the frame of the rare read. */
     private suspend fun waitedNext(
-        policy: Deadline,
+        until: WaitEnd,
         want: ReadWant,
-    ): Any = parked(policy, want) { NoQuestion }
+    ): Any = parked(until, want) { NoQuestion }
 
     /** The parked read of [inbox]: what the loop answers is taken here, on the caller's thread. */
     private suspend fun inboxRead(
         inbox: ReadInbox,
-        policy: Deadline,
+        wait: Duration,
         want: ReadWant,
     ): Any {
         if (!stream.half.isOpen()) {
@@ -143,21 +147,21 @@ internal class CoreReadSeam(
         }
         val place = stream.connection.placeOf(currentCoroutineContext())
         // Nothing is held on the operand stack across the park: what a suspend frame spills is what is live there.
-        val parked = inbox.next(deadlineOf(policy), place, want, NoQuestion)
+        val parked = inbox.next(wait, place, want, NoQuestion)
         return answered(inbox.took(parked))
     }
 
     /** A receive's read: the loop may decode its frame while the read is parked, and the ask is let go when the read comes back. */
     private suspend fun nextFrame(
-        policy: Deadline,
+        until: WaitEnd,
         want: ReadWant,
         decoder: Decoder<*>,
         framing: FrameDetector,
         bound: Int,
-    ): Any = parked(policy, want) { inbox -> inbox.ask(decoder, framing, bound) }
+    ): Any = parked(until, want) { inbox -> inbox.ask(decoder, framing, bound) }
 
     private suspend inline fun parked(
-        policy: Deadline,
+        until: WaitEnd,
         want: ReadWant,
         asking: (ReadInbox) -> Question,
     ): Any {
@@ -175,7 +179,7 @@ internal class CoreReadSeam(
         val place = stream.connection.placeOf(currentCoroutineContext())
         // What the loop may do for this read is fixed here, and travels with the read: nothing the next read asks changes it.
         val question = asking(inbox)
-        return answered(inbox.took(inbox.next(deadlineOf(policy), place, want, question)))
+        return answered(inbox.took(inbox.next(until.left(clock), place, want, question)))
     }
 
     /** What a read's caller does with [next], the loop's answer, which it took: the bytes or the end, or the raise. */

@@ -115,3 +115,5 @@ sim/0089-told-skips.patch	quiche/src/lib.rs	PRESENT	        if pkt_num_manager.s
 0092-unanswered-challenge-is-asked-again.patch	-	KEEP		ServerPathChallengeRetryTests, SlowPathAnswerTests and MovesGiveIdsBackVirtualTests
 0093-retired-id-leaves-every-path.patch	-	KEEP		RetiredIdOnTwoPathsTests
 0094-spent-allowance-waits.patch	-	KEEP		SpentAllowanceTests and ChangedAddressVirtualTests
+0095-repeated-id-is-not-new.patch	-	KEEP		RepeatedFramesVirtualTests and QuichePatchCidRetirementTests
+0096-resent-id-retires-none-after-it.patch	-	KEEP		QuichePatchCidRetirementTests.anIdSentAgainAfterItsRetirementWasAskedForIsStillAValidFrame

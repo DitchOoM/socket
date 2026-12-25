@@ -32,6 +32,7 @@ internal fun startLoopWorker(
     loop: Loop,
     name: String,
 ): LoopWorker {
+    // drained: each of the loop's passes is a turn (PollingDriver)
     val worker = Worker.start(name = name)
     worker.executeAfter(0L) {
         markThread(OpThread.Loop)
