@@ -342,10 +342,16 @@ def unreadable(ledger, c, ours):
     """How many packets the ledger could not decrypt, not counting the peer's Handshake and 1-RTT packets on a connection of
     our client that never received the ServerHello: no key was ever derived for them, by us or in our key log."""
     keyless_peer = ours == "client" and c is not None and c.get("rx_initial_crypto", 0) == 0
-    return sum(
+    n = sum(
         1 for d in ledger for p in d["packets"]
         if p["frames"] is None and not (keyless_peer and d["from"] == "peer" and p["space"] in ("handshake", "1RTT"))
     )
+    # A stateless reset (RFC 9000 §10.3) is a datagram that looks like a 1-RTT packet and carries no frames: nothing decrypts it.
+    # Our qlog counts the ones it read; that many of the peer's last unreadable 1-RTT datagrams are those, not a gap in the keys.
+    resets = (c or {}).get("peer_stateless_resets", {}).get("datagrams", 0)
+    solo = [d for d in ledger if d["from"] == "peer" and len(d["packets"]) == 1
+            and d["packets"][0]["space"] == "1RTT" and d["packets"][0]["frames"] is None]
+    return n - min(resets, len(solo))
 
 
 def judge_connection(port, c, ledger, ours, peer_role, h, origin_ms=0.0):
@@ -399,7 +405,10 @@ def judge_connection(port, c, ledger, ours, peer_role, h, origin_ms=0.0):
         verdicts.append(OurFault("acknowledge", f"{q}: packet {pn} of the peer reached us intact in the {space} space at {at / 1000:.3f} s and we never acknowledged it, though we sent in that space at {later / 1000:.3f} s"))
     if any(isinstance(v, OurFault) for v in verdicts):
         return verdicts
-    for pn, space, at, later in ignored_packets(ledger, "peer"):
+    # A packet that reached the peer before it held the keys of its space (a 1-RTT packet before our Finished, RFC 9001 §5.7:
+    # dropped, or kept until the keys exist) was never the peer's to acknowledge: it could not read it.
+    peer_reads = readable_by_peer(ledger)
+    for pn, space, at, later in ignored_packets(ledger, "peer", lambda raw, _space, when: peer_reads(raw, when)):
         verdicts.append(PeerFault("acknowledge", f"{q}: our packet {pn} reached the peer intact in the {space} space at {at / 1000:.3f} s; it never acknowledged it and sent in that space at {later / 1000:.3f} s"))
     idle = c["wire"].get("idle_timeout_ms")
     # The peer ran by its own limit where the evidence has it (its close in its qlog, or the handshake limit of that peer), not ours.

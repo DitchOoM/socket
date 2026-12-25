@@ -20,6 +20,13 @@ through, a rise smaller than its margin that the next change adds to.
       twenty operations and a large byte count does not flag on noise. Fewer than --min-history earlier values
       is "no history", never a flag. Writes a Markdown table to --summary (the job summary) and stdout; prints a
       ::warning:: per flag. --mode warn always exits 0; --mode fail exits 1 when anything is flagged.
+
+  perf-trend.py release --name 5.0.0-alpha13 --metric "heap bytes per idle connection" --out FILE merged.json...
+      Writes the values of --metric in a release's own merged files as FILE: what `since-release` compares with.
+
+  perf-trend.py since-release --current merged.json --baseline FILE [--summary FILE]
+      Puts each number of this run that FILE holds beside the release's: a table in the job summary, a line each on
+      stdout. A run without such a number writes nothing. Informs, never fails: the tests' own gates are the verdict.
 """
 import argparse
 import glob
@@ -189,6 +196,47 @@ def compare(args):
     return 1 if flagged and args.mode == "fail" else 0
 
 
+def release(args):
+    values = {}
+    for path in args.merged:
+        with open(path) as f:
+            for key, record in values_of(json.load(f)).items():
+                if record["metric"] == args.metric:
+                    values[f"{record['test']} ({record['os']})"] = round(float(record["value"]), 1)
+    if not values:
+        print(f"perf-trend: none of the files has the metric {args.metric!r}", file=sys.stderr)
+        return 1
+    with open(args.out, "w") as out:
+        json.dump({"release": args.name, "metric": args.metric, "values": dict(sorted(values.items()))}, out, indent=1)
+        out.write("\n")
+    print(f"perf-trend: {len(values)} values of {args.name} in {args.out}")
+    return 0
+
+
+def since_release(args):
+    with open(args.baseline) as f:
+        baseline = json.load(f)
+    with open(args.current) as f:
+        current = json.load(f)
+    rows = []
+    for _, record in sorted(values_of(current).items()):
+        before = baseline["values"].get(f"{record['test']} ({record['os']})")
+        if record["metric"] == baseline["metric"] and before is not None:
+            now = float(record["value"])
+            rows.append((record["test"], fmt(before), fmt(now), f"{now - before:+.0f}", f"{(now - before) / before * 100 if before else 0:+.1f}%"))
+    if not rows:
+        return 0
+    for row in rows:
+        print(f"since {baseline['release']}: {row[0]}: {row[1]} -> {row[2]} ({row[3]}, {row[4]})")
+    if args.summary:
+        lines = [f"## {baseline['metric'][:1].upper()}{baseline['metric'][1:]}: since {baseline['release']}", ""]
+        lines += [f"| Case | {baseline['release']} | Now | Change | |", "|---|---|---|---|---|"]
+        lines += ["| " + " | ".join(row) + " |" for row in rows]
+        with open(args.summary, "a") as out:
+            out.write("\n".join(lines) + "\n\n")
+    return 0
+
+
 def fmt(number):
     number = float(number)
     return f"{number:.0f}" if abs(number) >= 1000 else f"{number:.3f}"
@@ -213,9 +261,22 @@ def main(argv):
     c.add_argument("--min-history", type=int, default=3)
     c.add_argument("--mode", choices=("warn", "fail"), default="warn")
     c.add_argument("--summary")
+    r = sub.add_parser("release")
+    r.add_argument("--name", required=True)
+    r.add_argument("--metric", required=True)
+    r.add_argument("--out", required=True)
+    r.add_argument("merged", nargs="+")
+    s = sub.add_parser("since-release")
+    s.add_argument("--current", required=True)
+    s.add_argument("--baseline", required=True)
+    s.add_argument("--summary")
     args = parser.parse_args(argv)
     if args.command == "merge":
         return merge(args)
+    if args.command == "release":
+        return release(args)
+    if args.command == "since-release":
+        return since_release(args)
     if not args.history_dir and not (args.repo and args.branch):
         parser.error("compare needs --history-dir, or --repo and --branch")
     return compare(args)

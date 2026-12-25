@@ -42,6 +42,16 @@ runs:
         fi
         exit 0
 
+    - name: Beside the last release
+      if: ${{ steps.merge.outputs.found == 'true' }}
+      continue-on-error: true
+      shell: bash
+      env:
+        LANE: ${{ inputs.lane }}
+      run: >-
+        python3 -I .github/scripts/perf-trend.py since-release --current "perf-evidence-${LANE}.json"
+        --baseline .github/idle-connection-memory.json --summary "$GITHUB_STEP_SUMMARY"
+
     - name: Upload the measured numbers
       if: ${{ steps.merge.outputs.found == 'true' }}
       continue-on-error: true

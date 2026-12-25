@@ -97,7 +97,7 @@ def build(direction, case):
                 for p in d["packets"]:
                     p["frames"] = [["ack", [[9, 9]]] if f[0] == "ack" else f for f in p["frames"]]
         datagrams.append(dg(3400, "peer", "delivered", [pk("1RTT" if server else "initial", 7, ("ack", [[9, 9]]), ("ping",))]))
-        datagrams.append(dg(0.5, "us", "delivered", [pk("1RTT" if server else "initial", 20, ("ping",))]))
+        datagrams.append(dg(100, "us", "delivered", [pk("1RTT" if server else "initial", 20, ("ping",))]))
     elif case in ("unkeyed-1rtt", "keyed-1rtt"):
         # The peer's ack-eliciting 1-RTT packet 5 reaches us at 85 ms and nothing of ours ever acknowledges it; we send in the
         # space 1.5 s later. We hold the space's keys from 1000 ms (unkeyed: the packet came first, we could not read it,
@@ -121,6 +121,29 @@ def build(direction, case):
             c["wire"]["idle_timeout_ms"] = idle
         if case == "late-copy-late-probe":
             c["late_probes"], c["late_probe_windows"] = 1, [[1000.0, 4000.0]]
+    elif case in ("finished-lost", "finished-lost-no-reset", "finished-lost-reset-quiet"):
+        # CI run 51721549725, our client against a peer whose server never received our Finished (every copy corrupted but
+        # the last, which came after the peer's 5 s idle limit): our 1-RTT requests, sent as their own datagrams beside each
+        # Finished, reached a peer that held no 1-RTT keys, so it could not acknowledge them (RFC 9001 §5.7). The peer's
+        # last datagram is its stateless reset (RFC 9000 §10.3), which nothing decrypts. Client only.
+        datagrams = [
+            dg(0, "us", "delivered", [pk("initial", 0, ("crypto", 0, 250))]),
+            dg(100, "peer", "delivered", [pk("initial", 0, ("crypto", 0, 90)), pk("handshake", 0, ("crypto", 0, 725))]),
+            dg(120, "us", "delivered", [pk("initial", 1, ("ack", [[0, 0]]))]),
+            dg(130, "us", "lost", [pk("handshake", 0, ("ack", [[0, 0]]), ("crypto", 0, 36)), pk("1RTT", 1, ("stream", 0, 0, 23, True))]),
+            dg(131, "us", "delivered", [pk("1RTT", 2, ("stream", 0, 0, 23, True))], size=54),
+            dg(140, "us", "delivered", [pk("handshake", 3, ("ack", [[0, 0]]))], size=55),
+            dg(1130, "us", "lost", [pk("handshake", 4, ("ack", [[0, 0]]), ("crypto", 0, 36)), pk("1RTT", 5, ("stream", 0, 0, 23, True))]),
+            dg(1131, "us", "delivered", [pk("1RTT", 6, ("stream", 0, 0, 23, True))], size=54),
+            dg(3130, "us", "lost", [pk("handshake", 7, ("ack", [[0, 0]]), ("crypto", 0, 36)), pk("1RTT", 8, ("stream", 0, 0, 23, True))]),
+            dg(3131, "us", "delivered", [pk("1RTT", 9, ("stream", 0, 0, 23, True))], size=54),
+            dg(7000, "us", "delivered", [pk("handshake", 10, ("ack", [[0, 0]]), ("crypto", 0, 36)), pk("1RTT", 11, ("stream", 0, 0, 23, True))], size=152),
+            dg(7016, "peer", "delivered", [{"space": "1RTT", "pn": None, "frames": None}], size=49),
+        ]
+        c["wire"]["idle_timeout_ms"] = 5000.0
+        c["peer_stateless_resets"] = {"datagrams": 0 if case == "finished-lost-no-reset" else 1, "id_seqs": [0]}
+        if case == "finished-lost-reset-quiet":  # the reset reached us and our qlog counted it, but the peer sent no more: same verdict
+            del c["peer_stateless_resets"]["id_seqs"]
     elif case == "truncated-qlog":
         c["qlog_end"] = "truncated"
     elif case == "no-keys":

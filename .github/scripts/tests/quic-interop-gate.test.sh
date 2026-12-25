@@ -1777,6 +1777,19 @@ loss our-server unkeyed-1rtt
 expect_rc "server: a packet that reached us before its keys did is not an unacknowledged one" $rc 0
 expect "server: ...and no acknowledge fault is named" "$(grep -c 'OurFault(acknowledge)' <<<"$out")" "0"
 
+# CI run 51721549725 (quinn, handshakecorruption): every copy of our Finished but the last was corrupted, so the peer held no 1-RTT
+# keys and could not acknowledge our 1-RTT requests that did arrive (RFC 9001 §5.7): that is not a PeerFault. Its stateless reset,
+# sent when our last copy came after its idle deadline, is a datagram nothing decrypts: our qlog counts it, so it is not a gap in
+# the keys. The loss explains the failure. A datagram nothing decrypts that our qlog did not count as a reset still blocks.
+loss our-client finished-lost
+expect_rc "client: a Finished lost in every copy in time, 1-RTT requests the peer could not read, its reset: explained" $rc 0
+expect "client: ...by the loss" "$out" "ExplainedByLoss: quiche-x.sqlog: us to peer crypto/handshake [0, 36): 4 copies sent, none delivered in time"
+expect "client: ...no fault of the peer's is named for the packets it could not read" "$(grep -c 'PeerFault(' <<<"$out")" "0"
+expect "client: ...and its stateless reset is not an unreadable packet" "$(grep -c 'could not be decrypted' <<<"$out")" "0"
+loss our-client finished-lost-no-reset
+expect_rc "client: the same datagram our qlog did not count as a reset is a packet nobody could read, and blocks" $rc 1
+expect "client: ...unexplained" "$out" "1 packet(s) of the ledger could not be decrypted"
+
 # A copy that arrives after its receiver's idle deadline (RFC 9000 §10.1, the effective idle timeout after the later of the
 # last packet the receiver could read and its first ack-eliciting send after that) reached a connection that was gone: it is
 # no delivery. Without the idle timeout in the evidence, or with a copy in time, or with a probe of ours late, nothing changes.

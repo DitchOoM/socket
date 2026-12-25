@@ -121,5 +121,24 @@ python3 "$script" compare --current "$tmp/merged.json" >/dev/null 2>&1
 rc=$?
 expect "compare needs a history source" "rc=$rc" "rc=2"
 
+# A release's values, and a later run beside them: the numbers both have, in the summary; one the release did not have is left out.
+idle() { # <test> <value>
+  record "$1" "heap bytes per idle connection" "$2" 12000 | tr -d '\n'
+}
+printf '{"sha":"r","run":"1","records":[%s,%s,%s]}' "$(idle R.session 10696)" "$(idle R.plain 4400)" "$(record T.echo clock-reads 21 24)" >"$tmp/released.json"
+printf '{"sha":"n","run":"2","records":[%s,%s,%s]}' "$(idle R.session 9300)" "$(idle R.new 5000)" "$(record T.echo clock-reads 25 24)" >"$tmp/after.json"
+out="$(python3 "$script" release --name 5.0.0-test --metric "heap bytes per idle connection" --out "$tmp/base.json" "$tmp/released.json")"
+expect "a release keeps the metric's values only" "$out" "2 values of 5.0.0-test"
+out="$(python3 "$script" since-release --current "$tmp/after.json" --baseline "$tmp/base.json" --summary "$tmp/since.md")"
+expect "since a release: the change" "$out" "since 5.0.0-test: R.session: 10696 -> 9300 (-1396, -13.1%)"
+refuse "since a release: no new case" "$out" "R.new"
+refuse "since a release: no other metric" "$out" "T.echo"
+expect "since a release: the summary" "$(cat "$tmp/since.md")" "| R.session | 10696 | 9300 | -1396 | -13.1% |"
+out="$(python3 "$script" since-release --current "$tmp/merged.json" --baseline "$tmp/base.json" --summary "$tmp/nothing.md")"
+expect "a lane without such a number says nothing" "[$out]" "[]"
+refuse "a lane without such a number writes no summary" "$(ls "$tmp")" "nothing.md"
+python3 "$script" release --name x --metric "no such" --out "$tmp/x.json" "$tmp/released.json" >/dev/null 2>&1
+expect "a release without the metric is an error" "rc=$?" "rc=1"
+
 echo "perf-trend: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -1918,7 +1918,7 @@ jobs:
             args: "-PjfrEvidence -PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64"
             wrap: ""
             netns: "false"
-          # What an idle connection retains, gated (heap and direct bytes by the slope between 1,000 and 10,000 connections). One per
+          # What an idle connection retains, gated (heap and direct bytes by the slope between 1,000 and 4,000 connections, 10,000 for QUIC). One per
           # runner: the two tasks share a machine-wide lock file, and the TCP run leaves ten thousand ports in TIME_WAIT. Measured by
           # hand: 260 s for TCP, 397 s for QUIC. No JFR (it would move the heap the test reads).
           - name: "retained tcp"

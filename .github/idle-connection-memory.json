@@ -1,0 +1,21 @@
+{
+ "release": "5.0.0-alpha13",
+ "metric": "heap bytes per idle connection",
+ "values": {
+  "QuicRetainedMemoryTest.quic-client-idle (Linux)": 41730.9,
+  "QuicRetainedMemoryTest.quic-client-no-stream (Linux)": 37926.7,
+  "QuicRetainedMemoryTest.quic-server-ended-unread (Linux)": 16526.3,
+  "QuicRetainedMemoryTest.quic-server-idle (Linux)": 23268.0,
+  "QuicRetainedMemoryTest.quic-server-no-stream (Linux)": 22728.4,
+  "RetainedMemoryTest.session-client-idle (Linux)": 10695.6,
+  "RetainedMemoryTest.session-tls-client-idle (Linux)": 17305.3,
+  "RetainedMemoryTest.tcp-client-idle (Linux)": 4457.4,
+  "RetainedMemoryTest.tcp-client-parked-read (Linux)": 5188.1,
+  "RetainedMemoryTest.tcp-server-no-read (Linux)": 4993.7,
+  "RetainedMemoryTest.tcp-server-parked-read (Linux)": 5631.3,
+  "RetainedMemoryTest.tls-client-idle (Linux)": 9707.5,
+  "RetainedMemoryTest.tls-client-parked-read (Linux)": 10646.1,
+  "RetainedMemoryTest.tls-server-no-read (Linux)": 10846.3,
+  "RetainedMemoryTest.tls-server-parked-read (Linux)": 11410.5
+ }
+}
