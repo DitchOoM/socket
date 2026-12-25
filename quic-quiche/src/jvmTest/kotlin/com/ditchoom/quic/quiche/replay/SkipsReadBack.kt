@@ -129,7 +129,7 @@ private fun RecordedEnd.readBefore(ordinal: Int): List<Int> =
 internal fun RecordedRun.skipping(
     client: Set<Int>,
     server: Set<Int>,
-) = RecordedRun(name, alpn, this.client.skipping(client), this.server.skipping(server), opening)
+) = RecordedRun(name, alpn, this.client.skipping(client), this.server.skipping(server), opening, clientInitial, serverFlight)
 
 private fun RecordedEnd.skipping(before: Set<Int>) =
     RecordedEnd(

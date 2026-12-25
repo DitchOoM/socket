@@ -17,7 +17,9 @@ import reactor.blockhound.BlockHound
 import reactor.blockhound.BlockingOperationError
 import reactor.blockhound.integration.BlockHoundIntegration
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedTransferQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -47,7 +49,8 @@ class CoreMainThreadSafetyTest {
                     withContext(Dispatchers.Default) { assertContentEquals(payload, echoOver(client.connection.openStream(), payload)) }
                     violations.clear()
 
-                    val main = Executors.newSingleThreadExecutor { MainLike(it) }
+                    // A queue without a lock: a loop that resumes a caller here never waits for the thread that takes from it.
+                    val main = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedTransferQueue()) { MainLike(it) }
                     Dispatchers.setMain(main.asCoroutineDispatcher())
                     val echoed =
                         try {
@@ -89,7 +92,7 @@ class CoreMainThreadSafetyTest {
         recordedBlocking {
             if (!blockHoundInstalled) return@recordedBlocking
             violations.clear()
-            val main = Executors.newSingleThreadExecutor { MainLike(it) }
+            val main = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedTransferQueue()) { MainLike(it) }
             try {
                 withContext(main.asCoroutineDispatcher()) { runCatching { Thread.sleep(1) } }
             } finally {

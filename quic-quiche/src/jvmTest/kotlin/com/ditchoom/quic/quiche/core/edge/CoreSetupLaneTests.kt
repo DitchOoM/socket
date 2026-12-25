@@ -21,7 +21,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedTransferQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
@@ -69,7 +70,15 @@ class CoreSetupLaneTests {
         recordedBlocking {
             withCoreEchoServer(realClock) { server ->
                 val mainThreads = ConcurrentLinkedQueue<Thread>()
-                val main = Executors.newSingleThreadExecutor { Thread(it, "core-main").also(mainThreads::add) }
+                // A queue without a lock: a loop that resumes a caller here never waits for the thread that takes from it.
+                val main =
+                    ThreadPoolExecutor(
+                        1,
+                        1,
+                        0L,
+                        TimeUnit.MILLISECONDS,
+                        LinkedTransferQueue(),
+                    ) { Thread(it, "core-main").also(mainThreads::add) }
                 val onMain = ConcurrentLinkedQueue<String>()
                 try {
                     val clients =

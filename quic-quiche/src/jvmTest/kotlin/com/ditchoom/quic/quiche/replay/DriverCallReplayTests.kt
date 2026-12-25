@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.replay
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -10,7 +12,9 @@ import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.Urgency
@@ -18,7 +22,9 @@ import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
+import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
 import com.ditchoom.quic.quiche.core.edge.CoreConnection
+import com.ditchoom.quic.quiche.core.edge.DatagramSize
 import com.ditchoom.quic.quiche.core.edge.EdgeEnd
 import com.ditchoom.quic.quiche.core.edge.End
 import com.ditchoom.quic.quiche.core.edge.FakeDatagramLink
@@ -26,6 +32,7 @@ import com.ditchoom.quic.quiche.core.edge.OwnedWrites
 import com.ditchoom.quic.quiche.core.edge.TestCertificate
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.acceptStream
+import com.ditchoom.quic.quiche.core.edge.clocks
 import com.ditchoom.quic.quiche.core.edge.coreTlsConfig
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.edge.writeAndFree
@@ -35,6 +42,10 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.quic.quiche.jvmSimSkips
 import com.ditchoom.quic.read
+import com.ditchoom.quic.session.QuicSessionKey
+import com.ditchoom.quic.session.QuicSessionMemory
+import com.ditchoom.quic.session.QuicSessionStore
+import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceEvent
@@ -45,6 +56,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -68,12 +80,18 @@ class DriverCallReplayTests {
         }
 
         /** Through the text a file holds, as a walk's recording comes. */
-        suspend fun course() = replayRecording(environment(), run()).course
+        suspend fun course() = replayRecording(environment(), run(SETUP)).course
 
-        private fun run(): RecordedRun {
+        /** How many datagrams of 1200 bytes [end] sent once its handshake was over. */
+        fun probes(end: List<TraceEvent>) =
+            end.filterIsInstance<TraceEvent.DgramOut>().count {
+                it.payloadHex.length == 2 * WALKS_LARGEST && packetSpans(bytesOf(it.payloadHex)).first().kind == PacketKind.OneRtt
+            }
+
+        fun run(setup: TransportSetup): RecordedRun {
             val text = { events: List<TraceEvent> -> TraceEvent.parseAll(events.joinToString("\n")) }
             return assertIs<RecordingToRun.Converted.Run>(
-                RecordingToRun.convert("calls", ALPN, text(client), text(server), SETUP, SETUP),
+                RecordingToRun.convert("calls", ALPN, text(client), text(server), setup, setup),
             ).run
         }
     }
@@ -82,10 +100,12 @@ class DriverCallReplayTests {
     private fun recording(
         options: (QuicOptions) -> QuicOptions = { it },
         network: FakeDatagramLink.() -> Unit = {},
+        setup: TransportSetup = SETUP,
+        certificate: TestCertificate = TestCertificate.Rsa2048,
         scenario: suspend CoroutineScope.(VirtualPair) -> Unit,
     ): Recorded {
         val clients = CopyOnWriteArrayList<CopyOnWriteArrayList<TraceEvent>>()
-        val servers = CopyOnWriteArrayList<CopyOnWriteArrayList<TraceEvent>>()
+        val served = CopyOnWriteArrayList<CopyOnWriteArrayList<TraceEvent>>()
         val into = { all: MutableList<CopyOnWriteArrayList<TraceEvent>> ->
             Tracing.Captured(
                 QuicTraceCapture.perConnection {
@@ -98,13 +118,14 @@ class DriverCallReplayTests {
                 },
             )
         }
-        val plain = SETUP.toOptions(ALPN)
+        val plain = setup.toOptions(ALPN)
         clientOptions = options(plain).withTrace(into(clients))
+        serverOptions = setup.toOptions(ALPN).withTrace(into(served))
         VirtualPair.with(
             clientOptions,
-            serverOptions = { plain.withTrace(into(servers)) },
+            serverOptions = { serverOptions },
             network = network,
-            tls = coreTlsConfig(TestCertificate.Rsa2048),
+            tls = coreTlsConfig(certificate),
         ) { pair ->
             scenario(pair)
             pair.client.connection.closeNow(QuicError.NoError)
@@ -114,8 +135,8 @@ class DriverCallReplayTests {
         // Delivery trails recording: the last line of an ended connection is its state.
         val whole = { events: List<TraceEvent> -> events.any { it is TraceEvent.State && it.name.endsWith(".Closed") } }
         val limit = System.nanoTime() + 10.seconds.inWholeNanoseconds
-        while (!(whole(clients.last()) && whole(servers.last())) && System.nanoTime() < limit) Thread.onSpinWait()
-        return Recorded(clients.last().toList(), servers.last().toList())
+        while (!(whole(clients.last()) && whole(served.last())) && System.nanoTime() < limit) Thread.onSpinWait()
+        return Recorded(clients.last().toList(), served.last().toList())
     }
 
     private fun assertNeeds(
@@ -156,8 +177,81 @@ class DriverCallReplayTests {
         assertNeeds(recorded, DriverCall.Resumed)
     }
 
+    /**
+     * A server started anew declines the ticket of the one before it, and nothing but the length of the client's first packet tells that there was
+     * one. Its bytes count towards the first probe, which small exchanges reach a few bytes at a time.
+     */
+    @Test
+    fun aTicketTheServerDeclined() {
+        val recorded =
+            recording(setup = WALKS) { pair ->
+                pair.accept()
+                val held = QuicSessionMemory(pair.clocks())
+                clientOptions = clientOptions.withSessionStore(QuicSessionStore.InMemory(held))
+                val first = pair.reconnect(clientOptions).connection
+                pair.runUntil { first.sessionTicket.value is QuicSessionTicketState.Issued }
+                val ticket = assertIs<QuicSessionTicketState.Issued>(first.sessionTicket.value).ticket
+                pair.restartServer(serverOptions)
+                // As when the system gives the new server the port of the one before it.
+                held.keep(QuicSessionKey.of(Host("localhost"), Port(pair.server.port), clientOptions), ticket)
+                val client = pair.reconnect(clientOptions).connection
+                pair.runUntil { client.state.value is ConnectionPhase.Established }
+                pair.runFor(pair.oneWay * 4)
+                val offered = QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.TicketNotResumed)
+                assertEquals<QuicResumptionOutcome>(offered, client.resumption)
+                val server = pair.accept()
+                launch { runCatching { while (true) echoOne(server) } }
+                repeat(PAST_THE_PROBE) { transfer(pair, TINY) }
+            }
+        assertEquals(1, recorded.probes(recorded.client), "the client's probes of its path")
+        recordedBlocking {
+            val run = recorded.run(WALKS)
+            assertEquals(RunCourse.FollowedRecording, replayRecording(fittedTo(environment(), run), run).course)
+        }
+    }
+
+    /**
+     * Where no datagram may be longer than 1200 bytes, neither is a probe: the replay's server, whose longer certificate brings it to 24,000 bytes
+     * sooner, waits with it for the recorded one.
+     */
+    @Test
+    fun aProbeNoLongerThanAnyDatagram() {
+        val recorded =
+            recording(setup = WALKS) { pair ->
+                val server = pair.accept()
+                launch { runCatching { while (true) echoOne(server) } }
+                repeat(PAST_THE_PROBE) { transfer(pair, TINY) }
+            }
+        assertEquals(1, recorded.probes(recorded.server), "the server's probes of its path")
+        recordedBlocking {
+            val longer = certified(environment(), LONGER_CERTIFICATE)
+            assertEquals(RunCourse.FollowedRecording, replayRecording(longer, recorded.run(WALKS)).course)
+        }
+    }
+
+    /** A sink given to every attempt of one dial holds all their lines, and no line says whose it is: such a file is refused by name. */
+    @Test
+    fun aFileOfTwoConnectionsIsNoRecordingOfOne() {
+        val recorded = recording { it.runFor(1.seconds) }
+        val converted = RecordingToRun.convert("two", ALPN, recorded.client + recorded.client, recorded.server, SETUP, SETUP)
+        assertEquals(2, assertIs<RecordingToRun.Converted.SeveralConnections>(converted).count)
+    }
+
+    /** The recorded server's certificate is not known, only how long its flight was: the replay's is as long, to the byte. */
+    @Test
+    fun aCertificateAsLongAsTheRecordedOne() {
+        val recorded = recording { it.runFor(1.seconds) }
+        recordedBlocking {
+            val run = recorded.run(SETUP)
+            val short = environment(TestCertificate.EcdsaP256)
+            assertNotEquals(run.serverFlight, replayedServerFlight(short, run), "a certificate of another length")
+            assertEquals(run.serverFlight, replayedServerFlight(fittedTo(short, run), run))
+        }
+    }
+
     /** What the running scenario's client connects with. */
     private lateinit var clientOptions: QuicOptions
+    private lateinit var serverOptions: QuicOptions
 
     @Test
     fun aMoveToAnotherAddress() {
@@ -347,14 +441,25 @@ class DriverCallReplayTests {
 
     private companion object {
         /** quiche with the certificate the virtual server has: the size of its flight is part of the course. */
-        fun environment(): MigrationSimEnv {
+        fun environment(certificate: TestCertificate = TestCertificate.Rsa2048): MigrationSimEnv {
             val base = jvmMigrationSimEnv(jvmSimSkips())
-            val tls = coreTlsConfig(TestCertificate.Rsa2048)
+            val tls = coreTlsConfig(certificate)
             return MigrationSimEnv(base.api, tls.certChainPath, tls.privKeyPath, base.codec, base.draws, base.skips)
         }
 
         const val ALPN = "test"
         val SETUP = TransportSetup(activeMigration = ActiveMigration.Allowed)
+
+        /** A walk's ends: no datagram of theirs is longer than 1200 bytes, a probe included, which comes after 24,000. */
+        val WALKS = SETUP.copy(largest = 1200.bytes, datagramSize = DatagramSize.Probed)
+        const val WALKS_LARGEST = 1200
+        const val TINY = 24
+
+        /** So many exchanges of [TINY] bytes that either end sent more than 24,000. */
+        const val PAST_THE_PROBE = 400
+
+        /** With its key's signature, some hundred bytes more than [TestCertificate.Rsa2048] and its own: more than one exchange's. */
+        const val LONGER_CERTIFICATE = 1_100
         const val SMALL = 600
         const val CHUNK = 16_384
         const val REPEATS = 3

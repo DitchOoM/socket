@@ -51,7 +51,6 @@ import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.quic.write
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.TcpListener
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
@@ -162,7 +161,6 @@ class AndroidMainThreadSafetyTests {
                     TransportConfig.Default
                         .leaked(),
                     tls = TlsConfig.Insecure,
-                    options = TcpOptions.Default.withNoDelay(),
                 ) {
                     val socket = this
                     socket.write { writeText("hello") }.getOrElse { error("not written: $it") }
@@ -176,7 +174,6 @@ class AndroidMainThreadSafetyTests {
                         TransportConfig.Default
                             .leaked(),
                         tls = TlsConfig.Default,
-                        options = TcpOptions.Default.withNoDelay(),
                     ) {
                         val socket = this
                         socket.write { writeText("hello") }.getOrElse { error("not written: $it") }

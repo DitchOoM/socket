@@ -28,7 +28,42 @@ internal class RecordedRun(
     val client: RecordedEnd,
     val server: RecordedEnd,
     val opening: PairOpening = PairOpening.Plain,
+    val clientInitial: ClientInitial = ClientInitial.Unrecorded,
+    val serverFlight: ServerFlight = ServerFlight.Unrecorded,
 )
+
+/** The server's first flight, all it wrote before the client's second datagram: how long its Handshake packets are, without the padding beside them. */
+internal sealed interface ServerFlight {
+    data object Unrecorded : ServerFlight
+
+    data class Of(
+        val bytes: Int,
+    ) : ServerFlight
+
+    companion object {
+        fun of(datagrams: List<ByteArray>): ServerFlight {
+            val packets = datagrams.flatMap(::packetSpans).filter { it.kind == PacketKind.Handshake }
+            return if (packets.isEmpty()) Unrecorded else Of(packets.sumOf { it.until - it.from })
+        }
+    }
+}
+
+/**
+ * The packet that opens the client's first datagram, which is always 1200 bytes long: how long it is without the padding after it says whether the
+ * client offered a ticket, also where the server declined it and the recording says that the handshake resumed nothing.
+ */
+internal sealed interface ClientInitial {
+    data object Unrecorded : ClientInitial
+
+    data class Of(
+        val bytes: Int,
+    ) : ClientInitial
+
+    companion object {
+        fun of(datagram: ByteArray): ClientInitial =
+            packetSpans(datagram).firstOrNull { it.kind == PacketKind.Initial }?.let { Of(it.until - it.from) } ?: Unrecorded
+    }
+}
 
 /** One end of a [RecordedRun]. */
 internal class RecordedEnd(
@@ -237,6 +272,12 @@ internal object RecordingToRun {
             val record: TraceEvent.DriverCall,
         ) : Converted
 
+        /** The [role] recording holds [count] connections, as a sink given to every attempt of one dial does: no line says whose it is. */
+        class SeveralConnections(
+            val role: QuicRole,
+            val count: Int,
+        ) : Converted
+
         /** The [role] recording is a newer recorder's: this reader does not know what its [record] did to the connection. */
         class NotUnderstood(
             val role: QuicRole,
@@ -260,6 +301,8 @@ internal object RecordingToRun {
                 .filterIsInstance<TraceEvent.Drop>()
                 .firstOrNull { it.type == Losses.OVERFLOW_TYPE || it.type == FLIGHT_RING_TYPE }
                 ?.let { return Converted.EventsLost(role, it) }
+            val connections = recording.count { it is TraceEvent.DriverCall && it.call == DriverCall.Edition.name && it.a != CLAIM_ENDED }
+            if (connections > 1) return Converted.SeveralConnections(role, connections)
             recording.firstOrNull(::isNotUnderstood)?.let { return Converted.NotUnderstood(role, it) }
             recording
                 .filterIsInstance<TraceEvent.DriverCall>()
@@ -278,8 +321,20 @@ internal object RecordingToRun {
                 client = endOf(QuicRole.Client, clientTransport, client, clientLife, readsOf(serverOut, serverLife === server), clientApp),
                 server = endOf(QuicRole.Server, serverTransport, server, serverLife, readsOf(clientOut, clientLife === client), serverApp),
                 opening = openingOf(client, server, opening),
+                clientInitial = clientOut.firstOrNull()?.let { ClientInitial.of(bytesOf(it)) } ?: ClientInitial.Unrecorded,
+                serverFlight = firstFlightOf(serverLife),
             ),
         )
+    }
+
+    private fun firstFlightOf(server: List<TraceEvent>): ServerFlight {
+        val answered =
+            server
+                .withIndex()
+                .filter { it.value is TraceEvent.DgramIn }
+                .getOrNull(1)
+                ?.index ?: server.size
+        return ServerFlight.of(server.subList(0, answered).filterIsInstance<TraceEvent.DgramOut>().map { bytesOf(it.payloadHex) })
     }
 
     private fun isNotUnderstood(event: TraceEvent): Boolean =

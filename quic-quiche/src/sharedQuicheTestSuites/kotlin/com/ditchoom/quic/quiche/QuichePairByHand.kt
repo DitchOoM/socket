@@ -44,8 +44,11 @@ internal class PairOpening(
  */
 internal enum class ResetToken { None, Offered }
 
-/** Whether the pair's handshake resumes a session both ends held (RFC 8446 §2.2), so that no certificate is sent. */
-internal enum class PairSession { Fresh, Resumed }
+/**
+ * What session the client offers: none ([Fresh]), one both ends hold, so that no certificate is sent ([Resumed], RFC 8446 §2.2), or one of a server
+ * whose ticket keys are gone ([Declined]): a whole handshake whose first datagram holds the ticket, under the padding all first datagrams have.
+ */
+internal enum class PairSession { Fresh, Resumed, Declined }
 
 /**
  * A real client/server quiche pair with no driver and no pipe: every datagram either side writes is
@@ -169,43 +172,23 @@ internal class QuichePairByHand private constructor(
     val server: QuicheConn
 
     init {
-        listOf(serverCfg to QuicRole.Server, clientCfg to QuicRole.Client).forEach { (cfg, role) ->
-            val sideOptions = if (role == QuicRole.Server) serverOptions else options
-            val alpn = encodeAlpnList(sideOptions.applicationProtocols, bufferFactory)
-            api.configSetApplicationProtos(cfg, alpn.nativeMemoryAccess!!.nativeAddress.toLong(), alpn.remaining())
-            alpn.freeNativeMemory()
-            applyQuicOptions(sideOptions, SimQuicConfigCalls(api, cfg), role, ceilings[role] ?: ReceiveCeiling.OfOptions)
-            if (role == QuicRole.Client) configureClient(cfg)
-        }
-        simNullTerminated(env.certChainPath, bufferFactory).let { buf ->
-            check(api.configLoadCertChainFromPemFile(serverCfg, buf.nativeMemoryAccess!!.nativeAddress.toLong()) == 0)
-            buf.freeNativeMemory()
-        }
-        simNullTerminated(env.privKeyPath, bufferFactory).let { buf ->
-            check(api.configLoadPrivKeyFromPemFile(serverCfg, buf.nativeMemoryAccess!!.nativeAddress.toLong()) == 0)
-            buf.freeNativeMemory()
-        }
-        when (opening.resetToken) {
-            ResetToken.None -> Unit
-            ResetToken.Offered -> {
-                val token = bufferFactory.allocate(RESET_TOKEN_BYTES.bytes)
-                repeat(RESET_TOKEN_BYTES) { token.writeByte(it.toByte()) }
-                api.configSetStatelessResetToken(serverCfg, token.nativeMemoryAccess!!.nativeAddress.toLong())
-                token.freeNativeMemory()
-            }
-        }
+        applyOptions(clientCfg, QuicRole.Client, options, ceilings)
+        configureClient(clientCfg)
+        configureServer(serverCfg, env, serverOptions, ceilings)
         when (val pto = opening.pto) {
             is PtoRule.Rfc9002 -> Unit
             is PtoRule.Adaptive -> api.configSetInitialRtt(clientCfg, pto.priorNanos)
         }
-        when (val pto = opening.serverPto) {
-            is PtoRule.Rfc9002 -> Unit
-            is PtoRule.Adaptive -> api.configSetInitialRtt(serverCfg, pto.priorNanos)
-        }
         val offered =
             when (opening.session) {
                 PairSession.Fresh -> TicketBytes.None
-                PairSession.Resumed -> earnTicket()
+                PairSession.Resumed -> earnTicket(serverCfg)
+                PairSession.Declined -> {
+                    // BoringSSL draws each config's ticket keys: a ticket of this one is none to the server's.
+                    val gone = api.configNew(QUICHE_V1)
+                    configureServer(gone, env, serverOptions, ceilings)
+                    earnTicket(gone).also { api.configFree(gone) }
+                }
             }
         client = newClient(Random(CLIENT_SEED))
         when (offered) {
@@ -230,6 +213,48 @@ internal class QuichePairByHand private constructor(
         capped(server, opening.serverPto)
     }
 
+    private fun applyOptions(
+        cfg: QuicheConfig,
+        role: QuicRole,
+        options: QuicOptions,
+        ceilings: Map<QuicRole, ReceiveCeiling>,
+    ) {
+        val alpn = encodeAlpnList(options.applicationProtocols, bufferFactory)
+        api.configSetApplicationProtos(cfg, alpn.nativeMemoryAccess!!.nativeAddress.toLong(), alpn.remaining())
+        alpn.freeNativeMemory()
+        applyQuicOptions(options, SimQuicConfigCalls(api, cfg), role, ceilings[role] ?: ReceiveCeiling.OfOptions)
+    }
+
+    private fun configureServer(
+        cfg: QuicheConfig,
+        env: MigrationSimEnv,
+        options: QuicOptions,
+        ceilings: Map<QuicRole, ReceiveCeiling>,
+    ) {
+        applyOptions(cfg, QuicRole.Server, options, ceilings)
+        simNullTerminated(env.certChainPath, bufferFactory).let { buf ->
+            check(api.configLoadCertChainFromPemFile(cfg, buf.nativeMemoryAccess!!.nativeAddress.toLong()) == 0)
+            buf.freeNativeMemory()
+        }
+        simNullTerminated(env.privKeyPath, bufferFactory).let { buf ->
+            check(api.configLoadPrivKeyFromPemFile(cfg, buf.nativeMemoryAccess!!.nativeAddress.toLong()) == 0)
+            buf.freeNativeMemory()
+        }
+        when (opening.resetToken) {
+            ResetToken.None -> Unit
+            ResetToken.Offered -> {
+                val token = bufferFactory.allocate(RESET_TOKEN_BYTES.bytes)
+                repeat(RESET_TOKEN_BYTES) { token.writeByte(it.toByte()) }
+                api.configSetStatelessResetToken(cfg, token.nativeMemoryAccess!!.nativeAddress.toLong())
+                token.freeNativeMemory()
+            }
+        }
+        when (val pto = opening.serverPto) {
+            is PtoRule.Rfc9002 -> Unit
+            is PtoRule.Adaptive -> api.configSetInitialRtt(cfg, pto.priorNanos)
+        }
+    }
+
     private sealed interface TicketBytes {
         data object None : TicketBytes
 
@@ -249,10 +274,10 @@ internal class QuichePairByHand private constructor(
             at { api.connSetHandshakePtoCeiling(conn, PtoCeiling.Growing(rule.firstCeilingNanos, CEILING_GROWTH, CEILING_MAX_NANOS)) }
     }
 
-    /** A whole connection between the same two configs, for the ticket its server gives. */
-    private fun earnTicket(): TicketBytes {
+    /** A whole connection between the client's config and [issuer], for the ticket its server gives. */
+    private fun earnTicket(issuer: QuicheConfig): TicketBytes {
         val first = newClient(Random(CLIENT_SEED + 1))
-        val other = newServer(Random(SERVER_SEED + 1))
+        val other = newServer(Random(SERVER_SEED + 1), issuer)
 
         fun carry(
             from: QuicheConn,
@@ -299,7 +324,10 @@ internal class QuichePairByHand private constructor(
         }
     }
 
-    private fun newServer(random: Random): QuicheConn {
+    private fun newServer(
+        random: Random,
+        config: QuicheConfig = serverCfg,
+    ): QuicheConn {
         val scid = testScid(bufferFactory, random)
         val primary = clientAddrs.first()
         val made =
@@ -313,7 +341,7 @@ internal class QuichePairByHand private constructor(
                     serverAddr.length,
                     primary.address,
                     primary.length,
-                    serverCfg,
+                    config,
                 )
             }
         scid.freeNativeMemory()

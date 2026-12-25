@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
  * without a folder. A `TRIP` line says what came of each connection, the last ones count them. The test is red when a pair whose files
  * are of this recorder's edition leaves its recording; older ones lack inputs, and what they lack is told only. An end whose other end
  * was not traced cannot be played: quiche's bytes are encrypted, and only a pair makes them again. The options of the ends are the
- * trip's ([TripOptions]); `TRIP_CERTIFICATE=<path>` names a `<path>.crt` and `<path>.key` as long as the recorded server's. HTTP and
+ * trip's ([TripOptions]), and the certificate is one as long as the recorded server's ([fittedTo]). HTTP and
  * TCP recordings of a trip are played by `TripRecordingsReplayTests` of `:http-testkit`.
  */
 class TripTracesReplayTests {
@@ -84,12 +84,11 @@ class TripTracesReplayTests {
             is RecordingToRun.Converted.PayloadOverwritten -> unplayable("the ${converted.role} file lost a payload")
             is RecordingToRun.Converted.EventsLost -> unplayable("the ${converted.role} file lost events")
             is RecordingToRun.Converted.ClaimEnded -> unplayable("the ${converted.role} file says it is not whole")
+            is RecordingToRun.Converted.SeveralConnections -> unplayable("the ${converted.role} file holds ${converted.count} connections")
             is RecordingToRun.Converted.NotUnderstood -> unplayable("the ${converted.role} file is a newer recorder's")
             is RecordingToRun.Converted.Run -> {
-                // Where a file does not say which numbers were skipped, none is: a drawn skip is an input the recording never had.
-                val saysSkips = listOf(client, server).all { editionOf(it) >= SKIPS_SAID }
-                val run = if (saysSkips) converted.run else converted.run.skipping(emptySet(), emptySet())
-                val report = recordedBlocking { replayRecording(environment(), run) }
+                val run = converted.run
+                val report = recordedBlocking { replayRecording(environment(run), run) }
                 val lengths = (report.client.wrote + report.server.wrote).count { it.length != it.recordedLength }
                 val other = ", $lengths datagrams of another length"
                 when (val course = report.course) {
@@ -110,30 +109,11 @@ class TripTracesReplayTests {
             }
         }
 
-    /** quiche with the certificate TRIP_CERTIFICATE names: the length of the recorded server's decides when it first probes its path. */
-    private fun environment(): MigrationSimEnv {
-        val env = jvmMigrationSimEnv(jvmSimSkips())
-        val certificate = System.getenv("TRIP_CERTIFICATE").orEmpty()
-        return if (certificate.isEmpty()) {
-            env
-        } else {
-            MigrationSimEnv(
-                env.api,
-                "$certificate.crt",
-                "$certificate.key",
-                env.codec,
-                env.draws,
-                env.skips,
-            )
-        }
-    }
+    private suspend fun environment(run: RecordedRun): MigrationSimEnv = fittedTo(jvmMigrationSimEnv(jvmSimSkips()), run)
 
     private fun unplayable(why: String) = Outcome("not playable: $why", "", 0)
 
     private fun List<TraceEvent>.has(call: DriverCall) = any { it is TraceEvent.DriverCall && it.call == call.name }
-
-    private fun editionOf(end: List<TraceEvent>): Long =
-        end.filterIsInstance<TraceEvent.DriverCall>().firstOrNull { it.call == DriverCall.Edition.name }?.a ?: 0
 
     /** What recorders before this one's edition did not write. */
     private fun lacksOf(
@@ -141,10 +121,10 @@ class TripTracesReplayTests {
         server: List<TraceEvent>,
     ): List<String> {
         val ends = listOf(client, server)
-        val editions = ends.map(::editionOf)
+        val editions = ends.map(TripOptions::editionOf)
         return listOfNotNull(
             "dry passes".takeIf { editions.any { it < 1 } },
-            "skipped numbers".takeIf { editions.any { it < SKIPS_SAID } },
+            "skipped numbers".takeIf { editions.any { it < TripOptions.SKIPS_SAID } },
             "departures".takeIf { editions.any { it < 3 } },
             "first round trips".takeIf { ends.any { !it.has(DriverCall.FirstRtt) } },
         )
@@ -154,6 +134,5 @@ class TripTracesReplayTests {
         const val NOTHING = "nothing"
         const val LEFT = "left"
         const val HANDSHAKE_EVENTS = 10
-        const val SKIPS_SAID = 2L
     }
 }

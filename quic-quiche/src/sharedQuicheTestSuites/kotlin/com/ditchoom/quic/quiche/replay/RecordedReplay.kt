@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.replay
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.MigrationSimEnv
+import com.ditchoom.quic.quiche.PairOpening
+import com.ditchoom.quic.quiche.PairSession
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
@@ -207,20 +209,88 @@ internal suspend fun replayRecording(
     env: MigrationSimEnv,
     run: RecordedRun,
 ): RunReplayReport {
-    val pair =
-        QuichePairByHand.open(
-            env,
-            options = run.client.transport.toOptions(run.alpn),
-            serverOptions = run.server.transport.toOptions(run.alpn),
-            ceilings = listOf(QuicRole.Client, QuicRole.Server).associateWith { run.ceiling() },
-            opening = run.opening,
-        )
+    val pair = pairOf(env, run, openingOf(env, run))
     try {
         return RecordedReplay(pair, run).run()
     } finally {
         pair.close()
     }
 }
+
+private suspend fun pairOf(
+    env: MigrationSimEnv,
+    run: RecordedRun,
+    opening: PairOpening,
+): QuichePairByHand =
+    QuichePairByHand.open(
+        env,
+        options = run.client.transport.toOptions(run.alpn),
+        serverOptions = run.server.transport.toOptions(run.alpn),
+        ceilings = listOf(QuicRole.Client, QuicRole.Server).associateWith { run.ceiling() },
+        opening = opening,
+    )
+
+/**
+ * What the pair of [run] opens with, so that its client's first packet is as long as the recorded one. The padding behind that packet hides two
+ * things a recording does not tell: a ticket the server declined, which resumed nothing, and the server's name, which a client that dialled an
+ * address does not send. quiche counts their bytes towards the moment it probes its path's size.
+ */
+private suspend fun openingOf(
+    env: MigrationSimEnv,
+    run: RecordedRun,
+): PairOpening {
+    val recorded = run.clientInitial
+    if (recorded !is ClientInitial.Of) return run.opening
+
+    suspend fun missing(opening: PairOpening): Int {
+        val pair = pairOf(env, run, opening)
+        try {
+            val first = pair.sendOne(pair.client)
+            val replayed = (first as? QuichePairByHand.Written.One)?.let { ClientInitial.of(it.datagram.bytes) }
+            return if (replayed is ClientInitial.Of) recorded.bytes - replayed.bytes else 0
+        } finally {
+            pair.close()
+        }
+    }
+
+    fun opening(
+        session: PairSession,
+        serverName: String,
+    ) = PairOpening(run.opening.pto, run.opening.serverPto, session, serverName, run.opening.resetToken)
+
+    if (missing(run.opening) == 0) return run.opening
+    val sessions =
+        if (run.opening.session == PairSession.Fresh) listOf(PairSession.Declined, PairSession.Fresh) else listOf(run.opening.session)
+    for (session in sessions) {
+        val name = missing(opening(session, AN_ADDRESS))
+        if (name == 0) return opening(session, AN_ADDRESS)
+        val named = opening(session, "n".repeat(maxOf(name - NAME_EXTENSION, 0)))
+        if (name > NAME_EXTENSION && missing(named) == 0) return named
+    }
+    return run.opening
+}
+
+/** A server name that is an address, which no ClientHello names (RFC 6066 section 3). */
+private const val AN_ADDRESS = "127.0.0.1"
+
+/** The bytes a ClientHello's server name extension has beside the name. */
+private const val NAME_EXTENSION = 9
+
+/** The server's first flight as [env]'s quiche writes it for the options of [run]. */
+internal suspend fun replayedServerFlight(
+    env: MigrationSimEnv,
+    run: RecordedRun,
+): ServerFlight {
+    val pair = pairOf(env, run, run.opening)
+    try {
+        pair.deliver(pair.sends(pair.client), pair.server)
+        return ServerFlight.of(pair.sends(pair.server).map { it.bytes })
+    } finally {
+        pair.close()
+    }
+}
+
+private fun shapeOf(bytes: ByteArray): List<PacketKind> = packetSpans(bytes).map { it.kind }
 
 /**
  * What both ends probed up to: the largest datagram either sent, when that is more than its options' size, as on a loopback
@@ -270,6 +340,14 @@ private class RecordedReplay(
          */
         fun room(recorded: Int = QuichePairByHand.MAX_DATAGRAM): Int = if (probed) recorded else minOf(recorded, UNPROBED)
 
+        /** The room for [action]; for one shorter than a probe on a path whose largest datagram is no longer than its first, too little for one. */
+        fun room(action: EndAction.Wrote): Int = if (action.length < UNPROBED) minOf(room(action.room), withoutProbe) else room(action.room)
+
+        /** The room for a pass that wrote nothing. */
+        fun dryRoom(): Int = minOf(room(), withoutProbe)
+
+        private val withoutProbe = if (largest <= UNPROBED) UNPROBED - 1 else QuichePairByHand.MAX_DATAGRAM
+
         fun report() =
             EndReport(
                 recorded.role,
@@ -281,6 +359,9 @@ private class RecordedReplay(
                 pair.ending(conn),
             )
     }
+
+    /** The largest datagram either end sends or takes, which is what a probe asks for. */
+    private val largest = minOf(run.client.transport.largest, run.server.transport.largest).inWholeBytes
 
     private val client = End(run.client, pair.client)
     private val server = End(run.server, pair.server)
@@ -349,7 +430,7 @@ private class RecordedReplay(
             is EndAction.Called -> call(end, action)
             is EndAction.Held -> Unit
             is EndAction.Drained ->
-                when (val more = pair.sendOne(end.conn, end.room(), action.number)) {
+                when (val more = pair.sendOne(end.conn, end.dryRoom(), action.number)) {
                     QuichePairByHand.Written.Nothing -> Unit
                     is QuichePairByHand.Written.One ->
                         leave(
@@ -488,7 +569,7 @@ private class RecordedReplay(
         action: EndAction.Wrote,
     ) {
         if (action.length > UNPROBED) end.probed = true
-        when (val written = pair.sendOne(end.conn, end.room(action.room), action.number)) {
+        when (val written = pair.sendOne(end.conn, end.room(action), action.number)) {
             QuichePairByHand.Written.Nothing ->
                 leave(RunDivergence.DatagramMissing(end.recorded.role, end.clock, action.ordinal, action.shape))
             is QuichePairByHand.Written.One -> {
@@ -589,8 +670,6 @@ private class RecordedReplay(
     private fun leave(divergence: RunDivergence) {
         if (course == RunCourse.FollowedRecording) course = RunCourse.LeftRecording(divergence)
     }
-
-    private fun shapeOf(bytes: ByteArray): List<PacketKind> = packetSpans(bytes).map { it.kind }
 
     private companion object {
         /** The largest datagram of a path no probe was acknowledged on. */

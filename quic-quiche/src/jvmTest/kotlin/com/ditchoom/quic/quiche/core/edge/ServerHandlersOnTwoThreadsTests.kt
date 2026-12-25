@@ -64,13 +64,16 @@ class ServerHandlersOnTwoThreadsTests {
                         List(2) {
                             async {
                                 connectionScope {
-                                    connectQuic(Quiche, Dial("127.0.0.1", listener.port), ALPN, options)
-                                        .orReturn { fail("no connection: $it") }
-                                        .close()
+                                    val connection =
+                                        connectQuic(Quiche, Dial("127.0.0.1", listener.port), ALPN, options)
+                                            .orReturn { fail("no connection: $it") }
+                                    // It stays until both handlers ran: one that ends with nothing to read before it is accepted is handed to none.
+                                    withTimeout(30.seconds) { ran.awaitAll() }
+                                    connection.close()
                                 }
                             }
                         }.awaitAll()
-                        val threads = withTimeout(30.seconds) { ran.map { it.await() } }
+                        val threads = ran.map { it.await() }
                         assertEquals(2, arrivals.get(), "handlers run")
                         assertNotEquals(threads[0], threads[1], "two connections' handlers ran on one thread")
                     } finally {

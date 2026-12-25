@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.replay
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.quiche.PairOpening
@@ -7,6 +8,7 @@ import com.ditchoom.quic.quiche.PairSession
 import com.ditchoom.quic.quiche.core.conn.HandshakeBound
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
 import com.ditchoom.quic.quiche.core.edge.DatagramSize
+import com.ditchoom.quic.quiche.core.observe.DriverCall
 import com.ditchoom.trace.TraceEvent
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -135,6 +137,22 @@ internal object TripOptions {
     private val server =
         HandshakeRule.adaptive(HandshakeRule.RFC9002_PRIOR_NANOS, 25_000_000, HandshakeBound.UntilClosed, LinkClass.Unknown).pto
 
+    /** The client's options and the server's. */
+    fun ends(
+        http3: Boolean,
+        largest: ByteCount,
+    ): Pair<TransportSetup, TransportSetup> {
+        val transport =
+            TransportSetup(
+                largest = largest,
+                idleTimeout = 30.seconds,
+                datagramSize = DatagramSize.Probed,
+                activeMigration = ActiveMigration.Allowed,
+            )
+        return transport.copy(maxStreamsBidi = 0, maxStreamsUni = if (http3) 100 else 0) to
+            transport.copy(maxStreamsBidi = 16, maxStreamsUni = 8)
+    }
+
     fun convert(
         name: String,
         client: List<TraceEvent>,
@@ -143,21 +161,30 @@ internal object TripOptions {
     ): RecordingToRun.Converted {
         val http3 = "h3" in name
         val largest = (client + server).filterIsInstance<TraceEvent.DgramOut>().maxOfOrNull { it.payloadHex.length / 2 } ?: 0
-        val transport =
-            TransportSetup(
-                largest = (if (largest <= 1200) 1200 else 1452).bytes,
-                idleTimeout = 30.seconds,
-                datagramSize = DatagramSize.Probed,
-                activeMigration = ActiveMigration.Allowed,
+        // The library's own size is 1452; anything above it was found on a loopback interface, whatever the size the ends began with.
+        val (clientEnd, serverEnd) = ends(http3, (if (largest in 1201..1452) 1452 else 1200).bytes)
+        val converted =
+            RecordingToRun.convert(
+                name,
+                if (http3) "h3" else "walk/1",
+                client,
+                server,
+                clientEnd,
+                serverEnd,
+                opening = PairOpening(phone, this.server, unsaid, "127.0.0.1"),
             )
-        return RecordingToRun.convert(
-            name,
-            if (http3) "h3" else "walk/1",
-            client,
-            server,
-            transport.copy(maxStreamsBidi = 0, maxStreamsUni = if (http3) 100 else 0),
-            transport.copy(maxStreamsBidi = 16, maxStreamsUni = 8),
-            opening = PairOpening(phone, this.server, unsaid, "127.0.0.1"),
-        )
+        // Where a file does not say which numbers were skipped, none is: a drawn skip is an input the recording never had.
+        val saysSkips = listOf(client, server).all { editionOf(it) >= SKIPS_SAID }
+        return if (converted is RecordingToRun.Converted.Run && !saysSkips) {
+            RecordingToRun.Converted.Run(converted.run.skipping(emptySet(), emptySet()))
+        } else {
+            converted
+        }
     }
+
+    fun editionOf(end: List<TraceEvent>): Long =
+        end.filterIsInstance<TraceEvent.DriverCall>().firstOrNull { it.call == DriverCall.Edition.name }?.a ?: 0
+
+    /** The first edition whose recordings say which packet numbers were skipped. */
+    const val SKIPS_SAID = 2L
 }
