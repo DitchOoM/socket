@@ -298,10 +298,9 @@ class PackingWriter(
         tally.writeCall(count)
         when (val offered = queue.offerChain(first, last)) {
             Offered.Start -> {
-                batchHead = null
-                batchCount = 0
-                append(null, first)
-                sink.gather(batchHead!!, batchCount)
+                // Its caller may have given up already: then it starts no gather, and the queue goes on as after one.
+                rest = first
+                gather(stageNext())
             }
             Offered.Queued -> Unit
             is Offered.Refused -> {
@@ -424,7 +423,7 @@ class PackingWriter(
         if (sink.start != GatherStart.Now) {
             // The queue goes back as it was: idle, or with what queued meanwhile on its way.
             nowWrite.free()
-            if (stageNext()) sink.gather(batchHead!!, batchCount)
+            gather(stageNext())
             return NotNow
         }
         nowWrite.take()
@@ -478,7 +477,7 @@ class PackingWriter(
         }
         if (sink.start != GatherStart.Now) {
             nowWrite.free()
-            if (stageNext()) sink.gather(batchHead!!, batchCount)
+            gather(stageNext())
             return NotNow
         }
         var member: PendingWrite? = first
@@ -580,7 +579,7 @@ class PackingWriter(
     @InternalIoApi
     fun startDeferred() {
         joinQueued()
-        sink.gather(batchHead!!, batchCount)
+        gather(owed())
     }
 
     /**
@@ -589,10 +588,10 @@ class PackingWriter(
      */
     internal fun dropDeferred(write: PendingWrite) {
         joinQueued()
-        batchHead = write.nextInBatch
         batchCount--
+        batchHead = if (batchCount > 0) write.nextInBatch else null
         write.untake()
-        if (batchCount > 0 || stageNext()) sink.gather(batchHead!!, batchCount)
+        gather(owed())
     }
 
     /** Queues [write] (armed, with bytes remaining), or starts a gather with it when the link is free. */
@@ -612,8 +611,18 @@ class PackingWriter(
 
     /** The gather in flight wrote [written] bytes, from the front of its batch. */
     fun gatherDone(written: Long) {
-        if (advance(written)) sink.gather(batchHead!!, batchCount)
+        if (advance(written)) gather(owed())
     }
+
+    /** Owner only: the way [owed] and [stageNext] reach the sink. Without a write in it the queue is no longer the caller's, and nothing is touched. */
+    private fun gather(staged: QueueTop) =
+        when (staged) {
+            is PendingWrite -> sink.gather(staged, batchCount)
+            IdleTop, BusyTop, is ClosedTop -> Unit
+        }
+
+    /** Owner only: the first write staged, or what [stageNext] answers. */
+    private fun owed(): QueueTop = batchHead ?: stageNext()
 
     /**
      * As [gatherDone], for a sink that writes the next gather itself rather than be called for it: true when a next
@@ -641,12 +650,12 @@ class PackingWriter(
         batchCount = n
         // Partly written, or a message longer than its gather: the rest of it goes first, in order, and a close waits for that alone.
         if (n > 0 || rest != null) keepBegunMessage()
-        var more = batchCount > 0 || stageNext()
+        var more = owed() is PendingWrite
         // Between two operating-system calls the owner is the one that may settle a write whose caller gave up.
         while (more && abandoned.load() > 0) {
             sweepBatch()
             if (batchCount > 0) break
-            more = stageNext()
+            more = stageNext() is PendingWrite
         }
         return more
     }
@@ -666,7 +675,7 @@ class PackingWriter(
         if (batchHead == null) return false
         sweepBatch()
         keepBegunMessage()
-        return batchCount > 0 || stageNext()
+        return owed() is PendingWrite
     }
 
     /**
@@ -791,23 +800,27 @@ class PackingWriter(
         failChain(queue.close(cause), Int.MAX_VALUE, cause)
     }
 
-    /** Stages the next batch from what is queued: true when one is staged, false when the queue went idle or closed. */
-    private fun stageNext(): Boolean {
+    /**
+     * Owner only: stages the next batch, from [rest] and then from what is queued, passing over every message whose caller gave up. Answers
+     * the first write of it or, when none is left, how the queue is now, idle or closed, and no longer the caller's.
+     */
+    private fun stageNext(): QueueTop {
         while (true) {
             var w = rest
             if (w == null) {
                 when (val drained = queue.drain()) {
                     is PendingWrite -> w = drained
                     // The last message is out, and this owner is the last.
-                    is FinishingTop -> return false.also { drained.over.gone() }
+                    is FinishingTop -> return drained.also { it.over.gone() }
                     // Idle: nothing was queued, and the next write starts its own gather. Closed: queued writes failed.
-                    else -> return false
+                    IdleTop, BusyTop, is ClosedTop -> return drained
                 }
             }
             batchHead = null
             batchCount = 0
             append(null, w)
-            if (batchCount > 0) return true
+            val first = batchHead
+            if (first != null) return first
         }
     }
 
@@ -818,8 +831,8 @@ class PackingWriter(
      */
     fun joinQueued() {
         if (rest != null) return // the staged gather is already full
+        var tail = batchHead ?: return
         val queued = queue.takeQueued() ?: return
-        var tail = batchHead!!
         repeat(batchCount - 1) { tail = tail.nextInBatch!! }
         append(tail, queued)
     }

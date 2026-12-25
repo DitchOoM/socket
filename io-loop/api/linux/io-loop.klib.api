@@ -807,3 +807,4 @@ final fun com.ditchoom.io.loop/monotonicNanos(): kotlin/Long // com.ditchoom.io.
 final fun com.ditchoom.io.loop/notPolledRef(): com.ditchoom.io.loop/SocketRef // com.ditchoom.io.loop/notPolledRef|notPolledRef(){}[0]
 final fun com.ditchoom.io.loop/reportOnThisThread(kotlin/Throwable) // com.ditchoom.io.loop/reportOnThisThread|reportOnThisThread(kotlin.Throwable){}[0]
 final fun com.ditchoom.io.loop/socketRefOf(kotlin/Function0<com.ditchoom.io.loop/PollHandle>): com.ditchoom.io.loop/SocketRef // com.ditchoom.io.loop/socketRefOf|socketRefOf(kotlin.Function0<com.ditchoom.io.loop.PollHandle>){}[0]
+final inline fun <#A: kotlin/Any?> com.ditchoom.io.loop/withinTurn(kotlin/Function0<#A>): #A // com.ditchoom.io.loop/withinTurn|withinTurn(kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]

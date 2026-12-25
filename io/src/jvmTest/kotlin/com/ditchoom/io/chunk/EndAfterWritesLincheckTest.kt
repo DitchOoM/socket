@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -25,7 +26,8 @@ import kotlin.test.assertFailsWith
  * The end of a link behind its writes, model checked over the real [PackingWriter]: two writers with a message of two buffers each, one of
  * them cancelled, the finish, and a socket that takes one byte at a time, reading the callers' memory in place. [Validate]: what went before
  * the end of the link is whole messages, one after another, nothing went after it, nothing was read of a caller that had left, and everybody
- * was answered. A message goes in one gather ([OneGatherChecked]) or in two ([SplitChecked]); the end waits for every write
+ * was answered, with nothing but its own cancel or the end of the link. The first writer may be cancelled at any step, from the one that asks
+ * for the link on. A message goes in one gather ([OneGatherChecked]) or in two ([SplitChecked]); the end waits for every write
  * ([PackingWriter.endAfterWrites]) or for the one that began ([CloseChecked], [PackingWriter.finish]).
  *
  * The controls MUST fail: [EndsBetweenGathersModel], a finish that waits for the gather in flight alone and not for the message it is a part
@@ -35,6 +37,9 @@ abstract class EndAfterWritesModel {
     /** What the socket took, a letter for each byte, and `.` for the end. */
     protected val wire = StringBuffer()
     private val owed = AtomicInteger()
+
+    /** What no caller may hear. */
+    private val unheardOf = AtomicReference("")
     protected val inFlight = AtomicReference<Gather>(Gather.None)
     private val settled = AtomicBoolean()
 
@@ -112,17 +117,26 @@ abstract class EndAfterWritesModel {
         context: CoroutineContext,
         block: suspend () -> Unit,
     ) {
-        owed.incrementAndGet()
+        asked()
         block.startCoroutine(
             object : Continuation<Unit> {
                 override val context = context
 
                 override fun resumeWith(result: Result<Unit>) {
-                    owed.decrementAndGet()
+                    val failure = result.exceptionOrNull()
+                    if (failure != null && failure !is CancellationException && failure !is LinkOver) unheardOf.set("$failure")
+                    answered()
                 }
             },
         )
     }
+
+    protected fun asked() = owed.incrementAndGet().let { }
+
+    protected fun answered() = owed.decrementAndGet().let { }
+
+    /** The end of the link, as the writes it refuses hear it. */
+    protected class LinkOver : IllegalStateException("over")
 
     @Operation(nonParallelGroup = "a")
     fun writeA() = send('a', cancelled)
@@ -167,6 +181,7 @@ abstract class EndAfterWritesModel {
         val said = sent.substringBefore('.')
         check(sent.length - said.length <= 1) { "something went after the end: $sent" }
         check(said in WHOLE) { "a part of a message went: $sent" }
+        check(unheardOf.get() == "") { "a caller heard ${unheardOf.get()} after $sent" }
         check(owed.get() == 0) { "${owed.get()} callers were never answered after $sent" }
     }
 
@@ -179,7 +194,7 @@ abstract class EndAfterWritesModel {
 open class SplitChecked : EndAfterWritesModel() {
     override fun end() =
         started(Job()) {
-            writer.endAfterWrites(IllegalStateException("ended"))
+            writer.endAfterWrites(LinkOver())
             wire.append('.')
         }
 }
@@ -193,7 +208,13 @@ class OneGatherChecked : SplitChecked() {
 
 /** The end is a close: it waits for the message that began, and the others fail. */
 class CloseChecked : EndAfterWritesModel() {
-    override fun end() = writer.finish(IllegalStateException("closed")) { wire.append('.') }
+    override fun end() {
+        asked()
+        writer.finish(LinkOver()) {
+            wire.append('.')
+            answered()
+        }
+    }
 }
 
 /** The control: each buffer of a cancelled message is taken back or sent for itself. */
@@ -242,6 +263,26 @@ private fun endOptions(): ModelCheckingOptions =
                     actor(EndAfterWritesModel::socketTakesOne)
                     actor(EndAfterWritesModel::socketTakesOne)
                 }
+                thread { actor(EndAfterWritesModel::cancelA) }
+                thread { actor(EndAfterWritesModel::finish) }
+            }
+            post { actor(EndAfterWritesModel::settle) }
+        }.addCustomScenario {
+            // The link is free: the first writer is cancelled as it takes it, while another comes.
+            parallel {
+                thread { actor(EndAfterWritesModel::writeA) }
+                thread { actor(EndAfterWritesModel::cancelA) }
+                thread { actor(EndAfterWritesModel::writeB) }
+            }
+            post {
+                actor(EndAfterWritesModel::settle)
+                actor(EndAfterWritesModel::finish)
+                actor(EndAfterWritesModel::settle)
+            }
+        }.addCustomScenario {
+            // The same, with the end of the link in the other's place.
+            parallel {
+                thread { actor(EndAfterWritesModel::writeA) }
                 thread { actor(EndAfterWritesModel::cancelA) }
                 thread { actor(EndAfterWritesModel::finish) }
             }

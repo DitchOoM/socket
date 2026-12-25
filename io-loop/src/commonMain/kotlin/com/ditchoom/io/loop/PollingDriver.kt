@@ -5,7 +5,7 @@ import com.ditchoom.io.InternalIoApi
 /**
  * The driver that blocks in the loop's [Poller] between passes. The [port]'s sleep word decides whether it may block:
  * news handed over before the sleep is visible skips it, and news after wakes the poller, so none is slept through.
- * Allocates nothing per pass.
+ * Allocates nothing per pass, and each one is a [turn of its thread][withinTurn].
  */
 @LoopOnly
 @InternalIoApi
@@ -15,23 +15,31 @@ class PollingDriver(
     private val time: LoopTime,
     private val ready: ReadyTokens,
 ) : PassDriver {
+    /** When the loop next runs without input, as its last pass said, and when that pass ended. */
+    private var next = NextDue.None
+    private var ended = Nanos(0L)
+
     override fun drive(loop: LoopPass) {
         try {
             // A reading after the pass times the wait; one after the wait is the next pass's time.
-            var began = time.now()
-            loop.started(began)
-            while (true) {
-                val next = loop.pass(began)
-                val ended = time.now()
-                when (loop.passed(began, ended)) {
-                    AfterPass.Wait -> began = sleep(loop, next, ended)
-                    AfterPass.End -> return
-                }
-            }
+            var after = turn(loop) { time.now().also(loop::started) }
+            while (after == AfterPass.Wait) after = turn(loop) { sleep(loop, next, ended) }
         } catch (failure: Throwable) {
             loop.failed(failure)
         }
     }
+
+    /** The wait first, so that nothing the pass left to the thread is kept while the loop sleeps. */
+    private inline fun turn(
+        loop: LoopPass,
+        begin: () -> Nanos,
+    ): AfterPass =
+        withinTurn {
+            val began = begin()
+            next = loop.pass(began)
+            ended = time.now()
+            loop.passed(began, ended)
+        }
 
     /** Waits from [now] for [next], input or news unless news is already in; the reading after it, the next pass's time. */
     internal fun sleep(

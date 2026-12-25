@@ -5,7 +5,6 @@ package com.ditchoom.testkit.flight
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.usleep
 import kotlin.native.concurrent.ObsoleteWorkersApi
-import kotlin.native.concurrent.TransferMode
 import kotlin.native.concurrent.Worker
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -18,10 +17,16 @@ private object NativeStallTimer : StallTimer {
 private val NATIVE_POLL: Duration = 1.seconds
 
 internal actual fun startStallTimer(): TimerStart {
-    Worker.start(name = "core-flight-stall-watch").execute(TransferMode.SAFE, {}) {
-        while (true) pauseWatchThread(minOf(StallWatch.check(), NATIVE_POLL))
-    }
+    // drained: each check is a job
+    val worker = Worker.start(name = "core-flight-stall-watch")
+    worker.executeAfter(0L) { checkAgainAndAgain(worker) }
     return TimerStart.Started(NativeStallTimer)
+}
+
+/** One job for each check: on Apple a worker drains its autorelease pool between jobs, and this worker never ends. */
+private fun checkAgainAndAgain(worker: Worker) {
+    val pause = minOf(StallWatch.check(), NATIVE_POLL)
+    worker.executeAfter(pause.inWholeMicroseconds.coerceAtLeast(1L)) { checkAgainAndAgain(worker) }
 }
 
 internal actual fun pauseWatchThread(pause: Duration) {
