@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 
@@ -9,8 +9,11 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
@@ -22,6 +25,7 @@ import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
@@ -198,6 +202,63 @@ class ConnectShapeTests {
             val timeout = assertIs<TransportFailure.Timeout.Connect>(unreachable.why, "was ${unreachable.why}")
             assertEquals(1.seconds, timeout.deadline)
             assertEquals(1000L, testScheduler.currentTime - started, "ended at the limit, in virtual time")
+        }
+
+    /** An engine whose connect ends in [thrown], with nobody having cancelled its caller. */
+    private class EndsIn(
+        private val thrown: () -> Throwable,
+    ) : SocketNetwork {
+        override fun allocateClient(config: TcpConfig): TcpClientConnection {
+            val socket = FakeTcpConnection()
+            return object : TcpClientConnection, TcpConnection by socket {
+                override suspend fun open(to: Dial) = throw thrown()
+            }
+        }
+
+        override fun allocateServer(config: TcpConfig): PlatformTcpListener = error("no server here")
+    }
+
+    /**
+     * Every way to dial answers a connect that ended while its caller goes on: a cancellation the caller did not ask for would end its
+     * coroutine without a word. A dial past its limit is the timeout; a cancel from inside the engine is told as the bug it is.
+     */
+    @Test
+    fun noDialEndsAsACancelNobodyAskedFor() =
+        runTest {
+            val net = FakeNetwork(this)
+            net.host(SILENT_HOST) { }
+            net.noAnswer(SILENT_HOST)
+            val config = net.config(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
+            val to = Dial(SILENT_HOST, 9)
+            val ways =
+                mapOf<String, suspend (Reach) -> Failure>(
+                    "connect" to { reach ->
+                        TcpConnection
+                            .connect(
+                                to,
+                                config,
+                                ClientTls.Plaintext,
+                                TcpOptions.Default,
+                                reach,
+                            ).fold({ fail("connected") }, { it })
+                    },
+                    "dialAhead" to { reach ->
+                        TcpConnection
+                            .dialAhead(
+                                to,
+                                config,
+                                ClientTls.Plaintext,
+                                TcpOptions.Default,
+                                reach,
+                            ).fold({ fail("connected") }, { it })
+                    },
+                )
+            for ((way, dial) in ways) {
+                val why = assertIs<Unreachable>(dial(Reach.Through(net)), way).why
+                assertEquals(1.seconds, assertIs<TransportFailure.Timeout.Connect>(why, way).deadline, way)
+                val inside = CancellationException("from inside")
+                assertSame(inside, assertIs<End.Threw>(dial(Reach.Through(EndsIn { inside })), way).cause, way)
+            }
         }
 
     @Test

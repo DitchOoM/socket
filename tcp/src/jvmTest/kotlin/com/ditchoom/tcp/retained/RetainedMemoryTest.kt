@@ -474,16 +474,19 @@ class RetainedMemoryTest {
         // more. It had 13 % of room until then, and 960 B went in under it in two days (docs/perf-log.md, "What an idle connection keeps").
         // A red one is a question: what does the connection hold now, for what, and must it hold it while nothing happens? Raise it only
         // with that answer, in the perf log.
+        // The five TLS rows rose 37 to 40 B on 2026-12-25 (the plain rows 8 B): TlsRecords keeps the one bound of a write (asked, began) and of a
+        // read (began, its state, the passes made late) in fields, as five fields cost 40 B; they are state of the bound, needed by every write and
+        // read, and held in fields so that an operation allocates nothing.
         private const val GATE_TCP_CLIENT_HEAP = 3_950L // measured 3,890
         private const val GATE_TCP_CLIENT_PARKED_HEAP = 4_670L // measured 4,607
         private const val GATE_TCP_SERVER_HEAP = 5_190L // measured 5,123
         private const val GATE_TCP_SERVER_NO_READ_HEAP = 4_630L // measured 4,566
-        private const val GATE_TLS_CLIENT_HEAP = 9_240L // measured 9,174
-        private const val GATE_TLS_CLIENT_PARKED_HEAP = 10_110L // measured 10,050
-        private const val GATE_TLS_SERVER_NO_READ_HEAP = 10_360L // measured 10,299
-        private const val GATE_TLS_SERVER_PARKED_HEAP = 10_910L // measured 10,846
+        private const val GATE_TLS_CLIENT_HEAP = 9_270L // measured 9,208 (9,174 before the write and read bounds)
+        private const val GATE_TLS_CLIENT_PARKED_HEAP = 10_160L // measured 10,092 (10,050 before)
+        private const val GATE_TLS_SERVER_NO_READ_HEAP = 10_410L // measured 10,348 (10,299 before; CI saw 10,362)
+        private const val GATE_TLS_SERVER_PARKED_HEAP = 10_960L // measured 10,896 (10,846 before)
         private const val GATE_SESSION_HEAP = 9_400L // measured 9,334: the bare connection plus the pump and the session
-        private const val GATE_SESSION_TLS_HEAP = 15_960L // measured 15,871, x64 Linux 15,897
+        private const val GATE_SESSION_TLS_HEAP = 15_990L // measured 15,923 (15,871 before), x64 Linux 15,897 before
         private const val GATE_SESSION_DIRECT = 1_024L // no direct memory: a waiting read and an idle write hold no buffer
         private const val GATE_PLAIN_DIRECT = 1_024L // measured 0: a plain connection holds no read buffer
         private const val GATE_TLS_IDLE_DIRECT = 4_096L // measured 0 (was 65,536: the ciphertext buffer, now borrowed from the pool)

@@ -175,16 +175,7 @@ private suspend fun dialSocket(
     reach: Reach,
 ): Outcome<TcpConnection> {
     val socket = config.allocateClient(reach)
-    try {
-        socket.open(to)
-    } catch (e: CancellationException) {
-        socket.close()
-        throw e
-    } catch (e: Throwable) {
-        socket.close()
-        return Outcome.failed(dialEnd(e, Dialed.Target(to)))
-    }
-    return Outcome.ok(socket)
+    return socket.opened(to) { dialEnd(it, Dialed.Target(to)) }
 }
 
 /**

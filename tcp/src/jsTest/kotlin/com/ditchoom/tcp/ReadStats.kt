@@ -39,7 +39,13 @@ actual fun currentTimeMillis(): Long = Date.now().toLong()
 
 actual fun isRunningInSimulator(): Boolean = false
 
-internal actual fun hostLacks(need: HostNeed): String? = null
+// A browser has no sockets and starts no `node`: the same probe the tests that need a TCP socket use (a Node run answers it).
+internal actual fun hostLacks(need: HostNeed): String? =
+    when (need) {
+        HostNeed.NodeTlsServer ->
+            if (networkCapabilities().transports.contains(TransportKind.TCP)) null else "a browser run: no sockets, no node process"
+        HostNeed.TrustEvaluation -> null
+    }
 
 internal actual fun isAndroidRuntime(): Boolean = false
 

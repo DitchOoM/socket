@@ -27,6 +27,9 @@ internal enum class Opened {
     /** The peer's direction is over. */
     PeerClosed,
 
+    /** The ciphertext begins with a record longer than any may be, or than the room the engine names: nothing more is opened. */
+    TooLong,
+
     /** The engine holds as many unsent answers to the peer's KeyUpdates as it may ([OwedAnswers]): the same ciphertext holds more, once they left. */
     AnswersOwed,
 }
@@ -103,10 +106,13 @@ internal class TlsEngineSteps(
             when (result.status) {
                 SSLEngineResult.Status.BUFFER_OVERFLOW -> {
                     // No room though nothing is in it: a record of a size TLS does not allow, larger than the room the engine names.
-                    if (plaintext.position() == 0) throw TransportException(recordTooLarge)
-                    return Opened.MoreAfterThis
+                    return if (plaintext.position() > 0) Opened.MoreAfterThis else Opened.TooLong
                 }
-                SSLEngineResult.Status.BUFFER_UNDERFLOW -> return Opened.PartOfRecord
+                SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
+                    if (!ciphertext.beginsTooLong(MAX_CIPHERTEXT)) return Opened.PartOfRecord
+                    // The records before it are the caller's first: the next pass comes back here with none.
+                    return if (plaintext.position() > 0) Opened.MoreAfterThis else Opened.TooLong
+                }
                 SSLEngineResult.Status.CLOSED, SSLEngineResult.Status.OK -> {
                     if (result.status == SSLEngineResult.Status.CLOSED && engine.isInboundDone) return Opened.PeerClosed
                     val asks = result.handshakeStatus
@@ -143,11 +149,13 @@ internal class TlsEngineSteps(
 
     /**
      * One call of the handshake over [ciphertext]. [Opened.Taken] always changed something: bytes were taken, or what the
-     * engine asks for next.
+     * engine asks for next. [room] is the most a record with its header may be: what the engine names as a packet's size, and what the
+     * caller's buffer holds.
      */
     fun openHandshakeRecord(
         ciphertext: ByteBuffer,
         plaintext: ByteBuffer,
+        room: Int,
     ): Opened {
         val isRecord = !ciphertext.hasRemaining() || ciphertext.get(ciphertext.position()) in RECORD_TYPES
         val result =
@@ -160,7 +168,8 @@ internal class TlsEngineSteps(
             }
         return when (result.status) {
             SSLEngineResult.Status.BUFFER_OVERFLOW -> Opened.MoreAfterThis
-            SSLEngineResult.Status.BUFFER_UNDERFLOW -> Opened.PartOfRecord
+            SSLEngineResult.Status.BUFFER_UNDERFLOW ->
+                if (ciphertext.beginsTooLong(room - RECORD_HEADER)) Opened.TooLong else Opened.PartOfRecord
             SSLEngineResult.Status.CLOSED -> Opened.PeerClosed
             SSLEngineResult.Status.OK ->
                 when (val next = result.handshakeStatus) {
@@ -172,6 +181,16 @@ internal class TlsEngineSteps(
                     else -> if (result.movedNothing()) throw handshakeStuck("unwrap", next) else Opened.Taken
                 }
         }
+    }
+
+    /**
+     * Asks an engine that wants the peer's next flight whether it is still in the handshake, and throws its failure when it is not.
+     * Conscrypt of Android 10 keeps a failure that made an alert to itself: the call that met it answers OK, the wrap that hands the alert
+     * out answers OK, and the status is NEED_UNWRAP from then on. Only the next call throws. A wait on the peer in between is a wait for
+     * nothing: the peer was told the handshake is over. An engine that goes on answers that it has no ciphertext.
+     */
+    fun failsBeforeTheWait(nothing: ByteBuffer) {
+        if (engine.handshakeStatus == HandshakeStatus.NEED_UNWRAP) engineCall { engine.unwrap(nothing, nothing) }
     }
 
     /** Runs every task the engine has ready. It asked for one, so having none is a failure. Blocks: only where blocking is allowed. */
@@ -202,6 +221,9 @@ internal class TlsEngineSteps(
     /** The peer ended its direction in the middle of the handshake: a close_notify or any close before the handshake settled. */
     fun handshakeClosedByPeer(): TransportException = TransportException(TlsFault.HandshakeFailed(peerClosed))
 
+    /** The failure of an open connection whose peer sent a record that is [Opened.TooLong]. */
+    fun recordTooLarge(): TransportException = TransportException(recordTooLarge)
+
     /** A handshake record the engine could not fit the room it was given: a record larger than the handshake allows. */
     fun handshakeRecordTooLarge(): TransportException = TransportException(TlsFault.HandshakeFailed(handshakeRecordTooLarge))
 
@@ -223,6 +245,30 @@ internal class TlsEngineSteps(
          * only uploads (the peer sends no application data) the count runs over the whole connection.
          */
         const val MAX_WITHOUT_DATA = 32
+
+        /**
+         * The longest a record's ciphertext may be: 2^14 + 2048 (RFC 5246 section 6.2.3). TLS 1.3 allows 2^14 + 256 (RFC 8446 section 5.2),
+         * which its engines hold it to once they have the record. An engine that waits for the rest of a longer one (Conscrypt always, JSSE in
+         * the handshake) is not waited with: the first five bytes say it.
+         */
+        const val MAX_CIPHERTEXT = (1 shl 14) + 2048
+
+        /** Content type, version and length (RFC 8446 section 5.1). */
+        private const val RECORD_HEADER = 5
+        private const val VERSION_AT = 1
+        private const val LENGTH_AT = 3
+
+        /** Whether the record this begins with says it has more than [most] bytes after its header; not for bytes that are no TLS record. */
+        private fun ByteBuffer.beginsTooLong(most: Int): Boolean {
+            if (remaining() < RECORD_HEADER) return false
+            val at = position()
+            if (get(at) !in RECORD_TYPES || get(at + VERSION_AT).toInt() != TLS_MAJOR) return false
+            val length = ((get(at + LENGTH_AT).toInt() and 0xff) shl 8) or (get(at + LENGTH_AT + 1).toInt() and 0xff)
+            return length > most
+        }
+
+        /** The first byte of every record's version, SSL 3.0 to TLS 1.3. */
+        private const val TLS_MAJOR = 3
 
         /** The first byte of every TLS record (RFC 8446 section 5.1): change_cipher_spec, alert, handshake, application_data. */
         private val RECORD_TYPES = 20..23

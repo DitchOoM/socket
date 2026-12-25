@@ -338,6 +338,23 @@ internal class TlsRecords(
         turn.holding { sendLastAlertInTurn(timeout) }
     }
 
+    /**
+     * The peer's record is longer than any may be, and the engine was not asked: [sendLastAlert] says record_overflow (RFC 8446 section 5.2)
+     * in its place. Only while alerts go out in the clear; no engine seals an alert it did not make.
+     */
+    fun refuseTooLong() {
+        lastWord = LastWord.RecordOverflow
+    }
+
+    /** Whether the last alert is ours to write and not the engine's. */
+    val speaksForTheEngine: Boolean get() = lastWord == LastWord.RecordOverflow
+
+    /** Whose alert [sendLastAlert] sends. */
+    private enum class LastWord { TheEngines, RecordOverflow }
+
+    /** Set by the handshake's one coroutine, before it sends the alert. */
+    private var lastWord = LastWord.TheEngines
+
     /** [sendLastAlert] with [turn] held. After a record that was cut half way the peer could not read it: none goes. */
     private suspend fun sendLastAlertInTurn(timeout: Duration) {
         if (outbound === Outbound.Cut) return
@@ -346,6 +363,17 @@ internal class TlsRecords(
         val alert = bufferFactory.allocate(engine.session.packetBufferSize.bytes)
         try {
             val sealed = storage(alert)
+            if (speaksForTheEngine) {
+                sealed.resetForWrite()
+                sealed.byteBuffer
+                    .putInt(ALERT_RECORD_START)
+                    .put(ALERT_LENGTH)
+                    .put(ALERT_FATAL)
+                    .put(RECORD_OVERFLOW)
+                sealed.resetForRead()
+                sendAll { sealed }
+                return
+            }
             do {
                 sealed.resetForWrite()
                 try {
@@ -780,6 +808,10 @@ internal class TlsRecords(
                     if (ciphertext.byteBuffer.hasRemaining()) nextPass = NextPass.Open
                     return handOver(plain)
                 }
+                Opened.TooLong -> {
+                    outbound = Outbound.Cut
+                    throw failed(steps.recordTooLarge())
+                }
                 // The rest of a record comes with the next read; what opened so far is the caller's now.
                 Opened.PartOfRecord, Opened.Taken -> Unit
             }
@@ -907,6 +939,12 @@ internal class TlsRecords(
  * there in parts, and an end to a peer that sends records of nothing without a pause.
  */
 private const val PASSES_LATE = 16
+
+/** An alert record in the clear (RFC 8446 sections 5.1 and 6): type alert, version 3.3 and the length's first byte; its second; fatal; which. */
+private const val ALERT_RECORD_START = 0x15030300
+private const val ALERT_LENGTH: Byte = 2
+private const val ALERT_FATAL: Byte = 2
+private const val RECORD_OVERFLOW: Byte = 22
 
 internal fun emptyPlainText(): BaseJvmBuffer = EMPTY_BUFFER.unwrapFully() as BaseJvmBuffer
 

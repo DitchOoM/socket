@@ -134,14 +134,14 @@ class TlsServerWireRowsTests {
         row { port -> assertEquals(anotherContentFirst, alertOf(answerTo(port, record(20, 0x0303, byteArrayOf(1))))) }
 
     /**
-     * RFC 8446 5.1 and RFC 5246 6.2.1: a record longer than 2^14 + 2048 is record_overflow, before its body is read. JSSE takes records of
-     * twice that (SSLRecord.maxLargeRecordSize) and waits for the rest: here the peer's end comes, and it says nothing.
+     * RFC 8446 5.1 and RFC 5246 6.2.3: a record longer than 2^14 + 2048 is record_overflow, before its body is read. JSSE and Conscrypt
+     * wait for the rest of it, so on the JVM and Android our own record reader says it.
      */
     @Test
     fun aRecordLongerThanTheLimitIsRecordOverflow() =
         row { port ->
-            val heard = answerTo(port, byteArrayOf(HANDSHAKE.toByte()) + u16(0x0303) + u16(0x4801), finish = true)
-            if (tlsServerEngine == TlsServerEngine.Jsse) assertEquals(0, heard.size) else assertEquals(RECORD_OVERFLOW, alertOf(heard))
+            val heard = answerTo(port, byteArrayOf(HANDSHAKE.toByte()) + u16(0x0303) + u16(0x4801))
+            assertEquals(RECORD_OVERFLOW, alertOf(heard))
         }
 
     /** RFC 8446 4.1.2 and RFC 5246 7.4.1.2: a client that can speak SSL 3.0 only gets protocol_version; Node's OpenSSL says handshake_failure. */

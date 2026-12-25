@@ -7,6 +7,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.heldUntilReturned
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -32,6 +33,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration
 
 /**
  * Connects to [to] with [config], completing [tls] first when it is a [TlsConfig], and answers the socket, which is the
@@ -114,26 +116,42 @@ private suspend fun dial(
     reach: Reach,
 ): Outcome<TcpConnection> {
     val socket = config.allocateClient(reach)
+    return socket.opened(to) { notConnected(it, Dialed.Target(to)) }
+}
+
+private fun notConnected(
+    e: Throwable,
+    dialed: Dialed,
+): Failure {
+    if (e is TransportException) {
+        val failure = e.failure
+        if (failure is TransportFailure.Tls.NoApplicationProtocol) return NoCommonProtocol(failure.offered)
+    }
+    return dialEnd(e, dialed)
+}
+
+/**
+ * This socket opened to [to], or [why] it is not, closed again. The one place where what a connect threw becomes its answer: only the
+ * caller's own cancel leaves as a cancellation. One that nobody asked for would end the caller's coroutine without a word, so it is an
+ * answer like any other failure.
+ */
+internal suspend inline fun TcpClientConnection.opened(
+    to: Dial,
+    why: (Throwable) -> Failure,
+): Outcome<TcpConnection> {
     try {
-        socket.open(to)
+        open(to)
     } catch (e: Throwable) {
         // Every platform's close finishes under a cancel (CloseUnderCancellationTests), so it needs no NonCancellable.
-        socket.close()
-        // A connect timeout inside open ends as a cancellation of its own; only the caller's cancellation leaves as one.
+        close()
         if (e is CancellationException && !currentCoroutineContext().isActive) throw e
-        val dialed = Dialed.Target(to)
-        return Outcome.failed(
-            when (e) {
-                is CancellationException ->
-                    Unreachable(TransportFailure.Timeout.Connect(config.connectTimeout, dialed, LocalStall.Unsupported), dialed)
-                is TransportException ->
-                    when (val failure = e.failure) {
-                        is TransportFailure.Tls.NoApplicationProtocol -> NoCommonProtocol(failure.offered)
-                        else -> dialEnd(e, dialed)
-                    }
-                else -> dialEnd(e, dialed)
-            },
-        )
+        return Outcome.failed(why(e))
     }
-    return Outcome.ok(socket)
+    return Outcome.ok(this)
 }
+
+/** What an engine throws when a connect outlasted its [limit]: a failure by its type, never a cancellation. */
+internal fun connectTimedOut(
+    limit: Duration,
+    dialed: Dialed,
+): TransportException = TransportException(TransportFailure.Timeout.Connect(limit, dialed, LocalStall.Unsupported))

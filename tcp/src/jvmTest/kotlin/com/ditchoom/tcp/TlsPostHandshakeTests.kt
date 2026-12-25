@@ -18,7 +18,6 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -367,11 +366,9 @@ class TlsPostHandshakeTests {
                     it[3] = (16_693 shr 8).toByte()
                     it[4] = 16_693.toByte()
                 }
-            val refused =
-                assertFailsWith<TransportException> {
-                    TlsEngineSteps(engine).openRecords(ByteBuffer.wrap(record), ByteBuffer.allocate(engine.session.applicationBufferSize))
-                }
-            assertIs<TransportFailure.Tls>(refused.failure)
+            val opened =
+                TlsEngineSteps(engine).openRecords(ByteBuffer.wrap(record), ByteBuffer.allocate(engine.session.applicationBufferSize))
+            assertEquals(Opened.TooLong, opened)
         }
     }
 

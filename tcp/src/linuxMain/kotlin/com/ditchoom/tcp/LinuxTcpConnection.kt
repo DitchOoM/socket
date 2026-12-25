@@ -4,8 +4,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
-import com.ditchoom.address.Host
-import com.ditchoom.address.Port
 import com.ditchoom.address.Sni
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
@@ -195,7 +193,7 @@ class LinuxTcpConnection internal constructor(
             val until = expiryAfter(timeout, config.clocks.marks)
             descriptor.adopt(connectUnlessClosed(to, timeout))
             if (tlsConfig != null) {
-                descriptor.withOpen { fd -> initTls(fd, to.identity, to.primaryPort, timeout, until) }
+                descriptor.withOpen { fd -> initTls(fd, to, timeout, until) }
             }
         } catch (e: Exception) {
             closeInternal()
@@ -317,20 +315,20 @@ class LinuxTcpConnection internal constructor(
             if (!StreamAnswer.isShortage(completion.result)) return throwUnlessConnected(fd, completion.result, context)
             if (pauseOnRing(until, step++) == RingCompletion.DeadlineExpired) break
         }
-        throw TransportException(TransportFailure.Timeout.Connect(timeout, context.dialed, LocalStall.Unsupported))
+        throw connectTimedOut(timeout, context.dialed)
     }
 
     private suspend fun initTls(
         fd: Int,
-        identity: Host,
-        port: Port,
+        to: Dial,
         timeout: Duration,
         until: Expiry,
     ) {
+        val identity = to.identity
         // Initialize OpenSSL (1.1.0+ auto-initializes, but explicit init is safe)
         OPENSSL_init_ssl(0u, null)
 
-        val session = LinuxTlsSession(tlsContexts.of(currentTlsConfig), TlsPeer.of(identity, port, currentTlsConfig))
+        val session = LinuxTlsSession(tlsContexts.of(currentTlsConfig), TlsPeer.of(identity, to.primaryPort, currentTlsConfig))
         tlsSession = session
 
         // Create SSL connection
@@ -368,7 +366,7 @@ class LinuxTcpConnection internal constructor(
         if (ssl_set_fd_nosignal(ssl, fd) != 1) throw TransportException(TlsFault.SetupFailed(TlsSetupStep.SocketAttach))
 
         // Perform non-blocking handshake using io_uring for polling
-        performTlsHandshake(fd, identity, session.context.trustStore, timeout, until)
+        performTlsHandshake(fd, to, session.context.trustStore, timeout, until)
         session.handshakeDone(ssl)
         val version = TlsVersion.ofWire(SSL_version(ssl))
         handshake = Tls.Negotiated(alpnSettled(), version, resumptionOf(ssl, version))
@@ -620,7 +618,7 @@ class LinuxTcpConnection internal constructor(
      */
     private suspend fun performTlsHandshake(
         fd: Int,
-        identity: Host,
+        to: Dial,
         trustStore: TrustStoreUsed,
         timeout: Duration,
         until: Expiry,
@@ -642,10 +640,9 @@ class LinuxTcpConnection internal constructor(
                     turns = turns.again(ssl_socket_moved() != 0)
                     val events = if (error == SSL_ERROR_WANT_READ) POLLIN else POLLOUT
                     if (until.hasPassed() || handshakeWait(witness, fd, events.toShort(), until, turns)) {
-                        // The dial's budget ran out in the handshake: noted for the failure's evidence (FailureDetail), and ended as
-                        // a cancellation of its own, which `dial` reads as the connect timeout, as on the JVM and Apple.
+                        // The dial's budget ran out in the handshake: noted for the failure's evidence (FailureDetail).
                         witness.report(ssl, fd)
-                        throw CancellationException("the connect timed out")
+                        throw connectTimedOut(timeout, Dialed.Target(to))
                     }
                 }
                 else -> {
@@ -662,7 +659,7 @@ class LinuxTcpConnection internal constructor(
                         val verify = SSL_get_verify_result(ssl)
                         val rejection =
                             PeerCertificateRejection.ChainNotVerified(
-                                serverName = identity.certificateHost,
+                                serverName = to.identity.certificateHost,
                                 verdict = verdictOf(verify),
                                 trustStore = trustStore,
                                 chain = presentedChain(),

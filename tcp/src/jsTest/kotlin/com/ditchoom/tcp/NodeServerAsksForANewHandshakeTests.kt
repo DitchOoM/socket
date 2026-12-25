@@ -32,51 +32,53 @@ class NodeServerAsksForANewHandshakeTests {
     @Test
     fun aServerThatAsksForANewHandshakeEndsTheReadWithTheAlertItAnsweredWith() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val options: dynamic = js("({})")
-            options.key = AlpnTestCertificate.KEY_PEM
-            options.cert = AlpnTestCertificate.CERT_PEM
-            options.maxVersion = "TLSv1.2"
-            val server: dynamic =
-                nodeModule("tls").createServer(options) { peer: dynamic ->
-                    peer.on("error") { _: dynamic -> }
-                    peer.write("before")
-                    peer.renegotiate(js("({ requestCert: true, rejectUnauthorized: false })")) { _: dynamic -> }
-                }
-            server.on("tlsClientError") { _: dynamic -> }
-            val listening = CompletableDeferred<Unit>()
-            server.listen(0, "127.0.0.1") { listening.complete(Unit) }
-            listening.await()
-            val port = (server.address().port as Number).toInt()
-            try {
-                val client =
-                    TcpConnection
-                        .connect(
-                            Dial("127.0.0.1", port),
-                            TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
-                            tls = TlsConfig.Insecure,
-                        ).orReturn { error("no connection: $it") }
-                var text = ""
-                val end: Any =
-                    try {
-                        var ended: Any? = null
-                        while (ended == null) {
-                            client
-                                .read(Deadline.Within(20.seconds)) { copy() }
-                                .fold({
-                                    text += it.readByteArray(it.remaining()).decodeToString()
-                                    it.freeIfNeeded()
-                                }, { ended = it })
-                        }
-                        ended!!
-                    } finally {
-                        client.close()
+            if (!cannotStartNodeTlsServerHere(NodeServerAsksForANewHandshakeTests::class)) {
+                val options: dynamic = js("({})")
+                options.key = AlpnTestCertificate.KEY_PEM
+                options.cert = AlpnTestCertificate.CERT_PEM
+                options.maxVersion = "TLSv1.2"
+                val server: dynamic =
+                    nodeModule("tls").createServer(options) { peer: dynamic ->
+                        peer.on("error") { _: dynamic -> }
+                        peer.write("before")
+                        peer.renegotiate(js("({ requestCert: true, rejectUnauthorized: false })")) { _: dynamic -> }
                     }
-                assertEquals("before", text)
-                val lost = assertIs<End.Lost>(end, "the end of the read: $end")
-                val heard = assertIs<HeardAlert.Told>(TlsLoss.alertOf(lost.why), "the loss names an alert: ${lost.why}")
-                assertEquals(TlsAlert.HandshakeFailure, heard.alert)
-            } finally {
-                server.close()
+                server.on("tlsClientError") { _: dynamic -> }
+                val listening = CompletableDeferred<Unit>()
+                server.listen(0, "127.0.0.1") { listening.complete(Unit) }
+                listening.await()
+                val port = (server.address().port as Number).toInt()
+                try {
+                    val client =
+                        TcpConnection
+                            .connect(
+                                Dial("127.0.0.1", port),
+                                TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                                tls = TlsConfig.Insecure,
+                            ).orReturn { error("no connection: $it") }
+                    var text = ""
+                    val end: Any =
+                        try {
+                            var ended: Any? = null
+                            while (ended == null) {
+                                client
+                                    .read(Deadline.Within(20.seconds)) { copy() }
+                                    .fold({
+                                        text += it.readByteArray(it.remaining()).decodeToString()
+                                        it.freeIfNeeded()
+                                    }, { ended = it })
+                            }
+                            ended!!
+                        } finally {
+                            client.close()
+                        }
+                    assertEquals("before", text)
+                    val lost = assertIs<End.Lost>(end, "the end of the read: $end")
+                    val heard = assertIs<HeardAlert.Told>(TlsLoss.alertOf(lost.why), "the loss names an alert: ${lost.why}")
+                    assertEquals(TlsAlert.HandshakeFailure, heard.alert)
+                } finally {
+                    server.close()
+                }
             }
         }
 }

@@ -14,6 +14,7 @@ import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsSide
 import com.ditchoom.tcp.WhileDialing
+import com.ditchoom.tcp.connectTimedOut
 import com.ditchoom.tcp.internal.nio.util.openSocketChannel
 import com.ditchoom.tcp.nio.AcceptedOptions
 import com.ditchoom.tcp.nio.applyNoDelay
@@ -29,7 +30,6 @@ import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.toInetSocketAddress
-import kotlinx.coroutines.CancellationException
 import java.nio.channels.SocketChannel
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -71,9 +71,9 @@ internal class SeatTcpClientConnection(
                     )
                 try {
                     channel.applyNoDelay()
-                    // A connect that outlasts its bound ends as a cancellation of its own: `dial` reads it as the connect timeout.
-                    config.clocks.monotonic.within(timeout, { throw CancellationException("the connect timed out") }) {
-                        attempt.connect(candidate.toInetSocketAddress(), WhileDialing.To(Dialed.Endpoint(candidate, to)))
+                    val dialed = Dialed.Endpoint(candidate, to)
+                    config.clocks.monotonic.within(timeout, { throw connectTimedOut(timeout, dialed) }) {
+                        attempt.connect(candidate.toInetSocketAddress(), WhileDialing.To(dialed))
                     }
                     attempt
                 } catch (e: Throwable) {
@@ -89,10 +89,9 @@ internal class SeatTcpClientConnection(
             config.tls?.let { tls ->
                 // The handshake, as a whole, fits under what is left of the dial's budget: that is its
                 // one bound, and no read of it has a timeout of its own.
-                // An elapsed budget ends as a cancellation of its own, which `dial` reads as the connect timeout, as Apple does.
                 val elapsed = config.clocks.monotonic.now()
                 val remaining = timeout - (elapsed.raw - startedAt.raw).nanoseconds
-                config.clocks.monotonic.within(remaining, { throw CancellationException("the connect timed out") }) {
+                config.clocks.monotonic.within(remaining, { throw connectTimedOut(timeout, Dialed.Target(to)) }) {
                     initTls(to.identity, to.primaryPort, tls, Duration.INFINITE)
                 }
             }

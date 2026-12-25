@@ -41,33 +41,35 @@ class TlsPeerRulesTests {
     @Test
     fun aCloseWriteToAPeerThatSaidGoodbyeAndClosedIsDone() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val closed = CompletableDeferred<Unit>()
-            // IPv6 loopback where there is one: a machine in the way of 127.0.0.1 (WSL's mirrored network) delays the reset.
-            val host = if (supportsIPv6()) "::1" else "127.0.0.1"
-            withTlsServer(
-                TlsPeerRulesTests::class,
-                at = IpAddress(host),
-                // A short goodbye: the server's socket is gone, and does not linger for what the client still sends.
-                config = config.withWritePolicy(Deadline.Within(50.milliseconds)),
-                handler = {
-                    close()
-                    closed.complete(Unit)
-                },
-            ) { port ->
-                val client =
-                    TcpConnection
-                        .connect(
-                            Dial(host, port),
-                            config,
-                            tls = TlsConfig.Insecure,
-                        ).orReturn { error("no connection: $it") }
-                try {
-                    assertEquals<Any?>(End.PeerFinished, client.read(Deadline.Within(10.seconds)) { }.fold({ "bytes" }, { it }))
-                    closed.await()
-                    val answer = client.closeWrite().fold({ "done" }, { it })
-                    assertEquals(if (tlsHalfClose == TlsHalfClose.OnTheWire) "done" else HalfCloseNotOnTheWire, answer)
-                } finally {
-                    client.close()
+            if (!cannotStartNodeTlsServerHere(TlsPeerRulesTests::class)) {
+                val closed = CompletableDeferred<Unit>()
+                // IPv6 loopback where there is one: a machine in the way of 127.0.0.1 (WSL's mirrored network) delays the reset.
+                val host = if (supportsIPv6()) "::1" else "127.0.0.1"
+                withTlsServer(
+                    TlsPeerRulesTests::class,
+                    at = IpAddress(host),
+                    // A short goodbye: the server's socket is gone, and does not linger for what the client still sends.
+                    config = config.withWritePolicy(Deadline.Within(50.milliseconds)),
+                    handler = {
+                        close()
+                        closed.complete(Unit)
+                    },
+                ) { port ->
+                    val client =
+                        TcpConnection
+                            .connect(
+                                Dial(host, port),
+                                config,
+                                tls = TlsConfig.Insecure,
+                            ).orReturn { error("no connection: $it") }
+                    try {
+                        assertEquals<Any?>(End.PeerFinished, client.read(Deadline.Within(10.seconds)) { }.fold({ "bytes" }, { it }))
+                        closed.await()
+                        val answer = client.closeWrite().fold({ "done" }, { it })
+                        assertEquals(if (tlsHalfClose == TlsHalfClose.OnTheWire) "done" else HalfCloseNotOnTheWire, answer)
+                    } finally {
+                        client.close()
+                    }
                 }
             }
         }

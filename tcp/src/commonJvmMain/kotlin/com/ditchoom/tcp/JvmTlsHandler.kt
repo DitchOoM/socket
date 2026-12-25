@@ -16,6 +16,7 @@ import com.ditchoom.sansio.after
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerProof
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TlsSetupStep
@@ -206,10 +207,17 @@ internal class JvmTlsHandler(
         e: Throwable,
         said: () -> Throwable,
     ): Throwable {
-        if (ending.compareAndSet(Ending.Open, Ending.ByItself)) return said()
+        if (ending.compareAndSet(Ending.Open, Ending.ByItself)) {
+            val told = said()
+            // Its caller is still there, so no cancel of the caller's made this one: a trust or key manager of the app's threw it, say. Told as
+            // it is, it would end the caller's coroutine without a word.
+            return if (told is CancellationException) TransportException(TlsFault.Platform(cancelledByItself(told)), told) else told
+        }
         release()
         return e
     }
+
+    private fun cancelledByItself(e: CancellationException) = PlatformDetail.Text("The TLS handshake was cancelled from inside: $e")
 
     /**
      * Tells the peer why this side ends the handshake: the alert its engine made leaves before the socket closes, so the peer reads a
@@ -220,9 +228,13 @@ internal class JvmTlsHandler(
         e: Throwable,
         until: Nanos,
     ) {
-        // Only an engine that failed made an alert: one that asks for the same again, or a link that ended, has nothing to say.
+        // Only an engine that failed made an alert, or we did for it ([TlsRecords.refuseTooLong]): one that asks for the same again, or a link that ended, has nothing to say.
         val causes = generateSequence(e) { it.cause?.takeIf { next -> next !== it } }.take(MAX_CAUSES)
-        if (causes.none { it is SSLException || it is CertificateException || it is CertPathValidatorException }) return
+        if (!records.speaksForTheEngine &&
+            causes.none { it is SSLException || it is CertificateException || it is CertPathValidatorException }
+        ) {
+            return
+        }
         try {
             coroutineScope {
                 // Before the limits are watched: an alert the socket takes at once leaves even as the budget ends.
@@ -488,13 +500,18 @@ internal class JvmTlsHandler(
         atItsTurn: () -> Unit = { },
     ): CloseNotifyEnd = records.sendCloseNotify(limit, atItsTurn)
 
+    /** Whether an alert of ours still goes out as it is: until a server's first flight, and until a client opened something of the server's. */
+    private enum class Wire { InTheClear, MayBeSealed }
+
     /** Shakes hands until the engine is done; what the server's flight said of the session. */
     private suspend fun doHandshake(timeout: Duration): SessionOnTheWire {
         // One buffer holds the ciphertext of the handshake's reads (a record at a time, what a read brings past it kept for
         // the next), from the pool and only while it holds bytes: a connection waiting for the peer's next flight holds none.
-        val inbound = HandshakeInbound(plaintexts, engine.session.packetBufferSize)
+        val most = engine.session.packetBufferSize
+        val inbound = HandshakeInbound(plaintexts, most)
         val steps = TlsEngineSteps(engine)
         val serverFlight = ServerFlight()
+        var wire = Wire.InTheClear
         val sends: (ByteBuffer) -> Unit =
             when (side) {
                 is TlsSide.Client -> { _ -> }
@@ -504,7 +521,11 @@ internal class JvmTlsHandler(
             val emptyBuffer = emptyPlainText()
             while (engine.handshakeStatus != SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING) {
                 when (engine.handshakeStatus) {
-                    SSLEngineResult.HandshakeStatus.NEED_WRAP -> records.sendHandshake(timeout, sends)
+                    SSLEngineResult.HandshakeStatus.NEED_WRAP -> {
+                        records.sendHandshake(timeout, sends)
+                        if (side is TlsSide.Server) wire = Wire.MayBeSealed
+                        if (!inbound.hasRemaining()) steps.failsBeforeTheWait(emptyBuffer.byteBuffer)
+                    }
                     SSLEngineResult.HandshakeStatus.NEED_TASK -> {
                         // A caller that leaves interrupts the check, which ends it where it can be interrupted (a lock, a sleep, a channel).
                         runInterruptible { steps.runTasks() }
@@ -520,7 +541,8 @@ internal class JvmTlsHandler(
                         val ciphertext = inbound.buffer().byteBuffer
                         val from = ciphertext.position()
                         // Conscrypt checks the chain inside this call: interrupted as a task is.
-                        val opened = runInterruptible { steps.openHandshakeRecord(ciphertext, emptyBuffer.byteBuffer) }
+                        val opened = runInterruptible { steps.openHandshakeRecord(ciphertext, emptyBuffer.byteBuffer, most) }
+                        if (ciphertext.position() > from && side is TlsSide.Client) wire = Wire.MayBeSealed
                         if (side is TlsSide.Client) serverFlight.passes(ciphertext, from, ciphertext.position())
                         when (opened) {
                             Opened.PartOfRecord -> {
@@ -533,6 +555,10 @@ internal class JvmTlsHandler(
                             }
                             Opened.MoreAfterThis ->
                                 throw steps.handshakeRecordTooLarge()
+                            Opened.TooLong -> {
+                                if (wire == Wire.InTheClear) records.refuseTooLong()
+                                throw steps.handshakeRecordTooLarge()
+                            }
                             Opened.PeerClosed ->
                                 throw steps.handshakeClosedByPeer()
                             // Only a read of an open connection counts the answers it owes.

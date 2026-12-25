@@ -25,7 +25,7 @@ internal fun alertRecord(
 
 /**
  * Runs a client handshake whose only answer to its ClientHello is [serverFlight] bytes, then end of stream, with its engine
- * made by [engineFor]. Returns what [JvmTlsHandler.handshake] threw.
+ * made by [engineFor]; a read is a new start for a [NoRepeatEngine]. Returns what [JvmTlsHandler.handshake] threw.
  */
 internal fun handshakeAnsweredWith(
     serverFlight: ByteArray,
@@ -34,11 +34,13 @@ internal fun handshakeAnsweredWith(
 ): Throwable {
     val factory = BufferFactory.managed()
     var delivered = false
+    lateinit var engine: SSLEngine
     val handler =
         JvmTlsHandler(
             config = TlsConfig.Default.withCertificateCheck(CertificateCheck.Skipped),
             side = TlsSide.Client(Host("names.test"), Port(443)),
             rawRead = { room, _ ->
+                (engine as? NoRepeatEngine)?.startsAnew()
                 if (delivered) throw TransportException(TransportFailure.Closed.EndOfStream)
                 delivered = true
                 val into = room.room().byteBuffer
@@ -50,7 +52,7 @@ internal fun handshakeAnsweredWith(
             bufferFactory = factory,
             plaintexts = plaintextsOf(factory),
             ciphertextBytes = RECORD_ROOM,
-            engineFor = engineFor,
+            engineFor = { made -> engineFor(made).also { engine = it } },
             clock = Clocks.System.monotonic,
             answerWithin = Duration.INFINITE,
         )
