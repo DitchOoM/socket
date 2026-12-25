@@ -13,6 +13,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LocalStall
 import com.ditchoom.io.testkit.edge.HostSystem
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.MonitorCapability
@@ -61,7 +62,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -352,7 +353,8 @@ class FakeNetwork(
         val dialed = Dialed.Target(to)
         update(attempts) { it + (host to ((it[host] ?: 0) + 1)) }
         val dialing = faults.load()
-        withTimeout(config.connectTimeout) {
+        // A null of its own, not withTimeout's cancellation: a connect that outlasts its limit is a failure by its type, as the engines' is.
+        withTimeoutOrNull(config.connectTimeout) {
             if (monitor.state.value !is NetworkState.Up) {
                 throw TransportException(
                     TransportFailure.Connect.NetworkUnreachable(dialed, PlatformDetail.Text("The fake network is offline.")),
@@ -393,7 +395,7 @@ class FakeNetwork(
             server.remote = client.local
             server.connected()
             listener.accepted.trySend(server)
-        }
+        } ?: throw TransportException(TransportFailure.Timeout.Connect(config.connectTimeout, dialed, LocalStall.Unsupported))
     }
 
     internal fun bound(
