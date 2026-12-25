@@ -442,7 +442,7 @@ LANES = [
     Lane(r"android-emulator \((?P<api>\d+), (?P<shard>[^)]+)\)", "Android emulator (Linux rig with KVM)",
          artifacts=["android-test-reports-{api}-{shard}", "core-flight-android-api{api}-{shard}"],
          extras=["perfetto-ring-api{api}-{shard}"], flags=lambda e, m: ""),
-    Lane(r"Windows JVM Tests(?: \((?P<suffix>[^)]+)\))?$", "Windows lane (Windows x64 host)", "review.yaml", "build-windows",
+    Lane(r"Windows JVM Tests(?: \((?P<suffix>[^()]+(?:\) \([^()]+)?)\))?$", "Windows lane (Windows x64 host)", "review.yaml", "build-windows",
          [], pick=windows_pick, flags=lambda e, m: local_args(e.get("args", ""), "JNI")),
     Lane(r"QUIC malloc-check", "Linux rig (x64)", artifacts=["test-reports-malloc-check"],
          flags=lambda e, m: "-PquicMallocCheck -PquicheJvmBackend=jni"),

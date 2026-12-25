@@ -23,8 +23,8 @@
 set -euo pipefail
 
 API_LEVEL="${1:?usage: android-emulator-tests.sh <api-level>}"
-# The part of the suite this run is: a slice of `quic` (the quiche module's instrumented tests: quic-device, quic-core, quic-edge-0, quic-edge-1, see
-# android-test-outcomes.sh) or `rest` (every other module's), which the workflow runs on emulators of each API level at once
+# The part of the suite this run is: a slice of `quic` (the quiche module's instrumented tests: quic-device, quic-core, quic-edge-0 to -3, see
+# android-test-outcomes.sh) or a third of `rest` (every other module's: rest-http, rest-wire, rest-other), which the workflow runs on emulators of each API level at once
 # because one cannot hold them inside the step's budget; `all`
 # (the default, a developer's run) is both.
 ANDROID_SHARD="${ANDROID_SHARD:-all}"

@@ -2,6 +2,7 @@
 # Checked by .github/scripts/ci-check-wiring.py (and, by removing each line in turn, by .github/scripts/tests/ci-check-wiring.test.sh).
 # <check> | <workflow file> | <job key> | <text a non-comment line of that job must contain>
 Ownership names (OwnershipNamesCheck) | source-checks.yaml | source-checks | OwnershipNamesCheck
+JDK 17 launcher exclude lists (Jdk17LauncherExcludesCheck) | source-checks.yaml | source-checks | Jdk17LauncherExcludesCheck
 Seven defaults (CoreDefaultsCheck, all rules) | source-checks.yaml | source-checks | scripts/CoreDefaultsCheck.java --rules=all
 Self-tests of the Java checks (--selftest) | source-checks.yaml | source-checks | --selftest
 Seven defaults again, beside the build | build-linux.yaml | checks-tests | scripts/CoreDefaultsCheck.java --rules=all

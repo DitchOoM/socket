@@ -324,6 +324,7 @@ afterEvaluate {
                 "**/MessagesReadTogetherJvmTest*",
                 "**/RoutingDescriptorsStayHereTest*",
                 "**/NetlinkNetworkMonitorTest*",
+                "**/RouteMissIsNoChangeTest*",
             )
         }
         classpath +=

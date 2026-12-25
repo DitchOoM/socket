@@ -124,7 +124,6 @@ io/src/commonMain/kotlin/com/ditchoom/io/ByteOutVerbs.kt|Z:nullable|1|burn-down:
 io/src/commonMain/kotlin/com/ditchoom/io/ByteStreams.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/ChunkedReads.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/ChunkedReads.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
-io/src/commonMain/kotlin/com/ditchoom/io/ChunkedReads.kt|DC|1|burn-down: a default that hides the system's clock; the parent or the configuration passes it
 io/src/commonMain/kotlin/com/ditchoom/io/ChunkedSends.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/DescriptorLimitRaise.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/Driver.kt|N|1|(b) the link is closed first, then the reader and writer (children of the lane scope, cooperative) are cancelled and joined; nothing outside the lane completes them
@@ -1002,7 +1001,7 @@ io/src/commonTest/kotlin/com/ditchoom/io/ClockMarksTests.kt|TC|1|burn-down: conv
 io/src/commonTest/kotlin/com/ditchoom/io/ClockWithinTests.kt|TC|3|burn-down: convert to a clock of the test's own
 io/src/commonTest/kotlin/com/ditchoom/io/PortionsTest.kt|TC|1|burn-down: convert to a clock of the test's own
 io/src/commonTest/kotlin/com/ditchoom/io/pipe/LeavingAHalfReadStreamTests.kt|TC|1|burn-down: convert to a clock of the test's own
-io/src/jvmTest/kotlin/com/ditchoom/io/ScopeShapeAllocationTest.kt|TC|2|CPU or allocation proof: it counts what the real loops cost
+io/src/jvmTest/kotlin/com/ditchoom/io/ScopeShapeAllocationTest.kt|TC|4|CPU or allocation proof: it counts what the real loops cost
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/AppleServerTls.kt|Z:nullable|4|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/AppleTlsIdentities.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/ConnectStates.kt|Z:nullable|4|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
@@ -1518,3 +1517,14 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/TlsServerWireRowsTests.kt|RT|1|real s
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/TlsPeerRulesTests.kt|RT|4|real sockets: a real TLS peer closes, resets or sends a bad record at our real engine; the platform's TLS library decides, there is no clock to hold
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/TlsMinimumVersionTests.kt|RT|1|real sockets: a scripted peer answers a real client's hello; the platform's TLS library decides, there is no clock to hold
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerAsksForANewHandshakeTests.kt|RT|1|real sockets: Node's own TLS server asks our client for a new handshake; Node's library decides, there is no clock to hold
+file/src/commonMain/kotlin/com/ditchoom/file/FileReader.kt|DC|1|a file read is never bounded: its chunks ignore the deadline, so the clock is never read
+io/src/commonMain/kotlin/com/ditchoom/io/message/MessageChannel.kt|DC|1|burn-down: a channel stream has no clock of its own to give; the channel's owner should pass the connection's
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/MemoryByteStreams.kt|DC|1|burn-down: a kit stream waits on the test's dispatcher but measures its bound on the process clock; it takes a clock parameter when the test kit moves to the hand clock
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/MemoryStreams.kt|DC|1|burn-down: as MemoryByteStreams: the pair of in-memory streams measures its bound on the process clock
+webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserStreams.kt|DC|1|a browser has no simulated time: its streams wait in real time
+http3/src/androidInstrumentedTest/kotlin/com/ditchoom/http/h3/ChunkedReadsArtAllocationTest.kt|TC|1|burn-down: a test of what the bytes do with no deadline in it, on the process clock the class had as its default until it had none
+io/src/commonTest/kotlin/com/ditchoom/io/ChunkedReadsCutTest.kt|TC|1|burn-down: a test of what the bytes do with no deadline in it, on the process clock the class had as its default until it had none
+io/src/commonTest/kotlin/com/ditchoom/io/KeptBytesTests.kt|TC|1|burn-down: a test of what the bytes do with no deadline in it, on the process clock the class had as its default until it had none
+io/src/commonTest/kotlin/com/ditchoom/io/LookForLossTests.kt|TC|1|burn-down: a test of what the bytes do with no deadline in it, on the process clock the class had as its default until it had none
+io/src/jvmTest/kotlin/com/ditchoom/io/KeepAllAllocationTest.kt|TC|1|burn-down: a test of what the bytes do with no deadline in it, on the process clock the class had as its default until it had none
+io/src/jvmTest/kotlin/com/ditchoom/io/chunk/ReadAgainstLookLincheckTest.kt|TC|1|burn-down: a test of what the bytes do with no deadline in it, on the process clock the class had as its default until it had none

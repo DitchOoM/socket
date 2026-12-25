@@ -13,7 +13,7 @@ print("\n".join(l for l in (m.group(1) if m else "").split("\n") if not l.lstrip
 PY
 )"
 grep -qF 'run: ./gradlew ${{ matrix.tasks }} --continue' <<<"$job"; check "the Windows test step runs its leg's tasks" $?
-# The plain leg is two jobs in both modes: together they run what the one call ran, :quic-quiche's finalizers named or left out by name.
+# Every leg is two jobs in the full run, the plain leg in the quick one too: together they run what the one call ran, :quic-quiche's finalizers named or left out by name.
 said="$(python3 -I - "$wf" <<'PY'
 import json, re, sys
 t = open(sys.argv[1]).read()
@@ -22,16 +22,18 @@ gates = {":quic-quiche:" + g for g in ("coreAllocationTest", "jvmAllocationC1Tes
 want = {":jvmTest", ":tcp:jvmTest", ":udp:jvmTest", ":quic-quiche:jvmTest"} | gates
 bad = []
 for name, legs in (("quick", json.loads(m[1])), ("full", json.loads(m[2]))):
-    plain = [l for l in legs if l["jfr"] == "false" and not l["launcher"]]
-    ran, out = [], set()
-    for l in plain:
-        w = l["tasks"].split()
-        x = {w[i + 1] for i, a in enumerate(w) if a == "-x"}
-        ran += [a for i, a in enumerate(w) if a != "-x" and (i == 0 or w[i - 1] != "-x")]
-        if ":quic-quiche:jvmTest" in w and not gates <= x: bad.append(f"{name}: the quic leg would run the gates again")
-    if sorted(ran) != sorted(want): bad.append(f"{name}: " + " ".join(sorted(set(ran) ^ want)))
-    for l in legs:
-        if l not in plain and not {":jvmTest", ":tcp:jvmTest", ":udp:jvmTest", ":quic-quiche:jvmTest"} <= set(l["tasks"].split()): bad.append(f"{name}: a traced leg lost a module")
+    # Every leg (the plain one, the JFR ring, the JDK 21 one) is two jobs; together they run what one call ran, :quic-quiche's
+    # finalizers named in one job and left out by name in the other.
+    groups = {}
+    for l in legs: groups.setdefault((l["jfr"], l["launcher"]), []).append(l)
+    for key, group in groups.items():
+        ran = []
+        for l in group:
+            w = l["tasks"].split()
+            x = {w[i + 1] for i, a in enumerate(w) if a == "-x"}
+            ran += [a for i, a in enumerate(w) if a != "-x" and (i == 0 or w[i - 1] != "-x")]
+            if ":quic-quiche:jvmTest" in w and not gates <= x: bad.append(f"{name} {key}: the quic job would run the gates again")
+        if sorted(ran) != sorted(want): bad.append(f"{name} {key}: " + " ".join(sorted(set(ran) ^ want)))
 print("; ".join(bad) or "ok")
 PY
 )"; [ "$said" = ok ]; check "the plain leg's two jobs run every task once, :udp:jvmTest among them ($said)" $?

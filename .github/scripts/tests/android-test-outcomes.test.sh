@@ -90,13 +90,38 @@ check "a lane that is not sharded runs every module" "$modules" "$(modules_of_sh
 check "an unknown shard is refused" "2" "$(modules_of_shard sideways <<<"$modules" 2>/dev/null; echo $?)"
 check "the rest shard's tasks leave the quiche module's out" \
   "connectedAndroidTest -x :quic-quiche:connectedAndroidTest -x :quic-quiche:connectedDebugAndroidTest" "$(shard_gradle_tasks rest)"
+# `rest` as three shards: every module of `rest` in exactly one, none lost, none twice, and the root and a new module included.
+more=$'.\nhttp\nhttp-core\nhttp-tunnel-testkit\nhttp1\nhttp2-testkit\nhttp3\nio\nquic-quiche\ntcp\nwebtransport\nhttp4'
+union=$(for s in $ANDROID_REST_SHARDS; do modules_of_shard "$s" <<<"$more"; done | sort)
+check "the three thirds of rest are every module of rest, each once" "$(modules_of_shard rest <<<"$more" | sort)" "$union"
+check "rest-http is the application-layer HTTP modules" "http http-core http-tunnel-testkit" "$(modules_of_shard rest-http <<<"$more" | tr '\n' ' ' | sed 's/ $//')"
+check "rest-wire is the wire-format HTTP modules" "http1 http2-testkit http3" "$(modules_of_shard rest-wire <<<"$more" | tr '\n' ' ' | sed 's/ $//')"
+check "rest-other is every other module, the root and a new one included" ". http4 io tcp webtransport" "$(modules_of_shard rest-other <<<"$more" | sort | tr '\n' ' ' | sed 's/ $//')"
+check "an unknown third of rest is refused" "2" "$(modules_of_shard rest-sideways <<<"$more" 2>/dev/null; echo $?)"
+check "rest-http runs the connected task of each of its modules" \
+  ":http:connectedAndroidTest :http-core:connectedAndroidTest :http-json:connectedAndroidTest :http-quic:connectedAndroidTest :http-testkit:connectedAndroidTest :http-tunnel:connectedAndroidTest :http-tunnel-testkit:connectedAndroidTest" \
+  "$(shard_gradle_tasks rest-http | tr '\n' ' ' | sed 's/ $//')"
+other_tasks=" $(shard_gradle_tasks rest-other | tr '\n' ' ') "
+check "rest-other is the aggregate task less the quiche module's and the other two thirds'" "1" \
+  "$(case "$other_tasks" in " connectedAndroidTest -x :quic-quiche:connectedAndroidTest "*) echo 1 ;; *) echo 0 ;; esac)"
+every_other_left_out=1
+for m in $ANDROID_REST_HTTP_MODULES $ANDROID_REST_WIRE_MODULES; do
+  case "$other_tasks" in *" -x :$m:connectedAndroidTest -x :$m:connectedDebugAndroidTest "*) ;; *) every_other_left_out=0 ;; esac
+done
+check "rest-other leaves out every module of the other two thirds" "1" "$every_other_left_out"
+# Every module a third names is a module of the tree: a rename that left the old name here would run nothing of it.
+named_missing=""
+for m in $ANDROID_REST_HTTP_MODULES $ANDROID_REST_WIRE_MODULES; do
+  [ -f "$here/../../../$m/build.gradle.kts" ] || named_missing="$named_missing $m"
+done
+check "every module the thirds name exists" "" "$named_missing"
 check "the quic shard's tasks are the quiche module's" ":quic-quiche:connectedAndroidTest" "$(shard_gradle_tasks quic)"
 
 
 # The quiche shards cover every test class, and the workflow runs exactly them.
 root="$(cd "$here/../../.." && pwd)"
 check "a slice's tasks are the quiche module's" ":quic-quiche:connectedAndroidTest" "$(shard_gradle_tasks quic-core)"
-check "the workflow's matrix is the quiche slices and rest" "$ANDROID_QUIC_SHARDS rest" \
+check "the workflow's matrix is the quiche slices and the three thirds of rest" "$ANDROID_QUIC_SHARDS $ANDROID_REST_SHARDS" \
   "$(sed -nE 's/^ *shard: \[(.*)\]$/\1/p' "$root/.github/workflows/android_integration.yaml" | tr -d ',' )"
 for s in $ANDROID_QUIC_SHARDS; do
   check "slice $s has runner arguments" "1" "$([ -n "$(shard_runner_args "$s")" ] && echo 1 || echo 0)"
@@ -104,8 +129,10 @@ done
 # Every test class in the quiche module's instrumented APK (androidInstrumentedTest, coreTest, coreDeviceTest) lands in one slice:
 # the edge slices are halves of one package by hash, so the two are the one package's whole.
 unassigned=""
-edge_halves=$(for s in quic-edge-0 quic-edge-1; do shard_runner_args "$s"; done | grep -c 'numShards=2')
-check "the edge package is run by two halves" "2" "$edge_halves"
+edge_quarters=$(for s in $ANDROID_QUIC_SHARDS; do case "$s" in quic-edge-*) shard_runner_args "$s" ;; esac; done)
+check "the edge package is run by four quarters" "4" "$(grep -c 'numShards=4' <<<"$edge_quarters")"
+check "each quarter has an index of its own, 0 to 3" "0 1 2 3" "$(grep -o 'shardIndex=[0-9]*' <<<"$edge_quarters" | cut -d= -f2 | sort | tr '\n' ' ' | sed 's/ $//')"
+check "a fifth quarter is refused" "2" "$(shard_runner_args quic-edge-4 2>/dev/null; echo $?)"
 while IFS= read -r f; do
   pkg=$(sed -nE 's/^package +([A-Za-z0-9_.]+).*/\1/p' "$root/$f" | head -1)
   [ -n "$pkg" ] || continue

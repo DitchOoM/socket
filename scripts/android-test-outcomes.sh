@@ -46,12 +46,17 @@ modules_with_instrumented_tests() {
 # cover the module BY CONSTRUCTION, not by a list of classes someone has to extend:
 #   quic-device  every class outside `com.ditchoom.quic.quiche.core` (the Android* device classes)
 #   quic-core    every class under `com.ditchoom.quic.quiche.core` outside `...core.edge`
-#   quic-edge-0, quic-edge-1  `...core.edge`, divided by the runner's own numShards/shardIndex (a hash of each test), so the
-#                two halves are every edge test between them and no new class can fall outside both
+#   quic-edge-0 .. quic-edge-3  `...core.edge`, divided by the runner's own numShards/shardIndex (a hash of each test), so the
+#                four quarters are every edge test between them and no new class can fall outside all four
+# `rest` (every other module's tests) is run as three shards, divided by module name (`rest_shard_of_module`): a lane costs about three
+# minutes of emulator boot and build and a fixed time per module besides its tests, and one lane for every other module took 18.6 minutes
+# of a 19-minute step on API 29 (CI run 51832308839); the heavy HTTP modules are two of the three.
 # `quic_shard_of_class` is the same partition for one class name; .github/scripts/tests/android-test-outcomes.test.sh holds it
 # against every test class in the tree and against the workflow's matrix, so a shard missing from either side fails CI.
 ANDROID_QUIC_SHARD_MODULE="quic-quiche"
-ANDROID_QUIC_SHARDS="quic-device quic-core quic-edge-0 quic-edge-1"
+ANDROID_QUIC_SHARDS="quic-device quic-core quic-edge-0 quic-edge-1 quic-edge-2 quic-edge-3"
+ANDROID_EDGE_SHARD_COUNT=4
+ANDROID_REST_SHARDS="rest-http rest-wire rest-other"
 ANDROID_QUIC_CORE_PACKAGE="com.ditchoom.quic.quiche.core"
 ANDROID_QUIC_EDGE_PACKAGE="com.ditchoom.quic.quiche.core.edge"
 
@@ -69,15 +74,34 @@ quic_shard_of_class() {
   esac
 }
 
+# Whether $1 is one of the shards `rest` is run as.
+is_rest_shard() {
+  case " $ANDROID_REST_SHARDS " in *" $1 "*) return 0 ;; *) return 1 ;; esac
+}
+
+# The modules the first two thirds of `rest` run, by name: the application layer of HTTP, and the wire formats (HTTP/1.1, 2 and 3). They are
+# the heavy ones: about half of `rest`'s test time on the emulator. rest-other is every module that is neither, so a new module is in some
+# third without anyone adding it to a list.
+ANDROID_REST_HTTP_MODULES="http http-core http-json http-quic http-testkit http-tunnel http-tunnel-testkit"
+ANDROID_REST_WIRE_MODULES="http1 http1-testkit http2 http2-testkit http3"
+
+# The shard of `rest` that runs module $1 ("." is the root project).
+rest_shard_of_module() {
+  case " $ANDROID_REST_HTTP_MODULES " in *" $1 "*) echo rest-http; return ;; esac
+  case " $ANDROID_REST_WIRE_MODULES " in *" $1 "*) echo rest-wire; return ;; esac
+  echo rest-other
+}
+
 # The Gradle -P arguments, one word each, that pick shard $1's tests within its module; none for a shard that runs a whole module.
 shard_runner_args() {
   local p="-Pandroid.testInstrumentationRunnerArguments"
   case "$1" in
     quic-device) echo "$p.notPackage=$ANDROID_QUIC_CORE_PACKAGE" ;;
     quic-core) echo "$p.package=$ANDROID_QUIC_CORE_PACKAGE $p.notPackage=$ANDROID_QUIC_EDGE_PACKAGE" ;;
-    quic-edge-0) echo "$p.package=$ANDROID_QUIC_EDGE_PACKAGE $p.numShards=2 $p.shardIndex=0" ;;
-    quic-edge-1) echo "$p.package=$ANDROID_QUIC_EDGE_PACKAGE $p.numShards=2 $p.shardIndex=1" ;;
-    quic | rest | all) ;;
+    quic-edge-[0-9])
+      [ "${1#quic-edge-}" -lt "$ANDROID_EDGE_SHARD_COUNT" ] || { echo "unknown shard '$1'" >&2; return 2; }
+      echo "$p.package=$ANDROID_QUIC_EDGE_PACKAGE $p.numShards=$ANDROID_EDGE_SHARD_COUNT $p.shardIndex=${1#quic-edge-}" ;;
+    quic | rest | rest-* | all) is_rest_shard "$1" || [ "$1" = quic ] || [ "$1" = rest ] || [ "$1" = all ] || { echo "unknown shard '$1'" >&2; return 2; } ;;
     *) echo "unknown shard '$1'" >&2; return 2 ;;
   esac
 }
@@ -88,16 +112,31 @@ modules_of_shard() {
     quic | quic-*) is_quic_shard "$1" || [ "$1" = quic ] || { echo "unknown shard '$1'" >&2; return 2; }
       grep -Fx "$ANDROID_QUIC_SHARD_MODULE" || true ;;
     rest) grep -Fxv "$ANDROID_QUIC_SHARD_MODULE" || true ;;
+    rest-*) is_rest_shard "$1" || { echo "unknown shard '$1'" >&2; return 2; }
+      local module
+      while IFS= read -r module; do
+        [ "$module" = "$ANDROID_QUIC_SHARD_MODULE" ] || [ "$(rest_shard_of_module "$module")" != "$1" ] || echo "$module"
+      done ;;
     all) cat ;;
     *) echo "unknown shard '$1'" >&2; return 2 ;;
   esac
 }
 
-# The Gradle tasks shard $1 runs, one word each: its connected-test tasks, less the quiche module's for `rest`.
+# The Gradle tasks shard $1 runs, one word each: its connected-test tasks, less the quiche module's for `rest`. The first two thirds of `rest`
+# run the connected task of each of their modules; the third is the aggregate task less theirs and the quiche module's, so it is every other
+# module's, those a later commit adds included.
 shard_gradle_tasks() {
+  local module
   case "$1" in
     quic | quic-*) is_quic_shard "$1" || [ "$1" = quic ] || { echo "unknown shard '$1'" >&2; return 2; }
       echo ":quic-quiche:connectedAndroidTest" ;;
+    rest-http) for module in $ANDROID_REST_HTTP_MODULES; do echo ":${module}:connectedAndroidTest"; done ;;
+    rest-wire) for module in $ANDROID_REST_WIRE_MODULES; do echo ":${module}:connectedAndroidTest"; done ;;
+    rest-other)
+      echo "connectedAndroidTest -x :quic-quiche:connectedAndroidTest -x :quic-quiche:connectedDebugAndroidTest"
+      for module in $ANDROID_REST_HTTP_MODULES $ANDROID_REST_WIRE_MODULES; do
+        echo "-x :${module}:connectedAndroidTest -x :${module}:connectedDebugAndroidTest"
+      done ;;
     rest) echo "connectedAndroidTest -x :quic-quiche:connectedAndroidTest -x :quic-quiche:connectedDebugAndroidTest" ;;
     all) echo "connectedAndroidTest :quic-quiche:connectedAndroidTest" ;;
     *) echo "unknown shard '$1'" >&2; return 2 ;;

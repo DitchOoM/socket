@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           bash .github/scripts/real-bytes-guard.sh .
-          for c in AllocationGateIsolationCheck EntryPointIsolationCheck OptionsGrowthCheck DeletedFourXNamesCheck Http3CodecIsolationCheck OwnershipNamesCheck; do
+          for c in AllocationGateIsolationCheck EntryPointIsolationCheck OptionsGrowthCheck DeletedFourXNamesCheck Http3CodecIsolationCheck OwnershipNamesCheck Jdk17LauncherExcludesCheck; do
             java "scripts/$c.java" --selftest
             java "scripts/$c.java" .
           done

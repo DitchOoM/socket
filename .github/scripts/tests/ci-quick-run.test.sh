@@ -48,8 +48,23 @@ for line in open(root + "/.github/ci-quick-skips.txt"):
         import json
         fl = json.loads(full.group(1)) if full else []
         ql = json.loads(quick.group(1)) if quick else []
-        if len(fl) != 4 or len(ql) != 2 or any(x not in fl for x in ql):
-            bad.append(f"{f}/{job}: full run must hold 4 legs and quick 2 of them (full {len(fl)}, quick {len(ql)})")
+        if len(fl) != 6 or len(ql) != 2 or any(x not in fl for x in ql):
+            bad.append(f"{f}/{job}: full run must hold 6 legs and quick 2 of them (full {len(fl)}, quick {len(ql)})")
+        # A leg's step has 2400 s before the hang watchdog stops its worker (run 51832315917: the JDK 21 leg ran the whole of
+        # :quic-quiche:jvmTest and its three gates in one job, 40 minutes on a slow runner). Every leg is two jobs, the rest and
+        # :quic-quiche:jvmTest beside it, and no leg runs the whole suite in one.
+        groups = {}
+        for e in fl:
+            groups.setdefault((e["jfr"], e["launcher"]), []).append(e)
+        for k, es in groups.items():
+            if sorted(e["part"] for e in es) != ["quic", "rest"]:
+                bad.append(f"{f}/{job}: leg {k} is not one 'rest' job and one 'quic' job")
+            else:
+                rest = next(e for e in es if e["part"] == "rest")["tasks"].split()
+                quic = next(e for e in es if e["part"] == "quic")["tasks"].split()
+                for gate in (":quic-quiche:coreAllocationTest", ":quic-quiche:jvmAllocationC1Test", ":quic-quiche:timingSensitiveTest"):
+                    if gate not in rest or "-x" not in quic or quic[quic.index("-x") + 1:].count(gate) != 1:
+                        bad.append(f"{f}/{job}: leg {k}: {gate} must run in the rest job and be excluded from the quic job")
     else:
         if not re.search(r"inputs\.mode == 'quick' && '" + re.escape(lane) + r"' \|\| 'none'", b):
             bad.append(f"{f}/{job}: leg '{lane}' is not excluded only by the quick mode")

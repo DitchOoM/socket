@@ -402,13 +402,16 @@ jobs:
         # No arm64 lane: GitHub's arm64 runners offer no KVM, and an unaccelerated emulator cannot
         # finish this suite inside the job's budget. The arm64 JNI build is covered by build-linux.
         api-level: [29, 35, 36]
-        # Five emulators of each level, because the suite does not fit one inside the step's RUN_TESTS_MINUTES: every module's
+        # Nine emulators of each level, because the suite does not fit one inside the step's RUN_TESTS_MINUTES: every module's
         # commonTest runs on the device since 12-13 (4,123 tests on API 35), and :quic-quiche's 1,490 took 560 s of tests on an
         # API 29 emulator before it ran out of time at 960 s (run 49319131987), after ~390 s of boot, lane inputs and build.
-        # `rest` is every other module's tests; the quiche module's are the four `quic-*` shards, which cover it by construction
+        # The step must end with a third of its time left on the slowest lane: in run 51832308839 API 29 `rest` ran out of it (18.6 min
+        # of 19; 16.1 on 35) and quic-edge-0 took 15.1 min against 10.9 for quic-edge-1, a hash half that was heavier. So the other
+        # modules' tests are three shards by module name (rest-http, rest-wire, rest-other) and the edge package four quarters.
+        # The quiche module's are the six `quic-*` shards, which cover it by construction
         # (package filters and the runner's numShards, scripts/android-test-outcomes.sh), and
         # .github/scripts/tests/android-test-outcomes.test.sh fails when this list and that script's disagree.
-        shard: [quic-device, quic-core, quic-edge-0, quic-edge-1, rest]
+        shard: [quic-device, quic-core, quic-edge-0, quic-edge-1, quic-edge-2, quic-edge-3, rest-http, rest-wire, rest-other]
     name: android-emulator (${{ matrix.api-level }}, ${{ matrix.shard }})
     steps:
       - name: checkout
