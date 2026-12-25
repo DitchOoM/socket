@@ -2533,6 +2533,18 @@ public final class com/ditchoom/transport/TlsFault$RefusedByPeerAs : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/TlsFault$ServerNameNotTaken : com/ditchoom/transport/TlsFault {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
+	public fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/TlsFault$SetupFailed : com/ditchoom/transport/TlsFault {
 	public fun <init> (Lcom/ditchoom/transport/TlsSetupStep;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -2599,6 +2611,7 @@ public final class com/ditchoom/transport/TlsSetupStep : java/lang/Enum {
 	public static final field Context Lcom/ditchoom/transport/TlsSetupStep;
 	public static final field HandshakeThread Lcom/ditchoom/transport/TlsSetupStep;
 	public static final field HostnameVerification Lcom/ditchoom/transport/TlsSetupStep;
+	public static final field MinimumVersion Lcom/ditchoom/transport/TlsSetupStep;
 	public static final field ServerMethod Lcom/ditchoom/transport/TlsSetupStep;
 	public static final field SocketAttach Lcom/ditchoom/transport/TlsSetupStep;
 	public static final field SslObject Lcom/ditchoom/transport/TlsSetupStep;

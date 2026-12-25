@@ -33,6 +33,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'http/client',
         'http/redirects',
+        'http/urls',
         'http/http3-first',
         'http/slow-consumers',
         'http/transfer-progress',

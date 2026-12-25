@@ -177,6 +177,8 @@ class Tape(
         fun flush(
             room: Int,
             puts: List<Boolean> = emptyList(),
+            /** Whether the lane had stopped reading in this turn ([Outlet.readsStarved]). */
+            starved: Boolean = false,
             /** What happens elsewhere while the machine writes, once: another link's event, as from its own thread. */
             during: () -> Unit = {},
         ): Written {
@@ -186,6 +188,8 @@ class Tape(
             val elsewhere = arrayListOf(during)
             val outlet =
                 object : Outlet {
+                    override val readsStarved: Boolean get() = starved
+
                     override fun buffer(): WriteBuffer {
                         elsewhere.removeFirstOrNull()?.invoke()
                         return out

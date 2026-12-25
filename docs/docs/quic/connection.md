@@ -48,6 +48,22 @@ connected.fold(
 
 `TransportConfig.connectTimeout` of the `config` argument bounds the whole connect.
 
+### Link-local addresses
+
+A link-local IPv6 address (`fe80::…`) needs the interface it is on, its zone. No host text holds one (`Host.parse` answers `ZoneInText`), so give it typed,
+by the interface's name or number:
+
+```kotlin
+val peer = Host.Literal(IpAddress("fe80::1%en0"))                                  // user input: IpAddress.parse
+val greeted = connectQuic(Quiche, Dial(peer, Port(4433)), Alpn("myproto")) {
+    openStream { write { writeText("hello neighbour!") } }
+}
+```
+
+It is the same for `Origin.Https(peer, port)`, which `connectHttp3` and WebTransport take, and for `BindTo.at(IpAddress("fe80::1%en0"), port)` on a server.
+The zone stays on this host: it is no part of the server name, the certificate check or the `:authority`. A zone no interface has fails at once: a connect
+with `Unreachable`, a bind as an address the host does not have.
+
 ## Owners
 
 A connection, and a listener, can belong to an owner (`connectionScope { }`), which ends everything it holds when it ends.

@@ -252,6 +252,7 @@ enum class TlsSetupStep(
     ServerMethod("get the TLS server method"),
     ClientMethod("get the TLS client method"),
     Context("create the SSL context"),
+    MinimumVersion("set the lowest TLS version"),
     SslObject("create the SSL object"),
     AlpnOffer("configure the ALPN offer"),
     ClientTrustStore("load the CA certificates that verify clients"),
@@ -342,6 +343,25 @@ sealed interface TlsFault : TransportFailure.Tls {
             override val retry: Retry
                 get() = if (oneOf.isNotEmpty() && oneOf.all { it.retryAfter(phase) === Retry.NotAsIs }) Retry.NotAsIs else Retry.Transient
         }
+
+    /**
+     * The TLS library of this platform takes [name] as no server name (the JVM's takes letters, digits and inner hyphens in a label, RFC 952),
+     * and the certificate has to be checked against the name, so no connect was made: nothing was resolved or dialled. Another name for the
+     * host helps, or a certificate check that names no host (`HostnameCheck.Skipped`), which connects without SNI.
+     */
+    @Value
+    class ServerNameNotTaken(
+        val name: String,
+    ) : TlsFault {
+        override val description: String
+            get() =
+                "The TLS library of this platform takes '$name' as no server name (only letters, digits and inner hyphens in a label), " +
+                    "so the certificate cannot be checked against it. Connect by another name, or use a certificate check " +
+                    "that skips the host name (HostnameCheck.Skipped), which connects without SNI"
+        override val state: FailureFacts.State get() = TransportStates.neverOpened
+        override val cause: Cause get() = Cause.Caller
+        override val retry: Retry get() = Retry.NotAsIs
+    }
 
     /** The TLS stack failed and said [detail]. */
     @Value

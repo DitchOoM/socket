@@ -60,6 +60,17 @@ internal open class TrackedBufferFactory(
         byteOrder: ByteOrder,
     ): PlatformBuffer = source.wrap(array, byteOrder)
 
+    /** How many buffers were taken and not given back. */
+    fun stillOut(): Int {
+        var count = 0
+        var node = out.load()
+        while (node != null) {
+            if (node.slot.load() != null) count++
+            node = node.next
+        }
+        return count
+    }
+
     /** Every buffer still out, given back. */
     fun releaseAll() {
         var node = out.exchange(null)

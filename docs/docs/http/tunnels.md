@@ -39,7 +39,10 @@ when (val opened = tunnels.open(request)) {
 
 A refusal is a value, never an exception: the server's status is in `Declined`, an HTTP/2 server that did not send
 `SETTINGS_ENABLE_CONNECT_PROTOCOL` is `ExtendedConnectNotEnabled` (nothing was sent), and a connection that ended first is
-`Unavailable` with the failure.
+`Unavailable` with the failure. So is a server that does not answer: 15 seconds after the request went out, whatever interim answers came
+meanwhile, the open ends with `Unavailable(DeadlinePassed)`. Both openers take another wait as `answerWait`, for a proxy that
+dials for a long time before it answers a `CONNECT`, say: `Http1Tunnels(transport, scope, answerWait = Deadline.Within(1.minutes))`. It is a
+wait of its own, which neither the connect limit nor an HTTP/2 connection's `readPolicy` changes.
 
 ## One HTTP/2 connection for requests and tunnels
 

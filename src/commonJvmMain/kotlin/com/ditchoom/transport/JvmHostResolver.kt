@@ -11,10 +11,13 @@ import java.net.UnknownHostException
  * cancel its wait for. The lookup itself cannot be interrupted (the JDK sits in the native resolver), so
  * see [BlockingHostResolver].
  */
-internal val JvmHostResolver: HostResolver =
+internal val JvmHostResolver: HostResolver = jvmHostResolver(InetAddress::getAllByName)
+
+/** [JvmHostResolver] over [query], which is asked for the name as written: with the dot of an absolute one. */
+internal fun jvmHostResolver(query: (String) -> Array<InetAddress>): HostResolver =
     blockingLookupResolver { name ->
         try {
-            val records = InetAddress.getAllByName(name.ascii)
+            val records = query(name.lookup)
             resolvedInOrder(ipAddressesOf(records.map { it.hostAddress }), name)
         } catch (_: UnknownHostException) {
             Resolution.Failed(name, ResolveFailure.NotFound)

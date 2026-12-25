@@ -40,3 +40,13 @@ listed quic-quiche/testcerts quiche.md
 listed quic-quiche/src/jvmTest/resources/certs quiche.md
 listed quic-quiche/src/androidInstrumentedTest/resources/certs quiche.md
 listed testsuite/src/jvmTest/resources/certs quiche.md
+header http-core/src/commonTest/kotlin/com/ditchoom/http/WptUrlVectors.kt wpt-url.md
+header http-core/src/commonTest/kotlin/com/ditchoom/http/WptUrlTables.kt wpt-url.md
+header http-core/src/commonTest/kotlin/com/ditchoom/http/WptUrlLedgerTest.kt wpt-url.md
+header http-core/src/commonTest/kotlin/com/ditchoom/http/WptUrlDeviations.kt wpt-url.md
+header http/src/commonTest/kotlin/com/ditchoom/http/client/WptPercentEncodingVectors.kt wpt-url.md
+header http/src/commonTest/kotlin/com/ditchoom/http/client/WptPercentEncodingTest.kt wpt-url.md
+header http1/src/commonTest/kotlin/com/ditchoom/http/h1/GardenTrophies.kt http-garden.md
+header http1/src/commonTest/kotlin/com/ditchoom/http/h1/GardenTables.kt http-garden.md
+header http1/src/commonTest/kotlin/com/ditchoom/http/h1/GardenLedgerTest.kt http-garden.md
+header http1/src/commonTest/kotlin/com/ditchoom/http/h1/GardenDeviations.kt http-garden.md

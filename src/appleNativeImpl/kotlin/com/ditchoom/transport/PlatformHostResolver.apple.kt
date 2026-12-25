@@ -23,7 +23,7 @@ private object DnsServiceHostResolver : HostResolver {
     override suspend fun resolve(name: Host.Name): Resolution =
         suspendCancellableCoroutine { continuation ->
             val query =
-                nw_helper_resolve_start(name.ascii, LOOKUP_TIMEOUT_MS) { addresses, status, raw ->
+                nw_helper_resolve_start(name.lookup, LOOKUP_TIMEOUT_MS) { addresses, status, raw ->
                     val answer =
                         when (status) {
                             STATUS_ANSWERED -> {

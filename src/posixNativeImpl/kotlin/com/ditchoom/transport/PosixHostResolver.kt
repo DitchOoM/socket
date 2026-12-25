@@ -64,7 +64,7 @@ private object PosixLookup {
             hints.ai_family = AF_UNSPEC
             hints.ai_socktype = SOCK_STREAM
             val result = allocPointerTo<addrinfo>()
-            val ret = getaddrinfo(name.ascii, null, hints.ptr, result.ptr)
+            val ret = getaddrinfo(name.lookup, null, hints.ptr, result.ptr)
             if (ret != 0) {
                 return@memScoped Resolution.Failed(name, failureOf(ret))
             }

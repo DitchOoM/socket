@@ -44,7 +44,8 @@ Note: The `tcp-port-used` npm package is used in tests to verify port availabili
 
 ## Link-local addresses and zones
 
-A bind or a connect to a link-local IPv6 address takes its zone by name (`fe80::1%en0`) or by number (`fe80::1%10`) on every system. Node
+A bind or a connect to a link-local IPv6 address takes its zone by name (`fe80::1%en0`) or by number (`fe80::1%10`) on every system,
+given typed: `Host.Literal` of the address `IpAddress.parse` read, as no host text holds a zone. Node
 itself reads one form only, a name on Linux and macOS and a number on Windows, and drops the other without a word, so the library looks the
 other form up in `os.networkInterfaces()`. That list has the interfaces that are up and have an address: a listener on a zone it has to look
 up there and does not find is refused with `TransportFailure.Listen.AddressNotLocal`.

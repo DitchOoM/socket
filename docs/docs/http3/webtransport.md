@@ -24,13 +24,14 @@ receiver, and it is closed when the block ends (cleanly after a return). The cal
 session was established, in which case the block did not run:
 
 ```kotlin
+import com.ditchoom.http.Authority
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 
 connectHttp3(Quiche, Origin.Https("example.com", 443), webTransport = WebTransportUse.On()) {
     val connected =
-        connectWebTransport(WebTransportRequest(authority = "example.com", path = "/wt")) {
+        connectWebTransport(WebTransportRequest(authority = Authority("example.com"), path = "/wt")) {
             // this: WebTransportSession
             openStream {
                 write(Ping(1), PingEncoder, SendEnd.Finish)
@@ -40,6 +41,9 @@ connectHttp3(Quiche, Origin.Https("example.com", 443), webTransport = WebTranspo
         }
 }
 ```
+
+The server has 15 seconds in all to answer the CONNECT; past it the call answers `DeadlinePassed`. `WebTransportRequest(..., answerWait = ...)`
+takes another wait, `Deadline.UntilClosed` none.
 
 To dial a session from a URL, `connectWebTransport(engine, url)` opens one on an owner, in the same three forms as `connectTcp` and
 `connectQuic`. It is in `http3` (it brings up an HTTP/3 connection on the owner and a session on it), and answers the neutral
@@ -221,6 +225,7 @@ the connection's reader, with no copy and no suspension). Either way the datagra
 while the block runs.
 
 ```kotlin given="connection: Http3Connection, request: WebTransportRequest"
+import com.ditchoom.http.Authority
 import com.ditchoom.http.h3.webtransport.SessionDatagrams
 import com.ditchoom.http.h3.webtransport.WebTransportDatagramDelivery
 import com.ditchoom.http.h3.webtransport.WebTransportDatagramReceiver
@@ -233,7 +238,7 @@ connection.connectWebTransport(request) {
 }
 
 // Lent to a receiver, on the connection's reader:
-val direct = WebTransportRequest("example.com", "/wt", datagrams = WebTransportDatagramDelivery.Direct(WebTransportDatagramReceiver { println(readInt()) }))
+val direct = WebTransportRequest(Authority("example.com"), "/wt", datagrams = WebTransportDatagramDelivery.Direct(WebTransportDatagramReceiver { println(readInt()) }))
 ```
 
 ## Draining and Closing

@@ -211,6 +211,7 @@ internal fun dialRepeat(why: Failure): Repeat =
                 is TransportFailure.Tls.NoApplicationProtocol,
                 is TransportFailure.Tls.IdentityUnusable,
                 is TlsFault.Platform,
+                is TlsFault.ServerNameNotTaken,
                 is TransportFailure.Connect.OutOfMemory,
                 is TransportFailure.Connect.DescriptorsExhausted,
                 is TransportFailure.Resource,

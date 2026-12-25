@@ -835,3 +835,36 @@ Two examples, both from December 2026:
   the size: `docs/perf-log.md`.
 
 Kernel stacks and socket lists name every program on a machine. Keep them out of commits, pull requests and artifacts.
+
+## A wait has one end: `WaitSuite` (`:io-testkit`, experimental)
+
+A wait that starts again with every piece that arrives passes its deadline many times over. That can happen in every protocol, so
+the scenarios are one set (`com.ditchoom.io.testkit.wait`), each on the hand clock with a deadline D: the peer sends nothing;
+the answer one byte at a time, each just before D; pieces that carry nothing (empty frames, unknown frames, pings, keep-alives,
+comments, interim heads) each just before D; a message whole but for its last byte; the answer, then an end that never comes
+(the next read waits from its own call); what is there already with a zero deadline; a cancelled wait that leaves what came for
+the next read; a deadline that passes with a part held, which the next read gets whole; a byte due
+in the instant the deadline passes (it goes to one of the two reads, never lost). A protocol runs them by describing itself: its documented rule (`OneEndInAll`, or `SinceProgress` and what counts), where it documents it, what its
+bytes look like and how to open one read over a peer that plays a script.
+
+```kotlin skip="sketch of a protocol's own description: its machine and wire are the reader's own"
+internal object MyHeadWait : WaitSubject {
+    override val name = "my protocol, request head"
+    override val rule = WaitRule.OneEndInAll
+    override val documented = Documented.Stated("MyOptions.headWait", "one wait in all, which nothing restarts")
+    override val wire = WaitWire(answer = myHeadBytes, nothing = mapOf("ping" to myPingBytes))
+    override fun TestScope.open(script: PeerScript): WaitReader {
+        val link = MyRig(handClock()).also { script.playInto(this) { bytes -> it.peerSends(bytes) } }
+        return WaitReader { deadline -> link.readHead(Deadline.Within(deadline)).asWaitAnswer() }
+    }
+}
+class MyHeadWaitTests : WaitSuite(MyHeadWait)
+```
+
+A row that does not hold is pinned in `deviations` with its reason and the trace it has today: the suite fails when the behaviour
+changes either way, so the pin leaves in the commit that cures it. A protocol that documents nothing says so with
+`Documented.NotStated`. Every test prints `WAITKIT | protocol | scenario | what happened | verdict`; the table of a report is
+made from those lines. The kit proves itself on a made-up protocol with eight flaws (`WaitSuiteCatchesFlawsTest`). The rows of
+the protocols are in the `*WaitTests` of their modules: io's reads and messages, TLS, HTTP/1.1, HTTP/2 and HTTP/3 at both ends, tunnels, WebTransport and a QUIC stream through quiche. None has a pin.
+
+A wait that no caller chooses (the answer to a tunnel, 15 seconds) names itself as the subject's `deadline`; the scenarios then play on that one.

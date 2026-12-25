@@ -61,6 +61,7 @@ class TransportFailureContractTest : FailureTreeContract() {
             is TlsFault.NotATlsVersion,
             is TlsFault.NotATlsWireVersion,
             is TlsFault.CertificateTooLarge,
+            is TlsFault.ServerNameNotTaken,
             -> true
             // An alert of the peer in the handshake leaves no connection; on an open one it ends it.
             is TlsFault.RefusedByPeer -> failure.phase == TlsIoPhase.Handshake
@@ -271,6 +272,7 @@ private fun allLeaves(): List<TransportFailure> {
             TlsFault.NotATlsVersion("x"),
             TlsFault.NotATlsWireVersion(0),
             TlsFault.CertificateTooLarge(1.bytes),
+            TlsFault.ServerNameNotTaken("a_b.test"),
             IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(1), DETAIL),
             IoFault.CallRejected(SocketOperation.Connect, PlatformCode.Errno(22), DETAIL),
             IoFault.ConnectCancelled,
@@ -349,6 +351,7 @@ private fun leafName(leaf: TransportFailure): String =
         is TlsFault.NotATlsVersion -> "NotATlsVersion"
         is TlsFault.NotATlsWireVersion -> "NotATlsWireVersion"
         is TlsFault.CertificateTooLarge -> "CertificateTooLarge"
+        is TlsFault.ServerNameNotTaken -> "ServerNameNotTaken"
         is IoFault.Unmapped -> "Unmapped"
         is IoFault.CallRejected -> "CallRejected"
         IoFault.ConnectCancelled -> "ConnectCancelled"

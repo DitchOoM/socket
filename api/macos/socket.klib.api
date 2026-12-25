@@ -182,6 +182,7 @@ final enum class com.ditchoom.transport/TlsSetupStep : kotlin/Enum<com.ditchoom.
     enum entry Context // com.ditchoom.transport/TlsSetupStep.Context|null[0]
     enum entry HandshakeThread // com.ditchoom.transport/TlsSetupStep.HandshakeThread|null[0]
     enum entry HostnameVerification // com.ditchoom.transport/TlsSetupStep.HostnameVerification|null[0]
+    enum entry MinimumVersion // com.ditchoom.transport/TlsSetupStep.MinimumVersion|null[0]
     enum entry ServerMethod // com.ditchoom.transport/TlsSetupStep.ServerMethod|null[0]
     enum entry SocketAttach // com.ditchoom.transport/TlsSetupStep.SocketAttach|null[0]
     enum entry SslObject // com.ditchoom.transport/TlsSetupStep.SslObject|null[0]
@@ -2425,6 +2426,25 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.RefusedByPeerAs.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.RefusedByPeerAs.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.RefusedByPeerAs.toString|toString(){}[0]
+    }
+
+    final class ServerNameNotTaken : com.ditchoom.transport/TlsFault { // com.ditchoom.transport/TlsFault.ServerNameNotTaken|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.transport/TlsFault.ServerNameNotTaken.<init>|<init>(kotlin.String){}[0]
+
+        final val cause // com.ditchoom.transport/TlsFault.ServerNameNotTaken.cause|{}cause[0]
+            final fun <get-cause>(): com.ditchoom.outcome/FailureFacts.Cause // com.ditchoom.transport/TlsFault.ServerNameNotTaken.cause.<get-cause>|<get-cause>(){}[0]
+        final val description // com.ditchoom.transport/TlsFault.ServerNameNotTaken.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.transport/TlsFault.ServerNameNotTaken.description.<get-description>|<get-description>(){}[0]
+        final val name // com.ditchoom.transport/TlsFault.ServerNameNotTaken.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.transport/TlsFault.ServerNameNotTaken.name.<get-name>|<get-name>(){}[0]
+        final val retry // com.ditchoom.transport/TlsFault.ServerNameNotTaken.retry|{}retry[0]
+            final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.transport/TlsFault.ServerNameNotTaken.retry.<get-retry>|<get-retry>(){}[0]
+        final val state // com.ditchoom.transport/TlsFault.ServerNameNotTaken.state|{}state[0]
+            final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TlsFault.ServerNameNotTaken.state.<get-state>|<get-state>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.ServerNameNotTaken.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.ServerNameNotTaken.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.ServerNameNotTaken.toString|toString(){}[0]
     }
 
     final class SetupFailed : com.ditchoom.transport/TlsFault { // com.ditchoom.transport/TlsFault.SetupFailed|null[0]

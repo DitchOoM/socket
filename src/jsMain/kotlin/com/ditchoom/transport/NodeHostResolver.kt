@@ -13,7 +13,7 @@ internal object NodeHostResolver : HostResolver {
     override suspend fun resolve(name: Host.Name): Resolution {
         if (!isNodeJs) return Resolution.Failed(name, ResolveFailure.Unsupported)
         return suspendCancellableCoroutine { cont ->
-            lookupAll(name.ascii) { error, records ->
+            lookupAll(name.lookup) { error, records ->
                 if (cont.isCompleted) return@lookupAll
                 if (error != null) {
                     cont.resume(Resolution.Failed(name, failureOf(error.code as? String)))

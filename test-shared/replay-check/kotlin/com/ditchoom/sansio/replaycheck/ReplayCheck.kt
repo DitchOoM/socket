@@ -25,6 +25,7 @@ import com.ditchoom.sansio.OfflinePassEnded
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.ReadsStarved
 import com.ditchoom.sansio.Recorded
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordsRealBytes
@@ -165,11 +166,13 @@ fun replayCheck(
                 }
                 is FlushBegan -> {
                     var room = 0
+                    var starved = false
                     val puts = ArrayList<Boolean>()
                     var j = i + 1
                     while (j < original.size && original[j].fact !is FlushEnded && original[j].fact !is FlushBegan) {
                         when (val g = original[j].fact) {
                             is RoomGiven -> room = g.room
+                            is ReadsStarved -> starved = true
                             is LinkAnswered -> puts += g.answer == Put.Taken
                             else -> execute(original[j])
                         }
@@ -177,7 +180,7 @@ fun replayCheck(
                     }
                     clock.advanceTo(f.now)
                     val l = links[f.link] ?: error("a turn with no link")
-                    val _ = l.flush(room, puts)
+                    val _ = l.flush(room, puts, starved)
                     i = j
                 }
                 is LinkEnded -> {

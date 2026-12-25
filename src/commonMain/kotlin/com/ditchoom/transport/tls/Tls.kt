@@ -54,10 +54,7 @@ sealed interface TlsResumption {
     /** Resumed; the platform does not say whether from a ticket or a session id: JSSE under TLS 1.2. */
     data object Resumed : TlsResumption
 
-    /**
-     * The platform does not say whether the handshake resumed: Network.framework on Apple, or JSSE when the session it
-     * settled on was made in the same millisecond the handshake began.
-     */
+    /** The platform does not say whether the handshake resumed: Network.framework on Apple. */
     data object Unreported : TlsResumption
 }
 

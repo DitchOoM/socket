@@ -46,7 +46,7 @@ private object SystemDnsResolver : HostResolver {
             continuation.invokeOnCancellation { signal.cancel() }
             DnsResolver.getInstance().query(
                 null,
-                name.ascii,
+                name.lookup,
                 DnsResolver.FLAG_EMPTY,
                 Runnable::run,
                 signal,

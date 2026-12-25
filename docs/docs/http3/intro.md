@@ -80,7 +80,7 @@ response.close() // the response's reader holds buffers until you close it
 ## Server
 
 `bindHttp3` binds a QUIC server and routes each request to your `onRequest` handler, which
-receives an `Http3ServerExchange` (the shared `ServerExchange` every HTTP version's server hands out, plus this request's `scheme` and `authority`) and
+receives an `Http3ServerExchange` (the shared `ServerExchange` every HTTP version's server hands out, plus this request's `scheme`; the host it is for is `request.authority`) and
 returns the `Responded` its answer gave. Only `respond` and `reset` create one, so a handler that answers nothing does not compile, and there is no implicit `500`:
 
 ```kotlin

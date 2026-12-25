@@ -98,6 +98,7 @@ internal fun tlsEnd(failure: TransportFailure.Tls): End =
         is TlsFault.NotATlsVersion,
         is TlsFault.NotATlsWireVersion,
         is TlsFault.CertificateTooLarge,
+        is TlsFault.ServerNameNotTaken,
         is TransportFailure.Tls.NoApplicationProtocol,
         is TransportFailure.Tls.CertificateHashPinning,
         is TransportFailure.Tls.ServerCertificateRejected,

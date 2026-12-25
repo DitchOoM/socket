@@ -34,6 +34,8 @@ import com.ditchoom.buffer.pool.BufferPool
  *
  * What it counts, off [LinearMemoryAllocator]'s own counters:
  *  - kept: the bytes taken and not released (`totalAllocated - freeListBytes`) at the class's end less at its start;
+ *  - fixtures: the buffers of `FixtureBuffers` the class took and did not give back. Its next user gives back whatever is out, so without
+ *    this count a class that forgets is charged a few bytes, or none, and the class after it gets them;
  *  - grown: how far the pool had to grow, the high-water mark a class's peak need set. This one never comes back.
  */
 internal object WasmLinearMemoryGuard {
@@ -76,6 +78,15 @@ internal object WasmLinearMemoryGuard {
             "OutstandingCounterTests" to 64 * 1024 * 1024,
         )
 
+    private var fixturesOut: () -> Int = { 0 }
+
+    /** A module whose fixtures come from `FixtureBuffers` says how many of them are out. */
+    fun fixturesAre(out: () -> Int) {
+        fixturesOut = out
+    }
+
+    fun fixtures(): Int = fixturesOut()
+
     const val GUARD_TEST: String = "wasmLinearMemoryGuard"
 
     /** Gives back the idle runs of the shared pool; a run that is out stays out, and so does the slab it came from. */
@@ -94,9 +105,13 @@ internal object WasmLinearMemoryGuard {
         keptBytes: Int,
         grownBytes: Int,
         runsOut: Int,
+        fixturesOut: Int,
         worst: String,
     ): String {
-        val problems = ArrayList<String>(2)
+        val problems = ArrayList<String>(4)
+        if (fixturesOut > 0) {
+            problems += "left $fixturesOut buffers of its fixtures out (an @AfterTest calls FixtureBuffers.releaseAll())"
+        }
         val keptBound = KEPT_ALLOWED[suite] ?: MAX_KEPT_BYTES
         if (keptBytes > keptBound) {
             problems += "kept $keptBytes bytes of wasm linear memory (bound $keptBound): unreleased buffers"
@@ -116,7 +131,7 @@ internal object WasmLinearMemoryGuard {
 }
 
 @JsFun(
-    """(settle, idle, kept, pool, verdict) => {
+    """(settle, idle, kept, pool, fixtures, verdict) => {
   const orig = console.log.bind(console);
   const suites = [];
   const field = (line, key) => {
@@ -133,7 +148,7 @@ internal object WasmLinearMemoryGuard {
       const top = suites[suites.length - 1];
       if (type === 'testSuiteStarted') {
         settle();
-        suites.push({ name, kept: kept(), idle: idle(), pool: pool(), tests: 0, leaks: [] });
+        suites.push({ name, kept: kept(), idle: idle(), fixtures: fixtures(), pool: pool(), tests: 0, leaks: [] });
       } else if (type === 'testStarted' && top) {
         top.tests++;
         top.t0 = kept();
@@ -148,9 +163,10 @@ internal object WasmLinearMemoryGuard {
           const k = kept() - top.kept;
           const g = pool() - top.pool;
           const out = idle() - top.idle;
+          const left = fixtures() - top.fixtures;
           const worst = top.leaks.sort((a, b) => b.d - a.d).slice(0, 5).map((l) => l.name + ' (' + l.d + ' B)').join(', ') || 'none individually';
-          if (k !== 0 || g !== 0 || out !== 0) orig('WASMMEM ' + top.name + ' kept=' + k + ' grown=' + g + ' runsOut=' + out + ' tests=' + top.tests);
-          const why = verdict(top.name, k, g, out, worst);
+          if (k !== 0 || g !== 0 || out !== 0 || left !== 0) orig('WASMMEM ' + top.name + ' kept=' + k + ' grown=' + g + ' runsOut=' + out + ' fixturesOut=' + left + ' tests=' + top.tests);
+          const why = verdict(top.name, k, g, out, left, worst);
           if (why) {
             const flow = field(line, 'flowId');
             const tail = flow ? " flowId='" + flow + "'" : '';
@@ -170,7 +186,8 @@ private external fun install(
     idle: () -> Int,
     kept: () -> Int,
     pool: () -> Int,
-    verdict: (String, Int, Int, Int, String) -> String,
+    fixtures: () -> Int,
+    verdict: (String, Int, Int, Int, Int, String) -> String,
 )
 
 @EagerInitialization
@@ -185,6 +202,7 @@ private fun start() {
         WasmLinearMemoryGuard::idle,
         WasmLinearMemoryGuard::kept,
         WasmLinearMemoryGuard::pool,
+        WasmLinearMemoryGuard::fixtures,
         WasmLinearMemoryGuard::verdict,
     )
 }

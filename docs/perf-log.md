@@ -3680,3 +3680,11 @@ The budget of 256 KiB counts the empty rest of a filled run too (`PendingRuns`);
 | 64 KiB | 8 | 70.1 k (66.4 to 79.5) | 74.2 k (64.4 to 75.1) | 1.137 (1.125 to 1.146) | 1.132 (1.127 to 1.140) |
 
 Messages of 5,500 bytes pay for the true bound: 37 % and 28 % more write calls each, 8 % and 7 % fewer a second, where the ranges overlap. The others do not change beyond their spread. A larger budget only to win this back is refused; a message that goes on in the next run would leave no rest, and is not built.
+
+## 2026-12-25 (rejected): quiche's pacer burst after idle (upstream 21ef07c)
+
+Upstream refills the pacer's burst tokens when the flight drains without loss. Tried as a patch of ours, then taken out before a release: it works against
+our own burst rule (0083). `PacerBurstTests.aLateSenderAndAPunctualOneShareALineWithAShallowQueue`: a sender whose timers are 5 ms late gets 39% of a shared
+line with it and 49% without (floor 40%), on the Mac (FFM, JNI) and on Linux. `PacerAfterIdleVirtualTests` (20 ms round trip, 40 Mbit, 100 KB after 1 MB) takes
+30 ms with BBR2 after 10 s idle and without the idle, measured without the patch: there was no loss of time for it to cure. To be looked at again when
+quiche itself is updated, where the change comes along.

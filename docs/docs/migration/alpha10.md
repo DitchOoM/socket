@@ -566,7 +566,7 @@ An HTTP/3 server answers on the same exchange the HTTP/2 server does, and the sa
 | `response.sendHeaders(status, fields)`, `response.writeBody(chunk)`, `response.finish(trailers)` | `respond(head) { write { ... }; closeWrite(trailers) }`; the block's return ends the response |
 | `response.reset(Http3ErrorCode.REQUEST_REJECTED)` (a `Long`) | `reset(QuicAppErrorCode(Http3ErrorCode.REQUEST_REJECTED))` on the `Http3ServerExchange` |
 | `request.method`, `request.path`, `request.headers` | `request.head.method`, `request.head.target`, `request.head.fields` |
-| `request.scheme`, `request.authority` | `scheme`, `authority` on the `Http3ServerExchange` |
+| `request.scheme`, `request.authority` | `scheme` on the `Http3ServerExchange`; `authority` there too, and since alpha14 `request.authority`, a `RequestAuthority` |
 | `request.body` (a `ByteIn`) | `request.body` (a `ReceiveStream`, which is a `ByteIn`) |
 | `com.ditchoom.http.h3.server.Responded` | `com.ditchoom.http.Responded` |
 | `bindHttp3(..., qpackCapacity = c, replaySafety = r, webTransport = w)` | `bindHttp3(..., options = Http3ServerOptions.Default.withQpackCapacity(c).withReplaySafety(r).withWebTransport(w))`; the same for `serveHttp3` |
