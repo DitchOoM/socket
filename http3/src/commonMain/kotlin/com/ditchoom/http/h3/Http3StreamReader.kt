@@ -58,6 +58,9 @@ internal class Http3StreamReader(
     private var over: Over = Over.No
     private var ignored = IgnoredInput.Nothing
 
+    /** The clock of the reader's stream: what its waits and its body's bounded reads are measured on. */
+    val clock: com.ditchoom.sansio.Clock get() = stream.clock
+
     /** [H3Stream.begins] of the reader's stream. */
     fun begins(wait: Duration): WaitEnd = stream.begins(wait)
 

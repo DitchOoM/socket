@@ -196,7 +196,7 @@ internal class BrowserReceiveStream(
             }
         }
 
-    override val scopedReads: ScopedReads = ChunkedReads(chunks)
+    override val scopedReads: ScopedReads = ChunkedReads(chunks, clock = MonotonicClock)
 
     /** Cancel the receive side (`STOP_SENDING`) carrying [code]: our reads end `WeClosed(code)` from now on. */
     override fun stop(code: WebTransportAppErrorCode) {

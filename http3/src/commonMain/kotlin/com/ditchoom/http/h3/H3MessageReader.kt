@@ -42,7 +42,7 @@ internal class H3MessageReader(
     /** [Trailers.NotReached] until [body] was read to its end, then [Trailers.Received] when a trailing HEADERS frame ended it and [Trailers.None] when the stream's last DATA did. */
     fun trailers(): Trailers = trailers
 
-    val body: ReceiveStream = H3Body(BodyChunks(), memory)
+    val body: ReceiveStream = H3Body(BodyChunks(), memory, reader.clock)
 
     private inner class BodyChunks : ChunkReads {
         // A read's own deadline when it is the nearer one: it passes for that read alone, and the body can be read again.

@@ -10,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
@@ -51,7 +52,7 @@ class ChunkedReadsArtAllocationTest {
             val buffer = BufferFactory.Default.allocate(MESSAGE.bytes)
             repeat(MESSAGE) { buffer.writeByte(1) }
             buffer.resetForRead()
-            val reads = ChunkedReads(LateBytes(buffer))
+            val reads = ChunkedReads(LateBytes(buffer), clock = MonotonicClock)
             val link =
                 object : ByteIn {
                     override val readPolicy: Deadline = Deadline.Within(Duration.parse("30s"))

@@ -7,6 +7,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.sansio.Clock
 
 /**
  * A message body as a [ByteIn], over the pieces its request stream delivers: every verb a socket read has, and the end of
@@ -17,9 +18,11 @@ import com.ditchoom.io.chunk.ChunkReads
 internal class H3Body(
     chunks: ChunkReads,
     memory: BufferFactory,
+    /** The clock the body's bounded reads are measured on: the connection's, the one its [com.ditchoom.quic.WaitEnd]s are made on. */
+    clock: Clock,
 ) : ReceiveStream {
     override val readPolicy: Deadline = Deadline.UntilClosed
 
     @InternalIoApi
-    override val scopedReads: ScopedReads = ChunkedReads(chunks, memory = memory)
+    override val scopedReads: ScopedReads = ChunkedReads(chunks, memory = memory, clock = clock)
 }

@@ -81,8 +81,10 @@ internal object H3ContentWait : WaitSubject {
                 ),
         )
 
-    // A byte due in the instant of a read's own deadline goes to the next read: the order of the two timers is the fake peer's.
-    override val tie = Tie.DeadlineFirst
+    // A byte due in the instant of a read's own deadline is taken by that read: the wait ends at its WaitEnd, which is measured on the
+    // connection's clock alone, and the fake peer answers a byte that is due then before the deadline looks. (Until the body followed the
+    // connection's clock this row read DeadlineFirst only because real microseconds, taken off the wait, made it end a hair early.)
+    override val tie = Tie.BytesFirst
 
     override fun TestScope.open(script: PeerScript): WaitReader {
         val config = h3Config()
