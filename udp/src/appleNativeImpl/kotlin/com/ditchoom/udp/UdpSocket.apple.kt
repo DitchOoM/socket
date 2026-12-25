@@ -99,7 +99,13 @@ actual object UdpSocket {
                 val loopback = if (wanted.family == IpFamily.V4) IpAddress.LoopbackV4 else IpAddress.LoopbackV6
                 bindSocket(AppleEndpoint(loopback, number), Sockopt.Plain, receiveBufferSize, bufferFactory)
             }
-            is BindAddress.At -> bindSocket(AppleEndpoint(wanted.address, number), Sockopt.Plain, receiveBufferSize, bufferFactory)
+            is BindAddress.At ->
+                bindSocket(
+                    AppleEndpoint(at.boundAt(wanted.address), number),
+                    Sockopt.Plain,
+                    receiveBufferSize,
+                    bufferFactory,
+                )
         }
     }
 
@@ -473,10 +479,10 @@ actual object UdpSocket {
             sockaddrToAppleSocketAddress(storage.ptr.reinterpret<sockaddr>())
         }
 
-    /** The text NW dials for [host]: a name's ASCII form, or a literal's address with its zone. */
+    /** The text NW dials for [host]: a name as a resolver is asked for it, or a literal's address with its zone. */
     private fun nwHostText(host: Host): String =
         when (host) {
-            is Host.Name -> host.ascii
+            is Host.Name -> host.lookup
             is Host.Literal -> host.address.toString()
         }
 }

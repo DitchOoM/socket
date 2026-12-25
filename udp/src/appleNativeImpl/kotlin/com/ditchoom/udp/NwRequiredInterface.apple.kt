@@ -33,6 +33,6 @@ internal suspend fun UdpSocket.connectRequiring(
 
 private fun Host.nwText(): String =
     when (this) {
-        is Host.Name -> ascii
+        is Host.Name -> lookup
         is Host.Literal -> address.toString()
     }

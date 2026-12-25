@@ -25,7 +25,7 @@ internal object NodeSocketAddressResolver {
         val name =
             when (host) {
                 is Host.Literal -> return SocketAddress(host.address, port)
-                is Host.Name -> host.ascii
+                is Host.Name -> host.lookup
             }
 
         val numericAddress =

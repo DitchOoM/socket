@@ -141,38 +141,51 @@ internal fun LinkBind.heldAt(local: PeerKey): LinkBind =
 /** Whether this is the wildcard of both families. */
 internal fun LinkBind.isDualStack(): Boolean = this is LinkBind.Wildcard && stack == WildcardStack.Dual
 
-/** The bind a datagram engine takes for a caller's [BindTo]. A zone by name has no index yet, so the address goes without one. */
+/** What a caller's [BindTo] is to a datagram engine. */
+internal sealed interface BindAsked {
+    class At(
+        val bind: LinkBind,
+    ) : BindAsked
+
+    /** The address has a zone by a name no interface has: this host holds no such address. */
+    data object NoSuchInterface : BindAsked
+}
+
+/** The bind a datagram engine takes for a caller's [BindTo], a zone by name as its interface's index. */
 @OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
-internal fun BindTo.toLinkBind(): LinkBind {
+internal fun BindTo.toLinkBind(): BindAsked {
     val number =
         when (val p = port) {
             LocalPort.Ephemeral -> 0
             is LocalPort.At -> p.port.number
         }
-    return when (val a = address) {
-        is BindAddress.AnyAddress ->
-            LinkBind.Wildcard
-                .of(
-                    when (a.stack) {
-                        Stack.Dual -> WildcardStack.Dual
-                        Stack.V4Only -> WildcardStack.V4
-                        Stack.V6Only -> WildcardStack.V6
+    val bind =
+        when (val a = address) {
+            is BindAddress.AnyAddress ->
+                LinkBind.Wildcard
+                    .of(
+                        when (a.stack) {
+                            Stack.Dual -> WildcardStack.Dual
+                            Stack.V4Only -> WildcardStack.V4
+                            Stack.V6Only -> WildcardStack.V6
+                        },
+                    ).withPort(number)
+            is BindAddress.Loopback ->
+                LinkBind.At(if (a.family == IpFamily.V4) PeerKey.v4(number, LOOPBACK_V4) else PeerKey.v6(number, 0L, 1L))
+            is BindAddress.At ->
+                LinkBind.At(
+                    when (val ip = a.address.withIndexedZone()) {
+                        is IpAddress.V4 -> PeerKey.v4(number, ip.bits.toUInt())
+                        is IpAddress.V6 ->
+                            when (val zone = ip.zone) {
+                                is Zone.Index -> PeerKey.v6(number, ip.hi, ip.lo, zone.index.value.toInt())
+                                Zone.None -> PeerKey.v6(number, ip.hi, ip.lo)
+                                is Zone.Named -> return BindAsked.NoSuchInterface
+                            }
                     },
-                ).withPort(number)
-        is BindAddress.Loopback ->
-            LinkBind.At(if (a.family == IpFamily.V4) PeerKey.v4(number, LOOPBACK_V4) else PeerKey.v6(number, 0L, 1L))
-        is BindAddress.At ->
-            LinkBind.At(
-                when (val ip = a.address) {
-                    is IpAddress.V4 -> PeerKey.v4(number, ip.bits.toUInt())
-                    is IpAddress.V6 ->
-                        when (val zone = ip.zone) {
-                            is Zone.Index -> PeerKey.v6(number, ip.hi, ip.lo, zone.index.value.toInt())
-                            Zone.None, is Zone.Named -> PeerKey.v6(number, ip.hi, ip.lo)
-                        }
-                },
-            )
-    }
+                )
+        }
+    return BindAsked.At(bind)
 }
 
 private const val LOOPBACK_V4 = 0x7F000001L

@@ -336,7 +336,7 @@ actual object UdpSocket {
                     },
                     number,
                 )
-            is BindAddress.At -> LinuxEndpoint(wanted.address, number)
+            is BindAddress.At -> LinuxEndpoint(boundAt(wanted.address), number)
         }
     }
 

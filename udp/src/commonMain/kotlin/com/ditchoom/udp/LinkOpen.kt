@@ -289,9 +289,14 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
             LinkPeer.Any -> Peering.AnyPeer
             is LinkPeer.One -> Peering.OnePeer(peer.peer)
         }
+    val bind =
+        when (val asked = at.toLinkBind()) {
+            is BindAsked.At -> asked.bind
+            BindAsked.NoSuchInterface -> return Outcome.failed(LinkNotOpened(DatagramRefusal.Address.Unavailable))
+        }
     val spec =
         LinkSpec
-            .of(at.toLinkBind())
+            .of(bind)
             .withPeering(peering)
             .withWatch(config.watch)
             .withAt(linkName)

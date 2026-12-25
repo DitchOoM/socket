@@ -139,7 +139,7 @@ val linuxSockAddrLayout: SockAddrLayout = SockAddrLayout(header = SockAddrHeader
  * socket) is re-parsed from its numeric [SocketAddress.host].
  */
 @ExperimentalDatagramApi
-internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t = LinuxEndpoint(ip, port.number).writeSockaddr(storage)
+internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t = LinuxEndpoint(ip.withIndexedZone(), port.number).writeSockaddr(storage)
 
 /** [writeSockaddr] for an endpoint that may hold port 0 (a bind request). */
 @ExperimentalDatagramApi
@@ -186,7 +186,7 @@ internal fun LinuxEndpoint.writeSockaddr(storage: sockaddr_storage): socklen_t {
 internal fun SocketAddress.asLinuxAddress(): LinuxSocketAddress =
     when (this) {
         is LinuxSocketAddress -> this
-        else -> LinuxSocketAddress(ip, port)
+        else -> LinuxSocketAddress(ip.withIndexedZone(), port)
     }
 
 /**
@@ -277,12 +277,12 @@ internal object LinuxSocketAddressResolver {
         port: Port,
     ): SocketAddress =
         when (host) {
-            is Host.Literal -> LinuxSocketAddress(host.address, port)
+            is Host.Literal -> LinuxSocketAddress(host.address.withIndexedZone(), port)
             is Host.Name -> {
                 val endpoint =
                     withContext(Dispatchers.Default) {
-                        resolveViaGetaddrinfo(host.ascii, port.number, numericOnly = false)
-                    } ?: throw IllegalArgumentException("Could not resolve host: '${host.ascii}'")
+                        resolveViaGetaddrinfo(host.lookup, port.number, numericOnly = false)
+                    } ?: throw IllegalArgumentException("Could not resolve host: '${host.lookup}'")
                 LinuxSocketAddress(endpoint.ip, port)
             }
         }

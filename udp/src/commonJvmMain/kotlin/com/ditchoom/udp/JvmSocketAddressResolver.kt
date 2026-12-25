@@ -21,13 +21,25 @@ internal object JvmSocketAddressResolver {
     suspend fun resolve(
         host: Host,
         port: Port,
+    ): SocketAddress = resolve(host, port, InetAddress::getByName)
+
+    /** [resolve] with the lookup it makes named: a test sees the text a name is asked for (the dot of an absolute one is in it). */
+    internal suspend fun resolve(
+        host: Host,
+        port: Port,
+        lookup: (String) -> InetAddress,
     ): SocketAddress =
         when (host) {
-            is Host.Literal ->
-                InternedJvmSocketAddress(
-                    InetSocketAddress(InetAddress.getByName(host.address.withoutZone().toString()), port.number),
-                )
-            is Host.Name -> resolveWith(host.ascii, port.number, InetAddress::getByName)
+            is Host.Literal -> {
+                val address = host.address.withIndexedZone()
+                // A zone no interface has: the JDK makes no address of it, and the zone is still there for whoever reads the answer.
+                if (address.hasNamedZone()) {
+                    SocketAddress(address, port)
+                } else {
+                    InternedJvmSocketAddress(InetSocketAddress(InetAddress.getByName(address.toString()), port.number))
+                }
+            }
+            is Host.Name -> resolveWith(host.lookup, port.number, lookup)
         }
 
     /** [resolve] with the lookup it makes named, so a test can see which thread runs it. */

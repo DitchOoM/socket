@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
@@ -54,5 +56,20 @@ class LiteralResolveTests {
     fun aHostNameIsLookedUpOffTheCallersThread() {
         val (caller, lookups) = lookupThreads(listOf("localhost"))
         lookups.forEach { assertNotEquals(caller, it, "a host name's lookup ran on the caller's thread") }
+    }
+
+    // RFC 1034 section 3.1: the dot that ends an absolute name reaches the system's resolver, which then tries no search domain.
+    @Test
+    fun aNameIsLookedUpAsItIsWritten() {
+        val asked = ArrayList<String>()
+        runBlocking {
+            for (text in listOf("Example.test.", "example.test", "127.0.0.1")) {
+                JvmSocketAddressResolver.resolve(Host(text), Port(443)) {
+                    asked += it
+                    InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+                }
+            }
+        }
+        assertEquals(listOf("example.test.", "example.test"), asked, "a literal is parsed, never looked up")
     }
 }

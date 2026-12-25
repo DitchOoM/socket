@@ -67,7 +67,7 @@ internal fun peerKeyOfSockaddr(bytes: CPointer<ByteVar>): PeerKey {
             var lo = 0L
             for (i in 0 until 8) hi = (hi shl 8) or (bytes[8 + i].toLong() and 0xFF)
             for (i in 0 until 8) lo = (lo shl 8) or (bytes[16 + i].toLong() and 0xFF)
-            PeerKey.v6(port, hi, lo)
+            PeerKey.v6(port, hi, lo, SockAddrWire.scopeId { bytes[it].toInt() })
         }
         else -> PeerKey.Unknown
     }

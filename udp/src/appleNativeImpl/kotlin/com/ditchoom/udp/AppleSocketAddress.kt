@@ -4,11 +4,13 @@ package com.ditchoom.udp
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Zone
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
@@ -114,6 +116,18 @@ internal class AppleEndpoint(
                 is IpAddress.V6 -> address.lo
             }
 
+    /** `sin6_scope_id`: the interface index of a scoped IPv6 address, 0 for none. */
+    private val scopeId: Int
+        get() =
+            when (val address = ip) {
+                is IpAddress.V4 -> 0
+                is IpAddress.V6 ->
+                    when (val zone = address.zone) {
+                        is Zone.Index -> zone.index.value.toInt()
+                        Zone.None, is Zone.Named -> 0
+                    }
+            }
+
     /** The address, or null when the port is 0: no [Port] holds it. */
     fun toAddress(): AppleSocketAddress? = if (portNumber == 0) null else AppleSocketAddress(ip, Port(portNumber))
 
@@ -143,21 +157,27 @@ internal class AppleEndpoint(
                 // offset 4..7 sin6_flowinfo = 0 (already zeroed)
                 for (i in 0 until 8) bytes[8 + i] = ((hi shr (56 - 8 * i)) and 0xFF).toByte()
                 for (i in 0 until 8) bytes[16 + i] = ((lo shr (56 - 8 * i)) and 0xFF).toByte()
+                SockAddrWire.putHostInt(SockAddrWire.V6_SCOPE_AT, scopeId) { at, byte -> bytes[at] = byte }
                 len.convert()
             }
         }
     }
 }
 
+/** The zone of a `sin6_scope_id`: the interface it indexes, or none for 0. */
+private fun zoneOf(scopeId: Int): Zone = if (scopeId == 0) Zone.None else Zone.Index(InterfaceIndex(scopeId.toLong()))
+
 private const val IPV4_MASK = 0xFFFFFFFFL
 
 /** Materialize [this] address into [storage] as network-order `sockaddr` bytes and return its length: the send-target fast path. */
 @ExperimentalDatagramApi
-internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t = AppleEndpoint(ip, port.number).writeSockaddr(storage)
+internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t =
+    AppleEndpoint(ip.withIndexedZone(), port.number).writeSockaddr(storage)
 
 /** [this] as an [AppleSocketAddress]: itself when it already is one, otherwise made of its address and port. */
 @ExperimentalDatagramApi
-internal fun SocketAddress.asAppleAddress(): AppleSocketAddress = this as? AppleSocketAddress ?: AppleSocketAddress(ip, port)
+internal fun SocketAddress.asAppleAddress(): AppleSocketAddress =
+    this as? AppleSocketAddress ?: AppleSocketAddress(ip.withIndexedZone(), port)
 
 /**
  * Decode a kernel/NW-filled BSD `sockaddr` (from `recvfrom`/`getsockname`/`nw_udp_copy_*_sockaddr`) into
@@ -184,7 +204,7 @@ internal fun sockaddrToAppleEndpoint(addr: CPointer<sockaddr>): AppleEndpoint? {
             var lo = 0L
             for (i in 0 until 8) hi = (hi shl 8) or (bytes[8 + i].toLong() and 0xFF)
             for (i in 0 until 8) lo = (lo shl 8) or (bytes[16 + i].toLong() and 0xFF)
-            AppleEndpoint(IpAddress.V6(hi, lo), port)
+            AppleEndpoint(IpAddress.V6(hi, lo, zoneOf(SockAddrWire.scopeId { bytes[it].toInt() })), port)
         }
         else -> null
     }
@@ -240,12 +260,12 @@ internal object AppleSocketAddressResolver {
         port: Port,
     ): SocketAddress =
         when (host) {
-            is Host.Literal -> AppleSocketAddress(host.address, port)
+            is Host.Literal -> AppleSocketAddress(host.address.withIndexedZone(), port)
             is Host.Name -> {
                 val endpoint =
                     withContext(Dispatchers.Default) {
-                        resolveViaGetaddrinfo(host.ascii, port.number, numericOnly = false)
-                    } ?: throw IllegalArgumentException("Could not resolve host: '${host.ascii}'")
+                        resolveViaGetaddrinfo(host.lookup, port.number, numericOnly = false)
+                    } ?: throw IllegalArgumentException("Could not resolve host: '${host.lookup}'")
                 AppleSocketAddress(endpoint.ip, port)
             }
         }

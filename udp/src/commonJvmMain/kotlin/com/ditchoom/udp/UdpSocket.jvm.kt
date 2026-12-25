@@ -53,6 +53,7 @@ actual object UdpSocket {
         bufferFactory: BufferFactory,
     ): AnyPeerDatagramChannel {
         val wanted = at.address
+        if (wanted is BindAddress.At) at.boundAt(wanted.address)
         if (wanted !is BindAddress.AnyAddress || wanted.stack != Stack.Dual) {
             return boundTo(at, at.toInetSocketAddress(), receiveBufferSize, bufferFactory)
         }
