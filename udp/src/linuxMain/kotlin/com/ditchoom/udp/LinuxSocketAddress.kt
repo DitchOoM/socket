@@ -139,7 +139,11 @@ val linuxSockAddrLayout: SockAddrLayout = SockAddrLayout(header = SockAddrHeader
  * socket) is re-parsed from its numeric [SocketAddress.host].
  */
 @ExperimentalDatagramApi
-internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t = LinuxEndpoint(ip.withIndexedZone(), port.number).writeSockaddr(storage)
+internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t =
+    LinuxEndpoint(
+        ip.withIndexedZone(),
+        port.number,
+    ).writeSockaddr(storage)
 
 /** [writeSockaddr] for an endpoint that may hold port 0 (a bind request). */
 @ExperimentalDatagramApi
