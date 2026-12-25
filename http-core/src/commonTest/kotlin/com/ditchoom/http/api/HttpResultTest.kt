@@ -252,7 +252,8 @@ class HttpResultTest {
     @Test
     fun toStringNeverPrintsContent() {
         val secret = "hunter2-secret-token"
-        val unreadable = HttpResult.unreadable(head(200), Undecodable(IllegalArgumentException("bad value $secret"), evidenceOf(secret)))
+        val refused = Undecodable.WrongFormat(IllegalArgumentException("bad value $secret"), evidenceOf(secret))
+        val unreadable = HttpResult.unreadable(head(200), refused)
         val text = unreadable.toString()
         assertFalse(text.contains("hunter2"), text)
         assertTrue(text.contains("200"), text)
@@ -275,7 +276,7 @@ class HttpResultTest {
         assertNotEquals(HttpResultOr.Refused(h, "gone"), HttpResultOr.Refused(h, "here"))
         assertEquals(WithHead(h, 1), WithHead(h, 1))
         val cause = IllegalStateException()
-        val undecodable = Undecodable(cause, Evidence.None)
+        val undecodable = Undecodable.WrongFormat(cause, Evidence.None)
         assertEquals(HttpResult.unreadable(h, undecodable), HttpResult.unreadable(h, undecodable))
     }
 
@@ -301,8 +302,8 @@ class HttpResultTest {
         assertEquals(WithHead(head(200, FieldNames.Location to "/x"), 1), WithHead(head(200, FieldNames.Location to "/x"), 1))
         val cause = IllegalStateException()
         assertEquals(
-            HttpResult.unreadable(head(200), Undecodable(cause, evidenceOf("bad"))),
-            HttpResult.unreadable(head(200), Undecodable(cause, evidenceOf("bad"))),
+            HttpResult.unreadable(head(200), Undecodable.WrongFormat(cause, evidenceOf("bad"))),
+            HttpResult.unreadable(head(200), Undecodable.WrongFormat(cause, evidenceOf("bad"))),
         )
         assertEquals(HttpResultOr.Refused(head(409), "taken"), HttpResultOr.Refused(head(409), "taken"))
     }

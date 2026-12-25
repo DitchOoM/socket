@@ -149,22 +149,47 @@ public class ResponseTooLarge(
 }
 
 /**
- * The response's content is not the call's type: its decoder refused it, and [cause] is what the decoder threw (a
- * kotlinx-serialization `SerializationException`, a codec's `DecodeException`, ...); or it came compressed and does not unpack
- * (buffer-compression's `CompressionException`). [evidence] is the content, as far as
- * the client's evidence limits keep it. A decoder that failed in any other way is a bug, `End.Threw`, never this.
+ * The content came, and it cannot be made the call's value: [cause] is what was thrown over it. [evidence] is the content, as far as the
+ * client's evidence limits keep it. Which of the two it is says whether another try can help.
  */
 @ExperimentalHttpApi
-public class Undecodable(
-    public val cause: Throwable,
-    override val evidence: Evidence,
-) : ContentUnreadable {
-    // The same cause (the exception object) and the same kept bytes: for a test of an application.
-    override fun equals(other: Any?): Boolean = other is Undecodable && other.cause == cause && other.evidence == evidence
+public sealed interface Undecodable : ContentUnreadable {
+    public val cause: Throwable
 
-    override fun hashCode(): Int = cause.hashCode() * 31 + evidence.hashCode()
+    /**
+     * The content came compressed and does not unpack: it is damaged, cut, or followed by bytes that are no part of it. Another try can
+     * help when it was damaged on its way. [cause] is buffer-compression's `CompressionException`. Content that came unpacked and was
+     * damaged is not known to be: it is what its decoder makes of it.
+     */
+    public class Corrupt(
+        override val cause: Throwable,
+        override val evidence: Evidence,
+    ) : Undecodable {
+        // The same cause (the exception object) and the same kept bytes: for a test of an application.
+        override fun equals(other: Any?): Boolean = other is Corrupt && other.cause == cause && other.evidence == evidence
 
-    override fun toString(): String = "Failure/Rejected/Http/Undecodable(cause=${cause::class.simpleName}, content=$evidence)"
+        override fun hashCode(): Int = cause.hashCode() * 31 + evidence.hashCode()
+
+        override fun toString(): String = "Failure/Rejected/Http/Undecodable/Corrupt(cause=${cause::class.simpleName}, content=$evidence)"
+    }
+
+    /**
+     * The content is not the call's type: its decoder refused it, and [cause] is what the decoder threw (a kotlinx-serialization
+     * `SerializationException`, a codec's `DecodeException`, ...). The same answer is refused again. A decoder that failed in any other way
+     * is a bug, `End.Threw`, never this.
+     */
+    public class WrongFormat(
+        override val cause: Throwable,
+        override val evidence: Evidence,
+    ) : Undecodable {
+        // The same cause (the exception object) and the same kept bytes: for a test of an application.
+        override fun equals(other: Any?): Boolean = other is WrongFormat && other.cause == cause && other.evidence == evidence
+
+        override fun hashCode(): Int = cause.hashCode() * 31 + evidence.hashCode()
+
+        override fun toString(): String =
+            "Failure/Rejected/Http/Undecodable/WrongFormat(cause=${cause::class.simpleName}, content=$evidence)"
+    }
 }
 
 /**

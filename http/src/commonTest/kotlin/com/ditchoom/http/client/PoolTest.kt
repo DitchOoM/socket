@@ -605,7 +605,7 @@ class PoolTest {
             o.open().feed(Origin.ok("<html>"))
             val seen =
                 call.await().fold({ "ok" }, {
-                    val undecodable = assertIs<Undecodable>(it)
+                    val undecodable = assertIs<Undecodable.WrongFormat>(it)
                     assertSame(refused, undecodable.cause, "the codec's own exception, typed")
                     undecodable.evidence.decodeToString()
                 })
@@ -641,7 +641,8 @@ class PoolTest {
             val bug = IllegalStateException("a decoder bug")
             a.await().fold({ fail("a 404 is not the call's success") }, {
                 val body = (it as Refused).evidence
-                val undecodable = assertIs<Undecodable>(body.body(BodyDecoder<String> { _, _ -> throw refused }, o.http.buffers).failure())
+                val refuses = BodyDecoder<String> { _, _ -> throw refused }
+                val undecodable = assertIs<Undecodable.WrongFormat>(body.body(refuses, o.http.buffers).failure())
                 assertSame(refused, undecodable.cause)
                 assertSame(bug, assertIs<End.Threw>(body.body(BodyDecoder<String> { _, _ -> throw bug }, o.http.buffers).failure()).cause)
             })

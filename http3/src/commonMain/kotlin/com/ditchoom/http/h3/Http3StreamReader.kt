@@ -144,7 +144,12 @@ internal class Http3StreamReader(
                     val bytes =
                         when (val from = source) {
                             is Source.Drained -> from.bytes.also { if (it.remaining() == 0) fail(from.failure) }
-                            Source.Stream -> payloadIn(stream.reading { stream.readNextKeeping(ReadAtLeast.Any, until) }, at)
+                            // Its own statement: a call that takes the read as an argument keeps its receiver on the stack across the wait, and the
+                            // suspended frame then holds one more reference (8 B a DATA chunk with the objects' alignment).
+                            Source.Stream -> {
+                                val got = stream.reading { stream.readNextKeeping(ReadAtLeast.Any, until) }
+                                payloadIn(got, at)
+                            }
                         }
                     val piece = minOf(at.left, bytes.remaining().toLong()).toInt()
                     framing = if (piece.toLong() == at.left) Framing.AwaitingHeader else at.after(piece)

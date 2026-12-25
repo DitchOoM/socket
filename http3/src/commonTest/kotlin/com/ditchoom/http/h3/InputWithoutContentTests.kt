@@ -397,10 +397,13 @@ class InputWithoutContentTests {
     /** A session may live on the capsules this side knows and does not use: the others keep their turn, and the session goes on. */
     private fun aSessionGoesOnUnder(known: List<Int>): TestResult =
         recordedTest {
-            val peer = Repeating(emptyList(), dataFrame(known), enough = 2 * LARGE)
+            val capsule = dataFrame(known)
+            // Twice what would have given the session up, had a capsule it knows been counted as one it ignores: the bytes of that many frames.
+            val beyondTheBound = 2L * IgnoredInput.MOST * capsule.size / (IgnoredInput.UNIT + capsule.size)
+            val peer = Repeating(emptyList(), capsule, enough = 2 * LARGE)
             val reading = launch { connectOver(peer).next() }
             launch {
-                while (peer.given < 3 * IgnoredInput.MOST && !reading.isCompleted) kotlinx.coroutines.yield()
+                while (peer.given < beyondTheBound && !reading.isCompleted) kotlinx.coroutines.yield()
                 reading.cancel()
             }
             reading.join()
@@ -581,7 +584,7 @@ class InputWithoutContentTests {
     @Test
     fun aServersConnectionEndsOnceTooManyRequestsWereIgnoredInput(): TestResult =
         recordedTest {
-            fun requests(count: Int) = manyOnAServer(count) { peerStream(4L * it, bulk(GREASE), clock) }
+            fun requests(count: Int) = manyOnAServer(count) { peerStream(4L * it, bulk(unknownFrameOfAnyLength), clock) }
             assertEquals(null, serverClosesWith(requests(StreamsGivenUp.AT_ONCE)))
             assertEquals(Http3ErrorCode.EXCESSIVE_LOAD, serverClosesWith(requests(onceTooMany)))
         }
@@ -611,7 +614,7 @@ class InputWithoutContentTests {
                 FakeQuicConnection(
                     uniSinks(*clientUniIds),
                     incoming = listOf(H3Wire.control(3)),
-                    bidi = ArrayDeque(List(onceTooMany) { FakeStream(4L * it, bulk(GREASE), clock) }),
+                    bidi = ArrayDeque(List(onceTooMany) { FakeStream(4L * it, bulk(unknownFrameOfAnyLength), clock) }),
                 )
             kotlinx.coroutines.coroutineScope {
                 val client = bootstrapClient(this, connection, config)
@@ -624,27 +627,36 @@ class InputWithoutContentTests {
             assertEquals(Http3ErrorCode.EXCESSIVE_LOAD, connection.closeErrorCode.await())
         }
 
-    /** [again] for ever, in pieces large enough for a test with hundreds of such streams. */
-    private fun bulk(again: List<Int>) = BulkPeer(again)
+    /**
+     * What a peer sends that is given up at once and costs the test nothing: [first], then for ever one shared, never copied piece of
+     * [BULK] bytes. A frame head that promises more than a stream may ignore, or the type of a stream that is read to its end, is [first]; each
+     * stream is given up after [IgnoredInput.MOST] bytes of the piece, in a handful of reads and not one frame decoded after the head. What
+     * this test counts is the streams given up: the bound of one stream's bytes is [ignoredInputIsBoundedOnEachStreamOfAServer]'s.
+     */
+    private fun bulk(first: List<Int>) = BulkPeer(first, filler)
+
+    private val filler =
+        BufferFactory.managed().allocate(BULK.bytes).also {
+            it.position(BULK)
+            it.resetForRead()
+        }
+
+    /** A frame of an unknown type whose payload is more than a stream may ignore. */
+    private val unknownFrameOfAnyLength = varint(0x21) + varint(MORE_THAN_IGNORED.toLong())
 
     private class BulkPeer(
-        again: List<Int>,
+        private var first: List<Int>,
+        private val filler: ReadBuffer,
     ) : OwnedStream,
         PeerSees {
-        private val piece = ByteArray(BULK) { again[it % again.size].toByte() }
         override val isOpen: Boolean get() = true
         override val readPolicy: Deadline = Deadline.UntilClosed
         override val writePolicy: Deadline = Deadline.UntilClosed
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
-            BufferFactory
-                .managed()
-                .allocate(piece.size.bytes)
-                .let {
-                    it.writeBytes(piece, 0, piece.size)
-                    it.resetForRead()
-                    Outcome.ok(it)
-                }
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+            if (first.isNotEmpty()) return H3Wire.chunk(first).also { first = emptyList() }
+            return Outcome.ok(filler.slice())
+        }
 
         override suspend fun close() = Unit
 
@@ -770,6 +782,9 @@ class InputWithoutContentTests {
         const val LARGE = 5 * 1024 * 1024
         const val LARGE_PIECE = 16 * 1024
         const val BULK = 256 * 1024
+
+        /** More than [IgnoredInput.MOST], by a lot. */
+        const val MORE_THAN_IGNORED = 16 * 1024 * 1024
 
         val GET = Http3Request(Method.Get, Authority("h.test"), RequestTarget("/"))
         val GREASE = listOf(0x21, 0x00)

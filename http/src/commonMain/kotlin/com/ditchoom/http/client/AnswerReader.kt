@@ -188,7 +188,7 @@ internal class AnswerReader(
         val view = content.view
         val from = view.position()
         val came = content.how
-        if (came is ContentCame.Damaged) return CallResult.failed(Undecodable(came.why, kept(r, view, from)))
+        if (came is ContentCame.Damaged) return CallResult.failed(Undecodable.Corrupt(came.why, kept(r, view, from)))
         return try {
             CallResult.ok(decoder.decode(view, buffers))
         } catch (e: CancellationException) {
@@ -208,7 +208,7 @@ internal class AnswerReader(
         val own = if (reads === Reads.Value) null else declared[status.code]
         if (own is DeclaredStatus.Decoded) {
             val came = content.how
-            if (came is ContentCame.Damaged) return CallResult.failed(Undecodable(came.why, kept(r, view, from)))
+            if (came is ContentCame.Damaged) return CallResult.failed(Undecodable.Corrupt(came.why, kept(r, view, from)))
             // The call's error type reads this status's content: the whole content, not the kept copy.
             try {
                 declaredValue = own.decoder.decode(view, buffers)
@@ -228,7 +228,7 @@ internal class AnswerReader(
         r: Reception,
         content: ReadBuffer,
         from: Int,
-    ): Failure = if (refusedContent(e)) Undecodable(e, kept(r, content, from)) else End.Threw(e)
+    ): Failure = if (refusedContent(e)) Undecodable.WrongFormat(e, kept(r, content, from)) else End.Threw(e)
 
     /** What is kept of [content] from [from] on: within the client's evidence limits, or for a result an owned copy up to its cap. */
     private fun kept(

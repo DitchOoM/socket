@@ -202,7 +202,7 @@ internal class ContentSource(
         try {
             work(inflater)
         } catch (refused: CompressionException) {
-            broken(End.Lost(LossKind.MessageBoundary, LossCause.Failed(Undecodable(refused, Evidence.None))))
+            broken(End.Lost(LossKind.MessageBoundary, LossCause.Failed(Undecodable.Corrupt(refused, Evidence.None))))
         }
     }
 

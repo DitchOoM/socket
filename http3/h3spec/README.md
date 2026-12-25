@@ -1,6 +1,6 @@
 # h3spec conformance lane (Phase 2 — STEP 2)
 
-External, deterministic proof of our HTTP/3 server's error-path conformance, using
+External, deterministic cross-check of our HTTP/3 server's error-path conformance, using
 [**h3spec**](https://github.com/kazu-yamamoto/h3spec) (kazu-yamamoto) as the probing client against our
 **production** [`bindHttp3`](../src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt).
 
@@ -48,7 +48,18 @@ Result expected (h3spec 0.1.15, Linux): 86 examples, 85 pass, 1 pending (0-RTT, 
 take), none fail. Until quiche was patched, 14 failed: all QUIC transport behaviour (RFC 9000 §7.3, §7.4, §12.4, §17.2,
 §17.3.1, §18, §18.2). The patches are `0072-malformed-transport-param-is-invalid.patch`, `0073-transport-param-error-is-closed.patch`,
 `0074-first-close-is-initial.patch`, `0075-truncated-frame-is-frame-encoding-error.patch`, `0076-reserved-bits-must-be-zero.patch` and `0077-ack-before-any-send-is-an-error.patch`
-in `quic-quiche/build.gradle.kts`; the in-process rows (`H3SpecTransportRows`) hold each case to the RFC's code. `H3SPEC_HOST` picks the address h3spec connects to
+in `quic-quiche/build.gradle.kts`.
+
+### The cases are ported: this lane is a cross-check
+
+Every one of the 86 cases is also a row or a test of ours that runs in process, with no socket and no real time
+(`quic-quiche/src/coreTest/.../conformance/H3SpecLedger.kt` says which): 44 rows of a table over a real quiche client and
+server on virtual time (`H3SpecTransportRows`, the first 15; `H3SpecPortedRows`, the other 29: QUIC transport frames, TLS
+alerts and 0-RTT), and 42 existing HTTP/3 and QPACK tests. The rows' peer really sends the bytes: the packet injector
+seals each malformed packet with the forger's own keys. `H3SpecStateTests` plays every row in every state a connection
+can be in (fresh, after a move to a second path, while a second path is validated, after a move back, closing) and
+against our client as well, where the RFC puts the same duty on a client. This lane stays in CI to show that the real
+tool's own bytes get the same answer. `H3SPEC_HOST` picks the address h3spec connects to
 (default `127.0.0.1`; `::1` on a host whose loopback is IPv6 only).
 
 ## Evidence of a failed run

@@ -155,7 +155,7 @@ class JsonCodecTest {
     fun contentThatIsNotTheTypeIsUnreadableWithItsBytes() =
         runTest {
             val bad = assertIs<HttpResult.Unreadable>(api().get<User>("$users/bad"))
-            assertIs<Undecodable>(bad.why)
+            assertIs<Undecodable.WrongFormat>(bad.why)
             assertEquals("""{"nome":1}""", bad.content.decodeToString())
         }
 }

@@ -19,7 +19,7 @@ public fun interface BodyDecoder<out T : Any> {
      * [content], position to limit, is the whole content, borrowed for this call only: answer a value that does not
      * refer to it, in buffers from [buffers] (the client's) when it needs any. To refuse content that is not a [T], throw
      * an [IllegalArgumentException] (kotlinx-serialization's `SerializationException` is one) or a codec's
-     * `DecodeException`: the call fails with [com.ditchoom.http.Undecodable] holding it. Anything else thrown is a bug
+     * `DecodeException`: the call fails with [com.ditchoom.http.Undecodable.WrongFormat] holding it. Anything else thrown is a bug
      * here, and the call fails with `End.Threw` holding it.
      */
     public fun decode(

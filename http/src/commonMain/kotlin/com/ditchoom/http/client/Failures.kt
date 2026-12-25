@@ -25,7 +25,7 @@ public object HttpBusy {
 
 /**
  * This error body decoded with [decoder], in buffers from [buffers] when it needs any: an API's own error type, read
- * only when the caller asks, inside the block that handles the failure. The bytes are not consumed. [Undecodable] when
+ * only when the caller asks, inside the block that handles the failure. The bytes are not consumed. [Undecodable.WrongFormat] when
  * the codec refuses them, as it may for a body the evidence limits cut short ([Evidence.truncated]); `End.Threw` when it
  * fails otherwise (see [BodyDecoder.decode]).
  */
@@ -43,12 +43,12 @@ public fun <E : Any> Evidence.body(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
-        Outcome.failed(if (refusedContent(e)) Undecodable(e, Evidence.None) else End.Threw(e))
+        Outcome.failed(if (refusedContent(e)) Undecodable.WrongFormat(e, Evidence.None) else End.Threw(e))
     }
 }
 
 /**
- * Whether a [BodyDecoder] that threw [e] refused the bytes ([Undecodable]): an [IllegalArgumentException], which
+ * Whether a [BodyDecoder] that threw [e] refused the bytes ([Undecodable.WrongFormat]): an [IllegalArgumentException], which
  * kotlinx-serialization's `SerializationException` and `require` are; a codec's [DecodeException]; [MalformedTextException];
  * or a read past the content's end, [BufferUnderflowException]. Anything else is a bug in the decoder: `End.Threw`.
  */

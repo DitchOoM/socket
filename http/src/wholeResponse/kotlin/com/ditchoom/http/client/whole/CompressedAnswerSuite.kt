@@ -387,7 +387,7 @@ abstract class CompressedAnswerSuite {
         where: String,
     ) {
         val whole = assertIs<HttpResult.Unreadable>(whole(bytes), where)
-        assertIs<CompressionException>(assertIs<Undecodable>(whole.why, where).cause, where)
+        assertIs<CompressionException>(assertIs<Undecodable.Corrupt>(whole.why, where).cause, where)
         var end: End = End.WeFinished
         val got = StringBuilder()
         val block =
@@ -401,7 +401,7 @@ abstract class CompressedAnswerSuite {
         assertEquals(end, cut.why, where)
         val lost = assertIs<End.Lost>(end, where)
         assertEquals(LossKind.MessageBoundary, lost.why, where)
-        assertIs<Undecodable>(assertIs<LossCause.Failed>(lost.cause, where).failure, where)
+        assertIs<Undecodable.Corrupt>(assertIs<LossCause.Failed>(lost.cause, where).failure, where)
         assertTrue((SAID + SAID).startsWith(got.toString()), "$where: $got")
         assertEquals(got.length.toLong(), cut.received.inWholeBytes, where)
     }

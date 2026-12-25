@@ -227,7 +227,7 @@ class HttpCoreTest {
         assertEquals("never: HTTP/1.0", text(Unsupported(HttpVersion.Http10)))
         assertEquals("never: extended CONNECT not enabled", text(ExtendedConnectNotEnabled))
         val refused = IllegalArgumentException("not JSON")
-        assertEquals("never: $refused", text(Undecodable(refused, Evidence.None)))
+        assertEquals("never: $refused", text(Undecodable.WrongFormat(refused, Evidence.None)))
         assertEquals("ended: ${End.WeFinished}", text(End.WeFinished))
         assertEquals("Not Found(0x194)", Status.NotFound.describe())
     }
@@ -239,7 +239,7 @@ class HttpCoreTest {
         for (make in listOf<(Evidence) -> Failure>(
             { Refused(Status.NotFound, it) },
             { Later(Status.ServiceUnavailable, RetryHint.Unstated, it) },
-            { Undecodable(IllegalArgumentException("bad"), it) },
+            { Undecodable.WrongFormat(IllegalArgumentException("bad"), it) },
         )) {
             val failed: Outcome<Unit> = Outcome.failed(make(budget.capture(4, 4) { 'a'.code.toByte() }))
             assertEquals(budget.limits.totalBytes - 4, budget.remaining())

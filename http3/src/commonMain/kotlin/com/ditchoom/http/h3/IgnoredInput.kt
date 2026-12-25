@@ -62,7 +62,7 @@ internal class IgnoredInput(
         val Nothing = IgnoredInput(NoClock)
 
         /** Counted for each frame beside its payload, whose own bytes say little of what it costs to read: the longest head there is. */
-        private const val UNIT = 16
+        const val UNIT = 16
 
         /** Well under a millisecond of work on a computer, a few on a phone. */
         const val TURN = 64 * 1024
