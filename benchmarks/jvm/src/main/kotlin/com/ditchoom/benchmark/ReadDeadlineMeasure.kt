@@ -12,6 +12,7 @@ import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
@@ -71,7 +72,7 @@ open class ReadDeadlineMeasure {
         repeat(64) { bytes.writeByte(1) }
         bytes.resetForRead()
         policy = if (deadline == "infinite") Deadline.UntilClosed else Deadline.Within(DEADLINE)
-        val reads = ChunkedReads(Late(bytes))
+        val reads = ChunkedReads(Late(bytes), clock = MonotonicClock)
         link =
             object : ByteIn {
                 override val readPolicy: Deadline = policy
