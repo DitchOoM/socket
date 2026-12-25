@@ -30,8 +30,12 @@ import kotlin.time.Duration.Companion.seconds
  * arrived and then the reset. An option the system refuses on such a socket (macOS answers "Invalid argument" to any option set on a
  * connection that was reset) is the peer's doing, never a reason to refuse the connection or to report another reason. The order is
  * forced: the listener is bound and the peer is gone before anything collects, so the accept finds a socket that is already reset.
+ *
+ * Run where this library's listener, or its runtime's, makes the accept: the JVM, Android, Node and Linux each have a class of it.
+ * Network.framework accepts by itself, whether anything collects or not, and a peer that reset before it did is dropped by the system with no
+ * word to anybody: `ApplePeerResetTests` has what is promised there.
  */
-class PeerResetBeforeAcceptTests {
+abstract class PeerResetBeforeAcceptTests {
     private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
 
     @Test

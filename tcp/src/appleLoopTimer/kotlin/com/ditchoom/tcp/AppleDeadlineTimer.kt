@@ -4,6 +4,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.DeadlineQueue
+import com.ditchoom.io.loop.withinTurn
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.nativeHeap
@@ -61,6 +62,7 @@ internal object AppleDeadlineTimer : DeadlineTimer {
     }
 
     private fun start() {
+        // drained: what falls due together fires in a turn (run)
         val worker = Worker.start(name = "tcp-deadlines")
         worker.executeAfter(0L) { run() }
     }
@@ -68,7 +70,7 @@ internal object AppleDeadlineTimer : DeadlineTimer {
     private fun run() {
         while (true) {
             val now = monotonicNanos()
-            queue.fireDue(now)
+            withinTurn { queue.fireDue(now) }
             sleep(queue.nextDue(now).fold(none = { Long.MAX_VALUE }, due = { it }))
         }
     }

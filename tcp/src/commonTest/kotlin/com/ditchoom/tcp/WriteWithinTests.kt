@@ -7,9 +7,14 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.chunk.GatherSink
+import com.ditchoom.io.chunk.GatherStart
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
+import com.ditchoom.io.chunk.WriteTally
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.OneShot
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.isClosedFailure
@@ -17,6 +22,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -39,6 +45,9 @@ private class Sink(
     enum class Mode { Takes, Fails, Holds }
 
     lateinit var writer: PackingWriter
+
+    /** When a caller that found the link free writes: a turn later, the link takes nothing at once. */
+    override var start = GatherStart.Now
     private var heldBytes = 0L
     var gathers = 0
 
@@ -70,6 +79,24 @@ private class Sink(
     fun finishHeld() = writer.gatherDone(heldBytes)
 
     override fun takenCancelled() = Unit
+}
+
+/** A clock whose timers ring when the test says so, in the test's own call. */
+private class Bell(
+    private val clock: HandClock = HandClock(),
+) : Clock by clock {
+    private val set = mutableListOf<LaneWake>()
+
+    override fun wakeAt(
+        time: Nanos,
+        on: CoroutineContext,
+        wake: LaneWake,
+    ): OneShot {
+        set += wake
+        return OneShot { set -= wake }
+    }
+
+    fun ring() = set.toList().forEach { it.wake() }
 }
 
 class WriteWithinTests {
@@ -141,5 +168,26 @@ class WriteWithinTests {
             sink.finishHeld()
             assertEquals(2, first.await())
             assertSame(Sink.Mode.Takes, sink.mode)
+        }
+
+    @Test
+    fun aDeadlineThatPassesAsTheGroupTakesTheFreeLinkSendsNothingAndTheLinkGoesOn() =
+        runTest {
+            val bell = Bell()
+            val sink = Sink(Sink.Mode.Takes)
+            // Rung from inside the write, as it is about to ask for the link.
+            val asked =
+                object : WriteTally by WriteTally.Off {
+                    override fun writeCall(buffers: Int) = bell.ring()
+                }
+            val writer = PackingWriter(sink, asked) { c, r -> c.resumeWith(r) }.also { sink.writer = it }
+            sink.start = GatherStart.AfterCallersTurn
+            assertEquals(WRITE_EXPIRED_UNSENT, writer.writeGroupWithin(listOf(bytes("ab"), bytes("cd")), 5.seconds, bell))
+            assertEquals(0, sink.gathers)
+            sink.start = GatherStart.Now
+            val next =
+                async(start = CoroutineStart.UNDISPATCHED) { writer.writeGroupWithin(listOf(bytes("ef"), bytes("g")), 5.seconds, bell) }
+            assertTrue(next.isCompleted, "the link was not free")
+            assertEquals(3, next.await())
         }
 }

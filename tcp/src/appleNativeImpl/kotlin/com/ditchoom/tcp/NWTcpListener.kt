@@ -8,7 +8,6 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.Stack
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_listener
 import com.ditchoom.tcp.nwhelpers.nw_helper_listen_port_probe
@@ -17,13 +16,9 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_listener_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_listener_set_new_connection_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_listener_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_listener_start
-import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
-import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
-import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -74,7 +69,12 @@ internal class NWTcpListener(
     private var tls: AppleServerTls? = null
 
     /** The handshakes in flight: their cap, timers and refusals. */
-    private val handshakes = AppleServerHandshakes(config) { listener?.let { nw_helper_listener_port(it).toInt() } ?: 0 }
+    private val handshakes = AppleServerHandshakes(config, ::listeningPort)
+
+    /** A plain listener's connections until they are handed out, and the refusals of those that fail first. */
+    private val arrivals = ApplePlainArrivals(config, trace, ::listeningPort)
+
+    private fun listeningPort(): Int = listener?.let { nw_helper_listener_port(it).toInt() } ?: 0
 
     @Volatile
     private var listenerReady = false
@@ -244,50 +244,14 @@ internal class NWTcpListener(
             )
                 ?: throw TransportException(IoFault.ListenerNotConfigured)
 
-        // Set new connection handler — each accepted connection gets a state handler
-        // to wait until it's ready before sending to the channel.
-        // Connection state: 0=invalid, 1=waiting, 2=preparing, 3=ready, 4=failed, 5=cancelled
+        // Each connection waits until it is ready before it goes to the channel.
         trace.mark("listen on $port")
         nw_helper_listener_set_new_connection_handler(nwListener) { conn ->
             if (serverTls != null) {
                 handshakes.accept(conn, serverTls, channel)
                 return@nw_helper_listener_set_new_connection_handler
             }
-            val arrival = "connection from remote port ${nw_helper_remote_port(conn)}"
-            trace.mark("$arrival arrived")
-            // NW calls this on a concurrent queue. Once the connection is handed out, the socket owns
-            // it: cancelling it here when the peer resets made the socket's pending read report
-            // ECANCELED, as if this side had closed, instead of the peer's ECONNRESET.
-            val handedOut = AtomicInt(0)
-            val release = NwConnectionRelease(conn)
-            nw_helper_set_state_handler(conn) { state, errorDomain, errorCode, errorDesc, nwEntryNs ->
-                trace.connectionState(arrival, state, errorDomain, errorCode, errorDesc, nwEntryNs.toLong())
-                when (state) {
-                    3 -> { // ready
-                        if (handedOut.compareAndSet(0, 1)) {
-                            val clientSocket = NWSocketWrapper(config.forAccepted())
-                            clientSocket.adopt(conn, release)
-                            clientSocket.connectionReady = true
-                            channel.handOut(clientSocket)
-                        }
-                    }
-                    1, 4 -> { // waiting or failed before it was ever handed out
-                        if (handedOut.value == 0) {
-                            release.cancelGracefully()
-                        } else if (state == 4) {
-                            release.failed(
-                                NWSocketWrapper.mapSocketException(
-                                    errorDomain,
-                                    errorDesc,
-                                    WhileDialing.Not(SocketOperation.Write),
-                                    errorCode,
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-            nw_helper_start(conn)
+            arrivals.accept(conn, channel)
         }
 
         val starting =
