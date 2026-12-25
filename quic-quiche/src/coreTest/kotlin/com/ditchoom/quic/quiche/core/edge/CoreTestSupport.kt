@@ -118,7 +118,7 @@ internal suspend fun connectCore(
 ): CoreClient =
     coreConnect(
         mismatch = MismatchResponse.Fail,
-        host = host,
+        host = Host(host),
         port = port,
         identity = identity,
         // A test's own store stays; the process's default would offer another test's ticket on a reused port.

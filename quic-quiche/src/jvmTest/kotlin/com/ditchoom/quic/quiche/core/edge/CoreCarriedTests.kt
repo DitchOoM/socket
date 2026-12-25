@@ -36,8 +36,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Where the client's socket is, as the edge reads it from the loop: the network feed on a scripted monitor and a real
  * core pair over virtual time. A refused move leaves the socket where it was, so the route still leaving from another
- * address is asked again and a new network is never a reopen of the carrying socket; a move the feed did not ask for
- * is read once it landed; and a rehome named for a socket promoted away reopens nothing.
+ * address is asked again and a new network is never a reopen of the carrying socket; a socket that landed off the
+ * route is asked back to it; and a rehome named for a socket promoted away reopens nothing.
  */
 class CoreCarriedTests {
     private val options =
@@ -82,22 +82,27 @@ class CoreCarriedTests {
             feed.stop()
         }
 
+    /**
+     * A move lands where the route does not leave from, as one does that the route came back from too late to stop it. The feed learns where
+     * the socket is from the loop, with no reading of the platform's, and asks the way back once; the next reading finds it on the route.
+     */
     @Test
-    fun theFeedLearnsAPromotionItDidNotAskFor() =
+    fun aSocketThatLandedOffTheRouteIsAskedBackToIt() =
         VirtualPair.with(options) { pair ->
             val feed = Feed(pair)
             feed.start(this)
             pair.moveHosts.addLast(OTHER_KEY)
+            pair.moveHosts.addLast(HOME_KEY)
             val first = pair.clientPort()
             pair.client.parts.migrate(OTHER_KEY, RttPrior.CONFIGURED, MOVE_NETWORK)
             pair.runUntil(within = 5.seconds) { pair.clientPort() != first }
             pair.runFor(SETTLED)
+            assertEquals(listOf(OTHER_KEY, HOME_KEY), pair.bindsAsked, "the way back to the route was not asked once")
             feed.monitor.state.value = NetworkState.Offline
             pair.runFor(SETTLED)
-            feed.route = FROM_OTHER
             feed.monitor.state.value = NetworkState.Routable(WIFI, InternetAccess.Observed.Confirmed)
             pair.runFor(SETTLED)
-            assertEquals(1, pair.opensAsked, "the reading on the address the socket landed on asked for a move")
+            assertEquals(2, pair.opensAsked, "the reading on the address the socket is on asked for a move")
             val marks = marks(pair)
             assertEquals("Usable", marks.last { it == "Usable" || it == "Gone" }, "the connection was not told it can send: $marks")
             assertIs<EdgeEnd.Open>(pair.client.connection.end())
@@ -229,6 +234,7 @@ class CoreCarriedTests {
                     ClientFeed(pair.client.connection, pair.client.parts),
                     { route },
                     OnMove.Migrate,
+                    monitor.heardSoFar(),
                     scope.coroutineContext.minusKey(Job),
                     pair.feedTimer,
                 ) { host -> InetSocketAddress(host, 0).toPathKey() }
@@ -267,6 +273,7 @@ class CoreCarriedTests {
         val CELLULAR = NetworkId.Link(NetworkKind.Cellular, 2L)
         val CELLULAR_AGAIN = NetworkId.Link(NetworkKind.Cellular, 9L)
         val FROM_HOME = RouteSource.Resolved(LOCALHOST)
+        val HOME_KEY: PathKey = InetSocketAddress(LOCALHOST, 0).toPathKey()
         const val OTHER = "127.0.0.2"
         val FROM_OTHER = RouteSource.Resolved(OTHER)
         val OTHER_KEY: PathKey = InetSocketAddress(OTHER, 0).toPathKey()

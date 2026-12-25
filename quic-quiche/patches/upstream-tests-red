@@ -7,15 +7,6 @@ stream::recv_buf::tests::past_read::emit_1_true	0033-duplicate-data-fin-is-kept.
 stream::recv_buf::tests::past_read::emit_2_false	0033-duplicate-data-fin-is-kept.patch	as above	as above
 tests::early_1rtt_packet::cc_algorithm_name_1___cubic__	0041-early-one-rtt-is-buffered.patch	a server drops 1-RTT packets that come before its handshake is complete	it keeps ten and reads them then (RFC 9001 section 5.7 allows it)
 tests::early_1rtt_packet::cc_algorithm_name_2___bbr2_gcongestion__	0041-early-one-rtt-is-buffered.patch	as above	as above
-pmtud::tests::pmtud_initial_state	0065-pmtud-waits-for-bulk.patch	a new size search wants to probe at once	it waits until the path has sent twenty probes' worth of bytes
-tests::enable_pmtud_mid_handshake::cc_algorithm_name_1___cubic__	0065-pmtud-waits-for-bulk.patch	the size is found right after the handshake	as above
-tests::enable_pmtud_mid_handshake::cc_algorithm_name_2___bbr2_gcongestion__	0065-pmtud-waits-for-bulk.patch	as above	as above
-tests::pmtud_no_duplicate_probes::cc_algorithm_name_1___cubic__	0065-pmtud-waits-for-bulk.patch	a probe is due right after the handshake	as above
-tests::pmtud_no_duplicate_probes::cc_algorithm_name_2___bbr2_gcongestion__	0065-pmtud-waits-for-bulk.patch	as above	as above
-tests::pmtud_probe_retry_after_loss::cc_algorithm_name_1___cubic__	0065-pmtud-waits-for-bulk.patch	as above, and the first probe is no larger than what we send	as above; since 0066-pmtud-probes-to-receive-ceiling.patch it is what the peer says it receives
-tests::pmtud_probe_retry_after_loss::cc_algorithm_name_2___bbr2_gcongestion__	0065-pmtud-waits-for-bulk.patch	as above	as above
-tests::pmtud_probe_success::cc_algorithm_name_1___cubic__	0065-pmtud-waits-for-bulk.patch	the size is found right after the handshake	it waits until the path has sent twenty probes' worth of bytes
-tests::pmtud_probe_success::cc_algorithm_name_2___bbr2_gcongestion__	0065-pmtud-waits-for-bulk.patch	as above	as above
 tests::early_retransmit::cc_algorithm_name_1___cubic__	0069-pto-probes.patch	the first probe timeout sends one probe	with stream data to send again it sends two (RFC 9002 section 6.2.4 allows it)
 tests::early_retransmit::cc_algorithm_name_2___bbr2_gcongestion__	0069-pto-probes.patch	as above	as above
 tests::dont_coalesce_probes::cc_algorithm_name_1___cubic__	0071-client-handshake-probes.patch	a client's first probe timeout in the handshake sends one probe	it sends two, each in a datagram of its own

@@ -16,7 +16,9 @@ import com.ditchoom.quic.quiche.core.edge.FeedTarget
 import com.ditchoom.quic.quiche.core.edge.FeedTimer
 import com.ditchoom.quic.quiche.core.edge.OnMove
 import com.ditchoom.quic.quiche.core.edge.feedNetwork
+import com.ditchoom.quic.quiche.core.edge.heardSoFar
 import com.ditchoom.quic.quiche.core.life.Life
+import com.ditchoom.quic.quiche.core.loop.Telling
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
@@ -61,7 +63,7 @@ class RebindFeedTests {
             val scope = CoroutineScope(coroutineContext.minusKey(Job))
             scope.feedNetwork(rig.monitor, rig.target, {
                 rig.route
-            }, OnMove.Migrate, coroutineContext.minusKey(Job), FeedTimer.OnClock(rig.rig.clock)) {
+            }, OnMove.Migrate, rig.monitor.heardSoFar(), coroutineContext.minusKey(Job), FeedTimer.OnClock(rig.rig.clock)) {
                 if (it == CELLULAR_ADDRESS) CELLULAR_KEY else WIFI_KEY
             }
             try {
@@ -111,9 +113,18 @@ class RebindFeedTests {
             rig().conn.submit(MoveWantedWork(MoveWanted(bind, prior, network, named)))
         }
 
+        override fun stays(
+            ticket: SocketTicket,
+            bind: PathKey,
+            prior: RttPrior,
+            network: NetworkId,
+            named: NetworkId,
+        ) = Unit
+
         override fun rehome(
             ticket: SocketTicket,
             network: NetworkId,
+            telling: Telling,
         ) {
             rehomes++
         }

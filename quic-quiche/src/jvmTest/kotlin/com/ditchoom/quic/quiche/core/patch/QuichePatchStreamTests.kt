@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.patch
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
 import com.ditchoom.quic.quiche.NO_STREAM_COUNT
@@ -8,10 +9,14 @@ import com.ditchoom.quic.quiche.STREAM_COUNT_ACKED
 import com.ditchoom.quic.quiche.STREAM_COUNT_SENT
 import com.ditchoom.quic.quiche.STREAM_COUNT_WRITTEN
 import com.ditchoom.quic.quiche.StreamRecvResult
+import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_STREAM_STOPPED
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
+import com.ditchoom.quic.quiche.migrationSimOptions
+import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -304,6 +309,136 @@ class QuichePatchStreamTests {
                     ending = pair.readText(pair.client, stream).second
                 }
                 assertTrue(ending, "the server's FIN must reach the client within $FIN_DELIVERED_WITHIN of being lost")
+            } finally {
+                pair.close()
+            }
+        }
+
+    /**
+     * A stream the peer stopped is kept until the peer acknowledged our RESET_STREAM (RFC 9000 section 3.1: the "Reset Recvd" state), also
+     * when the application was told of the stop: a reset that is lost is then sent again for a stream that is there. The core learns
+     * of a stop as this test does, by asking the stream's capacity.
+     *
+     * Red against a quiche built without `0115-reset-stream-kept-until-acknowledged.patch`.
+     */
+    @Test
+    fun aStreamThePeerStoppedIsKeptUntilOurResetIsAcknowledged() =
+        recordedTest {
+            val pair = QuichePairByHand.open(env)
+            try {
+                val stream = QuicStreamId(0)
+                pair.settle()
+                assertEquals(REQUEST_TEXT.length, pair.streamSend(pair.client, stream, REQUEST_TEXT, fin = true))
+                pair.settle()
+                assertEquals(REQUEST_TEXT.length to true, pair.readAll(pair.server, stream))
+
+                assertEquals(0, pair.streamShutdown(pair.client, stream, direction = 0, error = 7))
+                pair.deliver(pair.sends(pair.client), pair.server)
+                assertEquals(QUICHE_ERR_STREAM_STOPPED.toLong(), pair.capacity(pair.server, stream), "the application is told")
+                assertTrue(pair.sends(pair.server).isNotEmpty(), "the RESET_STREAM leaves the server, to be lost")
+                assertEquals(0L, pair.streamSendCount(pair.server, stream, STREAM_COUNT_SENT), "the stream waits for the acknowledgement")
+
+                var waited = Duration.ZERO
+                while (pair.streamSendCount(pair.server, stream, STREAM_COUNT_SENT) != NO_STREAM_COUNT) {
+                    assertTrue(waited < FIN_DELIVERED_WITHIN, "the reset, sent again, is acknowledged within $FIN_DELIVERED_WITHIN")
+                    pair.elapse(RETRY_STEP)
+                    waited += RETRY_STEP
+                    pair.settle()
+                }
+                assertTrue(waited > Duration.ZERO, "it was sent again")
+            } finally {
+                pair.close()
+            }
+        }
+
+    /**
+     * A reset that comes after the FIN, while the data before it is missing, is told to the reader. quiche threw the data away and
+     * gave the reader nothing in its place: it waited until the connection ended.
+     *
+     * Red against a quiche built without `0116-unread-reset-after-fin-is-told.patch`.
+     */
+    @Test
+    fun aResetAfterAnEndThatWasNotReadIsToldToTheReader() =
+        recordedTest {
+            val pair = QuichePairByHand.open(env)
+            try {
+                val stream = QuicStreamId(0)
+                pair.settle()
+                val request = "request".repeat(STAGED_REPLY_BYTES / 7)
+                assertEquals(request.length, pair.streamSend(pair.client, stream, request, fin = true))
+                val flight = pair.sends(pair.client)
+                assertTrue(flight.size >= 2, "the request must span two datagrams to lose the first, was ${flight.size}")
+                // The end arrives, the beginning does not.
+                pair.deliver(flight.drop(1), pair.server)
+                assertEquals(StreamRecvResult.Done, pair.readOnce(pair.server, stream, 1), "the reader waits")
+
+                assertEquals(0, pair.streamShutdown(pair.client, stream, direction = 1, error = 9))
+                pair.deliver(pair.sends(pair.client), pair.server)
+                assertIs<StreamRecvResult.Reset>(pair.readOnce(pair.server, stream, 1), "the reader is told of the reset")
+            } finally {
+                pair.close()
+            }
+        }
+
+    /**
+     * A stop reaches a server that writes nothing at the moment: quiche hands the stream out as writable, which is how the core learns of
+     * it, also when the stream had room before and was handed out for that already.
+     *
+     * Red against a quiche built without `0122-stop-of-an-idle-stream-is-listed.patch`.
+     */
+    @Test
+    fun aStopOfAStreamNobodyWritesIsListedForTheApplication() =
+        recordedTest {
+            val pair = QuichePairByHand.open(env)
+            try {
+                val stream = QuicStreamId(0)
+                pair.settle()
+                assertEquals(REQUEST_TEXT.length, pair.streamSend(pair.client, stream, REQUEST_TEXT, fin = false))
+                pair.settle()
+                assertEquals(stream.id, env.api.connStreamWritableNext(pair.server))
+                assertTrue(env.api.connStreamWritableNext(pair.server) < 0, "its mark is taken")
+
+                assertEquals(0, pair.streamShutdown(pair.client, stream, direction = 0, error = 7))
+                pair.deliver(pair.sends(pair.client), pair.server)
+                assertEquals(stream.id, env.api.connStreamWritableNext(pair.server), "the stop is told")
+                assertEquals(QUICHE_ERR_STREAM_STOPPED.toLong(), pair.capacity(pair.server, stream))
+                assertTrue(env.api.connStreamWritableNext(pair.server) < 0, "once")
+            } finally {
+                pair.close()
+            }
+        }
+
+    /**
+     * The same stop while the client gives the whole connection no more credit: quiche hands out no stream to write to then, and hands
+     * out the stopped one all the same.
+     *
+     * Red against a quiche built without `0122-stop-of-an-idle-stream-is-listed.patch`.
+     */
+    @Test
+    fun aStopIsToldWhileTheConnectionsCreditIsUsedUp() =
+        recordedTest {
+            val options = migrationSimOptions()
+            val tight = options.withFlowControl(FlowControl.Default.withInitialMaxData(REQUEST_TEXT.length.bytes))
+            val pair = QuichePairByHand.open(env, options = tight, serverOptions = options)
+            try {
+                val stream = QuicStreamId(0)
+                val other = QuicStreamId(4)
+                pair.settle()
+                for (id in listOf(stream, other)) assertEquals(1, pair.streamSend(pair.client, id, "?", fin = false))
+                pair.settle()
+                // The credit goes on the other stream, but for a byte: the stop gives back too little for the client to announce more.
+                assertEquals(1, pair.streamSend(pair.server, stream, "!", fin = false))
+                val rest = REQUEST_TEXT.drop(1)
+                assertEquals(rest.length, pair.streamSend(pair.server, other, rest, fin = false))
+                pair.settle()
+                assertEquals(0L, pair.capacity(pair.server, stream))
+                assertTrue(env.api.connStreamWritableNext(pair.server) < 0, "nothing can be written")
+
+                assertEquals(0, pair.streamShutdown(pair.client, stream, direction = 0, error = 7))
+                pair.deliver(pair.sends(pair.client).take(1), pair.server)
+                assertEquals(stream.id, env.api.connStreamWritableNext(pair.server), "the stop is told")
+                assertEquals(QUICHE_ERR_STREAM_STOPPED.toLong(), pair.capacity(pair.server, stream))
+                assertTrue(env.api.connStreamWritableNext(pair.server) < 0, "once")
             } finally {
                 pair.close()
             }

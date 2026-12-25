@@ -33,8 +33,9 @@ internal class RehomeWork(
     private val endpoint: Endpoint,
     private val ticket: SocketTicket,
     private val network: NetworkId,
+    private val telling: Telling,
 ) : LoopWork() {
-    override fun run(port: LoopPort<LoopWork, ConnEnd>) = endpoint.rehome(loop.poller, loop, ticket, network)
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = endpoint.rehome(loop.poller, loop, ticket, network, telling)
 
     override fun gone(end: ConnEnd) = Unit
 }
@@ -44,7 +45,8 @@ internal fun Loop.rehome(
     endpoint: Endpoint,
     ticket: SocketTicket,
     network: NetworkId,
-) = port.submit(RehomeWork(this, endpoint, ticket, network))
+    telling: Telling = Telling.Connection,
+) = port.submit(RehomeWork(this, endpoint, ticket, network, telling))
 
 /**
  * Any thread: [endpoint] opens a second socket, named [ticket], on [bind]'s address, a new local endpoint on

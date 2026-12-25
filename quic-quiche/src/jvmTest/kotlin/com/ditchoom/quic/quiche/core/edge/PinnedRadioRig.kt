@@ -85,7 +85,7 @@ internal suspend fun pinnedConnect(
         coreConnect(
             loops = loops,
             mismatch = MismatchResponse.Fail,
-            host = RIG_LOOPBACK,
+            host = Host(RIG_LOOPBACK),
             port = port,
             identity = Host("localhost"),
             options = options,

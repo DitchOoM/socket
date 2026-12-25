@@ -38,7 +38,7 @@ internal suspend fun connectCoreClient(
     timeout: Duration,
 ): CoreClient =
     coreConnect(
-        host = host,
+        host = Host(host),
         port = port,
         identity = Host(serverName),
         options = options,

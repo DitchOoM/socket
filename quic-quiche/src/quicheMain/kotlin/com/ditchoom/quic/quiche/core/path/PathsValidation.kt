@@ -42,6 +42,13 @@ internal class MoveState(
  * at its bound; a fresh PATH_CHALLENGE each time its [Cadence] falls due, abandoned at its end; a move that found no path is probed again when its [Retry] falls due; once
  * the path validates quiche migrates to it, and the loop is asked to promote its socket ([Move.Landing]). Inside the
  * connection only.
+ *
+ * Two known limits, both where one frame of the peer retires two ids that are in use and brings one, while the path in use is not
+ * validated yet: quiche gives that one id to the path in use (`0097-active-path-takes-the-id-first.patch`) and lets no other
+ * path share it.
+ *  - A server's way back, the validated path it would return to, has no id until the peer sends another; the client's next
+ *    packet that is no probe says where it is and ends the wait.
+ *  - A client's required move finds no id: quiche answers OutOfIdentifiers, and the move is tried again here ([Retry]).
  */
 @Confined
 internal class MoveValidation(

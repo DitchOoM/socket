@@ -171,7 +171,7 @@ private fun sourceOf(
     if (links.clients != ClientSockets.UnconnectedNamingPeer || local.hi != 0L || local.lo != 0L) return local
     val asked =
         links.engine.openWithoutWaiting(
-            specOf(PathKey(bind.family, 0, bind.hi, bind.lo), peer, buffers, ClientSockets.ConnectedToPeer, binding, batching),
+            specOf(bind.copy(port = 0), peer, buffers, ClientSockets.ConnectedToPeer, binding, batching),
         )
     val routed =
         when (asked) {
@@ -182,16 +182,17 @@ private fun sourceOf(
     if (routed !is Opened.Link) return local
     val source = routed.local.toPathKey()
     routed.link.close()
-    return PathKey(source.family, local.port, source.hi, source.lo)
+    return source.copy(port = local.port)
 }
 
 /**
- * What a socket the engine refused to open fails as: a port in use or a full descriptor table fail as they always have (qnet's refusal, which a bind
+ * What a socket the engine refused to open fails as: a port in use, an address this host does not have or a full descriptor table fail (qnet's refusal, which a bind
  * reports as it always has); under a pin, a pin the platform refused, or no route to the peer from the radio's network (its address family, say),
  * is the radio offering no path; any other refusal is the engine's own.
  */
 internal fun FirstPin.openRefusedAs(refusal: DatagramRefusal): Raised {
     if (refusal is DatagramRefusal.Address.InUse) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse))
+    if (refusal is DatagramRefusal.Address.Unavailable) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EAddrNotAvail))
     if (refusal is DatagramRefusal.Descriptors.Process) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EMFile))
     if (refusal is DatagramRefusal.Descriptors.System) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.ENFile))
     val offersNoPath =

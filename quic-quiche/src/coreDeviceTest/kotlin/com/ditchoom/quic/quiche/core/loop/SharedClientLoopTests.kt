@@ -582,7 +582,7 @@ class SharedClientLoopTests {
     ): CoreClient =
         coreConnect(
             mismatch = MismatchResponse.Fail,
-            host = "127.0.0.1",
+            host = Host("127.0.0.1"),
             port = port,
             identity = Host("localhost"),
             options = coreTestOptions,

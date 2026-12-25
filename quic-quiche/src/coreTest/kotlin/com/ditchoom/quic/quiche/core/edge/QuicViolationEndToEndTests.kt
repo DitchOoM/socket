@@ -37,6 +37,29 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+/** The client's quiche writes its TLS secrets to [path], which the injector reads. */
+internal class KeyLogging(
+    private val inner: QuicheApi,
+    private val path: String,
+) : QuicheApi by inner {
+    override fun configNew(version: Int): QuicheConfig = inner.configNew(version).also { inner.configLogKeys(it) }
+
+    override fun connect(
+        serverNameAddr: Long,
+        serverNameLen: Int,
+        scidAddr: Long,
+        scidLen: Int,
+        localAddr: Long,
+        localAddrLen: Int,
+        peerAddr: Long,
+        peerAddrLen: Int,
+        config: QuicheConfig,
+    ): QuicheConn =
+        inner
+            .connect(serverNameAddr, serverNameLen, scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
+            .also { check(inner.connSetKeylogPath(it, path)) { "keylog path refused" } }
+}
+
 /**
  * A peer that breaks the protocol on a real connection: a real core client and server on virtual time, the client's 1-RTT
  * packet rewritten in flight by the packet injector (sealed with the client's own keys, so the server reads it as meant),
@@ -50,29 +73,6 @@ class QuicViolationEndToEndTests {
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
-
-    /** The client's quiche writes its TLS secrets to [path], which the injector reads. */
-    private class KeyLogging(
-        private val inner: QuicheApi,
-        private val path: String,
-    ) : QuicheApi by inner {
-        override fun configNew(version: Int): QuicheConfig = inner.configNew(version).also { inner.configLogKeys(it) }
-
-        override fun connect(
-            serverNameAddr: Long,
-            serverNameLen: Int,
-            scidAddr: Long,
-            scidLen: Int,
-            localAddr: Long,
-            localAddrLen: Int,
-            peerAddr: Long,
-            peerAddrLen: Int,
-            config: QuicheConfig,
-        ): QuicheConn =
-            inner
-                .connect(serverNameAddr, serverNameLen, scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
-                .also { check(inner.connSetKeylogPath(it, path)) { "keylog path refused" } }
-    }
 
     /** Runs one server whose observer is told what [edit] makes of the client's first 1-RTT packet after the handshake. */
     private fun violatedBy(

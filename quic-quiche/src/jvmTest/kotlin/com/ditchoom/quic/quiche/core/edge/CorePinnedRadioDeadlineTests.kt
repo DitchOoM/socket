@@ -68,7 +68,7 @@ class CorePinnedRadioDeadlineTests {
         withContext(Dispatchers.IO) {
             coreConnect(
                 mismatch = MismatchResponse.Fail,
-                host = RIG_LOOPBACK,
+                host = Host(RIG_LOOPBACK),
                 port = UNUSED_PORT,
                 identity = Host("localhost"),
                 options = coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Cellular)),

@@ -33,7 +33,7 @@ class InteropScheduleRecordingTests {
     fun theCommittedCellConvertsAndReadsBackAsTheSameSchedule() {
         val text = v1("our-server-quiche-handshakeloss")
         val file = InteropScheduleRecording.write(text, commit, "00".repeat(32))
-        assertTrue(file.decodeToString(0, 80).startsWith("socket-recording v9 SYNTHETIC test tools only, no user data"))
+        assertTrue(file.decodeToString(0, 80).startsWith("socket-recording v10 SYNTHETIC test tools only, no user data"))
         same(text, InteropScheduleRecording.read(file))
         // Writing is a function of the schedule: the same bytes twice.
         assertTrue(file.contentEquals(InteropScheduleRecording.write(text, commit, "00".repeat(32))))

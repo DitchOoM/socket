@@ -257,7 +257,7 @@ class CorePinnedRadioLifeTests {
                 val refused =
                     assertFailsWith<QuicRefusedException> {
                         coreConnect(
-                            host = RIG_LOOPBACK,
+                            host = Host(RIG_LOOPBACK),
                             port = RIG_PORT_UNUSED,
                             identity = Host("localhost"),
                             options = pinnedWifi,

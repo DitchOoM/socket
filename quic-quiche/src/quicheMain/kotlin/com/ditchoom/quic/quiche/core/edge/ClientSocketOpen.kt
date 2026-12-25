@@ -21,8 +21,6 @@ import com.ditchoom.quic.tuning.UdpBatching
 
 /** Where a client's first socket goes: the peer, the route to it, and what bounds the open. */
 internal class FirstSocketAsk(
-    val host: String,
-    val port: Int,
     val peer: SocketAddress,
     val peerKey: PathKey,
     val route: UdpSocketChannelFactory,

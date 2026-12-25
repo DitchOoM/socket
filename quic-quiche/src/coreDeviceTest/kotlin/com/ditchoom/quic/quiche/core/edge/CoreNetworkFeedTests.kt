@@ -201,6 +201,12 @@ class CoreNetworkFeedTests {
     private suspend fun marksOf(client: CoreClient): List<String> =
         flightOf(client).filterIsInstance<TraceEvent.PathState>().map { it.phase }
 
+    /** Returns once [client]'s flight recording shows [mark]. */
+    private suspend fun awaitMark(
+        client: CoreClient,
+        mark: String,
+    ) = withTimeout(5.seconds) { while (mark !in marksOf(client)) delay(5) }
+
     private suspend fun connectWatched(
         port: Int,
         monitor: NetworkMonitor,
@@ -211,7 +217,7 @@ class CoreNetworkFeedTests {
         onIo {
             coreConnect(
                 mismatch = MismatchResponse.Fail,
-                host = "127.0.0.1",
+                host = Host("127.0.0.1"),
                 port = port,
                 identity = Host("localhost"),
                 options = coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(monitor)).withMigration(migration),
@@ -348,7 +354,7 @@ class CoreNetworkFeedTests {
                     source = WILDCARD
                     monitor.state.value = WIFI_AFTER
                     // The echo crosses the move only once the socket moved: one sent before it is answered on the old path.
-                    withTimeout(5.seconds) { while ("Moved" !in marksOf(client)) delay(5) }
+                    awaitMark(client, "Moved")
                     val payload = Random(7).nextBytes(2_000)
                     val echoed = withTimeout(5.seconds) { echoOver(client.connection.openStream(), payload) }
 
@@ -440,7 +446,7 @@ class CoreNetworkFeedTests {
 
                     source = UNHELD
                     monitor.state.value = WIFI_AFTER
-                    withTimeout(5.seconds) { while ("OpenRefused" !in marksOf(client)) delay(5) }
+                    awaitMark(client, "OpenRefused")
                     assertEquals(1, io.opened, "the move tried to open its socket")
                     assertIs<EdgeEnd.Open>(client.connection.end(), "a refused move does not end the connection")
                     val payload = Random(7).nextBytes(2_000)
@@ -500,7 +506,34 @@ class CoreNetworkFeedTests {
                     source = WILDCARD
                     monitor.held.value = WIFI_AFTER
                     monitor.subscribe.complete(Unit)
-                    withTimeout(5.seconds) { while ("Migrated" !in marksOf(client)) delay(5) }
+                    awaitMark(client, "Migrated")
+                    val payload = Random(7).nextBytes(2_000)
+                    assertContentEquals(payload, withTimeout(5.seconds) { echoOver(client.connection.openStream(), payload) })
+                    client.connection.close(QuicError.NoError)
+                }
+            }
+        }
+
+    /**
+     * The network, and with it the address the route leaves from, changed while the connect was opening its socket: the socket is on the
+     * one before, so the connection moves once its handshake is confirmed.
+     */
+    @Test
+    fun aNetworkThatChangesWhileTheSocketIsBeingOpenedIsMovedTo() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
+                withEchoServer(realClock) { port ->
+                    val monitor = FakeMonitor()
+                    monitor.state.value = WIFI_BEFORE
+                    var source: RouteSource = RouteSource.Resolved("127.0.0.1")
+                    val client =
+                        connectWatched(port, monitor, routeSource = {
+                            source.also {
+                                source = WILDCARD
+                                monitor.state.value = WIFI_AFTER
+                            }
+                        })
+                    awaitMark(client, "Migrated")
                     val payload = Random(7).nextBytes(2_000)
                     assertContentEquals(payload, withTimeout(5.seconds) { echoOver(client.connection.openStream(), payload) })
                     client.connection.close(QuicError.NoError)

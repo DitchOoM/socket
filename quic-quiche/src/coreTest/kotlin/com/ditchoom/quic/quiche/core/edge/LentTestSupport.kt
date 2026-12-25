@@ -46,7 +46,7 @@ internal suspend fun lentClient(
     host: String = LENT_LOOPBACK,
 ): CoreClient =
     coreConnect(
-        host = host,
+        host = Host(host),
         port = port,
         identity = Host("localhost"),
         options = coreTestOptions.withSessionStore(QuicSessionStore.NotKept),

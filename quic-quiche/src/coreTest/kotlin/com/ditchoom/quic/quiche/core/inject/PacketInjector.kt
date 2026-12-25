@@ -185,6 +185,13 @@ class PacketInjector(
         return datagram.copyOfRange(0, packet.start) + sealed + datagram.copyOfRange(packet.end, datagram.size)
     }
 
+    /** The client's 1-RTT packet that [datagram] is, opened, and the keys to seal more like it. */
+    fun openOneRtt(datagram: ByteArray): Pair<PacketKeys, QuicPacketOpener.Opened> {
+        val packet = QuicPacketOpener.locate(datagram, shortDcidLength).first { it is Located.Short }
+        val label = Level.OneRtt.secretLabel(Endpoint.Client)
+        return openWithAnySuite(datagram, packet, secrets()[label] ?: error("the client's key log holds no $label yet"))
+    }
+
     /**
      * The server's Handshake packets in [handshakePackets] (each one datagram of the server's flight) as one packet: their crypto
      * stream reassembled from offset 0, replaced by [edit] of it, and sealed again with the server's keys under the first

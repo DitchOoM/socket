@@ -29,6 +29,7 @@ import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.conn.sendsAccess
+import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.loop.Placement
@@ -38,6 +39,7 @@ import com.ditchoom.quic.quiche.core.sched.Hurry
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.encodeToNative
+import com.ditchoom.quic.quiche.hasNamedZone
 import com.ditchoom.quic.quiche.hostSockAddrLayout
 import com.ditchoom.quic.quiche.keyLogDirectory
 import com.ditchoom.quic.quiche.nameTrafficSecretsLog
@@ -66,8 +68,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     connects: TraceCapture,
     radioWait: RadioWait,
     ask: RouteAsk,
-    host: String,
-    peerHost: String,
+    peerIp: IpAddress,
     port: Int,
     identity: Host,
     options: QuicOptions,
@@ -101,7 +102,9 @@ internal suspend fun OnSetupLane.connectOnLane(
     try {
         val keyLogDirectory = keyLogDirectory()
         val serverName = identity.certificateHost
-        val peer = UdpSocket.resolve(Host.Literal(IpAddress(peerHost)), Port(port))
+        val peer = UdpSocket.resolve(Host.Literal(peerIp), Port(port))
+        // The zone names an interface this host does not have: no path leads there, and without the zone it would be another address.
+        if (peer.ip.hasNamedZone()) raise(Raised.ConnEnded(ConnEnd.NoUsablePath), QuicCloseCircumstance.HandshakeFailed)
         val peerKey = peer.toPathKey()
         val codec = SocketAddressCodec(hostSockAddrLayout)
         val route = UdpSocketChannelFactory(peer, codec, factory, factory, MAX_DATAGRAM, LocalEndpointSupport.Bindable)
@@ -128,15 +131,17 @@ internal suspend fun OnSetupLane.connectOnLane(
         setup = seated
         val pin = firstPinOf(options.migration, radios, memory, radioWait)
         val monitor = ask.monitor
-        val first = FirstSocketAsk(host, port, peer, peerKey, route, { routes.routeFor(peerKey, it, ask) }, deadline)
+        val first = FirstSocketAsk(peer, peerKey, route, { routes.routeFor(peerKey, it, ask) }, deadline)
+        val before = monitor.heardSoFar()
         val socket = openClientSocket(ride, first, pin, running, memory, buffers, batching, access, factory)
         val opened = ClientSetup.Opened(seated, socket)
         setup = opened
         val local = socket.local()
+        val after = monitor.heardSoFar()
         val ceiling = options.ceilingOn(datagramSize, mtus.clientCeiling(local, peerKey), set.datagrams)
         val sight = sightOf(pin, monitor, running.loop.clock)
-        val openedOn = pin.networkOr(monitor.state.value.networkId)
-        val handshake = clientHandshakeRule(options, linkClassOf(openedOn), deadline.remaining())
+        val handshake =
+            clientHandshakeRule(options, linkClassOf(pin.networkOr(after.reading.state.networkId)), deadline.remaining())
         val peerSockAddr = codec.encodeToNative(peer, factory)
         setup = ClientSetup.PeerEncoded(opened, peerSockAddr)
         val localSockAddr = local.encodeToNative(factory)
@@ -198,7 +203,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         clocks = deadline.clocks,
                         capture = capture,
                         silence = ride.silenceOn(options.migration, monitor),
-                        openedOn = openedOn,
+                        openedOn = openedOn(pin, before, after, local),
                         standby = standbySourceOfThisRuntime,
                         pin = pin.socketPin(),
                         sight = sight,
@@ -238,6 +243,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                             ClientFeed(connection, built),
                             { ask.probe(route) },
                             onMoveOf(options.migration),
+                            opened = before,
                             timer = FeedTimer.OnClock(running.loop.clock),
                         )
                     }

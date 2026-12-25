@@ -27,7 +27,6 @@ import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.resolveStreamReadPolicy
 import com.ditchoom.quic.quiche.resolveStreamWritePolicy
-import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.raceEndpoints
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.Dialling
@@ -126,7 +125,7 @@ private suspend fun connectOne(
         coreConnect(
             loops = loops,
             radios = radios,
-            host = endpoint.ip.toString(),
+            host = Host.Literal(endpoint.ip),
             port = endpoint.port.number,
             identity = identity,
             options = options,
@@ -187,7 +186,7 @@ internal suspend fun connectOverLent(
             }
         val client =
             coreConnect(
-                host = peer.ip.toString(),
+                host = Host.Literal(peer.ip),
                 port = peer.port.number,
                 identity = identity,
                 options = options,
@@ -272,7 +271,7 @@ internal suspend fun serveOnTheCore(
     }
     // The native library and the stack load on the lane, the first time any serve or connect asks for them.
     val (api, bind, stack) =
-        OnSetupLane.run { Triple(quicheApi, at.toPathKey(), netStack) }
+        OnSetupLane.run { Triple(quicheApi, serveBindOf(at), netStack) }
     val server =
         coreServe(
             bind = bind,

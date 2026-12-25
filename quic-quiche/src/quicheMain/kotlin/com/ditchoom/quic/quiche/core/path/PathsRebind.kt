@@ -392,6 +392,20 @@ internal class Rebinds(
             }
     }
 
+    /** The route is at [now] where [home] says: a rung owed elsewhere on the default route is owed there, as at any news. */
+    fun stays(
+        now: Nanos,
+        home: MoveWanted,
+    ) {
+        val owed =
+            when (val was = ladder) {
+                is Ladder.Fresh, is Ladder.Rested -> return
+                is Ladder.Owed -> was.wanted
+                is Ladder.Blocked -> was.wanted
+            }
+        if (owed.elsewhere(home) == Elsewhere.Yes) renewed(now, Rebind.To(home))
+    }
+
     /** Offers the time the next rung falls due, only while it could be asked: the path silent, no move open. */
     fun offerWake(sink: WakeSink) {
         val owed =

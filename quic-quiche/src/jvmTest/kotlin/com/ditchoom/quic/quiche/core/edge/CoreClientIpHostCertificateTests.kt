@@ -1,6 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.Host
+import com.ditchoom.address.HostProblem
+import com.ditchoom.address.InvalidHost
+import com.ditchoom.address.IpAddress
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -27,38 +30,48 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
  */
 class CoreClientIpHostCertificateTests {
     @Test
-    fun aHostNameMatchesTheDnsNameOfTheLocalhostCertificate() = connects("localhost", host = "127.0.0.1", serverName = "localhost")
+    fun aHostNameMatchesTheDnsNameOfTheLocalhostCertificate() = connects("localhost", host = "127.0.0.1", serverName = Host("localhost"))
 
     @Test
-    fun anIpv4AddressMatchesTheIpAddressOfTheCertificate() = connects("ip-san", host = "127.0.0.1", serverName = "127.0.0.1")
+    fun anIpv4AddressMatchesTheIpAddressOfTheCertificate() = connects("ip-san", host = "127.0.0.1", serverName = Host("127.0.0.1"))
 
     @Test
-    fun anIpv6AddressMatchesTheIpAddressOfTheCertificate() = connects("ip-san", host = "::1", serverName = "::1", bindIpv6 = true)
+    fun anIpv6AddressMatchesTheIpAddressOfTheCertificate() = connects("ip-san", host = "::1", serverName = Host("::1"), bindIpv6 = true)
 
     @Test
-    fun aBracketedIpv6AddressMatchesTheIpAddressOfTheCertificate() = connects("ip-san", host = "::1", serverName = "[::1]", bindIpv6 = true)
+    fun aBracketedIpv6AddressMatchesTheIpAddressOfTheCertificate() =
+        connects("ip-san", host = "::1", serverName = Host("[::1]"), bindIpv6 = true)
+
+    /** A zone names an interface of this host and is no part of the address in a certificate. It is given typed: no host text holds one. */
+    @Test
+    fun anIpv6AddressWithAZoneIsMatchedWithoutItsZone() =
+        connects("ip-san", host = "::1", serverName = Host.Literal(IpAddress("::1%lo0")), bindIpv6 = true)
 
     @Test
-    fun anIpv6AddressWithAZoneIsMatchedWithoutItsZone() = connects("ip-san", host = "::1", serverName = "::1%lo0", bindIpv6 = true)
+    fun anIpv6AddressWithAZoneByIndexIsMatchedWithoutItsZone() =
+        connects("ip-san", host = "::1", serverName = Host.Literal(IpAddress("::1%1")), bindIpv6 = true)
 
     @Test
-    fun aBracketedIpv6AddressWithAZoneIsMatchedWithoutItsZone() =
-        connects("ip-san", host = "::1", serverName = "[::1%lo0]", bindIpv6 = true)
+    fun aHostTextWithAZoneIsNoHostAndSaysSo() {
+        for (text in listOf("::1%lo0", "[::1%lo0]", "[::1%25lo0]")) {
+            assertIs<HostProblem.ZoneInText>(assertFailsWith<InvalidHost> { Host(text) }.problem, text)
+        }
+    }
 
     @Test
-    fun anIpv4AddressIsRefusedByACertificateWithOnlyTheDnsName() = refused("dns-only", host = "127.0.0.1", serverName = "127.0.0.1")
+    fun anIpv4AddressIsRefusedByACertificateWithOnlyTheDnsName() = refused("dns-only", host = "127.0.0.1", serverName = Host("127.0.0.1"))
 
     @Test
-    fun aHostNameIsRefusedByACertificateWithOnlyTheIpAddresses() = refused("ip-san", host = "127.0.0.1", serverName = "localhost")
+    fun aHostNameIsRefusedByACertificateWithOnlyTheIpAddresses() = refused("ip-san", host = "127.0.0.1", serverName = Host("localhost"))
 
     private fun connects(
         identity: String,
         host: String,
-        serverName: String,
+        serverName: Host,
         bindIpv6: Boolean = false,
     ) = recordedBlocking {
         withIdentityServer(identity, bindIpv6) { port, options ->
-            val client = connectCore(realClock, port, host = host, identity = Host(serverName), options = options, loops = realClock.loops)
+            val client = connectCore(realClock, port, host = host, identity = serverName, options = options, loops = realClock.loops)
             assertIs<EdgeEnd.Open>(client.connection.end(), "$serverName matches the $identity certificate")
             client.connection.close(QuicError.NoError)
         }
@@ -67,7 +80,7 @@ class CoreClientIpHostCertificateTests {
     private fun refused(
         identity: String,
         host: String,
-        serverName: String,
+        serverName: Host,
     ) = recordedBlocking {
         withIdentityServer(identity, bindIpv6 = false) { port, options ->
             // BoringSSL's own name check fails the handshake: the client ends it with the bad_certificate alert.
@@ -77,7 +90,7 @@ class CoreClientIpHostCertificateTests {
                         realClock,
                         port,
                         host = host,
-                        identity = Host(serverName),
+                        identity = serverName,
                         options = options,
                         loops = realClock.loops,
                     )

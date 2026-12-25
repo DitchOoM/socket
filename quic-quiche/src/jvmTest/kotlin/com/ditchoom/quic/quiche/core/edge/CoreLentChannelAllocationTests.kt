@@ -80,7 +80,7 @@ class CoreLentChannelAllocationTests {
                                 val client =
                                     coreConnect(
                                         mismatch = MismatchResponse.Fail,
-                                        host = LOOPBACK,
+                                        host = Host(LOOPBACK),
                                         port = server.port,
                                         identity = Host("localhost"),
                                         options = on,

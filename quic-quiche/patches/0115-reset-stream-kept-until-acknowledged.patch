@@ -1,0 +1,605 @@
+Patch:  reset-stream-kept-until-acknowledged
+For:    A stream whose send side was reset, by us or because the peer stopped it, is kept until the peer acknowledges the RESET_STREAM.
+        Its credit goes back to the peer then; data and FINs it still had queued are not sent.
+Proof:  cargo test -p quiche --lib: reset_waits_for_ack, reset_stream_ack_cancels_retransmission,
+        reset_stream_retransmit_before_collection, stop_sending, stop_sending_ack_race, stop_sending_before_flushed_packets,
+        stop_sending_stream_send_after_reset_stream_ack, stop_sending_unsent_tx_cap, stream_shutdown_write_unsent_tx_cap;
+        QuichePatchStreamTests.aStreamThePeerStoppedIsKeptUntilOurResetIsAcknowledged
+Kind:   fix of quiche, taken from upstream, fitted to our 0031
+Order:  Applied after 0114-frames-for-implicitly-opened-streams.patch; edits text of 0031-fin-is-sent-until-acknowledged.patch,
+        0032-stream-send-counts-ffi.patch.
+
+Details:
+
+  upstream commit e4966ce5f0720c01e9549e62eef8c01bae3218a0 (quiche 0.30.2: "retain reset streams until RESET_STREAM is acknowledged").
+
+  quiche took a send side as complete the moment it was reset, let the stream go and gave its credit back while the RESET_STREAM was on
+  its way. If that frame was lost it was queued again for a stream that no longer existed. Now the stream waits for the
+  acknowledgement, which also takes back a copy queued to go again. A side whose data and FIN were acknowledged before the reset is
+  complete already: no RESET_STREAM is sent for it.
+
+  After stream_shutdown(Write) the stream stayed in the queue of streams with something to send, and an empty frame with a FIN went out
+  behind the RESET_STREAM; it leaves the queue now.
+
+  Upstream tracks whether the peer's stop was told to the application in a state of its own (d393d9c6, 6bf9adf9). Here the place in the
+  writable queue still says it: a call that answers StreamStopped takes the stream out of that queue, so that the acknowledgement can
+  let it go.
+
+  The counts of 0032 are taken at the first reset, as before, and can be asked for one round trip longer.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3963,45 +3963,13 @@ impl<F: BufFactory> Connection<F> {
+                         self.handshake_done_acked = true;
+                     },
+ 
++                    // socket-reset-until-acknowledged: the acknowledgement also takes back a copy queued to go again.
+                     frame::Frame::ResetStream { stream_id, .. } => {
+-                        let stream = match self.streams.get_mut(stream_id) {
+-                            Some(v) => v,
+-
+-                            None => continue,
+-                        };
+-
+-                        let priority_key = Arc::clone(&stream.priority_key);
+-
+-                        // Only collect the stream if it is complete and not
+-                        // readable or writable.
+-                        //
+-                        // If it is readable, it will get collected when
+-                        // stream_recv() is next used.
+-                        //
+-                        // If it is writable, it might mean that the stream
+-                        // has been stopped by the peer (i.e. a STOP_SENDING
+-                        // frame is received), in which case before collecting
+-                        // the stream we will need to propagate the
+-                        // `StreamStopped` error to the application. It will
+-                        // instead get collected when one of stream_capacity(),
+-                        // stream_writable(), stream_send(), ... is next called.
+-                        //
+-                        // Note that we can't use `is_writable()` here because
+-                        // it returns false if the stream is stopped. Instead,
+-                        // since the stream is marked as writable when a
+-                        // STOP_SENDING frame is received, we check the writable
+-                        // queue directly instead.
+-                        let is_writable = priority_key.writable.is_linked() &&
+-                            // Ensure that the stream is actually stopped.
+-                            stream.send.is_stopped();
+-
+-                        let is_complete = stream.is_complete();
+-                        let is_readable = stream.is_readable();
+-
+-                        if is_complete && !is_readable && !is_writable {
+-                            let local = stream.local;
+-                            self.streams.collect(stream_id, local);
++                        if let Some(stream) = self.streams.get_mut(stream_id) {
++                            stream.send.socket_ack_reset();
+                         }
++                        self.streams.remove_reset(stream_id);
++                        self.streams.socket_try_collect(stream_id);
+                     },
+ 
+                     _ => (),
+@@ -4594,8 +4562,8 @@ impl<F: BufFactory> Connection<F> {
+                     } => {
+                         let stream = match self.streams.get_mut(stream_id) {
+                             // Only retransmit data if the stream is not closed
+-                            // or stopped.
+-                            Some(v) if !v.send.is_stopped() => v,
++                            // or reset.
++                            Some(v) if !v.send.socket_is_reset() => v,
+ 
+                             // Data on a closed stream will not be retransmitted
+                             // or acked after it is declared lost, so just drop
+@@ -5705,11 +5673,9 @@ impl<F: BufFactory> Connection<F> {
+             while let Some(priority_key) = self.streams.peek_flushable() {
+                 let stream_id = priority_key.id;
+                 let stream = match self.streams.get_mut(stream_id) {
+-                    // Avoid sending frames for streams that were already stopped.
+-                    //
+-                    // This might happen if stream data was buffered but not yet
+-                    // flushed on the wire when a STOP_SENDING frame is received.
+-                    Some(v) if !v.send.is_stopped() => v,
++                    // A reset can abandon queued data or FINs while the stream
++                    // remains alive waiting for the reset to be acknowledged.
++                    Some(v) if !v.send.socket_is_reset() => v,
+                     _ => {
+                         self.streams.remove_flushable(&priority_key);
+                         continue;
+@@ -6575,23 +6541,12 @@ impl<F: BufFactory> Connection<F> {
+ 
+         let was_flushable = stream.is_flushable();
+ 
+-        let is_complete = stream.is_complete();
+-        let is_readable = stream.is_readable();
+-
+         let priority_key = Arc::clone(&stream.priority_key);
+ 
+         // Return early if the stream has been stopped, and collect its state
+         // if complete.
+         if let Err(Error::StreamStopped(e)) = stream.send.cap() {
+-            // Only collect the stream if it is complete and not readable.
+-            // If it is readable, it will get collected when stream_recv()
+-            // is used.
+-            //
+-            // The stream can't be writable if it has been stopped.
+-            if is_complete && !is_readable {
+-                let local = stream.local;
+-                self.streams.collect(stream_id, local);
+-            }
++            self.streams.socket_stop_reported(stream_id);
+ 
+             return Err(Error::StreamStopped(e));
+         };
+@@ -6861,11 +6816,16 @@ impl<F: BufFactory> Connection<F> {
+ 
+                 self.streams.insert_reset(stream_id, err, final_size);
+ 
+-                // Once shutdown, the stream is guaranteed to be non-writable.
++                // Once shutdown, the stream is guaranteed to be non-writable
++                // and has nothing left to flush. A stale flushable entry could
++                // make send() return Done while DATAGRAMs are still queued.
+                 self.streams.remove_writable(&priority_key);
++                self.streams.remove_flushable(&priority_key);
+ 
+                 self.reset_stream_local_count =
+                     self.reset_stream_local_count.saturating_add(1);
++
++                self.streams.socket_try_collect(stream_id);
+             },
+         }
+ 
+@@ -6894,13 +6854,7 @@ impl<F: BufFactory> Connection<F> {
+                 Ok(v) => v,
+ 
+                 Err(Error::StreamStopped(e)) => {
+-                    // Only collect the stream if it is complete and not
+-                    // readable. If it is readable, it will get collected when
+-                    // stream_recv() is used.
+-                    if stream.is_complete() && !stream.is_readable() {
+-                        let local = stream.local;
+-                        self.streams.collect(stream_id, local);
+-                    }
++                    self.streams.socket_stop_reported(stream_id);
+ 
+                     return Err(Error::StreamStopped(e));
+                 },
+@@ -9678,6 +9632,11 @@ impl<F: BufFactory> Connection<F> {
+                         self.streams.insert_writable(&priority_key);
+                     }
+ 
++                    // A stopped stream has nothing left to flush. A stale
++                    // flushable entry could make send() return Done while
++                    // DATAGRAMs are still queued.
++                    self.streams.remove_flushable(&priority_key);
++
+                     self.stopped_stream_remote_count =
+                         self.stopped_stream_remote_count.saturating_add(1);
+                     self.reset_stream_local_count =
+diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
+--- a/quiche/src/stream/mod.rs
++++ b/quiche/src/stream/mod.rs
+@@ -528,14 +528,15 @@ impl<F: BufFactory> StreamMap<F> {
+         self.blocked.remove(&stream_id);
+     }
+ 
+-    /// Adds the stream ID to the reset streams set with the
+-    /// given error code and final size values.
+-    ///
+-    /// If the stream was already in the list, this does nothing.
++    /// Queues RESET_STREAM unless the send side is already complete or the
++    /// stream has been collected.
+     pub fn insert_reset(
+         &mut self, stream_id: u64, error_code: u64, final_size: u64,
+     ) {
+-        self.reset.insert(stream_id, (error_code, final_size));
++        // socket-reset-until-acknowledged
++        if self.streams.get(&stream_id).is_some_and(|s| !s.send.is_complete()) {
++            self.reset.insert(stream_id, (error_code, final_size));
++        }
+     }
+ 
+     /// Removes the stream ID from the reset streams set.
+@@ -654,6 +655,31 @@ impl<F: BufFactory> StreamMap<F> {
+         self.collected.insert(stream_id);
+     }
+ 
++    // socket-reset-until-acknowledged: the application was told that the peer stopped this stream, so it no longer waits in
++    // the writable queue, and it goes once it is complete and nothing of it is left to read.
++    pub fn socket_stop_reported(&mut self, stream_id: u64) {
++        if let Some(key) =
++            self.streams.get(&stream_id).map(|s| Arc::clone(&s.priority_key))
++        {
++            self.remove_writable(&key);
++        }
++        self.socket_try_collect(stream_id);
++    }
++
++    // socket-reset-until-acknowledged: collects a complete stream with nothing left to tell the application: neither data
++    // or an end to read, nor the peer's stop, which waits in the writable queue.
++    pub fn socket_try_collect(&mut self, stream_id: u64) {
++        let Some(stream) = self.streams.get(&stream_id) else {
++            return;
++        };
++        let stop_unreported =
++            stream.priority_key.writable.is_linked() && stream.send.is_stopped();
++        if stream.is_complete() && !stream.is_readable() && !stop_unreported {
++            let local = stream.local;
++            self.collect(stream_id, local);
++        }
++    }
++
+     /// Creates an iterator over streams that have outstanding data to read.
+     pub fn readable(&self) -> StreamIter {
+         StreamIter {
+diff --git a/quiche/src/stream/send_buf.rs b/quiche/src/stream/send_buf.rs
+--- a/quiche/src/stream/send_buf.rs
++++ b/quiche/src/stream/send_buf.rs
+@@ -137,6 +137,10 @@ where
+     // socket-fin-sent-until-acknowledged: the peer acknowledged a frame carrying the FIN.
+     socket_fin_acked: bool,
+ 
++    // socket-reset-until-acknowledged: a RESET_STREAM was acknowledged, or is not needed because the send side was
++    // complete when it was reset.
++    socket_reset_acked: bool,
++
+     // socket-stream-send-counts: (written, sent, acknowledged) as they stood at the first reset of the send side.
+     socket_reset_counts: Option<(u64, u64, u64)>,
+ }
+@@ -161,6 +165,16 @@ impl<F: BufFactory> SendBuf<F> {
+         self.socket_fin_acked = true;
+     }
+ 
++    // socket-reset-until-acknowledged: the peer acknowledged the RESET_STREAM.
++    pub fn socket_ack_reset(&mut self) {
++        self.socket_reset_acked = true;
++    }
++
++    // socket-reset-until-acknowledged: the application reset the send side, or the peer stopped it.
++    pub fn socket_is_reset(&self) -> bool {
++        self.shutdown || self.error.is_some()
++    }
++
+     // socket-fin-sent-until-acknowledged: a frame that carried the FIN was declared lost.
+     pub fn socket_fin_lost(&mut self) {
+         self.socket_fin_sent = false;
+@@ -489,6 +503,9 @@ impl<F: BufFactory> SendBuf<F> {
+ 
+     /// Resets the stream at the current offset and clears all buffered data.
+     pub fn reset(&mut self) -> (u64, u64) {
++        // socket-reset-until-acknowledged: asked before the caller marks the stream stopped or shut down.
++        self.socket_reset_acked |= self.is_complete();
++
+         let unsent_off = cmp::max(self.off_front(), self.emit_off);
+         let unsent_len = self.off_back().saturating_sub(unsent_off);
+ 
+@@ -535,9 +552,11 @@ impl<F: BufFactory> SendBuf<F> {
+             return Err(Error::Done);
+         }
+ 
++        let (max_off, unsent) = self.reset();
++
+         self.shutdown = true;
+ 
+-        Ok(self.reset())
++        Ok((max_off, unsent))
+     }
+ 
+     /// Seeds send offsets without buffering the preceding data.
+@@ -589,8 +608,14 @@ impl<F: BufFactory> SendBuf<F> {
+     /// Returns true if the send-side of the stream is complete.
+     ///
+     /// This happens when the stream's send final size is known, and the peer
+-    /// has already acked all stream data up to that point.
++    /// has already acked all stream data up to that point, or has acked the
++    /// RESET_STREAM.
+     pub fn is_complete(&self) -> bool {
++        // socket-reset-until-acknowledged
++        if self.socket_is_reset() {
++            return self.socket_reset_acked;
++        }
++
+         if let Some(fin_off) = self.fin_off {
+             if self.acked == (0..fin_off) && self.socket_fin_acked {
+                 return true;
+@@ -654,8 +679,41 @@ impl<F: BufFactory> SendBuf<F> {
+ 
+ #[cfg(test)]
+ mod tests {
++    use rstest::rstest;
++
+     use super::*;
+ 
++    #[rstest]
++    fn reset_waits_for_ack(
++        #[values(true, false)] local_reset: bool,
++        #[values(true, false)] acked_before_reset: bool,
++    ) {
++        let mut send = <SendBuf>::new(15);
++        let mut out = [0; 5];
++        assert_eq!(send.write(b"hello", true), Ok(5));
++        assert_eq!(send.emit(&mut out), Ok((5, true)));
++
++        if acked_before_reset {
++            send.ack_and_drop(0, 5);
++            send.socket_ack_fin();
++        }
++
++        let result = if local_reset {
++            send.shutdown()
++        } else {
++            send.stop(42)
++        };
++        assert_eq!(result, Ok((5, 0)));
++        assert_eq!(send.is_complete(), acked_before_reset);
++
++        send.ack_and_drop(0, 5);
++        send.socket_ack_fin();
++        assert_eq!(send.is_complete(), acked_before_reset);
++
++        send.socket_ack_reset();
++        assert!(send.is_complete());
++    }
++
+     #[test]
+     fn empty_write() {
+         let mut buf = [0; 5];
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -3657,8 +3657,8 @@ fn stop_sending(
+         Err(Error::StreamStopped(42)),
+     );
+ 
+-    // Returning `StreamStopped` causes the stream to be collected.
+-    assert_eq!(pipe.server.streams.len(), 0);
++    // Reporting STOP leaves the stream alive until RESET_STREAM is ACKed.
++    assert_eq!(pipe.server.streams.len(), 1);
+ 
+     // Client acks RESET_STREAM frame.
+     let mut ranges = ranges::RangeSet::default();
+@@ -3671,6 +3671,7 @@ fn stop_sending(
+     }];
+ 
+     assert_eq!(pipe.send_pkt_to_server(pkt_type, &frames, &mut buf), Ok(0));
++    assert!(pipe.server.streams.is_collected(0));
+ 
+     // Sending STOP_SENDING again shouldn't trigger RESET_STREAM again.
+     let frames = [frame::Frame::StopSending {
+@@ -3799,6 +3800,23 @@ fn stop_sending_implicitly_opened_local_stream(
+     );
+ 
+     if stream_id == 2 {
++        assert!(!pipe.client.streams.is_collected(stream_id));
++        pipe.client.send(&mut buf).unwrap();
++        let mut ranges = ranges::RangeSet::default();
++        ranges.insert(pipe.client.next_pkt_num - 1..pipe.client.next_pkt_num);
++        let frames = [frame::Frame::ACK {
++            ack_delay: 0,
++            ranges,
++            ecn_counts: None,
++        }];
++        let written = test_utils::encode_pkt(
++            &mut pipe.server,
++            Type::Short,
++            &frames,
++            &mut buf,
++        )
++        .unwrap();
++        assert_eq!(pipe.client_recv(&mut buf[..written]), Ok(written));
+         assert!(pipe.client.streams.is_collected(stream_id));
+         let written = test_utils::encode_pkt(
+             &mut pipe.server,
+@@ -3946,8 +3964,13 @@ fn stop_sending_unsent_tx_cap(
+     }];
+ 
+     let pkt_type = Type::Short;
+-    pipe.send_pkt_to_server(pkt_type, &frames, &mut buf)
+-        .unwrap();
++    let written =
++        test_utils::encode_pkt(&mut pipe.client, pkt_type, &frames, &mut buf)
++            .unwrap();
++    assert_eq!(pipe.server_recv(&mut buf[..written]), Ok(written));
++
++    // The stopped stream has nothing left to flush.
++    assert!(!pipe.server.streams.has_flushable());
+ 
+     // Server can now send more data (on a different stream).
+     assert_eq!(pipe.client.stream_send(8, b"hello", true), Ok(5));
+@@ -3963,12 +3986,11 @@ fn stop_sending_unsent_tx_cap(
+ }
+ 
+ #[rstest]
+-/// Tests that the `StreamStopped` error is propagated even if the RESET_STREAM
+-/// in response to STOP_SENDING is acked before the application processes
+-/// writable streams.
++/// Tests that RESET_STREAM ACK preserves an unreported STOP until the
++/// application observes it or shuts down the write side.
+ fn stop_sending_ack_race(
+     #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
+-    #[values(true, false)] discard: bool,
++    #[values(true, false)] discard: bool, #[values(true, false)] shutdown: bool,
+ ) {
+     let mut buf = [0; 65535];
+ 
+@@ -4053,12 +4075,16 @@ fn stop_sending_ack_race(
+     assert_eq!(r.next(), Some(0));
+     assert_eq!(r.next(), None);
+ 
+-    assert_eq!(
+-        pipe.server.stream_send(0, b"world", true),
+-        Err(Error::StreamStopped(42)),
+-    );
++    if shutdown {
++        assert_eq!(pipe.server.stream_shutdown(0, Shutdown::Write, 42), Ok(()));
++    } else {
++        assert_eq!(
++            pipe.server.stream_send(0, b"world", true),
++            Err(Error::StreamStopped(42)),
++        );
++    }
+ 
+-    // Stream is collected on the server after `StreamStopped` is returned.
++    // Reporting or dismissing STOP collects the already acknowledged stream.
+     assert_eq!(pipe.server.streams.len(), 0);
+ 
+     // Sending STOP_SENDING again shouldn't trigger RESET_STREAM again.
+@@ -4707,6 +4733,16 @@ fn stream_shutdown_write_unsent_tx_cap(
+     // Unsend data is dropped and returned to flow control credit
+     assert_eq!(pipe.server.tx_data, 5);
+ 
++    // The abandoned data is not sent.
++    assert!(!pipe.server.streams.has_flushable());
++    let mut buf = [0; 65535];
++    let (len, _) = pipe.server.send(&mut buf).unwrap();
++    let frames =
++        test_utils::decode_pkt(&mut pipe.client, &mut buf[..len]).unwrap();
++    assert!(!frames
++        .iter()
++        .any(|frame| matches!(frame, frame::Frame::Stream { .. })));
++
+     // Server can now send more data (on a different stream).
+     assert_eq!(pipe.client.stream_send(8, b"hello", true), Ok(5));
+     assert_eq!(pipe.advance(), Ok(()));
+@@ -5326,12 +5362,12 @@ fn stop_sending_before_flushed_packets(
+         Err(Error::StreamStopped(42)),
+     );
+ 
+-    // Returning `StreamStopped` causes the stream to be collected.
+-    assert_eq!(pipe.server.streams.len(), 0);
++    // Reporting STOP leaves the stream alive until RESET_STREAM is ACKed.
++    assert_eq!(pipe.server.streams.len(), 1);
+ 
+     // Client acks RESET_STREAM frame.
+     let mut ranges = ranges::RangeSet::default();
+-    ranges.insert(0..6);
++    ranges.insert(pipe.server.next_pkt_num - 1..pipe.server.next_pkt_num);
+ 
+     let frames = [frame::Frame::ACK {
+         ack_delay: 15,
+@@ -5340,6 +5376,7 @@ fn stop_sending_before_flushed_packets(
+     }];
+ 
+     assert_eq!(pipe.send_pkt_to_server(pkt_type, &frames, &mut buf), Ok(0));
++    assert!(pipe.server.streams.is_collected(0));
+ }
+ 
+ #[rstest]
+@@ -12786,13 +12823,13 @@ fn stop_sending_stream_send_after_reset_stream_ack(
+         Err(Error::StreamStopped(42))
+     );
+ 
+-    // Returning `StreamStopped` causes the stream to be collected.
+-    assert_eq!(pipe.server.streams.len(), 9);
++    // Reporting STOP removes writability but still waits for RESET_STREAM ACK.
++    assert_eq!(pipe.server.streams.len(), 10);
+     assert_eq!(pipe.server.writable().len(), 9);
+ 
+     // Client acks RESET_STREAM frame.
+     let mut ranges = ranges::RangeSet::default();
+-    ranges.insert(0..12);
++    ranges.insert(pipe.server.next_pkt_num - 1..pipe.server.next_pkt_num);
+ 
+     let frames = [frame::Frame::ACK {
+         ack_delay: 15,
+@@ -13596,9 +13633,54 @@ fn connect_custom_client_dcid() {
+ }
+ 
+ #[rstest]
+-/// Tests that RESET_STREAM is retransmitted when the packet containing it is
+-/// lost, even if the stream has been collected.
+-fn reset_stream_retransmit_after_stream_collected(
++fn reset_stream_ack_cancels_retransmission(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++    #[values(true, false)] receive_fin: bool,
++) {
++    let mut buf = [0; 65535];
++    let mut pipe = test_utils::Pipe::new(cc_algorithm_name).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    assert_eq!(pipe.client.stream_send(0, b"req", receive_fin), Ok(3));
++    assert_eq!(pipe.advance(), Ok(()));
++    assert_eq!(pipe.server.stream_recv(0, &mut buf), Ok((3, receive_fin)));
++    assert_eq!(pipe.server.stream_shutdown(0, Shutdown::Write, 42), Ok(()));
++
++    pipe.server.send(&mut buf).unwrap();
++    let reset_packet = pipe.server.next_pkt_num - 1;
++    pipe.server.streams.insert_reset(0, 42, 0);
++    pipe.server.send(&mut buf).unwrap();
++    pipe.server.streams.insert_reset(0, 42, 0);
++    assert!(pipe.server.streams.has_reset());
++
++    let mut ranges = ranges::RangeSet::default();
++    ranges.insert(reset_packet..reset_packet + 1);
++    let frames = [frame::Frame::ACK {
++        ack_delay: 0,
++        ranges,
++        ecn_counts: None,
++    }];
++    let written =
++        test_utils::encode_pkt(&mut pipe.client, Type::Short, &frames, &mut buf)
++            .unwrap();
++    assert_eq!(pipe.server_recv(&mut buf[..written]), Ok(written));
++    assert!(!pipe.server.streams.has_reset());
++    assert_eq!(pipe.server.streams.is_collected(0), receive_fin);
++
++    test_utils::trigger_ack_based_loss(&mut pipe.server, &mut pipe.client);
++    pipe.server.send_ack_eliciting().unwrap();
++    let (written, _) = pipe.server.send(&mut buf).unwrap();
++    let frames =
++        test_utils::decode_pkt(&mut pipe.client, &mut buf[..written]).unwrap();
++    assert!(!frames
++        .iter()
++        .any(|frame| matches!(frame, frame::Frame::ResetStream { .. })));
++    assert!(!pipe.server.streams.has_reset());
++}
++
++#[rstest]
++/// Tests that a reset stream is retained for retransmission until RESET_STREAM
++/// is acknowledged.
++fn reset_stream_retransmit_before_collection(
+     #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
+ ) {
+     let mut buf = [0; 65535];
+@@ -13648,15 +13730,13 @@ fn reset_stream_retransmit_after_stream_collected(
+     });
+     assert!(has_reset_stream, "Expected RESET_STREAM in response");
+ 
+-    // Now the application tries to write to the stream, which will return
+-    // StreamStopped error and cause the stream to be collected.
++    // Reporting STOP does not collect the stream before RESET_STREAM is ACKed.
+     assert_eq!(
+         pipe.server.stream_writable(0, 1),
+         Err(Error::StreamStopped(42))
+     );
+ 
+-    // Stream 0 should now be collected.
+-    assert_eq!(pipe.server.streams.len(), 0);
++    assert_eq!(pipe.server.streams.len(), 1);
+ 
+     // Trigger loss detection for the first RESET_STREAM packet and subsequent
+     // retransmission. Confirm the new packet contains RESET_STREAM.
+@@ -13664,7 +13744,8 @@ fn reset_stream_retransmit_after_stream_collected(
+ 
+     let (len, _) = pipe.server.send(&mut buf).unwrap();
+     let frames =
+-        test_utils::decode_pkt(&mut pipe.client, &mut buf[..len]).unwrap();
++        test_utils::decode_pkt(&mut pipe.client, &mut buf[..len].to_vec())
++            .unwrap();
+     let has_reset_stream = frames.iter().any(|f| {
+         matches!(f, frame::Frame::ResetStream {
+             stream_id: 0,
+@@ -13675,8 +13756,11 @@ fn reset_stream_retransmit_after_stream_collected(
+ 
+     assert!(
+         has_reset_stream,
+-        "RESET_STREAM should be retransmitted even after stream is collected"
++        "RESET_STREAM should be retransmitted before stream collection"
+     );
++    assert_eq!(pipe.client_recv(&mut buf[..len]), Ok(len));
++    assert_eq!(pipe.advance(), Ok(()));
++    assert!(pipe.server.streams.is_collected(0));
+ }
+ 
+ #[rstest]

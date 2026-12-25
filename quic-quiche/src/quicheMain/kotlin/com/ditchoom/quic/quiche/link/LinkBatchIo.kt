@@ -35,6 +35,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.quic.quiche.isSameEnd
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import kotlin.concurrent.atomics.AtomicInt
@@ -489,7 +490,7 @@ internal class LinkBatchIo(
         repeat(receiving.truncated) { into.truncated() }
         for (i in 0 until receiving.filled) {
             val from = pathOf(receiving.peerOf(i))
-            if (unconnectedTo != null && from != unconnectedTo) {
+            if (unconnectedTo != null && !from.isSameEnd(unconnectedTo)) {
                 // What a connected socket's kernel would have filtered out.
                 continue
             }

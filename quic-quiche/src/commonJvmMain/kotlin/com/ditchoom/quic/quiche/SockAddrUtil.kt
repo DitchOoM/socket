@@ -42,5 +42,6 @@ internal fun PathKey.toInetSocketAddress(): InetSocketAddress? {
                 }
             else -> return null
         }
-    return InetSocketAddress(java.net.InetAddress.getByAddress(bytes), port)
+    val address = java.net.InetAddress.getByAddress(bytes)
+    return InetSocketAddress(if (scope == 0) address else java.net.Inet6Address.getByAddress(null, bytes, scope), port)
 }

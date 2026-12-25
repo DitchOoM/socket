@@ -38,7 +38,7 @@ import com.ditchoom.transport.ConnectRecorder
 import kotlinx.coroutines.currentCoroutineContext
 
 /**
- * Connects to [host]:[port] (an address literal) on the run-to-completion core and returns once the handshake
+ * Connects to [host]:[port] (an address, with the zone of a link-local one) on the run-to-completion core and returns once the handshake
  * completed and the server passed [verifyServer]. Setup that opens files, sockets and native libraries runs on the [setupLane], off the caller's thread, so a
  * caller on a main dispatcher is never blocked; the handshake wait parks on the caller's own context. The connection
  * owns its socket, bound to the address the route to the peer leaves from, and shares a loop thread, the one of [loops]
@@ -47,7 +47,7 @@ import kotlinx.coroutines.currentCoroutineContext
  * [routeSource] answers where the route to the peer leaves from, which a test uses to move it.
  */
 internal suspend fun coreConnect(
-    host: String,
+    host: Host,
     port: Int,
     identity: Host,
     options: QuicOptions,
@@ -83,7 +83,7 @@ internal suspend fun coreConnect(
     val ledgers = endpointLedgers()
     // The address race this connect is an attempt of, if any: it hears that the network said port unreachable.
     val hurry = currentCoroutineContext()[AttemptHint]?.let { Hurry.Next(it) } ?: Hurry.Nobody
-    val peerHost = peerHostFor(host)
+    val peerIp = peerAddressOf(host)
     // What the certificate is matched on, and what the session is kept under: the address without brackets or zone.
     val certificateHost = identity.certificateHost
     val sized = ride.optionsFor(options.sizedBy(datagramSize))
@@ -109,8 +109,7 @@ internal suspend fun coreConnect(
                             capture,
                             radioWait,
                             ask,
-                            host,
-                            peerHost,
+                            peerIp,
                             port,
                             identity,
                             sized,

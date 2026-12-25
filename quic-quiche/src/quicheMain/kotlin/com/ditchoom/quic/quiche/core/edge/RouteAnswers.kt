@@ -64,7 +64,7 @@ internal class RouteAnswers(
         route: UdpSocketChannelFactory,
         ask: RouteAsk,
     ): RouteSource {
-        val reading = MonitorReading(ask.monitor.state.value, ask.monitor.linkAddresses.value)
+        val reading = ask.monitor.reading()
         when (val known = answers.getOrElse(peer) { Answer.None }) {
             is Answer.Probed -> if (known.serves(ask, reading)) return known.source
             is Answer.None -> Unit

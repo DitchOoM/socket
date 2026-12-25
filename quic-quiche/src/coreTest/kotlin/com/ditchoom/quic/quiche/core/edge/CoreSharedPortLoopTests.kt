@@ -61,7 +61,7 @@ class CoreSharedPortLoopTests {
                 assertSharedPortEchoes(owned.connection.public(), 0)
                 val lent =
                     coreConnect(
-                        host = LOOPBACK,
+                        host = Host(LOOPBACK),
                         port = listener.port.number,
                         identity = Host("localhost"),
                         options = coreTestOptions.withSessionStore(QuicSessionStore.NotKept),

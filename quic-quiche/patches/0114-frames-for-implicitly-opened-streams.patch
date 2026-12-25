@@ -1,0 +1,236 @@
+Patch:  frames-for-implicitly-opened-streams
+For:    A frame of the peer that names a stream of ours below one we opened is processed: opening a stream opens the lower ones of its
+        kind (RFC 9000 section 3.2). A frame that names a stream of ours we did not open stays a STREAM_STATE_ERROR.
+Proof:  cargo test -p quiche --lib: stop_sending_implicitly_opened_local_stream, peer_frames_on_implicitly_opened_local_streams
+        (both red without it), stop_sending_unopened_local_stream_rejected (green before and after)
+Kind:   fix of quiche, taken from upstream
+Order:  Applied after 0113-limit-of-tracked-packets.patch; edits no text of another patch.
+
+Details:
+
+  upstream commit 77d50358f98610b7d2329b3ca5450e1131aaf883 (quiche 0.30.1: "handle peer frames for implicitly opened local streams").
+
+  quiche makes the state of a stream when the application first uses it. A STREAM, RESET_STREAM, STOP_SENDING or MAX_STREAM_DATA for one of
+  our streams without a state closed the connection, also when a higher one was open and the peer was right to send it. Our driver opens
+  its streams in order and gives each a state at once, so this is for the streams a rejected 0-RTT took back, of which only those with
+  bytes to send again come back.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -9411,6 +9411,21 @@ impl<F: BufFactory> Connection<F> {
+         )
+     }
+ 
++    /// Gets or creates a stream referenced by a received frame.
++    fn get_or_create_stream_for_received_frame(
++        &mut self, id: u64,
++    ) -> Result<&mut stream::Stream<F>> {
++        let local = stream::is_local(id, self.is_server);
++
++        // Opening a higher-numbered stream also opens lower streams of the
++        // same type, even if they do not have Stream objects yet.
++        if local && !self.streams.local_stream_opened(id) {
++            return Err(Error::InvalidStreamState(id));
++        }
++
++        self.get_or_create_stream(id, local)
++    }
++
+     /// Processes an incoming frame.
+     fn process_frame(
+         &mut self, frame: frame::Frame, hdr: &Header, recv_path_id: usize,
+@@ -9536,7 +9551,9 @@ impl<F: BufFactory> Connection<F> {
+                 // Note that it makes it impossible to check if the frame is
+                 // illegal, since we have no state, but since we ignore the
+                 // frame, it should be fine.
+-                let stream = match self.get_or_create_stream(stream_id, false) {
++                let stream = match self
++                    .get_or_create_stream_for_received_frame(stream_id)
++                {
+                     Ok(v) => v,
+ 
+                     Err(Error::Done) => return Ok(()),
+@@ -9601,7 +9618,9 @@ impl<F: BufFactory> Connection<F> {
+                 // Note that it makes it impossible to check if the frame is
+                 // illegal, since we have no state, but since we ignore the
+                 // frame, it should be fine.
+-                let stream = match self.get_or_create_stream(stream_id, false) {
++                let stream = match self
++                    .get_or_create_stream_for_received_frame(stream_id)
++                {
+                     Ok(v) => v,
+ 
+                     Err(Error::Done) => return Ok(()),
+@@ -9725,7 +9744,9 @@ impl<F: BufFactory> Connection<F> {
+                 // Note that it makes it impossible to check if the frame is
+                 // illegal, since we have no state, but since we ignore the
+                 // frame, it should be fine.
+-                let stream = match self.get_or_create_stream(stream_id, false) {
++                let stream = match self
++                    .get_or_create_stream_for_received_frame(stream_id)
++                {
+                     Ok(v) => v,
+ 
+                     Err(Error::Done) => return Ok(()),
+@@ -9798,7 +9819,9 @@ impl<F: BufFactory> Connection<F> {
+                 // Note that it makes it impossible to check if the frame is
+                 // illegal, since we have no state, but since we ignore the
+                 // frame, it should be fine.
+-                let stream = match self.get_or_create_stream(stream_id, false) {
++                let stream = match self
++                    .get_or_create_stream_for_received_frame(stream_id)
++                {
+                     Ok(v) => v,
+ 
+                     Err(Error::Done) => return Ok(()),
+diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
+--- a/quiche/src/stream/mod.rs
++++ b/quiche/src/stream/mod.rs
+@@ -670,6 +670,20 @@ impl<F: BufFactory> StreamMap<F> {
+         }
+     }
+ 
++    /// Returns true if the given local stream has been opened.
++    ///
++    /// Opening a local stream implicitly opens all lower-numbered local streams
++    /// of the same type, even if they do not have `Stream` objects yet.
++    pub fn local_stream_opened(&self, stream_id: u64) -> bool {
++        let opened = if is_bidi(stream_id) {
++            self.local_opened_streams_bidi
++        } else {
++            self.local_opened_streams_uni
++        };
++
++        stream_id >> 2 < opened
++    }
++
+     /// Creates an iterator over streams that need to send MAX_STREAM_DATA.
+     pub fn almost_full(&self) -> StreamIter {
+         StreamIter::from(&self.almost_full)
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -3769,6 +3769,121 @@ fn stop_sending_fin(
+     assert_eq!(iter.next(), None);
+ }
+ 
++#[rstest]
++/// A peer can stop a local stream opened implicitly by a higher stream ID.
++fn stop_sending_implicitly_opened_local_stream(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++    #[values(0, 2)] stream_id: u64,
++) {
++    let mut buf = [0; 65535];
++    let mut pipe = test_utils::Pipe::new(cc_algorithm_name).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++
++    assert_eq!(
++        pipe.client.stream_send(stream_id + 4, b"data", false),
++        Ok(4)
++    );
++    assert!(pipe.client.streams.get(stream_id).is_none());
++
++    let stop = [frame::Frame::StopSending {
++        stream_id,
++        error_code: 42,
++    }];
++    let written =
++        test_utils::encode_pkt(&mut pipe.server, Type::Short, &stop, &mut buf)
++            .unwrap();
++    assert_eq!(pipe.client_recv(&mut buf[..written]), Ok(written));
++    assert_eq!(
++        pipe.client.stream_capacity(stream_id),
++        Err(Error::StreamStopped(42))
++    );
++
++    if stream_id == 2 {
++        assert!(pipe.client.streams.is_collected(stream_id));
++        let written = test_utils::encode_pkt(
++            &mut pipe.server,
++            Type::Short,
++            &stop,
++            &mut buf,
++        )
++        .unwrap();
++        assert_eq!(pipe.client_recv(&mut buf[..written]), Ok(written));
++        assert!(pipe.client.streams.is_collected(stream_id));
++    } else {
++        assert!(pipe.client.streams.get(stream_id).is_some());
++    }
++}
++
++#[rstest]
++/// Peer frames may reference local streams without an existing Stream object.
++fn peer_frames_on_implicitly_opened_local_streams(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++) {
++    let mut buf = [0; 65535];
++    let mut pipe = test_utils::Pipe::new(cc_algorithm_name).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++
++    assert_eq!(pipe.client.stream_send(8, b"a", false), Ok(1));
++    assert_eq!(pipe.client.stream_send(6, b"a", false), Ok(1));
++    assert_eq!(pipe.advance(), Ok(()));
++    assert!([0, 2, 4]
++        .iter()
++        .all(|&id| pipe.client.streams.get(id).is_none()));
++
++    let frames = [
++        frame::Frame::Stream {
++            stream_id: 0,
++            data: RangeBuf::from(b"response", 0, false),
++        },
++        frame::Frame::ResetStream {
++            stream_id: 4,
++            error_code: 77,
++            final_size: 0,
++        },
++        frame::Frame::MaxStreamData {
++            stream_id: 2,
++            max: 1024,
++        },
++    ];
++    let written =
++        test_utils::encode_pkt(&mut pipe.server, Type::Short, &frames, &mut buf)
++            .unwrap();
++    assert_eq!(pipe.client_recv(&mut buf[..written]), Ok(written));
++
++    assert_eq!(pipe.client.stream_recv(0, &mut buf), Ok((8, false)));
++    assert_eq!(
++        pipe.client.stream_recv(4, &mut buf),
++        Err(Error::StreamReset(77))
++    );
++    assert_eq!(pipe.client.streams.get(2).unwrap().send.cap(), Ok(1024));
++}
++
++#[rstest]
++/// Peer frames cannot open a local stream beyond those opened by the app.
++fn stop_sending_unopened_local_stream_rejected(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++    #[values(2, 8)] stream_id: u64,
++) {
++    let mut buf = [0; 65535];
++    let mut pipe = test_utils::Pipe::new(cc_algorithm_name).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++
++    assert_eq!(pipe.client.stream_send(4, b"data", false), Ok(4));
++
++    let stop = [frame::Frame::StopSending {
++        stream_id,
++        error_code: 42,
++    }];
++    let written =
++        test_utils::encode_pkt(&mut pipe.server, Type::Short, &stop, &mut buf)
++            .unwrap();
++    assert_eq!(
++        pipe.client_recv(&mut buf[..written]),
++        Err(Error::InvalidStreamState(stream_id))
++    );
++    assert!(pipe.client.streams.get(stream_id).is_none());
++}
++
+ #[rstest]
+ /// Tests that resetting a stream restores flow control for unsent data.
+ fn stop_sending_unsent_tx_cap(

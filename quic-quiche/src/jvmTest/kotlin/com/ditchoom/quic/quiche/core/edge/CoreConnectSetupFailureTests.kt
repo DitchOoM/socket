@@ -152,7 +152,7 @@ class CoreConnectSetupFailureTests {
                         withContext(Dispatchers.IO) {
                             coreConnect(
                                 mismatch = MismatchResponse.Fail,
-                                host = "127.0.0.1",
+                                host = Host("127.0.0.1"),
                                 port = silent.localPort,
                                 identity = Host("localhost"),
                                 options =

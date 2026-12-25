@@ -4,7 +4,6 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
-import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
@@ -76,8 +75,8 @@ internal class ClientWiring(
     val capture: TraceCapture = TraceCapture.Off,
     /** Whether the connection judges its path's silence ([silenceOf]). */
     val silence: Silence,
-    /** The network the monitor named as the connect opened its socket; none named on a monitor that names none. */
-    val openedOn: NetworkId = NetworkId.Unidentified,
+    /** What the connect knows of the network it opened its socket on. */
+    val openedOn: OpenedOn = OpenedOn.Unknown,
     /** Where the connection's standby link comes from, while it is asked to keep one. */
     val standby: StandbySource = StandbySource.None,
     /** How the connect's socket is pinned: to a radio's network under a pinned policy, else to none. */

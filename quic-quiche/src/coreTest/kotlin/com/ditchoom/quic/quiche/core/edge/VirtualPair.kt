@@ -212,11 +212,20 @@ internal class VirtualPair private constructor(
     fun hold(end: End) = link.hold(end)
 
     /** What [end] sent while held arrives now, at the other end's sockets, before the next pass reads them. */
-    fun deliverHeldNow(end: End) {
-        for (datagram in link.takeHeld(end)) {
+    fun deliverHeldNow(end: End) = deliverNow(link.takeHeld(end))
+
+    /** What [end] sent while held is taken off the link, which carries what [end] sends from now on, for [deliverNow] to bring later. */
+    fun takeHeldDatagrams(end: End): List<FakeDatagramLink.Wired> = link.takeHeld(end)
+
+    /** These datagrams arrive now, at the end each was sent toward, before the next pass reads them: late, from the source they carry. */
+    fun deliverNow(datagrams: List<FakeDatagramLink.Wired>) {
+        for (datagram in datagrams) {
             when (val port = deliveredTo(datagram)) {
                 null -> Unit
-                else -> waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port, datagram.source))
+                else -> {
+                    if (datagram.to == End.Server) receivedAtServer += Hop(now(), datagram.source, datagram.bytes)
+                    waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port, datagram.source))
+                }
             }
         }
     }
@@ -251,6 +260,17 @@ internal class VirtualPair private constructor(
 
     /** Whether the client's carrying socket has no room: every send on it waits. */
     var clientSocketFull = false
+
+    /** Whether the client's second socket has no room: what it is given is lost, the carrying one's go on. */
+    var secondSocketFull = false
+
+    /**
+     * The share, 0.0 to 1.0, of the datagrams on the default route (a port not pinned to a network) that either end sends
+     * and the network loses, drawn from a fixed seed: a Wi-Fi that answers, badly. A socket pinned to another network is not
+     * touched.
+     */
+    var defaultLoss = 0.0
+    private val lossDraws = kotlin.random.Random(LOSS_SEED)
 
     /** How long the client's next sockets take to open, made without waiting: as a Network.framework one, seconds on a poor network. */
     var opensTake: Duration = Duration.ZERO
@@ -394,6 +414,10 @@ internal class VirtualPair private constructor(
     var promotedAt = -1L
         private set
 
+    /** How many second sockets the client's loop promoted. */
+    var promotions = 0
+        private set
+
     /** Packets the client's quiche counted on its paths that are not active, read at the last promotion. */
     var idleRecvAtPromotion = -1L
         private set
@@ -448,6 +472,9 @@ internal class VirtualPair private constructor(
     /** The address an unpinned second socket binds to when a test names one: the default route's interface. */
     var unpinnedHost: PathKey? = null
 
+    /** Where an unpinned second socket asked to bind to an address leaves from, told the port it gets; none where the bind is refused. Null leaves it to [unpinnedHost]. */
+    var boundAt: ((PathKey, Int) -> PathKey?)? = null
+
     /** The pin of each second socket the client's loop asked for, in order. */
     val pins = ArrayList<SocketPin>()
 
@@ -469,6 +496,23 @@ internal class VirtualPair private constructor(
 
     /** The client's first path as quiche reports it: its PMTU, congestion window and packets counted lost. */
     fun clientFirstPath(): com.ditchoom.quic.quiche.QuicPathStats = api.connPathStats(clientConn, 0) ?: error("the client has no path")
+
+    /** Every path the client's quiche holds, in its own order, as it reports them now. */
+    fun clientPaths(): List<com.ditchoom.quic.quiche.QuicPathStats> {
+        val paths = ArrayList<com.ditchoom.quic.quiche.QuicPathStats>()
+        var index = 0L
+        while (index < MOST_PATHS) {
+            paths += api.connPathStats(clientConn, index) ?: break
+            index++
+        }
+        return paths
+    }
+
+    /** The client's quiche starts a key update (RFC 9001 section 6), as the application's own call would; whether it took. */
+    fun clientInitiatesKeyUpdate(): Boolean = api.connInitiateKeyUpdate(clientConn)
+
+    /** How many key updates the client's quiche has made or taken. */
+    fun clientKeyUpdates(): Long = api.connKeyUpdates(clientConn)
 
     /** How many more bidirectional streams the server lets the client open. */
     fun clientStreamsLeft(): Long = api.connPeerStreamsLeftBidi(clientConn)
@@ -712,6 +756,8 @@ internal class VirtualPair private constructor(
         override fun send(batch: SendBatch): SendBatchResult {
             if (end == End.Client && clientSocketFull) return SendBatchResult.Partial(0, UdpError.WouldBlock)
             for (n in 0 until batch.pending) {
+                // A second socket that has no room drops what it was given, as every io drops a second socket's refusal.
+                if (end == End.Client && secondSocketFull && second?.ticket == batch.socketOf(n)) continue
                 val written = ByteArray(batch.lengthOf(n)) { batch.storage.byteAt(batch.offsetOf(n) + it).toByte() }
                 val died = if (end == End.Client) dead[batch.socketOf(n)] else null
                 // A second socket's refusal is dropped, as every io drops it; the carrying one's is told.
@@ -759,6 +805,7 @@ internal class VirtualPair private constructor(
                     }
                 val pinned = port in pinnedPorts
                 if (port in deadClientPorts || (defaultDark && !pinned) || (pinnedDark && pinned)) continue
+                if (!pinned && defaultLoss > 0.0 && lossDraws.nextDouble() < defaultLoss) continue
                 link.carry(end, bytes, port, source, extra = if (pinned) Duration.ZERO else defaultSlower)
             }
             return SendBatchResult.AllTaken
@@ -880,6 +927,9 @@ internal class VirtualPair private constructor(
             return opened(ticket, pin)
         }
 
+        /** Where the last second socket was asked to bind. */
+        private fun asked(): PathKey = bindsAsked.last()
+
         /** The client's second socket is open, or refused as the test says. */
         private fun opened(
             ticket: SocketTicket,
@@ -888,8 +938,16 @@ internal class VirtualPair private constructor(
             openAnswers.removeFirstOrNull()?.let { return it }
             if (refuseOpens) return Beside.Refused(Thrown(testBindFailure("Can't assign requested address")))
             if (opensArriveThenFail || opensStayInTheMaking) return Beside.Arriving
-            val host = moveHosts.removeFirstOrNull() ?: if (pin is SocketPin.Network) pinnedHost else unpinnedHost ?: clientKey
-            val key = host.copy(port = movePorts.removeFirstOrNull() ?: (maxOf(clientKey.port, nextPort) + 1))
+            val port = movePorts.removeFirstOrNull() ?: (maxOf(clientKey.port, nextPort) + 1)
+            val bound = boundAt
+            val host =
+                moveHosts.removeFirstOrNull()
+                    ?: when {
+                        pin is SocketPin.Network -> pinnedHost
+                        bound == null -> unpinnedHost ?: clientKey
+                        else -> bound(asked(), port) ?: return Beside.Refused(Thrown(testBindFailure("Can't assign requested address")))
+                    }
+            val key = host.copy(port = port)
             nextPort = key.port
             // A second opened while one is still open would be a third socket.
             clientSockets = if (second == null && left == null) 2 else 3
@@ -903,6 +961,7 @@ internal class VirtualPair private constructor(
             val now = second ?: return
             left = Second(clientKey, carrying)
             promotedAt = now()
+            promotions++
             idleRecvAtPromotion = clientIdlePathsRecv()
             clientKey = now.key
             carrying = now.ticket
@@ -962,8 +1021,12 @@ internal class VirtualPair private constructor(
         /** How much virtual time a failed test's handlers get to finish their goodbyes. */
         private val FAILURE_DRAIN = 60.seconds
         private const val ANY_PORT = -1
+        private const val FIRST_CLIENT_PORT = 20_000
+        private const val PORTS_PER_CLIENT = 200
+        private const val PORTS = 65_536
         private const val MOST_PATHS = 16L
         private const val MIN_STEP = 1_000L
+        private const val LOSS_SEED = 20_261_225L
         private const val ROUNDS = 4
         private const val YIELDS = 4
 
@@ -995,6 +1058,8 @@ internal class VirtualPair private constructor(
             ceiling: PathCeiling = PathCeiling.Unknown,
             /** What runs next where more than one thing could: a test that forces a race names it. */
             order: TurnOrder = TurnOrder.Stated,
+            /** What the client's connect knows of the network its socket is on. */
+            openedOn: OpenedOn = OpenedOn.Unknown,
             /** [ClockBase.Libquiche] obeys the send times quiche's pacer asks for, as a real connection does; the pair's default sends at once. */
             base: ClockBase = ClockBase.Own,
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
@@ -1033,6 +1098,7 @@ internal class VirtualPair private constructor(
                             pair.server.port,
                             1L,
                             LinkClass.Ethernet,
+                            openedOn = openedOn,
                             standby = standby,
                             sight = sight,
                             ceiling =
@@ -1040,6 +1106,7 @@ internal class VirtualPair private constructor(
                                     is PathCeiling.Known -> ReceiveCeiling.OfPath(ceiling.payload)
                                     is PathCeiling.Unknown -> ReceiveCeiling.OfOptions
                                 },
+                            onLink = pair::freshAddress,
                         )
                     pair.clientKey = pair.client.local
                     pair.client.parts.start()
@@ -1097,6 +1164,7 @@ internal class VirtualPair private constructor(
      */
     suspend fun reconnect(
         options: QuicOptions,
+        openedOn: OpenedOn = OpenedOn.Unknown,
         wrapApi: (QuicheApi) -> QuicheApi = { it },
     ): ReplayClient {
         val old = client
@@ -1120,6 +1188,8 @@ internal class VirtualPair private constructor(
                 server.port,
                 ++seeds,
                 LinkClass.Ethernet,
+                onLink = ::freshAddress,
+                openedOn = openedOn,
             )
         clientKey = client.local
         carrying = SocketTicket.FIRST
@@ -1131,6 +1201,19 @@ internal class VirtualPair private constructor(
     }
 
     private var seeds = 1L
+
+    private var clients = 0
+
+    /**
+     * The address a new client has on the link: a port of the pair's own, which no client before it had, with room above it for the ports its
+     * moves take. The port the host's stack gave the socket is a draw, and it may give the next client the port the last one left: one a
+     * test had declared dead ([deadClientPorts]).
+     */
+    private fun freshAddress(bound: PathKey): PathKey {
+        val port = FIRST_CLIENT_PORT + clients++ * PORTS_PER_CLIENT
+        check(port + PORTS_PER_CLIENT <= PORTS) { "the pair has no port left for client number $clients" }
+        return bound.copy(port = port)
+    }
 
     /** The server's loop runs its stop now, as a restart's first half does; the pair stops it again at its end. */
     fun stopServer() {

@@ -12,7 +12,6 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.MemoryHold
-import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.PeerVerification
@@ -47,10 +46,13 @@ import com.ditchoom.quic.quiche.core.edge.EdgeMemory
 import com.ditchoom.quic.quiche.core.edge.FirstPin
 import com.ditchoom.quic.quiche.core.edge.LoopDriver
 import com.ditchoom.quic.quiche.core.edge.NetworkSight
+import com.ditchoom.quic.quiche.core.edge.OpenedOn
 import com.ditchoom.quic.quiche.core.edge.PathCeiling
 import com.ditchoom.quic.quiche.core.edge.RadioSource
 import com.ditchoom.quic.quiche.core.edge.ServerPort
 import com.ditchoom.quic.quiche.core.edge.ServerSetup
+import com.ditchoom.quic.quiche.core.edge.SocketBound
+import com.ditchoom.quic.quiche.core.edge.StackSocket
 import com.ditchoom.quic.quiche.core.edge.StandbySource
 import com.ditchoom.quic.quiche.core.edge.TEST_FLIGHT
 import com.ditchoom.quic.quiche.core.edge.addressOf
@@ -240,11 +242,13 @@ internal suspend fun replayClient(
     serverPort: Int,
     seed: Long,
     link: LinkClass,
-    openedOn: NetworkId = NetworkId.Unidentified,
+    openedOn: OpenedOn = OpenedOn.Unknown,
     standby: StandbySource = StandbySource.None,
     sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
     /** What the client advertises it receives and probes up to; its buffers hold it. */
     ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
+    /** The address the client has on the replay's link, from the one the host's stack gave its socket. */
+    onLink: (PathKey) -> PathKey = { it },
 ): ReplayClient {
     val memory = EdgeMemory(factory)
     val datagram =
@@ -267,7 +271,7 @@ internal suspend fun replayClient(
     // A real socket, bound and connected on the host's own stack, so the loop has an address of its own; the replay's io
     // stands in for it, and the link, not the kernel, carries the datagrams.
     val loopIo = testNetStack.loopIo(::linksOpenedInPlace)
-    val socket =
+    val opened =
         openClientLink(
             loopIo,
             pathKeyOf(LOCALHOST, 0),
@@ -276,7 +280,8 @@ internal suspend fun replayClient(
             UdpBatching.PublicCallsOnly,
             FirstPin.Default,
         )
-    val local = socket.local()
+    val local = onLink(opened.local())
+    val socket = StackSocket.Linked(opened.socket, SocketBound(local, opened.bound.granted))
     val config = api.configNew(QUIC_V1)
     encodeAlpnList(offeredAlpn(options), factory).use { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
     applyQuicOptions(options, ApiQuicConfigCalls(api, config), QuicRole.Client, ceiling)

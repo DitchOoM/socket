@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
+import com.ditchoom.quic.quiche.core.loop.Telling
 import com.ditchoom.quic.quiche.core.path.Leave
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
@@ -138,18 +139,53 @@ class NetworkFeedSilenceTests {
             assertEquals(listOf(WIFI_KEY), target.rebinds, "the silence was dropped though nothing was reopened")
         }
 
+    /**
+     * The monitor named its first network between the connect's look at it and the feed's: the socket was opened on it, so it takes the
+     * name at once. Taken only at the next reading, the next network's name would be given to the socket left on this one, and nothing
+     * would move until the path had been silent for seconds.
+     */
+    @Test
+    fun aNetworkFirstNamedDuringTheConnectIsTheSocketsAndTheNextOneIsMovedTo() =
+        feeding(openedOn = NetworkId.Unidentified) { target ->
+            assertEquals(1, target.rehomes, "the socket was not given the network named while it was being connected")
+            target.carried.carries(SocketTicket.FIRST, WIFI_KEY, WIFI, SocketPin.Default, SocketPin.Default)
+            monitor.state.value = NetworkState.Routable(CELLULAR, InternetAccess.Unobserved)
+            settle()
+            assertEquals(1, target.reopens, "the connection was not asked to move to the next network")
+        }
+
+    /** The network changed between the connect's look at the monitor and the feed's: that is news, with the address the same or not. */
+    @Test
+    fun aNetworkThatChangedDuringTheConnectIsMovedTo() {
+        feeding(openedOn = CELLULAR) { target -> assertEquals(1, target.reopens, "the change was swallowed") }
+        feeding(route = RouteSource.Resolved(CELLULAR_ADDRESS), openedOn = CELLULAR) { target ->
+            assertEquals(listOf(CELLULAR_KEY), target.migrates, "the change was swallowed")
+        }
+    }
+
+    /** What the monitor says as the feed starts is where the socket was opened: nothing is asked. */
+    @Test
+    fun aNetworkThatIsStillTheOneTheSocketWasOpenedOnAsksNothing() =
+        feeding { target ->
+            assertEquals(0, target.rehomes + target.reopens + target.migrates.size)
+            assertEquals(emptyList(), target.changes)
+        }
+
     private class Monitor : NetworkMonitor {
         override val state = MutableStateFlow<NetworkState>(NetworkState.Routable(WIFI, InternetAccess.Unobserved))
 
         override fun close() = Unit
     }
 
-    private class Target : FeedTarget {
+    private class Target(
+        openedOn: NetworkId,
+    ) : FeedTarget {
         override val news = PathNewsCell()
-        override val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, WIFI_KEY, WIFI))
+        override val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, WIFI_KEY, openedOn))
         val rebinds = ArrayList<PathKey>()
         val migrates = ArrayList<PathKey>()
         var rehomes = 0
+        var stays = 0
         var reopens = 0
         val changes = ArrayList<NetworkChange>()
 
@@ -167,9 +203,20 @@ class NetworkFeedSilenceTests {
             migrates += bind
         }
 
+        override fun stays(
+            ticket: SocketTicket,
+            bind: PathKey,
+            prior: RttPrior,
+            network: NetworkId,
+            named: NetworkId,
+        ) {
+            stays++
+        }
+
         override fun rehome(
             ticket: SocketTicket,
             network: NetworkId,
+            telling: Telling,
         ) {
             rehomes++
         }
@@ -201,16 +248,18 @@ class NetworkFeedSilenceTests {
 
     private fun feeding(
         route: RouteSource = RouteSource.Resolved(WIFI_ADDRESS),
+        openedOn: NetworkId = WIFI,
         body: suspend Feeding.(Target) -> Unit,
     ) = recordedBlocking {
         val monitor = Monitor()
-        val target = Target()
+        val target = Target(openedOn)
         val scope = CoroutineScope(coroutineContext.minusKey(Job))
         scope.feedNetwork(
             monitor,
             target,
             { route },
             OnMove.Migrate,
+            monitor.heardSoFar(),
             coroutineContext.minusKey(Job),
             FeedTimer.OnClock(StillClock),
         ) { host ->

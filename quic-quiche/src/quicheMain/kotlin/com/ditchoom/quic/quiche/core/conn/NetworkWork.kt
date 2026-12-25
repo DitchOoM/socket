@@ -42,6 +42,16 @@ internal class ReopenWork(
     override fun gone(end: ConnEnd) = Unit
 }
 
+/** Inside: the route to the peer is where the socket [ticket] names is, as [home] says ([Inside.stays]). */
+internal class StaysWork(
+    private val ticket: SocketTicket,
+    private val home: MoveWanted,
+) : ConnWork() {
+    override fun run(inside: Inside) = inside.stays(ticket, home)
+
+    override fun gone(end: ConnEnd) = Unit
+}
+
 /** Inside: the client's path went silent, and its socket is wanted on a fresh port of [wanted]'s address ([Inside.rebind]). */
 internal class RebindWork(
     private val wanted: MoveWanted,

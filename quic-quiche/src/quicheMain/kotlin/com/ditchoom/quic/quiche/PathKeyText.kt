@@ -2,20 +2,19 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Zone
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.EncodedSockAddr
 import com.ditchoom.udp.SockAddrLayout
 import com.ditchoom.udp.SockAddrWire
-import com.ditchoom.udp.SocketAddressCodec
 
 /** The `sockaddr` layout of the operating system this process runs on. */
 internal expect val hostSockAddrLayout: SockAddrLayout
@@ -29,7 +28,12 @@ internal fun PathKey.hostLiteral(): String = toIpAddress().toString()
 internal fun PathKey.toSocketAddress(): SocketAddress = SocketAddress(toIpAddress(), Port(port))
 
 /** The address of this key, as a number: IPv6 for family 6, otherwise IPv4 (a key of no family reads as `0.0.0.0`). */
-internal fun PathKey.toIpAddress(): IpAddress = if (family == 6) IpAddress.V6(hi, lo) else IpAddress.V4(lo.toInt())
+internal fun PathKey.toIpAddress(): IpAddress =
+    if (family == 6) {
+        IpAddress.V6(hi, lo, if (scope == 0) Zone.None else Zone.Index(InterfaceIndex(scope.toLong())))
+    } else {
+        IpAddress.V4(lo.toInt())
+    }
 
 /**
  * This address as a C `sockaddr` of [hostSockAddrLayout] in native memory from [factory], for quiche: what a
@@ -44,14 +48,5 @@ internal fun PathKey.encodeToNative(factory: BufferFactory): EncodedSockAddr {
     return EncodedSockAddr(buffer, address, size)
 }
 
-/**
- * The key of this resolved address (from `UdpSocket.resolve`), read from its `sockaddr` encoding: the port at bytes 2–3
- * and the address at 4 (IPv4) or 8 (IPv6), big-endian, in every layout. Built where a connection or a server starts,
- * never per datagram.
- */
-internal fun SocketAddress.toPathKey(): PathKey {
-    val codec = SocketAddressCodec(hostSockAddrLayout)
-    val buffer = BufferFactory.Default.allocate(SockAddrWire.STORAGE_SIZE.bytes)
-    codec.encode(buffer, this, EncodeContext.Empty)
-    return pathKeyOf(hostSockAddrLayout) { buffer[it].toInt() }
-}
+/** The key of this resolved address (from `UdpSocket.resolve`). Built where a connection or a server starts, never per datagram. */
+internal fun SocketAddress.toPathKey(): PathKey = ip.pathKeyAt(port.number)

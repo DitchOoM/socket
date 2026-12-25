@@ -105,7 +105,7 @@ class CoreResetOnAReusedAddressTests {
         store: QuicSessionStore,
     ): CoreClient =
         coreConnect(
-            host = LENT_LOOPBACK,
+            host = Host(LENT_LOOPBACK),
             port = port,
             identity = Host("localhost"),
             options = coreTestOptions.withSessionStore(store),

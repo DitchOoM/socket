@@ -24,7 +24,10 @@ internal enum class PathMark {
     /** A move was refused because the connection is pinned to its radio's network, which it never leaves. */
     PinnedRefused,
 
-    /** An optional move (a way back off the standby link) was let pass: no spare id in hand, or behind a landing. */
+    /**
+     * An optional move (a way back off the standby link) was let pass: no spare id in hand, or behind a landing. Or the route came back to the
+     * socket that carries, and the move it had asked for was given up.
+     */
     Skipped,
 
     /** The standby link was let go: no move onto it is owed or kept unfinished. */

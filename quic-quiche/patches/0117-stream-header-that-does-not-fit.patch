@@ -1,0 +1,240 @@
+Patch:  stream-header-that-does-not-fit
+For:    A stream whose frame header does not fit what is left of a packet or the congestion window stays queued to send. An entry with
+        nothing left to send leaves the queue and does not end the packet's turn.
+Proof:  cargo test -p quiche --lib: zero_length_stream_frame_not_sent, retransmit_data_acked_before_fully_retransmitted (upstream's as
+        changed there, both red without it), send_buf_empty_fin_next
+Kind:   fix of quiche, taken from upstream
+Order:  Applied after 0116-unread-reset-after-fin-is-told.patch; edits no text of another patch.
+
+Details:
+
+  upstream commit b60aff932a78c4bd9c219cc501f3966bff223448 (quiche 0.30.1: "fix STREAM frame emission when near packet or cwnd capacity").
+
+  send assumed 12 bytes for the header of a STREAM frame. It can take 19, with a large stream id and offset, and a stream whose header did
+  not fit was taken out of the queue: nothing put it back until something else changed on that stream. Now the real size decides, and
+  the stream waits for the next packet, behind the others if it is incremental.
+
+---
+diff --git a/quiche/src/frame.rs b/quiche/src/frame.rs
+--- a/quiche/src/frame.rs
++++ b/quiche/src/frame.rs
+@@ -44,7 +44,6 @@ use qlog::events::quic::StreamType;
+ 
+ pub const MAX_CRYPTO_OVERHEAD: usize = 8;
+ pub const MAX_DGRAM_OVERHEAD: usize = 2;
+-pub const MAX_STREAM_OVERHEAD: usize = 12;
+ pub const MAX_STREAM_SIZE: u64 = 1 << 62;
+ 
+ #[derive(Clone, Debug, PartialEq, Eq)]
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -509,6 +509,11 @@ const DEFAULT_INITIAL_CONGESTION_WINDOW_PACKETS: usize = 10;
+ // The maximum data offset that can be stored in a crypto stream.
+ const MAX_CRYPTO_STREAM_OFFSET: u64 = 1 << 16;
+ 
++// TODO: Remove once https://github.com/cloudflare/quiche/pull/2453 is done.
++// Preserve the previous app-limited threshold independently of STREAM frame
++// header sizing.
++const LEGACY_APP_LIMITED_BYTE_THRESHOLD: usize = 12;
++
+ // The send capacity factor.
+ const TX_CAP_FACTOR: f64 = 1.0;
+ 
+@@ -5665,7 +5670,6 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // Create a single STREAM frame for the first stream that is flushable.
+         if (pkt_type == Type::Short || pkt_type == Type::ZeroRTT) &&
+-            left > frame::MAX_STREAM_OVERHEAD &&
+             !is_closing &&
+             path.active() &&
+             !dgram_emitted
+@@ -5703,13 +5707,23 @@ impl<F: BufFactory> Connection<F> {
+                     octets::varint_len(stream_off) + // offset
+                     2; // length, always encode as 2-byte varint
+ 
++                // A non-FIN STREAM frame must carry at least one byte. If the
++                // header and payload don't fit, leave the stream flushable for
++                // a later packet. Empty FIN frames only need the header.
+                 let max_len = match left.checked_sub(hdr_len) {
+-                    Some(v) => v,
+-                    None => {
+-                        let priority_key = Arc::clone(&stream.priority_key);
+-                        self.streams.remove_flushable(&priority_key);
++                    Some(v) if v > 0 || stream.send.empty_fin_next() => v,
++                    _ => {
++                        stream_data_skipped = true;
+ 
+-                        continue;
++                        // Rotate incremental streams so a stream whose header
++                        // doesn't leave room for data doesn't block the others.
++                        if stream.incremental {
++                            let priority_key = Arc::clone(&stream.priority_key);
++                            self.streams.remove_flushable(&priority_key);
++                            self.streams.insert_flushable(&priority_key);
++                        }
++
++                        break;
+                     },
+                 };
+ 
+@@ -5720,21 +5734,14 @@ impl<F: BufFactory> Connection<F> {
+                 let (len, fin) =
+                     stream.send.emit(&mut stream_payload.as_mut()[..max_len])?;
+ 
+-                // Don't emit an empty non-fin STREAM frame when only its
+-                // header fits: it would carry no data but still advance the
+-                // peer's largest received offset.
++                // ACK processing can leave a stream in the flushable queue
++                // after removing all of its retransmission data. Unlink the
++                // stale entry and continue with the next stream;
++                // future retransmits or writedata will queue the stream again.
+                 if len == 0 && !fin {
+-                    stream_data_skipped = true;
+-
+-                    // Rotate incremental streams so a stream whose header
+-                    // doesn't leave room for data doesn't block the others.
+-                    if stream.incremental {
+-                        let priority_key = Arc::clone(&stream.priority_key);
+-                        self.streams.remove_flushable(&priority_key);
+-                        self.streams.insert_flushable(&priority_key);
+-                    }
+-
+-                    break;
++                    let priority_key = Arc::clone(&stream.priority_key);
++                    self.streams.remove_flushable(&priority_key);
++                    continue;
+                 }
+ 
+                 // Encode the frame's header.
+@@ -5785,10 +5792,9 @@ impl<F: BufFactory> Connection<F> {
+ 
+                 #[cfg(feature = "fuzzing")]
+                 // Coalesce STREAM frames when fuzzing.
+-                if left > frame::MAX_STREAM_OVERHEAD {
+-                    continue;
+-                }
++                continue;
+ 
++                #[cfg(not(feature = "fuzzing"))]
+                 break;
+             }
+         }
+@@ -5823,7 +5829,7 @@ impl<F: BufFactory> Connection<F> {
+         if !has_data &&
+             !stream_data_skipped &&
+             !dgram_emitted &&
+-            cwnd_available > frame::MAX_STREAM_OVERHEAD
++            cwnd_available > LEGACY_APP_LIMITED_BYTE_THRESHOLD
+         {
+             path.recovery.on_app_limited();
+         }
+diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
+--- a/quiche/src/stream/mod.rs
++++ b/quiche/src/stream/mod.rs
+@@ -2111,6 +2111,25 @@ mod tests {
+         assert_eq!(&buf[..2], b"ro");
+     }
+ 
++    #[test]
++    fn send_buf_empty_fin_next() {
++        let mut stream = <Stream>::new(0, 0, 20, true, 0, DEFAULT_STREAM_WINDOW);
++
++        assert!(!stream.send.empty_fin_next());
++        assert_eq!(stream.send.write(b"hello", false), Ok(5));
++
++        let mut buf = [0; 5];
++        assert_eq!(stream.send.emit(&mut buf), Ok((5, false)));
++        assert!(!stream.send.empty_fin_next());
++
++        assert_eq!(stream.send.write(b"", true), Ok(0));
++        assert!(stream.send.empty_fin_next());
++
++        let mut empty = [];
++        assert_eq!(stream.send.emit(&mut empty), Ok((0, true)));
++    }
++
++
+     #[test]
+     fn rangebuf_split_off() {
+         let mut buf = <RangeBuf>::from(b"helloworld", 5, true);
+diff --git a/quiche/src/stream/send_buf.rs b/quiche/src/stream/send_buf.rs
+--- a/quiche/src/stream/send_buf.rs
++++ b/quiche/src/stream/send_buf.rs
+@@ -588,6 +588,11 @@ impl<F: BufFactory> SendBuf<F> {
+         self.off
+     }
+ 
++    /// Returns true if the next call to [`Self::emit`] will emit an empty FIN.
++    pub fn empty_fin_next(&self) -> bool {
++        self.fin_off == Some(self.off_front())
++    }
++
+     /// The maximum offset we are allowed to send to the peer.
+     pub fn max_off(&self) -> u64 {
+         self.max_data
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -1722,6 +1722,8 @@ fn flow_control_empty_stream_frame_after_shutdown(
+ fn zero_length_stream_frame_not_sent(
+     #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
+ ) {
++    const STREAM_ID: u64 = 1 << 14;
++
+     let mut buf = [0; 65535];
+ 
+     let mut config = Config::new(PROTOCOL_VERSION).unwrap();
+@@ -1738,25 +1740,25 @@ fn zero_length_stream_frame_not_sent(
+     config.set_initial_max_data(4_000_000_000);
+     config.set_initial_max_stream_data_bidi_local(2_000_000_000);
+     config.set_initial_max_stream_data_bidi_remote(2_000_000_000);
+-    config.set_initial_max_streams_bidi(20);
++    config.set_initial_max_streams_bidi((STREAM_ID >> 2) + 1);
+     config.verify_peer(false);
+ 
+     let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
+     assert_eq!(pipe.handshake(), Ok(()));
+ 
+-    // Only a STREAM header longer than MAX_STREAM_OVERHEAD can leave room for
+-    // the header but not the payload, which needs an eight-byte offset varint.
+-    // Seed the offset rather than transferring a gigabyte.
+-    assert_eq!(pipe.client.stream_send(64, b"", false), Ok(0));
++    // Use four-byte stream ID and eight-byte offset varints, producing a
++    // 15-byte STREAM header. Seed the offset rather than transferring a
++    // gigabyte.
++    assert_eq!(pipe.client.stream_send(STREAM_ID, b"", false), Ok(0));
+     pipe.client
+         .streams
+-        .get_mut(64)
++        .get_mut(STREAM_ID)
+         .unwrap()
+         .send
+         .seed_offsets_for_test(1 << 30);
+ 
+     let data = [0xa; 4096];
+-    assert_eq!(pipe.client.stream_send(64, &data, false), Ok(4096));
++    assert_eq!(pipe.client.stream_send(STREAM_ID, &data, false), Ok(4096));
+ 
+     // Sweep output buffer sizes across the range where the packet has room
+     // for the STREAM frame header but not for any payload.
+@@ -1787,7 +1789,7 @@ fn zero_length_stream_frame_not_sent(
+     assert_eq!(pipe.advance(), Ok(()));
+ 
+     assert_eq!(
+-        pipe.server.streams.get(64).unwrap().recv.max_off(),
++        pipe.server.streams.get(STREAM_ID).unwrap().recv.max_off(),
+         (1 << 30) + 4096
+     );
+ }
+@@ -8781,6 +8783,10 @@ fn retransmit_data_acked_before_fully_retransmitted(
+         0,
+         "tx_buffered should be 0 after ACK"
+     );
++    assert!(!pipe.client.streams.has_flushable());
++
++    assert_eq!(pipe.client.stream_send(0, b"more", false), Ok(4));
++    assert!(pipe.client.streams.has_flushable());
+ }
+ 
+ #[rstest]

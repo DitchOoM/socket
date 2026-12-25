@@ -21,6 +21,7 @@ import com.ditchoom.quic.quiche.core.conn.MoveWantedWork
 import com.ditchoom.quic.quiche.core.conn.RebindWork
 import com.ditchoom.quic.quiche.core.conn.ReopenWork
 import com.ditchoom.quic.quiche.core.conn.SlotRules
+import com.ditchoom.quic.quiche.core.conn.StaysWork
 import com.ditchoom.quic.quiche.core.conn.UnpinnedWork
 import com.ditchoom.quic.quiche.core.conn.buildConn
 import com.ditchoom.quic.quiche.core.conn.earlyPlanOf
@@ -32,6 +33,7 @@ import com.ditchoom.quic.quiche.core.loop.Route
 import com.ditchoom.quic.quiche.core.loop.SharedBatch
 import com.ditchoom.quic.quiche.core.loop.SocketDiedNotice
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
+import com.ditchoom.quic.quiche.core.loop.Telling
 import com.ditchoom.quic.quiche.core.loop.closeSecond
 import com.ditchoom.quic.quiche.core.loop.move
 import com.ditchoom.quic.quiche.core.loop.promote
@@ -118,7 +120,7 @@ internal class ClientParts(
     val news = PathNewsCell()
 
     /** Which socket carries the connection, as the loop publishes it; the connect's socket until the loop says otherwise. */
-    val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, w.socket.local(), w.openedOn, w.pin))
+    val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, w.socket.local(), w.openedOn.networkOrNone(), w.pin))
 
     /**
      * The standby link the caller last asked the connection to keep, which its network feed takes up; shut where none
@@ -257,7 +259,20 @@ internal class ClientParts(
     fun rehome(
         ticket: SocketTicket,
         network: NetworkId,
-    ) = loop.rehome(endpoint, ticket, network)
+        telling: Telling = Telling.Connection,
+    ) = loop.rehome(endpoint, ticket, network, telling)
+
+    /**
+     * Any thread, after [start]: the platform's network is the one the socket [ticket] names is on, and the route to the peer leaves from
+     * [bind]'s address, that socket's own: the connection stays there, and gives up a move it was asked to make elsewhere.
+     */
+    fun stays(
+        ticket: SocketTicket,
+        bind: PathKey,
+        prior: RttPrior,
+        network: NetworkId,
+        named: NetworkId,
+    ) = conn.submit(StaysWork(ticket, MoveWanted(bind, prior, network, named)))
 
     /**
      * Any thread, after [start]: the socket's address is on [network], another network than the socket was opened on, so

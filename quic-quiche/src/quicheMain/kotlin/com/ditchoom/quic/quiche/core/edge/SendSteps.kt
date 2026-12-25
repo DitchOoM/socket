@@ -161,7 +161,11 @@ internal fun CoreSendStream.over(
         is Gone.PeerStopped, is Gone.ConnectionEnded -> notWritten(why, taken)
     }
 
-/** The first failure ends the direction and stays. */
+/**
+ * What a write answers on a direction that is over. The first failure of a direction stays: a peer's stop is still the answer once the
+ * connection has ended too, and a stop that comes after the connection's end changes nothing. So every write after the first failure
+ * answers the same, whichever order the loop learned the ends in after it.
+ */
 internal fun CoreSendStream.notWritten(
     why: Gone.Over,
     taken: Int,

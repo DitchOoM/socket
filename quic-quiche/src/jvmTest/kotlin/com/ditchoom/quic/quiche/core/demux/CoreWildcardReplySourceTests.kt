@@ -54,7 +54,7 @@ class CoreWildcardReplySourceTests {
                 served = server
                 val client =
                     coreConnect(
-                        host = dialed,
+                        host = Host(dialed),
                         port = server.port,
                         identity = Host("localhost"),
                         options = coreTestOptions,

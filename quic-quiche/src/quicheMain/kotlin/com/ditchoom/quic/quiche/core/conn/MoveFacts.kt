@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.PathChange
+import com.ditchoom.quic.quiche.core.path.CameBack
 import com.ditchoom.quic.quiche.core.path.CarryingSocket
 import com.ditchoom.quic.quiche.core.path.MoveAnswer
 import com.ditchoom.quic.quiche.core.path.MoveWanted
@@ -184,6 +185,20 @@ internal fun ConnParts.reopens(wanted: MoveWanted): Served =
         is Paths.Client -> paths.paths.reopens(wanted)
         is Paths.Server -> Served.Not
     }
+
+/** Inside: the route is where a client's socket [ticket] is, as [home] says: a move toward anywhere else is given up, and the flight says so. */
+internal fun ConnParts.stays(
+    now: Nanos,
+    ticket: SocketTicket,
+    home: MoveWanted,
+) = when (val paths = slots.paths) {
+    is Paths.Client ->
+        when (paths.paths.stays(now, ticket, home)) {
+            CameBack.GaveUp -> flight.path(now, PathMark.Skipped)
+            CameBack.Nothing -> Unit
+        }
+    is Paths.Server -> Unit
+}
 
 /**
  * Inside: a client's socket is wanted on [wanted]'s address. Before its handshake is confirmed the want is held, and

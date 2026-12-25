@@ -40,6 +40,11 @@ class StreamPerRequestSettleTests {
                     val client = connectCore(realClock, port, factory = leakedMemory(), loops = realClock.loops)
                     val connection = client.connection.public()
                     val payload = BufferFactory.Default.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
+                    // One echo first: the server's handler has the connection, however late it was accepted, before a stream is timed.
+                    val (warmSend, warmReceive) = connection.open().getOrElse { fail("not opened: $it") }
+                    payload.position(0)
+                    warmSend.write(payload, SendEnd.Finish)
+                    while ((warmReceive as CoreReceiveStream).read { skip() }.fold({ true }, { false })) Unit
                     val inboxes = ArrayList<ReadInbox>()
                     repeat(STREAMS) {
                         val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }

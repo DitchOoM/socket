@@ -145,7 +145,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                 assertFailsWith<QuicRefusedException> {
                     coreConnect(
                         mismatch = MismatchResponse.Fail,
-                        host = "127.0.0.1",
+                        host = Host("127.0.0.1"),
                         port = 9,
                         identity = Host("localhost"),
                         options =

@@ -1,5 +1,3 @@
-@file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ByteCount
@@ -26,12 +24,12 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -99,10 +97,10 @@ class LoopTurnBudgetMeasureTests {
             // A's frames and the server's decode for nothing; only B's frames, decoded by the client's loop, spin.
             val codec = BeatCodec { 0L }
             val spinning = BeatCodec { spin }
-            val connections = AtomicInt(0)
-            withCoreServer(realClock, onConnection = { core ->
-                if (connections.addAndFetch(1) == 1) {
-                    core.public().handleStreams {
+            withCoreServer(realClock, options = coreTestOptions.withApplicationProtocols(listOf(PING_PONG, BEATS)), onConnection = { core ->
+                val connection = core.public()
+                if (connection.handshake.applicationProtocol == PING_PONG) {
+                    connection.handleStreams {
                         val stream = this as QuicStream
                         val reply = frame()
                         try {
@@ -119,7 +117,7 @@ class LoopTurnBudgetMeasureTests {
                         }
                     }
                 } else {
-                    core.public().handleStreams {
+                    connection.handleStreams {
                         val stream = this as QuicStream
                         // B's stream: the client's first frame opens it; then a frame every millisecond.
                         stream.receive.seam.read(codec, codec, MAX) { it }
@@ -132,10 +130,10 @@ class LoopTurnBudgetMeasureTests {
                     }
                 }
             }) { server ->
-                // The server treats its first connection as A's: A connects first.
-                val aCore = connectCore(realClock, server.port, loops = loops)
+                // Each connection says whose it is by its protocol: which of two connections a server's handlers get first is nobody's promise.
+                val aCore = connectAs(PING_PONG, server.port)
                 val a = aCore.connection.public()
-                val bCore = connectCore(realClock, server.port, loops = loops)
+                val bCore = connectAs(BEATS, server.port)
                 val b = bCore.connection.public()
                 val (aSend, aReceive) = a.open().getOrElse { error("no stream") }
                 val (bSend, bReceive) = b.open().getOrElse { error("no stream") }
@@ -188,6 +186,11 @@ class LoopTurnBudgetMeasureTests {
             }
         }
 
+    private suspend fun connectAs(
+        whose: ApplicationProtocol,
+        port: Int,
+    ): CoreClient = connectCore(realClock, port, loops = loops, options = coreTestOptions.withApplicationProtocols(listOf(whose)))
+
     private fun ReadBuffer.again(): ReadBuffer = also { position(0) }
 
     private fun frame(): ReadBuffer =
@@ -198,6 +201,11 @@ class LoopTurnBudgetMeasureTests {
         }
 
     private companion object {
+        /** A's: the server answers each frame with one. */
+        val PING_PONG = ApplicationProtocol("ping-pong")
+
+        /** B's: the server sends a frame every millisecond. */
+        val BEATS = ApplicationProtocol("beats")
         val MAX: ByteCount = 64.bytes * 1024
         val SPINS = longArrayOf(0, 10, 25, 50, 100, 200, 400)
         const val WARM_UP = 2_000

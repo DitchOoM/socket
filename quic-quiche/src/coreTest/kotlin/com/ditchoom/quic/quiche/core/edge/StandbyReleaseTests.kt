@@ -7,6 +7,7 @@ import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
+import com.ditchoom.quic.quiche.core.loop.Telling
 import com.ditchoom.quic.quiche.core.path.Leave
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
@@ -103,7 +104,7 @@ class StandbyReleaseTests {
             val feed =
                 feedNetwork(monitor, target, {
                     RouteSource.PlatformAssigned
-                }, OnMove.Migrate, coroutineContext.minusKey(Job), FeedTimer.OnClock(StillClock)) { KEY }
+                }, OnMove.Migrate, monitor.heardSoFar(), coroutineContext.minusKey(Job), FeedTimer.OnClock(StillClock)) { KEY }
             target.cell.tell(PathNews.Silent, Leave.Possible)
             runCurrent()
             assertEquals(1, standby.holds, "precondition: the radio was claimed")
@@ -161,9 +162,18 @@ class StandbyReleaseTests {
             need: Need,
         ) = Unit
 
+        override fun stays(
+            ticket: SocketTicket,
+            bind: PathKey,
+            prior: RttPrior,
+            network: NetworkId,
+            named: NetworkId,
+        ) = Unit
+
         override fun rehome(
             ticket: SocketTicket,
             network: NetworkId,
+            telling: Telling,
         ) = Unit
 
         override fun reopen(

@@ -1,0 +1,633 @@
+Patch:  byte-totals-in-64-bits
+For:    The byte totals of a connection's recovery and the offsets of a stream's send side are 64-bit numbers on every target, armeabi-v7a too.
+Proof:  cargo test -p quiche --lib: totals_past_u32_max, capacity_and_reset_past_u32_max and the rate sample tests of delivery_rate.rs, on a 32-bit target
+Kind:   fix of quiche, taken from upstream; the stream's send side is ours
+Order:  Applied after 0117-stream-header-that-does-not-fit.patch; edits no text of another patch.
+
+Details:
+
+  upstream commit da28c7a42718f4e8353a09687dd6efbdfe0a5db1 (quiche 0.30.2: "track cumulative byte counts in u64").
+
+  The totals a connection sent, had acknowledged, lost and neutered were usize, 32 bits on armeabi-v7a, and began at 0 again after 4 GiB.
+  BBR2 takes differences and comparisons of them, so its bandwidth samples were wrong from there on. Nothing changes on a 64-bit
+  target. The two counters named bytes_sent had no reader and are gone.
+
+  Ours: the room of a stream whose peer allows 4 GiB or more was cut to its low 32 bits (none at all for exactly 4 GiB), and so was the length a reset
+  marks as acknowledged. The room is now the largest usize there, and the reset marks its 64-bit range.
+
+---
+diff --git a/quiche/src/recovery/congestion/delivery_rate.rs b/quiche/src/recovery/congestion/delivery_rate.rs
+--- a/quiche/src/recovery/congestion/delivery_rate.rs
++++ b/quiche/src/recovery/congestion/delivery_rate.rs
+@@ -39,7 +39,7 @@ use super::Sent;
+ 
+ #[derive(Debug)]
+ pub struct Rate {
+-    delivered: usize,
++    delivered: u64,
+ 
+     delivered_time: Instant,
+ 
+@@ -102,7 +102,7 @@ impl Rate {
+ 
+     // Update the delivery rate sample when a packet is acked.
+     pub fn update_rate_sample(&mut self, pkt: &Acked, now: Instant) {
+-        self.delivered += pkt.size;
++        self.delivered += pkt.size as u64;
+         self.delivered_time = now;
+ 
+         // Update info using the newest packet. If rate_sample is not yet
+@@ -188,7 +188,7 @@ impl Rate {
+     }
+ 
+     #[cfg(test)]
+-    pub fn delivered(&self) -> usize {
++    pub fn delivered(&self) -> u64 {
+         self.delivered
+     }
+ 
+@@ -211,9 +211,9 @@ struct RateSample {
+ 
+     interval: Duration,
+ 
+-    delivered: usize,
++    delivered: u64,
+ 
+-    prior_delivered: usize,
++    prior_delivered: u64,
+ 
+     prior_time: Option<Instant>,
+ 
+@@ -375,6 +375,9 @@ mod tests {
+     fn rate_check() {
+         let config = Config::new(0xbabababa).unwrap();
+         let mut r = LegacyRecovery::new(&config);
++        // Start at u32::MAX so the total exceeds 32 bits.
++        let base = u64::from(u32::MAX);
++        r.congestion.delivery_rate.delivered = base;
+ 
+         let now = crate::now();
+         let mss = r.max_datagram_size();
+@@ -402,7 +405,7 @@ mod tests {
+                 time_sent: now,
+                 size: mss,
+                 rtt,
+-                delivered: 0,
++                delivered: base,
+                 delivered_time: now,
+                 first_sent_time: now.checked_sub(rtt).unwrap(),
+                 is_app_limited: false,
+@@ -415,7 +418,7 @@ mod tests {
+         r.congestion.delivery_rate.generate_rate_sample(rtt);
+ 
+         // Bytes acked so far.
+-        assert_eq!(r.congestion.delivery_rate.delivered(), 2400);
++        assert_eq!(r.congestion.delivery_rate.delivered(), base + 2400);
+ 
+         // Estimated delivery rate = (1200 x 2) / 0.05s = 48000.
+         assert_eq!(r.delivery_rate().to_bytes_per_second(), 48000);
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -403,8 +403,6 @@ pub struct LegacyRecovery {
+ 
+     bytes_in_flight: BytesInFlight,
+ 
+-    bytes_sent: usize,
+-
+     bytes_lost: u64,
+ 
+     pub max_datagram_size: usize,
+@@ -450,8 +448,6 @@ impl LegacyRecovery {
+ 
+             bytes_in_flight: Default::default(),
+ 
+-            bytes_sent: 0,
+-
+             bytes_lost: 0,
+ 
+             max_datagram_size: recovery_config.max_send_udp_payload_size,
+@@ -745,8 +741,6 @@ impl RecoveryOps for LegacyRecovery {
+             self.set_loss_detection_timer(handshake_status, now);
+         }
+ 
+-        self.bytes_sent += sent_bytes;
+-
+         #[cfg(test)]
+         {
+             self.epochs[epoch].test_largest_sent_pkt_num_on_path = self.epochs
+@@ -1392,7 +1386,7 @@ pub struct Acked {
+ 
+     pub rtt: Duration,
+ 
+-    pub delivered: usize,
++    pub delivered: u64,
+ 
+     pub delivered_time: Instant,
+ 
+diff --git a/quiche/src/recovery/gcongestion/bbr/bandwidth_sampler.rs b/quiche/src/recovery/gcongestion/bbr/bandwidth_sampler.rs
+--- a/quiche/src/recovery/gcongestion/bbr/bandwidth_sampler.rs
++++ b/quiche/src/recovery/gcongestion/bbr/bandwidth_sampler.rs
+@@ -105,15 +105,15 @@ impl<T> ConnectionStateMap<T> {
+ pub struct BandwidthSampler {
+     /// The total number of congestion controlled bytes sent during the
+     /// connection.
+-    total_bytes_sent: usize,
+-    total_bytes_acked: usize,
+-    total_bytes_lost: usize,
+-    total_bytes_neutered: usize,
++    total_bytes_sent: u64,
++    total_bytes_acked: u64,
++    total_bytes_lost: u64,
++    total_bytes_neutered: u64,
+     last_sent_packet: u64,
+     last_acked_packet: u64,
+     is_app_limited: bool,
+     last_acked_packet_ack_time: Instant,
+-    total_bytes_sent_at_last_acked_packet: usize,
++    total_bytes_sent_at_last_acked_packet: u64,
+     last_acked_packet_sent_time: Instant,
+     recent_ack_points: RecentAckPoints,
+     a0_candidates: VecDeque<AckPoint>,
+@@ -129,7 +129,7 @@ pub struct BandwidthSampler {
+     choose_a0_point_fix: bool,
+     limit_max_ack_height_tracker_by_send_rate: bool,
+ 
+-    total_bytes_acked_after_last_ack_event: usize,
++    total_bytes_acked_after_last_ack_event: u64,
+ }
+ 
+ /// A subset of [`ConnectionStateOnSentPacket`] which is returned
+@@ -145,12 +145,12 @@ pub struct SendTimeState {
+     pub is_app_limited: bool,
+     /// Total number of sent bytes at the time the packet was sent.
+     /// Includes the packet itself.
+-    pub total_bytes_sent: usize,
++    pub total_bytes_sent: u64,
+     /// Total number of acked bytes at the time the packet was sent.
+-    pub total_bytes_acked: usize,
++    pub total_bytes_acked: u64,
+     /// Total number of lost bytes at the time the packet was sent.
+     #[allow(dead_code)]
+-    pub total_bytes_lost: usize,
++    pub total_bytes_lost: u64,
+     /// Total number of inflight bytes at the time the packet was sent.
+     /// Includes the packet itself.
+     /// It should be equal to `total_bytes_sent` minus the sum of
+@@ -193,7 +193,7 @@ struct BandwidthSample {
+ #[derive(Debug, Clone, Copy)]
+ struct AckPoint {
+     ack_time: Instant,
+-    total_bytes_acked: usize,
++    total_bytes_acked: u64,
+ }
+ 
+ /// [`RecentAckPoints`] maintains the most recent 2 ack points at distinct
+@@ -215,7 +215,7 @@ struct ConnectionStateOnSentPacket {
+     size: usize,
+     /// The value of [`BandwidthSampler::total_bytes_sent_at_last_acked_packet`]
+     /// at the time the packet was sent.
+-    total_bytes_sent_at_last_acked_packet: usize,
++    total_bytes_sent_at_last_acked_packet: u64,
+     /// The value of [`BandwidthSampler::last_acked_packet_sent_time`] at the
+     /// time the packet was sent.
+     last_acked_packet_sent_time: Instant,
+@@ -452,7 +452,7 @@ impl From<(Instant, usize, usize, &BandwidthSampler)>
+ }
+ 
+ impl RecentAckPoints {
+-    fn update(&mut self, ack_time: Instant, total_bytes_acked: usize) {
++    fn update(&mut self, ack_time: Instant, total_bytes_acked: u64) {
+         assert!(
+             total_bytes_acked >=
+                 self.ack_points[1].map(|p| p.total_bytes_acked).unwrap_or(0)
+@@ -531,7 +531,7 @@ impl BandwidthSampler {
+             return;
+         }
+ 
+-        self.total_bytes_sent += bytes;
++        self.total_bytes_sent += bytes as u64;
+ 
+         // If there are no packets in flight, the time at which the new
+         // transmission opens can be treated as the A_0 point for the
+@@ -566,7 +566,7 @@ impl BandwidthSampler {
+ 
+     pub(crate) fn on_packet_neutered(&mut self, packet_number: u64) {
+         if let Some(pkt) = self.connection_state_map.take(packet_number) {
+-            self.total_bytes_neutered += pkt.size;
++            self.total_bytes_neutered += pkt.size as u64;
+         }
+     }
+ 
+@@ -625,8 +625,9 @@ impl BandwidthSampler {
+             max_send_rate = max_send_rate.max(sample.send_rate);
+             max_ack_rate = max_ack_rate.max(Some(sample.ack_rate));
+ 
+-            let inflight_sample = self.total_bytes_acked -
+-                last_acked_packet_send_state.total_bytes_acked;
++            let inflight_sample = (self.total_bytes_acked -
++                last_acked_packet_send_state.total_bytes_acked)
++                as usize;
+             if inflight_sample > event_sample.sample_max_inflight {
+                 event_sample.sample_max_inflight = inflight_sample;
+             }
+@@ -679,7 +680,7 @@ impl BandwidthSampler {
+     ) -> SendTimeState {
+         let mut send_time_state = SendTimeState::default();
+ 
+-        self.total_bytes_lost += bytes_lost;
++        self.total_bytes_lost += bytes_lost as u64;
+         if let Some(state) = self.connection_state_map.take(packet_number) {
+             send_time_state = state.send_time_state;
+             send_time_state.is_valid = true;
+@@ -692,8 +693,9 @@ impl BandwidthSampler {
+         &mut self, bandwidth_estimate: Bandwidth, is_new_max_bandwidth: bool,
+         round_trip_count: usize,
+     ) -> usize {
+-        let newly_acked_bytes =
+-            self.total_bytes_acked - self.total_bytes_acked_after_last_ack_event;
++        let newly_acked_bytes = (self.total_bytes_acked -
++            self.total_bytes_acked_after_last_ack_event)
++            as usize;
+ 
+         if newly_acked_bytes == 0 {
+             return 0;
+@@ -728,7 +730,7 @@ impl BandwidthSampler {
+         self.last_acked_packet = packet_number;
+         let sent_packet = self.connection_state_map.take(packet_number)?;
+ 
+-        self.total_bytes_acked += sent_packet.size;
++        self.total_bytes_acked += sent_packet.size as u64;
+         self.total_bytes_sent_at_last_acked_packet =
+             sent_packet.send_time_state.total_bytes_sent;
+         self.last_acked_packet_sent_time = sent_packet.sent_time;
+@@ -754,8 +756,9 @@ impl BandwidthSampler {
+             sent_packet.last_acked_packet_sent_time
+         {
+             Some(Bandwidth::from_bytes_and_time_delta(
+-                sent_packet.send_time_state.total_bytes_sent -
+-                    sent_packet.total_bytes_sent_at_last_acked_packet,
++                (sent_packet.send_time_state.total_bytes_sent -
++                    sent_packet.total_bytes_sent_at_last_acked_packet)
++                    as usize,
+                 sent_packet.sent_time - sent_packet.last_acked_packet_sent_time,
+             ))
+         } else {
+@@ -785,7 +788,7 @@ impl BandwidthSampler {
+         }
+ 
+         let ack_rate = Bandwidth::from_bytes_and_time_delta(
+-            self.total_bytes_acked - a0.total_bytes_acked,
++            (self.total_bytes_acked - a0.total_bytes_acked) as usize,
+             ack_time.duration_since(a0.ack_time),
+         );
+ 
+@@ -813,7 +816,7 @@ impl BandwidthSampler {
+     }
+ 
+     fn choose_a0_point(
+-        a0_candidates: &mut VecDeque<AckPoint>, total_bytes_acked: usize,
++        a0_candidates: &mut VecDeque<AckPoint>, total_bytes_acked: u64,
+         choose_a0_point_fix: bool,
+     ) -> Option<AckPoint> {
+         if a0_candidates.is_empty() {
+@@ -834,11 +837,11 @@ impl BandwidthSampler {
+         Some(a0_candidates[0])
+     }
+ 
+-    pub(crate) fn total_bytes_acked(&self) -> usize {
++    pub(crate) fn total_bytes_acked(&self) -> u64 {
+         self.total_bytes_acked
+     }
+ 
+-    pub(crate) fn total_bytes_lost(&self) -> usize {
++    pub(crate) fn total_bytes_lost(&self) -> u64 {
+         self.total_bytes_lost
+     }
+ 
+@@ -1115,32 +1118,44 @@ mod bandwidth_sampler_tests {
+             test_sender.send_packet(i, REGULAR_PACKET_SIZE, true);
+             assert_eq!(
+                 test_sender.sampler.total_bytes_sent,
+-                REGULAR_PACKET_SIZE * i as usize
++                REGULAR_PACKET_SIZE as u64 * i
+             );
+             test_sender.advance_time(time_between_packets);
+         }
+ 
+         // Ack packet 1.
+         let send_time_state = test_sender.ack_packet(1).state_at_send;
+-        assert_eq!(REGULAR_PACKET_SIZE, send_time_state.total_bytes_sent);
++        assert_eq!(REGULAR_PACKET_SIZE as u64, send_time_state.total_bytes_sent);
+         assert_eq!(0, send_time_state.total_bytes_acked);
+         assert_eq!(0, send_time_state.total_bytes_lost);
+-        assert_eq!(REGULAR_PACKET_SIZE, test_sender.sampler.total_bytes_acked);
++        assert_eq!(
++            REGULAR_PACKET_SIZE as u64,
++            test_sender.sampler.total_bytes_acked
++        );
+ 
+         // Lose packet 2.
+         let send_time_state = test_sender.lose_packet(2);
+-        assert_eq!(REGULAR_PACKET_SIZE * 2, send_time_state.total_bytes_sent);
++        assert_eq!(
++            REGULAR_PACKET_SIZE as u64 * 2,
++            send_time_state.total_bytes_sent
++        );
+         assert_eq!(0, send_time_state.total_bytes_acked);
+         assert_eq!(0, send_time_state.total_bytes_lost);
+-        assert_eq!(REGULAR_PACKET_SIZE, test_sender.sampler.total_bytes_lost);
++        assert_eq!(
++            REGULAR_PACKET_SIZE as u64,
++            test_sender.sampler.total_bytes_lost
++        );
+ 
+         // Lose packet 3.
+         let send_time_state = test_sender.lose_packet(3);
+-        assert_eq!(REGULAR_PACKET_SIZE * 3, send_time_state.total_bytes_sent);
++        assert_eq!(
++            REGULAR_PACKET_SIZE as u64 * 3,
++            send_time_state.total_bytes_sent
++        );
+         assert_eq!(0, send_time_state.total_bytes_acked);
+         assert_eq!(0, send_time_state.total_bytes_lost);
+         assert_eq!(
+-            REGULAR_PACKET_SIZE * 2,
++            REGULAR_PACKET_SIZE as u64 * 2,
+             test_sender.sampler.total_bytes_lost
+         );
+ 
+@@ -1149,7 +1164,7 @@ mod bandwidth_sampler_tests {
+             test_sender.send_packet(i, REGULAR_PACKET_SIZE, true);
+             assert_eq!(
+                 test_sender.sampler.total_bytes_sent,
+-                REGULAR_PACKET_SIZE * i as usize
++                REGULAR_PACKET_SIZE as u64 * i
+             );
+             test_sender.advance_time(time_between_packets);
+         }
+@@ -1157,18 +1172,18 @@ mod bandwidth_sampler_tests {
+         // Ack all inflight packets.
+         let mut acked_packet_count = 1;
+         assert_eq!(
+-            REGULAR_PACKET_SIZE * acked_packet_count,
++            REGULAR_PACKET_SIZE as u64 * acked_packet_count,
+             test_sender.sampler.total_bytes_acked
+         );
+         for i in 4..=10 {
+             let send_time_state = test_sender.ack_packet(i).state_at_send;
+             acked_packet_count += 1;
+             assert_eq!(
+-                REGULAR_PACKET_SIZE * acked_packet_count,
++                REGULAR_PACKET_SIZE as u64 * acked_packet_count,
+                 test_sender.sampler.total_bytes_acked
+             );
+             assert_eq!(
+-                REGULAR_PACKET_SIZE * i as usize,
++                REGULAR_PACKET_SIZE as u64 * i,
+                 send_time_state.total_bytes_sent
+             );
+ 
+@@ -1177,11 +1192,11 @@ mod bandwidth_sampler_tests {
+                 assert_eq!(0, send_time_state.total_bytes_lost);
+             } else {
+                 assert_eq!(
+-                    REGULAR_PACKET_SIZE,
++                    REGULAR_PACKET_SIZE as u64,
+                     send_time_state.total_bytes_acked
+                 );
+                 assert_eq!(
+-                    REGULAR_PACKET_SIZE * 2,
++                    REGULAR_PACKET_SIZE as u64 * 2,
+                     send_time_state.total_bytes_lost
+                 );
+             }
+@@ -1191,13 +1206,41 @@ mod bandwidth_sampler_tests {
+                 send_time_state.total_bytes_sent -
+                     send_time_state.total_bytes_acked -
+                     send_time_state.total_bytes_lost,
+-                send_time_state.bytes_in_flight
++                send_time_state.bytes_in_flight as u64
+             );
+ 
+             test_sender.advance_time(time_between_packets);
+         }
+     }
+ 
++    #[rstest]
++    fn totals_past_u32_max(
++        #[values(false, true)] overestimate_avoidance: bool,
++        #[values(false, true)] choose_a0_point_fix: bool,
++    ) {
++        let mut test_sender =
++            TestSender::new(overestimate_avoidance, choose_a0_point_fix);
++        let base = u64::from(u32::MAX);
++        let size = REGULAR_PACKET_SIZE as u64;
++
++        test_sender.sampler.total_bytes_sent = base;
++        test_sender.sampler.total_bytes_acked = base;
++        test_sender.sampler.total_bytes_lost = base;
++        test_sender.sampler.total_bytes_acked_after_last_ack_event = base;
++
++        test_sender.send_packet(1, REGULAR_PACKET_SIZE, true);
++        test_sender.send_packet(2, REGULAR_PACKET_SIZE, true);
++        test_sender.advance_time(Duration::from_millis(10));
++
++        let send_time_state = test_sender.ack_packet(1).state_at_send;
++        assert_eq!(send_time_state.total_bytes_sent, base + size);
++        test_sender.lose_packet(2);
++
++        assert_eq!(test_sender.sampler.total_bytes_sent, base + 2 * size);
++        assert_eq!(test_sender.sampler.total_bytes_acked, base + size);
++        assert_eq!(test_sender.sampler.total_bytes_lost, base + size);
++    }
++
+     /// Test the sampler during regular windowed sender scenario with fixed CWND
+     /// of 20.
+     #[rstest]
+@@ -1625,11 +1668,11 @@ mod bandwidth_sampler_tests {
+                 sample.last_packet_send_state.bytes_in_flight
+             );
+             assert_eq!(
+-                i as usize * REGULAR_PACKET_SIZE,
++                i * REGULAR_PACKET_SIZE as u64,
+                 sample.last_packet_send_state.total_bytes_sent
+             );
+             assert_eq!(
+-                (i - 2) as usize * REGULAR_PACKET_SIZE,
++                (i - 2) * REGULAR_PACKET_SIZE as u64,
+                 sample.last_packet_send_state.total_bytes_acked
+             );
+             assert_eq!(0, sample.last_packet_send_state.total_bytes_lost);
+@@ -1669,15 +1712,15 @@ mod bandwidth_sampler_tests {
+                 sample.last_packet_send_state.bytes_in_flight
+             );
+             assert_eq!(
+-                i as usize * REGULAR_PACKET_SIZE,
++                i * REGULAR_PACKET_SIZE as u64,
+                 sample.last_packet_send_state.total_bytes_sent
+             );
+             assert_eq!(
+-                (i - 2) as usize * REGULAR_PACKET_SIZE / 2,
++                (i - 2) * REGULAR_PACKET_SIZE as u64 / 2,
+                 sample.last_packet_send_state.total_bytes_acked
+             );
+             assert_eq!(
+-                (i - 2) as usize * REGULAR_PACKET_SIZE / 2,
++                (i - 2) * REGULAR_PACKET_SIZE as u64 / 2,
+                 sample.last_packet_send_state.total_bytes_lost
+             );
+             test_sender.sampler.remove_obsolete_packets(i - 2);
+diff --git a/quiche/src/recovery/gcongestion/bbr2.rs b/quiche/src/recovery/gcongestion/bbr2.rs
+--- a/quiche/src/recovery/gcongestion/bbr2.rs
++++ b/quiche/src/recovery/gcongestion/bbr2.rs
+@@ -585,7 +585,7 @@ impl BBRv2 {
+             e => e,
+         };
+ 
+-        if network_model.total_bytes_acked() == bytes_acked {
++        if network_model.total_bytes_acked() == bytes_acked as u64 {
+             // After the first ACK, cwnd is still the initial congestion window.
+             self.pacing_rate = Bandwidth::from_bytes_and_time_delta(
+                 self.cwnd,
+diff --git a/quiche/src/recovery/gcongestion/bbr2/network_model.rs b/quiche/src/recovery/gcongestion/bbr2/network_model.rs
+--- a/quiche/src/recovery/gcongestion/bbr2/network_model.rs
++++ b/quiche/src/recovery/gcongestion/bbr2/network_model.rs
+@@ -382,8 +382,9 @@ impl BBRv2NetworkModel {
+         self.latest_ack_rate = sample.sample_max_ack_rate;
+ 
+         congestion_event.bytes_acked =
+-            self.total_bytes_acked() - prior_bytes_acked;
+-        congestion_event.bytes_lost = self.total_bytes_lost() - prior_bytes_lost;
++            (self.total_bytes_acked() - prior_bytes_acked) as usize;
++        congestion_event.bytes_lost =
++            (self.total_bytes_lost() - prior_bytes_lost) as usize;
+ 
+         congestion_event.bytes_in_flight = congestion_event
+             .prior_bytes_in_flight
+@@ -400,8 +401,9 @@ impl BBRv2NetworkModel {
+             self.total_bytes_acked() >
+                 congestion_event.last_packet_send_state.total_bytes_acked
+         {
+-            let bytes_delivered = self.total_bytes_acked() -
+-                congestion_event.last_packet_send_state.total_bytes_acked;
++            let bytes_delivered = (self.total_bytes_acked() -
++                congestion_event.last_packet_send_state.total_bytes_acked)
++                as usize;
+             self.max_bytes_delivered_in_round =
+                 self.max_bytes_delivered_in_round.max(bytes_delivered);
+         }
+@@ -700,11 +702,11 @@ impl BBRv2NetworkModel {
+         self.max_bytes_delivered_in_round
+     }
+ 
+-    pub(super) fn total_bytes_acked(&self) -> usize {
++    pub(super) fn total_bytes_acked(&self) -> u64 {
+         self.bandwidth_sampler.total_bytes_acked()
+     }
+ 
+-    pub(super) fn total_bytes_lost(&self) -> usize {
++    pub(super) fn total_bytes_lost(&self) -> u64 {
+         self.bandwidth_sampler.total_bytes_lost()
+     }
+ 
+diff --git a/quiche/src/recovery/gcongestion/bbr2/probe_bw.rs b/quiche/src/recovery/gcongestion/bbr2/probe_bw.rs
+--- a/quiche/src/recovery/gcongestion/bbr2/probe_bw.rs
++++ b/quiche/src/recovery/gcongestion/bbr2/probe_bw.rs
+@@ -479,8 +479,9 @@ impl ProbeBW {
+         // TODO(vlad): use BytesInFlight?
+         let mut inflight_at_send = send_state.bytes_in_flight;
+         if params.use_bytes_delivered_for_inflight_hi {
+-            inflight_at_send = self.model.total_bytes_acked() -
+-                congestion_event.last_packet_send_state.total_bytes_acked;
++            inflight_at_send = (self.model.total_bytes_acked() -
++                congestion_event.last_packet_send_state.total_bytes_acked)
++                as usize;
+         }
+ 
+         if self.cycle.is_sample_from_probing {
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -513,8 +513,6 @@ pub struct GRecovery {
+ 
+     bytes_in_flight: BytesInFlight,
+ 
+-    bytes_sent: usize,
+-
+     pub bytes_lost: u64,
+ 
+     max_datagram_size: usize,
+@@ -581,7 +579,6 @@ impl GRecovery {
+ 
+             loss_thresh: LossThreshold::new(recovery_config),
+             bytes_in_flight: Default::default(),
+-            bytes_sent: 0,
+             bytes_lost: 0,
+ 
+             max_datagram_size: recovery_config.max_send_udp_payload_size,
+@@ -905,8 +902,6 @@ impl RecoveryOps for GRecovery {
+             self.set_loss_detection_timer(handshake_status, time_sent);
+         }
+ 
+-        self.bytes_sent += sent_bytes;
+-
+         trace!("{trace_id} {self:?}");
+     }
+ 
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -601,7 +601,7 @@ pub struct Sent {
+ 
+     pub in_flight: bool,
+ 
+-    pub delivered: usize,
++    pub delivered: u64,
+ 
+     pub delivered_time: Instant,
+ 
+diff --git a/quiche/src/stream/send_buf.rs b/quiche/src/stream/send_buf.rs
+--- a/quiche/src/stream/send_buf.rs
++++ b/quiche/src/stream/send_buf.rs
+@@ -523,7 +523,8 @@ impl<F: BufFactory> SendBuf<F> {
+ 
+         // Mark relevant data as acked.
+         self.off = unsent_off;
+-        self.ack(0, self.off as usize);
++        // socket-byte-totals-in-64-bits: not through ack(), whose length is a usize.
++        self.acked.insert(0..self.off);
+ 
+         self.pos = 0;
+         self.buffered_bytes = 0;
+@@ -663,7 +664,8 @@ impl<F: BufFactory> SendBuf<F> {
+             return Err(Error::StreamStopped(e));
+         }
+ 
+-        Ok((self.max_data - self.off) as usize)
++        // socket-byte-totals-in-64-bits: more than a usize counts on a 32-bit target.
++        Ok(usize::try_from(self.max_data - self.off).unwrap_or(usize::MAX))
+     }
+ 
+     /// Returns the number of separate buffers stored.
+@@ -688,6 +690,20 @@ mod tests {
+ 
+     use super::*;
+ 
++    #[test]
++    fn capacity_and_reset_past_u32_max() {
++        const FAR: u64 = u32::MAX as u64 + 1;
++        let mut send = <SendBuf>::new(2 * FAR + 5);
++        assert_eq!(
++            send.cap(),
++            Ok(usize::try_from(2 * FAR + 5).unwrap_or(usize::MAX))
++        );
++
++        send.seed_offsets_for_test(FAR + 5);
++        assert_eq!(send.reset(), (FAR + 5, 0));
++        assert_eq!(send.ack_off(), FAR + 5);
++    }
++
+     #[rstest]
+     fn reset_waits_for_ack(
+         #[values(true, false)] local_reset: bool,

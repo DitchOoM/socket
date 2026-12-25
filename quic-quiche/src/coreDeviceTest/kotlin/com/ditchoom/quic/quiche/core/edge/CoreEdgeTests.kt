@@ -137,7 +137,7 @@ class CoreEdgeTests {
                             withContext(Dispatchers.IO) {
                                 coreConnect(
                                     mismatch = MismatchResponse.Fail,
-                                    host = "127.0.0.1",
+                                    host = Host("127.0.0.1"),
                                     port = server.port,
                                     identity = Host("localhost"),
                                     options = options.withPeerVerification(PeerVerification.Required),
@@ -193,7 +193,7 @@ class CoreEdgeTests {
                     val connection =
                         coreConnect(
                             mismatch = MismatchResponse.Fail,
-                            host = "127.0.0.1",
+                            host = Host("127.0.0.1"),
                             port = server.port,
                             identity = Host("localhost"),
                             options = options,

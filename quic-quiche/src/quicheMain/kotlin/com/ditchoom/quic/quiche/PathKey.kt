@@ -6,6 +6,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Stack
+import com.ditchoom.address.Zone
 import com.ditchoom.trace.TracePath
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.SockAddrLayout
@@ -29,7 +30,23 @@ internal data class PathKey(
     val port: Int,
     val hi: Long,
     val lo: Long,
+    /**
+     * The interface index of a link-local IPv6 address (`sin6_scope_id`), 0 for none: without it the system cannot tell which link the
+     * address is on, and a send to it is refused. It is the sockets' alone: quiche is told none, so an address it writes has none.
+     */
+    val scope: Int = 0,
 )
+
+/**
+ * Whether this and [other] name one end: the same address and port, on the same interface where both name one. An address given with no
+ * zone (a candidate from the peer's text) is the one a datagram came from on whatever link it did.
+ */
+internal fun PathKey.isSameEnd(other: PathKey): Boolean =
+    port == other.port &&
+        hi == other.hi &&
+        lo == other.lo &&
+        family == other.family &&
+        (scope == other.scope || scope == 0 || other.scope == 0)
 
 /**
  * This path as a trace records it, or null for a path of no address (family 0): a trace names a path only when it has one.
@@ -80,7 +97,17 @@ internal inline fun pathKeyOf(
 internal fun IpAddress.pathKeyAt(port: Int): PathKey =
     when (this) {
         is IpAddress.V4 -> PathKey(family = 4, port = port, hi = 0L, lo = bits.toLong() and IPV4_BITS)
-        is IpAddress.V6 -> PathKey(family = 6, port = port, hi = hi, lo = lo)
+        is IpAddress.V6 -> PathKey(family = 6, port = port, hi = hi, lo = lo, scope = zone.scope())
+    }
+
+/** Whether the address has a zone by name still: the resolver found no interface of that name. */
+internal fun IpAddress.hasNamedZone(): Boolean = this is IpAddress.V6 && zone is Zone.Named
+
+/** The interface index a sockaddr holds for this zone. A name has none: whoever took the address from a caller looked it up. */
+private fun Zone.scope(): Int =
+    when (this) {
+        Zone.None, is Zone.Named -> 0
+        is Zone.Index -> index.value.toInt()
     }
 
 private const val IPV4_BITS = 0xFFFFFFFFL

@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -7,8 +9,10 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.SocketAsk
+import com.ditchoom.quic.quiche.core.path.WantCause
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.time.RttPrior
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.decodePathKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,7 +20,7 @@ import kotlin.test.assertEquals
 /**
  * A client's socket wanted elsewhere before its handshake is confirmed (RFC 9000 §9) is held, and asked once, when the
  * handshake is confirmed: the latest want in place of earlier ones, none once the route came back to the socket's own
- * address or the connection is closing, and an optional want never. A peer that forbade migration is answered as at
+ * address or the connection is closing, and an optional want never, but for one onto another network under the same address. A peer that forbade migration is answered as at
  * any time. On a [ConnRig] over [StubQuicheApi], established with its confirmation withheld and spare ids in hand;
  * virtual time.
  */
@@ -50,6 +54,39 @@ class EarlyMoveTests {
         f.want(MoveWanted(f.home(), RttPrior.CONFIGURED))
         f.confirm()
         assertEquals(emptyList(), f.opened(), "a move the route had come back from was asked")
+    }
+
+    /** The route is back where the socket is before confirmation: the move held is given up, whoever said so. */
+    @Test
+    fun aHeldMoveIsGivenUpOnceTheRouteIsBackOnTheSocket() {
+        val f = Fixture()
+        f.want(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED))
+        f.stays()
+        f.confirm()
+        assertEquals(emptyList(), f.opened(), "a move the route had come back from was asked")
+    }
+
+    /** A socket on another network under the address the client has is wanted before confirmation: it is asked once confirmed. */
+    @Test
+    fun aReopenWantedBeforeConfirmationIsAskedOnceWhenTheHandshakeIsConfirmed() {
+        val f = Fixture()
+        f.reopen()
+        assertEquals(emptyList(), f.opened(), "a socket was asked before the handshake was confirmed")
+        f.confirm()
+        assertEquals(listOf(f.home()), f.opened(), "the network under the same address was not moved to")
+    }
+
+    /** The same with no spare id in hand once confirmed: it is asked when the peer sent one. */
+    @Test
+    fun aReopenWaitsForASpareId() {
+        val f = Fixture()
+        f.api.availableDcids = 0L
+        f.reopen()
+        f.confirm()
+        assertEquals(emptyList(), f.opened(), "a socket was asked with no id for its path")
+        f.api.availableDcids = 1L
+        f.confirm()
+        assertEquals(listOf(f.home()), f.opened(), "the network under the same address was not moved to")
     }
 
     /** A connection closed before confirmation asks for no socket once its handshake is confirmed. */
@@ -106,6 +143,18 @@ class EarlyMoveTests {
             rig.pass(++at)
         }
 
+        /** The route leaves from where the rig's socket is. */
+        fun stays() {
+            rig.conn.submit(StaysWork(SocketTicket.FIRST, MoveWanted(home(), RttPrior.CONFIGURED, network = WIFI, named = WIFI)))
+            rig.pass(++at)
+        }
+
+        /** The socket's own address is on another network now, and a socket is wanted there. */
+        fun reopen() {
+            rig.conn.submit(ReopenWork(MoveWanted(home(), RttPrior.CONFIGURED, CELL, CELL, need = Need.Optional, asked = WantCause.Reopen)))
+            rig.pass(++at)
+        }
+
         /** The handshake is confirmed, and the connection served a few times after it. */
         fun confirm() {
             api.withholdConfirmation = false
@@ -139,6 +188,8 @@ class EarlyMoveTests {
     private companion object {
         const val SPARE_IDS = 4L
         const val SERVES = 3
+        val WIFI = NetworkId.Link(NetworkKind.Wifi, 1L)
+        val CELL = NetworkId.Link(NetworkKind.Cellular, 2L)
         val ELSEWHERE = PathKey(4, 0, 0L, 0x7F000002L)
         val LATER = PathKey(4, 0, 0L, 0x7F000003L)
     }

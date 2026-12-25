@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.address.Host
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.trust.AppleTrustSource
 import com.ditchoom.transport.InternalSocketApi
@@ -111,7 +110,7 @@ private sealed interface Prepared {
 }
 
 /**
- * [serverName] is matched as the SSL policy's host after [certificateHost]: an IP address (IPv4, or IPv6 without its
+ * [serverName] is a `Host.certificateHost`, taken as it is: this parses no host. An IP address (IPv4, or IPv6 without
  * brackets or zone) is matched against the certificate's IP SANs, a name against its DNS SANs. [anchors], none in
  * production (the device's trust store decides), are the only roots trusted when given: a test pins its self-signed
  * certificate there to learn what the name check alone says, without touching a keychain or trust store.
@@ -121,7 +120,7 @@ internal suspend fun evaluateWithSecTrust(
     chain: List<ReadBuffer>,
     anchors: List<ReadBuffer> = emptyList(),
 ): SystemTrustVerdict =
-    when (val prepared = prepare(Host(serverName).certificateHost, chain, anchors)) {
+    when (val prepared = prepare(serverName, chain, anchors)) {
         is Prepared.Refused -> prepared.verdict
         is Prepared.Ready ->
             suspendCancellableCoroutine { continuation ->

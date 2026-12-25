@@ -227,7 +227,7 @@ class CoreBusyLaneTests {
         withContext(Dispatchers.IO) {
             coreConnect(
                 mismatch = MismatchResponse.Fail,
-                host = LOOPBACK,
+                host = Host(LOOPBACK),
                 port = port,
                 identity = Host("localhost"),
                 options = coreTestOptions,

@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
@@ -45,28 +46,33 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
  */
 class CoreClientSniTests {
     @Test
-    fun anIpv4LiteralIsSentAsNoServerName() = assertNameSent(peer = "127.0.0.1", serverName = "127.0.0.1", expected = null)
+    fun anIpv4LiteralIsSentAsNoServerName() = assertNameSent(peer = "127.0.0.1", identity = Host("127.0.0.1"), expected = null)
 
     @Test
-    fun anIpv6LiteralIsSentAsNoServerName() = assertNameSent(peer = "::1", serverName = "::1", expected = null)
+    fun anIpv6LiteralIsSentAsNoServerName() = assertNameSent(peer = "::1", identity = Host("::1"), expected = null)
 
     @Test
-    fun aBracketedIpv6LiteralIsSentAsNoServerName() = assertNameSent(peer = "::1", serverName = "[::1]", expected = null)
+    fun aBracketedIpv6LiteralIsSentAsNoServerName() = assertNameSent(peer = "::1", identity = Host("[::1]"), expected = null)
+
+    /** A zone is given typed (no host text holds one), and names an interface of this host: nothing a server is told. */
+    @Test
+    fun anIpv6LiteralWithAZoneIsSentAsNoServerName() {
+        assertNameSent(peer = "::1", identity = Host.Literal(IpAddress("::1%lo0")), expected = null)
+        assertNameSent(peer = "::1", identity = Host.Literal(IpAddress("::1%1")), expected = null)
+    }
 
     @Test
-    fun anIpv6LiteralWithAZoneIsSentAsNoServerName() = assertNameSent(peer = "::1", serverName = "::1%lo0", expected = null)
-
-    @Test
-    fun aHostNameIsSentAsTheServerName() = assertNameSent(peer = "127.0.0.1", serverName = "localhost", expected = "localhost")
+    fun aHostNameIsSentAsTheServerName() = assertNameSent(peer = "127.0.0.1", identity = Host("localhost"), expected = "localhost")
 
     private fun assertNameSent(
         peer: String,
-        serverName: String,
+        identity: Host,
         expected: String?,
     ) = recordedBlocking {
         assumeNativeStack()
         val loops = LoopSet(1, clock = realClock, stack = testNetStack as NetStack.Native)
         val first = CompletableDeferred<ByteArray>()
+        val failure = CompletableDeferred<Throwable>()
         try {
             DatagramSocket(0, InetAddress.getByName(peer)).use { silent ->
                 silent.soTimeout = 500
@@ -93,9 +99,9 @@ class CoreClientSniTests {
                             try {
                                 coreConnect(
                                     mismatch = MismatchResponse.Fail,
-                                    host = peer,
+                                    host = Host(peer),
                                     port = silent.localPort,
-                                    identity = Host(serverName),
+                                    identity = identity,
                                     options = coreTestOptions,
                                     factory = leakedMemory(),
                                     api = platformQuicheApi(),
@@ -107,8 +113,9 @@ class CoreClientSniTests {
                                     flight = TEST_FLIGHT,
                                 )
                                 Unit
-                            } catch (_: Exception) {
-                                // The connect failed at its deadline without a datagram: reported below.
+                            } catch (e: Exception) {
+                                // Expected at its deadline, as nobody answers; without a datagram before it, it is the reason, and told below.
+                                failure.complete(e)
                             }
                         }
                     withTimeoutOrNull(6.seconds) { first.await() }
@@ -119,8 +126,15 @@ class CoreClientSniTests {
         } finally {
             loops.close()
         }
-        val datagram = if (first.isCompleted) first.await() else fail("the client sent no datagram")
-        assertEquals(expected, serverNameOfInitial(datagram), "the server_name in the ClientHello for $serverName")
+        val datagram =
+            if (first.isCompleted) {
+                first.await()
+            } else {
+                fail(
+                    "the client sent no datagram: ${if (failure.isCompleted) failure.await() else "it is still connecting"}",
+                )
+            }
+        assertEquals(expected, serverNameOfInitial(datagram), "the server_name in the ClientHello for $identity")
         if (expected == null) assertNull(serverNameOfInitial(datagram))
     }
 

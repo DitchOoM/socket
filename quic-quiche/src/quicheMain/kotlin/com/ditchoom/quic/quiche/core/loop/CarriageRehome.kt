@@ -8,13 +8,14 @@ import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.Thrown
+import com.ditchoom.quic.quiche.core.udp.sameNetwork
 
 // A rehome names the socket it is about and the network its address is on now. It is a hint: it reopens nothing and closes
 // nothing. A carrying socket held on another network than the one named is looked at (a socket that is gone is lost, [Endpoint.rehome], or ends its
 // connection, as its own failure does); the connection, told by its edge, asks for a new socket on a fresh port beside
 // the old one and moves to it once its path is validated, the old socket carrying until then.
 
-/** This move, its leaving carrying socket on the network [event] names. */
+/** This move, its leaving carrying socket, on no named network so far, on the one [event] names. */
 private fun Carriage.Two.leaving(event: SocketEvent.Rehome): Carriage.Two =
     Carriage.Two(Held(carrying.ticket, event.network, carrying.pin), beside, token, at)
 
@@ -36,7 +37,7 @@ internal enum class Stamp {
 internal fun Held.against(named: NetworkId): Stamp =
     if (pin is SocketPin.Network) {
         Stamp.Pinned
-    } else if (network == named) {
+    } else if (network.sameNetwork(named)) {
         Stamp.Same
     } else if (network == NetworkId.Unidentified) {
         Stamp.Taken
@@ -53,7 +54,7 @@ private fun <C : Carriage> C.stale(
     event: SocketEvent.Rehome,
 ): Step.Kept<C> =
     when (carrying.against(event.network)) {
-        Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
+        Stamp.Same -> Step.Moves(this, event.fact)
         Stamp.Taken, Stamp.Other, Stamp.Pinned -> Step.Same
     }
 
@@ -69,9 +70,9 @@ internal fun Carriage.One.rehome(
     if (event.ticket != carrying.ticket) return stale(carrying, event)
     val now = Held(carrying.ticket, event.network, carrying.pin)
     return when (carrying.against(event.network)) {
-        Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
+        Stamp.Same -> Step.Moves(this, event.fact)
         Stamp.Pinned -> Step.Same
-        Stamp.Taken -> Step.Moves(Carriage.One(now), MoveFact.OnNetwork)
+        Stamp.Taken -> Step.Moves(Carriage.One(now), event.fact)
         Stamp.Other ->
             when (val looked = io.carryingLook()) {
                 is Look.Open -> Step.Same
@@ -88,9 +89,9 @@ internal fun Carriage.Opening.rehome(
     if (event.ticket != carrying.ticket) return stale(carrying, event)
     val now = Carriage.Opening(Held(carrying.ticket, event.network, carrying.pin), beside, prior)
     return when (carrying.against(event.network)) {
-        Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
+        Stamp.Same -> Step.Moves(this, event.fact)
         Stamp.Pinned -> Step.Same
-        Stamp.Taken -> Step.Moves(now, MoveFact.OnNetwork)
+        Stamp.Taken -> Step.Moves(now, event.fact)
         Stamp.Other ->
             when (val looked = io.carryingLook()) {
                 is Look.Open -> Step.Same
@@ -112,9 +113,9 @@ internal fun Carriage.Draining.rehome(
     if (event.ticket != carrying.ticket) return stale(carrying, event)
     val now = carryingOn(Held(carrying.ticket, event.network, carrying.pin))
     return when (carrying.against(event.network)) {
-        Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
+        Stamp.Same -> Step.Moves(this, event.fact)
         Stamp.Pinned -> Step.Same
-        Stamp.Taken -> Step.Moves(now, MoveFact.OnNetwork)
+        Stamp.Taken -> Step.Moves(now, event.fact)
         Stamp.Other ->
             when (val looked = io.carryingLook()) {
                 is Look.Open -> Step.Same
@@ -129,7 +130,7 @@ internal fun Carriage.Draining.rehome(
 /**
  * While a move is open: a rehome naming the second socket, whose address is on another network than the one it was asked
  * on, ends that move, the connection staying where it is; the edge asks again from what the network reports next. One
- * naming the carrying socket, which is leaving, takes the network; the second keeps the network it was asked on.
+ * naming the carrying socket, which is leaving, gives it the network if it had none; the second keeps the network it was asked on.
  */
 internal fun Carriage.Two.rehome(
     event: SocketEvent.Rehome,
@@ -139,17 +140,19 @@ internal fun Carriage.Two.rehome(
 ): Step.Kept<Carriage> {
     if (event.ticket == carrying.ticket) {
         return when (carrying.against(event.network)) {
-            Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
-            Stamp.Taken, Stamp.Other -> Step.Moves(leaving(event), MoveFact.OnNetwork)
+            Stamp.Same -> Step.Moves(this, event.fact)
+            Stamp.Taken -> Step.Moves(leaving(event), event.fact)
+            // It is where it was: were the move given up, the connection would hold a name its socket never had.
+            Stamp.Other -> Step.Moves(this, event.fact)
             Stamp.Pinned -> Step.Same
         }
     }
     if (event.ticket != beside.ticket) return stale(carrying, event)
     val now = Carriage.Two(carrying, Held(beside.ticket, event.network, beside.pin), token, at)
     return when (beside.against(event.network)) {
-        Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
+        Stamp.Same -> Step.Moves(this, event.fact)
         Stamp.Pinned -> Step.Same
-        Stamp.Taken -> Step.Moves(now, MoveFact.OnNetwork)
+        Stamp.Taken -> Step.Moves(now, event.fact)
         Stamp.Other -> {
             io.dropBeside(poller, seats, token)
             Step.Moves(Carriage.One(carrying), MoveFact.SecondLost(beside.ticket))

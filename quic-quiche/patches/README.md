@@ -31,10 +31,12 @@ The list only checks, it changes no byte of the patched tree, so it is not part 
 
 ## quiche's own tests
 
-`.github/scripts/quiche-rust-tests.sh <empty folder>` clones quiche, applies the series and runs `cargo test --lib`: quiche's own suite and the
-tests our patches add to it. A job of `build-linux.yaml` runs it. The tests our patches turn red are listed in `upstream-tests-red`, each with the
-patch, what the test expects and why we do otherwise. A new red test fails the run, and so does a listed one that is green. The list is no
-input of the native builds.
+`.github/scripts/quiche-rust-tests.sh <empty folder>` clones quiche, applies the series and runs `cargo test --lib --features qlog`: quiche's own suite
+and the tests our patches add to it. A job of `build-linux.yaml` runs it. The tests our patches turn red are listed in `upstream-tests-red`, each with the
+patch, what the test expects and why we do otherwise. A new red test fails the run, and so does a listed one that is green. The tests our
+patches add are listed in `upstream-tests-ours`, one row per test with its patch: a listed test that did not run fails the run, and so
+does an added one without a row. `upstream-tests-total` is the number of tests in all, each case of a parametrised test counted: any other number fails the
+run, so a lost case or a lost test of quiche is seen. Whoever adds a patch with tests changes it. None of the three is an input of the native builds.
 
 ## Tools (plain bash and git, no other dependency)
 

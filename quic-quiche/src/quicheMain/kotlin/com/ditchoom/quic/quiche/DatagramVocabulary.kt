@@ -17,7 +17,7 @@ import com.ditchoom.udp.UdpBatching as EngineBatching
 internal fun PathKey.toPeerKey(): PeerKey =
     when (family) {
         4 -> PeerKey.v4(port, lo)
-        6 -> PeerKey.v6(port, hi, lo)
+        6 -> PeerKey.v6(port, hi, lo, scope)
         else -> PeerKey.Unknown
     }
 
@@ -25,7 +25,7 @@ internal fun PathKey.toPeerKey(): PeerKey =
 internal fun PeerKey.toPathKey(): PathKey =
     when (family) {
         PeerFamily.V4 -> PathKey(family = 4, port = port, hi = 0L, lo = lo)
-        PeerFamily.V6 -> PathKey(family = 6, port = port, hi = hi, lo = lo)
+        PeerFamily.V6 -> PathKey(family = 6, port = port, hi = hi, lo = lo, scope = scope)
         PeerFamily.Unknown -> PathKey(family = 0, port = 0, hi = 0L, lo = 0L)
     }
 

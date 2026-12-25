@@ -1,0 +1,3 @@
+# How many tests `cargo test --lib --features qlog` runs on the production library's tree, cases counted one by one, green and red together:
+# .github/scripts/quiche-rust-tests.sh fails on any other number. Not an input of the native builds.
+1279

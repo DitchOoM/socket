@@ -17,6 +17,7 @@ import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.path.Silence
+import com.ditchoom.quic.quiche.isSameEnd
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
@@ -101,7 +102,7 @@ internal fun LentPeers.One.isFrom(source: SocketAddress): Boolean = source == se
 internal fun isSamePeer(
     source: PathKey,
     key: PathKey,
-): Boolean = source.port == key.port && v4Bits(source) == v4Bits(key) && v4Bits(key) != NOT_V4 || source == key
+): Boolean = source.port == key.port && v4Bits(source) == v4Bits(key) && v4Bits(key) != NOT_V4 || source.isSameEnd(key)
 
 /** The low word of an IPv4 address in either form, or [NOT_V4]. */
 private fun v4Bits(key: PathKey): Long =

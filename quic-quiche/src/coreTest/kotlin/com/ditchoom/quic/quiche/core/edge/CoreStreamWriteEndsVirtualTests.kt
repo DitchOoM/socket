@@ -14,6 +14,7 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamAbort
 import com.ditchoom.quic.QuicStreamException
+import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -102,6 +103,48 @@ class CoreStreamWriteEndsVirtualTests {
             assertIs<EdgeEnd.Open>(client.end())
         }
 
+    /**
+     * Another stream has used up the credit the peer gives the whole connection, and a write waits for some. The peer stops the stream
+     * of that write: it ends then, with the peer's code, and not when credit comes.
+     *
+     * Red against a quiche built without `0122-stop-of-an-idle-stream-is-listed.patch`: the write waits for as long as the credit does.
+     */
+    @Test
+    fun aWriteThatWaitsForTheConnectionsCreditEndsAsThePeerStopsItsStream() =
+        VirtualPair.with(
+            options,
+            serverOptions = { it.withFlowControl(FlowControl.Default.withInitialMaxData(CREDIT.bytes)) },
+        ) { pair ->
+            val server = pair.accept()
+            val client = pair.client.connection
+            val stopped = client.openStream()
+            written(pair, stopped)
+            val incoming = assertIs<IncomingStream.Bidirectional>(opened(pair) { server.halves.accept() })
+            val other = client.openStream()
+            launch { runCatching { other.writeAvailableAndFree(bytes(CREDIT), 1.hours) } }
+            var failure: Throwable? = null
+            var writes = 0
+            launch {
+                failure =
+                    runCatching {
+                        while (true) {
+                            stopped.writeAvailableAndFree(bytes(CREDIT), 1.hours)
+                            writes++
+                        }
+                    }.exceptionOrNull()
+            }
+            pair.runFor(5.seconds)
+            val queued = writes
+            pair.runFor(5.seconds)
+            assertEquals(null, failure, "the write waits for credit")
+            assertEquals(queued, writes, "the stream's queue is full")
+
+            assertEquals(Stopping.Now, incoming.stream.receive.stop(CODE))
+            pair.runFor(1.seconds)
+            assertEquals(QuicStreamAbort.StopSending(CODE), assertIs<QuicStreamException>(failure).abort)
+            assertIs<EdgeEnd.Open>(client.end())
+        }
+
     /** Runs [open] to its answer, passing the pair's loops meanwhile. */
     private suspend fun <S : Any> CoroutineScope.opened(
         pair: VirtualPair,
@@ -135,5 +178,8 @@ class CoreStreamWriteEndsVirtualTests {
 
     private companion object {
         val CODE = QuicAppErrorCode(0x10c)
+
+        /** What the peer lets the whole connection send. */
+        const val CREDIT = 1_000
     }
 }

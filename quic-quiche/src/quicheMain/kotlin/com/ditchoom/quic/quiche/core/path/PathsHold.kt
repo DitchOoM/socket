@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.quic.quiche.core.udp.sameNetwork
 
 /**
  * Where a client's socket is wanted: [bind]'s address, on a network assumed to have a round trip of [prior], which the
@@ -131,7 +132,8 @@ internal sealed interface HeldMove {
 
     /**
      * As [Waiting], while no socket carries: no id can come until an attempt already made answers, so nothing is final here and only the
-     * idle timeout bounds the wait. Asked at the serve that finds an id.
+     * idle timeout bounds the wait. Or an optional want ([WantCause.Reopen]) that waits for an id, or behind a landing: the path it is on works.
+     * Asked at the serve that finds an id.
      */
     class Kept(
         val wanted: MoveWanted,
@@ -143,7 +145,40 @@ internal enum class Served { Already, Not }
 
 /** Whether this want goes where [other] does: the same address, whatever the port, under the same named network and pin. */
 internal fun MoveWanted.serves(other: MoveWanted): Served =
-    if (bind.sameAddress(other.bind) && named == other.named && pin.sameAs(other.pin)) Served.Already else Served.Not
+    if (bind.sameAddress(other.bind) && named.sameNetwork(other.named) && pin.sameAs(other.pin)) Served.Already else Served.Not
+
+/** Whether the route coming back to a client's socket took a move back. */
+internal enum class CameBack { GaveUp, Nothing }
+
+/** Whether a want goes somewhere else on the default route than where its socket is. */
+internal enum class Elsewhere { Yes, No }
+
+/**
+ * Whether this want goes elsewhere on the default route than [home], where the route leaves from and the socket is. A fresh port at home does
+ * not, nor does a standby link's: a silence asks for those, not the route.
+ */
+internal fun MoveWanted.elsewhere(home: MoveWanted): Elsewhere {
+    if (pin is SocketPin.Network) return Elsewhere.No
+    val there = bind.sameAddress(home.bind) && (named.sameNetwork(home.named) || named == NetworkId.Unidentified)
+    return if (there) Elsewhere.No else Elsewhere.Yes
+}
+
+/** Whether a want that cannot be asked now is kept until it can. */
+private enum class Unasked { Kept, LetPass }
+
+/**
+ * A required want is kept, and so is one for a socket on another network under the address the client has: the route does not say that again.
+ * The way off a standby link is asked again on its own schedule.
+ */
+private fun MoveWanted.unasked(): Unasked =
+    when (need) {
+        Need.Required -> Unasked.Kept
+        Need.Optional, Need.Prompt ->
+            when (asked) {
+                WantCause.Reopen -> Unasked.Kept
+                WantCause.Route -> Unasked.LetPass
+            }
+    }
 
 /** Whether a socket bound to this key already serves [wanted]: on its address, whatever the port or network. */
 internal fun PathKey.carries(wanted: MoveWanted): Served = if (sameAddress(wanted.bind)) Served.Already else Served.Not
@@ -189,9 +224,10 @@ internal class MoveHold(
      * The socket is wanted where [wanted] says, the handshake's [gate] as it stands. A want the socket the connection is
      * [settled] on already serves drops one held until the handshake is confirmed: the route came back. When the peer
      * forbade migration it moves now, which the move then answers. Before the handshake is confirmed a required want is
-     * held until it is, and an optional one is skipped. Once confirmed it moves now when the path from there can be
-     * probed; with no spare id it waits where it is: the peer sends the id there, and could not reach a socket that
-     * left. A silent peer can send none, and the move is final.
+     * held until it is, as is one for a socket on another network under the same address; any other optional one is
+     * skipped. Once confirmed it moves now when the path from there can be probed; with no spare id it waits where it
+     * is: the peer sends the id there, and could not reach a socket that left. A silent peer can send none, and the
+     * move is final.
      */
     fun want(
         now: Nanos,
@@ -213,7 +249,11 @@ internal class MoveHold(
         }
         if (q.api.connAvailableDcids(q.handle) > 0L) return moveNow(now, wanted)
         when (wanted.need) {
-            Need.Optional, Need.Prompt -> return Want.Skipped
+            Need.Optional, Need.Prompt ->
+                return when (wanted.unasked()) {
+                    Unasked.Kept -> Want.Waiting.also { held = HeldMove.Kept(wanted) }
+                    Unasked.LetPass -> Want.Skipped
+                }
             Need.Required -> Unit
         }
         when (socket()) {
@@ -232,11 +272,11 @@ internal class MoveHold(
         }
     }
 
-    /** A required [wanted] is held until the handshake is confirmed, in place of any held; an optional one never waits. */
+    /** [wanted] is held until the handshake is confirmed, in place of any held, if it is one to keep ([unasked]). */
     private fun untilConfirmed(wanted: MoveWanted): Want =
-        when (wanted.need) {
-            Need.Optional, Need.Prompt -> Want.Skipped
-            Need.Required -> Want.Unconfirmed.also { held = HeldMove.Unconfirmed(wanted) }
+        when (wanted.unasked()) {
+            Unasked.LetPass -> Want.Skipped
+            Unasked.Kept -> Want.Unconfirmed.also { held = HeldMove.Unconfirmed(wanted) }
         }
 
     /** The standby link was let go: a socket waiting to move onto it waits no more. */
@@ -254,32 +294,50 @@ internal class MoveHold(
         }
     }
 
-    /** The connection settled on [on] at last: a want kept for want of an id that it already serves is dropped. */
-    fun settledOn(on: PathKey) {
+    /** The connection settled where [landing] went: a want kept that this already serves is dropped. */
+    fun landed(landing: Move.Landing) {
         when (val h = held) {
-            is HeldMove.Kept -> if (on.carries(h.wanted) == Served.Already) held = HeldMove.None
+            is HeldMove.Kept -> if (landing.to.key.carries(h.wanted) == Served.Already) held = HeldMove.None
             is HeldMove.None, is HeldMove.Unconfirmed, is HeldMove.Waiting -> Unit
         }
+    }
+
+    /** The route is where [home] says, and the socket is there: a want held for anywhere else is dropped. */
+    fun stays(home: MoveWanted): CameBack {
+        val wanted =
+            when (val h = held) {
+                is HeldMove.None -> return CameBack.Nothing
+                is HeldMove.Unconfirmed -> h.wanted
+                is HeldMove.Waiting -> h.wanted
+                is HeldMove.Kept -> h.wanted
+            }
+        if (wanted.elsewhere(home) == Elsewhere.No) return CameBack.Nothing
+        held = HeldMove.None
+        return CameBack.GaveUp
     }
 
     /**
      * The socket moves where [wanted] says now; a required want in place of any that waited, and while a landing stands
      * it waits as for a spare id, and moves at the first [step] after the landing ended. An optional want leaves a
-     * waiting one waiting, and behind a landing is skipped.
+     * waiting one waiting, and behind a landing is skipped, unless it is one to keep ([unasked]).
      */
     fun moveNow(
         now: Nanos,
         wanted: MoveWanted,
     ): Want {
-        when (wanted.need) {
-            Need.Required -> held = HeldMove.None
-            Need.Optional, Need.Prompt -> Unit
+        when (wanted.unasked()) {
+            Unasked.Kept -> held = HeldMove.None
+            Unasked.LetPass -> Unit
         }
         return when (open(now, wanted)) {
             Opening.Asked -> Want.Moving
             Opening.AfterLanding ->
                 when (wanted.need) {
-                    Need.Optional, Need.Prompt -> Want.Skipped
+                    Need.Optional, Need.Prompt ->
+                        when (wanted.unasked()) {
+                            Unasked.Kept -> Want.Waiting.also { held = HeldMove.Kept(wanted) }
+                            Unasked.LetPass -> Want.Skipped
+                        }
                     Need.Required -> Want.Waiting.also { held = HeldMove.Waiting(wanted, ears.darkAt()) }
                 }
         }

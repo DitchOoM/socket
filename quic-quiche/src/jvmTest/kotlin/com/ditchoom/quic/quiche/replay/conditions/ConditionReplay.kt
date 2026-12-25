@@ -17,6 +17,7 @@ import com.ditchoom.quic.quiche.core.edge.ClientFeed
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
 import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.EdgeEnd
+import com.ditchoom.quic.quiche.core.edge.FirstPin
 import com.ditchoom.quic.quiche.core.edge.PairTimer
 import com.ditchoom.quic.quiche.core.edge.PassAllowance
 import com.ditchoom.quic.quiche.core.edge.SimTurns
@@ -25,13 +26,16 @@ import com.ditchoom.quic.quiche.core.edge.accept
 import com.ditchoom.quic.quiche.core.edge.acceptStream
 import com.ditchoom.quic.quiche.core.edge.clocks
 import com.ditchoom.quic.quiche.core.edge.feedNetwork
+import com.ditchoom.quic.quiche.core.edge.heardSoFar
 import com.ditchoom.quic.quiche.core.edge.linkClassOf
 import com.ditchoom.quic.quiche.core.edge.onMoveOf
 import com.ditchoom.quic.quiche.core.edge.openStream
+import com.ditchoom.quic.quiche.core.edge.openedOn
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.path.ActiveProbes
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
+import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.jvmSimRandomPin
@@ -153,7 +157,7 @@ internal class ConditionReplay(
                 server.port,
                 seed,
                 linkClassOf(monitor.state.value.networkId),
-                monitor.state.value.networkId,
+                openedOn(FirstPin.Default, monitor.heardSoFar(), monitor.heardSoFar(), pathKeyOf(LOCALHOST, 0)),
             )
         link.client = client.local
         client.parts.start()
@@ -162,6 +166,7 @@ internal class ConditionReplay(
             ClientFeed(client.connection, client.parts),
             { monitor.routeSource() },
             onMoveOf(options.migration),
+            monitor.heardSoFar(),
             coroutineContext.minusKey(Job),
             timer = timer,
             // The route's address, a literal, read without leaving the replay's thread; the link picks the port.

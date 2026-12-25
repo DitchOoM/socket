@@ -1,0 +1,261 @@
+Patch:  stop-of-an-idle-stream-is-listed
+For:    A stream the peer stops (STOP_SENDING) while nobody writes to it is handed out by stream_writable_next, also while the connection has no
+        room to send, so the application learns it then and not at its next write.
+Proof:  cargo test -p quiche --lib: stop_of_a_stream_whose_writable_mark_was_taken_lists_it_again, stop_with_no_connection_credit_is_told;
+        QuichePatchStreamTests.aStopOfAStreamNobodyWritesIsListedForTheApplication, aStopIsToldWhileTheConnectionsCreditIsUsedUp; red without it
+Kind:   fix of quiche, part of an upstream commit
+Order:  Applied after 0115-reset-stream-kept-until-acknowledged.patch; edits no text of another patch.
+
+Details:
+
+  Part of upstream commit d393d9c6 (quiche 0.30.1: "preserve stopped-stream errors until reported"), which lists a stopped stream always.
+
+  STOP_SENDING listed the stream as writable only when it was not writable before. stream_writable_next takes the mark when it hands a
+  stream out, so a stream with room that was handed out before and not written since was stopped without a word. Listing one that is
+  still listed changes nothing. And with no connection credit or a full window it handed out no stream at all, so a stop waited until the
+  peer gave credit, which it may never do. The stopped streams have a queue of their own beside the writable one, and are handed out from it.
+
+  Not taken from the commit: the flag for a stop that was handed out and not asked for (our core asks in the same step), and what it collects, which is 0115.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -6946,13 +6946,17 @@ impl<F: BufFactory> Connection<F> {
+     /// The [`stream_writable()`] method can also be used to fine-tune when a
+     /// stream is reported as writable again.
+     ///
++    /// A stopped stream is returned even without send capacity. Querying its
++    /// capacity or writing to it returns [`StreamStopped`].
++    ///
+     /// [`stream_writable()`]: struct.Connection.html#method.stream_writable
+     /// [`writable()`]: struct.Connection.html#method.writable
++    /// [`StreamStopped`]: enum.Error.html#variant.StreamStopped
+     pub fn stream_writable_next(&mut self) -> Option<u64> {
+         // If there is not enough connection-level send capacity, none of the
+-        // streams are writable.
++        // streams are writable, but a stop is told all the same.
+         if self.tx_cap == 0 {
+-            return None;
++            return self.streams.pop_stopped_writable();
+         }
+ 
+         let mut cursor = self.streams.writable.front();
+@@ -7189,10 +7193,9 @@ impl<F: BufFactory> Connection<F> {
+     /// [`stream_priority()`]: struct.Connection.html#method.stream_priority
+     #[inline]
+     pub fn writable(&self) -> StreamIter {
+-        // If there is not enough connection-level send capacity, none of the
+-        // streams are writable, so return an empty iterator.
++        // Stopped streams must be reported even without send capacity.
+         if self.tx_cap == 0 {
+-            return StreamIter::default();
++            return self.streams.stopped_writable();
+         }
+ 
+         self.streams.writable()
+@@ -9588,8 +9591,6 @@ impl<F: BufFactory> Connection<F> {
+                     Err(e) => return Err(e),
+                 };
+ 
+-                let was_writable = stream.is_writable();
+-
+                 let priority_key = Arc::clone(&stream.priority_key);
+ 
+                 // Save the buffered length before stopping (stop clears the
+@@ -9634,9 +9635,9 @@ impl<F: BufFactory> Connection<F> {
+ 
+                     self.streams.insert_reset(stream_id, error_code, final_size);
+ 
+-                    if !was_writable {
+-                        self.streams.insert_writable(&priority_key);
+-                    }
++                    // Also when it was writable: `stream_writable_next()` may
++                    // have taken its mark, and the stop is told by the mark.
++                    self.streams.insert_stopped_writable(&priority_key);
+ 
+                     // A stopped stream has nothing left to flush. A stale
+                     // flushable entry could make send() return Done while
+diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
+--- a/quiche/src/stream/mod.rs
++++ b/quiche/src/stream/mod.rs
+@@ -199,6 +199,9 @@ pub struct StreamMap<F: BufFactory = DefaultBufFactory> {
+     /// of streams.
+     pub writable: RBTree<StreamWritablePriorityAdapter>,
+ 
++    /// Stopped streams still queued for writable notification.
++    stopped_writable: RBTree<StreamStoppedWritablePriorityAdapter>,
++
+     /// Set of stream IDs corresponding to streams that are almost out of flow
+     /// control credit and need to send MAX_STREAM_DATA. This is used to
+     /// generate a `StreamIter` of streams without having to iterate over the
+@@ -439,11 +442,28 @@ impl<F: BufFactory> StreamMap<F> {
+         }
+     }
+ 
++    /// Marks a newly stopped stream as queued for writable notification.
++    pub fn insert_stopped_writable(
++        &mut self, priority_key: &Arc<StreamPriorityKey>,
++    ) {
++        if !priority_key.stopped_writable.is_linked() {
++            self.stopped_writable.insert(Arc::clone(priority_key));
++        }
++
++        self.insert_writable(priority_key);
++    }
++
+     /// Removes the stream ID from the writable streams set.
+     ///
+     /// This should also be called anytime an existing stream stops being
+     /// writable.
+     pub fn remove_writable(&mut self, priority_key: &Arc<StreamPriorityKey>) {
++        if priority_key.stopped_writable.is_linked() {
++            let ptr = Arc::as_ptr(priority_key);
++            let mut c = unsafe { self.stopped_writable.cursor_mut_from_ptr(ptr) };
++            c.remove();
++        }
++
+         if !priority_key.writable.is_linked() {
+             return;
+         }
+@@ -493,8 +513,13 @@ impl<F: BufFactory> StreamMap<F> {
+         }
+ 
+         if old.writable.is_linked() {
++            let stopped = old.stopped_writable.is_linked();
+             self.remove_writable(old);
+-            self.writable.insert(Arc::clone(new));
++            if stopped {
++                self.insert_stopped_writable(new);
++            } else {
++                self.insert_writable(new);
++            }
+         }
+ 
+         if old.flushable.is_linked() {
+@@ -696,6 +721,25 @@ impl<F: BufFactory> StreamMap<F> {
+         }
+     }
+ 
++    /// Creates an iterator over stopped streams in the writable queue.
++    pub fn stopped_writable(&self) -> StreamIter {
++        if self.stopped_writable.is_empty() {
++            return StreamIter::default();
++        }
++
++        StreamIter {
++            streams: self.stopped_writable.iter().map(|key| key.id).collect(),
++            index: 0,
++        }
++    }
++
++    /// Returns and unlinks the next stopped stream awaiting notification.
++    pub fn pop_stopped_writable(&mut self) -> Option<u64> {
++        let priority_key = self.stopped_writable.front().clone_pointer()?;
++        self.remove_writable(&priority_key);
++        Some(priority_key.id)
++    }
++
+     /// Returns true if the given local stream has been opened.
+     ///
+     /// Opening a local stream implicitly opens all lower-numbered local streams
+@@ -1000,6 +1044,7 @@ pub struct StreamPriorityKey {
+ 
+     pub readable: RBTreeAtomicLink,
+     pub writable: RBTreeAtomicLink,
++    pub stopped_writable: RBTreeAtomicLink,
+     pub flushable: RBTreeAtomicLink,
+ }
+ 
+@@ -1011,6 +1056,7 @@ impl Default for StreamPriorityKey {
+             id: Default::default(),
+             readable: Default::default(),
+             writable: Default::default(),
++            stopped_writable: Default::default(),
+             flushable: Default::default(),
+         }
+     }
+@@ -1073,6 +1119,16 @@ impl KeyAdapter<'_> for StreamWritablePriorityAdapter {
+     }
+ }
+ 
++intrusive_adapter!(pub StreamStoppedWritablePriorityAdapter = Arc<StreamPriorityKey>: StreamPriorityKey { stopped_writable => RBTreeAtomicLink });
++
++impl KeyAdapter<'_> for StreamStoppedWritablePriorityAdapter {
++    type Key = StreamPriorityKey;
++
++    fn get_key(&self, s: &StreamPriorityKey) -> Self::Key {
++        s.clone()
++    }
++}
++
+ intrusive_adapter!(pub StreamReadablePriorityAdapter = Arc<StreamPriorityKey>: StreamPriorityKey { readable => RBTreeAtomicLink });
+ 
+ impl KeyAdapter<'_> for StreamReadablePriorityAdapter {
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -14546,3 +14546,63 @@ fn a_repeat_that_retires_the_active_paths_id_leaves_it_the_only_other() {
+     assert_eq!(active.active_dcid_seq, Some(2));
+     assert!(test_utils::emit_flight(&mut pipe.server).is_ok());
+ }
++
++#[rstest]
++/// The peer stops a stream that is writable and whose writable mark was taken:
++/// it is listed again, once, so an application that writes nothing learns it.
++fn stop_of_a_stream_whose_writable_mark_was_taken_lists_it_again(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++) {
++    let mut pipe = test_utils::Pipe::new(cc_algorithm_name).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    assert_eq!(pipe.client.stream_send(0, b"a", false), Ok(1));
++    assert_eq!(pipe.advance(), Ok(()));
++    assert_eq!(pipe.server.stream_writable_next(), Some(0));
++    assert_eq!(pipe.server.stream_writable_next(), None);
++
++    assert_eq!(pipe.client.stream_shutdown(0, Shutdown::Read, 42), Ok(()));
++    assert_eq!(pipe.advance(), Ok(()));
++    assert_eq!(pipe.server.stream_writable_next(), Some(0));
++    assert_eq!(pipe.server.stream_writable_next(), None);
++    assert_eq!(pipe.server.stream_capacity(0), Err(Error::StreamStopped(42)));
++}
++
++#[rstest]
++/// A stop is told though the peer gives the connection no credit to send with, in the order of the streams' priorities; a stream
++/// that is writable but for the credit is not listed.
++fn stop_with_no_connection_credit_is_told(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++) {
++    let mut client_config =
++        test_utils::Pipe::default_config(cc_algorithm_name).unwrap();
++    client_config.set_initial_max_data(0);
++    let mut server_config =
++        test_utils::Pipe::default_config(cc_algorithm_name).unwrap();
++    let mut pipe = test_utils::Pipe::with_client_and_server_config(
++        &mut client_config,
++        &mut server_config,
++    )
++    .unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    for id in [0, 4, 8] {
++        assert_eq!(pipe.client.stream_send(id, b"req", false), Ok(3));
++    }
++    assert_eq!(pipe.advance(), Ok(()));
++
++    for (id, code) in [(0, 42), (8, 43)] {
++        pipe.client.stream_shutdown(id, Shutdown::Read, code).unwrap();
++    }
++    assert_eq!(pipe.advance(), Ok(()));
++    assert_eq!(pipe.server.stream_priority(0, 42, false), Ok(()));
++    assert_eq!(pipe.server.stream_priority(8, 10, false), Ok(()));
++
++    assert_eq!(pipe.server.stream_capacity(4), Ok(0));
++    assert_eq!(pipe.server.writable().collect::<Vec<_>>(), [8, 0]);
++    assert_eq!(pipe.server.stream_writable_next(), Some(8));
++    assert_eq!(pipe.server.writable().collect::<Vec<_>>(), [0]);
++    assert_eq!(pipe.server.stream_writable_next(), Some(0));
++    assert_eq!(pipe.server.stream_writable_next(), None);
++    assert_eq!(pipe.server.writable().next(), None);
++    assert_eq!(pipe.server.stream_capacity(0), Err(Error::StreamStopped(42)));
++    assert_eq!(pipe.server.stream_capacity(8), Err(Error::StreamStopped(43)));
++}

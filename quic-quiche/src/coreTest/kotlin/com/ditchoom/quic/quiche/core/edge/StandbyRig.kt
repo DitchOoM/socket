@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.io.writeFully
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
@@ -28,11 +29,13 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.transport.tls.ApplicationProtocol
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -155,6 +158,9 @@ internal class StandbyRun(
     private var feed: Job = Job()
     private var echo: Job = Job()
 
+    /** The server's side of the connection, once it accepted it. */
+    val served = CompletableDeferred<CoreConnection>()
+
     /** The longest the app waited between two answers since it was last set to zero, in nanoseconds. */
     var longestWait = 0L
     private var answeredAt = 0L
@@ -178,26 +184,34 @@ internal class StandbyRun(
                 ClientFeed(pair.client.connection, pair.client.parts),
                 { route },
                 OnMove.Migrate,
+                monitor.heardSoFar(),
                 scope.coroutineContext.minusKey(Job),
                 pair.feedTimer,
             ) { host -> pathKeyOf(host, 0) }
     }
 
-    /** The server echoes each stream; the client echoes one every [ECHO_EVERY], each held until answered. */
-    fun echoing(scope: CoroutineScope): Job {
+    /**
+     * The server echoes each stream, and ends one that brought nothing for [serverWaits]; the client echoes one every [ECHO_EVERY], each
+     * held until answered.
+     */
+    fun echoing(
+        scope: CoroutineScope,
+        serverWaits: Duration = 2.seconds,
+    ): Job {
         // The server's side ends with the connection, by an exception: the test is not about how.
         scope.launch {
             runCatching {
                 val server = pair.accept()
+                served.complete(server)
                 while (true) {
                     val stream = server.acceptStream()
                     scope.launch {
                         runCatching {
                             while (true) {
-                                when (val read = stream.read(2.seconds).bufferOrNull()) {
+                                when (val read = stream.read(serverWaits).bufferOrNull()) {
                                     is ReadBuffer ->
                                         try {
-                                            stream.writeAvailable(read, 1.seconds)
+                                            stream.writeFully(read, serverWaits)
                                         } finally {
                                             read.freeIfNeeded()
                                         }
@@ -307,13 +321,14 @@ internal fun standbyRun(
     standby: ScriptedStandby = ScriptedStandby(),
     clientApi: (QuicheApi) -> QuicheApi = { it },
     source: StandbySource.Claimable = standby.source,
+    serverWaits: Duration = 2.seconds,
     body: suspend CoroutineScope.(StandbyRun) -> Unit,
 ) {
     if (attached) standby.attach()
     VirtualPair.with(options, standby = source, clientApi = clientApi) { pair ->
         val run = StandbyRun(pair, standby)
         run.start(this)
-        val echo = run.echoing(this)
+        val echo = run.echoing(this, serverWaits)
         try {
             body(run)
         } finally {

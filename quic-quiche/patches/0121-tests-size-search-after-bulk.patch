@@ -1,0 +1,114 @@
+Patch:  tests-size-search-after-bulk
+For:    Tests only: quiche's own tests of the PMTU search run against a path that has sent enough for the search to start
+        (0065-pmtud-waits-for-bulk.patch) and a peer that receives the size searched for (0066-pmtud-probes-to-receive-ceiling.patch).
+Proof:  cargo test -p quiche --lib pmtu
+Kind:   tests
+Order:  Applied after 0120-tests-closing-and-ids.patch; edits no text of another patch.
+
+Details:
+
+  pmtud_initial_state, enable_pmtud_mid_handshake, pmtud_no_duplicate_probes, pmtud_probe_retry_after_loss and pmtud_probe_success expect the
+  first probe right after the handshake. They were listed as red for that alone, so nothing they check was held. pmtud_after_bulk releases
+  the search the way the path's sent bytes do; everything they expected of the search is unchanged. pmtud_initial_state also checks the
+  threshold.
+
+---
+diff --git a/quiche/src/pmtud.rs b/quiche/src/pmtud.rs
+--- a/quiche/src/pmtud.rs
++++ b/quiche/src/pmtud.rs
+@@ -490,9 +490,14 @@ mod tests {
+ 
+     #[test]
+     fn pmtud_initial_state() {
+-        let pmtud = Pmtud::new(1350, 1);
++        let mut pmtud = Pmtud::new(1350, 1);
+         assert_eq!(pmtud.get_current_mtu(), 1200);
+         assert_eq!(pmtud.get_probe_size(), 1350);
++
++        // It waits until the path has sent twenty probes' worth of bytes.
++        pmtud.release_after(20 * 1350 - 1);
++        assert!(!pmtud.should_probe());
++        pmtud.release_after(20 * 1350);
+         assert!(pmtud.should_probe());
+     }
+ 
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -13104,6 +13104,12 @@ fn challenge_no_cids(
+         .any(|path| path == client_addr_2));
+ }
+ 
++/// The active path has sent as much as the size search waits for (socket-pmtud-waits-for-bulk).
++fn pmtud_after_bulk(conn: &mut Connection) {
++    let path = conn.paths.get_active_mut().unwrap();
++    path.pmtud.as_mut().unwrap().release_after(u64::MAX);
++}
++
+ #[rstest]
+ fn pmtud_probe_success(
+     #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
+@@ -13119,10 +13125,12 @@ fn pmtud_probe_success(
+     config.set_application_protos(&[b"proto1"]).unwrap();
+     config.verify_peer(false);
+     config.set_max_send_udp_payload_size(1400);
++    config.set_max_recv_udp_payload_size(1400);
+     config.discover_pmtu(true);
+ 
+     let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
+     assert_eq!(pipe.handshake(), Ok(()));
++    pmtud_after_bulk(&mut pipe.client);
+     assert_eq!(pipe.client.path_event_next(), None);
+ 
+     // Send probe and let it be acknowledged
+@@ -13166,6 +13174,7 @@ fn pmtud_probe_success(
+     pipe.client.revalidate_pmtu();
+     assert_eq!(pipe.client.path_event_next(), None);
+ 
++    pmtud_after_bulk(&mut pipe.client);
+     assert_eq!(pipe.advance(), Ok(()));
+     assert_eq!(pipe.client.path_event_next(), Some(expected_valid));
+     assert_eq!(pipe.client.path_event_next(), None);
+@@ -13190,10 +13199,12 @@ fn pmtud_no_duplicate_probes(
+         .unwrap();
+     config.verify_peer(false);
+     config.set_max_send_udp_payload_size(1400);
++    config.set_max_recv_udp_payload_size(1400);
+     config.discover_pmtu(true);
+ 
+     let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
+     assert_eq!(pipe.handshake(), Ok(()));
++    pmtud_after_bulk(&mut pipe.client);
+ 
+     // Verify PMTUD is enabled and ready to probe
+     let pmtud = pipe
+@@ -13255,11 +13266,13 @@ fn pmtud_probe_retry_after_loss(
+     config.set_application_protos(&[b"proto1"]).unwrap();
+     config.verify_peer(false);
+     config.set_max_send_udp_payload_size(1400);
++    config.set_max_recv_udp_payload_size(1400);
+     config.discover_pmtu(true);
+     config.set_pmtud_max_probes(2);
+ 
+     let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
+     assert_eq!(pipe.handshake(), Ok(()));
++    pmtud_after_bulk(&mut pipe.client);
+ 
+     // Get initial probe size
+     let active_path = pipe.client.paths.get_active_mut().unwrap();
+@@ -13426,6 +13439,7 @@ fn enable_pmtud_mid_handshake(
+         config.verify_peer(false);
+         config.set_ack_delay_exponent(8);
+         config.set_max_send_udp_payload_size(1350);
++        config.set_max_recv_udp_payload_size(1350);
+     }
+ 
+     let mut pipe = test_utils::Pipe::with_client_and_server_config(
+@@ -13454,6 +13468,7 @@ fn enable_pmtud_mid_handshake(
+     );
+     assert_eq!(pipe.server.path_event_next(), None);
+ 
++    pmtud_after_bulk(&mut pipe.server);
+     assert_eq!(pipe.advance(), Ok(()));
+ 
+     let current_mtu = pipe

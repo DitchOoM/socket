@@ -40,7 +40,7 @@ class CoreRefusedSendsTests {
     private suspend fun connectEnd(why: UdpError): QuicConnectionEnd =
         try {
             coreConnect(
-                host = "127.0.0.1",
+                host = Host("127.0.0.1"),
                 port = 9,
                 identity = Host("localhost"),
                 options = coreTestOptions.withHandshakePolicy(HandshakePolicy.Bounded(500.milliseconds)),

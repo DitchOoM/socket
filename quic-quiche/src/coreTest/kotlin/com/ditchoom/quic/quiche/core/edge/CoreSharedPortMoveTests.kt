@@ -68,7 +68,7 @@ class CoreSharedPortMoveTests {
             try {
                 val client =
                     coreConnect(
-                        host = LOOPBACK,
+                        host = Host(LOOPBACK),
                         port = listener.port.number,
                         identity = Host("localhost"),
                         options = coreTestOptions.withSessionStore(QuicSessionStore.NotKept),

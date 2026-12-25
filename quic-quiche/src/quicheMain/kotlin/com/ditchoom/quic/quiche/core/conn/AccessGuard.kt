@@ -86,7 +86,7 @@ internal class ProbedPeers(
 
     /** Records a probe to [peer]; lock-free, from any setup lane. */
     fun probing(peer: PathKey): ProbeTurn {
-        val address = PathKey(peer.family, 0, peer.hi, peer.lo)
+        val address = peer.copy(port = 0)
         while (true) {
             val known = seen.load()
             if (address in known || known.size >= limit) return ProbeTurn.Again

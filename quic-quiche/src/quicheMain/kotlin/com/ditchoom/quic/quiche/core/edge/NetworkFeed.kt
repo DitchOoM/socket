@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
+import com.ditchoom.quic.quiche.core.loop.Telling
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNews
@@ -21,6 +22,7 @@ import com.ditchoom.quic.quiche.core.path.Told
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.core.udp.sameNetwork
 import com.ditchoom.quic.quiche.pathKeyAt
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +59,7 @@ internal interface FeedTarget {
     fun rehome(
         ticket: SocketTicket,
         network: NetworkId,
+        telling: Telling,
     )
 
     /**
@@ -76,6 +79,18 @@ internal interface FeedTarget {
         network: NetworkId,
         pin: SocketPin,
         next: NextRung,
+    )
+
+    /**
+     * The route to the peer leaves from [bind]'s address on [network], where the socket [ticket] names is: the connection stays on it, and
+     * gives up a move it was asked to make elsewhere. The monitor names [named].
+     */
+    fun stays(
+        ticket: SocketTicket,
+        bind: PathKey,
+        prior: RttPrior,
+        network: NetworkId,
+        named: NetworkId,
     )
 
     /** Whether the standby link can be held and changed for this connection, and the caller's asks of it. */
@@ -126,13 +141,22 @@ internal class ClientFeed(
     override fun rehome(
         ticket: SocketTicket,
         network: NetworkId,
-    ) = parts.rehome(ticket, network)
+        telling: Telling,
+    ) = parts.rehome(ticket, network, telling)
 
     override fun reopen(
         bind: PathKey,
         prior: RttPrior,
         network: NetworkId,
     ) = parts.reopen(bind, prior, network)
+
+    override fun stays(
+        ticket: SocketTicket,
+        bind: PathKey,
+        prior: RttPrior,
+        network: NetworkId,
+        named: NetworkId,
+    ) = parts.stays(ticket, bind, prior, network, named)
 
     override fun rebind(
         bind: PathKey,
@@ -155,7 +179,8 @@ internal class ClientFeed(
  * the route to the peer asked afresh: the same address on another network reopens the socket there
  * ([FeedTarget.rehome]) and the connection sends from it in that pass, no fresh port asked for a silence declared before
  * the reopen; a usable network back on the same one has it send at once; a route from another address asks the
- * connection to move there ([FeedTarget.migrate]), or has it probe its socket under [OnMove.Stay]; no usable network is ridden out,
+ * connection to move there ([FeedTarget.migrate]), or has it probe its socket under [OnMove.Stay]; a route back on the socket that carries
+ * takes such an ask back ([FeedTarget.stays]), and a socket that lands after that is judged against the last reading; no usable network is ridden out,
  * bounded by the idle timeout. Each time the connection declares its path silent it asks for a fresh port on the route's
  * address ([FeedTarget.rebind]), however many declarations came while the feed was busy, and the connection takes it
  * only if the path is still silent when the ask arrives. Whatever else the platform says while the path is silent has the
@@ -167,18 +192,25 @@ internal class ClientFeed(
  * feed ends with its connection. It runs on [context]: the [setupLane], as its route probes and socket moves block, or
  * the thread of a test that drives the loop on virtual time, which also reads the address to move to without leaving
  * that thread ([bindKey]).
+ *
+ * Known limits. Where the platform reports no addresses (Linux, the JVM), a split tunnel (a VPN that leaves the peer out) is a change of the
+ * name with the route where it was, and the feed cannot tell it from a move: the socket is reopened on the tunnel's name, and back when the
+ * tunnel goes, two moves for no change. Where two networks give out one address while the socket is being opened, which of them it is on is
+ * known only from the name, and the silence of its path is the only thing that can say it is the other.
  */
 internal fun CoroutineScope.feedNetwork(
     monitor: NetworkMonitor,
     target: FeedTarget,
     routeSource: suspend () -> RouteSource,
     onMove: OnMove,
+    /** What the monitor had said before the connection's socket was opened. */
+    opened: Heard,
     context: CoroutineContext = setupLane,
     timer: FeedTimer,
     bindKey: suspend (String) -> PathKey = { host -> IpAddress(host).pathKeyAt(0) },
 ): Job {
-    // Read before the feed starts: what changes while it waits for its context is news, not where the socket opened.
-    val opened = MonitorReading(monitor.state.value, monitor.linkAddresses.value)
+    // What the monitor said from the socket's opening on is news, also where it says now what it said then; and so is a first reading that
+    // names another network than the one the socket is known to be on, as when there was no name for that one yet.
     val heardFirst = monitor.observationCount.value
     // What its end releases, the standby link, is taken by its first turn: a feed that never ran holds none.
     @Suppress("LAUNCH_WITHOUT_END")
@@ -186,9 +218,14 @@ internal fun CoroutineScope.feedNetwork(
         val watch = HomeWatch(onMove)
         val standby = StandbyWatch(target.standby, timer)
         val probe = NewsProbe(timer)
-        var judged = opened
+        var judged = opened.reading
         var heard = heardFirst
-        val readings = combine(monitor.state, monitor.linkAddresses, ::MonitorReading).dropWhile { it == opened }
+        val readings =
+            combine(monitor.state, monitor.linkAddresses, ::MonitorReading).dropWhile {
+                it == opened.reading &&
+                    monitor.observationCount.value == opened.observations &&
+                    it.state.networkId.sameNetwork(target.carried.read().network)
+            }
         val poke: () -> Unit = { target.news.wake.poke() }
         val returnDue = DueWait<StandbyReturn>(this, timer, poke)
         val probeDue = DueWait<NewsPace>(this, timer, poke)
@@ -231,7 +268,9 @@ internal fun CoroutineScope.feedNetwork(
                                 // On the standby link, addresses that change under an unchanged state are the return
                                 // schedule's to weigh: they flap on their own, and each would ask the way back again.
                                 if (now.carried.pin is SocketPin.Default || state != was) {
-                                    step = watch.up(state.id, now.source, now.carried)
+                                    val before = watch.asked.where
+                                    step = watch.up(state.id, now.source, now.carried, judged.links)
+                                    if (before == AskedWhere.Elsewhere && watch.asked.where == AskedWhere.Nowhere) target.stays(now)
                                     target.act(step, now, bindKey)
                                     // The reopen answers the silence of the socket it replaces: a fresh port asked
                                     // beside it would race it, and move the connection off the port it keeps.
@@ -249,11 +288,23 @@ internal fun CoroutineScope.feedNetwork(
                             target.newsProbed(monitor.state.value, probe)
                         }
                     is FeedInput.ProbeDue -> target.probeOwed(monitor.state.value, probe, input.armed)
-                    is FeedInput.Woken -> if (target.news.read() !is PathNews.Silent) probe.answered()
+                    is FeedInput.Woken -> {
+                        if (target.news.read() !is PathNews.Silent) probe.answered()
+                        val state = judged.state
+                        if (state is NetworkState.Up && watch.unjudged(target.carried.read())) {
+                            val now = Judged(judged, routeSource(), target.carried.read())
+                            val step = watch.landed(state.id, now.source, now.carried, judged.links)
+                            target.act(step, now, bindKey)
+                            if (step == HomeStep.Rehome) standby.reopened(target.news.told().silences)
+                        }
+                    }
                     is FeedInput.Due ->
                         when (standby.returns.due(input.armed)) {
                             Due.Stale -> Unit
-                            Due.Ask -> target.returnAsked(judged, routeSource, bindKey)
+                            Due.Ask -> {
+                                watch.returning(target.carried.read())
+                                target.returnAsked(judged, routeSource, bindKey)
+                            }
                         }
                 }
                 val look = target.look()
@@ -319,3 +370,19 @@ internal data class MonitorReading(
     val state: NetworkState,
     val links: LinkAddresses,
 )
+
+/** What a monitor has said by one moment: its [reading], and how many times it has spoken. */
+internal class Heard(
+    val reading: MonitorReading,
+    val observations: Long,
+)
+
+/** What this monitor has said so far. */
+internal fun NetworkMonitor.heardSoFar(): Heard {
+    // The count first: what is said after it is then news, also where the reading already has it.
+    val observations = observationCount.value
+    return Heard(reading(), observations)
+}
+
+/** What this monitor says now. */
+internal fun NetworkMonitor.reading(): MonitorReading = MonitorReading(state.value, linkAddresses.value)

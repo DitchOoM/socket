@@ -42,4 +42,28 @@ class VirtualPairIsolationTests {
             pair.runUntil { client.state.value is ConnectionPhase.Established }
             assertEquals(QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered), client.resumption)
         }
+
+    /**
+     * A client's port on the link is the pair's to give, never a draw of the host's stack, which may hand the next client the port the last
+     * one left: declared dead by its test, it silenced the new client too, whose handshake then timed out with every datagram lost.
+     */
+    @Test
+    fun everyClientOfAPairHasAPortNoneHadBeforeAndEveryRunGivesTheSame() {
+        val runs =
+            List(2) {
+                val ports = ArrayList<Int>()
+                VirtualPair.with(options) { pair ->
+                    ports += pair.clientPort()
+                    repeat(2) {
+                        pair.deadClientPorts += pair.clientPort()
+                        val client = pair.reconnect(options).connection
+                        ports += pair.clientPort()
+                        pair.runUntil { client.state.value is ConnectionPhase.Established }
+                    }
+                }
+                ports
+            }
+        assertEquals(3, runs.first().toSet().size, "a port came twice: ${runs.first()}")
+        assertEquals(runs.first(), runs.last(), "the ports differ from run to run, so something outside the pair drew them")
+    }
 }

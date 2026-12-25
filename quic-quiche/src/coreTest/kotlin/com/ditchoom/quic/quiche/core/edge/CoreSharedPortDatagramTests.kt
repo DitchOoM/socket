@@ -49,7 +49,7 @@ class CoreSharedPortDatagramTests {
                 try {
                     val client =
                         coreConnect(
-                            host = LOOPBACK,
+                            host = Host(LOOPBACK),
                             port = server.port,
                             identity = Host("localhost"),
                             options = on,

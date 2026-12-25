@@ -249,7 +249,7 @@ class CoreReconnectTests {
         pair: VirtualPair,
         options: QuicOptions,
     ): Int {
-        val client = pair.reconnect(options.withHandshakePolicy(HandshakePolicy.Bounded(1.seconds)), ::NothingToSend)
+        val client = pair.reconnect(options.withHandshakePolicy(HandshakePolicy.Bounded(1.seconds)), wrapApi = ::NothingToSend)
         val before = pair.sentBy(End.Client).size
         pair.runUntil { client.connection.end() is EdgeEnd.Ended }
         return pair.sentBy(End.Client).size - before

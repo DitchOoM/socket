@@ -255,16 +255,17 @@ internal class Endpoint(
         seats: Loop,
         ticket: SocketTicket,
         network: NetworkId,
+        telling: Telling,
     ) {
         if (!route.runs()) return
         when (onLoss()) {
-            OnSocketLoss.Ends -> step(SocketEvent.Rehome(ticket, network), poller, seats)
+            OnSocketLoss.Ends -> step(SocketEvent.Rehome(ticket, network, telling), poller, seats)
             OnSocketLoss.Replaced -> {
                 if (sockets.probe() == SocketProbe.Closed) {
                     socket.failed(SocketFault.Closed)
                     noticeSocket(poller, seats)
                 } else {
-                    step(SocketEvent.Rehome(ticket, network), poller, seats)
+                    step(SocketEvent.Rehome(ticket, network, telling), poller, seats)
                 }
             }
         }

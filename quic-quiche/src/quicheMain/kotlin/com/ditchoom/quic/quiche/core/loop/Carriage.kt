@@ -130,7 +130,15 @@ internal sealed interface SocketEvent : CarriageEvent {
     class Rehome(
         val ticket: SocketTicket,
         val network: NetworkId,
-    ) : SocketEvent
+        telling: Telling,
+    ) : SocketEvent {
+        /** What the connection hears of it, where its socket is on [network]. */
+        val fact: MoveFact =
+            when (telling) {
+                Telling.Connection -> MoveFact.OnNetwork
+                Telling.LoopOnly -> MoveFact.None
+            }
+    }
 
     /** The carrying socket failed for good: the connection ends with [end]. */
     class CarryingDied(
@@ -224,6 +232,15 @@ internal sealed interface Step<out C : Carriage> {
         val next: C,
         val end: ConnEnd,
     ) : Step<C>
+}
+
+/** Who hears that a socket is on a network its edge names. */
+internal enum class Telling {
+    /** The connection too: the platform said something, and it sends at once. */
+    Connection,
+
+    /** The loop, for its record: the socket landed with no network's name. It is no news to a path that may be silent. */
+    LoopOnly,
 }
 
 /** What a [Step.Moves] tells the connection. */

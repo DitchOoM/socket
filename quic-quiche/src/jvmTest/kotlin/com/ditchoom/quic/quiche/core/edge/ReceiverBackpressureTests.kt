@@ -81,6 +81,8 @@ class ReceiverBackpressureTests {
                 val fastDelivered = AtomicLong()
                 val fastCalls = AtomicLong()
                 val outOfOrder = AtomicLong()
+                // Told once the server's handler has read the marker of its stream: whatever is written before is read with it.
+                val markerRead = mapOf(SLOW to CompletableDeferred<Unit>(), FAST to CompletableDeferred<Unit>())
                 withCoreServer(realClock, onConnection = { core ->
                     core.public().handleStreams {
                         val stream = this as QuicStream
@@ -90,6 +92,7 @@ class ReceiverBackpressureTests {
                             stream.receive.seam
                                 .read { it.readByte() }
                                 .getOrElse { return@handleStreams }
+                        markerRead.getValue(first).complete(Unit)
                         val upload =
                             if (first == SLOW) {
                                 Upload(slowDelivered, slowCalls, BLOCK_MS, SLOW_PART, outOfOrder)
@@ -108,9 +111,8 @@ class ReceiverBackpressureTests {
                     val chunk = BufferFactory.Default.allocate(CHUNK.bytes)
                     val slowWriter =
                         launch(Dispatchers.Default) {
-                            // The marker goes alone, acknowledged by the server's first read, so the pattern starts after it.
                             slowStream.send.seam.write(byteOf(SLOW))
-                            kotlinx.coroutines.delay(MARKER_ALONE_MS)
+                            markerRead.getValue(SLOW).await()
                             val mine = BufferFactory.Default.allocate(CHUNK.bytes)
                             while (slowQueued.get() < SLOW_TOTAL) {
                                 pattern(mine, slowQueued.get())
@@ -120,7 +122,7 @@ class ReceiverBackpressureTests {
                         }
                     // The neighbour uploads everything while the slow receiver blocks in its calls.
                     fastStream.send.seam.write(byteOf(FAST))
-                    kotlinx.coroutines.delay(MARKER_ALONE_MS)
+                    withTimeout(WAIT) { markerRead.getValue(FAST).await() }
                     var sent = 0L
                     while (sent < FAST_TOTAL) {
                         pattern(chunk, sent)
@@ -160,7 +162,6 @@ class ReceiverBackpressureTests {
 
         /** The slow receiver takes this much of each call and leaves the rest. */
         const val SLOW_PART = 4_096
-        const val MARKER_ALONE_MS = 100L
         const val REOFFERS = 5L
         const val CHUNK = 16_384
         const val SLOW_TOTAL = 64L * 1_048_576

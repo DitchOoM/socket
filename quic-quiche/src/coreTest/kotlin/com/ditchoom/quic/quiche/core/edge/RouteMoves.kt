@@ -86,7 +86,7 @@ internal suspend fun connectMoving(
 ): CoreClient =
     coreConnect(
         mismatch = MismatchResponse.Fail,
-        host = host,
+        host = Host(host),
         port = port,
         identity = Host("localhost"),
         options = mover.options(options),

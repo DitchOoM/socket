@@ -217,6 +217,22 @@ class CarriageTableTests {
         }
     }
 
+    /** Another network named while a second socket is open does not rename the carrying one, which is still on its own if the second goes. */
+    @Test
+    fun aCarryingSocketWhoseSecondIsGivenUpIsStillOnTheNetworkItWasOn() {
+        for (state in listOf(State.Opening, State.Two)) {
+            val cell = Cell(state)
+            val was =
+                cell.rig.carried
+                    .read()
+                    .network
+            cell.hand(Event.Rehome)
+            cell.hand(Event.CloseSecond)
+            val now = cell.rig.carried.read()
+            assertEquals(was, now.network, "$state: the socket was given the name of a network it is not on: ${cell.seen()}")
+        }
+    }
+
     /** A drain ends only on its own left socket's ticket, and closes that socket once; a promotion keeps it open. */
     @Test
     fun aDrainEndsOnlyOnItsOwnTicketAndClosesTheLeftSocketOnce() {

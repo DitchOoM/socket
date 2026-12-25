@@ -86,7 +86,7 @@ class CoreManyMovesTests {
                         onIo {
                             coreConnect(
                                 mismatch = MismatchResponse.Fail,
-                                host = "127.0.0.1",
+                                host = Host("127.0.0.1"),
                                 port = server.port,
                                 identity = Host("localhost"),
                                 options =

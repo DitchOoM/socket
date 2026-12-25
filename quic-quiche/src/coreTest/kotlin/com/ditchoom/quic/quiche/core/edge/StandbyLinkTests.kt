@@ -85,6 +85,24 @@ class StandbyLinkTests {
             assertIs<SocketPin.Default>(run.carried.pin)
         }
 
+    /**
+     * The way back off the standby link is asked and its socket lands, the route's source reading another address by then (one renewed, with
+     * no report): the socket that lands is the move under way, and no other is asked for the new address; the next reading names it.
+     */
+    @Test
+    fun aReturnWhoseSocketLandsWhileTheRouteReadsAnotherAddressIsNotFollowedByAnotherMove() =
+        standbyRun { run ->
+            run.onStandby()
+            val asked = run.unpinned
+            run.pair.defaultDark = false
+            run.pair.runUntil(within = RETURN_BOUND) { run.unpinned > asked }
+            run.route = RouteSource.Resolved("127.0.0.9")
+            run.pair.runUntil(within = RETURN_BOUND) { run.carried.pin is SocketPin.Default }
+            run.pair.runFor(5.seconds)
+            assertEquals(asked + 1, run.unpinned, "another socket was asked for the address the route reads now")
+            assertIs<SocketPin.Default>(run.carried.pin)
+        }
+
     /** Once on the standby link, the standby path going silent too falls back to the default route. */
     @Test
     fun aSilentStandbyPathFallsBackToTheDefaultRoute() =

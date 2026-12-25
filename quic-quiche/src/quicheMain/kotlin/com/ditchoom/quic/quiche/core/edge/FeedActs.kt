@@ -8,12 +8,14 @@ import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
+import com.ditchoom.quic.quiche.core.loop.Telling
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.quic.quiche.hostLiteral
 
 // What the network feed asks of its connection for each step it judges: a move, a rehome, a rebind, or the way back.
 
@@ -87,7 +89,7 @@ private fun needOf(
     }
 
 /** The address [carried] is bound to, on a port of its own. */
-internal fun sameAddressAnyPort(carried: PathKey): PathKey = PathKey(carried.family, 0, carried.hi, carried.lo)
+internal fun sameAddressAnyPort(carried: PathKey): PathKey = carried.copy(port = 0)
 
 internal fun priorOf(network: NetworkId): RttPrior = RttPrior(HandshakeRule.priorOf(linkClassOf(network)))
 
@@ -119,13 +121,21 @@ internal suspend fun FeedTarget.act(
                 now,
                 bindKey,
             ) { bind, network -> migrate(bind, prior, network, named, needOf(now.carried, defaultRouteOf(now.reading.state))) }
-        HomeStep.Claim -> rehome(now.carried.ticket, named)
+        HomeStep.Claim -> rehome(now.carried.ticket, named, Telling.Connection)
+        HomeStep.Name -> rehome(now.carried.ticket, named, Telling.LoopOnly)
         HomeStep.Rehome -> {
-            rehome(now.carried.ticket, named)
-            reopen(sameAddressAnyPort(now.carried.local), prior, named)
+            val on = holderOf(now.carried.local.hostLiteral(), now.reading.links, named)
+            rehome(now.carried.ticket, on, Telling.Connection)
+            reopen(sameAddressAnyPort(now.carried.local), priorOf(on), on)
         }
         HomeStep.Rebind -> towardRoute(now, bindKey) { bind, network -> rebind(bind, prior, network, SocketPin.Default, NextRung.Same) }
     }
+}
+
+/** The route is back on the socket [now] says carries: what was asked for elsewhere is given up. */
+internal fun FeedTarget.stays(now: Judged) {
+    val named = now.reading.state.networkId
+    stays(now.carried.ticket, sameAddressAnyPort(now.carried.local), priorOf(named), now.carried.network, named)
 }
 
 /** Asks [ask] for a socket on the address [now]'s route leaves from, on the link the monitor says carries it. */

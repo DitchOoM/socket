@@ -72,7 +72,7 @@ class CoreAccessDeniedTests {
         routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
     ): CoreClient =
         coreConnect(
-            host = host,
+            host = Host(host),
             port = 4433,
             identity = Host("localhost"),
             options = coreTestOptions.withHandshakePolicy(HandshakePolicy.Bounded(BOUND)),

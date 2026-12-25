@@ -126,7 +126,7 @@ class CoreEarlyEdgeTests {
                         awaitCancellation()
                     }
                 try {
-                    val ticket = firstConnection(server.port)
+                    val ticket = firstConnection(server.port, serving)
                     hold.holdHandshakes()
                     val sender = EarlyDatagramApi(platformQuicheApi(), EARLY_PAYLOAD)
                     val client = earlyConnect(server.port, ticket, sender) { }
@@ -212,7 +212,7 @@ class CoreEarlyEdgeTests {
                             awaitCancellation()
                         }
                     try {
-                        val ticket = firstConnection(server.port)
+                        val ticket = firstConnection(server.port, serving)
                         withTimeout(STEP) { started.receive() }
                         hold.holdHandshakes()
                         val client = earlyConnect(server.port, ticket, platformQuicheApi()) { openEarlyStream() }
@@ -259,7 +259,7 @@ class CoreEarlyEdgeTests {
                             }
                         }
                     try {
-                        val ticket = firstConnection(server.port)
+                        val ticket = firstConnection(server.port, serving)
                         hold.holdHandshakes()
                         val client = earlyConnect(server.port, ticket, platformQuicheApi()) { openEarlyStream() }
                         try {
@@ -322,31 +322,51 @@ class CoreEarlyEdgeTests {
         }
     }
 
+    /** The handlers of a server's connections, and the word that one of them has its connection. */
+    private class Serving(
+        private val job: Job,
+        private val taken: Channel<Unit>,
+    ) {
+        /** Waits until a handler has the next connection the server handed over. */
+        suspend fun tookOne() = withTimeout(STEP) { taken.receive() }
+
+        fun cancel() = job.cancel()
+    }
+
     /** Runs [handler] for every connection [server] hands over, each on its own, closing it once the handler is done or cancelled. */
     private fun CoroutineScope.serve(
         server: CoreServer,
         handler: suspend CoreConnection.() -> Unit,
-    ): Job =
-        launch {
-            val serving = this
-            server.eachConnection { connection ->
-                serving.launch {
-                    try {
-                        connection.handler()
-                    } catch (ended: Exception) {
-                        // The test asserts on what its handler saw.
-                    } finally {
-                        // Nobody reads this connection again: what it held for readers when it ended goes back to the pool (closeNow keeps it).
-                        connection.abandon(QuicError.NoError)
+    ): Serving {
+        val taken = Channel<Unit>(Channel.UNLIMITED)
+        val job =
+            launch {
+                val serving = this
+                server.eachConnection { connection ->
+                    taken.trySend(Unit)
+                    serving.launch {
+                        try {
+                            connection.handler()
+                        } catch (ended: Exception) {
+                            // The test asserts on what its handler saw.
+                        } finally {
+                            // Nobody reads this connection again: what it held for readers when it ended goes back to the pool (closeNow keeps it).
+                            connection.abandon(QuicError.NoError)
+                        }
                     }
                 }
             }
-        }
+        return Serving(job, taken)
+    }
 
+    /**
+     * A full handshake that takes its server's ticket. Its client stays until a handler of [serving] has the connection: one that ended with
+     * nothing to read leaves the server's accept queue, and no handler ever hears of it.
+     */
     private suspend fun firstConnection(
         port: Int,
-        api: QuicheApi = platformQuicheApi(),
-    ): QuicSessionTicket = openedUntil(port, api) { }.first
+        serving: Serving,
+    ): QuicSessionTicket = openedUntil(port, platformQuicheApi()) { serving.tookOne() }.first
 
     /** A full handshake through [api] that takes its server's ticket and answers [whileOpen]'s value, run before the client closes. */
     private suspend fun <T> openedUntil(

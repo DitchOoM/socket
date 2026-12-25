@@ -1,29 +1,80 @@
 Patch:  padding-is-no-early-packet
-For:    A server keeps no datagram padding as a 1-RTT packet that came early.
-Proof:  quiche's own tests::handshake_0rtt and h3::tests::h3_handshake_0rtt, red since 0041 without it
+For:    The zeros that fill a datagram up are no packet: a server keeps none of them as a 1-RTT packet that came early, and does not close over
+        them when nothing it could read came before.
+Proof:  quiche's own tests::handshake_0rtt and h3::tests::h3_handshake_0rtt, red since 0041 without it; tests::zeros_behind_the_first_early_packet_end_nothing
 Kind:   fix of 0041-early-one-rtt-is-buffered.patch
-Order:  Applied after 0041 and 0042, whose condition it narrows.
+Order:  Applied after 0041.
 
 Details:
 
   A datagram may be filled up with zeros behind its last packet. The rest then reads as a packet with a short header, and 0041 kept it
-  until the handshake was complete, in one of the ten places for early packets. A real packet has the fixed bit.
+  until the handshake was complete, in one of the ten places for early packets. Behind a 0-RTT packet that came before the first Initial one it
+  was judged as the first packet of the connection, one that cannot be read, and the server closed with PROTOCOL_VIOLATION. A packet with
+  neither the long form nor the fixed bit is to be dropped (RFC 9000 section 17.3.1), before anything else is asked of it.
 
 ---
 diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 --- a/quiche/src/lib.rs
 +++ b/quiche/src/lib.rs
-@@ -3420,8 +3420,12 @@ impl<F: BufFactory> Connection<F> {
-                             .count() <
-                             SOCKET_MAX_EARLY_HANDSHAKE_PACKETS
-                 } else {
-+                    // socket-padding-is-no-early-packet: the zeros a peer fills a datagram up with have no
-+                    // fixed bit, and are no packet to keep (RFC 9000 section 17.3.1).
-                     (hdr.ty == Type::ZeroRTT ||
--                        (hdr.ty == Type::Short && self.is_server)) &&
-+                        (hdr.ty == Type::Short &&
-+                            self.is_server &&
-+                            b.buf()[0] & 0x40 != 0)) &&
-                         self.undecryptable_pkts.len() < MAX_UNDECRYPTABLE_PACKETS
-                 };
-                 if socket_keep && !self.is_established() {
+@@ -3167,6 +3167,12 @@ impl<F: BufFactory> Connection<F> {
+             return Err(Error::Done);
+         }
+ 
++        // socket-padding-is-no-early-packet: neither the long form nor the fixed bit, as the zeros a peer fills a datagram up
++        // with: no packet, to be dropped (RFC 9000 section 17.3.1), kept for later no more than taken for a broken one.
++        if buf[0] & 0xc0 == 0 {
++            return Err(Error::Done);
++        }
++
+         let buf_len = buf.len();
+ 
+         let mut b = octets::OctetsMut::with_slice(buf);
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -795,6 +795,45 @@ fn handshake_0rtt_reordered(
+     assert_eq!(&b[..5], b"aaaaa");
+ }
+ 
++#[rstest]
++/// A first datagram that is a 0-RTT packet nobody can read yet, filled up with zeros: the packet is kept, the zeros are no packet
++/// (RFC 9000 section 17.3.1), and the handshake that comes after it completes.
++fn zeros_behind_the_first_early_packet_end_nothing(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++    #[values(1, 100)] zeros: usize,
++) {
++    let mut buf = [0; 65535];
++
++    let mut config = test_utils::Pipe::default_config_no_pq(cc_algorithm_name).unwrap();
++    config.enable_early_data();
++    let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    let session = pipe.client.session().unwrap().to_vec();
++
++    let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
++    assert_eq!(pipe.client.set_session(&session), Ok(()));
++    let (len, _) = pipe.client.send(&mut buf).unwrap();
++    let mut initial = buf[..len].to_vec();
++
++    assert_eq!(pipe.client.stream_send(4, b"aaaaa", true), Ok(5));
++    let (len, _) = pipe.client.send(&mut buf).unwrap();
++    buf[len..len + zeros].fill(0);
++    assert_eq!(
++        pipe.server_recv(&mut buf[..len + zeros]),
++        Ok(len + zeros)
++    );
++    assert_eq!(pipe.server.local_error(), None);
++    assert_eq!(pipe.server.undecryptable_pkts.len(), 1);
++
++    assert_eq!(pipe.server_recv(&mut initial), Ok(initial.len()));
++    assert_eq!(
++        pipe.server.stream_recv(4, &mut buf),
++        Ok((5, true))
++    );
++    assert_eq!(pipe.advance(), Ok(()));
++    assert!(pipe.server.is_established());
++}
++
+ #[rstest]
+ fn handshake_0rtt_truncated(
+     #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,

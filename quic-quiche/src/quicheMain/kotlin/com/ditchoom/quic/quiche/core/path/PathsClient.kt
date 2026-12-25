@@ -133,7 +133,39 @@ internal class ClientPaths(
         now: Nanos,
         wanted: MoveWanted,
         gate: MoveGate,
-    ): Want = hold.want(now, wanted, gate, move.settledOn(wanted))
+    ): Want =
+        hold.want(
+            now,
+            wanted,
+            gate,
+            when (wanted.asked) {
+                WantCause.Route -> move.settledOn(wanted)
+                // The same address on another network: the socket there is what it asks to leave.
+                WantCause.Reopen -> Served.Not
+            },
+        )
+
+    /**
+     * The route is where the socket [ticket] names is, as [home] says: a move held or unfinished toward anywhere else is given up, and a rung
+     * owed there is owed here. A landing, or a socket that is not [ticket]'s any more, is left as it is: the edge judges what it lands on.
+     */
+    fun stays(
+        now: Nanos,
+        ticket: SocketTicket,
+        home: MoveWanted,
+    ): CameBack {
+        var came = hold.stays(home)
+        when (val open = move) {
+            is Move.Unfinished ->
+                if (open.carrying().socket == ticket && open.heading().elsewhere(home) == Elsewhere.Yes) {
+                    move = Move.Settled(costs.abandon(open))
+                    came = CameBack.GaveUp
+                }
+            is Move.Settled, is Move.Landing -> Unit
+        }
+        rebinds.stays(now, home)
+        return came
+    }
 
     /**
      * The loop's second socket [ticket] leaves from [local], assumed [prior]: its path is probed, or, the peer forbidding
@@ -405,7 +437,7 @@ internal class ClientPaths(
                     socket = CarryingSocket.Open
                     silence.carried(now)
                     rebinds.carried()
-                    hold.settledOn(holding.landing.to.key)
+                    hold.landed(holding.landing)
                 }
             is Holding.Unfinished, is Holding.Stale -> Promoted.Stale
         }

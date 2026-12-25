@@ -1,0 +1,881 @@
+Patch:  limit-of-tracked-packets
+For:    What a connection keeps of the packets it sent is bounded by their number, and no connection ends by it: a path has at
+        most 25,000 packets in flight (new data waits, as for a full window) and keeps 1,000 records of packets that are not (its
+        acknowledgements). The record of a sent ACK keeps its largest number only. A path the peer left keeps none of its acknowledgements.
+        A path that waits to be probed does not hold up a close. A lost record at the front goes at once past those records, and data that
+        waits for the count of packets leaves the window as it is (CUBIC and Reno).
+Proof:  cargo test -p quiche --lib: small_packets_in_the_largest_window_wait_for_the_peer, single_small_writes_into_a_stall_go_on_after_it,
+        records_of_sent_packets_are_bounded, acknowledgements_without_a_record_are_pruned_too, a_left_path_keeps_no_record_of_an_acknowledgement,
+        record_of_a_sent_ack_keeps_its_largest_number, close_goes_before_a_path_to_probe,
+        a_lost_record_at_the_front_holds_no_more_than_the_limit_allows, the_window_does_not_grow_while_data_waits_for_the_count_of_packets,
+        a_left_path_keeps_the_records_newer_than_the_acknowledgement, the_limit_counts_every_packet_number_space; QuichePatchTrackedPacketsTests
+Kind:   fix of quiche, in place of an upstream commit that closes the connection
+Order:  Applied after 0112-ping-only-packet-too-short.patch and 0014-orphan-path-loss.patch, whose answer to an ACK of another path's packets it
+        adds to.
+
+Details:
+
+  A sent packet is recorded until it is acknowledged or declared lost, one with nothing but an ACK as well. The congestion window counts the
+  bytes of those with data; this counts the packets.
+
+  Upstream commit 4ebd2133a27277117b8bb6915e0f4e367c144f07 (quiche 0.30.2: "add outstanding sent packets limit") closes the connection with
+  PROTOCOL_VIOLATION past 22,000 records. That number is met by a peer that did nothing wrong: the largest window of BBR2 is 20,000 packets of the
+  largest size, 27 MB at 1,350 bytes, and holds 26,000 packets with 1,000 bytes of data each. So nothing is closed here:
+
+  - In flight, 25,000 packets on a path: the largest window (20,000 packets of up to 1,500 bytes) filled with packets of 1,200 bytes, the smallest
+    size a path has to carry. At that number the window counts as full, whatever its bytes: probes, acknowledgements and a close still go, data waits
+    and goes on with the next acknowledgement. All of them have a timer that probes, so an answer is always asked for. Smaller packets than
+    that have less in flight than the window allows (5 MB at 200 bytes), and so has CUBIC with more than 30 MB in a round trip.
+  - Not in flight, 1,000 records on a path. An ACK past them is sent and not recorded. A record of it would only serve to take what it acknowledged off
+    the next one. While the window has room, one packet in 25 has a PING beside its ACK, is in flight and recorded, and does that for those before it.
+    While it is full (25,000 in flight) none does: measured with 3,000 answers to a peer's PINGs, none had a PING (CUBIC and BBR2), so the
+    ranges of the unrecorded ACKs stay on the next one until the peer acknowledges a recorded packet of a later number, which a data packet
+    sent once the window has room is. Nothing else is lost: a round trip is measured by packets with data or a PING only, and those are all in flight and recorded.
+  - A path the peer left has nobody who acknowledges there. 0014 lets the acknowledgement of a newer packet elsewhere declare its packets lost while
+    some are in flight; with none in flight its records are dropped.
+
+  A record is 264 bytes. A path whose packets are not acknowledged yet keeps about 1,075 of them, 0.4 MB with BBR2 and 0.6 MB with CUBIC;
+  the largest window filled with the smallest packets is 26,000 and a few probes, under 10 MB. The record of an ACK copied every
+  range (2.3 KB with 68 of them), and only the largest number is read back when the packet is acknowledged, nothing when it is lost.
+
+  Two things belong to that bound (CUBIC and Reno; BBR2 has its own list and pacer and is unchanged):
+
+  - A lost record is kept for a smoothed round trip, to tell a spurious loss, and until then holds every record behind it, acknowledged ones
+    too. While the path has more records than
+    the two bounds together (25,000 + 1,000) the lost record goes at once, and the acknowledged ones with it. Lost by it: a loss declared for a
+    packet whose record is gone is not told as spurious when its acknowledgement comes late (no undo of the window, no larger reordering
+    threshold); below the bounds nothing changes.
+  - While data waits at 25,000 packets and the bytes in flight are below the window, the sender is limited by the count and not by the window
+    (RFC 9002 7.8), though a send that found nothing to put in a packet says "not application limited" at once: the window grew by what was
+    acknowledged. LegacyRecovery::update_app_limited now keeps the path application limited at the count while the bytes in
+    flight are below the window; with the window full of bytes it grows as ever.
+
+  The close that ignores the congestion window is 0058-close-ignores-congestion-window.patch.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -5982,6 +5982,17 @@ impl<F: BufFactory> Connection<F> {
+             self.socket_key_sealed += 1;
+         }
+ 
++        // socket-limit-of-tracked-packets: of an ACK only the largest number is read back once it is acknowledged,
++        // so the record of the packet keeps that one and no copy of the other ranges.
++        for frame in &mut frames {
++            if let frame::Frame::ACK { ranges, .. } = frame {
++                if let Some(largest) = ranges.last() {
++                    *ranges = ranges::RangeSet::default();
++                    ranges.push_item(largest);
++                }
++            }
++        }
++
+         let sent_pkt_has_data = if path.recovery.gcongestion_enabled() {
+             has_data || dgram_emitted
+         } else {
+@@ -10336,8 +10347,9 @@ impl<F: BufFactory> Connection<F> {
+         &self, from: Option<SocketAddr>, to: Option<SocketAddr>,
+     ) -> Result<usize> {
+         // A probing packet must be sent, but only if the connection is fully
+-        // established.
+-        if self.is_established() {
++        // established. A closing connection only sends the CONNECTION_CLOSE
++        // frame, on the active path.
++        if self.is_established() && self.local_error.is_none() {
+             let mut probing = self
+                 .paths
+                 .iter()
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -66,6 +66,8 @@ use crate::recovery::MAX_OUTSTANDING_NON_ACK_ELICITING;
+ use crate::recovery::MAX_PACKET_THRESHOLD;
+ use crate::recovery::MAX_PTO_PROBES_COUNT;
+ use crate::recovery::PACKET_REORDER_TIME_THRESHOLD;
++use crate::recovery::SOCKET_MAX_PACKETS_IN_FLIGHT;
++use crate::recovery::SOCKET_MAX_RECORDS_NOT_IN_FLIGHT;
+ 
+ #[derive(Default)]
+ struct RecoveryEpoch {
+@@ -339,7 +341,14 @@ impl RecoveryEpoch {
+         // time, once the gaps have been filled.
+         while let Some(pkt) = self.sent_packets.front() {
+             if let Some(time_lost) = pkt.time_lost {
+-                if time_lost > loss_thresh {
++                // socket-limit-of-tracked-packets: a lost record is kept for a
++                // smoothed round trip, to tell a spurious loss, and holds every
++                // record behind it. Past the records a path may keep it goes.
++                if time_lost > loss_thresh &&
++                    self.sent_packets.len() <=
++                        SOCKET_MAX_PACKETS_IN_FLIGHT +
++                            SOCKET_MAX_RECORDS_NOT_IN_FLIGHT
++                {
+                     break;
+                 }
+             }
+@@ -423,6 +432,13 @@ pub struct LegacyRecovery {
+ }
+ 
+ impl LegacyRecovery {
++    // socket-limit-of-tracked-packets: the packets in flight of every packet
++    // number space of the path have reached the limit.
++    fn at_the_limit_of_packets_in_flight(&self) -> bool {
++        self.epochs.iter().map(|e| e.in_flight_count).sum::<usize>() >=
++            SOCKET_MAX_PACKETS_IN_FLIGHT
++    }
++
+     pub fn new_with_config(recovery_config: &RecoveryConfig) -> Self {
+         Self {
+             epochs: Default::default(),
+@@ -753,7 +769,14 @@ impl RecoveryOps for LegacyRecovery {
+                 .max(Some(pkt.pkt_num));
+         }
+ 
+-        self.epochs[epoch].sent_packets.push_back(pkt);
++        // socket-limit-of-tracked-packets
++        let kept = &mut self.epochs[epoch];
++        if in_flight ||
++            kept.sent_packets.len() <
++                kept.in_flight_count + SOCKET_MAX_RECORDS_NOT_IN_FLIGHT
++        {
++            kept.sent_packets.push_back(pkt);
++        }
+ 
+         trace!("{trace_id} {self:?}");
+     }
+@@ -814,6 +837,17 @@ impl RecoveryOps for LegacyRecovery {
+                     .largest_acked_packet
+                     .is_none_or(|current| largest_in_ack > current);
+ 
++                // socket-limit-of-tracked-packets: acknowledgements only, all older than this one, and none of them will be
++                // acknowledged on a path the peer left.
++                if self.epochs[epoch].in_flight_count == 0 &&
++                    self.epochs[epoch]
++                        .sent_packets
++                        .back()
++                        .is_some_and(|newest| newest.pkt_num < largest_in_ack)
++                {
++                    self.epochs[epoch].sent_packets = VecDeque::new();
++                }
++
+                 if advanced && self.epochs[epoch].in_flight_count > 0 {
+                     self.epochs[epoch].largest_acked_packet = Some(largest_in_ack);
+ 
+@@ -1105,6 +1139,11 @@ impl RecoveryOps for LegacyRecovery {
+             return usize::MAX;
+         }
+ 
++        // socket-limit-of-tracked-packets
++        if self.at_the_limit_of_packets_in_flight() {
++            return 0;
++        }
++
+         // Open more space (snd_cnt) for PRR when allowed.
+         self.cwnd().saturating_sub(self.bytes_in_flight.get()) +
+             self.congestion.prr.snd_cnt
+@@ -1184,6 +1223,11 @@ impl RecoveryOps for LegacyRecovery {
+         self.epochs[epoch].sent_packets.len()
+     }
+ 
++    #[cfg(test)]
++    fn sent_packets_bytes(&self, epoch: Epoch) -> usize {
++        self.epochs[epoch].sent_packets.capacity() * size_of::<Sent>()
++    }
++
+     #[cfg(test)]
+     fn in_flight_count(&self, epoch: Epoch) -> usize {
+         self.epochs[epoch].in_flight_count
+@@ -1246,7 +1290,13 @@ impl RecoveryOps for LegacyRecovery {
+     }
+ 
+     fn update_app_limited(&mut self, v: bool) {
+-        self.congestion.update_app_limited(v);
++        // socket-limit-of-tracked-packets: data that waits for the count of
++        // packets in flight, with bytes in flight below the window, is
++        // limited by the application and not by the window (RFC 9002 7.8): the
++        // window does not grow for bytes that were never in the way.
++        let at_the_limit = self.at_the_limit_of_packets_in_flight() &&
++            self.bytes_in_flight.get() < self.cwnd();
++        self.congestion.update_app_limited(v || at_the_limit);
+     }
+ 
+     // FIXME only used by congestion
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -40,6 +40,8 @@ use crate::recovery::MAX_OUTSTANDING_NON_ACK_ELICITING;
+ use crate::recovery::MAX_PACKET_THRESHOLD;
+ use crate::recovery::MAX_PTO_PROBES_COUNT;
+ use crate::recovery::PACKET_REORDER_TIME_THRESHOLD;
++use crate::recovery::SOCKET_MAX_PACKETS_IN_FLIGHT;
++use crate::recovery::SOCKET_MAX_RECORDS_NOT_IN_FLIGHT;
+ 
+ use super::bbr2::BBRv2;
+ use super::pacer::Pacer;
+@@ -873,7 +875,13 @@ impl RecoveryOps for GRecovery {
+                 .max(Some(pkt.pkt_num));
+         }
+ 
+-        epoch.sent_packets.push_back(SentPacket { pkt_num, status });
++        // socket-limit-of-tracked-packets
++        if in_flight ||
++            epoch.sent_packets.len() <
++                epoch.pkts_in_flight + SOCKET_MAX_RECORDS_NOT_IN_FLIGHT
++        {
++            epoch.sent_packets.push_back(SentPacket { pkt_num, status });
++        }
+ 
+         if ack_eliciting {
+             epoch.time_of_last_ack_eliciting_packet = Some(time_sent);
+@@ -940,6 +948,17 @@ impl RecoveryOps for GRecovery {
+                     .largest_acked_packet
+                     .is_none_or(|current| largest_in_ack > current);
+ 
++                // socket-limit-of-tracked-packets: acknowledgements only, all older than this one, and none of them will be
++                // acknowledged on a path the peer left.
++                if self.epochs[epoch].pkts_in_flight == 0 &&
++                    self.epochs[epoch]
++                        .sent_packets
++                        .back()
++                        .is_some_and(|newest| newest.pkt_num < largest_in_ack)
++                {
++                    self.epochs[epoch].sent_packets = VecDeque::new();
++                }
++
+                 if advanced && self.epochs[epoch].pkts_in_flight > 0 {
+                     self.epochs[epoch].largest_acked_packet = Some(largest_in_ack);
+ 
+@@ -1242,6 +1261,13 @@ impl RecoveryOps for GRecovery {
+             return usize::MAX;
+         }
+ 
++        // socket-limit-of-tracked-packets
++        if self.epochs.iter().map(|e| e.pkts_in_flight).sum::<usize>() >=
++            SOCKET_MAX_PACKETS_IN_FLIGHT
++        {
++            return 0;
++        }
++
+         self.cwnd().saturating_sub(self.bytes_in_flight.get())
+     }
+ 
+@@ -1309,6 +1335,11 @@ impl RecoveryOps for GRecovery {
+         self.epochs[epoch].sent_packets.len()
+     }
+ 
++    #[cfg(test)]
++    fn sent_packets_bytes(&self, epoch: packet::Epoch) -> usize {
++        self.epochs[epoch].sent_packets.capacity() * size_of::<SentPacket>()
++    }
++
+     #[cfg(test)]
+     fn in_flight_count(&self, epoch: packet::Epoch) -> usize {
+         self.epochs[epoch].pkts_in_flight
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -96,6 +96,15 @@ const LOSS_REDUCTION_FACTOR: f64 = 0.5;
+ // an ACK.
+ pub(super) const MAX_OUTSTANDING_NON_ACK_ELICITING: usize = 24;
+ 
++// socket-limit-of-tracked-packets: the window counts bytes and a record is kept for each packet, so new data also waits at this
++// many packets in flight on a path: the largest window of BBR2 (20,000 packets of up to 1,500 bytes) in packets of 1,200 bytes.
++pub(super) const SOCKET_MAX_PACKETS_IN_FLIGHT: usize = 25_000;
++
++// socket-limit-of-tracked-packets: the records a path keeps of packets not in flight. An ACK past them has none. While the window has
++// room, one packet in MAX_OUTSTANDING_NON_ACK_ELICITING carries a PING beside its ACK, is in flight and so has one, and stands for
++// those before it; while the window is full (SOCKET_MAX_PACKETS_IN_FLIGHT) none does, and their ranges wait for a later recorded packet.
++pub(super) const SOCKET_MAX_RECORDS_NOT_IN_FLIGHT: usize = 1_000;
++
+ #[derive(Default)]
+ struct LossDetectionTimer {
+     time: Option<Instant>,
+@@ -448,6 +457,10 @@ pub trait RecoveryOps {
+     #[cfg(test)]
+     fn sent_packets_len(&self, epoch: packet::Epoch) -> usize;
+ 
++    /// The memory held for the records of sent packets.
++    #[cfg(test)]
++    fn sent_packets_bytes(&self, epoch: packet::Epoch) -> usize;
++
+     fn bytes_in_flight(&self) -> usize;
+ 
+     fn bytes_in_flight_duration(&self) -> Duration;
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -7623,6 +7623,573 @@ fn limit_ack_ranges(
+     );
+ }
+ 
++#[rstest]
++/// What is kept of a sent ACK until the packet is acknowledged or lost is its largest number.
++fn record_of_a_sent_ack_keeps_its_largest_number(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++) {
++    let mut buf = [0; 65535];
++
++    let mut pipe = test_utils::Pipe::new(cc_algorithm_name).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    assert_eq!(pipe.advance(), Ok(()));
++
++    // The client's packet numbers have gaps, so the server's ACK has many ranges.
++    let frames = [frame::Frame::Ping { mtu_probe: None }];
++    let mut largest = 0;
++    for _ in 0..20 {
++        pipe.client.next_pkt_num += 1;
++        largest = pipe.client.next_pkt_num;
++        let len = test_utils::encode_pkt(
++            &mut pipe.client,
++            Type::Short,
++            &frames,
++            &mut buf,
++        )
++        .unwrap();
++        assert_eq!(pipe.server_recv(&mut buf[..len]), Ok(len));
++    }
++
++    assert_eq!(pipe.server.stream_send(1, b"data", false), Ok(4));
++    let (len, _) = pipe.server.send(&mut buf).unwrap();
++    let sent =
++        test_utils::decode_pkt(&mut pipe.client, &mut buf[..len]).unwrap();
++    let on_the_wire = sent.iter().find_map(|f| match f {
++        frame::Frame::ACK { ranges, .. } => Some(ranges.len()),
++        _ => None,
++    });
++    assert!(on_the_wire.unwrap() > 20);
++
++    // The packet is lost: its record comes back.
++    test_utils::trigger_ack_based_loss(&mut pipe.server, &mut pipe.client);
++    let recovery = &mut pipe.server.paths.get_active_mut().unwrap().recovery;
++    let mut kept = Vec::new();
++    while let Some(lost) =
++        recovery.next_lost_frame(packet::Epoch::Application)
++    {
++        if let frame::Frame::ACK { ranges, .. } = lost {
++            kept.push((ranges.len(), ranges.last()));
++        }
++    }
++    assert_eq!(kept, [(1, Some(largest))]);
++}
++
++#[rstest]
++/// A path that waits to be probed does not take the packet of the close.
++fn close_goes_before_a_path_to_probe(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++) {
++    let mut buf = [0; 65535];
++
++    let mut config = test_utils::Pipe::default_config(cc_algorithm_name).unwrap();
++    config.set_active_connection_id_limit(3);
++
++    let mut pipe = pipe_with_exchanged_cids(&mut config, 16, 16, 2);
++    assert_eq!(pipe.advance(), Ok(()));
++
++    let client_addr_2 = "127.0.0.1:5678".parse().unwrap();
++    let server_addr = test_utils::Pipe::server_addr();
++    assert!(pipe.client.probe_path(client_addr_2, server_addr).is_ok());
++    assert_eq!(pipe.client.close(false, 0x1, b"bye"), Ok(()));
++
++    let (len, info) = pipe.client.send(&mut buf).unwrap();
++    assert_eq!(info.from, test_utils::Pipe::client_addr());
++    assert!(pipe.client.is_draining());
++    assert_eq!(pipe.server_recv(&mut buf[..len]), Ok(len));
++    assert_eq!(pipe.server.peer_error().unwrap().reason, b"bye".to_vec());
++}
++
++/// Nanoseconds the clock of a test starts at, and one second of it.
++const LIMIT_TEST_START: u64 = 1_000_000_000_000;
++const LIMIT_TEST_SECOND: u64 = 1_000_000_000;
++
++/// A connection whose client may fill BBR2's largest window, 20,000 packets of 1350 bytes, at once.
++fn pipe_with_the_largest_window(cc_algorithm_name: &str) -> test_utils::Pipe {
++    let mut config = test_utils::Pipe::default_config(cc_algorithm_name).unwrap();
++    config.set_initial_congestion_window_packets(20_000);
++    config.set_max_send_udp_payload_size(1350);
++    config.set_max_recv_udp_payload_size(1350);
++    config.enable_dgram(true, 40_000, 40_000);
++    config.set_initial_max_data(100_000_000);
++    config.set_initial_max_stream_data_bidi_local(100_000_000);
++    config.set_initial_max_stream_data_bidi_remote(100_000_000);
++    config.set_initial_max_streams_bidi(100);
++    config.set_active_connection_id_limit(4);
++    let pipe = pipe_with_exchanged_cids(&mut config, 16, 16, 2);
++    assert!(pipe.client.paths.get_active().unwrap().recovery.cwnd() >= 27_000_000);
++    pipe
++}
++
++fn application_records<F: BufFactory>(conn: &Connection<F>) -> usize {
++    conn.paths
++        .iter()
++        .map(|(_, p)| p.recovery.sent_packets_len(packet::Epoch::Application))
++        .sum()
++}
++
++/// The packets `conn` has to send now, in memory of their own size.
++fn packets_of(conn: &mut Connection) -> Vec<(Vec<u8>, SendInfo)> {
++    let mut buf = [0; 1500];
++    let mut packets = Vec::new();
++    loop {
++        match conn.send(&mut buf) {
++            Ok((len, info)) => packets.push((buf[..len].to_vec(), info)),
++            Err(Error::Done) => return packets,
++            Err(e) => panic!("{e:?}"),
++        }
++    }
++}
++
++/// Hands every packet to its receiver and answers with its own until both are quiet; the clock runs on to the next timeout, up to `until`.
++fn exchange_until(pipe: &mut test_utils::Pipe, clock: &mut u64, until: u64) {
++    loop {
++        pipe.advance().unwrap();
++        let wait = [pipe.client.timeout(), pipe.server.timeout()]
++            .into_iter()
++            .flatten()
++            .min();
++        let Some(wait) = wait else { return };
++        *clock += wait.as_nanos() as u64 + 1;
++        if *clock > until {
++            return;
++        }
++        crate::set_virtual_time_nanos(*clock);
++        for conn in [&mut pipe.client, &mut pipe.server] {
++            if conn.timeout() == Some(Duration::ZERO) {
++                conn.on_timeout();
++            }
++        }
++    }
++}
++
++/// `conn` sends what it has for `seconds` in which nothing is delivered, its probes with it.
++fn stalled_flight(
++    conn: &mut Connection, clock: &mut u64, seconds: u64,
++) -> Vec<(Vec<u8>, SendInfo)> {
++    let until = *clock + seconds * LIMIT_TEST_SECOND;
++    let mut kept = Vec::new();
++    loop {
++        kept.extend(packets_of(conn));
++        let next = *clock + conn.timeout().unwrap().as_nanos() as u64 + 1;
++        if next > until {
++            *clock = until;
++            crate::set_virtual_time_nanos(until);
++            return kept;
++        }
++        *clock = next;
++        crate::set_virtual_time_nanos(next);
++        conn.on_timeout();
++    }
++}
++
++#[rstest]
++/// A window counts bytes, so small packets are many: past 25,000 in flight on a path new ones wait, and nothing ends. The peer
++/// answers after 30 seconds, and all of them arrive.
++fn small_packets_in_the_largest_window_wait_for_the_peer(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++    #[values(1000, 200)] size: usize,
++) {
++    let mut clock = LIMIT_TEST_START;
++    crate::set_virtual_time_nanos(clock);
++    let mut pipe = pipe_with_the_largest_window(cc_algorithm_name);
++
++    let mut kept = Vec::new();
++    for _ in 0..30_000 {
++        pipe.client.dgram_send(&vec![1; size]).unwrap();
++        kept.extend(packets_of(&mut pipe.client));
++    }
++    assert_eq!(kept.len(), 25_000);
++    kept.extend(stalled_flight(&mut pipe.client, &mut clock, 30));
++    assert_eq!(pipe.client.local_error(), None);
++    let recovery = &pipe.client.paths.get_active().unwrap().recovery;
++    let in_flight = recovery.in_flight_count(packet::Epoch::Application);
++    // The last ones are the probes of the timeouts.
++    assert!((25_000..25_050).contains(&in_flight), "{in_flight}");
++    assert!(recovery.bytes_in_flight() < 27_000_000);
++
++    test_utils::process_flight(&mut pipe.server, kept).unwrap();
++    exchange_until(&mut pipe, &mut clock, LIMIT_TEST_START + 60 * LIMIT_TEST_SECOND);
++    assert_eq!(pipe.client.local_error(), None);
++    assert_eq!(pipe.server.dgram_recv_queue_len(), 30_000);
++    assert!(application_records(&pipe.client) < 100);
++}
++
++#[rstest]
++/// Writes of 40 bytes, each a packet of its own, to a peer that is silent for 30 seconds: past 25,000 packets they wait, and every
++/// byte arrives, whether the packets come late, are all lost, or are lost and the client goes on at another address.
++fn single_small_writes_into_a_stall_go_on_after_it(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++    #[values("late", "lost", "moved")] stall: &str,
++) {
++    const STREAMS: usize = 100;
++    const WRITES: usize = 270;
++    let mut clock = LIMIT_TEST_START;
++    crate::set_virtual_time_nanos(clock);
++    let mut pipe = pipe_with_the_largest_window(cc_algorithm_name);
++
++    let mut kept = Vec::new();
++    for i in 0..STREAMS * WRITES {
++        let id = (i % STREAMS) as u64 * 4;
++        assert_eq!(pipe.client.stream_send(id, &[7; 40], false), Ok(40));
++        kept.extend(packets_of(&mut pipe.client));
++    }
++    assert_eq!(kept.len(), 25_000);
++    kept.extend(stalled_flight(&mut pipe.client, &mut clock, 30));
++    assert_eq!(pipe.client.local_error(), None);
++
++    if stall != "late" {
++        kept.clear();
++    }
++    if stall == "moved" {
++        pipe.client
++            .migrate_source("127.0.0.1:5678".parse().unwrap())
++            .unwrap();
++    }
++    test_utils::process_flight(&mut pipe.server, kept).unwrap();
++    let until = clock + 60 * LIMIT_TEST_SECOND;
++    exchange_until(&mut pipe, &mut clock, until);
++    assert_eq!(pipe.client.local_error(), None);
++
++    let mut buf = vec![0; WRITES * 40 + 1];
++    for i in 0..STREAMS as u64 {
++        let got = pipe.server.stream_recv(i * 4, &mut buf);
++        assert_eq!(got, Ok((WRITES * 40, false)));
++    }
++    assert!(application_records(&pipe.client) < 100);
++}
++
++#[rstest]
++/// What is kept of our packets while none is acknowledged, with the largest window full of small ones and one answer
++/// after another to its own: at most 26,000 records and a probe or two for each timeout, in under 10 MiB.
++fn records_of_sent_packets_are_bounded(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++) {
++    let mut buf = [0; 65535];
++    let mut clock = LIMIT_TEST_START;
++    crate::set_virtual_time_nanos(clock);
++    let mut pipe = pipe_with_the_largest_window(cc_algorithm_name);
++
++    for _ in 0..30_000 {
++        pipe.server.dgram_send(&[1; 20]).unwrap();
++        let _ = packets_of(&mut pipe.server);
++    }
++    let _ = stalled_flight(&mut pipe.server, &mut clock, 30);
++    let ping = [frame::Frame::Ping { mtu_probe: None }];
++    let mut answers = 0;
++    for _ in 0..30_000 {
++        // Each number is one gap after the last, so each is answered at once.
++        pipe.client.next_pkt_num += 1;
++        let len = test_utils::encode_pkt(
++            &mut pipe.client,
++            Type::Short,
++            &ping,
++            &mut buf,
++        )
++        .unwrap();
++        pipe.server_recv(&mut buf[..len]).unwrap();
++        while pipe.server.send(&mut buf).is_ok() {
++            answers += 1;
++        }
++    }
++    assert!(answers >= 30_000);
++    assert_eq!(pipe.server.local_error(), None);
++    let records = application_records(&pipe.server);
++    assert!((26_000..26_050).contains(&records), "{records}");
++    let bytes = pipe
++        .server
++        .paths
++        .get_active()
++        .unwrap()
++        .recovery
++        .sent_packets_bytes(packet::Epoch::Application);
++    assert!(bytes < 10 << 20, "{bytes}");
++}
++
++#[rstest]
++/// A peer that answers late, after 5,000 acknowledgements of ours, has all of them it saw taken off the next one, though only 1,000
++/// had a record of their own: every 25th packet carries a PING beside its acknowledgement.
++fn acknowledgements_without_a_record_are_pruned_too(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++) {
++    let mut buf = [0; 65535];
++    let mut config = test_utils::Pipe::default_config(cc_algorithm_name).unwrap();
++    config.set_initial_congestion_window_packets(1_000);
++    let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    assert_eq!(pipe.advance(), Ok(()));
++
++    let ping = [frame::Frame::Ping { mtu_probe: None }];
++    let mut largest = 0;
++    let mut answers = Vec::new();
++    for _ in 0..5_000 {
++        pipe.client.next_pkt_num += 1;
++        largest = pipe.client.next_pkt_num;
++        let len = test_utils::encode_pkt(
++            &mut pipe.client,
++            Type::Short,
++            &ping,
++            &mut buf,
++        )
++        .unwrap();
++        pipe.server_recv(&mut buf[..len]).unwrap();
++        answers.extend(packets_of(&mut pipe.server));
++    }
++    assert_eq!(answers.len(), 5_000);
++    let records = application_records(&pipe.server);
++    assert!((1_000..1_250).contains(&records), "{records}");
++
++    // What `encode_pkt` leaves to its caller: the numbers the client sent.
++    pipe.client.pkt_num_spaces[packet::Epoch::Application].largest_tx_pkt_num =
++        Some(largest);
++    test_utils::process_flight(&mut pipe.client, answers).unwrap();
++    assert_eq!(pipe.advance(), Ok(()));
++    let smallest = pipe.server.pkt_num_spaces[packet::Epoch::Application]
++        .recv_pkt_need_ack
++        .iter()
++        .next()
++        .unwrap()
++        .start;
++    assert!(smallest + 2 * 25 >= largest, "{smallest} of {largest}");
++    assert!(application_records(&pipe.server) < 25);
++}
++
++#[rstest]
++/// The acknowledgements sent on a path the peer left are never acknowledged there: the next packet it acknowledges elsewhere drops
++/// their records.
++fn a_left_path_keeps_no_record_of_an_acknowledgement(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++    #[values(false, true)] data_in_flight: bool,
++) {
++    let mut buf = [0; 65535];
++    let mut config = test_utils::Pipe::default_config(cc_algorithm_name).unwrap();
++    config.set_active_connection_id_limit(4);
++    let mut pipe = pipe_with_exchanged_cids(&mut config, 16, 16, 2);
++    assert_eq!(pipe.advance(), Ok(()));
++    let left = pipe.server.paths.get_active_path_id().unwrap();
++
++    if data_in_flight {
++        // The packet with it is lost.
++        assert_eq!(pipe.server.stream_send(1, b"late", true), Ok(4));
++        while pipe.server.send(&mut buf).is_ok() {}
++    }
++    let ping = [frame::Frame::Ping { mtu_probe: None }];
++    for _ in 0..20 {
++        let len = test_utils::encode_pkt(
++            &mut pipe.client,
++            Type::Short,
++            &ping,
++            &mut buf,
++        )
++        .unwrap();
++        pipe.server_recv(&mut buf[..len]).unwrap();
++        while pipe.server.send(&mut buf).is_ok() {}
++    }
++    let path = pipe.server.paths.get(left).unwrap();
++    assert_eq!(path.recovery.bytes_in_flight() > 0, data_in_flight);
++    assert!(path.recovery.sent_packets_len(packet::Epoch::Application) >= 20);
++
++    pipe.client
++        .migrate_source("127.0.0.1:5678".parse().unwrap())
++        .unwrap();
++    assert_eq!(pipe.client.stream_send(4, b"x", false), Ok(1));
++    assert_eq!(pipe.advance(), Ok(()));
++    if data_in_flight {
++        assert_eq!(pipe.client.stream_recv(1, &mut buf), Ok((4, true)));
++        pipe.client.send_ack_eliciting().unwrap();
++        assert_eq!(pipe.server.stream_send(5, b"more", true), Ok(4));
++        assert_eq!(pipe.advance(), Ok(()));
++    }
++    let path = pipe.server.paths.get(left).unwrap();
++    assert!(!path.active());
++    assert_eq!(path.recovery.sent_packets_len(packet::Epoch::Application), 0);
++}
++
++/// A recovery whose window is the largest of BBR2's, 20,000 packets of 1350 bytes, and a sent packet for it.
++fn recovery_with_the_largest_window(cc_algorithm_name: &str) -> recovery::Recovery {
++    let mut config = Config::new(PROTOCOL_VERSION).unwrap();
++    assert_eq!(config.set_cc_algorithm_name(cc_algorithm_name), Ok(()));
++    config.set_initial_congestion_window_packets(20_000);
++    config.set_max_send_udp_payload_size(1350);
++    let recovery = recovery::Recovery::new(&config);
++    assert!(recovery.cwnd() >= 27_000_000);
++    recovery
++}
++
++fn sent_packet(
++    pkt_num: u64, size: usize, in_flight: bool, now: Instant,
++) -> recovery::Sent {
++    recovery::Sent {
++        pkt_num,
++        frames: SmallVec::new(),
++        time_sent: now,
++        time_acked: None,
++        time_lost: None,
++        size,
++        ack_eliciting: in_flight,
++        in_flight,
++        delivered: 0,
++        delivered_time: now,
++        first_sent_time: now,
++        is_app_limited: false,
++        tx_in_flight: 0,
++        lost: 0,
++        has_data: false,
++        is_pmtud_probe: false,
++    }
++}
++
++fn send_packets(
++    recovery: &mut recovery::Recovery, epoch: packet::Epoch,
++    numbers: std::ops::Range<u64>, size: usize, in_flight: bool, now: Instant,
++) {
++    for pkt_num in numbers {
++        recovery.on_packet_sent(
++            sent_packet(pkt_num, size, in_flight, now),
++            epoch,
++            recovery::HandshakeStatus::default(),
++            now,
++            "",
++        );
++    }
++}
++
++fn ack_packets(
++    recovery: &mut recovery::Recovery, numbers: std::ops::Range<u64>,
++    now: Instant,
++) {
++    let mut ranges = ranges::RangeSet::default();
++    ranges.insert(numbers);
++    recovery
++        .on_ack_received(
++            &ranges,
++            0,
++            packet::Epoch::Application,
++            recovery::HandshakeStatus::default(),
++            now,
++            None,
++            "",
++        )
++        .unwrap();
++}
++
++#[rstest]
++/// A lost record at the front stays for a smoothed round trip, and holds every acknowledged record behind it. Past the records the limit
++/// allows (25,000 in flight and 1,000 not) it goes, and the acknowledged ones with it; below them it stays, to tell a spurious loss.
++fn a_lost_record_at_the_front_holds_no_more_than_the_limit_allows(
++    #[values("reno", "cubic")] cc_algorithm_name: &str,
++    #[values(100, 26_000, 26_001, 40_000)] sent: u64,
++) {
++    let mut recovery = recovery_with_the_largest_window(cc_algorithm_name);
++    let now = crate::now();
++    send_packets(
++        &mut recovery,
++        packet::Epoch::Application,
++        0..sent,
++        100,
++        true,
++        now,
++    );
++    assert_eq!(recovery.sent_packets_len(packet::Epoch::Application), sent as usize);
++
++    // The first one is lost, the others are acknowledged after 50 ms.
++    ack_packets(&mut recovery, 1..sent, now + Duration::from_millis(50));
++    assert_eq!(recovery.bytes_in_flight(), 0);
++    let kept = recovery.sent_packets_len(packet::Epoch::Application);
++    assert_eq!(kept, if sent <= 26_000 { sent as usize } else { 0 });
++}
++
++#[rstest]
++/// At 25,000 packets in flight data waits for the count and not for the window: the window may not grow for bytes that were never
++/// in the way (RFC 9002 7.8). Below the count, or with the window full of bytes, it grows as ever.
++fn the_window_does_not_grow_while_data_waits_for_the_count_of_packets(
++    #[values("reno", "cubic")] cc_algorithm_name: &str,
++    #[values((25_000, 100, true), (24_999, 100, false), (25_000, 1_200, false))] case: (
++        u64,
++        usize,
++        bool,
++    ),
++) {
++    let (count, size, limited) = case;
++    let mut recovery = recovery_with_the_largest_window(cc_algorithm_name);
++    let now = crate::now();
++    send_packets(
++        &mut recovery,
++        packet::Epoch::Application,
++        0..count,
++        size,
++        true,
++        now,
++    );
++    let window = recovery.cwnd();
++    // Every packet is in flight and below it, or past it: 30 MB in the third case.
++    assert_eq!(recovery.bytes_in_flight() >= window, size == 1_200);
++
++    // What a send that found nothing to put in a packet does, because data waits.
++    recovery.update_app_limited(false);
++    assert_eq!(recovery.app_limited(), limited);
++
++    ack_packets(&mut recovery, 0..count, now + Duration::from_millis(50));
++    assert_eq!(recovery.bytes_in_flight(), 0);
++    assert_eq!(recovery.cwnd() == window, limited, "{window} {}", recovery.cwnd());
++}
++
++#[rstest]
++/// A path the peer left drops its records of acknowledgements only when the ACK is of a newer packet than all of them: one of an
++/// older packet elsewhere says nothing about them.
++fn a_left_path_keeps_the_records_newer_than_the_acknowledgement(
++    #[values("reno", "cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++    #[values(5, 40)] largest_in_ack: u64,
++) {
++    let mut recovery = recovery_with_the_largest_window(cc_algorithm_name);
++    let now = crate::now();
++    send_packets(
++        &mut recovery,
++        packet::Epoch::Application,
++        10..30,
++        50,
++        false,
++        now,
++    );
++    assert_eq!(recovery.in_flight_count(packet::Epoch::Application), 0);
++    assert_eq!(recovery.sent_packets_len(packet::Epoch::Application), 20);
++
++    ack_packets(
++        &mut recovery,
++        largest_in_ack..largest_in_ack + 1,
++        now + Duration::from_millis(50),
++    );
++    let kept = recovery.sent_packets_len(packet::Epoch::Application);
++    assert_eq!(kept, if largest_in_ack > 30 { 0 } else { 20 });
++}
++
++#[rstest]
++/// The 25,000 packets are those in flight in every packet number space of a path, not those of the Application space alone.
++fn the_limit_counts_every_packet_number_space(
++    #[values("reno", "cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++    #[values(24_999, 25_000)] count: u64,
++) {
++    let mut recovery = recovery_with_the_largest_window(cc_algorithm_name);
++    let now = crate::now();
++    let third = count / 3;
++    for (epoch, numbers) in [
++        (packet::Epoch::Initial, 0..third),
++        (packet::Epoch::Handshake, 0..third),
++        (packet::Epoch::Application, 0..count - 2 * third),
++    ] {
++        send_packets(&mut recovery, epoch, numbers, 100, true, now);
++    }
++    let in_flight: usize = [
++        packet::Epoch::Initial,
++        packet::Epoch::Handshake,
++        packet::Epoch::Application,
++    ]
++    .into_iter()
++    .map(|epoch| recovery.in_flight_count(epoch))
++    .sum();
++    assert_eq!(in_flight as u64, count);
++    assert_eq!(recovery.cwnd_available() == 0, count == 25_000);
++}
++
+ #[rstest]
+ /// Tests that streams are correctly scheduled based on their priority.
+ fn stream_priority(

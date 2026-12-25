@@ -145,6 +145,29 @@ internal class Inside(
         }
     }
 
+    /**
+     * The route to the peer leaves from where the socket [ticket] names is, as [home] says: the network a move was asked for is no longer the
+     * platform's, so a move held, or asked and not yet migrated to, is given up. One that landed meanwhile is the edge's to judge. Without a
+     * socket [home] is where the next one is wanted.
+     */
+    fun stays(
+        ticket: SocketTicket,
+        home: MoveWanted,
+    ) {
+        when (life.view()) {
+            is Life.Running -> Unit
+            is Life.Closing, is Life.Over -> return
+        }
+        when (c.carryingSocket()) {
+            is CarryingSocket.Open -> c.stays(clock.now(), ticket, home)
+            is CarryingSocket.Gone ->
+                when (c.served(home)) {
+                    Served.Already -> c.renewRebinds(clock.now(), Rebind.To(home))
+                    Served.Not -> moveWanted(home)
+                }
+        }
+    }
+
     /** The client's path was read silent: its socket is wanted on a fresh port of [wanted]'s address, if still silent. */
     fun rebind(wanted: MoveWanted) = c.rebind(clock.now(), wanted)
 
