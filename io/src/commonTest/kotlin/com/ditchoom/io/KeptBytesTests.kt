@@ -85,7 +85,7 @@ class KeptBytesTests {
         source: ChunkReads,
         memory: BufferFactory = BufferFactory.Default,
     ): ByteIn {
-        val reads = ChunkedReads(source, memory = memory)
+        val reads = ChunkedReads(source, memory = memory, clock = MonotonicClock)
         return object : ByteIn {
             override val readPolicy: Deadline = Deadline.UntilClosed
 

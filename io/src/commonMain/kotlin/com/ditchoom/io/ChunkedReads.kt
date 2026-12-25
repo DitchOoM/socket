@@ -52,8 +52,8 @@ open class ChunkedReads(
     private val leases: LeaseTable = Leases,
     /** The most bytes held for a block that uses none of them. */
     var mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
-    /** The clock a bounded wait is measured on: the process's monotonic clock unless a simulation drives its own. */
-    @property:InternalIoApi val clock: Clock = MonotonicClock,
+    /** The clock a bounded wait is measured on: the connection's, so a simulation's time moves it. No default: a link that forgot to pass it on measured its waits on real time beside a virtual one. */
+    @property:InternalIoApi val clock: Clock,
     /** Where the bytes this link stages, joins and keeps live: the transport's injected factory (`TransportConfig.bufferFactory`). */
     private val memory: BufferFactory = BufferPool.io,
 ) : ScopedReads(),

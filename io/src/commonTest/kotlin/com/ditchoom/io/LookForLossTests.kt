@@ -31,7 +31,7 @@ class LookForLossTests {
 
     private class Reads(
         source: ChunkReads,
-    ) : ChunkedReads(source) {
+    ) : ChunkedReads(source, clock = MonotonicClock) {
         override fun failureOf(thrown: Throwable): Failure? = if (thrown is Reset) LinkFailures.peerReset else null
     }
 

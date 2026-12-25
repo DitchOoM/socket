@@ -6,6 +6,7 @@ import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ReadInProgress
 import com.ditchoom.outcome.Failure
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -35,7 +36,7 @@ class ReadAgainstLookModel {
         }
 
     private val reads =
-        object : ChunkedReads(source) {
+        object : ChunkedReads(source, clock = MonotonicClock) {
             override fun failureOf(thrown: Throwable): Failure? = if (thrown is Reset) LinkFailures.peerReset else null
         }
 

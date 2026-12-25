@@ -14,6 +14,7 @@ import com.ditchoom.io.ByteOut
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.Unclaimed
@@ -58,7 +59,7 @@ class MemoryByteIn(
         }
 
     @InternalIoApi
-    override val scopedReads: ScopedReads = ChunkedReads(source)
+    override val scopedReads: ScopedReads = ChunkedReads(source, clock = MonotonicClock)
 
     /** The next chunk of the stream. [bytes] are copied: the caller keeps them. */
     fun sends(bytes: ReadBuffer) {

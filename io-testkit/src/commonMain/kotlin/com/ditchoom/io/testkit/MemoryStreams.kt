@@ -14,6 +14,7 @@ import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.FinishAsked
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ReplaySafe
 import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.ScopedReads
@@ -164,7 +165,7 @@ class MemoryReceiveStream internal constructor(
         }
 
     @InternalIoApi
-    override val scopedReads: ScopedReads = ChunkedReads(source)
+    override val scopedReads: ScopedReads = ChunkedReads(source, clock = MonotonicClock)
 
     override fun stop(code: MemoryStreamCode) {
         if (pipe.readEnd !is Ending.Open || pipe.cutRead !is Ending.Open) return

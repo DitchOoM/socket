@@ -49,7 +49,7 @@ class ScopeShapeAllocationTest {
     ) : ByteIn {
         override val readPolicy: Deadline = Deadline.UntilClosed
 
-        override val scopedReads: ScopedReads = ChunkedReads(reads)
+        override val scopedReads: ScopedReads = ChunkedReads(reads, clock = MonotonicClock)
     }
 
     /** A source with nothing at its first look, then the same bytes at its wait: the read takes the waiting loop. */
@@ -76,7 +76,7 @@ class ScopeShapeAllocationTest {
             val buffer = BufferFactory.Default.allocate(MESSAGE.bytes)
             repeat(MESSAGE) { buffer.writeByte(1) }
             buffer.resetForRead()
-            val reads = ChunkedReads(LateBytes(buffer))
+            val reads = ChunkedReads(LateBytes(buffer), clock = MonotonicClock)
             val link =
                 object : ByteIn {
                     override val readPolicy: Deadline = Deadline.Within(kotlin.time.Duration.parse("30s"))

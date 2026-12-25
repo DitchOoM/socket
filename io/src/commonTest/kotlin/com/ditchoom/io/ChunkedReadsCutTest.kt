@@ -85,7 +85,11 @@ private class ScriptedLink(
 
     override val readPolicy: Deadline = Deadline.UntilClosed
     override val scopedReads: ScopedReads =
-        ChunkedReads(source, memory = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 0, factory = HeldBuffers()))
+        ChunkedReads(
+            source,
+            clock = MonotonicClock,
+            memory = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 0, factory = HeldBuffers()),
+        )
 
     fun close() = scopedReads.close()
 }

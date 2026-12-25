@@ -59,7 +59,7 @@ class KeepAllAllocationTest {
     }
 
     private fun link(body: Body): ByteIn {
-        val reads = ChunkedReads(body)
+        val reads = ChunkedReads(body, clock = MonotonicClock)
         return object : ByteIn {
             override val readPolicy: Deadline = Deadline.UntilClosed
 

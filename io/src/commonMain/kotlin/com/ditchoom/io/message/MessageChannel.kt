@@ -10,6 +10,7 @@ import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
@@ -126,7 +127,7 @@ private class MessageChannelStream<K, C : StreamCode>(
         }
 
     @InternalIoApi
-    override val scopedReads: ScopedReads = ChunkedReads(source)
+    override val scopedReads: ScopedReads = ChunkedReads(source, clock = MonotonicClock)
 
     private val route =
         object : WriteRoute, ThrownFailures {
