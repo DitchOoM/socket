@@ -80,10 +80,19 @@ internal class Growth private constructor(
     constructor(operations: Int, from: LiveMemory, to: LiveMemory) :
         this(operations, to.blocks - from.blocks, to.blockBytes - from.blockBytes, to.objects - from.objects)
 
-    /** What an operation leaves behind is at least one block or one object each time; fewer than one in [ONE_IN] is the process's own. */
-    val nothingKept: Boolean get() = blocks * ONE_IN < operations && objects * ONE_IN < operations
+    /**
+     * What an operation leaves behind is at least one block or one object each time; fewer than one in [ONE_IN] is the process's own.
+     *
+     * A kept block is a block and its bytes, and a block is at least [MIN_BLOCK_BYTES] of them. So the count of blocks is believed only as far as
+     * the bytes carry it. On some simulator runtimes (the tvOS 27.3 one, iOS 26.2) `blocks_in_use` of the default zone rises by one for each
+     * datagram Network.framework delivers while the bytes in use stay flat: 1,000,998 more blocks after one million datagrams, and 1,579 blocks
+     * by enumerating the zone, `heap` and `leaks` (no leak) before and after. The count is wrong there, and nothing is kept.
+     */
+    private val keptBlocks: Long get() = if (blockBytes <= 0) 0 else minOf(blocks, blockBytes / MIN_BLOCK_BYTES)
 
-    override fun compareTo(other: Growth): Int = maxOf(blocks, objects).compareTo(maxOf(other.blocks, other.objects))
+    val nothingKept: Boolean get() = keptBlocks * ONE_IN < operations && objects * ONE_IN < operations
+
+    override fun compareTo(other: Growth): Int = maxOf(keptBlocks, objects).compareTo(maxOf(other.keptBlocks, other.objects))
 
     override fun toString(): String =
         "$operations operations left ${each(blocks)} blocks of malloc (${each(blockBytes)} B) and ${each(objects)} Kotlin objects each"
@@ -95,6 +104,9 @@ internal class Growth private constructor(
         val Unbounded = Growth(1, Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE)
 
         private const val ONE_IN = 2
+
+        /** The least a live block of `malloc` takes: its own quantum, on every Apple platform of ours. */
+        private const val MIN_BLOCK_BYTES = 16L
     }
 }
 

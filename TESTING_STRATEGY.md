@@ -620,6 +620,12 @@ real handshakes to Cloudflare/Google production QUIC (`QuicPublicEndpointInterop
 unreachable) and an aioquic/lsqpack Docker interop for the HTTP/3 QPACK encoder
 (`http3/docker-interop`). The wire protocol underneath is Cloudflare's quiche.
 
+h3spec's 86 cases are ported into our own tests (`quic-quiche/src/coreTest/.../conformance/H3SpecLedger.kt` accounts for each
+one): 44 rows over a real quiche pair on virtual time, in process, with no socket (a peer that really seals each
+malformed packet: QUIC transport frames, TLS alerts, 0-RTT), and 42 HTTP/3 and QPACK tests. Each row also runs in every
+connection state (fresh, after a move, while a path is validated, after a move back, closing) and against our client where
+the RFC binds a client too. The external h3spec run in CI is a cross-check of the same list, not the proof.
+
 ## 9. Allocation gates
 
 A gate counts what one operation of the core allocates, after warm-up, in rounds, and holds the least round

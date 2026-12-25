@@ -49,7 +49,7 @@ A call never throws because of the network. It answers an `HttpResult`:
 | `Success` | a 2xx, with the value you asked for |
 | `ClientError.…`, `ServerError.…` | the server's 4xx or 5xx, one case for each registered status, with the head and the start of the content |
 | `Redirection.…` | a redirect that was not followed; see [Redirects](./redirects.md) |
-| `Unreadable` | the server answered, and your decoder cannot have the content: it is not what the decoder reads (`Undecodable`), or more than the client holds for one (`ResponseTooLarge`); with the head and the start of the content |
+| `Unreadable` | the server answered, and your decoder cannot have the content: it is not what the decoder reads (`Undecodable.WrongFormat`), it came compressed and does not unpack (`Undecodable.Corrupt`; another try can help), or more than the client holds for one (`ResponseTooLarge`); with the head and the start of the content |
 | `Incomplete` | a 2xx whose content was cut: the head and how many bytes came |
 | `NotSent` | the server certainly did not act on it: sending it again is safe |
 | `NoResponse` | the server may have acted on it: only you know whether to send it again |
@@ -291,7 +291,7 @@ The client asks for gzip and gives you the content unpacked, over every HTTP ver
 - `head.fields` of an answer that came packed has no `Content-Encoding` and no `Content-Length`: they describe the packed bytes.
 - `HttpSettings.maxContentBytes`, `HttpResult.Incomplete.received` and everything you read count unpacked bytes. `download` and the progress of a
   transfer count what came over the network.
-- A packed content that is damaged, cut or followed by other bytes is never a success: `Unreadable` with `Undecodable` when it is read whole, and for
+- A packed content that is damaged, cut or followed by other bytes is never a success: `Unreadable` with `Undecodable.Corrupt` when it is read whole, and for
   a block a `body` that ends with `End.Lost(MessageBoundary)`. With `Bodies.Discard` nothing is unpacked, so damage is not noticed there, and the limit counts the packed bytes.
 
 To handle it yourself, say `Accept-Encoding` in the request (`identity` for no compression): you get the head and the bytes as the server sent them.

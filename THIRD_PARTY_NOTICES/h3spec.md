@@ -2,10 +2,14 @@
 
 - Upstream: https://github.com/kazu-yamamoto/h3spec
 - Licence: BSD-3-Clause
-- What we took: the text of h3spec's test cases (0.1.15), the case list, and the malformed packets its QUIC transport cases probe
+- What we took: the text of h3spec's test cases (0.1.15), the case list, and the malformations its QUIC transport and TLS cases name. The case names are h3spec's; the code that forges each malformed packet, plays it into a quiche connection and reads the verdict is ours (the packet injector under `quic-quiche/src/coreTest/.../core/inject`, written against RFC 9000 and RFC 9001)
 - Our changes: the material is re-encoded as Kotlin source (or listed by name) for our tests; it is not the upstream file. Where a file is generated, the generator is under `scripts/conformance/`.
 - Files carrying this notice:
+  - `quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/conformance/H3SpecCases.kt`
   - `quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/conformance/H3SpecLedger.kt`
+  - `quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/conformance/H3SpecPortedRows.kt`
+  - `quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/conformance/H3SpecPortedRowRunner.kt`
+  - `quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/conformance/H3SpecStateTests.kt`
   - `quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/conformance/H3SpecTransportRows.kt`
   - `http3/h3spec/cases.txt`
 
