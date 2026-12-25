@@ -20,7 +20,6 @@ import com.ditchoom.http.client.http
 import com.ditchoom.io.readEach
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.TcpConnection
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
@@ -80,7 +79,7 @@ fun main(args: Array<String>) {
     val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
     val http =
         owner.http(
-            TcpConnection.transport(Dial(host, port), TransportConfig.Default, options = TcpOptions.Default.withNoDelay()),
+            TcpConnection.transport(Dial(host, port), TransportConfig.Default),
             Origin.Http(host, port),
             BufferFactory.Default,
             HttpSettings.Default.withDispatcher(pool),

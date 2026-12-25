@@ -10,9 +10,9 @@ resolution. TLS and the TCP knobs are arguments of `connectTcp` and `bindTcp`: `
 `TransportConfig.Default`; each `with…` answers a new value.
 
 ```kotlin 
-// TLS with certificate validation, a 5 s connect bound, Nagle off
+// TLS with certificate validation and a 5 s connect bound
 val config = TransportConfig.Default.withConnectTimeout(5.seconds)
-connectTcp(Dial("example.com", 443), config, tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay()) { /* the socket is this */ }
+connectTcp(Dial("example.com", 443), config, tls = TlsConfig.Default) { /* the socket is this */ }
 
 // TLS with all validation disabled (development only)
 connectTcp(Dial("localhost", 8443), tls = TlsConfig.Insecure) { }
@@ -27,7 +27,6 @@ The socket-level options are `TcpOptions`, the `options` argument of `connectTcp
 ```kotlin
 val options =
     TcpOptions.Default
-        .withNoDelay()               // low-latency, disable batching
         .withKeepAlive()             // detect dead connections
         .withReceiveBuffer(64.KiB)   // 64 KiB receive buffer
         .withSendBuffer(64.KiB)      // 64 KiB send buffer
@@ -37,9 +36,9 @@ connectTcp(Dial("example.com", 80), options = options) { /* the socket is this *
 
 ## Option Details
 
-### `withNoDelay()` (`TcpOption.NoDelay`)
+### No-delay is always on
 
-Disables Nagle's algorithm: small packets are sent immediately without waiting to batch them. Use for latency-sensitive protocols (e.g., interactive sessions, real-time messaging). `TransportConfig.withNoDelay()` is the same.
+Every TCP socket, dialled or accepted, has TCP_NODELAY on, and there is no setting to turn it off. Each awaited write goes out at once, so a request made of two small writes does not wait for the first one's ACK (44 ms on Linux). The cost is a flood of tiny awaited raw writes, which sends more segments than Nagle would; send many small messages with the codec write (`write(value, codec)`), or build them into one buffer and write that. Do not gather them into one write over TLS on the JVM, Android and native Linux: each buffer of a gathered write is sealed as a record of its own.
 
 ### `withReuseAddress()` (`TcpOption.ReuseAddress`)
 

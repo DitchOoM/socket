@@ -12,7 +12,6 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bindTcp
@@ -68,7 +67,6 @@ object Repro {
                 .bindTcp(
                     BindTo.loopback(LocalPort.Ephemeral),
                     TransportConfig.Default,
-                    options = TcpOptions.Default.withNoDelay(),
                 ).getOrElse { error("bind $it") }
         var serveEnded: Throwable? = null
         val serving =

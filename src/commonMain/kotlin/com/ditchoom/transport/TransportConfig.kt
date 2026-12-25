@@ -39,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * ```
  * val config = TransportConfig.Default.withConnectTimeout(5.seconds)
- * connectTcp(Dial("example.com", 443), config, tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay()) { … }
+ * connectTcp(Dial("example.com", 443), config, tls = TlsConfig.Default) { … }
  * ```
  *
  * - [bufferFactory]: how read buffers are allocated (platform-aware default; see [withBufferFactory] before you pass one).

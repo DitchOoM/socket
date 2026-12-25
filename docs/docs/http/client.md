@@ -284,6 +284,19 @@ The client sends a request again by itself, once, on another connection:
 Content that you write while the call runs (`HttpContent.streamed`) is never sent twice. Everything else is yours to decide: `NotSent` means
 the server did not act and asking again is safe; `NoResponse` means it may have. `retry` of both says whether it can help.
 
+## Compressed answers
+
+The client asks for gzip and gives you the content unpacked, over every HTTP version. You notice it in three places:
+
+- `head.fields` of an answer that came packed has no `Content-Encoding` and no `Content-Length`: they describe the packed bytes.
+- `HttpSettings.maxContentBytes`, `HttpResult.Incomplete.received` and everything you read count unpacked bytes. `download` and the progress of a
+  transfer count what came over the network.
+- A packed content that is damaged, cut or followed by other bytes is never a success: `Unreadable` with `Undecodable` when it is read whole, and for
+  a block a `body` that ends with `End.Lost(MessageBoundary)`. With `Bodies.Discard` nothing is unpacked, so damage is not noticed there, and the limit counts the packed bytes.
+
+To handle it yourself, say `Accept-Encoding` in the request (`identity` for no compression): you get the head and the bytes as the server sent them.
+A request with a `Range` does not ask for compression, and an encoding the client did not ask for is left as it is.
+
 ## Limits
 
 | What | Default | Change it with |
@@ -291,6 +304,9 @@ the server did not act and asking again is safe; `NoResponse` means it may have.
 | Content a decoder reads (`Bodies.Text`, JSON) | 8 MiB; more is `Unreadable(ResponseTooLarge)`, and the client stops reading there | `HttpSettings.withMaxContentBytes`, or a block, which has no limit |
 | Memory held for a block that does not read, HTTP/1.1 | 1 MiB for each connection, up to six to one server; then the server waits | `HttpSettings.withHeldBytes` |
 | The same, HTTP/2 | 1 MiB for each call, 16 MiB for each connection | `H2Settings.withStreamWindow`, `withConnectionWindow` |
+| Unpacked ahead of blocks that read a compressed answer | in addition to the packed bytes above: 32 KiB for each call, and 8 MiB for all calls of the client together, of which one call takes at most 1 MiB. Past that the next bytes stay packed until the block has read | `HttpSettings.withHeldBytes` for less than 1 MiB a call; the rest is fixed |
+| Compressed bytes in a row that unpack to nothing, read by a block | 1 MiB; more ends its `body` with `End.Overrun(HeldBytes, 1 MiB)`. `withHeldBytes` does not change it | fixed |
+| Work between two points of cancellation, unpacking | 64 KiB of packed bytes that become less, or 4 MiB of unpacked bytes: then others get a turn and a cancel or a timeout is seen | fixed |
 | Content kept of an error answer | 64 KiB; `content.originalSize` says how much there was, or `AtLeast` when it was not all read | `HttpSettings.withEvidence` |
 | Head of an answer | 64 KiB and 256 fields | `withH1`, `withH2`, each with its `HeadLimits` |
 | Interim heads (1xx) before an answer | 100; more is `NoResponse(TooManyInterimHeads)` | fixed |
@@ -298,8 +314,6 @@ the server did not act and asking again is safe; `NoResponse` means it may have.
 
 ## What the client does not do by itself
 
-- **Compressed answers.** It neither asks for them nor unpacks them. If you add an `Accept-Encoding` field yourself, you get the bytes as the
-  server packed them.
 - **Cookies.** It keeps none. `Set-Cookie` is a field of the answer like any other, and `Cookie` is one you add with a step, for one server.
 - **Caching.** It keeps no answer. A `304` is `Redirection.NotModified`: the copy you have is good.
 - **Which addresses it may call.** Any, unless you say so. See [Where a redirect may lead](./redirects.md#where-a-redirect-may-lead).

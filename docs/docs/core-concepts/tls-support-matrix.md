@@ -71,7 +71,7 @@ val strictOptions = TlsConfig.Default
 val devOptions = TlsConfig.Insecure
 
 // TLS on top of other settings: each is its own argument of connectTcp
-val custom = connectTcp(Dial("example.com", 443), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay()) { }
+val custom = connectTcp(Dial("example.com", 443), tls = TlsConfig.Default) { }
 ```
 
 **Warning:** Only use `TlsConfig.Insecure` for development and testing. Never use in production.

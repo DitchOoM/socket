@@ -331,9 +331,8 @@ mind on a trip:
 - A QUIC connection plays only with the traces of **both** ends: trace the server too, for the whole trip.
 - A trace plays on the quiche it was recorded with. A later one that sends its size probes or paces otherwise leaves it, with nothing
   wrong in the recording.
-- A trace from before the skipped packet numbers were recorded is played without any, and can leave for that alone. The length of the
-  server's certificate is in no trace: name one as long as the recorded server's with `TRIP_CERTIFICATE=<path>` (a `<path>.crt` and a
-  `<path>.key`).
+- A trace from before the skipped packet numbers were recorded is played without any, and can leave for that alone. The server's
+  certificate, its name and a ticket it declined are in no trace, and need not be: the player reads their lengths from the first datagrams.
 - Without `TRIP_RECORDINGS` both tests are skipped.
 
 ## End-to-end

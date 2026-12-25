@@ -39,6 +39,23 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-24 b5/a14-nodelay: TCP_NODELAY always on, `withNoDelay` removed (30a5260036 -> this commit)
+
+Perf (median Nagle -> no-delay, range of 5 interleaved rounds, both ends, on-device loopback). Android phone (ART): 16 B awaited writes, one writer 141k [134k..162k] -> 61k [59k..70k]
+messages/s (clear, 2.3 times fewer), CPU 12.5 -> 26.5 us a message; 512 B 82k -> 66k (clear); codec write of 16 B 343k -> 369k (within noise); a request of 32 B + 128 B as two awaited
+writes p50 44.7 ms -> 1.7 ms (clear); 100 awaited 16 B writes then the answer p50 44.1 -> 4.9 ms; a new TLS 1.3 connection, dial to answer p50 74.2 -> 30.6 ms (clear). Node on a Mac:
+16 B 688k [658k..695k] -> 276k [213k..285k] messages/s (clear), CPU 1.4 -> 3.6 us; 512 B 584k -> 290k; codec 4.98M -> 4.97M (noise); two-write request p50 68.4 -> 51.1 us;
+100 awaited writes p50 181 -> 357 us (clear, slower); new TLS p50 690 -> 723 us (within noise). Windows JVM: no difference in any cell (16 B 87.7k [70k..91k] -> 82.5k [77k..100k],
+512 B 84.8k -> 79.6k, codec 16.6M -> 16.7M, two-write request p50 46.7 -> 47.0 us, new TLS p50 2.45 -> 2.53 ms; all within noise): the loopback there neither delays an ACK nor holds a small write.
+
+- **Slower, accepted by the owner's decision of 2026-12-24: one writer that awaits each tiny raw write in a flood** (2.3 to 2.5 times fewer messages a second on Android and Node, the CPU
+  of each message doubles). The codec write and one gathered write are the same speed and are the documented way to send floods; the KDoc of the raw write says so.
+- A control on the new code (the bench with both columns no-delay): Android 61.6k / 65.7k, Node 190k / 182k, within the spread, so nothing is left on Nagle. Node's numbers differ between
+  runs because other programs ran on the Mac (the pairs inside one run are interleaved); judge each pair, not the first run against the second.
+- Not measured: Android on a network path (loopback only), Windows over a wire, Windows with a delayed-ACK peer; the Linux and Apple numbers are those of `tcp-merge-writes-2026-12-23`.
+
+Rig: Android phone, Node on a 36-core arm64 Mac, Windows JVM (JDK 25) on x64; `TcpNoDelayAb` (5 rounds, 2 s a flood, 50 to 200 requests a cell, the order turned each round); base 30a5260036, new this commit.
+
 ## 2026-12-24 5.0.0-alpha13 against 5.0.0-alpha12: latency and throughput the same; one large value through a codec costs more (34597f45db -> 61a9c35597)
 
 Perf (median old -> new). JVM on a 36-core arm64 Mac: TCP round trip of 64 B p50 33.5 -> 33.6 us, 2,739 -> 2,395 B allocated (clear); 8 pieces of
@@ -3595,7 +3612,7 @@ p99 is under 1 ms on both, so `MOST_IN_PLACE` stays 64 KiB.
 
 ## A link's send budget counts the memory it holds (2026-12-23)
 
-The budget of 256 KiB counts the empty rest of a filled run too (`PendingRuns`). `TcpPackingBench` with `modes=codec`, Linux, JDK 21, loopback, 8 CPUs, 2 s a cell; the same commit with and without the change, 6 pairs in turn, median (lowest to highest):
+The budget of 256 KiB counts the empty rest of a filled run too (`PendingRuns`); messages of 5,500 bytes held 384 KiB of it before. `TcpPackingBench` (the bench is gone; it was removed with the always-on no-delay change, and is in `tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpPackingBench.kt` at commit `30a5260036`) with `modes=codec`, Linux, JDK 21, loopback, 8 CPUs, 2 s a cell; the same commit with and without the change, 6 pairs in turn, median (lowest to highest):
 
 | message | writers | messages/s before | after | write calls per message before | after |
 |---|---|---|---|---|---|

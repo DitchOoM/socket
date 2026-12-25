@@ -143,16 +143,7 @@ object SoakServer {
             ): TcpListener {
                 var tries = 0
                 while (true) {
-                    // TCP_NODELAY on the server side is off by default: with it a client that resets a connection as it is made takes the whole
-                    // listener down (Repro reset-on-accept), which ends every other connection of the run. `-Dsoak.serverNoDelay=true` puts it back.
-                    val options =
-                        if (System.getProperty("soak.serverNoDelay") ==
-                            "true"
-                        ) {
-                            mem.tcpOptions.withNoDelay()
-                        } else {
-                            mem.tcpOptions
-                        }
+                    val options = mem.tcpOptions
                     val cfg = mem.config(TransportConfig.Default)
                     val serverTls: ServerTls = if (tls) TlsServerConfig.of(identity) else ServerTls.Plaintext
                     val bound =

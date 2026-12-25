@@ -110,8 +110,8 @@ looked. That is what the dial check above is for.
 ## What goes along
 
 - **To the same origin** (scheme, host and port): the method, the URL, and every field you set.
-- **To another origin**: the method, the URL, and of your fields only `Accept`, `Accept-Language`, `User-Agent`, and what describes content
-  that is sent again (`Content-Type`, `Content-Language`, `Content-Encoding`, `Content-Length`). Every other field stays behind,
+- **To another origin**: the method, the URL, and of your fields only `Accept`, `Accept-Encoding`, `Accept-Language`, `User-Agent`, and
+  what describes content that is sent again (`Content-Type`, `Content-Language`, `Content-Encoding`, `Content-Length`). Every other field stays behind,
   `Authorization` and `Cookie` as well as your own `X-Api-Key`, because the client cannot know which one is a secret. It does not come back
   if a later redirect returns to the first origin.
 - When the content is dropped, so is what described it (`Content-Type`, `Digest`, `Last-Modified`, `Expect` and the like).

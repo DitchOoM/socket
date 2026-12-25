@@ -435,7 +435,7 @@ What came out of it becomes a typed argument of `connectTcp`, `bindTcp` and `Tcp
 |---|---|
 | `withTls(TlsConfig.Default)`, `withoutTls()` | `tls: ClientTls = ClientTls.Plaintext`; pass a `TlsConfig` |
 | `withServerTls(TlsServerConfig(...))` | `tls: ServerTls = ServerTls.Plaintext` on `bindTcp`; pass a `TlsServerConfig` |
-| `withNoDelay()`, the socket options of `IoTuning` | `options: TcpOptions = TcpOptions.Default`, then `.withNoDelay()`, `.withKeepAlive()`, `.withReceiveBuffer(...)` |
+| `withNoDelay()`, the socket options of `IoTuning` | `options: TcpOptions = TcpOptions.Default`, then `.withKeepAlive()`, `.withReceiveBuffer(...)`; no-delay is always on since alpha14, so leave `withNoDelay()` out |
 | `withNetwork(fakeNetwork)` | not a parameter: call `fakeNetwork.connectTcp(...)` / `fakeNetwork.bindTcp(...)` from `:testkit` |
 
 ```kotlin skip="alpha08 API: the code this page replaces"
@@ -451,7 +451,6 @@ connectTcp(
     Dial("example.com", 443),
     config,
     tls = TlsConfig.Default,
-    options = TcpOptions.Default.withNoDelay(),
 ) { read { readString() } }.orReturn { return Outcome.failed(it) }
 ```
 
@@ -611,7 +610,9 @@ Run these in order over your sources, then let the compiler list what is left. T
 
 `scripts/reorg/migrate-consumer.py DIR` does the call rows of this table for you: the TCP connect and bind, `QuicPeer.Named`, QUIC
 connect and bind, `withHttp3Connection`, `withHttp3Server` and `connectWebTransport("https://...")`, and it takes `withTls`,
-`withServerTls`, `withNoDelay` and `LOW_LATENCY` out of a `TransportConfig` into the call's `tls` and `options` arguments. What it
+`withServerTls` out of a `TransportConfig` into the call's `tls` argument. No-delay is not a setting any more (TCP always sends at once), so it
+drops `withNoDelay()`, `setNoDelay(true)`, `IoTuning(tcpNoDelay = true)`, `TransportConfig.LOW_LATENCY` (it becomes `TransportConfig.Default`) and
+`TcpOptions...withNoDelay()` of an alpha, and lists a no-delay you had turned off, which no longer exists. What it
 cannot decide it leaves as it was, with a `// TODO(migrate alpha09): ...` line above it that names the section of this page to read:
 a host and port whose order the text does not show, a host name or a variable a bind would listen on, a `QuicPeer` held in a
 variable, a connect with no block (it needs an owner, see "The connection owner"), a network seam, and a TLS or socket setting held
@@ -627,7 +628,7 @@ imports it adds are not sorted.
 | `connectTcp("127.0.0.1", <port>)` | `connectTcp(Dial.loopback(<port>))` |
 | `<config>.withTls(<tls>)` | pass `tls = <tls>` to the connect |
 | `<config>.withServerTls(<tls>)` | pass `tls = <tls>` to the bind |
-| `<config>.withNoDelay()` / `.withIo(IoTuning...withNoDelay())` | `options = TcpOptions.Default.withNoDelay()` |
+| `<config>.withNoDelay()`, `IoTuning(tcpNoDelay = true)`, `setNoDelay(true)`, `TransportConfig.LOW_LATENCY` | nothing (`LOW_LATENCY` is `TransportConfig.Default`): no-delay is always on since alpha14; turning it off no longer exists |
 | `<config>.withNetwork(<net>)` | `<net>.connectTcp(...)` / `<net>.bindTcp(...)` from `:testkit`'s `FakeNetwork` |
 | `BoundServer` | `TcpListener` |
 | `server.close()` (TCP, QUIC) | `server.stopAccepting()`, and `owner.shutdown(...)` to end its connections |

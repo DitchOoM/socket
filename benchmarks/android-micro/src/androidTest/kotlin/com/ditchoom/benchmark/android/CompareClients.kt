@@ -127,7 +127,7 @@ internal class CompareTarget(
         if (tls) TlsConfig.Default.withApplicationProtocols(listOf(alpn)) else ClientTls.Plaintext
 
     /** The TCP options of every connection: TCP_NODELAY. */
-    val options: TcpOptions = TcpOptions.Default.withNoDelay()
+    val options: TcpOptions = TcpOptions.Default
 
     companion object {
         const val NAME = "bench.test"
