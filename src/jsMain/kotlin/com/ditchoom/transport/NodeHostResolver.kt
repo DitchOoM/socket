@@ -26,10 +26,10 @@ internal object NodeHostResolver : HostResolver {
     }
 }
 
-/** Node's `dns` error codes: ENOTFOUND and ENODATA say the name has no address; the rest are failures of the lookup. */
+/** Node's `dns` error codes. ENOTFOUND is also what a lookup that failed is told as (dns.html, `dns.lookup`: "such as no available file descriptors"). */
 private fun failureOf(code: String?): ResolveFailure =
     when (code) {
-        "ENOTFOUND", "ENODATA" -> ResolveFailure.NotFound
+        "ENOTFOUND", "ENODATA" -> ResolveFailure.Unexplained
         "ETIMEOUT", "ETIMEDOUT", "EAI_AGAIN" -> ResolveFailure.TimedOut
         "ECONNREFUSED", "ENETUNREACH" -> ResolveFailure.NoNetwork
         else -> ResolveFailure.Os(-1)

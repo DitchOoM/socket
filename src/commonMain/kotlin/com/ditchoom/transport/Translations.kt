@@ -7,7 +7,7 @@ import com.ditchoom.address.kind
 
 /** What a network's NAT64 makes of an address. */
 internal sealed interface Translated {
-    /** The network does not translate it. */
+    /** The network does not translate it: it is an IPv4 address or not a public one, was not looked for, or the network's answer says so. */
     data object Not : Translated
 
     /** Traffic to it goes to the IPv4 [address]. */
@@ -28,7 +28,8 @@ internal sealed interface Translations {
 
     /**
      * Found as RFC 7050 says: [resolver], the network's own, is asked for `ipv4only.arpa`, which has only IPv4 addresses, so an IPv6 one
-     * it answers was made with the network's prefix. The system caches the answer.
+     * it answers was made with the network's prefix. Only the name's own addresses say that a network
+     * translates nothing.
      */
     class ByDns(
         val resolver: HostResolver,
@@ -60,12 +61,8 @@ private suspend fun translatedBy(
     address: IpAddress.V6,
 ): Translated =
     when (val answer = resolver.resolve(ipv4Only)) {
-        is Resolution.NoAddress -> Translated.Not
-        is Resolution.Failed ->
-            when (answer.why) {
-                ResolveFailure.NotFound -> Translated.Not
-                else -> Translated.Unknown(answer.why)
-            }
+        is Resolution.NoAddress -> Translated.Unknown(ResolveFailure.Unexplained)
+        is Resolution.Failed -> Translated.Unknown(answer.why)
         is Resolution.Resolved -> translatedBy(answer.candidates, address)
     }
 
@@ -73,17 +70,22 @@ private fun translatedBy(
     made: List<IpAddress>,
     address: IpAddress.V6,
 ): Translated {
+    var heard = false
     for (one in made) {
-        if (one !is IpAddress.V6) continue
-        for (length in PREFIX_LENGTHS) {
-            val carried = v4Within(one, length)
-            if ((carried == WELL_KNOWN_170 || carried == WELL_KNOWN_171) && samePrefix(one, address, length)) {
-                return Translated.To(IpAddress.V4(v4Within(address, length)))
-            }
+        when (one) {
+            is IpAddress.V4 -> heard = heard || isWellKnown(one.bits)
+            is IpAddress.V6 ->
+                for (length in PREFIX_LENGTHS) {
+                    if (!isWellKnown(v4Within(one, length))) continue
+                    if (samePrefix(one, address, length)) return Translated.To(IpAddress.V4(v4Within(address, length)))
+                    heard = true
+                }
         }
     }
-    return Translated.Not
+    return if (heard) Translated.Not else Translated.Unknown(ResolveFailure.Unexplained)
 }
+
+private fun isWellKnown(v4: Int): Boolean = v4 == WELL_KNOWN_170 || v4 == WELL_KNOWN_171
 
 /** The prefix lengths of RFC 6052 section 2.2. */
 private val PREFIX_LENGTHS = intArrayOf(96, 64, 56, 48, 40, 32)

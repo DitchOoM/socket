@@ -129,6 +129,7 @@ class Http3ViolationWhenWithoutInternalOptInTest {
             is Http3Violation.Abuse.FrameOverReadBound -> 0
             is Http3Violation.Abuse.NothingButIgnored -> 1
             is Http3Violation.Abuse.TooManyStreamsGivenUp -> 2
+            is Http3Violation.Abuse.TooManyCancellationsOwed -> 3
         }
 
     private fun webTransportH3Rules(v: Http3Violation.WebTransportH3): Int =

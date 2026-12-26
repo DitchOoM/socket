@@ -313,6 +313,10 @@ public final class com/ditchoom/transport/ChainVerdict {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/ChainVerdict_jvmKt {
+	public static final fun chainVerdictOf (Ljava/lang/Throwable;)Lcom/ditchoom/transport/ChainVerdict;
+}
+
 public abstract interface class com/ditchoom/transport/ClosedFault : com/ditchoom/transport/TransportFailure$Closed {
 }
 
@@ -979,7 +983,8 @@ public final class com/ditchoom/transport/HostResolver$Companion {
 
 public final class com/ditchoom/transport/HostResolverKt {
 	public static final fun candidatesFor (Lcom/ditchoom/transport/NameResolution;Lcom/ditchoom/address/Host;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun endpointsOf (Lcom/ditchoom/transport/NameResolution;Lcom/ditchoom/address/Dial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun endpointsOf (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/NameBound;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun endpointsOf$default (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/NameBound;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun happyEyeballsOrder (Ljava/util/List;)Ljava/util/List;
 	public static final fun resolvedInOrder (Ljava/util/List;Lcom/ditchoom/address/Host$Name;)Lcom/ditchoom/transport/Resolution;
 }
@@ -1242,6 +1247,10 @@ public final class com/ditchoom/transport/LoopLate : com/ditchoom/sansio/Fact, c
 	public fun getWaitedOn ()Lcom/ditchoom/io/LoopWaitedOn;
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public abstract interface class com/ditchoom/transport/NameBound {
+	public abstract fun bounded (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/transport/NameResolution {
@@ -1841,6 +1850,13 @@ public final class com/ditchoom/transport/ResolveFailure$NoNetwork : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/ResolveFailure$NotAsked : com/ditchoom/transport/ResolveFailure {
+	public static final field INSTANCE Lcom/ditchoom/transport/ResolveFailure$NotAsked;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/ResolveFailure$NotFound : com/ditchoom/transport/ResolveFailure {
 	public static final field INSTANCE Lcom/ditchoom/transport/ResolveFailure$NotFound;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1858,6 +1874,13 @@ public final class com/ditchoom/transport/ResolveFailure$Os : com/ditchoom/trans
 
 public final class com/ditchoom/transport/ResolveFailure$TimedOut : com/ditchoom/transport/ResolveFailure {
 	public static final field INSTANCE Lcom/ditchoom/transport/ResolveFailure$TimedOut;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ResolveFailure$Unexplained : com/ditchoom/transport/ResolveFailure {
+	public static final field INSTANCE Lcom/ditchoom/transport/ResolveFailure$Unexplained;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

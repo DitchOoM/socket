@@ -26,7 +26,7 @@ class DnsMainThreadSafetyTest {
         runOnMainLike {
             val answer = HostResolver.platform().resolve(Host("main-thread-unknown.lookup.invalid") as Host.Name)
             assertOnMainLike("HostResolver.resolve of an unknown name")
-            assertEquals(ResolveFailure.NotFound, assertIs<Resolution.Failed>(answer).why)
+            assertEquals(ResolveFailure.Unexplained, assertIs<Resolution.Failed>(answer).why)
         }
 
     @Test

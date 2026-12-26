@@ -226,12 +226,27 @@ class DialCheckTests {
     fun aNetworkThatTranslatesNothingChangesNothing() =
         runTest {
             val config = checking(DialCheck.PublicAddressesOnly)
-            for (network in listOf(
-                translating("192.0.0.170", "192.0.0.171"),
-                Translations.ByDns { Resolution.NoAddress(it) },
-                Translations.ByDns { Resolution.Failed(it, ResolveFailure.NotFound) },
+            config.asked(config.dialCheck, on(at("2a00:db8:122:344::a00:1")), translating("192.0.0.170", "192.0.0.171"))
+        }
+
+    /** The answer for `ipv4only.arpa` has the two addresses of RFC 7050, or the translation is unknown. */
+    @Test
+    fun onlyTheAddressesOfTheNameSayThatNothingIsTranslated() =
+        runTest {
+            val config = checking(DialCheck.PublicAddressesOnly)
+
+            fun unanswered(why: ResolveFailure) = Translations.ByDns { Resolution.Failed(it, why) } to why
+            for ((network, why) in listOf(
+                unanswered(ResolveFailure.NotFound),
+                unanswered(ResolveFailure.Unexplained),
+                unanswered(ResolveFailure.NotAsked),
+                unanswered(ResolveFailure.TimedOut),
+                unanswered(ResolveFailure.NoNetwork),
+                Translations.ByDns { Resolution.NoAddress(it) } to ResolveFailure.Unexplained,
+                translating("10.0.0.1") to ResolveFailure.Unexplained,
+                translating("2a00:db8::1") to ResolveFailure.Unexplained,
             )) {
-                config.asked(config.dialCheck, on(at("2a00:db8:122:344::a00:1")), network)
+                assertEquals(DialRefusal.TranslationUnknown(why), config.refusalOf(at("2a00:db8:122:344::a00:1"), network).why)
             }
         }
 

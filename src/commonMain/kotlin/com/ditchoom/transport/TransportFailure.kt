@@ -320,7 +320,8 @@ sealed interface TransportFailure : FailureFacts {
         /**
          * The config's [DialCheck] refused the address of [dialed], for [why], so it was not dialled: no address of the target was
          * allowed. When some were, the connect fails with what dialling those came to. The same dial is refused again, so it is
-         * not retried as it is.
+         * not retried as it is; only [DialRefusal.TranslationUnknown] is this network's answer and not the check's, and another try may
+         * get another one.
          */
         @Value
         class NotAllowed(
@@ -331,8 +332,20 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail get() = PlatformDetail.None
             override val description: String get() = "Not allowed to connect ($why): $dialed"
             override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Local
-            override val retry: Retry get() = Retry.NotAsIs
+            override val cause: Cause
+                get() =
+                    when (why) {
+                        is DialRefusal.TranslationUnknown -> Cause.Network
+                        is DialRefusal.NotPublic, DialRefusal.CloudInternal, is DialRefusal.Stated, is DialRefusal.CheckThrew,
+                        -> Cause.Local
+                    }
+            override val retry: Retry
+                get() =
+                    when (why) {
+                        is DialRefusal.TranslationUnknown -> Retry.OnNetworkChange
+                        is DialRefusal.NotPublic, DialRefusal.CloudInternal, is DialRefusal.Stated, is DialRefusal.CheckThrew,
+                        -> Retry.NotAsIs
+                    }
         }
 
         /**
@@ -424,7 +437,15 @@ sealed interface TransportFailure : FailureFacts {
             override val description: String get() = "Failed to get a socket address for hostname: $name ($why)"
             override val state: FailureFacts.State get() = TransportStates.neverOpened
             override val cause: Cause get() = Cause.Network
-            override val retry: Retry get() = Retry.OnNetworkChange
+            override val retry: Retry
+                get() =
+                    when (why) {
+                        // Only the lookups of this process stood in the way, and they end.
+                        ResolveFailure.NotAsked -> Retry.Transient
+                        ResolveFailure.NotFound, ResolveFailure.Unexplained, ResolveFailure.NoNetwork, ResolveFailure.TimedOut,
+                        ResolveFailure.Unsupported, is ResolveFailure.Os,
+                        -> Retry.OnNetworkChange
+                    }
         }
     }
 

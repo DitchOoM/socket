@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.transport
 
 import com.ditchoom.address.Dial
@@ -5,8 +7,10 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpParse
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.io.within
 import com.ditchoom.outcome.Value
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 
 /** What a [HostResolver] answered for a name. */
 sealed interface Resolution {
@@ -36,14 +40,23 @@ sealed interface Resolution {
 
 /** Why a [HostResolver] could not answer. A caller's own cancellation is not one: it cancels the caller. */
 sealed interface ResolveFailure {
-    /** The resolver answered that the name does not exist. */
+    /** The resolver answered that the name does not exist. For a resolver of your own that can tell; the system's own cannot: see [Unexplained]. */
     data object NotFound : ResolveFailure
+
+    /**
+     * The resolver gave no address and does not say why: the name may not exist, or its lookup may have failed. No system's own resolver
+     * says more than this: a DNS server that fails reads as a name that does not exist.
+     */
+    data object Unexplained : ResolveFailure
 
     /** The device has no route to a resolver. */
     data object NoNetwork : ResolveFailure
 
     /** The resolver did not answer within its own bound, or reported a temporary failure. */
     data object TimedOut : ResolveFailure
+
+    /** The name was never asked for: as many lookups as run at once were waiting for their answers until the caller's time was up. */
+    data object NotAsked : ResolveFailure
 
     /** This platform has no resolver (a browser). */
     data object Unsupported : ResolveFailure
@@ -147,12 +160,43 @@ suspend fun NameResolution.candidatesFor(host: Host): List<IpAddress> =
         is Host.Name -> candidatesFor(host)
     }
 
-/** The endpoints a connect to [to] tries, in order: its own for [Dial.Endpoints], else each address of its host on its port. */
+/** How long a connect waits for a name. */
 @InternalSocketApi
-suspend fun NameResolution.endpointsOf(to: Dial): List<SocketAddress> =
+fun interface NameBound {
+    /** What [lookup] answers, or [late] when the bound passes first. */
+    suspend fun bounded(
+        late: () -> Nothing,
+        lookup: suspend () -> List<IpAddress>,
+    ): List<IpAddress>
+}
+
+/**
+ * The endpoints a connect to [to] tries, in order: its own for [Dial.Endpoints], else each address of its host on its port. A name
+ * without an answer within [bound], this config's connect timeout on its own clocks, is [ResolveFailure.TimedOut], or
+ * [ResolveFailure.NotAsked] when its lookup never began.
+ */
+@InternalSocketApi
+suspend fun TransportConfig.endpointsOf(
+    to: Dial,
+    bound: NameBound = NameBound { late, lookup -> clocks.monotonic.within(connectTimeout, late, lookup) },
+): List<SocketAddress> =
     when (to) {
         is Dial.Endpoints -> to.all
-        is Dial.HostPort -> candidatesFor(to.host).map { SocketAddress(it, to.port) }
+        is Dial.HostPort -> candidatesWithin(bound, to.host).map { SocketAddress(it, to.port) }
+    }
+
+private suspend fun TransportConfig.candidatesWithin(
+    bound: NameBound,
+    host: Host,
+): List<IpAddress> =
+    when (host) {
+        is Host.Literal -> listOf(host.address)
+        is Host.Name -> {
+            val wait = NameWait()
+            bound.bounded({ throw TransportException(TransportFailure.UnknownHost.ResolveFailed(host, wait.unanswered())) }) {
+                withContext(wait) { nameResolution.candidatesFor(host) }
+            }
+        }
     }
 
 private suspend fun NameResolution.candidatesFor(name: Host.Name): List<IpAddress> {

@@ -1,89 +1,90 @@
 package com.ditchoom.transport
 
-import android.annotation.SuppressLint
-import android.net.DnsResolver
 import android.os.Build
-import android.os.CancellationSignal
 import android.system.ErrnoException
+import android.system.Os
 import android.system.OsConstants
 import com.ditchoom.address.Host
-import kotlinx.coroutines.suspendCancellableCoroutine
 import java.net.InetAddress
-import kotlin.coroutines.resume
+import java.net.InetSocketAddress
+import java.net.SocketException
+import java.net.UnknownHostException
 
-internal actual fun platformHostResolver(): HostResolver = AndroidResolverStrategy.chosen.resolver
+/**
+ * `InetAddress.getAllByName` on the lookup threads, on every API level ([BlockingHostResolver]).
+ *
+ * Not `android.net.DnsResolver`, which API 29 has: it takes an executor and a cancel, but it waits for its answer on the main thread's
+ * message queue on every level that has it (29 to 37), its `rawQuery` too, so a main thread that waits for the lookup never gets it.
+ * Both ask the same resolver (netd) on the process's network, the one it is bound to or the default.
+ *
+ * That a name does not exist cannot be told here. bionic answers `EAI_NODATA` whenever netd gave no address (`android_getaddrinfo_proxy`):
+ * for an NXDOMAIN, a SERVFAIL and a DNS server that is gone. `android_res_nquery` of the NDK (API 29) has the answer's own code.
+ */
+internal actual fun platformHostResolver(): HostResolver = ThisRuntimesResolver
 
-/** How this device resolves, chosen once: the system's asynchronous resolver where it has one. */
-internal sealed interface AndroidResolverStrategy {
-    val resolver: HostResolver
-
-    /** API 29 and later: [DnsResolver] queries on the default network and calls back; no thread waits. */
-    data object SystemAsync : AndroidResolverStrategy {
-        override val resolver: HostResolver = SystemDnsResolver
+/** An app's unit tests run this on a desktop JVM, over an android.jar of stubs whose SDK level is 0: there the JDK's resolver answers. */
+private val ThisRuntimesResolver: HostResolver =
+    when (Build.VERSION.SDK_INT) {
+        0 -> JvmHostResolver
+        else ->
+            blockingLookupResolver({ onRouteThread(::defaultNetworkNow) }) { name ->
+                androidLookup(name, InetAddress::getAllByName, ::defaultNetworkNow)
+            }
     }
 
-    /** API 28, which has only the blocking `InetAddress` lookup, run detached. */
-    data object Detached : AndroidResolverStrategy {
-        override val resolver: HostResolver = JvmHostResolver
+/** One lookup of [name] with [query], and what its refusal says; [network] is asked only after one. */
+internal fun androidLookup(
+    name: Host.Name,
+    query: (String) -> Array<InetAddress>,
+    network: () -> AskedOn,
+): Resolution =
+    try {
+        resolvedInOrder(ipAddressesOf(query(name.lookup).map { it.hostAddress.orEmpty() }), name)
+    } catch (_: UnknownHostException) {
+        val why =
+            when (val on = network()) {
+                is AskedOn.DefaultNetwork -> if (on.sources.isEmpty()) ResolveFailure.NoNetwork else ResolveFailure.Unexplained
+                AskedOn.Unseen -> ResolveFailure.Unexplained
+            }
+        Resolution.Failed(name, why)
+    } catch (_: SecurityException) {
+        // The app has no android.permission.INTERNET.
+        Resolution.Failed(name, ResolveFailure.Os(OsConstants.EACCES))
     }
 
-    companion object {
-        val chosen: AndroidResolverStrategy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) SystemAsync else Detached
+/**
+ * The address this device would send from to a public address of each family, which is another one on another network. The kernel is asked
+ * for a route, as bionic's own resolver does: a datagram connect sends nothing.
+ */
+private fun defaultNetworkNow(): AskedOn =
+    try {
+        val families = listOf(OsConstants.AF_INET, OsConstants.AF_INET6)
+        AskedOn.DefaultNetwork(ipAddressesOf(families.zip(AskedOn.towards).flatMap { (family, to) -> sourceTo(family, to) }).toSet())
+    } catch (_: ErrnoException) {
+        AskedOn.Unseen
+    } catch (_: SocketException) {
+        AskedOn.Unseen
     }
-}
 
-@SuppressLint("NewApi")
-private object SystemDnsResolver : HostResolver {
-    override suspend fun resolve(name: Host.Name): Resolution = query(name)
-
-    private const val RCODE_NOERROR = 0
-    private const val RCODE_SERVFAIL = 2
-    private const val RCODE_NXDOMAIN = 3
-
-    private suspend fun query(name: Host.Name): Resolution =
-        suspendCancellableCoroutine { continuation ->
-            val signal = CancellationSignal()
-            continuation.invokeOnCancellation { signal.cancel() }
-            DnsResolver.getInstance().query(
-                null,
-                name.lookup,
-                DnsResolver.FLAG_EMPTY,
-                Runnable::run,
-                signal,
-                object : DnsResolver.Callback<List<InetAddress>> {
-                    override fun onAnswer(
-                        answer: List<InetAddress>,
-                        rcode: Int,
-                    ) {
-                        val records = ipAddressesOf(answer.map { it.hostAddress.orEmpty() })
-                        // An NXDOMAIN arrives here, as an answer with no records and rcode 3, not as onError: the name does not
-                        // exist, which is not "exists and has no address" (NOERROR with no records, NoAddress).
-                        continuation.resume(
-                            when {
-                                records.isNotEmpty() || rcode == RCODE_NOERROR -> resolvedInOrder(records, name)
-                                rcode == RCODE_NXDOMAIN -> Resolution.Failed(name, ResolveFailure.NotFound)
-                                rcode == RCODE_SERVFAIL -> Resolution.Failed(name, ResolveFailure.TimedOut)
-                                else -> Resolution.Failed(name, ResolveFailure.Os(rcode))
-                            },
-                        )
-                    }
-
-                    override fun onError(error: DnsResolver.DnsException) {
-                        continuation.resume(Resolution.Failed(name, failureOf(error)))
-                    }
-                },
-            )
+/** The source address towards [address], or none when there is no route; any other refusal is thrown, as it says nothing of the network. */
+private fun sourceTo(
+    family: Int,
+    address: String,
+): List<String> {
+    val socket =
+        try {
+            Os.socket(family, OsConstants.SOCK_DGRAM, OsConstants.IPPROTO_UDP)
+        } catch (e: ErrnoException) {
+            if (e.errno == OsConstants.EAFNOSUPPORT) return emptyList()
+            throw e
         }
-
-    /** A system failure names its errno; a response the resolver could not parse is how an NXDOMAIN arrives. */
-    private fun failureOf(error: DnsResolver.DnsException): ResolveFailure {
-        val errno = (error.cause as? ErrnoException)?.errno
-        return when {
-            error.code == DnsResolver.ERROR_PARSE -> ResolveFailure.NotFound
-            errno == OsConstants.ETIMEDOUT -> ResolveFailure.TimedOut
-            errno == OsConstants.ENETUNREACH || errno == OsConstants.ENONET || errno == OsConstants.EHOSTUNREACH -> ResolveFailure.NoNetwork
-            errno != null -> ResolveFailure.Os(errno)
-            else -> ResolveFailure.Os(error.code)
-        }
+    return try {
+        Os.connect(socket, InetAddress.getByName(address), AskedOn.DNS_PORT)
+        listOf((Os.getsockname(socket) as InetSocketAddress).address.hostAddress.orEmpty())
+    } catch (e: ErrnoException) {
+        if (e.errno != OsConstants.ENETUNREACH && e.errno != OsConstants.EHOSTUNREACH) throw e
+        emptyList()
+    } finally {
+        Os.close(socket)
     }
 }

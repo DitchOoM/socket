@@ -6,6 +6,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpKind
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -18,12 +19,18 @@ import com.ditchoom.outcome.Delivery
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.testkit.contract.FailureTreeContract
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** The shared failure-tree contract over every leaf of [TransportFailure], plus what each family's facts promise. */
@@ -88,6 +95,45 @@ class TransportFailureContractTest : FailureTreeContract() {
     fun aResetOfAnOpenConnectionEndedAndMayHaveBeenDelivered() {
         val state = assertIs<FailureFacts.State.Ended>(TransportFailure.Closed.ConnectionReset().state)
         assertEquals(Delivery.Undelivered.SentNoAck, state.delivery)
+    }
+
+    private fun notAllowed(why: DialRefusal) = TransportFailure.Connect.NotAllowed(ENDPOINT, why)
+
+    @Test
+    fun anAddressTheCheckRefusedIsRefusedAgainAndOneTheNetworkSaidNothingOfIsNot() {
+        for (why in listOf(
+            DialRefusal.NotPublic(IpKind.Private),
+            DialRefusal.CloudInternal,
+            DialRefusal.Stated("no"),
+            DialRefusal.CheckThrew(IllegalStateException()),
+        )) {
+            assertEquals<FailureFacts.Cause>(FailureFacts.Cause.Local, notAllowed(why).cause, "$why")
+            assertEquals<FailureFacts.Retry>(FailureFacts.Retry.NotAsIs, notAllowed(why).retry, "$why")
+        }
+        val unheard = notAllowed(DialRefusal.TranslationUnknown(ResolveFailure.TimedOut))
+        assertEquals<FailureFacts.Cause>(FailureFacts.Cause.Network, unheard.cause)
+        assertEquals<FailureFacts.Retry>(FailureFacts.Retry.OnNetworkChange, unheard.retry)
+    }
+
+    /** A session's plan dials on at its usual pace, 30 seconds at the most, after a refusal the network caused, and more and more slowly after the check's own. */
+    @OptIn(ExperimentalSansIoApi::class)
+    @Test
+    fun aSessionDialsOnAtItsUsualPaceWhenTheNetworkSaidNothingOfTheAddress() {
+        fun longest(why: DialRefusal): Duration =
+            Reconnect.Exponential
+                .decide(Unreachable(notAllowed(why), ENDPOINT), 20, Nanos(0))
+                .fold({ error("gave up") }, { it.raw.nanoseconds })
+        assertTrue(longest(DialRefusal.TranslationUnknown(ResolveFailure.TimedOut)) in 15.seconds..30.seconds)
+        assertTrue(longest(DialRefusal.CloudInternal) in 5.minutes..10.minutes)
+    }
+
+    @Test
+    fun aNameThatWasNeverAskedForIsWorthAnotherTryAndTheRestWaitsForTheNetwork() {
+        fun retry(why: ResolveFailure) = TransportFailure.UnknownHost.ResolveFailed(NAME, why).retry
+        assertEquals(FailureFacts.Retry.Transient, retry(ResolveFailure.NotAsked))
+        for (why in listOf(ResolveFailure.Unexplained, ResolveFailure.NoNetwork, ResolveFailure.TimedOut, ResolveFailure.Os(1))) {
+            assertEquals(FailureFacts.Retry.OnNetworkChange, retry(why), "$why")
+        }
     }
 
     @Test

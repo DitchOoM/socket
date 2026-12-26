@@ -33,7 +33,7 @@ class BlockingHostResolverTests {
     fun aCancelledCallerFinishesWhileItsLookupIsStillInsideTheOs() =
         runBlocking {
             val lookups = HeldLookups()
-            val resolver = blockingLookupResolver(lookups::lookup)
+            val resolver = blockingLookupResolver({ oneNetwork }, lookups::lookup)
             try {
                 val caller = launch(Dispatchers.Default) { resolver.resolve(name("held.invalid")) }
                 withTimeout(BOUND) { assertEquals("held.invalid", lookups.entered.receive()) }
@@ -50,8 +50,8 @@ class BlockingHostResolverTests {
     fun aCancelledCallerQueuedBehindBusyLookupsNeverStartsOne() =
         runBlocking {
             val lookups = HeldLookups()
-            val resolver = blockingLookupResolver(lookups::lookup)
-            val busy = List(RESOLVER_PARALLELISM) { i -> "busy-$i.invalid" }
+            val resolver = blockingLookupResolver({ oneNetwork }, lookups::lookup)
+            val busy = List(LOOKUP_THREADS) { i -> "busy-$i.invalid" }
             val busyCallers = busy.map { host -> launch(Dispatchers.Default) { resolver.resolve(name(host)) } }
             try {
                 withTimeout(BOUND) { assertEquals(busy.toSet(), List(busy.size) { lookups.entered.receive() }.toSet()) }
@@ -72,7 +72,7 @@ class BlockingHostResolverTests {
     @Test
     fun anAnswerIsReturned() =
         runBlocking {
-            val resolver = blockingLookupResolver { host -> Resolution.NoAddress(host) }
+            val resolver = blockingLookupResolver({ oneNetwork }) { host -> Resolution.NoAddress(host) }
             assertEquals(Resolution.NoAddress(name("example.test")), resolver.resolve(name("example.test")))
         }
 
@@ -106,5 +106,7 @@ class BlockingHostResolverTests {
         val BOUND = 10.seconds
     }
 }
+
+private val oneNetwork = AskedOn.DefaultNetwork(emptySet())
 
 private fun name(text: String): Host.Name = Host(text) as Host.Name
