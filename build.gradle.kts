@@ -813,6 +813,19 @@ allprojects {
     }
 }
 
+// How many reads a caller makes with no turn for the others of its thread (test-shared/turns): one measure for the socket and for the content
+// of every HTTP version.
+allprojects {
+    if (name !in setOf("tcp", "http", "http3")) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "commonTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/turns/kotlin"))
+            }
+        }
+    }
+}
+
 // The completeness check of replay recording (test-shared/replay-check): a fresh machine fed a recording's inputs in memory
 // answers the same, byte for byte. Test sources only; compiled into the tests of the modules whose machines it runs over.
 allprojects {

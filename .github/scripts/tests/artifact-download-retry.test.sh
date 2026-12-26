@@ -28,7 +28,7 @@ run() { # <fake-gh-body> -> sets OUT/RC
   printf '#!/usr/bin/env bash\n%s\n' "$body" >"$tmp/gh"
   chmod +x "$tmp/gh"
   OUT="$(PATH="$tmp:$PATH" GITHUB_RUN_ID=1 GITHUB_REPOSITORY=o/r ARTIFACT_RETRY_DELAY=0 \
-         ATTEMPT_FILE="$tmp/n" bash "$script" "$@" 2>&1)"
+         ATTEMPT_FILE="$tmp/n" SCRIPT="$script" RUNNER_TEMP="$tmp" bash "$script" "$@" 2>&1)"
   RC=$?
   rm -rf "$tmp"
 }
@@ -76,6 +76,21 @@ run 'n=$(cat "$ATTEMPT_FILE" 2>/dev/null || echo 0)
      if [ "$n" -lt 2 ]; then echo "HTTP 404: Not Found" >&2; exit 1; fi
      exit 0' art dest
 check "a not-found while the listing fails is retried" 0 "$RC" "$OUT" "retrying"
+
+# Two at once: the first run's download starts a whole second run, which meets a 403 that clears. Each has its own log, so both end well.
+run 'if [ -z "${INNER:-}" ]; then
+       INNER=1 ATTEMPT_FILE="$ATTEMPT_FILE.inner" bash "$SCRIPT" inner dest || { echo "the inner run failed"; exit 1; }
+       exit 0
+     fi
+     n=$(cat "$ATTEMPT_FILE" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" >"$ATTEMPT_FILE"
+     if [ "$n" -lt 2 ]; then echo "(403) Forbidden" >&2; exit 1; fi
+     exit 0' art dest
+check "two downloads at the same time do not share a log" 0 "$RC" "$OUT" "Transient failure downloading 'inner'"
+
+# The same kind anywhere: a mktemp template whose X's are not its end is one fixed name on macOS.
+fixed="$(grep -rnE 'mktemp[^)]*XXX[^X"'"'"' )}`;|&]' "$here/.." "$here/../../actions" "$here/../../workflows" "$here/../../../scripts" \
+  --include='*.sh' --include='*.yaml' --include='*.yml' | grep -v 'artifact-download-retry')"
+check "no mktemp template goes on after its X's" 0 "$([ -z "$fixed" ] && echo 0 || echo 1)" "$fixed"
 
 echo "---"
 echo "$pass passed, $fail failed"

@@ -8,6 +8,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
@@ -15,13 +16,15 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
+import com.ditchoom.tcp.TlsConfig
+import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,19 +40,45 @@ import kotlin.time.Duration
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
+/** What a benchmark's connection carries on the socket. */
+internal enum class Carries(
+    val label: String,
+) {
+    Plain("tcp"),
+    Tls("tls"),
+    ;
+
+    suspend fun listener(config: Config): TcpListener =
+        when (this) {
+            Plain -> tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral))
+            Tls -> tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), tls = TlsServerConfig.of(identityIn(config.certDir)))
+        }.orReturn { error("not bound: $it") }
+
+    suspend fun dial(server: TcpListener): TcpConnection =
+        when (this) {
+            Plain -> tcpOwner.connectTcp(Dial("127.0.0.1", server.port))
+            Tls -> tcpOwner.connectTcp(Dial("127.0.0.1", server.port), tls = TlsConfig.Insecure)
+        }.orReturn { error("no connection: $it") }
+
+    private fun identityIn(dir: String) = TlsIdentity.pem(pem("$dir/cert.crt"), pem("$dir/cert.key"))
+
+    private fun pem(path: String): ReadBuffer = BufferFactory.Default.wrap(readText(path).encodeToByteArray())
+}
+
 /** The long-lived TCP round trip of benchmarks/jvm's TcpRoundTrip: [size] bytes written, echoed, read back. */
 internal class TcpRoundTrip(
     private val size: Int,
-) : Bench("tcpRoundTrip$size", Bench.Kind.Latency) {
+    private val carries: Carries = Carries.Plain,
+) : Bench("${carries.label}RoundTrip$size", Bench.Kind.Latency) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var server: TcpListener
     private lateinit var client: TcpConnection
     private lateinit var request: PlatformBuffer
 
     override suspend fun setUp(config: Config) {
-        server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+        server = carries.listener(config)
         serverScope.launch { server.serve { echo(this) } }
-        client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port)).orReturn { error("no connection: $it") }
+        client = carries.dial(server)
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()
@@ -231,5 +260,275 @@ internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp 
     private companion object {
         const val WRITERS = 16
         const val PER_WRITER = 64
+    }
+}
+
+/** One connection carries [BULK_MIB] MiB an op, client to server, in 64 KiB writes; the op ends when the peer has read every byte. */
+internal class TcpBulk(
+    private val carries: Carries = Carries.Plain,
+) : Bench("${carries.label}Bulk", Bench.Kind.Throughput, unitsPerOp = BULK_MIB, unit = "MiB") {
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var server: TcpListener
+    private lateinit var client: TcpConnection
+    private lateinit var chunk: PlatformBuffer
+    private val received = AtomicLong(0)
+
+    override suspend fun setUp(config: Config) {
+        server = carries.listener(config)
+        serverScope.launch { server.serve { drain(this) } }
+        client = carries.dial(server)
+        chunk = BufferFactory.Default.allocate(CHUNK.bytes)
+        repeat(CHUNK) { chunk.writeByte(7) }
+        chunk.resetForRead()
+    }
+
+    override suspend fun tearDown() {
+        client.close()
+        server.stopAccepting()
+        serverScope.cancel()
+        chunk.freeIfNeeded()
+    }
+
+    override suspend fun op() {
+        val target = received.load() + BULK_MIB * 1024L * 1024L
+        repeat(BULK_MIB * 1024 * 1024 / CHUNK) {
+            chunk.position(0)
+            client.writeFully(chunk, Duration.INFINITE)
+        }
+        while (received.load() < target) yield()
+    }
+
+    private suspend fun drain(peer: TcpConnection) {
+        try {
+            while (true) {
+                val got =
+                    peer
+                        .read(Deadline.UntilClosed) {
+                            val n = remaining
+                            skip()
+                            n.toLong()
+                        }.fold({ it }, { break })
+                received.addAndFetch(got)
+            }
+        } catch (_: Exception) {
+            // Teardown closed the connection.
+        } finally {
+            peer.close()
+        }
+    }
+
+    private companion object {
+        const val BULK_MIB = 16
+        const val CHUNK = 64 * 1024
+    }
+}
+
+/** One op dials, shakes hands in full or by resumption as the platform's client does, moves one byte each way and closes. */
+internal class TlsHandshake : Bench("tlsHandshake", Bench.Kind.Latency) {
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var server: TcpListener
+    private lateinit var byte: PlatformBuffer
+
+    override suspend fun setUp(config: Config) {
+        server = Carries.Tls.listener(config)
+        serverScope.launch {
+            server.serve {
+                read(Deadline.Within(IO_TIMEOUT)) { writeFully(unguarded(), IO_TIMEOUT) }.fold({ }, { })
+            }
+        }
+        byte = BufferFactory.Default.allocate(1.bytes)
+        byte.writeByte(1)
+        byte.resetForRead()
+    }
+
+    override suspend fun tearDown() {
+        server.stopAccepting()
+        serverScope.cancel()
+        byte.freeIfNeeded()
+    }
+
+    override suspend fun op() {
+        val client = Carries.Tls.dial(server)
+        byte.position(0)
+        client.writeFully(byte, IO_TIMEOUT)
+        client.read(Deadline.Within(IO_TIMEOUT)) { skip() }.fold({ }, { error("no answer: $it") })
+        client.close()
+    }
+}
+
+/** Echoes what [peer] sends until it ends. */
+private suspend fun echoAll(peer: TcpConnection) {
+    try {
+        while (true) {
+            peer
+                .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.writeFully(unguarded(), IO_TIMEOUT) }
+                .fold({ }, { break })
+        }
+    } catch (_: Exception) {
+        // Teardown closed the connection.
+    } finally {
+        peer.close()
+    }
+}
+
+private fun filled(size: Int): PlatformBuffer {
+    val buffer = BufferFactory.Default.allocate(size.bytes)
+    repeat(size) { buffer.writeByte(7) }
+    buffer.resetForRead()
+    return buffer
+}
+
+/** Reads and drops [bytes] bytes. */
+private suspend fun TcpConnection.drop(bytes: Int) {
+    var got = 0
+    while (got < bytes) {
+        got +=
+            read(Deadline.Within(IO_TIMEOUT)) {
+                val n = remaining
+                skip()
+                n
+            }.fold({ it }, { error("ended after $got of $bytes: $it") })
+    }
+}
+
+/** One op is a round trip of [SIZE] bytes on each of [connections] connections at once. */
+internal class TcpRoundTrips(
+    private val connections: Int,
+    private val carries: Carries = Carries.Plain,
+) : Bench("${carries.label}RoundTrip${SIZE}x$connections", Bench.Kind.Throughput, unitsPerOp = connections, unit = "msgs") {
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var server: TcpListener
+    private lateinit var clients: List<TcpConnection>
+    private lateinit var requests: List<PlatformBuffer>
+
+    override suspend fun setUp(config: Config) {
+        server = carries.listener(config)
+        serverScope.launch { server.serve { echoAll(this) } }
+        clients = List(connections) { carries.dial(server) }
+        requests = List(connections) { filled(SIZE) }
+    }
+
+    override suspend fun tearDown() {
+        clients.forEach { it.close() }
+        server.stopAccepting()
+        serverScope.cancel()
+        requests.forEach { it.freeIfNeeded() }
+    }
+
+    override suspend fun op() =
+        withContext(Dispatchers.Default) {
+            coroutineScope {
+                repeat(connections) { i ->
+                    launch {
+                        requests[i].position(0)
+                        clients[i].writeFully(requests[i], IO_TIMEOUT)
+                        clients[i].drop(SIZE)
+                    }
+                }
+            }
+        }
+
+    private companion object {
+        const val SIZE = 64
+    }
+}
+
+/** Which end of a bulk transfer writes. */
+internal enum class Bulk(
+    val label: String,
+) {
+    Up("Up"),
+    Down("Down"),
+}
+
+/** One op moves [MIB] MiB over [connections] connections at once, in 64 KiB writes; the reader answers, or asks, with one byte. */
+internal class TcpBulks(
+    private val way: Bulk,
+    private val connections: Int,
+    private val carries: Carries = Carries.Plain,
+) : Bench(
+        "${carries.label}Bulk${way.label}x$connections",
+        Bench.Kind.Throughput,
+        unitsPerOp = connections * (MIB / connections),
+        unit = "MiB",
+    ) {
+    private val each = MIB / connections * 1024 * 1024
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var server: TcpListener
+    private lateinit var clients: List<TcpConnection>
+    private lateinit var chunks: List<PlatformBuffer>
+    private lateinit var asks: List<PlatformBuffer>
+
+    override suspend fun setUp(config: Config) {
+        server = carries.listener(config)
+        serverScope.launch {
+            server.serve {
+                val chunk = filled(CHUNK)
+                val answer = filled(1)
+                try {
+                    while (true) {
+                        when (way) {
+                            Bulk.Up -> {
+                                drop(each)
+                                say(answer)
+                            }
+                            Bulk.Down -> {
+                                drop(1)
+                                pour(chunk)
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Teardown closed the connection.
+                }
+            }
+        }
+        clients = List(connections) { carries.dial(server) }
+        chunks = List(connections) { filled(CHUNK) }
+        asks = List(connections) { filled(1) }
+    }
+
+    override suspend fun tearDown() {
+        clients.forEach { it.close() }
+        server.stopAccepting()
+        serverScope.cancel()
+        chunks.forEach { it.freeIfNeeded() }
+        asks.forEach { it.freeIfNeeded() }
+    }
+
+    override suspend fun op() =
+        withContext(Dispatchers.Default) {
+            coroutineScope {
+                repeat(connections) { i ->
+                    launch {
+                        when (way) {
+                            Bulk.Up -> {
+                                clients[i].pour(chunks[i])
+                                clients[i].drop(1)
+                            }
+                            Bulk.Down -> {
+                                clients[i].say(asks[i])
+                                clients[i].drop(each)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+    private suspend fun TcpConnection.say(byte: PlatformBuffer) {
+        byte.position(0)
+        writeFully(byte, IO_TIMEOUT)
+    }
+
+    private suspend fun TcpConnection.pour(chunk: PlatformBuffer) =
+        repeat(each / CHUNK) {
+            chunk.position(0)
+            writeFully(chunk, Duration.INFINITE)
+        }
+
+    private companion object {
+        const val MIB = 100
+        const val CHUNK = 64 * 1024
     }
 }

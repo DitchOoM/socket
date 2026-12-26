@@ -228,10 +228,14 @@ owned com/ditchoom/tcp/ByteStreamLink abort close
 owned com/ditchoom/tcp/CloseDrain abort
 owned com/ditchoom/tcp/JvmTlsHandler release
 owned com/ditchoom/tcp/LinuxServerTls release
+owned com/ditchoom/tcp/EpollTcpConnection abort close
+owned com/ditchoom/tcp/EpollTcpListener close
 owned com/ditchoom/tcp/LinuxSocketWrapper abort close
 owned com/ditchoom/tcp/LinuxTcpConnection abort close
 owned com/ditchoom/tcp/LinuxTcpListener close
 owned com/ditchoom/tcp/LinuxTlsContext release
+owned com/ditchoom/tcp/LinuxTlsEnd free
+owned com/ditchoom/tcp/LinuxTlsRecords release
 owned com/ditchoom/tcp/LinuxTlsSession release
 owned com/ditchoom/tcp/MemoryLink abort close
 owned com/ditchoom/tcp/NodeGatherSink release
@@ -259,7 +263,7 @@ owned com/ditchoom/udp/DatagramLoop close
 owned com/ditchoom/udp/NwDatagramLink abandon
 owned com/ditchoom/udp/DatagramLoops close
 owned com/ditchoom/udp/GroupSocket leave
-owned com/ditchoom/udp/IoUringDatagramChannelCore close
+owned com/ditchoom/udp/LinuxDatagramChannelCore close
 owned com/ditchoom/udp/JdkDatagramLink close
 owned com/ditchoom/udp/Lane close release
 owned com/ditchoom/udp/LastOutHandoff close

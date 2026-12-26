@@ -182,3 +182,6 @@ private fun json(
         }
         append('}')
     }
+
+/** The text of the small file at [path]. */
+internal expect fun readText(path: String): String

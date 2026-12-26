@@ -421,6 +421,7 @@ public class CoreDefaultsCheck {
         names.add("DC");
         names.add("X");
         names.add("BW");
+        names.add("ML");
         names.add("Reflect");
         names.add("B");
         names.add("CE");
@@ -764,6 +765,77 @@ public class CoreDefaultsCheck {
         return out;
     }
 
+    // ─── Rule ML: an answer that Android delivers through the app's main thread ────────────────────────────────────────────────
+    //
+    // An app's main thread may be waiting for the very call the answer is for (`runBlocking` at start-up), and then it never comes.
+    // `android.net.DnsResolver` takes an executor and still waits on the main looper's queue (API 29 to 37), so every connect to a name
+    // hung there. A ConnectivityManager callback registered without a Handler is delivered on the system's ConnectivityThread (API 28 to
+    // 37) and is no finding; nor is asking which thread the main one is.
+    //
+    // It is a list of the names Android delivers by, not a proof: a finding is one of MAIN_DELIVERY (through an import alias too), a
+    // ConnectivityManager callback registered with a Handler, or a bindService without an executor. An interface of another library that
+    // answers on the main thread, or a Handler handed to any other call, is not seen; a Handler on the main looper is seen where it is made.
+    static final String MAIN_NAMES = "DnsResolver|MainScope|PhoneStateListener|AsyncTask";
+    static final Pattern MAIN_DELIVERY = Pattern.compile("\\b(?:" + MAIN_NAMES + "|runOnUiThread)\\b|\\bDispatchers\\s*\\.\\s*Main\\b"
+        + "|\\b(?:getMainLooper\\s*\\(\\s*\\)|mainLooper\\b)(?!\\s*\\??\\s*\\.\\s*thread\\b)|\\b(?:mainExecutor|getMainExecutor)\\b"
+        + "|\\bregisterReceiver\\s*\\((?!\\s*null\\b)|\\bHandler\\s*\\(\\s*\\)");
+    static final Pattern DISPATCHERS_ALIAS = Pattern.compile("(?m)^\\s*import\\s+kotlinx\\.coroutines\\.Dispatchers\\s+as\\s+(\\w+)");
+    static final Pattern HANDLER_CALL =
+        Pattern.compile("(?<!\\bfun )\\b(registerDefaultNetworkCallback|registerNetworkCallback|registerBestMatchingNetworkCallback|requestNetwork|bindService)\\s*\\(");
+
+    /** Whether the arguments of [call] have its answer delivered by a Handler, or by none and so through the main thread. */
+    static boolean deliversByHandler(String call, String arguments) {
+        List<String> given = topLevelArguments(arguments);
+        return switch (call) {
+            case "bindService" -> given.stream().noneMatch(a -> a.toLowerCase(java.util.Locale.ROOT).contains("executor"));
+            case "registerDefaultNetworkCallback" -> given.size() > 1;
+            case "registerNetworkCallback" -> given.size() > 2;
+            case "registerBestMatchingNetworkCallback" -> true;
+            // The third argument is the handler or a number of milliseconds, the fourth form has both.
+            default -> given.size() > 3 || (given.size() == 3 && given.get(2).toLowerCase(java.util.Locale.ROOT).contains("handler"));
+        };
+    }
+
+    static List<String> topLevelArguments(String arguments) {
+        List<String> out = new ArrayList<>();
+        int depth = 0, from = 0;
+        for (int i = 0; i <= arguments.length(); i++) {
+            char c = i == arguments.length() ? ',' : arguments.charAt(i);
+            if (c == '(' || c == '[' || c == '{') depth++;
+            if (c == ')' || c == ']' || c == '}') depth--;
+            if (c == ',' && depth == 0) {
+                String one = arguments.substring(from, i).strip();
+                if (!one.isEmpty()) out.add(one);
+                from = i + 1;
+            }
+        }
+        return out;
+    }
+
+    static List<Finding> ruleMainDelivery(String path, String source) {
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        java.util.TreeSet<Integer> found = new java.util.TreeSet<>();
+        Matcher m = MAIN_DELIVERY.matcher(code);
+        while (m.find()) found.add(m.start());
+        Matcher alias = DISPATCHERS_ALIAS.matcher(code);
+        while (alias.find()) {
+            Matcher used = Pattern.compile("\\b" + alias.group(1) + "\\s*\\.\\s*Main\\b").matcher(code);
+            while (used.find()) found.add(used.start());
+        }
+        Matcher call = HANDLER_CALL.matcher(code);
+        while (call.find()) {
+            int close = matchingParen(code, call.end() - 1);
+            if (close > 0 && deliversByHandler(call.group(1), code.substring(call.end(), close))) found.add(call.start());
+        }
+        List<Finding> out = new ArrayList<>();
+        for (int at : found) {
+            int line = (int) code.substring(0, at).chars().filter(ch -> ch == '\n').count();
+            out.add(new Finding(path, line + 1, "ML", "answers through the app's main thread, which may be the one that waits: " + raw[line].strip()));
+        }
+        return out;
+    }
+
     // ─── Rule Z:undrained-thread: a thread of our own on Apple whose autorelease pool nobody ends ─────────────────────────────────
     //
     // Every Kotlin lambda and object a call hands to Objective-C leaves a holder in the calling thread's autorelease pool. A system thread's
@@ -1024,7 +1096,9 @@ public class CoreDefaultsCheck {
      * package, and our C) every call that opens a descriptor is refused BY NAME, however it is written (a bare call, an alias, a qualified
      * name, a wildcard import, a function reference, a `#define`), and so is `F_DUPFD`. The few files that wrap the calls with the flag
      * are listed in scripts/rule-allowlist.txt with a reason, so a new opening call fails the build until somebody reads it.
-     * A function of ours that happens to be called `open` is none: a name the file declares itself is not looked at.
+     * A function of ours that happens to be called `open` is none, but only where that function is what the name means: inside the braces it
+     * is declared in, and for a top-level one wherever no import names the platform's. A value of that name hides nothing: `val socket` is
+     * not what `socket(...)` calls.
      */
     static final List<String> OPENING_CALLS = List.of("accept", "accept4", "open", "openat", "openat2", "creat", "fopen", "freopen", "dup", "dup2", "dup3",
         "socket", "socketpair", "pipe", "pipe2", "eventfd", "epoll_create", "epoll_create1", "inotify_init", "inotify_init1", "timerfd_create", "signalfd",
@@ -1054,6 +1128,47 @@ public class CoreDefaultsCheck {
         return NATIVE_PACKAGES.contains(name) || name.startsWith("platform.");
     }
 
+    static final Pattern OWN_FUNCTION = Pattern.compile("\\bfun\\s+(?:<[^>]*>\\s*)?(?:[\\w.<>?]+\\.)?(" + OPENING_ALTERNATIVES + ")\\s*\\(");
+
+    /** A function of the file's own with an opening call's [name], and the braces it is declared in: from [from] until [until]; a top-level one has the whole file. */
+    record OwnFunction(String name, int from, int until, boolean topLevel) {
+        boolean isMeantAt(int offset, Set<String> imported) {
+            return from <= offset && offset < until && !(topLevel && imported.contains(name));
+        }
+    }
+
+    static List<OwnFunction> ownFunctions(String code) {
+        List<OwnFunction> out = new ArrayList<>();
+        Matcher declared = OWN_FUNCTION.matcher(code);
+        while (declared.find()) {
+            int from = braceAround(code, declared.start());
+            out.add(new OwnFunction(declared.group(1), Math.max(from, 0), from < 0 ? code.length() : braceEnd(code, from), from < 0));
+        }
+        return out;
+    }
+
+    /** The `{` whose block [at] is in, or -1 for none. */
+    static int braceAround(String code, int at) {
+        int depth = 0;
+        for (int i = at - 1; i >= 0; i--) {
+            char c = code.charAt(i);
+            if (c == '}') depth++;
+            if (c == '{' && depth-- == 0) return i;
+        }
+        return -1;
+    }
+
+    /** Where the block that [open] begins ends. */
+    static int braceEnd(String code, int open) {
+        int depth = 0;
+        for (int i = open; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == '{') depth++;
+            if (c == '}' && --depth == 0) return i;
+        }
+        return code.length();
+    }
+
     static List<Finding> ruleInheritedDescriptor(String path, String source) {
         List<Finding> out = new ArrayList<>();
         if (path.startsWith("benchmarks/") || path.startsWith("testkit/") || path.startsWith("testsuite/")) return out;
@@ -1076,16 +1191,13 @@ public class CoreDefaultsCheck {
             }
         }
         if (!wildcard && !fromNative && !code.contains("platform.")) return out;
-        Set<String> own = new java.util.TreeSet<>();
-        Matcher declared = Pattern.compile("\\bfun\\s+(?:<[^>]*>\\s*)?(?:[\\w.<>?]+\\.)?(" + OPENING_ALTERNATIVES + ")\\s*\\(").matcher(code);
-        while (declared.find()) own.add(declared.group(1));
-        Matcher declaredVal = Pattern.compile("\\bval\\s+(" + OPENING_ALTERNATIVES + ")\\b").matcher(code);
-        while (declaredVal.find()) own.add(declaredVal.group(1));
+        List<OwnFunction> own = ownFunctions(code);
         String packages = String.join("|", NATIVE_PACKAGES.stream().map(Pattern::quote).toList());
         Pattern qualified = Pattern.compile("(?<![\\w.])(?:" + packages + "|platform\\.\\w+)\\.(" + OPENING_ALTERNATIVES + ")(?!\\w)");
         Pattern bare = Pattern.compile("(?<![\\w.])(" + OPENING_ALTERNATIVES + ")\\s*\\(|(?<![\\w.])::\\s*(" + OPENING_ALTERNATIVES + ")(?!\\w)");
         Pattern aliasCall = aliases.isEmpty() ? null : Pattern.compile("(?<![\\w.])(?:" + String.join("|", aliases) + ")\\s*\\(");
-        for (int i = 0; i < lines.length; i++) {
+        int lineStart = 0;
+        for (int i = 0; i < lines.length; lineStart += lines[i].length() + 1, i++) {
             String line = lines[i];
             boolean isImport = line.stripLeading().startsWith("import ");
             boolean hit = false;
@@ -1098,7 +1210,8 @@ public class CoreDefaultsCheck {
                 while (!hit && call.find()) {
                     String name = call.group(1) != null ? call.group(1) : call.group(2);
                     String before = line.substring(0, call.start()).stripTrailing();
-                    if (before.endsWith("fun") || own.contains(name)) continue;
+                    int at = lineStart + call.start();
+                    if (before.endsWith("fun") || own.stream().anyMatch(f -> f.name().equals(name) && f.isMeantAt(at, imported))) continue;
                     if (wildcard || imported.contains(name)) hit = true;
                 }
                 if (aliasCall != null && aliasCall.matcher(line).find() && !line.contains(" as ")) hit = true;
@@ -1336,6 +1449,7 @@ public class CoreDefaultsCheck {
                 hits.addAll(ruleNonCancellable(path, text));
                 hits.addAll(ruleFoldReturn(path, text));
                 hits.addAll(ruleBlockingWait(path, text));
+                hits.addAll(ruleMainDelivery(path, text));
                 hits.addAll(ruleCauseDropped(path, text));
                 // Everywhere, the engines and the test kits too: a kit that hides memory tests another machine than the real lane runs.
                 hits.addAll(ruleBufferHidesMemory(path, text));
@@ -1592,6 +1706,12 @@ public class CoreDefaultsCheck {
             {wildPosix + "val a = reopen(1)\nval b = mysocket(2)\nval c = socketFd(3)\nval d = file.open(4)\n", "0"},
             {wildPosix + "val a = fcntl(fd, F_DUPFD_CLOEXEC, 3)\n", "0"},
             {"import kotlinx.coroutines.*\nval a = open(door)\n", "0"},
+            // A value, or a function of another class, of that name hides no call of the file.
+            {wildPosix + "class A { private val socket = Holder()\n fun go() = socket(AF_INET, SOCK_STREAM, 0) }\n", "1"},
+            {wildPosix + "fun a() { val socket = 1 }\nfun b() = socket(AF_INET, SOCK_STREAM, 0)\n", "1"},
+            {"import platform.posix.open\nfun a() { val open = alloc<stat>() }\nfun b() = open(path, O_RDONLY)\n", "2"},
+            {wildPosix + "class A { fun open(door: Door) = 1 }\nfun b() = open(path, O_RDONLY)\n", "1"},
+            {"import platform.posix.open\nfun open(door: Door) = 1\nfun b() = open(path, O_RDONLY)\n", "2"},
             {"open class A\n", "0"},
         };
         for (String[] one : opens) {
@@ -1761,6 +1881,44 @@ public class CoreDefaultsCheck {
         }
         if (ruleBlockingWait(prod, "fun close() {\n    if (runBlocking { answer.await() } == Released) { kotlinx.coroutines.runBlocking(ctx) { ended.await() } }\n}\n").size() != 2) {
             System.err.println("SELFTEST: rule BW misses a blocking wait");
+            failures++;
+        }
+        if (ruleMainDelivery(prod, "import android.net.DnsResolver\nval h = Handler(Looper.getMainLooper())\nwithContext(Dispatchers.Main) { }\n"
+            + "context.registerReceiver(receiver, filter)\nmanager.addThermalStatusListener(context.mainExecutor, l)\n").size() != 5) {
+            System.err.println("SELFTEST: rule ML misses an answer on the main thread");
+            failures++;
+        }
+        for (String missed : List.of(
+                "val s = MainScope()\n",
+                "import kotlinx.coroutines.MainScope as Ui\n",
+                "import kotlinx.coroutines.Dispatchers as D\nval s = CoroutineScope(D.Main)\n",
+                "import kotlinx.coroutines.Dispatchers.Main\n",
+                "context.bindService(intent, connection, Context.BIND_AUTO_CREATE)\n",
+                "manager.registerDefaultNetworkCallback(callback, handler)\n",
+                "manager.registerNetworkCallback(\n    request,\n    callback(1, 2),\n    Handler(thread.looper),\n)\n",
+                "manager.requestNetwork(request, callback, handler)\n",
+                "manager.requestNetwork(request, callback, handler, 500)\n",
+                "telephony.listen(object : PhoneStateListener() {}, 32)\n",
+                "activity.runOnUiThread { }\n")) {
+            if (ruleMainDelivery(prod, missed).size() != 1) {
+                System.err.println("SELFTEST: rule ML misses a shape: " + missed.strip());
+                failures++;
+            }
+        }
+        for (String right : List.of(
+                "import kotlinx.coroutines.Dispatchers as D\nval s = CoroutineScope(D.IO)\n",
+                "context.bindService(intent, Context.BIND_AUTO_CREATE, executor, connection)\n",
+                "manager.registerNetworkCallback(request, callback(1, 2))\nmanager.requestNetwork(request, callback, 500)\n",
+                "server.listen(port)\n",
+                "override fun registerDefaultNetworkCallback(callback: Callback, handler: Handler) = Unit\n")) {
+            if (!ruleMainDelivery(prod, right).isEmpty()) {
+                System.err.println("SELFTEST: rule ML hits an answer that comes elsewhere: " + right.strip());
+                failures++;
+            }
+        }
+        if (!ruleMainDelivery(prod, "// DnsResolver\nval t = Looper.getMainLooper().thread\nval u = Looper\n    .getMainLooper()\n    ?.thread\n"
+            + "context.registerReceiver(null, filter)\nmanager.registerDefaultNetworkCallback(callback)\nval p = HandlerPool()\n").isEmpty()) {
+            System.err.println("SELFTEST: rule ML hits a question about the main thread, or an answer that comes elsewhere");
             failures++;
         }
         if (!ruleBlockingWait(prod, "// runBlocking { }\nval s = \"runBlocking { }\"\nfun f() = x.runBlockingWork { }\n").isEmpty()) {

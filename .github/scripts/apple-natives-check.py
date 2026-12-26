@@ -43,6 +43,28 @@ def job_libs(workflow, job):
     return {x for x in (l.group(1) if l else "").split(",") if x}
 
 
+def job_order(workflow, job, tasks, needs):
+    """What of [tasks] stands on the wrong side of the job's wait: a task that reads no prebuilt library after it, or one that does before it
+    outside the pre-compile (whose init script switches it off). Only for a job that names its tasks one by one."""
+    text = open(workflow).read()
+    m = re.search(r"\n  " + re.escape(job) + r":\n(.*?)(?=\n  [a-z][a-z0-9-]*:\n)", text, re.S)
+    body = "\n".join(l for l in m.group(1).split("\n") if not l.lstrip().startswith("#"))
+    if "uses: ./.github/actions/apple-quiche-natives\n" not in body:
+        return ["waits for the natives before its first Gradle call (natives: later, then ./.github/actions/apple-quiche-natives)"]
+    before, after = body.split("uses: ./.github/actions/apple-quiche-natives\n", 1)
+    named = lambda t, where: re.search(re.escape(t) + r"(?![A-Za-z0-9])", where)
+    bad = []
+    for t in tasks.split():
+        if t in needs:
+            if any(named(t, s) and "ci-before-natives.init.gradle" not in s for s in before.split("\n      - ")):
+                bad.append(t + " reads a prebuilt library and runs before the wait")
+        elif named(t, after) or not named(t, before):
+            bad.append(t + " reads no prebuilt library and does not run before the wait")
+    if "--init-script scripts/ci-before-natives.init.gradle" not in before:
+        bad.append("nothing is compiled while the natives build")
+    return bad
+
+
 def shards(workflow):
     text = open(workflow).read()
     m = re.search(r"\n  kn-tests:\n(.*?)\n    steps:\n", text, re.S)
@@ -114,7 +136,7 @@ def main():
                 bad.append(f"{slug}: reads natives this check does not name: {unknown[0]}")
             if not (s.get("beforeNatives") or s.get("linkFirst")):
                 bad.append(f"{slug}: natives: later but nothing to compile before the wait (beforeNatives or linkFirst)")
-    for job, (slug, _) in JOBS.items():
+    for job, (slug, tasks) in JOBS.items():
         path = os.path.join(a.graphs, slug + ".txt")
         if not os.path.exists(path):
             bad.append(f"{job}: no graph file {path}")
@@ -124,6 +146,10 @@ def main():
         want = job_libs(a.workflow, job)
         if got != want:
             bad.append(f"{job}: libs is {sorted(want)} but the graph builds {sorted(got)}")
+        needs = {l.split(" ", 1)[1].strip() for l in open(path) if l.startswith("needs ")}
+        # The link job names one task for every module: its order is the pre-compile's alone.
+        named = [t for t in tasks.split() if t.startswith(":") and t != ":quic-quiche:verifyGeneratedTestCerts"]
+        bad += [f"{job}: {b}" for b in job_order(a.workflow, job, " ".join(named), needs)]
     for b in bad:
         print("FAIL " + b)
     if not bad:

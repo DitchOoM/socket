@@ -21,6 +21,7 @@ quic-quiche/LinkBreaches.kt:LinkBreach defect the loop's single-reader rule or t
 quic-quiche/RecvInfoLifecycleGuard.kt:RecvInfoGuardFull defect the guard of the receive infos, of test runs
 quic-quiche/RecvInfoLifecycleGuard.kt:RecvInfoLifecycleViolation defect a receive info freed and used again
 quic-quiche/SessionResumption.kt:SessionTicketKeyRefused defect quiche refuses a key of the one length it takes
+quic-quiche/ServerHandshake.kt:NotACipher defect the engine that only presents a handshake is asked to encrypt or be configured
 quic/QuicVarInt.kt:QuicVarIntOutOfRange defect a number no QUIC integer can hold
 
 # HTTP
@@ -46,7 +47,7 @@ http-okhttp/Settings.kt:SubclassNotCarried defect over is given a subclass of Ok
 http-okhttp/Hops.kt:PriorBodyUnreadable defect the body of an answer before a redirect is read, which OkHttp refuses too
 
 # TCP, TLS and the loops
-tcp/SeatReadDeadlines.kt:ReadDeadlineExpired caught SeatTcpConnection.kt the read answers that its time is over
+tcp/SeatReadDeadlines.kt:ReadDeadlineExpired caught SeatedLink.kt the read answers that its time is over
 tcp/SeatDeadlines.kt:WriteDeadlineExpired caught SeatTcpConnection.kt the write answers that its time is over
 tcp/StacklessFailure.jvm.kt:StacklessFailure defect never thrown itself, only as the two above
 tcp/StacklessFailure.kt:StacklessFailure defect never thrown itself, only as the two above
@@ -60,7 +61,6 @@ tcp/ReadState.kt:ReadOutOfTurn defect the loop reads while no reader waits
 tcp/ReadState.kt:UnreadOutOfTurn defect the loop gives back what no reader left
 tcp/LoopBuffers.kt:LoopBufferMisuse defect a loop's buffer given back twice or on another thread
 io-loop/ReadinessSeat.kt:ConcurrentWait defect a second waiter on one side of a socket
-io-loop/EpollSeatPoller.kt:EpollFailure defect no public call is seated on epoll yet; the transport that will be must answer it as its dial's failure
 
 # UDP
 udp/PosixUdpDatagramChannel.kt:NoWakePipe caught UdpSocket.apple.kt the open answers the refusal

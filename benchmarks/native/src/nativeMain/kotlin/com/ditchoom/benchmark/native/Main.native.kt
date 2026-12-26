@@ -2,9 +2,16 @@
 
 package com.ditchoom.benchmark.native
 
+import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.toKString
 import platform.posix.CLOCKS_PER_SEC
 import platform.posix.clock
+import platform.posix.fclose
+import platform.posix.fgets
+import platform.posix.fopen
 import kotlinx.coroutines.runBlocking
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.runtime.GC
@@ -87,3 +94,13 @@ private object NativePlatform : Platform {
 
     private const val HELD_OFF = 2L shl 30
 }
+
+internal actual fun readText(path: String): String {
+    val file = checkNotNull(fopen(path, "r")) { "cannot read $path" }
+    return memScoped {
+        val line = allocArray<ByteVar>(LINE)
+        buildString { while (fgets(line, LINE, file) != null) append(line.toKString()) }
+    }.also { fclose(file) }
+}
+
+private const val LINE = 1024

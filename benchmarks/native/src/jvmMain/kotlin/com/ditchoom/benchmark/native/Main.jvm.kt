@@ -47,3 +47,5 @@ private object JvmPlatform : Platform {
     /** Threads that ended between two reads take their bytes with them, so the sum is of the live threads: a lower bound. */
     private fun allocatedBytes(): Long = threads.getThreadAllocatedBytes(threads.allThreadIds).sumOf { it.coerceAtLeast(0) }
 }
+
+internal actual fun readText(path: String): String = java.io.File(path).readText()

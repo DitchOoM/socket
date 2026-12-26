@@ -1635,14 +1635,45 @@ jobs:
       - uses: ./.github/actions/apple-quiche-env
         id: env
         with:
-          await-natives-producer: "Apple quiche natives"
+          natives: later
           github-token: ${{ github.token }}
-          libs: "macos-arm64"
       # The release link of the quiche test binary ran out of heap here ('Java heap space', runs 5 and 7): this job had Gradle's default
       # (a quarter of the 7 GB host, 1,792 MB) and three workers, where the simulator shards state 2,560 MB and one worker (their comment
       # above says why: the Kotlin/Native compiler runs in the daemon and LLVM needs native memory beside the heap). The same here, for
-      # both steps: one release link at a time is also all this job needs, the binary of the module it measures.
+      # every step: one release link at a time is also all this job needs, the binary of the module it measures. With the default three
+      # workers the release links of :tcp and :http3 ran side by side and the Kotlin/Native compiler died with 'Java heap space'
+      # (reported as an escape-analysis failure, run 51030633430, this runner's 7 GB).
+      # The allocation gates of the optimized macosArm64 binaries (tasks of their own, never a native test lane: their pins are counted on
+      # the release build with the collector's heap account). Same job as the measurements: both want these binaries and a quiet machine.
+      #
+      # :tcp reads no quiche library, so its gate runs while `natives` builds them, and so does the compile of what the others need. All of it
+      # used to follow the wait: the job took 44 to 47 of its 50 minutes in alpha14, and a `natives` 3 minutes slower ended it in the middle
+      # of the last link (run 51959899485).
+      - name: Allocation gates of :tcp, which reads no quiche natives, while they build
+        run: |
+          set -o pipefail
+          mkdir -p build/measure
+          .github/scripts/gradle-retry.sh :tcp:macosArm64AllocationGateTest \
+            -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" \
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates-tcp.log
+      - name: Compile what needs no quiche natives, while they build
+        if: ${{ !cancelled() && steps.env.outcome == 'success' }}
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh :quic-quiche:linkReleaseTestMacosArm64 :http3:linkReleaseTestMacosArm64
+          -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g"
+          --init-script scripts/ci-before-natives.init.gradle
+          --no-configuration-cache ${{ inputs.gradle-args }}
+      - name: Wait for the quiche natives of this run
+        id: natives
+        if: ${{ !cancelled() && steps.env.outcome == 'success' }}
+        uses: ./.github/actions/apple-quiche-natives
+        with:
+          await-natives-producer: "Apple quiche natives"
+          github-token: ${{ github.token }}
+          libs: "macos-arm64"
       - name: Measurement tests on the optimized macosArm64 test binary
+        if: ${{ !cancelled() && steps.natives.outcome == 'success' }}
         # The tables gate nothing: this step is soft. The allocation gates after it are not, and neither is the job (it was, as a whole, so a Mac
         # gate that failed turned nothing red).
         continue-on-error: true
@@ -1652,15 +1683,11 @@ jobs:
           .github/scripts/gradle-retry.sh :quic-quiche:macosArm64MeasureTest :quic-quiche:verifyGeneratedTestCerts \
             -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64.log
-      # One worker: with the default three, the release links of :tcp and :http3 ran side by side and the Kotlin/Native compiler died with
-      # 'Java heap space' (reported as an escape-analysis failure, run 51030633430, this runner's 7 GB).
-      # The allocation gates of the optimized macosArm64 binary (a task of their own, never a native test lane: their pins are counted on
-      # the release build with the collector's heap account). Same job as the measurements: both want this binary and a quiet machine.
       - name: Allocation gates on the optimized macosArm64 test binary
-        if: ${{ !cancelled() && steps.env.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.natives.outcome == 'success' }}
         run: |
           set -o pipefail
-          .github/scripts/gradle-retry.sh :quic-quiche:macosArm64AllocationGateTest :tcp:macosArm64AllocationGateTest :http3:macosArm64AllocationGateTest --continue \
+          .github/scripts/gradle-retry.sh :quic-quiche:macosArm64AllocationGateTest :http3:macosArm64AllocationGateTest --continue \
             -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates.log
       - name: Upload the printed tables
