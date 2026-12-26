@@ -14,6 +14,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.PlatformChainTrust
+import com.ditchoom.quic.quiche.SystemTrustVerdict
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -41,6 +42,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -190,7 +192,7 @@ class CorePeerClosesAtOnceTests {
             val storeChecks = coreTestOptions.withPeerVerification(PeerVerification.Required)
             val store =
                 when (val trust = platformChainTrust(storeChecks)) {
-                    // Only where the platform's store checks after the handshake (Apple's SecTrust on iOS, tvOS, watchOS).
+                    // Only where the platform's store checks after the handshake (SecTrust on iOS, tvOS, watchOS; Android's trust manager).
                     is PlatformChainTrust.InHandshake -> return@recordedBlocking
                     is PlatformChainTrust.AfterHandshake -> trust
                 }
@@ -207,9 +209,20 @@ class CorePeerClosesAtOnceTests {
                         } catch (failed: AssertionError) {
                             throw AssertionError("${failed.message}; ${storeAlone(store, served)}", failed)
                         }
-                    assertIs<PeerCertificateRejection.UntrustedBySystem>(refused.rejection, "a minted certificate no store trusts")
+                    assertEquals(refusalOf(store, served), refused.rejection, "the connect fails with what the store says of the chain")
                 }
             }
+        }
+
+    /** What the platform's store says of [served]'s chain on its own. Each store has its words, and the order it looks at name and chain in. */
+    private suspend fun refusalOf(
+        store: PlatformChainTrust.AfterHandshake,
+        served: PeerCertificate,
+    ): PeerCertificateRejection =
+        when (val said = store.evaluate(SERVER_NAME, listOf(served.der()))) {
+            is SystemTrustVerdict.Refused -> said.rejection
+            is SystemTrustVerdict.Untrusted -> PeerCertificateRejection.UntrustedBySystem(SERVER_NAME, said.failure)
+            SystemTrustVerdict.Trusted -> fail("a store trusts a certificate that was minted a moment ago")
         }
 
     /** How long the platform's store takes over [served]'s chain on its own, outside any connect: a failure's evidence. */
@@ -219,7 +232,7 @@ class CorePeerClosesAtOnceTests {
     ): String {
         val started = TimeSource.Monotonic.markNow()
         return try {
-            val verdict = withTimeout(STORE_ALONE_WITHIN) { store.evaluate(LOOPBACK, listOf(served.der())) }
+            val verdict = withTimeout(STORE_ALONE_WITHIN) { store.evaluate(SERVER_NAME, listOf(served.der())) }
             "the store alone answered the same chain $verdict in ${started.elapsedNow()}"
         } catch (_: TimeoutCancellationException) {
             "the store alone had not answered the same chain within $STORE_ALONE_WITHIN"
@@ -228,7 +241,9 @@ class CorePeerClosesAtOnceTests {
 
     private companion object {
         const val APP_CODE = 0x2AL
-        const val LOOPBACK = "127.0.0.1"
+
+        /** The name [connectCore] has the server checked for. */
+        const val SERVER_NAME = "localhost"
         val STORE_ALONE_WITHIN = 20.seconds
     }
 }
