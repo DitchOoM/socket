@@ -67,6 +67,9 @@ internal interface Placement {
 
     /** The request content has something new to offer. */
     fun contentReady()
+
+    /** Since when the server could have sent content, as [com.ditchoom.http.ClientConnection.roomSince]: a connection of its own always lets it. */
+    fun roomSince(now: Long): Long = 0L
 }
 
 /** The attempt has no connection yet. */
@@ -666,6 +669,9 @@ internal class Pool(
         /** The silence watch found a call past its limit and is about to end it. */
         const val BEFORE_SILENCE_CUT = 90
         const val AT_SILENCE_READING = 91
+
+        /** It looked for the last time whether a byte came, and is about to take the call's end. */
+        const val AT_SILENCE_VERDICT = 92
 
         /** A reaper found nothing idle, and has not said yet that it ends. */
         const val BEFORE_REAPER_RESTS = 7

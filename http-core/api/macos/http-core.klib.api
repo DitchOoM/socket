@@ -315,6 +315,16 @@ abstract interface com.ditchoom.http.server/ServerResponseBody : com.ditchoom.io
     abstract suspend fun closeWrite(com.ditchoom.sansio/Fields): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.server/ServerResponseBody.closeWrite|closeWrite(com.ditchoom.sansio.Fields){}[0]
 }
 
+abstract interface com.ditchoom.http/BadMessage : com.ditchoom.outcome/End.Violated { // com.ditchoom.http/BadMessage|null[0]
+    abstract interface Header : com.ditchoom.http/BadMessage // com.ditchoom.http/BadMessage.Header|null[0]
+
+    abstract interface Host : com.ditchoom.http/BadMessage // com.ditchoom.http/BadMessage.Host|null[0]
+
+    abstract interface Length : com.ditchoom.http/BadMessage // com.ditchoom.http/BadMessage.Length|null[0]
+
+    abstract interface Status : com.ditchoom.http/BadMessage // com.ditchoom.http/BadMessage.Status|null[0]
+}
+
 abstract interface com.ditchoom.http/BegunCall { // com.ditchoom.http/BegunCall|null[0]
     abstract fun contentReady() // com.ditchoom.http/BegunCall.contentReady|contentReady(){}[0]
     abstract fun leave() // com.ditchoom.http/BegunCall.leave|leave(){}[0]
@@ -338,6 +348,7 @@ abstract interface com.ditchoom.http/ClientConnection { // com.ditchoom.http/Cli
     abstract fun begin(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/CallEvents): com.ditchoom.http/BegunCall // com.ditchoom.http/ClientConnection.begin|begin(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.http.CallEvents){}[0]
     abstract suspend fun awaitEnd(): com.ditchoom.outcome/Failure // com.ditchoom.http/ClientConnection.awaitEnd|awaitEnd(){}[0]
     abstract suspend fun drain() // com.ditchoom.http/ClientConnection.drain|drain(){}[0]
+    open fun roomSince(com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Nanos // com.ditchoom.http/ClientConnection.roomSince|roomSince(com.ditchoom.sansio.Nanos){}[0]
     open suspend fun awaitSign() // com.ditchoom.http/ClientConnection.awaitSign|awaitSign(){}[0]
 }
 

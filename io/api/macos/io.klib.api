@@ -743,6 +743,18 @@ abstract interface com.ditchoom.io.message/MessageReads { // com.ditchoom.io.mes
     abstract fun piece(kotlin/Int, com.ditchoom.io.message/Boundary) // com.ditchoom.io.message/MessageReads.piece|piece(kotlin.Int;com.ditchoom.io.message.Boundary){}[0]
 }
 
+abstract interface com.ditchoom.io.pipe/ReadTurns { // com.ditchoom.io.pipe/ReadTurns|null[0]
+    abstract fun gaveUp() // com.ditchoom.io.pipe/ReadTurns.gaveUp|gaveUp(){}[0]
+    abstract fun took() // com.ditchoom.io.pipe/ReadTurns.took|took(){}[0]
+    abstract fun waits() // com.ditchoom.io.pipe/ReadTurns.waits|waits(){}[0]
+
+    final object Untold : com.ditchoom.io.pipe/ReadTurns { // com.ditchoom.io.pipe/ReadTurns.Untold|null[0]
+        final fun gaveUp() // com.ditchoom.io.pipe/ReadTurns.Untold.gaveUp|gaveUp(){}[0]
+        final fun took() // com.ditchoom.io.pipe/ReadTurns.Untold.took|took(){}[0]
+        final fun waits() // com.ditchoom.io.pipe/ReadTurns.Untold.waits|waits(){}[0]
+    }
+}
+
 abstract interface com.ditchoom.io.pipe/StreamEnder { // com.ditchoom.io.pipe/StreamEnder|null[0]
     abstract fun aborted() // com.ditchoom.io.pipe/StreamEnder.aborted|aborted(){}[0]
     abstract fun closed() // com.ditchoom.io.pipe/StreamEnder.closed|closed(){}[0]
@@ -3171,9 +3183,9 @@ final class com.ditchoom.io.pipe/PieceInbox { // com.ditchoom.io.pipe/PieceInbox
     final val arrived // com.ditchoom.io.pipe/PieceInbox.arrived|{}arrived[0]
         final fun <get-arrived>(): com.ditchoom.io.pipe/Signal // com.ditchoom.io.pipe/PieceInbox.arrived.<get-arrived>|<get-arrived>(){}[0]
 
-    final var emptied // com.ditchoom.io.pipe/PieceInbox.emptied|{}emptied[0]
-        final fun <get-emptied>(): kotlin/Function0<kotlin/Unit> // com.ditchoom.io.pipe/PieceInbox.emptied.<get-emptied>|<get-emptied>(){}[0]
-        final fun <set-emptied>(kotlin/Function0<kotlin/Unit>) // com.ditchoom.io.pipe/PieceInbox.emptied.<set-emptied>|<set-emptied>(kotlin.Function0<kotlin.Unit>){}[0]
+    final var turns // com.ditchoom.io.pipe/PieceInbox.turns|{}turns[0]
+        final fun <get-turns>(): com.ditchoom.io.pipe/ReadTurns // com.ditchoom.io.pipe/PieceInbox.turns.<get-turns>|<get-turns>(){}[0]
+        final fun <set-turns>(com.ditchoom.io.pipe/ReadTurns) // com.ditchoom.io.pipe/PieceInbox.turns.<set-turns>|<set-turns>(com.ditchoom.io.pipe.ReadTurns){}[0]
 
     final fun deliver(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.io.pipe/PieceInbox.deliver|deliver(com.ditchoom.buffer.pool.ByteSegments){}[0]
     final fun ended(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/PieceInbox.ended|ended(com.ditchoom.outcome.End){}[0]

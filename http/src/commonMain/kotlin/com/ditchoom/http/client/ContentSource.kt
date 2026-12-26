@@ -19,7 +19,6 @@ import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlinx.coroutines.yield
-import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 
 /**
@@ -60,8 +59,7 @@ internal class ContentSource(
     /** Packed bytes unpacked since the last that became anything. */
     private var forNothing = 0
 
-    /** Whether [packed] is one of the connection's, which it waits for: its lane asks. */
-    @Volatile
+    /** Whether [packed] is one of the connection's, which it waits for. */
     private var holding: Holding = Holding.Nothing
 
     private sealed interface Holding {
@@ -83,9 +81,6 @@ internal class ContentSource(
     fun begins(packing: Packing) {
         this.packing = packing
     }
-
-    /** Whether the connection waits for something that came to be read. */
-    fun holdsUnread(): Boolean = inbox.holdsPieces() || holding === Holding.APiece
 
     /** The end once a read returned it: of the content, not of the packed bytes. */
     val end: PieceInbox.Peer get() = if (packing === Packing.None) pieces.endRead() else told
@@ -156,7 +151,6 @@ internal class ContentSource(
         packed = ReadBuffer.EMPTY_BUFFER
         pieces.giveBack(piece)
         holding = Holding.Nothing
-        if (!inbox.holdsPieces()) inbox.emptied()
     }
 
     private fun step() {

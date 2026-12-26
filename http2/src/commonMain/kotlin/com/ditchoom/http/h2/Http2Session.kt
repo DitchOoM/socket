@@ -60,6 +60,13 @@ public interface H2Calls {
     @InternalHttpApi
     public fun readiness(): LaneStart
 
+    /**
+     * Whether the server may send no content on any stream, the connection's window being full of what the callers have not released. Not
+     * once some of it was released, though the WINDOW_UPDATE for that is still to go. Lane only.
+     */
+    @InternalHttpApi
+    public fun holdsServerBack(): Boolean
+
     /** How long the answer to a PING may take before a call goes elsewhere: [floor], or twice the round trip when that is longer. */
     @InternalHttpApi
     public fun waitForSign(floor: Duration): Duration

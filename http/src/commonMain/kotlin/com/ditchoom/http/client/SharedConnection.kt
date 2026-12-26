@@ -296,6 +296,8 @@ internal class SharedCall(
         if (was is Begun.Is) was.call.leave()
     }
 
+    override fun roomSince(now: Long): Long = on.connection.roomSince(Nanos(now)).raw
+
     override fun contentReady() {
         val now = begun.load()
         if (now is Begun.Is) now.call.contentReady()

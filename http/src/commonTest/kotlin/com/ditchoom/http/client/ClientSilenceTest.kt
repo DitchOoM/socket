@@ -10,6 +10,9 @@ import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.ClientRig.Companion.A
 import com.ditchoom.http.client.ClientRig.Companion.PLAIN
 import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.ReceiveStream
+import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -17,12 +20,14 @@ import com.ditchoom.outcome.LossKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -303,6 +308,62 @@ internal abstract class SilenceContract {
         }
 
     @Test
+    fun aLookThatEndsAnAttemptTooLateDoesNotEndTheCallAfterIt() =
+        runTest {
+            var beforeTheEnd: (() -> Unit)? = null
+            val rig = rig(pause = { if (it == Pool.AT_SILENCE_VERDICT) beforeTheEnd?.invoke() })
+            val results = ArrayList<HttpResult<Unit>>()
+            var begun = 0
+            val calls =
+                launch(Dispatchers.Unconfined) {
+                    repeat(2) {
+                        begun++
+                        results += rig.http.send(HttpRequest.of(com.ditchoom.http.Method.Get, url())) { body.readEach { }.let { } }
+                    }
+                }
+            runCurrent()
+            val server = server(rig)
+            var begunInTheLook = 0
+            beforeTheEnd = {
+                beforeTheEnd = null
+                server.head(body = 0, end = true)
+                begunInTheLook = begun
+            }
+            pass(rig, 10.seconds)
+            assertEquals(2, begunInTheLook, "the answer came inside the look, and the caller went on to its next call there")
+            assertIs<HttpResult.Success<*>>(results.first())
+            pass(rig, 9.seconds)
+            assertEquals(1, results.size, "the second call has a limit of its own")
+            pass(rig, 1.seconds)
+            assertIs<Silent>(assertIs<HttpResult.NoResponse>(results.last()).why)
+            calls.join()
+            rig.cut()
+        }
+
+    @Test
+    fun aPieceThatCameWhileItsReaderCouldNotRunIsNoSilence() =
+        runTest {
+            val rig = rig()
+            val call = call(rig)
+            runCurrent()
+            val server = server(rig)
+            server.head(body = 10)
+            runCurrent()
+            pass(rig, 5.seconds)
+            // The reader was woken, and its thread has something else to do for longer than the limit.
+            server.piece("first")
+            rig.clock.advance(11.seconds.inWholeNanoseconds)
+            assertFalse(server.endedByClient(), "what was asked for is there: nobody waits for the server")
+            runCurrent()
+            pass(rig, 9.seconds)
+            assertFalse(call.isCompleted, "the reader waits again, for 9 s")
+            pass(rig, 1.seconds)
+            val why = assertIs<End.Lost>(assertIs<HttpResult.Incomplete>(call.await()).why)
+            assertEquals(LossKind.CallSilent, why.why)
+            rig.cut()
+        }
+
+    @Test
     fun aBlockThatReadsBetweenTheLookAndTheSwapStillHasItsSilenceWatched() =
         runTest {
             var readsNow: (() -> Unit)? = null
@@ -333,6 +394,188 @@ internal abstract class SilenceContract {
             runCurrent()
             call.await()
             rig.cut()
+        }
+
+    /** A call whose block reads one piece and is then away from its reads until [back]. */
+    private fun TestScope.awayAfterAPiece(
+        rig: ClientRig,
+        back: CompletableDeferred<Unit>,
+        pieces: Int,
+    ): Deferred<HttpResult<Int>> =
+        async {
+            rig.http.send(HttpRequest.of(com.ditchoom.http.Method.Get, url())) {
+                var got = 0
+                body.readEach {
+                    got += remaining
+                    skip()
+                    if (got == pieces) back.await()
+                }
+                got
+            }
+        }
+
+    @Test
+    fun aBodyTheAppDoesNotReadIsNotCutByALookMadeForAnotherCall() =
+        runTest {
+            val rig = rig()
+            val back = CompletableDeferred<Unit>()
+            val held =
+                async {
+                    rig.http.send(HttpRequest.of(com.ditchoom.http.Method.Get, url())) {
+                        back.await()
+                        body.readEach { }
+                        Unit
+                    }
+                }
+            runCurrent()
+            val server = server(rig)
+            server.head(body = 10)
+            server.piece("first")
+            runCurrent()
+            pass(rig, 11.seconds)
+            // Another call of the same client: its limit is looked at for all calls, the one the app holds too.
+            val other = call(rig)
+            runCurrent()
+            pass(rig, 11.seconds)
+            assertFalse(held.isCompleted, "the app does not read it: that is no silence of the server")
+            back.complete(Unit)
+            runCurrent()
+            server.piece("later", end = true)
+            runCurrent()
+            assertIs<HttpResult.Success<*>>(held.await())
+            other.cancel()
+            runCurrent()
+            rig.cut()
+        }
+
+    @Test
+    fun aBlockThatWorksOnItsLastPiecePastTheLimitIsNotCut() =
+        runTest {
+            val rig = rig()
+            val back = CompletableDeferred<Unit>()
+            val call = awayAfterAPiece(rig, back, pieces = 5)
+            runCurrent()
+            val server = server(rig)
+            server.head(body = 10)
+            server.piece("first")
+            runCurrent()
+            repeat(3) { pass(rig, 11.seconds) }
+            assertFalse(server.endedByClient(), "the app has not asked for more")
+            back.complete(Unit)
+            runCurrent()
+            pass(rig, 9.seconds)
+            assertFalse(call.isCompleted, "the server is waited for from the read on")
+            server.piece("later", end = true)
+            runCurrent()
+            assertEquals(10, call.await().success())
+            rig.cut()
+        }
+
+    @Test
+    fun aServerThatIsSilentOnceTheBlockIsBackAtItsReadsIsCutALimitLater() =
+        runTest {
+            val rig = rig()
+            val back = CompletableDeferred<Unit>()
+            val call = awayAfterAPiece(rig, back, pieces = 5)
+            runCurrent()
+            val server = server(rig)
+            server.head(body = 10)
+            server.piece("first")
+            runCurrent()
+            pass(rig, 1.minutes)
+            back.complete(Unit)
+            runCurrent()
+            pass(rig, 9.seconds)
+            assertFalse(call.isCompleted)
+            pass(rig, 1.seconds)
+            val why = assertIs<End.Lost>(assertIs<HttpResult.Incomplete>(call.await()).why)
+            assertEquals(LossKind.CallSilent, why.why)
+            rig.cut()
+        }
+
+    @Test
+    fun aBlockThatHasNotBegunToReadIsNotCut() =
+        runTest {
+            val rig = rig()
+            val back = CompletableDeferred<Unit>()
+            val call =
+                async {
+                    rig.http.send(HttpRequest.of(com.ditchoom.http.Method.Get, url())) {
+                        back.await()
+                        body.readEach { }
+                        Unit
+                    }
+                }
+            runCurrent()
+            val server = server(rig)
+            server.head(body = 5)
+            runCurrent()
+            repeat(3) { pass(rig, 11.seconds) }
+            assertFalse(server.endedByClient(), "the app has not asked for the content yet")
+            back.complete(Unit)
+            server.piece("first", end = true)
+            runCurrent()
+            assertIs<HttpResult.Success<*>>(call.await())
+            rig.cut()
+        }
+
+    /** A block whose reads each [wait] for [bound] at most and which is [away] between two of them. */
+    private suspend fun TestScope.cutAfterLooks(
+        bound: Duration,
+        away: Duration,
+        looks: Int,
+        wait: suspend ReceiveStream.() -> Unit = { read(Deadline.Within(bound)) { skip() }.let { } },
+    ): List<Boolean> {
+        val rig = rig()
+        val again = ArrayDeque(List(looks) { CompletableDeferred<Unit>() })
+        val steps = again.toList()
+        val call =
+            async {
+                rig.http.send(HttpRequest.of(com.ditchoom.http.Method.Get, url())) {
+                    for (step in steps) {
+                        body.wait()
+                        step.await()
+                    }
+                }
+            }
+        runCurrent()
+        val server = server(rig)
+        server.head(body = 10)
+        runCurrent()
+        val ended = ArrayList<Boolean>()
+        for (step in steps) {
+            testScheduler.advanceTimeBy(bound)
+            pass(rig, bound)
+            ended += server.endedByClient()
+            pass(rig, away)
+            step.complete(Unit)
+            runCurrent()
+        }
+        call.await().let { }
+        rig.cut()
+        return ended
+    }
+
+    @Test
+    fun readsWithADeadlineAddUpToTheLimit() =
+        runTest {
+            assertEquals(listOf(false, false, true), cutAfterLooks(4.seconds, Duration.ZERO, 3), "12 s of waiting in three reads")
+        }
+
+    @Test
+    fun theTimeBetweenReadsWithADeadlineDoesNotCount() =
+        runTest {
+            assertEquals(listOf(false, false, true), cutAfterLooks(4.seconds, 1.minutes, 3), "8 s of waiting in two minutes, then 12 s")
+        }
+
+    @Test
+    fun theTimeAfterAReadThatWasCancelledDoesNotCount() =
+        runTest {
+            val cut =
+                cutAfterLooks(4.seconds, 1.minutes, 3) {
+                    withTimeoutOrNull(4.seconds) { read(Deadline.UntilClosed) { skip() } }.let { }
+                }
+            assertEquals(listOf(false, false, true), cut, "8 s of waiting in two minutes, then 12 s")
         }
 
     @Test

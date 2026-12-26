@@ -74,6 +74,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -168,6 +169,19 @@ internal class Http2Shared(
 
     override suspend fun awaitSign() = sign.load().join()
 
+    private val room = AtomicReference<Room>(Room.Given)
+    private val roomAt = AtomicLong(0)
+
+    /** Whether the server may send content on this connection at all. */
+    private sealed interface Room {
+        object Given : Room
+
+        /** The calls' readers have not read a whole connection window. */
+        object Shut : Room
+    }
+
+    override fun roomSince(now: Nanos): Nanos = if (room.load() === Room.Shut) now else Nanos(roomAt.load())
+
     /**
      * Runs the connection in [scope] until its link ends; answers once the link is up, or why it never was.
      *
@@ -251,6 +265,15 @@ internal class Http2Shared(
         val said = client.verdict(End.WeFinished)
         if (said is End.PeerClosed && said.code == H2Code.Http11Required) http11Required()
         takesNoMore()
+    }
+
+    // The lane alone moves it.
+    private fun giveRoom(at: Nanos) {
+        val next = if (client.holdsServerBack()) Room.Shut else Room.Given
+        if (next === room.load()) return
+        // The time first: whoever finds room finds since when.
+        if (next === Room.Given) roomAt.store(at.raw)
+        room.store(next)
     }
 
     private fun takesNoMore() {
@@ -429,6 +452,7 @@ internal class Http2Shared(
             turnAt = now
             if (input.bytes.hasRemaining()) heard(now)
             val want = inner.onBytes(input, mark, now)
+            giveRoom(now)
             stand()
             return want
         }
@@ -443,6 +467,7 @@ internal class Http2Shared(
             while (halfDone.isNotEmpty()) protocol.cancel(session, halfDone.removeAt(halfDone.lastIndex))
             admit(now)
             val next = inner.onFlush(out, now)
+            giveRoom(now)
             stand()
             return orUntilTheyLeave(next)
         }

@@ -25,6 +25,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Handle
 import com.ditchoom.sansio.CreditedRun
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
@@ -117,15 +118,19 @@ class PieceInbox(
     /** The oldest piece's handle, or [PieceQueue.NONE] when none waits (or somebody else is draining). */
     fun pop(): Long {
         if (!gate.compareAndSet(Gate.Idle, Gate.Taking)) return PieceQueue.NONE
+        // Told before the queue is empty: whoever finds nothing here and then asks whose turn it is must not hear of the wait this piece ended.
+        if (!queue.isEmptyNow()) turns.took()
         val handle = queue.pop()
         gate.store(Gate.Idle)
-        if (handle != PieceQueue.NONE && queue.isEmptyNow()) emptied()
         return handle
     }
 
-    /** Runs when the reader took the last piece waiting: whoever watches the peer's silence starts its clock then, not before. Set once, before the first piece. */
+    /** Whether a piece waits to be taken, as of now: from any thread. */
+    fun holdsPieces(): Boolean = !queue.isEmptyNow()
+
+    /** Told whose turn it is, the reader's or the peer's. Set before the first piece, while nobody reads. */
     @kotlin.concurrent.Volatile
-    var emptied: () -> Unit = {}
+    var turns: ReadTurns = ReadTurns.Untold
 
     /** Waits until the peer's direction is over, or [bound] has passed: whether it is over. */
     suspend fun awaitOver(bound: Duration): Boolean {
@@ -149,9 +154,6 @@ class PieceInbox(
         }
         drain()
     }
-
-    /** Whether pieces arrived that the reader has not taken yet. */
-    fun holdsPieces(): Boolean = !queue.isEmptyNow()
 
     /** Whether a look would find something new: a piece, the peer's end, or that the reader left. */
     internal fun hasNews(): Boolean = !queue.isEmptyNow() || peer.load() is Peer.Over || gone()
@@ -220,6 +222,7 @@ class PieceSource(
             return peer.end
         }
         if (inbox.gone()) return Closed
+        inbox.turns.waits()
         return inbox.looks.await(inbox)
     }
 
@@ -234,10 +237,17 @@ class PieceSource(
                 return peer.end
             }
             if (inbox.gone()) return Closed
-            if (deadline.isInfinite()) {
-                inbox.arrived.await()
-            } else if (withTimeoutOrNull(deadline) { inbox.arrived.await() } == null) {
-                return DeadlinePassed(0)
+            inbox.turns.waits()
+            try {
+                if (deadline.isInfinite()) {
+                    inbox.arrived.await()
+                } else if (withTimeoutOrNull(deadline) { inbox.arrived.await() } == null) {
+                    inbox.turns.gaveUp()
+                    return DeadlinePassed(0)
+                }
+            } catch (e: CancellationException) {
+                inbox.turns.gaveUp()
+                throw e
             }
         }
     }

@@ -27,6 +27,9 @@ import kotlin.coroutines.resumeWithException
 class LookWait {
     private val waiter = AtomicReference<Continuation<Any>>(Nobody)
 
+    // Written by the reader before it can be cancelled in its wait.
+    private var turns: ReadTurns = ReadTurns.Untold
+
     // The reader's own: whose cancellation ends its wait.
     private var job: Watched = Watched.None
 
@@ -57,7 +60,10 @@ class LookWait {
         val waiting = waiter.exchange(Nobody)
         if (waiting === Nobody) return
         val by = waiting.context[Job]
-        if (by == null || by.isActive) waiting.resume(NotNow) else waiting.resumeWithException(by.getCancellationException())
+        if (by == null || by.isActive) return waiting.resume(NotNow)
+        // Before the reader goes on: it is still in its wait.
+        turns.gaveUp()
+        waiting.resumeWithException(by.getCancellationException())
     }
 
     /**
@@ -66,6 +72,7 @@ class LookWait {
      */
     internal suspend fun await(inbox: PieceInbox): Any =
         suspendCoroutineUninterceptedOrReturn { caller ->
+            turns = inbox.turns
             watch(caller.context)
             val waiting = caller.intercepted()
             waiter.store(waiting)
@@ -77,7 +84,10 @@ class LookWait {
                 // Woken, or stopped, already: that resumes it.
                 COROUTINE_SUSPENDED
             } else {
-                if (isCancelled) throw by.getCancellationException()
+                if (isCancelled) {
+                    turns.gaveUp()
+                    throw by.getCancellationException()
+                }
                 NotNow
             }
         }

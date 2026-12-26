@@ -23,6 +23,7 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.keptMemory
 import com.ditchoom.io.pipe.LookWait
 import com.ditchoom.io.pipe.PieceInbox
+import com.ditchoom.io.pipe.ReadTurns
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -86,6 +87,11 @@ internal class LentContent(
         state = State.Begun
     }
 
+    /** Before the block has the content: [turns] is told when a read of it waits for the server. */
+    fun tells(turns: ReadTurns) {
+        inbox.turns = turns
+    }
+
     /** The content is [length] bytes. */
     fun expects(length: ByteCount) = declared.store(length.inWholeBytes)
 
@@ -117,13 +123,8 @@ internal class LentContent(
 
     // ── the block ────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** Whether pieces came that the block has not read: a server held back by them is not silent. */
-    fun holdsUnread(): Boolean = source.holdsUnread()
-
-    /** [then] runs each time the block has read everything that came. */
-    fun whenRead(then: () -> Unit) {
-        inbox.emptied = then
-    }
+    /** Whether a piece came that no read has taken yet, its reader being on its way to it. Any thread. */
+    fun holdsPieces(): Boolean = inbox.holdsPieces()
 
     /** Whether the content is over, read or not. */
     val isOver: Boolean get() = inbox.peer() is PieceInbox.Peer.Over

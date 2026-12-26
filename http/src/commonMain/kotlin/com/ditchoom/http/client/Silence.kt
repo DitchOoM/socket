@@ -1,8 +1,10 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.http.client
 
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.pipe.ReadTurns
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
@@ -17,8 +19,9 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * How long a call may see no progress before the client gives up on it. Silence, not total time: a call waits for the response head, for the
  * next piece of the response content, and for the server to take more of the request content, and every byte of THIS call that moves
- * restarts the wait (on HTTP/2 and HTTP/3 other calls' traffic, pings and a frame header that is not whole do not). Time in which the application itself does not read, or does
- * not give the next piece of its request, does not count. The end is `HttpResult.NoResponse` of [com.ditchoom.http.Silent] (or, for content
+ * restarts the wait (on HTTP/2 and HTTP/3 other calls' traffic, pings and a frame header that is not whole do not). Time in which the
+ * application itself does not read, or does not give the next piece of its request, does not count; on HTTP/2 neither does time in which
+ * the answers it does not read fill the connection's window, for no call on that connection: it begins again once some of them is read. The end is `HttpResult.NoResponse` of [com.ditchoom.http.Silent] (or, for content
  * already begun, an incomplete one ending in `End.Lost(LossKind.CallSilent)`); HTTP/1.1 ends the connection, HTTP/2 and HTTP/3 reset only the
  * stream. After an upgrade or a CONNECT the protocol that took over sets its own. Connecting has its own budget.
  *
@@ -117,6 +120,88 @@ internal fun Silence.nanos(): Long =
         Silence.Off -> 0L
         is Silence.After -> limit.inWholeNanoseconds.coerceAtLeast(1L)
     }
+
+/** What an attempt of a call waits for. Each says in [Reception.silenceDue] whether a clock runs in it. */
+internal sealed interface Wait {
+    object Nothing : Wait
+
+    /** The application's next piece of the request. */
+    object App : Wait
+
+    /** The network, to take what there is of the request. */
+    object Upload : Wait
+
+    object Head : Wait
+
+    /** Content that is read whole. */
+    object Content : Wait
+
+    /** Content that a block reads: the server's silence only while a read waits ([BlockTurns]). */
+    object BlocksRead : Wait
+}
+
+/** From when on a call's wait is the server's alone. */
+internal interface ServersTurn {
+    /** The latest time at which something other than the server was the reason that nothing came, for what was [asked] of it then. */
+    fun since(
+        asked: Long,
+        now: Long,
+    ): Long
+}
+
+/**
+ * How long the server let the reads of a block wait: the clock begins with a read that finds nothing and stops as the reader has a piece. A
+ * read that gave up (its deadline, a cancel) leaves its time to the next one, so a block that asks again and again meets the limit too.
+ */
+internal class BlockTurns(
+    private val watch: SilenceWatch,
+    private val servers: ServersTurn,
+) : ReadTurns {
+    private sealed interface Turn {
+        object Blocks : Turn
+
+        object Servers : Turn
+    }
+
+    private val turn = AtomicReference<Turn>(Turn.Blocks)
+    private val since = AtomicLong(0)
+    private var limit = 0L
+
+    // The reader's own: how long the reads that gave up had waited since the last piece.
+    private var waited = 0L
+
+    val isServers: Boolean get() = turn.load() === Turn.Servers
+
+    /** Since when the server lets the block wait, less what the block was away for. Only while it [isServers]. */
+    val asked: Long get() = since.load()
+
+    /** Another content, before its block has it: silent after [limit] nanoseconds. */
+    fun begin(limit: Long) {
+        this.limit = limit
+        waited = 0
+        turn.store(Turn.Blocks)
+    }
+
+    override fun waits() {
+        if (isServers) return
+        val from = watch.now() - waited
+        since.store(from)
+        turn.store(Turn.Servers)
+        watch.arm(from.afterNanos(limit))
+    }
+
+    override fun took() {
+        waited = 0
+        if (isServers) turn.store(Turn.Blocks)
+    }
+
+    override fun gaveUp() {
+        if (!isServers) return
+        val now = watch.now()
+        waited = maxOf(0L, now - servers.since(since.load(), now))
+        turn.store(Turn.Blocks)
+    }
+}
 
 /**
  * The silence of every call of a client, watched by one timer: calls that are in a wait register in a slot, a progress is a store into the

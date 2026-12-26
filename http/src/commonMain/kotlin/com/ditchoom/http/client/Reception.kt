@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalIoApi::class)
 
 package com.ditchoom.http.client
 
@@ -38,6 +38,8 @@ import com.ditchoom.http.nameIs
 import com.ditchoom.http.retryAfter
 import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.valueBytes
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.pipe.ReadTurns
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -76,7 +78,8 @@ internal class Reception(
     private val maxContent: Long,
     /** The caller was cancelled as it waited: whoever made this leaves it, in the canceller's thread. */
     private val cancelledIn: (Reception) -> Unit = { it.leave() },
-) : Receiver {
+) : Receiver,
+    ServersTurn {
     private val handover = Handover()
 
     /** [Unasked] until the caller waits, then the caller, then [Answered]: whoever takes the caller out resumes it. */
@@ -208,39 +211,43 @@ internal class Reception(
     /** The limit of the next attempts in nanoseconds; 0 when the call has none. Set by the caller before [begin]. */
     var silenceNs = 0L
 
-    /** What the attempt waits for: [W_NONE], [W_APP] (the application's turn: no clock runs), [W_UPLOAD], [W_HEAD] or [W_CONTENT]. */
-    private val waiting = AtomicInt(W_NONE)
+    /** What the attempt waits for. */
+    private val waiting = AtomicReference<Wait>(Wait.Nothing)
 
     /** The watch's reading at the last byte of this attempt that moved, or at the start of the wait. */
     private val moved = AtomicLong(0)
 
-    /** [V_OPEN], or [V_SILENT] when the silence ended the attempt, or [V_DONE] when the attempt ended first: one winner. */
-    private val verdict = AtomicInt(V_OPEN)
+    /** Whose turn it is in a content that a block reads. */
+    private val block = BlockTurns(pool.silence, this)
+
+    /**
+     * The attempt's [Turn] and [V_OPEN], or how the silence ended it, or [V_DONE] when the attempt ended first: one winner. With the turn in
+     * it, a look at one attempt never ends the next, however late the look is.
+     */
+    private val verdict = AtomicLong(V_DONE)
     private val slot = AtomicInt(-1)
 
-    /** What the wait for the head is called when it goes silent. Written before [waiting] says [W_HEAD], read after. */
+    /** What the wait for the head is called when it goes silent. Written before [waiting] says [Wait.Head], read after. */
     private var headWait: SilentWait = SilentWait.Head
 
     /** Whether the client's silence limit, not the peer or a link, ended this attempt. */
-    val isSilent: Boolean get() = verdict.load() == V_SILENT
+    val isSilent: Boolean get() = verdict.load() and V_STATE >= V_SILENT
 
     /** Starts watching the attempt in [wait] (only when the call has a limit). */
-    private fun watching(wait: Int) {
+    private fun watching(wait: Wait) {
         val watch = pool.silence
         if (silenceNs == 0L) return
         val before = waiting.exchange(wait)
-        if (before == wait) return
+        if (before === wait) return
         if (slot.load() < 0) slot.store(watch.add(this))
-        if (wait == W_APP) return
+        if (wait === Wait.App) return
         val now = watch.now()
         moved.store(now)
         watch.arm(now.afterNanos(silenceNs))
     }
 
-    /** The block has read what came: the server is waited for again. */
-    private val read: () -> Unit = {
-        if (waiting.compareAndSet(W_READING, W_NONE)) watching(W_CONTENT)
-    }
+    /** The wait for content, once a head came: of the block that reads it, or of nobody but this. */
+    private fun contentWait(): Wait = if (begun is Delivery.ToBlock) Wait.BlocksRead else Wait.Content
 
     private fun progress() {
         if (silenceNs == 0L) return
@@ -251,53 +258,67 @@ internal class Reception(
     private fun unwatch() {
         val at = slot.exchange(-1)
         if (at < 0) return
-        waiting.store(W_NONE)
+        waiting.store(Wait.Nothing)
         pool.silence.remove(this, at)
     }
 
     /** The watch's look at this attempt at [now]: when it falls due next, or [SilenceWatch.NEVER]; an attempt past its limit is ended here. */
     fun silenceDue(now: Long): Long {
-        var wait = waiting.load()
-        if (wait == W_NONE || verdict.load() != V_OPEN) return SilenceWatch.NEVER
-        var since = moved.load()
-        var given = 0L
-        if (wait == W_APP) {
-            // The writer gave pieces the connection has not taken: it is the server that does not take them, from when they were given.
-            val flow = content
-            given = if (flow is RequestContent.Written && flow.outflow.isLentOut) flow.outflow.pendingSince.load() else 0L
-            // Nothing given yet: no clock runs; looked at again a limit from now, for the piece that may be given before then.
-            if (given == 0L) return now.afterNanos(silenceNs)
-            wait = W_UPLOAD
-            since = maxOf(since, given)
-        }
-        val due = since.afterNanos(silenceNs)
-        if (now < due) return due
-        val flow = begun
-        // The application holds what it has not read: the server may be held back by that, which is no silence of its.
-        if (wait == W_CONTENT && flow is Delivery.ToBlock && flow.content.holdsUnread()) {
-            // No clock runs until the block has read what came: [read] starts it again. One compare-and-set takes the state, and the block may
-            // have read everything between the look above and here (its read found W_CONTENT and did nothing): look again after the swap.
-            pool.pause(Pool.AT_SILENCE_READING)
-            if (waiting.compareAndSet(W_CONTENT, W_READING)) {
-                if (flow.content.holdsUnread()) return SilenceWatch.NEVER
-                read()
+        val open = verdict.load()
+        if (open and V_STATE != V_OPEN) return SilenceWatch.NEVER
+        // Every wait says here whether a clock runs in it: the watch looks at all calls each time one of them falls due.
+        return when (waiting.load()) {
+            Wait.Nothing -> SilenceWatch.NEVER
+            Wait.App -> {
+                // The writer gave pieces the connection has not taken: it is the server that does not take them, from when they were given.
+                val flow = content
+                val given = if (flow is RequestContent.Written && flow.outflow.isLentOut) flow.outflow.pendingSince.load() else 0L
+                // Nothing given yet: no clock runs; looked at again a limit from now, for the piece that may be given before then.
+                if (given == 0L) now.afterNanos(silenceNs) else cutIfDue(open, now, given, V_SILENT_UPLOAD)
             }
-            return SilenceWatch.NEVER
+            Wait.Upload -> cutIfDue(open, now, 0L, V_SILENT_UPLOAD)
+            Wait.Head, Wait.Content -> cutIfDue(open, now, 0L, V_SILENT)
+            Wait.BlocksRead -> {
+                // In this order: a piece found taken was said to be taken before that. One that is there has a reader on its way to it.
+                if (!holdsPieces() && block.isServers) return cutIfDue(open, now, block.asked, V_SILENT)
+                // No clock runs until a read waits, which arms the watch itself.
+                pool.pause(Pool.AT_SILENCE_READING)
+                SilenceWatch.NEVER
+            }
         }
+    }
+
+    /** Neither a byte of the call moved since, nor was the server held back by what this side has not read, of this call or another. */
+    override fun since(
+        asked: Long,
+        now: Long,
+    ): Long = maxOf(moved.load(), asked, placement.roomSince(now))
+
+    private fun holdsPieces(): Boolean = begun.let { it is Delivery.ToBlock && it.content.holdsPieces() }
+
+    /**
+     * Ends the attempt whose verdict was [open], as [silent], when it was the server's turn for the limit ([since]), of whom something was
+     * [asked]; else when that falls due.
+     */
+    private fun cutIfDue(
+        open: Long,
+        now: Long,
+        asked: Long,
+        silent: Long,
+    ): Long {
+        val due = since(asked, now).afterNanos(silenceNs)
+        if (now < due) return due
         pool.pause(Pool.BEFORE_SILENCE_CUT)
         // A byte that came while this looked wins: the call goes on.
-        val latest = maxOf(moved.load(), given).afterNanos(silenceNs)
+        val latest = since(asked, now).afterNanos(silenceNs)
         if (latest > now) return latest
-        if (!verdict.compareAndSet(V_OPEN, V_SILENT)) return SilenceWatch.NEVER
-        val limit = silenceNs.nanoseconds
-        fault =
-            when (wait) {
-                W_CONTENT -> Fault.None
-                // An answer that had begun is cut in its content, whatever of the request was still to go.
-                W_UPLOAD -> if (status != 0) Fault.None else Fault.Is(Silent(SilentWait.Upload, limit))
-                else -> Fault.Is(Silent(headWait, limit))
-            }
-        placement.cut(lease)
+        // Read before the end is taken: once it is, the attempt may be over and this may be the next one's.
+        val at = placement
+        val under = lease
+        // Its connection is about to have it: there is nothing to end yet.
+        if (at === NotPlaced) return now.afterNanos(silenceNs)
+        pool.pause(Pool.AT_SILENCE_VERDICT)
+        if (verdict.compareAndSet(open, open or silent)) at.cut(under)
         return SilenceWatch.NEVER
     }
 
@@ -352,9 +373,9 @@ internal class Reception(
         begun = Delivery.Decoded
         waiter.store(Unasked)
         unwatch()
-        verdict.store(V_OPEN)
         turn = handover.begin()
-        if (silenceNs != 0L) watching(if (content is RequestContent.Written || content is RequestContent.Whole) W_UPLOAD else W_HEAD)
+        verdict.store(turn.number shl V_BITS or V_OPEN)
+        if (silenceNs != 0L) watching(if (content is RequestContent.Written || content is RequestContent.Whole) Wait.Upload else Wait.Head)
         return turn
     }
 
@@ -487,7 +508,7 @@ internal class Reception(
         packing = packingOf(response.fields, coding, head.method, code)
         if (packing !== Packing.None) most = mostPacked(maxContent)
         // The content is what is waited for now, unless the request is still going out: its own waits end first.
-        if (waiting.load() == W_HEAD) watching(W_CONTENT)
+        if (waiting.load() === Wait.Head) watching(Wait.Content)
         if (tracking !== CallProgress.Off && isAnswer(code)) declaredLength(response.fields) { tracking.downloads(it) }
         val flow = content
         // The server said no: its writer's next write fails, and the answer is read on (RFC 9112 section 9.5, RFC 9113 section 8.1).
@@ -508,7 +529,8 @@ internal class Reception(
         begun = to
         if (to is Delivery.ToBlock) {
             to.content.begins(packing)
-            to.content.whenRead(if (silenceNs != 0L) read else NoRead)
+            to.content.tells(if (silenceNs != 0L) block.also { it.begin(silenceNs) } else ReadTurns.Untold)
+            if (waiting.load() === Wait.Content) watching(Wait.BlocksRead)
         }
         // The caller takes the content from here, as it comes.
         if (to is Delivery.ToBlock) declaredLength(response.fields) { to.content.expects(it) }
@@ -612,7 +634,7 @@ internal class Reception(
 
     /** The link took the last byte of [turn]'s request: the head, or for a head that came already the content, is what is waited for. */
     fun requestLeft(turn: Turn) {
-        if (silenceNs != 0L && admits(turn)) watching(if (status != 0) W_CONTENT else W_HEAD)
+        if (silenceNs != 0L && admits(turn)) watching(if (status != 0) contentWait() else Wait.Head)
     }
 
     /** The peer took no more of [turn]'s content, with [code]: its answer is waited for from now on, whatever the application still has to give. */
@@ -640,11 +662,11 @@ internal class Reception(
             flow.writeTo(out, ::took)
             if (silenceNs != 0L) {
                 when {
-                    flow.isFinished -> watching(W_UPLOAD)
+                    flow.isFinished -> watching(Wait.Upload)
                     // The end is taken, not gone: [requestLeft] says when it is.
                     // The connection has no room: it is the server that does not take it. Otherwise the application has not given the next piece.
-                    flow.isHeld -> watching(W_UPLOAD)
-                    else -> watching(W_APP)
+                    flow.isHeld -> watching(Wait.Upload)
+                    else -> watching(Wait.App)
                 }
             }
         } catch (e: ContentLengthMismatch) {
@@ -701,11 +723,7 @@ internal class Reception(
         if (!admits(turn)) return
         this.outcome = outcome
         // One winner: the end came before the watch looked, or the watch ended the attempt first and its end is what this was.
-        if (!verdict.compareAndSet(V_OPEN, V_DONE) && silentInContent()) {
-            this.end = End.Lost(LossKind.CallSilent)
-        } else {
-            this.end = end
-        }
+        this.end = if (settled(turn) == V_DONE) end else silentEnd(end)
         unwatch()
         val end = this.end
         if (outcome == O_NOT_PROCESSED || end !is End) return
@@ -742,7 +760,23 @@ internal class Reception(
         if (handover.admit(turn) == Admission.Left) finish(turn).let { }
     }
 
-    private fun silentInContent(): Boolean = verdict.load() == V_SILENT && fault === Fault.None
+    /** [V_DONE], or how the silence ended [turn] before this could. */
+    private fun settled(turn: Turn): Long {
+        val open = turn.number shl V_BITS or V_OPEN
+        return if (verdict.compareAndSet(open, open or V_DONE)) V_DONE else verdict.load() and V_STATE
+    }
+
+    /** What an attempt that the silence ended comes to: an answer that had begun is cut in its content, whatever of the request was still to go. */
+    private fun silentEnd(end: Failure): Failure {
+        if (status != 0) return if (fault === Fault.None) End.Lost(LossKind.CallSilent) else end
+        if (fault === Fault.None) {
+            val wait = if (verdict.load() and V_STATE == V_SILENT_UPLOAD) SilentWait.Upload else headWait
+            fault = Fault.Is(Silent(wait, silenceNs.nanoseconds))
+        }
+        return end
+    }
+
+    private fun silentInContent(): Boolean = isSilent && fault === Fault.None
 
     /** [turn]'s content is over with [end], for the block that had begun to read it ([begun], read before [finish] let the caller go). */
     fun endDelivery(
@@ -792,16 +826,13 @@ internal class Reception(
         /** The most content of a followed redirect that is read, so that its connection can be used again. */
         private const val REDIRECT_BOUND = 16_384L
 
-        private val NoRead: () -> Unit = {}
-        private const val W_NONE = 0
-        private const val W_APP = 1
-        private const val W_UPLOAD = 2
-        private const val W_HEAD = 3
-        private const val W_CONTENT = 4
-        private const val W_READING = 5
-        private const val V_OPEN = 0
-        private const val V_SILENT = 1
-        private const val V_DONE = 2
+        // How an attempt ended, in the low bits of its verdict; the silent ones last.
+        private const val V_BITS = 2
+        private const val V_STATE = 3L
+        private const val V_OPEN = 0L
+        private const val V_DONE = 1L
+        private const val V_SILENT = 2L
+        private const val V_SILENT_UPLOAD = 3L
 
         private const val OFFER_NONE = 0
         private const val OFFER_PIECE = 1

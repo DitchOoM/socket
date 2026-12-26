@@ -3848,14 +3848,14 @@ public final class com/ditchoom/io/pipe/PieceInbox {
 	public final fun deliver-XKxGLLw (J)V
 	public final fun ended (Lcom/ditchoom/outcome/End;)V
 	public final fun getArrived ()Lcom/ditchoom/io/pipe/Signal;
-	public final fun getEmptied ()Lkotlin/jvm/functions/Function0;
+	public final fun getTurns ()Lcom/ditchoom/io/pipe/ReadTurns;
 	public final fun gone ()Z
 	public final fun holdsPieces ()Z
 	public final fun leave ()V
 	public final fun peer ()Lcom/ditchoom/io/pipe/PieceInbox$Peer;
 	public final fun pop ()J
 	public final fun renew ()V
-	public final fun setEmptied (Lkotlin/jvm/functions/Function0;)V
+	public final fun setTurns (Lcom/ditchoom/io/pipe/ReadTurns;)V
 }
 
 public abstract interface class com/ditchoom/io/pipe/PieceInbox$Peer {
@@ -3897,6 +3897,19 @@ public final class com/ditchoom/io/pipe/PieceSource : com/ditchoom/io/chunk/Chun
 	public fun now ()Ljava/lang/Object;
 	public fun placing (Lcom/ditchoom/io/decode/LoopFrameAsk;)V
 	public final fun renew ()V
+}
+
+public abstract interface class com/ditchoom/io/pipe/ReadTurns {
+	public abstract fun gaveUp ()V
+	public abstract fun took ()V
+	public abstract fun waits ()V
+}
+
+public final class com/ditchoom/io/pipe/ReadTurns$Untold : com/ditchoom/io/pipe/ReadTurns {
+	public static final field INSTANCE Lcom/ditchoom/io/pipe/ReadTurns$Untold;
+	public fun gaveUp ()V
+	public fun took ()V
+	public fun waits ()V
 }
 
 public final class com/ditchoom/io/pipe/Signal {

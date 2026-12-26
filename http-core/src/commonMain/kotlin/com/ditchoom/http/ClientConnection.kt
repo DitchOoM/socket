@@ -139,6 +139,13 @@ public interface ClientConnection {
      */
     public val standing: ConnectionStanding
 
+    /**
+     * Since when, on the connection's clock, the peer could have sent content: [now] while this side gives it no room on the connection
+     * because of what the calls' readers have not read, else when it last gave some, or [Nanos] of 0 when it always had room. A peer held
+     * back so is not silent, whichever call waits.
+     */
+    public fun roomSince(now: Nanos): Nanos = Nanos(0)
+
     /** Waits while [standing] is [ConnectionStanding.Suspect]. A connection that never is has nothing to wait for. */
     public suspend fun awaitSign(): Unit = Unit
 

@@ -392,6 +392,9 @@ public class H2Client(
             else -> LaneStart.Started
         }
 
+    @InternalHttpApi
+    override fun holdsServerBack(): Boolean = link.connReceive == 0L && link.connConsumed == 0L
+
     /**
      * How long a caller should wait for the sign of life a probe asks for: [floor], or twice the round trip of the last probe's PING
      * when that was longer. Before any probe was answered nothing was measured and it is [floor].
@@ -556,7 +559,10 @@ public class H2Client(
         slot: Slot,
         code: H2Code,
     ) {
-        watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Peer, code) }
+        watch.tell(
+            Http2,
+            Level.Warning,
+        ) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Peer, code, End.PeerReset(code)) }
         val end = End.PeerReset(code)
         if (slot.receive != Receive.Done) endExchange(slot, end)
         link.notePeerClosed(slot.id, reset = true)
