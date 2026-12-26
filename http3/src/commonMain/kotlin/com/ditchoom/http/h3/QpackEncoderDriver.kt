@@ -4,6 +4,7 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,8 +33,12 @@ internal class QpackEncoderDriver(
     private val encoder = QpackEncoder(peerMaxCapacity, peerMaxBlockedStreams)
     private val mutex = Mutex()
 
-    // What ended while another had the lock, which may wait for the peer's credit: at most a few a stream open meanwhile.
+    // What ended while another had the lock, which may wait for the peer's credit. Nothing is encoded meanwhile, so it is at most what was encoded
+    // before: a few a stream open then.
     private val ended = Channel<Ended>(Channel.UNLIMITED)
+
+    // The streams that were over meanwhile, which may be any number: as many as the encoder has notes, the newest. A note that stays does no harm.
+    private val over = Channel<Http3StreamId>(QpackEncoder.MAX_CANCELLED_NOTED, BufferOverflow.DROP_OLDEST)
 
     private sealed interface Ended {
         /** Given up unsent. */
@@ -43,11 +48,6 @@ internal class QpackEncoderDriver(
 
         /** Over with nothing of it handed to QUIC. */
         class NeverReached(
-            val stream: Http3StreamId,
-        ) : Ended
-
-        /** No section comes for it any more. */
-        class Over(
             val stream: Http3StreamId,
         ) : Ended
     }
@@ -102,11 +102,17 @@ internal class QpackEncoderDriver(
     override fun neverReached(stream: Http3StreamId) = ends(Ended.NeverReached(stream))
 
     override fun streamOver(stream: Http3StreamId) {
-        if (noted != 0) ends(Ended.Over(stream))
+        if (noted == 0) return
+        over.trySend(stream)
+        letGoIfNobodyEncodes()
     }
 
     private fun ends(what: Ended) {
         ended.trySend(what)
+        letGoIfNobodyEncodes()
+    }
+
+    private fun letGoIfNobodyEncodes() {
         if (!mutex.tryLock()) return
         try {
             letGoEnded()
@@ -117,14 +123,14 @@ internal class QpackEncoderDriver(
 
     private fun letGoEnded() {
         while (true) {
-            when (val what = ended.tryReceive().getOrNull() ?: return) {
+            when (val what = ended.tryReceive().getOrNull() ?: break) {
                 is Ended.Section -> encoder.letGo(what.section)
                 is Ended.NeverReached -> encoder.letGoOf(what.stream)
-                is Ended.Over -> {
-                    encoder.streamOver(what.stream)
-                    noted = encoder.cancelledStreams
-                }
             }
+        }
+        while (true) {
+            encoder.streamOver(over.tryReceive().getOrNull() ?: return)
+            noted = encoder.cancelledStreams
         }
     }
 

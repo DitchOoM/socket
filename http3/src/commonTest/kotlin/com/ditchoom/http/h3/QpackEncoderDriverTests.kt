@@ -312,6 +312,29 @@ class QpackEncoderDriverTests {
             assertEquals(0, driver.cancelledStreams())
         }
 
+    /**
+     * Streams are over while a section waits for the peer's credit with the lock, more of them than there can be notes: what is kept of that has
+     * an end, and the latest are what is kept.
+     */
+    @Test
+    fun streamsThatAreOverWhileASectionWaitsForRoomAreKeptUpToALimit() =
+        recordedTest {
+            for ((over, notes) in listOf(1L to 1, 1000L to 0)) {
+                val stream = EncoderStream()
+                val driver = started(stream)
+                stream.room.complete(Unit)
+                driver.processDecoderInstruction(QpackDecoderInstruction.StreamCancellation(Http3StreamId(4 * over)))
+                stream.room = CompletableDeferred()
+                val waits = async(start = CoroutineStart.UNDISPATCHED) { driver.encodeSection(a, Http3StreamId(8000), pool) }
+                for (n in 1L..1000) driver.streamOver(Http3StreamId(4 * n))
+                assertEquals(1, driver.cancelledStreams(), "the lock is taken")
+                stream.room.complete(Unit)
+                waits.await().payload.freeIfNeeded()
+                driver.encodeSection(a, Http3StreamId(8004), pool).payload.freeIfNeeded()
+                assertEquals(notes, driver.cancelledStreams(), "stream $over of 1000")
+            }
+        }
+
     /** A peer may name any stream, also ones it never opened: what is kept of that has an end, and the latest are what is kept. */
     @Test
     fun cancellationsOfStreamsThatNeverComeAreNotedUpToALimit() =

@@ -37,7 +37,7 @@ public class Http3Connector(
                     { connection ->
                         val job = SupervisorJob()
                         val scope = CoroutineScope(job + connection.link.connection.dispatcher + CoroutineName("h3-calls"))
-                        val lane = Http3Lane(connection, scope, Scheme.Https).watching()
+                        val lane = Http3Lane(connection, scope, Scheme.Https, options.flowControl.initialMaxStreamDataBidiLocal).watching()
                         // The calls' own scope ends with the connection, once every call heard its last event.
                         scope.launch {
                             lane.awaitEnd()

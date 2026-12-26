@@ -30,6 +30,7 @@ import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.ObservableQuicLink
+import com.ditchoom.quic.PeerRoom
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -112,6 +113,20 @@ internal class QuicLink(
     /** The clock the connection's config measures its waits on: a simulation's virtual time moves it. */
     @com.ditchoom.sansio.ExperimentalSansIoApi
     val clock: com.ditchoom.sansio.Clock get() = config.clock
+
+    /** [PeerRoom.heldBack] of the connection; never for one that does not say. */
+    fun heldBack(): Duration =
+        when (val said = connection) {
+            is PeerRoom -> said.heldBack()
+            else -> Duration.ZERO
+        }
+
+    /** [PeerRoom.givesRoom] of the connection; always for one that does not say. */
+    fun givesRoom(): Boolean =
+        when (val said = connection) {
+            is PeerRoom -> said.givesRoom()
+            else -> true
+        }
 
     /** The streams this side read no further because the peer sent too much to ignore on them. */
     val givenUp = StreamsGivenUp(config.clock)

@@ -214,7 +214,7 @@ internal class Reception(
     /** What the attempt waits for. */
     private val waiting = AtomicReference<Wait>(Wait.Nothing)
 
-    /** The watch's reading at the last byte of this attempt that moved, or at the start of the wait. */
+    /** The server's time ([serversTime]) at the last byte of this attempt that moved, or at the start of the wait. */
     private val moved = AtomicLong(0)
 
     /** Whose turn it is in a content that a block reads. */
@@ -242,7 +242,7 @@ internal class Reception(
         if (slot.load() < 0) slot.store(watch.add(this))
         if (wait === Wait.App) return
         val now = watch.now()
-        moved.store(now)
+        moved.store(serversTime(now))
         watch.arm(now.afterNanos(silenceNs))
     }
 
@@ -251,8 +251,7 @@ internal class Reception(
 
     private fun progress() {
         if (silenceNs == 0L) return
-        val watch = pool.silence
-        moved.store(watch.now())
+        moved.store(serversTime(pool.silence.now()))
     }
 
     private fun unwatch() {
@@ -288,11 +287,11 @@ internal class Reception(
         }
     }
 
-    /** Neither a byte of the call moved since, nor was the server held back by what this side has not read, of this call or another. */
-    override fun since(
-        asked: Long,
-        now: Long,
-    ): Long = maxOf(moved.load(), asked, placement.roomSince(now))
+    /** The time of the server the attempt is on, less what the app's unread answers took of it. */
+    override fun serversTime(now: Long): Long = placement.serversTime(now)
+
+    /** No byte of the call moved since. */
+    override fun since(asked: Long): Long = maxOf(moved.load(), asked)
 
     private fun holdsPieces(): Boolean = begun.let { it is Delivery.ToBlock && it.content.holdsPieces() }
 
@@ -306,12 +305,12 @@ internal class Reception(
         asked: Long,
         silent: Long,
     ): Long {
-        val due = since(asked, now).afterNanos(silenceNs)
-        if (now < due) return due
+        val left = leftAt(now, asked)
+        if (left > 0) return lookAgain(now, left)
         pool.pause(Pool.BEFORE_SILENCE_CUT)
         // A byte that came while this looked wins: the call goes on.
-        val latest = since(asked, now).afterNanos(silenceNs)
-        if (latest > now) return latest
+        val latest = leftAt(now, asked)
+        if (latest > 0) return lookAgain(now, latest)
         // Read before the end is taken: once it is, the attempt may be over and this may be the next one's.
         val at = placement
         val under = lease
@@ -321,6 +320,18 @@ internal class Reception(
         if (verdict.compareAndSet(open, open or silent)) at.cut(under)
         return SilenceWatch.NEVER
     }
+
+    /** How much of the limit is left at [now] of a wait that was [asked]. */
+    private fun leftAt(
+        now: Long,
+        asked: Long,
+    ): Long = since(asked).afterNanos(silenceNs) - serversTime(now)
+
+    /** With [left] of the limit left: then, or a whole limit later while the server's time stands still, since nothing tells when it goes on. */
+    private fun lookAgain(
+        now: Long,
+        left: Long,
+    ): Long = now.afterNanos(if (placement.givesRoom()) left else silenceNs)
 
     private val cancelled: CompletionHandler = { cancelledIn(this) }
 
@@ -386,6 +397,8 @@ internal class Reception(
     ) {
         this.placement = placement
         this.seq = seq
+        // Its stamps are in the time of the server it is on.
+        progress()
         val flow = content
         if (flow is RequestContent.Written) flow.outflow.carriedBy(placement, lease)
     }

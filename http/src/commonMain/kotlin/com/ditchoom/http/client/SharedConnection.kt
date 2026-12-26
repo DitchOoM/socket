@@ -296,7 +296,9 @@ internal class SharedCall(
         if (was is Begun.Is) was.call.leave()
     }
 
-    override fun roomSince(now: Long): Long = on.connection.roomSince(Nanos(now)).raw
+    override fun serversTime(now: Long): Long = on.connection.peersTime(Nanos(now)).raw
+
+    override fun givesRoom(): Boolean = on.connection.givesRoom()
 
     override fun contentReady() {
         val now = begun.load()

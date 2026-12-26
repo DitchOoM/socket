@@ -46,6 +46,11 @@ internal abstract class SeamSendStream :
 
     override fun resetUnfinished(code: QuicAppErrorCode) = reset(code)
 
+    /** No caller of a fake shares its thread with others that wait for a turn. */
+    override fun turnDue(): Boolean = false
+
+    override suspend fun giveTurn() = Unit
+
     /** What this stream takes, it takes for the peer: nothing waits in a queue of its own. */
     override fun whenNothingWent(then: () -> Unit) = Unit
 }

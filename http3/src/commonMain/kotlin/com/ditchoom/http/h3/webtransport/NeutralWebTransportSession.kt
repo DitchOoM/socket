@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.io.Arrival
@@ -32,6 +33,7 @@ import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.TooLarge
 import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.asEnd
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.webtransport.WebTransportAppErrorCode
@@ -193,7 +195,7 @@ internal class NeutralWebTransportSession(
 
     override suspend fun openUni(wait: Deadline): StreamOpen<WebTransportSendStream> =
         when (val opened = session.openSendStream(wait)) {
-            is WebTransportStreamOpen.Opened -> StreamOpen.Opened(NeutralSendStream(opened.stream, session))
+            is WebTransportStreamOpen.Opened -> StreamOpen.Opened(NeutralSendStream(opened.stream) { session.bufferFactory })
             is WebTransportStreamOpen.NotOpened -> opened.toNeutral()
         }
 
@@ -297,9 +299,9 @@ private sealed interface SendDirection {
 }
 
 /** The sending half of a stream: its direction's state beside the rich stream's own. */
-private class NeutralSendStream(
+internal class NeutralSendStream(
     private val rich: RichSend,
-    private val session: Http3Session,
+    memoryOf: () -> BufferFactory,
 ) : WebTransportSendStream {
     private val direction = AtomicReference<SendDirection>(SendDirection.Open)
 
@@ -308,7 +310,7 @@ private class NeutralSendStream(
     // Closed by the stream when its sending direction is over, however it ends.
     private val sends: OneByOneSends =
         ScopedSends(
-            { session.bufferFactory },
+            memoryOf,
             rich.live.session.table.link.clock,
             cut = { reset(CUT) },
         ) { buffer, wait -> write(buffer, wait) }
@@ -334,7 +336,7 @@ private class NeutralSendStream(
             SendDirection.Open, SendDirection.Finishing -> Unit
         }
         val length = buffer.remaining()
-        return when (val written = rich.write(buffer, policy = policyOf(wait))) {
+        return when (val written = rich.writePart(buffer, SendEnd.More, policyOf(wait))) {
             // The rich write reads in place and never moves the cursor; a scoped send takes the bytes, so it moves past them.
             WebTransportWrite.Written -> {
                 buffer.position(buffer.position() + length)
@@ -423,7 +425,7 @@ private class NeutralStream(
     rich: RichBidi,
     session: Http3Session,
 ) : WebTransportStream {
-    override val send: NeutralSendStream = NeutralSendStream(rich.send, session)
+    override val send: NeutralSendStream = NeutralSendStream(rich.send) { session.bufferFactory }
     override val receive: WebTransportReceiveStream = NeutralReceiveStream(rich.receive)
 }
 

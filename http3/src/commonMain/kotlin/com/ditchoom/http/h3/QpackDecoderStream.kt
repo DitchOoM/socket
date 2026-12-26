@@ -13,8 +13,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.concurrent.atomics.decrementAndFetch
-import kotlin.concurrent.atomics.fetchAndIncrement
 
 /**
  * One request stream's field sections as the peer's encoder counts them. They are acknowledged (RFC 9204 §4.4.1) until the stream
@@ -37,6 +35,15 @@ internal class StreamSections(
         const val CANCELLED = 1
     }
 }
+
+/**
+ * The most cancellations that wait for room on the decoder stream. They wait only once the peer gives no credit and QUIC's own queue for the
+ * stream is full (64 KiB, some 20,000 of them), so a peer that reads the stream, or lets go of all the requests it may have open, never comes near.
+ */
+internal const val MOST_CANCELLATIONS_OWED = 4096
+
+/** Instead of a count of what is owed, once it was one too many. */
+private const val TOO_MANY = -1
 
 /**
  * The QPACK decoder stream (RFC 9204 §4.4): the one thing that writes it, holding both its write lock
@@ -70,17 +77,19 @@ internal class StreamSections(
  * ## Cancellations are owed, never waited for
  *
  * A stream is abandoned from places that do not suspend, and the peer decides when there is credit to say so. [abandoned]
- * therefore only notes the stream; one coroutine of [scope], alive only while something is owed, writes them all.
+ * therefore only notes the stream; one coroutine of [scope], alive only while something is owed, writes them all. A peer that lets
+ * [MOST_CANCELLATIONS_OWED] of them wait ends its connection (RFC 9114 section 10.5).
  */
 internal abstract class QpackDecoderStream(
     private val scope: CoroutineScope,
 ) : ReceiveAbandoned {
     private val lock = Mutex()
 
-    // The abandoned streams whose cancellation is not written yet: one small entry a stream, whatever the peer's credit.
+    // The abandoned streams whose cancellation is not written yet: one small entry a stream, at most [MOST_CANCELLATIONS_OWED].
     private val owed = Channel<StreamSections>(Channel.UNLIMITED)
 
-    // How many of them the writer still has to write; whoever raises it from zero starts the writer.
+    // How many of them the writer still has to write; whoever raises it from zero starts the writer. [TOO_MANY] once there was one more than
+    // [MOST_CANCELLATIONS_OWED]: the connection ends, and nothing is owed on it any more.
     private val owing = AtomicInt(0)
 
     /**
@@ -108,6 +117,9 @@ internal abstract class QpackDecoderStream(
      * that has its connection at hand closes that first.
      */
     protected open suspend fun broke(bug: Throwable): Nothing = throw bug
+
+    /** The peer let more than [MOST_CANCELLATIONS_OWED] cancellations wait for its credit: ends the connection with [violation]. Called once, in [scope]. */
+    protected abstract suspend fun ends(violation: Http3Violation)
 
     /**
      * Acknowledge a field section of [sections]' stream, recording the insertions its [requiredInsertCount] implicitly covers.
@@ -140,9 +152,32 @@ internal abstract class QpackDecoderStream(
     /** Tells the peer's encoder, once a stream, that what [sections] referenced is let go (§4.4.2). Never suspends. */
     final override fun abandoned(sections: StreamSections) {
         if (!sections.abandon()) return
-        owed.trySend(sections)
-        if (owing.fetchAndIncrement() == 0) scope.launch(start = CoroutineStart.UNDISPATCHED) { writeOwed() }
+        while (true) {
+            val before = owing.load()
+            if (before == TOO_MANY) return
+            if (before == MOST_CANCELLATIONS_OWED) {
+                if (!owing.compareAndSet(before, TOO_MANY)) continue
+                // Not at once: this may be told with a lock held that the connection's end takes.
+                scope.launch { ends(Http3Violation.Abuse.TooManyCancellationsOwed(MOST_CANCELLATIONS_OWED)) }
+                return
+            }
+            if (!owing.compareAndSet(before, before + 1)) continue
+            owed.trySend(sections)
+            if (before == 0) scope.launch(start = CoroutineStart.UNDISPATCHED) { writeOwed() }
+            return
+        }
     }
+
+    /** One is written: whether another waits. */
+    private fun oneLess(): StillOwed {
+        while (true) {
+            val before = owing.load()
+            if (before == TOO_MANY) return StillOwed.Nothing
+            if (owing.compareAndSet(before, before - 1)) return if (before > 1) StillOwed.More else StillOwed.Nothing
+        }
+    }
+
+    private enum class StillOwed { More, Nothing }
 
     private suspend fun writeOwed() {
         do {
@@ -157,7 +192,7 @@ internal abstract class QpackDecoderStream(
                 // The decoder stream may be gone, with the connection or alone: there is no encoder left to tell.
                 if (!alreadyGone(e)) broke(e)
             }
-        } while (owing.decrementAndFetch() > 0)
+        } while (oneLess() == StillOwed.More)
     }
 
     /**

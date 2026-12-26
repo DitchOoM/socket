@@ -18,6 +18,7 @@ import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.HttpClient
 import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClientOn
 import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.serveHttp2
@@ -28,6 +29,7 @@ import com.ditchoom.http.testkit.client.EarlyAnswerScript
 import com.ditchoom.http.testkit.client.HttpClientRig
 import com.ditchoom.http.testkit.client.InterimsHeard
 import com.ditchoom.http.testkit.client.ResponseEnd
+import com.ditchoom.io.ByteIn
 import com.ditchoom.io.keptMemory
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -126,7 +128,32 @@ internal class NetworkClientRig(
 
     override suspend fun call(script: CallScript): CallRun {
         val got = CompletableDeferred<String>()
-        return connectionScope(net.config) {
+        return withClient(script, got) { http, url ->
+            val side = ClientSide(http)
+            val result = side.call(url, script)
+            if (result is HttpResult.NotSent) error("not sent: ${result.why}")
+            side.run(result, got.await(), buffersOut = 0)
+        }
+    }
+
+    /** What [read] makes of the body of the answer [script] says, where the app's block reads it. */
+    suspend fun <R> lendingBody(
+        script: CallScript,
+        read: suspend ByteIn.() -> R,
+    ): R =
+        withClient(script, CompletableDeferred()) { http, url ->
+            when (val answer = http.get(url) { body.read() }) {
+                is HttpResult.Success -> answer.value
+                else -> error("$answer")
+            }
+        }
+
+    private suspend fun <R> withClient(
+        script: CallScript,
+        got: CompletableDeferred<String>,
+        use: suspend (HttpClient, Url) -> R,
+    ): R =
+        connectionScope(net.config) {
             val owner = this
             coroutineScope {
                 val serving = Job(coroutineContext[Job])
@@ -135,16 +162,12 @@ internal class NetworkClientRig(
                         if (version == HttpVersion.Http2) answerHttp2(owner, script, got) else answerHttp11(script, got)
                     }
                 val http: HttpClient = owner.httpClientOn(HttpSettings.Default.withVersions(Versions.Only(version)), net.reach)
-                val side = ClientSide(http)
-                val result = side.call(Url.Http(at, RequestTarget("/up")), script)
-                if (result is HttpResult.NotSent) error("not sent: ${result.why}")
-                val run = side.run(result, got.await(), buffersOut = 0)
+                val used = use(http, Url.Http(at, RequestTarget("/up")))
                 http.shutdown(Shutdown.Graceful()).let { }
                 serving.cancel()
-                run
+                used
             }
         }
-    }
 
     private suspend fun TcpConnection.say(text: String) = write { writeText(text) }.let { }
 

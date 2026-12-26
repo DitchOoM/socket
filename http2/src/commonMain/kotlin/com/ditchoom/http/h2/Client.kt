@@ -393,7 +393,7 @@ public class H2Client(
         }
 
     @InternalHttpApi
-    override fun holdsServerBack(): Boolean = link.connReceive == 0L && link.connConsumed == 0L
+    override fun holdsServerBack(): Boolean = link.connReceive == 0L && link.connConsumed == 0L && link.inData == 0
 
     /**
      * How long a caller should wait for the sign of life a probe asks for: [floor], or twice the round trip of the last probe's PING

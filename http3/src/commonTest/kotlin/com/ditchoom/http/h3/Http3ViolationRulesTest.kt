@@ -81,6 +81,7 @@ class Http3ViolationRulesTest {
             is Http3Violation.Abuse.FrameOverReadBound -> "Http3/Abuse/FrameOverReadBound"
             is Http3Violation.Abuse.NothingButIgnored -> "Http3/Abuse/NothingButIgnored"
             is Http3Violation.Abuse.TooManyStreamsGivenUp -> "Http3/Abuse/TooManyStreamsGivenUp"
+            is Http3Violation.Abuse.TooManyCancellationsOwed -> "Http3/Abuse/TooManyCancellationsOwed"
             is Http3Violation.WebTransportH3.WebTransportEnabledOutOfRange -> "Http3/WebTransportH3/WebTransportEnabledOutOfRange"
             Http3Violation.WebTransportH3.WebTransportCloseCapsuleTooShort -> "Http3/WebTransportH3/WebTransportCloseCapsuleTooShort"
             is Http3Violation.WebTransportH3.WebTransportCloseReasonNotUtf8 -> "Http3/WebTransportH3/WebTransportCloseReasonNotUtf8"
@@ -203,6 +204,7 @@ class Http3ViolationRulesTest {
             Pin(Http3Violation.Abuse.FrameOverReadBound(1.bytes, 1.bytes), "H3_EXCESSIVE_LOAD", "RFC 9114 section 10.5"),
             Pin(Http3Violation.Abuse.NothingButIgnored(1.bytes), "H3_EXCESSIVE_LOAD", "RFC 9114 section 10.5"),
             Pin(Http3Violation.Abuse.TooManyStreamsGivenUp(1), "H3_EXCESSIVE_LOAD", "RFC 9114 section 10.5"),
+            Pin(Http3Violation.Abuse.TooManyCancellationsOwed(1), "H3_EXCESSIVE_LOAD", "RFC 9114 section 10.5"),
             Pin(
                 Http3Violation.WebTransportH3.WebTransportEnabledOutOfRange(1L),
                 "H3_SETTINGS_ERROR",
@@ -277,7 +279,7 @@ class Http3ViolationRulesTest {
     private val rules: List<Http3Violation> = pins.map { it.rule }
 
     /** The number of rules `pathOf` names: raised with it, so a rule that is in the `when` and not in [rules] is seen. */
-    private val count = 73
+    private val count = 74
 
     @Test
     fun everyRuleIsInTheListAndNamedOnce() {

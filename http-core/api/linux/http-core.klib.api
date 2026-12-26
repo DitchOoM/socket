@@ -348,7 +348,8 @@ abstract interface com.ditchoom.http/ClientConnection { // com.ditchoom.http/Cli
     abstract fun begin(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/CallEvents): com.ditchoom.http/BegunCall // com.ditchoom.http/ClientConnection.begin|begin(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.http.CallEvents){}[0]
     abstract suspend fun awaitEnd(): com.ditchoom.outcome/Failure // com.ditchoom.http/ClientConnection.awaitEnd|awaitEnd(){}[0]
     abstract suspend fun drain() // com.ditchoom.http/ClientConnection.drain|drain(){}[0]
-    open fun roomSince(com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Nanos // com.ditchoom.http/ClientConnection.roomSince|roomSince(com.ditchoom.sansio.Nanos){}[0]
+    open fun givesRoom(): kotlin/Boolean // com.ditchoom.http/ClientConnection.givesRoom|givesRoom(){}[0]
+    open fun peersTime(com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Nanos // com.ditchoom.http/ClientConnection.peersTime|peersTime(com.ditchoom.sansio.Nanos){}[0]
     open suspend fun awaitSign() // com.ditchoom.http/ClientConnection.awaitSign|awaitSign(){}[0]
 }
 
@@ -1896,7 +1897,9 @@ final class com.ditchoom.http.server/ClippedSends : com.ditchoom.io/ScopedSends 
     final fun sendNow(com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.http.server/ClippedSends.sendNow|sendNow(com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
     final fun sendRunNow(com.ditchoom.buffer.pool/ByteSegments, kotlin/Int, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.http.server/ClippedSends.sendRunNow|sendRunNow(com.ditchoom.buffer.pool.ByteSegments;kotlin.Int;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
     final fun sendRunsNow(com.ditchoom.buffer.pool/ByteSegments, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.http.server/ClippedSends.sendRunsNow|sendRunsNow(com.ditchoom.buffer.pool.ByteSegments;com.ditchoom.io.Deadline){}[0]
+    final fun turnDue(): kotlin/Boolean // com.ditchoom.http.server/ClippedSends.turnDue|turnDue(){}[0]
     final suspend fun <#A1: kotlin/Any?> valueWaiting(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.http.server/ClippedSends.valueWaiting|valueWaiting(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
+    final suspend fun giveTurn() // com.ditchoom.http.server/ClippedSends.giveTurn|giveTurn(){}[0]
     final suspend fun sendRunsWaiting(kotlin/Any, com.ditchoom.buffer.pool/ByteSegments, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.http.server/ClippedSends.sendRunsWaiting|sendRunsWaiting(kotlin.Any;com.ditchoom.buffer.pool.ByteSegments;com.ditchoom.io.Deadline){}[0]
     final suspend fun sendWaiting(kotlin/Any, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.http.server/ClippedSends.sendWaiting|sendWaiting(kotlin.Any;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
 }

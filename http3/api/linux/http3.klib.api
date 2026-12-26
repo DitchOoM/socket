@@ -3243,6 +3243,18 @@ sealed class com.ditchoom.http.h3/Http3Violation : com.ditchoom.outcome/End.Viol
             final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Violation.Abuse.NothingButIgnored.toString|toString(){}[0]
         }
 
+        final class TooManyCancellationsOwed : com.ditchoom.http.h3/Http3Violation.Abuse { // com.ditchoom.http.h3/Http3Violation.Abuse.TooManyCancellationsOwed|null[0]
+            constructor <init>(kotlin/Int) // com.ditchoom.http.h3/Http3Violation.Abuse.TooManyCancellationsOwed.<init>|<init>(kotlin.Int){}[0]
+
+            final val atMost // com.ditchoom.http.h3/Http3Violation.Abuse.TooManyCancellationsOwed.atMost|{}atMost[0]
+                final fun <get-atMost>(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.Abuse.TooManyCancellationsOwed.atMost.<get-atMost>|<get-atMost>(){}[0]
+
+            final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Violation.Abuse.TooManyCancellationsOwed.describe|describe(){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Violation.Abuse.TooManyCancellationsOwed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.Abuse.TooManyCancellationsOwed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Violation.Abuse.TooManyCancellationsOwed.toString|toString(){}[0]
+        }
+
         final class TooManyStreamsGivenUp : com.ditchoom.http.h3/Http3Violation.Abuse { // com.ditchoom.http.h3/Http3Violation.Abuse.TooManyStreamsGivenUp|null[0]
             constructor <init>(kotlin/Int) // com.ditchoom.http.h3/Http3Violation.Abuse.TooManyStreamsGivenUp.<init>|<init>(kotlin.Int){}[0]
 

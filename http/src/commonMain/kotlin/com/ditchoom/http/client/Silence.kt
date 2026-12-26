@@ -20,8 +20,9 @@ import kotlin.time.Duration.Companion.seconds
  * How long a call may see no progress before the client gives up on it. Silence, not total time: a call waits for the response head, for the
  * next piece of the response content, and for the server to take more of the request content, and every byte of THIS call that moves
  * restarts the wait (on HTTP/2 and HTTP/3 other calls' traffic, pings and a frame header that is not whole do not). Time in which the
- * application itself does not read, or does not give the next piece of its request, does not count; on HTTP/2 neither does time in which
- * the answers it does not read fill the connection's window, for no call on that connection: it begins again once some of them is read. The end is `HttpResult.NoResponse` of [com.ditchoom.http.Silent] (or, for content
+ * application itself does not read, or does not give the next piece of its request, does not count; on HTTP/2 and HTTP/3
+ * neither does time in which the answers it does not read fill the connection's window, for no call on that connection: it goes on once
+ * some of them is read, and a call's silence is what adds up. The end is `HttpResult.NoResponse` of [com.ditchoom.http.Silent] (or, for content
  * already begun, an incomplete one ending in `End.Lost(LossKind.CallSilent)`); HTTP/1.1 ends the connection, HTTP/2 and HTTP/3 reset only the
  * stream. After an upgrade or a CONNECT the protocol that took over sets its own. Connecting has its own budget.
  *
@@ -140,13 +141,15 @@ internal sealed interface Wait {
     object BlocksRead : Wait
 }
 
-/** From when on a call's wait is the server's alone. */
+/**
+ * The time in which a call's waits are the server's: it stands still while this side holds the server back ([com.ditchoom.http.ClientConnection.peersTime]).
+ * The stamps of a call's waits are in it, so the parts of a wait in which the server had room add up.
+ */
 internal interface ServersTurn {
-    /** The latest time at which something other than the server was the reason that nothing came, for what was [asked] of it then. */
-    fun since(
-        asked: Long,
-        now: Long,
-    ): Long
+    fun serversTime(now: Long): Long
+
+    /** The latest time, of the server's, at which something other than the server was the reason that nothing came, for what was [asked] of it then. */
+    fun since(asked: Long): Long
 }
 
 /**
@@ -172,7 +175,7 @@ internal class BlockTurns(
 
     val isServers: Boolean get() = turn.load() === Turn.Servers
 
-    /** Since when the server lets the block wait, less what the block was away for. Only while it [isServers]. */
+    /** Since when, in the server's time, it lets the block wait, less what the block was away for. Only while it [isServers]. */
     val asked: Long get() = since.load()
 
     /** Another content, before its block has it: silent after [limit] nanoseconds. */
@@ -184,10 +187,10 @@ internal class BlockTurns(
 
     override fun waits() {
         if (isServers) return
-        val from = watch.now() - waited
-        since.store(from)
+        val now = watch.now()
+        since.store(servers.serversTime(now) - waited)
         turn.store(Turn.Servers)
-        watch.arm(from.afterNanos(limit))
+        watch.arm((now - waited).afterNanos(limit))
     }
 
     override fun took() {
@@ -198,7 +201,7 @@ internal class BlockTurns(
     override fun gaveUp() {
         if (!isServers) return
         val now = watch.now()
-        waited = maxOf(0L, now - servers.since(since.load(), now))
+        waited = maxOf(0L, servers.serversTime(now) - servers.since(since.load()))
         turn.store(Turn.Blocks)
     }
 }

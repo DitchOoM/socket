@@ -500,6 +500,9 @@ public class QpackEncoder(
         /** The most sections remembered as sent and not acknowledged: far more than a peer that reads its answers leaves waiting. */
         internal const val MAX_OUTSTANDING_SECTIONS = 512
 
+        /** The most streams the peer cancelled that are noted for a section still to come. */
+        internal const val MAX_CANCELLED_NOTED = 256
+
         private const val INITIAL_BLOCKED_RING = 16 // a power of two
         private const val MAX_SPARE_STREAMS = 16
     }
@@ -590,7 +593,7 @@ public class QpackEncodedSection internal constructor(
 /**
  * The streams a peer cancelled for which a section may still be encoded (a handler that has not answered yet), so that it references
  * nothing the peer will not let go of again. A stream's note goes when the stream is over. One that comes after that, or names a stream there never
- * was, is indistinguishable here and stays until newer ones push it out: at most [MOST] are held, and an id is never used twice, so an
+ * was, is indistinguishable here and stays until newer ones push it out: at most [QpackEncoder.MAX_CANCELLED_NOTED] are held, and an id is never used twice, so an
  * old one does no harm.
  */
 private class CancelledStreams {
@@ -603,7 +606,7 @@ private class CancelledStreams {
     fun add(stream: Http3StreamId) {
         if (stream in this) return
         if (count == ids.size) {
-            if (count == MOST) removeAt(0) else ids = ids.copyOf(if (count == 0) FIRST else count * 2)
+            if (count == QpackEncoder.MAX_CANCELLED_NOTED) removeAt(0) else ids = ids.copyOf(if (count == 0) FIRST else count * 2)
         }
         ids[count++] = stream.id
     }
@@ -625,7 +628,6 @@ private class CancelledStreams {
 
     private companion object {
         val NOTHING = LongArray(0)
-        const val FIRST = 8 // doubles to MOST
-        const val MOST = 256
+        const val FIRST = 8 // doubles to the most
     }
 }

@@ -713,6 +713,14 @@ public sealed class Http3Violation(
         ) : Abuse(H3Code.ExcessiveLoad, "RFC 9114 section 10.5", "Http3/Abuse/TooManyStreamsGivenUp") {
             override fun describe(): String = "more than $atOnce streams that went on with nothing but input to ignore"
         }
+
+        /** More than [atMost] Stream Cancellations (RFC 9204 §4.4.2) waited for the peer's credit on our QPACK decoder stream. */
+        @Value
+        public class TooManyCancellationsOwed(
+            val atMost: Int,
+        ) : Abuse(H3Code.ExcessiveLoad, "RFC 9114 section 10.5", "Http3/Abuse/TooManyCancellationsOwed") {
+            override fun describe(): String = "more than $atMost QPACK stream cancellations that the peer gave no credit for"
+        }
     }
 
     /** WebTransport over HTTP/3 (draft-ietf-webtrans-http3-17): its setting, its streams, its session ids and its close capsule. A draft, not an RFC: the sections are the revision this library implements. */

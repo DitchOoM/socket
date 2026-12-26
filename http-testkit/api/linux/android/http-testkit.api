@@ -114,6 +114,25 @@ public final class com/ditchoom/http/testkit/CannedServer {
 	public final fun getRequests ()Ljava/util/List;
 }
 
+public final class com/ditchoom/http/testkit/HeldContent {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getRead-6dmygjs ()J
+	public final fun getTaken-6dmygjs ()J
+}
+
+public final class com/ditchoom/http/testkit/HeldContentContract {
+	public fun <init> (Lcom/ditchoom/http/testkit/HeldContentRig;)V
+	public final fun contentInSmallWritesIsTakenUpToTheSameBound (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun contentNobodyReadsIsTakenUpToItsBoundAndComesWholeOnceItIsRead (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/testkit/HeldContentRig {
+	public abstract fun getBound-6dmygjs ()J
+	public abstract fun getPeersQueue-6dmygjs ()J
+	public abstract fun getVersion-oZG0mM8 ()I
+	public abstract fun offer-whEPOdM (JJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class com/ditchoom/http/testkit/HttpBody {
 }
 

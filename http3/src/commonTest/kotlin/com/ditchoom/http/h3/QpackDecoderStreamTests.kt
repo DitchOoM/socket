@@ -80,6 +80,8 @@ class QpackDecoderStreamTests {
             val written = mutableListOf<QpackDecoderInstruction>()
             val stream =
                 object : QpackDecoderStream(this) {
+                    override suspend fun ends(violation: Http3Violation): Unit = throw Http3StreamException(violation)
+
                     override suspend fun write(instruction: QpackDecoderInstruction): DecoderStreamWrite {
                         if (failNext) {
                             failNext = false
@@ -126,6 +128,8 @@ class QpackDecoderStreamTests {
             var sendNothing = true
             val stream =
                 object : QpackDecoderStream(this) {
+                    override suspend fun ends(violation: Http3Violation): Unit = throw Http3StreamException(violation)
+
                     override suspend fun write(instruction: QpackDecoderInstruction): DecoderStreamWrite {
                         if (sendNothing) {
                             sendNothing = false
@@ -149,6 +153,8 @@ class QpackDecoderStreamTests {
             var sendNothing = true
             val stream =
                 object : QpackDecoderStream(this) {
+                    override suspend fun ends(violation: Http3Violation): Unit = throw Http3StreamException(violation)
+
                     override suspend fun write(instruction: QpackDecoderInstruction): DecoderStreamWrite {
                         if (sendNothing) {
                             sendNothing = false
@@ -176,6 +182,8 @@ class QpackDecoderStreamTests {
             lateinit var stream: QpackDecoderStream
             stream =
                 object : QpackDecoderStream(this) {
+                    override suspend fun ends(violation: Http3Violation): Unit = throw Http3StreamException(violation)
+
                     override suspend fun write(instruction: QpackDecoderInstruction): DecoderStreamWrite {
                         stream.acknowledgeSection(StreamSections(streamId), InsertCount(1))
                         return DecoderStreamWrite.Sent

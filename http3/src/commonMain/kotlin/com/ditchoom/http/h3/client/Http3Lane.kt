@@ -3,6 +3,7 @@
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.forEachRunInPlace
@@ -57,7 +58,10 @@ import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.nameIs
 import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.io.Begins
-import com.ditchoom.io.readEach
+import com.ditchoom.io.ByteIn
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.Lent
+import com.ditchoom.io.read
 import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -70,9 +74,12 @@ import com.ditchoom.outcome.WireCode
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.asEnd
+import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -104,8 +111,11 @@ import kotlin.concurrent.atomics.AtomicReference
  *   called back unless [start] answered [LaneStart.Started].
  * - **Content is lent, not copied, in the request direction.** The request's [MessageContent] is pulled on the exchange's coroutine; a
  *   piece it offers is written in place to the QUIC stream (DATA frames of the stream's own sender) and closed once written, or
- *   closed when the exchange ends first. Nothing is staged in a buffer of ours. In the response direction a piece is a copy the stream
- *   reader makes into the connection's injected factory (the QUIC reader's bytes are reused for its next frame, so it cannot hand them over).
+ *   closed when the exchange ends first. Nothing is staged in a buffer of ours. In the response direction a piece is a copy in memory of the
+ *   connection's injected factory: the QUIC reader's bytes are reused for its next frame, so it cannot hand them over.
+ * - **What nobody reads is bounded.** The pieces of one answer that are handed on and not closed come to a quarter of the stream's first
+ *   window ([HeldContent]); then its stream is not read, and QUIC's flow control holds the server back. Once the connection is over the
+ *   rest of what it brought is handed on whatever is unread, at the most the stream's window, so that every call hears its end.
  * - **Memory comes from the injected factory** of the connection ([Http3Connection.bufferFactory]); this class allocates no byte array.
  * - **Pulling content waits for a wake.** A [MessageContent] that offers nothing is asked again after [flush], which the call layer
  *   (whoever made the content ready) calls; HTTP/1.1 and HTTP/2 are asked again at every flush of their driver, which HTTP/3 has none of.
@@ -120,13 +130,6 @@ import kotlin.concurrent.atomics.AtomicReference
  *   protocol error). The peer's stream limit is QUIC's: opening a request stream waits for the peer's MAX_STREAMS credit (`open(UntilClosed)`),
  *   so a call above the limit waits inside the connection, and the limit is followed as the peer changes it.
  *
- * Open point for the QUIC receive path (alpha11 keeps one copy per DATA chunk, and nothing public depends on it: [ResponseEvents.piece] is
- * kept and closed on any thread, so a detached chunk may replace the copy later). A detaching read, returning the received bytes as a
- * `ByteSegments` the caller owns, would remove it. Two findings stand in the way: (1) the QUIC receive stream lends its one core buffer
- * only for the read block and recycles it for the next frame (`readNextKeeping` / `readKept`), so a piece cannot outlive the block;
- * (2) `ByteSegments` is a value class with no empty value, so one piece holder per stream cannot be reused (nor be `lateinit`)
- * without an empty value in `:buffer-pool`. The same holds for the request piece's small object: no new API in buffer for it.
- *
  * The caller's cancellation is the scope's: an exchange whose coroutine is cancelled resets its stream with `H3_REQUEST_CANCELLED`
  * and ends with `End.WeReset`.
  */
@@ -135,6 +138,8 @@ internal class Http3Lane(
     private val connection: Http3Connection,
     private val scope: CoroutineScope,
     private val scheme: Scheme = Scheme.Https,
+    /** The window a request's stream begins with, which what is held of its answer is a part of. */
+    private val streamWindow: ByteCount = FlowControl.Default.initialMaxStreamDataBidiLocal,
 ) : ClientLane,
     ClientConnection {
     override val version: HttpVersion get() = HttpVersion.Http3
@@ -228,6 +233,10 @@ internal class Http3Lane(
                 now
             }
         }
+
+    override fun peersTime(now: Nanos): Nanos = Nanos(now.raw - connection.heldBack().inWholeNanoseconds)
+
+    override fun givesRoom(): Boolean = connection.givesRoom()
 
     override fun begin(
         request: RequestHead,
@@ -329,6 +338,26 @@ internal class Http3Lane(
         return bound
     }
 
+    /** How far the answer of one request is, as its call heard it. */
+    private sealed interface Answer {
+        /** No head came, not an interim one either. */
+        object NotBegun : Answer
+
+        /** A head came, and none of its content. */
+        object Head : Answer
+
+        /** One piece of its content was handed on, a copy of its own: most answers are one. */
+        object OnePiece : Answer
+
+        /** More pieces follow, held in [held]. */
+        class Pieces(
+            val held: HeldContent,
+        ) : Answer
+
+        /** The call heard its end. */
+        object Told : Answer
+    }
+
     private inner class Exchange(
         private val parts: RequestParts,
         private val request: RequestHead,
@@ -337,10 +366,7 @@ internal class Http3Lane(
         private val bound: BodyBound,
         private val calls: CallNotice,
     ) {
-        private var told = false
-
-        /** Whether a head of the response came, an interim one included. */
-        private var answerBegan = false
+        private var answer: Answer = Answer.NotBegun
 
         suspend fun run() {
             val sent = if (content === MessageContent.None) SendEnd.Finish else SendEnd.More
@@ -428,10 +454,7 @@ internal class Http3Lane(
                 if (stopsRequestContent(response.status.code)) {
                     uploading.stopIfRunning { stream.resetSending(Http3ErrorCode.NO_ERROR, ResetWhy.AnsweredEarly) }
                 }
-                val end =
-                    response.body.readEach {
-                        if (remaining > 0) events.piece(retain())
-                    }
+                val end = handEachOn(response.body)
                 val trailers = response.trailers()
                 tell(
                     stream,
@@ -455,8 +478,29 @@ internal class Http3Lane(
             uploading.join()
         }
 
+        /** Reads [content] to its end. Between two reads the stream waits for its reader once so much of it is unread ([HeldContent]). */
+        private suspend inline fun handEachOn(content: ByteIn): End {
+            while (true) {
+                content.read(Deadline.UntilClosed) { while (remaining > 0) handOn(this) }.fold({ }, { return it.asEnd() })
+                val now = answer
+                if (now is Answer.Pieces) now.held.awaitRoom(over)
+            }
+        }
+
+        /** [lent], or the next part of it, goes to the reader. */
+        private fun handOn(lent: Lent) =
+            when (val now = answer) {
+                Answer.NotBegun, Answer.Head -> {
+                    answer = Answer.OnePiece
+                    events.piece(lent.retain())
+                }
+                Answer.OnePiece -> answer = Answer.Pieces(HeldContent(connection.bufferFactory, streamWindow))
+                is Answer.Pieces -> events.piece(now.held.take(lent))
+                Answer.Told -> lent.skip()
+            }
+
         private fun headCame(head: ReceivedHead) {
-            answerBegan = true
+            if (answer === Answer.NotBegun) answer = Answer.Head
             events.head(head)
         }
 
@@ -491,7 +535,7 @@ internal class Http3Lane(
                         is Staged.End -> {
                             if (bound.fitAtEnd(offered) != BodyFit.Fits) throw bound.mismatch(offered)
                             if (staged.trailers.size == 0) stream.finish() else connection.writeTrailers(stream, staged.trailers)
-                            if (!told) calls.requestLeft()
+                            if (answer !== Answer.Told) calls.requestLeft()
                             return
                         }
                         Staged.Nothing -> wakes.first { it != seen }
@@ -502,9 +546,9 @@ internal class Http3Lane(
             } catch (t: Throwable) {
                 outlet.clear()
                 val end = if (t is ContentLengthMismatch) End.Threw(t) else t.asLaneEnd(Stage.Sent)
-                val refused = !answerBegan && refusal(end, Stage.Sent) is Refusal.Certain
+                val refused = answer === Answer.NotBegun && refusal(end, Stage.Sent) is Refusal.Certain
                 if (stream.isStopByPeer(t) && end is End.PeerReset && !refused) {
-                    if (!told) calls.requestStopped(end.code)
+                    if (answer !== Answer.Told) calls.requestStopped(end.code)
                     return
                 }
                 // Content that cannot be finished resets the request, so the server never reads it as whole.
@@ -525,7 +569,7 @@ internal class Http3Lane(
             trailers: Fields = Fields.Empty,
         ) {
             val ofTheCaller = end is End.Threw && end.cause is ContentLengthMismatch
-            val refused = !answerBegan && !ofTheCaller && connection.refusesRequestOn(stream.streamId.id)
+            val refused = answer === Answer.NotBegun && !ofTheCaller && connection.refusesRequestOn(stream.streamId.id)
             say(if (refused) refusedEnd else end, stage, trailers)
         }
 
@@ -534,13 +578,15 @@ internal class Http3Lane(
             stage: Stage,
             trailers: Fields = Fields.Empty,
         ) {
-            if (told) return
-            told = true
+            val before = answer
+            if (before === Answer.Told) return
+            answer = Answer.Told
+            if (before is Answer.Pieces) before.held.close()
             when (calls) {
                 CallNotice.Silent -> events.ended(end, trailers)
                 is CallNotice.Pool ->
                     // A server that answered some of it acted on it, whatever it says after: sent again, the request would run twice.
-                    when (val why = if (answerBegan) Refusal.No else refusal(end, stage)) {
+                    when (val why = if (before === Answer.NotBegun) refusal(end, stage) else Refusal.No) {
                         is Refusal.Certain -> calls.events.notProcessed(why.because)
                         Refusal.No -> events.ended(end, trailers)
                     }

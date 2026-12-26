@@ -94,6 +94,8 @@ internal class Http3LoopbackServer(
     // the client's SETTINGS reveal its table capacity) compresses responses.
     private val decoderAcks =
         object : QpackDecoderStream(CoroutineScope(EmptyCoroutineContext)) {
+            override suspend fun ends(violation: Http3Violation): Unit = throw Http3StreamException(violation)
+
             override suspend fun write(instruction: QpackDecoderInstruction) = writeQpackDecoderInstruction(instruction)
         }
 

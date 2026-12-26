@@ -8,6 +8,8 @@ class AioquicHttp3Tests : ForeignHttp3ServerTests("aioquic", "127.0.0.1", 4433, 
 
     @Test fun largeDownload() = aLargeDownloadArrivesWhole()
 
+    @Test fun unreadDownload() = aDownloadThatWaitsForItsReaderHoldsNobodyUp()
+
     @Test fun upload() = anUploadArrivesWhole()
 
     @Test fun head() = aHeadHasTheHeadersAndNoBody()

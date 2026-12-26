@@ -8,6 +8,8 @@ class QuicGoHttp3Tests : ForeignHttp3ServerTests("quic-go", "127.0.0.1", 4435, Q
 
     @Test fun largeDownload() = aLargeDownloadArrivesWhole()
 
+    @Test fun unreadDownload() = aDownloadThatWaitsForItsReaderHoldsNobodyUp()
+
     @Test fun upload() = anUploadArrivesWhole()
 
     @Test fun head() = aHeadHasTheHeadersAndNoBody()

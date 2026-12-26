@@ -133,6 +133,12 @@ internal class Http2Peer(
         }
     }
 
+    /** The head of a DATA frame that announces [bytes], and none of them. */
+    fun dataHead(
+        stream: Int,
+        bytes: Int,
+    ) = send(frame(DATA, 0, stream, ByteArray(bytes)).copyOf(HEADER))
+
     /** Trailing fields: a HEADERS with END_STREAM and no pseudo-field. */
     fun trailers(
         stream: Int,

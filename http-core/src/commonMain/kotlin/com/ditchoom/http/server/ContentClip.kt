@@ -110,6 +110,10 @@ public class ClippedSends(
 
     override fun chainDone(): Unit = inner.chainDone()
 
+    override fun turnDue(): Boolean = inner.turnDue()
+
+    override suspend fun giveTurn(): Unit = inner.giveTurn()
+
     override fun sendNow(
         bytes: ReadBuffer,
         policy: Deadline,

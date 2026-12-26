@@ -81,7 +81,7 @@ internal class Outflow(
     private var held = TunnelPipe.NONE
     private var finished = false
 
-    /** The clock's reading when the writer last lent a piece; meaningful while [isLentOut]. */
+    /** The server's time ([Placement.serversTime]) when the writer last lent a piece; meaningful while [isLentOut]. */
     val pendingSince = AtomicLong(0)
 
     /** Whether the writer waits for the connection to let go of what it lent: the server is not taking it. */
@@ -97,7 +97,7 @@ internal class Outflow(
         pipe.wakeWith(
             LaneWake {
                 // The writer gave a piece: from now it waits for the connection, not for the writer.
-                pendingSince.store(clock.now().raw.coerceAtLeast(1L))
+                stamp()
                 on.load().contentReady()
             },
         )
@@ -107,6 +107,14 @@ internal class Outflow(
     /** Whether nothing was asked of the writer yet. */
     val isUntouched: Boolean get() = !asked.isCompleted
 
+    private fun stamp() {
+        do {
+            val at = on.load()
+            pendingSince.store(at.serversTime(clock.now().raw).coerceAtLeast(1L))
+            // Another attempt carries it since: its server has a time of its own.
+        } while (on.load() !== at)
+    }
+
     /** The attempt on [placement] carries the content from here. */
     fun carriedBy(
         placement: Placement,
@@ -114,6 +122,7 @@ internal class Outflow(
     ) {
         this.lease.store(lease)
         on.store(placement)
+        if (isLentOut) stamp()
     }
 
     suspend fun awaitAsked() = asked.await()

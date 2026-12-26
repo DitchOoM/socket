@@ -159,6 +159,24 @@ abstract class ForeignHttp3ServerTests(
             assertEquals(size, assertIs<HttpResult.Success<Long>>(got, "$got").value)
         }
 
+    /** A download that its block does not read yet holds up no other call, and comes whole once it is read. */
+    protected fun aDownloadThatWaitsForItsReaderHoldsNobodyUp() =
+        foreign { http ->
+            val size = 8L * 1024 * 1024
+            var counted = 0L
+            val got =
+                http.get("$origin/big/$size") {
+                    repeat(20) { assertEquals("ok", assertIs<HttpResult.Success<String>>(http.get("$origin/anything", Bodies.Text)).value) }
+                    assertEquals(204, http.get("$origin/status/204", Bodies.Discard).status())
+                    body.readEach {
+                        counted += remaining
+                        skip()
+                    }
+                    counted
+                }
+            assertEquals(size, assertIs<HttpResult.Success<Long>>(got, "$got").value)
+        }
+
     protected fun anUploadArrivesWhole() =
         foreign { http ->
             val size = 2 * 1024 * 1024

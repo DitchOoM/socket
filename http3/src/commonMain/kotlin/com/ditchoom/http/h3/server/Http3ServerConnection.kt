@@ -159,6 +159,8 @@ class Http3ServerConnection internal constructor(
             override suspend fun write(instruction: QpackDecoderInstruction) = writeQpackDecoderInstruction(instruction)
 
             override suspend fun broke(bug: Throwable): Nothing = link.endOnOurBug(scope, bug)
+
+            override suspend fun ends(violation: Http3Violation) = abortConnection(Http3StreamException(violation))
         }
 
     private val serverDecoder: QpackDecoderDriver? =

@@ -53,6 +53,7 @@ import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.IgnoredInput
+import com.ditchoom.http.h3.InsertsOwed
 import com.ditchoom.http.h3.PROTOCOL_WAIT
 import com.ditchoom.http.h3.PriorityField
 import com.ditchoom.http.h3.QpackDecoder
@@ -157,6 +158,7 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
+import kotlin.time.Duration
 
 /** These settings, sent by [sender], judged against the local and peer transport (see [WebTransportPeer.evaluate]). */
 internal fun Http3Settings.webTransport(
@@ -297,12 +299,23 @@ class Http3Connection private constructor(
             override suspend fun write(instruction: QpackDecoderInstruction) = writeDecoderInstruction(instruction)
 
             override suspend fun broke(bug: Throwable): Nothing = link.endOnOurBug(scope, bug)
+
+            override suspend fun ends(violation: Http3Violation) = abortConnection(Http3StreamException(violation))
         }
+    private val insertsOwed = InsertsOwed(link::heldBack)
+
+    /** For how long in all this side left the server no room for content, by what its readers had not read. */
+    internal fun heldBack(): Duration = insertsOwed.heldBackByUs()
+
+    /** Whether the server has room, or waits for nobody but itself. */
+    internal fun givesRoom(): Boolean = link.givesRoom() || insertsOwed.isOwed()
+
     private val decoder =
         QpackDecoderDriver(
             QpackDecoder(QPACK_MAX_TABLE_CAPACITY, DEFAULT_MAX_FIELD_SECTION_SIZE, QPACK_BLOCKED_STREAMS),
             decoderAcks,
             link.watch,
+            insertsOwed,
         ) { Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd())) }
 
     // The peer's SETTINGS_MAX_FIELD_SECTION_SIZE (RFC 9114 §4.2.2) once its SETTINGS arrived; until then, or when it

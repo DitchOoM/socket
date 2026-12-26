@@ -62,7 +62,8 @@ public interface H2Calls {
 
     /**
      * Whether the server may send no content on any stream, the connection's window being full of what the callers have not released. Not
-     * once some of it was released, though the WINDOW_UPDATE for that is still to go. Lane only.
+     * once some of it was released, though the WINDOW_UPDATE for that is still to go, nor while a DATA frame is under way, which takes its
+     * room at its head: the rest of it is the server's to send. Lane only.
      */
     @InternalHttpApi
     public fun holdsServerBack(): Boolean

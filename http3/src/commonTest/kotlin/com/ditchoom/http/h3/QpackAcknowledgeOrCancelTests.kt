@@ -217,6 +217,38 @@ class QpackAcknowledgeOrCancelTests {
             connection.cancel()
         }
 
+    /** What is owed while the peer withholds credit has an end, which ends the connection, once; a peer that gives some is owed any number, one after the other. */
+    @Test
+    fun aPeerThatIsOwedTooManyCancellationsEndsItsConnection() =
+        recordedTest {
+            val connection = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val decoderStream = decoderStream(connection)
+            credit = CompletableDeferred()
+
+            fun letsGo(count: Int) = repeat(count) { decoderStream.abandoned(StreamSections(Http3StreamId(4L * it))) }
+            letsGo(MOST_CANCELLATIONS_OWED)
+            testScheduler.runCurrent()
+            assertEquals(emptyList(), decoderStream.endedWith)
+            credit.complete(Unit)
+            testScheduler.runCurrent()
+            assertEquals(MOST_CANCELLATIONS_OWED, told.size, "all of them are told once there is credit")
+            letsGo(MOST_CANCELLATIONS_OWED + 1)
+            testScheduler.runCurrent()
+            assertEquals(emptyList(), decoderStream.endedWith, "each is written as it comes")
+
+            credit = CompletableDeferred()
+            letsGo(MOST_CANCELLATIONS_OWED + 10)
+            testScheduler.runCurrent()
+            assertEquals<List<Http3Violation>>(
+                listOf(Http3Violation.Abuse.TooManyCancellationsOwed(MOST_CANCELLATIONS_OWED)),
+                decoderStream.endedWith,
+            )
+            credit.complete(Unit)
+            testScheduler.runCurrent()
+            assertEquals(0, connection.coroutineContext[Job]!!.children.count { it.isActive }, "nobody waits")
+            connection.cancel()
+        }
+
     /** The peer stopped the decoder stream: what is owed on it is dropped, the connection's scope goes on, and the writer ends. */
     @Test
     fun aDecoderStreamThePeerStoppedFailsNobody() =
@@ -234,6 +266,46 @@ class QpackAcknowledgeOrCancelTests {
             assertEquals(true, connection.isActive)
             assertEquals(0, connection.coroutineContext[Job]!!.children.count { it.isActive })
             connection.cancel()
+        }
+
+    private suspend fun serverClosesWith(requestsLetGo: Int): Long? =
+        coroutineScope {
+            val decoderOut = FakeSend(11L, ScriptedPeer(emptyList()))
+            decoderOut.writeGate = CompletableDeferred()
+            // The stream's type goes; the first cancellation waits, and the others behind it.
+            decoderOut.gateAfterValues = 1
+            val sinks: ArrayDeque<QuicSendStream> = uniSinks(3L, 7L)
+            sinks.addLast(decoderOut)
+            val config = TransportConfig.Default.leaked()
+            val connection =
+                FakeQuicConnection(
+                    sinks,
+                    List(
+                        requestsLetGo,
+                    ) { peerStream(4L * it, ScriptedPeer(listOf(listOf(1)), PeerEnd.Reset(Http3ErrorCode.REQUEST_CANCELLED))) },
+                )
+            val server = CoroutineScope(coroutineContext + Job(coroutineContext[Job]))
+            val serving =
+                server.launch {
+                    Http3ServerConnection(
+                        server,
+                        QuicLink(connection, config),
+                        config,
+                        4096.bytes,
+                        onRequest = { respond(h3Head(Status.Ok)) },
+                    ).serve()
+                }
+            serving.join()
+            repeat(3) { kotlinx.coroutines.yield() }
+            server.cancel()
+            connection.closeErrorCode.let { if (it.isCompleted) it.await() else null }
+        }
+
+    @Test
+    fun aServersConnectionEndsOnceItOwesTooManyCancellations() =
+        recordedTest {
+            assertEquals(null, serverClosesWith(MOST_CANCELLATIONS_OWED))
+            assertEquals(Http3ErrorCode.EXCESSIVE_LOAD, serverClosesWith(MOST_CANCELLATIONS_OWED + 1))
         }
 
     /** The server refuses a request past its last GOAWAY before it looks at it; what the client's encoder referenced for it is let go too. */

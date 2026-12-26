@@ -74,7 +74,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -169,18 +168,27 @@ internal class Http2Shared(
 
     override suspend fun awaitSign() = sign.load().join()
 
-    private val room = AtomicReference<Room>(Room.Given)
-    private val roomAt = AtomicLong(0)
+    private val room = AtomicReference<Room>(Room.Given(0))
 
-    /** Whether the server may send content on this connection at all. */
+    /** Whether the server may send content on this connection at all, and how long in all it might not before that. */
     private sealed interface Room {
-        object Given : Room
+        class Given(
+            val shutFor: Long,
+        ) : Room
 
-        /** The calls' readers have not read a whole connection window. */
-        object Shut : Room
+        /** The calls' readers have not read a whole connection window: the server's time stands at [stands] since. */
+        class Shut(
+            val stands: Long,
+        ) : Room
     }
 
-    override fun roomSince(now: Nanos): Nanos = if (room.load() === Room.Shut) now else Nanos(roomAt.load())
+    override fun peersTime(now: Nanos): Nanos =
+        when (val room = room.load()) {
+            is Room.Given -> Nanos(now.raw - room.shutFor)
+            is Room.Shut -> Nanos(room.stands)
+        }
+
+    override fun givesRoom(): Boolean = room.load() is Room.Given
 
     /**
      * Runs the connection in [scope] until its link ends; answers once the link is up, or why it never was.
@@ -269,11 +277,11 @@ internal class Http2Shared(
 
     // The lane alone moves it.
     private fun giveRoom(at: Nanos) {
-        val next = if (client.holdsServerBack()) Room.Shut else Room.Given
-        if (next === room.load()) return
-        // The time first: whoever finds room finds since when.
-        if (next === Room.Given) roomAt.store(at.raw)
-        room.store(next)
+        val isShut = client.holdsServerBack()
+        when (val before = room.load()) {
+            is Room.Given -> if (isShut) room.store(Room.Shut(at.raw - before.shutFor))
+            is Room.Shut -> if (!isShut) room.store(Room.Given(at.raw - before.stands))
+        }
     }
 
     private fun takesNoMore() {

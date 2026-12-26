@@ -68,8 +68,11 @@ internal interface Placement {
     /** The request content has something new to offer. */
     fun contentReady()
 
-    /** Since when the server could have sent content, as [com.ditchoom.http.ClientConnection.roomSince]: a connection of its own always lets it. */
-    fun roomSince(now: Long): Long = 0L
+    /** The server's time at [now], as [com.ditchoom.http.ClientConnection.peersTime]: a connection of its own never holds it back. */
+    fun serversTime(now: Long): Long = now
+
+    /** Whether the server has room, as [com.ditchoom.http.ClientConnection.givesRoom]. */
+    fun givesRoom(): Boolean = true
 }
 
 /** The attempt has no connection yet. */

@@ -306,12 +306,16 @@ class WebTransportSendStream internal constructor(
         encoder: Encoder<T>,
         end: SendEnd = SendEnd.More,
         policy: Deadline = writePolicy,
-    ): WebTransportWrite =
-        answer(end) {
-            headed(NotNow.SenderBusy, { it === StreamWrite.Written }, { quic.writeValue(value, encoder, end, policy) }) {
-                quic.writeValue(value, headerFirst(it, encoder), end, policy)
+    ): WebTransportWrite {
+        val written =
+            answer(end) {
+                headed(NotNow.SenderBusy, { it === StreamWrite.Written }, { quic.writeValue(value, encoder, end, policy) }) {
+                    quic.writeValue(value, headerFirst(it, encoder), end, policy)
+                }
             }
-        }
+        if (quic.turnDue()) quic.giveTurn()
+        return written
+    }
 
     /**
      * Writes every remaining byte of [bytes], taken in pieces as room appears; [bytes] are read in place and never moved.
@@ -322,6 +326,17 @@ class WebTransportSendStream internal constructor(
         bytes: ReadBuffer,
         end: SendEnd = SendEnd.More,
         policy: Deadline = writePolicy,
+    ): WebTransportWrite {
+        val written = writePart(bytes, end, policy)
+        if (quic.turnDue()) quic.giveTurn()
+        return written
+    }
+
+    /** [write] for bytes that may be a part of the app's message: it never gives the thread's other coroutines their turn. */
+    internal suspend fun writePart(
+        bytes: ReadBuffer,
+        end: SendEnd,
+        policy: Deadline,
     ): WebTransportWrite =
         answer(end) {
             headed(NotNow.SenderBusy, { it === StreamWrite.Written }, { quic.write(bytes, end, policy) }) {

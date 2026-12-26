@@ -20,6 +20,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration
 
 /**
  * A connection's [QpackDecoder], for the encoder stream's one reader ([applyEncoderInstruction]) and the many coroutines
@@ -32,6 +33,8 @@ internal class QpackDecoderDriver(
     private val decoderStream: QpackDecoderStream,
     // Told of each section that has to wait for the peer's insertions.
     private val watch: HttpWatch = HttpWatch.Off,
+    // Told of each section that waits for them, and of the end of its wait: whose turn it is meanwhile.
+    private val insertsOwed: InsertsOwed = InsertsOwed { Duration.ZERO },
     // Suspends until the connection ends and returns that failure, to end a section's wait with it.
     private val connectionEnded: suspend () -> Throwable = { awaitCancellation() },
 ) {
@@ -115,6 +118,7 @@ internal class QpackDecoderDriver(
         // The prefix was read: the copy has it too, for the read that may ask for the section again.
         val prefix = buffer.position() - start
         watch.tell { HeadersBlocked(Where.Stream(it, sections.streamId.id), blocked.requiredInsertCount.value) }
+        insertsOwed.one()
         try {
             val wait =
                 try {
@@ -139,6 +143,7 @@ internal class QpackDecoderDriver(
                     throw t
                 } finally {
                     decoder.unblocked()
+                    insertsOwed.oneLess()
                 }
             when (wait) {
                 SectionWait.Inserted -> return mutex.withLock { decoder.resume(blocked, section, scratchPool, memory) }

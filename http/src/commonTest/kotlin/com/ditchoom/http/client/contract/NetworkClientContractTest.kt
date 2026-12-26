@@ -3,9 +3,12 @@
 package com.ditchoom.http.client.contract
 
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.testkit.client.CallScript
 import com.ditchoom.http.testkit.client.HttpClientContract
+import com.ditchoom.testshared.longestRowOfReads
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /** The call rows of the client contract through the public client and whole connections: sockets on both sides, a server that answers a script. */
 abstract class NetworkClientContract(
@@ -39,9 +42,18 @@ abstract class NetworkClientContract(
 
 /** On the test's own network, in virtual time. */
 abstract class FakeNetworkClientContract(
-    version: HttpVersion,
+    private val version: HttpVersion,
 ) : NetworkClientContract(version) {
     override fun row(run: suspend HttpClientContract.() -> Unit) = runTest { contract(ScriptNet.Fake(this)).run() }
+
+    @Test
+    fun aReaderOfContentThatIsHereGivesItsThreadUp() =
+        runTest {
+            val total = 1000
+            val served = CallScript(body = listOf("x".repeat(total)))
+            val longest = NetworkClientRig(version, ScriptNet.Fake(this)).lendingBody(served) { longestRowOfReads(total) }
+            assertTrue(longest <= 64, "$longest reads in a row with no turn for the others")
+        }
 }
 
 class Http11OnFakeNetworkContractTest : FakeNetworkClientContract(HttpVersion.Http11)

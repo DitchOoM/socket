@@ -20,6 +20,13 @@ internal class RecordingQpackDecoderStream(
 ) : QpackDecoderStream(scope) {
     val written = mutableListOf<QpackDecoderInstruction>()
 
+    /** The violations it would have ended its connection with. */
+    val endedWith = mutableListOf<Http3Violation>()
+
+    override suspend fun ends(violation: Http3Violation) {
+        endedWith += violation
+    }
+
     override suspend fun write(instruction: QpackDecoderInstruction): DecoderStreamWrite {
         onWrite(instruction)
         written += instruction

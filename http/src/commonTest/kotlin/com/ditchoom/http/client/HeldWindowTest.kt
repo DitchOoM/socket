@@ -17,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -126,6 +127,71 @@ class HeldWindowTest {
             val why = assertIs<End.Lost>(assertIs<HttpResult.Incomplete>(other.await()).why)
             assertEquals(LossKind.CallSilent, why.why)
             assertFalse(held.isCompleted)
+            held.cancel()
+            rig.cut()
+        }
+
+    /** The frame takes the last of the window at its head: the content it announces is the server's to send. */
+    @Test
+    fun aServerThatOwesTheRestOfAFrameIsSilent() =
+        runTest {
+            val (held, server) = holding(WINDOW - 1000)
+            val other = other()
+            server.head(OTHER)
+            server.dataHead(OTHER, 1000)
+            runCurrent()
+            pass(rig, 10.seconds)
+            val why = assertIs<End.Lost>(assertIs<HttpResult.Incomplete>(other.await()).why)
+            assertEquals(LossKind.CallSilent, why.why)
+            held.cancel()
+            rig.cut()
+        }
+
+    /** An app that reads one answer slowly, so that the window shuts and opens, and a call the server says nothing to. */
+    @Test
+    fun theTimesInWhichTheServerHadRoomAddUp() =
+        runTest {
+            val slow = Channel<Unit>(Channel.UNLIMITED)
+            val held =
+                async {
+                    rig.http.send(request) {
+                        for (turn in slow) body.read { skip() }.let { }
+                    }
+                }
+            runCurrent()
+            val server = peer(rig, A)
+            server.head(HELD)
+            server.data(HELD, ByteArray(WINDOW))
+            runCurrent()
+            val other = other()
+            server.head(OTHER)
+            runCurrent()
+            var open = 0
+            // Each time the server has room for 3 s, and then none for 4 s.
+            while (!other.isCompleted) {
+                assertTrue(open <= 20, "it had room for $open s in all, and said nothing")
+                var given = 0
+                while (given == 0) {
+                    slow.trySend(Unit).let { }
+                    runCurrent()
+                    given =
+                        server
+                            .wrote(WINDOW_UPDATE)
+                            .filter { it.stream == 0 }
+                            .sumOf { it.code }
+                            .toInt()
+                }
+                repeat(3) {
+                    pass(rig, 1.seconds)
+                    open++
+                    if (open < 10) assertFalse(other.isCompleted, "it had room for $open s in all")
+                }
+                server.data(HELD, ByteArray(given))
+                runCurrent()
+                repeat(4) { pass(rig, 1.seconds) }
+            }
+            val why = assertIs<End.Lost>(assertIs<HttpResult.Incomplete>(other.await()).why)
+            assertEquals(LossKind.CallSilent, why.why)
             held.cancel()
             rig.cut()
         }
