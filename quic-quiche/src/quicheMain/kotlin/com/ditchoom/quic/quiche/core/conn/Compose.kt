@@ -255,7 +255,7 @@ private fun composed(
             ingress = Ingress(q, memory.shared, memory.factory, counts, turnClock),
             egress = Egress(q, counts, turnClock),
             release = Release(q, qlog, sink, ledger),
-            network = NetworkWatch(),
+            network = NetworkWatch(clock.now(), rules.idle),
             flight = flight,
             inbox = WorkInbox(),
             slots = chosen,

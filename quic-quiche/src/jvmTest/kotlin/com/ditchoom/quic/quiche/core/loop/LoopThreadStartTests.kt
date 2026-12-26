@@ -3,11 +3,11 @@ package com.ditchoom.quic.quiche.core.loop
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.CoreLoopThreadRefused
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
-import com.ditchoom.quic.quiche.core.edge.CoreLoopThreadRefused
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreServe
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions

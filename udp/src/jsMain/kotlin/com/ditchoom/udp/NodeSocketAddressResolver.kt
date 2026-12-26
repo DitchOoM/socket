@@ -5,9 +5,9 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.ResolveFailure
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * The Node.js hostname resolver behind [UdpSocket.resolve] (RFC §10.1: DNS happens once, out of band).
@@ -25,28 +25,47 @@ internal object NodeSocketAddressResolver {
         val name =
             when (host) {
                 is Host.Literal -> return SocketAddress(host.address, port)
-                is Host.Name -> host.lookup
+                is Host.Name -> host
             }
-
-        val numericAddress =
-            suspendCancellableCoroutine { cont ->
-                dnsLookup(name) { error, address, _ ->
+        val answer =
+            suspendCancellableCoroutine<Looked> { cont ->
+                dnsLookup(name.lookup) { error, address, _ ->
                     if (!cont.isCompleted) {
-                        if (error != null || address == null) {
-                            cont.resumeWithException(
-                                SocketAddressResolutionException("DNS lookup failed for '$name': $error"),
-                            )
-                        } else {
-                            cont.resume(address)
-                        }
+                        cont.resume(
+                            if (error != null ||
+                                address == null
+                            ) {
+                                Looked.Failed(lookupFailureOf(error.asDynamic()?.code))
+                            } else {
+                                Looked.Found(address)
+                            },
+                        )
                     }
                 }
             }
-        return SocketAddress(IpAddress(numericAddress), port)
+        return when (answer) {
+            is Looked.Found -> SocketAddress(IpAddress(answer.address), port)
+            is Looked.Failed -> name.notResolved(answer.why)
+        }
     }
 }
 
-/** A `dns.lookup` failure — the host could not be resolved to a numeric address. */
-internal class SocketAddressResolutionException(
-    message: String,
-) : RuntimeException(message)
+/** What a `dns.lookup` said. */
+private sealed interface Looked {
+    class Found(
+        val address: String,
+    ) : Looked
+
+    class Failed(
+        val why: ResolveFailure,
+    ) : Looked
+}
+
+/** What Node's `dns` error [code] says of the name. */
+internal fun lookupFailureOf(code: dynamic): ResolveFailure =
+    when (code) {
+        "ENOTFOUND", "ENODATA" -> ResolveFailure.NotFound
+        "ETIMEOUT", "ETIMEDOUT", "EAI_AGAIN" -> ResolveFailure.TimedOut
+        "ECONNREFUSED", "ENETUNREACH" -> ResolveFailure.NoNetwork
+        else -> ResolveFailure.Os(-1)
+    }

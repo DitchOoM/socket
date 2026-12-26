@@ -41,11 +41,6 @@ internal class ReceiveSlab(
     fun free() = bytes.free()
 }
 
-/** The connect failed because the loop's receive slab could not be made: [failure] is why. */
-internal class LinkSlabFailed(
-    failure: Throwable,
-) : IllegalStateException(failure)
-
 /**
  * A link's receive records over a [ReceiveSlab]: what a call filled, by slot. One call at a time, on the loop's thread; reused,
  * so a read allocates nothing.

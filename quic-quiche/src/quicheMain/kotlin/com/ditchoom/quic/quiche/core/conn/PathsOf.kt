@@ -6,7 +6,6 @@ import com.ditchoom.quic.PathFailure
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheSendInfo
-import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.RetiredId
@@ -212,13 +211,6 @@ internal fun ConnParts.oldPath(): OldPath =
     when (val paths = slots.paths) {
         is Paths.Client -> paths.paths.oldPath(network.carrying())
         is Paths.Server -> OldPath.Answering
-    }
-
-/** How an end quiche reported reads: a client's idle timeout as its move reads it ([ClientPaths.idleEnd]). */
-internal fun Paths.endOf(end: ConnEnd): ConnEnd =
-    when (this) {
-        is Paths.Client -> if (end is ConnEnd.IdleTimeout) paths.idleEnd(end) else end
-        is Paths.Server -> end
     }
 
 /** Any thread: how many new ids the loop should route to a server connection; taken once. */

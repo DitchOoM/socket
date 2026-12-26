@@ -12,6 +12,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Zone
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.ResolveFailure
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.alloc
@@ -213,13 +214,14 @@ internal fun sockaddrToAppleEndpoint(addr: CPointer<sockaddr>): AppleEndpoint? {
 /**
  * Resolve [host]:[port] through `getaddrinfo` into an [AppleEndpoint]. [numericOnly] adds
  * `AI_NUMERICHOST` to skip DNS (the literal fast path). Prefers the first IPv4 result for loopback
- * determinism. Returns `null` on failure.
+ * determinism. Returns `null` on failure, and tells [failed] the code.
  */
 @ExperimentalDatagramApi
 internal fun resolveViaGetaddrinfo(
     host: String,
     port: Int,
     numericOnly: Boolean,
+    failed: (code: Int) -> Unit = {},
 ): AppleEndpoint? =
     memScoped {
         val hints = alloc<addrinfo>()
@@ -227,7 +229,8 @@ internal fun resolveViaGetaddrinfo(
         hints.ai_socktype = SOCK_DGRAM
         if (numericOnly) hints.ai_flags = AI_NUMERICHOST
         val resultPtr = allocPointerTo<addrinfo>()
-        if (getaddrinfo(host, port.toString(), hints.ptr, resultPtr.ptr) != 0) return@memScoped null
+        val rc = getaddrinfo(host, port.toString(), hints.ptr, resultPtr.ptr)
+        if (rc != 0) return@memScoped null.also { failed(rc) }
         try {
             var chosen: CPointer<sockaddr>? = null
             var node: CPointer<addrinfo>? = resultPtr.value
@@ -262,10 +265,11 @@ internal object AppleSocketAddressResolver {
         when (host) {
             is Host.Literal -> AppleSocketAddress(host.address.withIndexedZone(), port)
             is Host.Name -> {
+                var why: ResolveFailure = ResolveFailure.NotFound
                 val endpoint =
                     withContext(Dispatchers.Default) {
-                        resolveViaGetaddrinfo(host.lookup, port.number, numericOnly = false)
-                    } ?: throw IllegalArgumentException("Could not resolve host: '${host.lookup}'")
+                        resolveViaGetaddrinfo(host.lookup, port.number, numericOnly = false) { why = lookupFailureOf(it) }
+                    } ?: host.notResolved(why)
                 AppleSocketAddress(endpoint.ip, port)
             }
         }

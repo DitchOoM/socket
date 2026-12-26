@@ -143,6 +143,7 @@ internal class ServerSetup(
         moved(SetupOwner.Configured(memory, poller, quicheConfig))
         configureServer(api, quicheConfig, tls, options, factory, handshake, ceiling)
         val socket = port.open(loopIo, buffers, batching, factory)
+        moved(SetupOwner.Bound(memory, poller, quicheConfig, socket))
         val socketIo =
             socket.ioOf(
                 SocketRole.Server(SlabSource(limits, factory).also { memory.alsoReleases(it::free) }, ledgers.links),
@@ -219,6 +220,7 @@ internal class ServerSetup(
                     earlyDataRuleOf(options),
                     config.ack,
                     mismatch,
+                    options.idleTimeout,
                 ),
                 factory,
                 config.flight,

@@ -84,9 +84,15 @@ class FailureToStringTests {
     }
 
     @Test
-    fun unknownKindsPrintTheirNumber() {
-        assertEquals("BusyKind(99)", BusyKind(99).toString())
-        assertEquals("LossKind(99)", LossKind(99).toString())
+    fun unknownKindsPrintTheirNumber() = assertEquals("BusyKind(99)", BusyKind(99).toString())
+
+    /** A log line of an application says what happened, never a number it would have to look up. */
+    @Test
+    fun aLossOfAProtocolPrintsItsNameAndAnUnknownOneSaysThatItIsUnknown() {
+        assertEquals("Failure/End/Broke/Lost(why=QuicLoss.NoUsablePath)", End.Lost(LossKind(589827)).toString())
+        assertEquals("TLS alert unknown_ca", LossKind(0x0010_0030).toString())
+        assertEquals("TLS alert 99, which no RFC lists", LossKind(0x0010_0063).toString())
+        assertEquals("a loss this version has no name for (0x63)", LossKind(99).toString())
     }
 
     @Test

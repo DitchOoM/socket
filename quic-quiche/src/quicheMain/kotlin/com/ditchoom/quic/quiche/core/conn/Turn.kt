@@ -131,7 +131,7 @@ internal class Turn(
         traced(TraceSection.ConnReceive) {
             try {
                 c.feed(bytes, length, from, now, on)
-                c.network.heard()
+                c.heard(now)
                 c.slots.keepAlive.touched(now)
                 c.slots.datagrams.received(now)
                 c.settleEarly(now).ifRefused { finish(now, it) }
@@ -243,7 +243,7 @@ internal class Turn(
         when (val quiche = c.life.observe()) {
             LifeStep.Open -> Unit
             LifeStep.Draining, LifeStep.Closed -> {
-                finish(now, c.quicheEnded(now, quiche, paths))
+                finish(now, c.quicheEnded(now, quiche))
                 return Collected.Everything
             }
         }
@@ -257,7 +257,7 @@ internal class Turn(
         val wrote = c.writeOut(out, paths)
         c.wrote(now)
         if (c.flushStep(now, out, paths) === LifeStep.Closed) {
-            finish(now, c.quicheEnded(now, LifeStep.Closed, paths))
+            finish(now, c.quicheEnded(now, LifeStep.Closed))
             return Collected.Everything
         }
         val close = if (c.life.linger.sending()) c.keepClose(now, out) else CloseSent.No

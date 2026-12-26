@@ -37,7 +37,7 @@ class FlightEndErrorTests {
     fun theEndsNobodyAskedAVerdictOnAreNotFailures() {
         listOf(ConnEnd.ServerClosed, ConnEnd.ServerClosedUnsettled, ConnEnd.LoopStopped, ConnEnd.NoErrorRecorded, ConnEnd.Released)
             .forEach { assertEquals(false, it.inError(), "$it") }
-        listOf(ConnEnd.NetworkLost, ConnEnd.LocalAddressGone, ConnEnd.NoUsablePath)
+        listOf(ConnEnd.NetworkLost, ConnEnd.LocalAddressGone, ConnEnd.NoWayBack, ConnEnd.NoUsablePath)
             .forEach { assertEquals(true, it.inError(), "$it") }
     }
 

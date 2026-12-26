@@ -79,7 +79,7 @@ private fun QuicConnectionEnd.thrownForTrace(): Throwable? =
             }
         is QuicConnectionEnd.ByASide, is QuicConnectionEnd.TimedOut, is QuicConnectionEnd.Refused, is QuicConnectionEnd.Lifecycle,
         is QuicConnectionEnd.OurFailure.LoopStopped, is QuicConnectionEnd.Network.Lost, is QuicConnectionEnd.Network.LocalAddressGone,
-        is QuicConnectionEnd.Network.NoUsablePath, is QuicConnectionEnd.Network.NoErrorRecorded,
+        is QuicConnectionEnd.Network.NoWayBack, is QuicConnectionEnd.Network.NoUsablePath, is QuicConnectionEnd.Network.NoErrorRecorded,
         -> null
     }
 

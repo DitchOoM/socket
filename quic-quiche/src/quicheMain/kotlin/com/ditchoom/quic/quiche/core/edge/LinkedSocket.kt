@@ -9,9 +9,10 @@ import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.InternalLinkLoopApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.quiche.NativeSocketRefusal
+import com.ditchoom.quic.quiche.LinkSocketRefused
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.SocketRefusal
+import com.ditchoom.quic.quiche.asNotOpened
+import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.udp.GrantedBuffers
 import com.ditchoom.quic.quiche.core.udp.PinBinding
@@ -30,6 +31,7 @@ import com.ditchoom.quic.quiche.link.ReceiveKeys
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.toPathKey
 import com.ditchoom.quic.quiche.link.toPeerKey
+import com.ditchoom.quic.quiche.offersNoWay
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -79,7 +81,7 @@ internal suspend fun openClientLink(
             is Opening.Settled -> opening.opened
             is Opening.Arriving -> opening.making.made()
         }
-    return linkedSocketOf(opened, links, bind, peer, buffers, batching, pin)
+    return linkedSocketOf(opened, links, bind, peer, buffers, batching, pin.binding(), pin::openRefusedAs)
 }
 
 /** Opens a server's one socket, which hears any peer, at [bind], as [openClientLink] does a client's: no platform takes its time over one. */
@@ -93,7 +95,7 @@ internal fun openServerLink(
     val links = io.links()
     val peer = SocketPeer.Unconnected
     val opened = links.engine.open(specOf(bind, peer, buffers, links.clients, batching = batching))
-    return linkedSocketOf(opened, links, bind, peer, buffers, batching, FirstPin.Default)
+    return linkedSocketOf(opened, links, bind, peer, buffers, batching, NetworkBinding.DefaultRoute, ::bindRefusedAs)
 }
 
 /** What became of a socket the platform takes its time making; one its caller gave up meanwhile is let go. */
@@ -123,7 +125,7 @@ private suspend fun LinkInTheMaking.made(): Opened {
     }
 }
 
-/** The socket [opened] is, or the failure its refusal is under [pin]. */
+/** The socket [opened] is, or the failure [refusedAs] names for its refusal. */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun linkedSocketOf(
     opened: Opened,
@@ -132,10 +134,11 @@ private fun linkedSocketOf(
     peer: SocketPeer,
     buffers: SocketBuffers,
     batching: UdpBatching,
-    pin: FirstPin,
+    binding: NetworkBinding,
+    refusedAs: (DatagramRefusal.OpenRefusal) -> Raised.NotOpened,
 ): StackSocket.Linked =
     when (opened) {
-        is Opened.Refused -> raise(pin.openRefusedAs(opened.refusal), QuicCloseCircumstance.HandshakeFailed)
+        is Opened.Refused -> raise(refusedAs(opened.refusal), QuicCloseCircumstance.HandshakeFailed)
         is Opened.Link -> {
             val granted = opened.granted
             val (receive, send) =
@@ -145,7 +148,10 @@ private fun linkedSocketOf(
                 }
             StackSocket.Linked(
                 LinkedSocket(opened, links, peer, buffers, batching, links.clients),
-                SocketBound(sourceOf(links, opened, bind, peer, buffers, batching, pin.binding()), GrantedBuffers(buffers, receive, send)),
+                SocketBound(
+                    opened.closedIfThrown { sourceOf(links, opened, bind, peer, buffers, batching, binding) },
+                    GrantedBuffers(buffers, receive, send),
+                ),
             )
         }
     }
@@ -180,30 +186,44 @@ private fun sourceOf(
             is Opening.Arriving -> return local.also { asked.making.abandon() }
         }
     if (routed !is Opened.Link) return local
-    val source = routed.local.toPathKey()
-    routed.link.close()
+    // The probe's link is closed whatever the answer: it is opened for nothing else.
+    val source =
+        try {
+            routed.local.toPathKey()
+        } finally {
+            routed.link.close()
+        }
     return source.copy(port = local.port)
 }
 
 /**
- * What a socket the engine refused to open fails as: a port in use, an address this host does not have or a full descriptor table fail (qnet's refusal, which a bind
- * reports as it always has); under a pin, a pin the platform refused, or no route to the peer from the radio's network (its address family, say),
- * is the radio offering no path; any other refusal is the engine's own.
+ * [answer], asked of the link [this] opened: the link is this caller's until a socket holds it, so one that [answer] fails on is closed
+ * before the failure goes on.
  */
-internal fun FirstPin.openRefusedAs(refusal: DatagramRefusal): Raised {
-    if (refusal is DatagramRefusal.Address.InUse) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse))
-    if (refusal is DatagramRefusal.Address.Unavailable) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EAddrNotAvail))
-    if (refusal is DatagramRefusal.Descriptors.Process) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EMFile))
-    if (refusal is DatagramRefusal.Descriptors.System) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.ENFile))
-    val offersNoPath =
-        this is FirstPin.Radio &&
-            (
-                refusal is DatagramRefusal.Pin ||
-                    refusal == DatagramRefusal.LinkRefusal.NetworkGone ||
-                    refusal is DatagramRefusal.PeerRefusal.Unreachable.NoRoute
-            )
-    return if (offersNoPath) noPath(LinkSocketRefused(refusal)) else Raised.Thrown(LinkSocketRefused(refusal))
+@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
+private inline fun <T> Opened.Link.closedIfThrown(answer: () -> T): T {
+    var held = false
+    try {
+        return answer().also { held = true }
+    } finally {
+        if (!held) link.close()
+    }
 }
+
+/**
+ * What a client's socket that the engine refused fails the connect as. No way to the peer from here is the connect's end [ConnEnd.NoUsablePath],
+ * as it is when the route is asked first; under a pin that, or a pin the platform refused, is the radio offering no path; anything else is a
+ * socket that could not be opened.
+ */
+internal fun FirstPin.openRefusedAs(refusal: DatagramRefusal.OpenRefusal): Raised.NotOpened =
+    when (this) {
+        is FirstPin.Default -> if (refusal.offersNoWay()) Raised.ConnEnded(ConnEnd.NoUsablePath) else bindRefusedAs(refusal)
+        is FirstPin.Radio ->
+            if (refusal.offersNoWay() || refusal is DatagramRefusal.Pin) noPath(LinkSocketRefused(refusal)) else bindRefusedAs(refusal)
+    }
+
+/** What a refused bind fails as. */
+internal fun bindRefusedAs(refusal: DatagramRefusal.OpenRefusal): Raised.NotOpened = Raised.SocketRefused(refusal.asNotOpened())
 
 private fun ByteCount.toInt(): Int = inWholeBytes.toInt()
 
@@ -302,7 +322,10 @@ private fun LinkedSocket.besideOf(
         is Opening.Arriving -> BesideInTheMaking(opening.making) { besideOf(it, bind, peer, binding) }
         is Opening.Settled ->
             when (val made = opening.opened) {
-                is Opened.Link -> BesideLink.Made(made, sourceOf(links, made, bind, peer, buffers, batching, binding))
+                is Opened.Link -> {
+                    val source = made.closedIfThrown { sourceOf(links, made, bind, peer, buffers, batching, binding) }
+                    BesideLink.Made(made, source)
+                }
                 is Opened.Refused ->
                     if (made.refusal is DatagramRefusal.Pin.Unpinnable) {
                         BesideLink.Unpinnable

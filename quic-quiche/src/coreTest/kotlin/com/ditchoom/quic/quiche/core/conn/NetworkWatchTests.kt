@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import kotlin.test.Test
@@ -11,7 +13,7 @@ import kotlin.test.assertSame
 private val idleEnd = ConnEnd.IdleTimeout(LocalStall.Unsupported)
 
 class NetworkWatchTests {
-    private val watch = NetworkWatch()
+    private val watch = NetworkWatch(Nanos(0L), IdleTimeout.Never)
 
     /** A usable network, or another one under the socket's address, nudges the connection to send at once. */
     @Test
@@ -48,13 +50,13 @@ class NetworkWatchTests {
     @Test
     fun aSignOfLifeTakesTheStateBack() {
         watch.changed(NetworkChange.PinnedLost)
-        watch.heard()
+        watch.heard(Nanos(1L))
         assertSame(idleEnd, watch.endOf(idleEnd))
         watch.changed(NetworkChange.Moved)
         watch.changed(NetworkChange.Usable)
         assertSame(idleEnd, watch.endOf(idleEnd))
         watch.changed(NetworkChange.Gone)
-        watch.heard()
+        watch.heard(Nanos(1L))
         assertSame(idleEnd, watch.endOf(idleEnd))
     }
 }

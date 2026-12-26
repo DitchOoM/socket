@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
@@ -10,6 +9,7 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicNativeMemoryRequiredException
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
+import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReadError
@@ -17,6 +17,7 @@ import com.ditchoom.quic.QuicStreamReadException
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.QuicStreamsAlreadyHandledException
 import com.ditchoom.quic.QuicWriteTarget
+import com.ditchoom.quic.quiche.CoreLoopThreadRefused
 import com.ditchoom.quic.quiche.UnresolvedRouteSourceException
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
@@ -192,6 +193,14 @@ internal class CoreLoopsClosed : IllegalStateException {
     }
 }
 
+/** The end a connect answers whose loop stopped: its owner's stop, a thread the platform refused, or the loop's own failure. */
+internal fun CoreLoopsClosed.publicEnd(): QuicConnectionEnd =
+    when (val why = end) {
+        is LoopEnd.Closed -> QuicConnectionEnd.OurFailure.LoopStopped
+        is LoopEnd.ThreadRefused -> QuicConnectionEnd.Network.SocketFailed(QuicSocketFault.OpenRefused(why.failure))
+        is LoopEnd.PassFailed -> QuicConnectionEnd.OurFailure.Loop(why.failure)
+    }
+
 /** A linked stream was used by a coroutine that does not run inside the stream's connection: a bug of its caller. */
 internal class OutsideItsConnection : IllegalStateException()
 
@@ -201,12 +210,8 @@ internal class LinkOfUsedStream(
     val side: QuicStreamSide,
 ) : IllegalStateException()
 
-/** The platform refused the thread a loop needs, with [thrown]: nothing was opened, and the call may be made again. */
+/** Fails the call: the platform refused the thread a loop needs, with [thrown]. */
 internal fun loopThreadRefused(thrown: Throwable): Nothing = throw CoreLoopThreadRefused(thrown)
-
-internal class CoreLoopThreadRefused(
-    thrown: Throwable,
-) : IllegalStateException(thrown)
 
 /** A block was to be lent bytes the stream has none of: a defect in who holds the read buffer. */
 internal fun nothingToLend(): Nothing = throw NothingToLend()
@@ -230,11 +235,6 @@ internal class SendPastChunkEnd(
     val sent: Long,
     val headStart: Long,
 ) : IllegalStateException()
-
-/** The platform's engine refused the socket a client's link was asked for, for [refusal]. */
-internal class LinkSocketRefused(
-    val refusal: DatagramRefusal,
-) : IllegalStateException(refusal.toString())
 
 /** A call on the [side] of a unidirectional stream that it does not have; distinct from a side the caller closed. */
 internal class QuicStreamDirectionAbsent(

@@ -25,10 +25,12 @@ import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quicBufferFactory
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
+import com.ditchoom.quic.quiche.core.edge.CoreLoopsClosed
 import com.ditchoom.quic.quiche.core.edge.CoreQuicConnection
 import com.ditchoom.quic.quiche.core.edge.OnSetupLane
 import com.ditchoom.quic.quiche.core.edge.connectOnTheCore
 import com.ditchoom.quic.quiche.core.edge.connectOverLent
+import com.ditchoom.quic.quiche.core.edge.publicEnd
 import com.ditchoom.quic.quiche.core.edge.serveOnTheCore
 import com.ditchoom.quic.quiche.core.edge.serveOverLent
 import com.ditchoom.quic.quiche.core.loop.Loops
@@ -144,9 +146,12 @@ private suspend fun served(
     tls: QuicTlsConfig,
     options: QuicOptions,
     memory: BufferFactory,
-): QuicServe<QuicListener> =
+): QuicServe<QuicListener> = servedOrWhyNot { serveOnTheCore(at, tls, options, memory) }
+
+/** A serve on the core, its every outcome a value: the listener, the refused option, or the socket that could not be opened. */
+internal suspend fun servedOrWhyNot(serve: suspend () -> QuicServe<QuicListener>): QuicServe<QuicListener> =
     try {
-        serveOnTheCore(at, tls, options, memory)
+        serve()
     } catch (refused: QuicRefusedException) {
         QuicServe.Refused(refused.refusal)
     } catch (thrown: Exception) {
@@ -240,15 +245,10 @@ internal suspend fun serveQuicOnCore(
     tls: QuicTlsConfig,
     options: QuicOptions,
     memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
-): QuicServe<QuicListener> =
-    try {
-        serveOverLent(channel, tls, options, memory.stagedIfManaged())
-    } catch (refused: QuicRefusedException) {
-        QuicServe.Refused(refused.refusal)
-    }
+): QuicServe<QuicListener> = servedOrWhyNot { serveOverLent(channel, tls, options, memory.stagedIfManaged()) }
 
 /** A connect on the core, its every outcome a value; see [connected]. */
-private suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnection>): QuicConnect<CoreQuicConnection> =
+internal suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnection>): QuicConnect<CoreQuicConnection> =
     try {
         connect()
     } catch (cancelled: CancellationException) {
@@ -265,6 +265,8 @@ private suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnecti
         }
     } catch (unrouted: UnresolvedRouteSourceException) {
         QuicConnect.Failed(unroutedEnd(unrouted.reason))
+    } catch (stopped: CoreLoopsClosed) {
+        QuicConnect.Failed(stopped.publicEnd())
     } catch (unpinned: PinnedRadioUnavailableException) {
         QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath)
     } catch (thrown: Exception) {

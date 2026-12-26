@@ -42,7 +42,12 @@ internal fun ipv4HalfOf(
     port: Int,
 ): Ipv4Half =
     when (val probe = links.engine.open(ipv4WildcardAt(port))) {
-        is Opened.Link -> Ipv4Half.Free(probe.local.toPathKey().port).also { probe.link.close() }
+        is Opened.Link ->
+            try {
+                Ipv4Half.Free(probe.local.toPathKey().port)
+            } finally {
+                probe.link.close()
+            }
         is Opened.Refused -> if (probe.refusal is DatagramRefusal.Address.InUse) Ipv4Half.Held else Ipv4Half.NotProbed(port)
     }
 

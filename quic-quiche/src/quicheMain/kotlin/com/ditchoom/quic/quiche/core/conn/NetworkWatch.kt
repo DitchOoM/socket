@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Confined
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NetworkChangeKind
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.path.Carrying
@@ -82,8 +84,13 @@ private enum class Watch {
  * datagram from the peer, or a socket moved to a new local address, shows the network is there: the state goes back.
  */
 @Confined
-internal class NetworkWatch {
+internal class NetworkWatch(
+    started: Nanos,
+    /** The idle timeout this side asked for. */
+    val idle: IdleTimeout,
+) {
     private var watch = Watch.Usable
+    private var heardAt = started.value
 
     fun changed(change: NetworkChange): NetworkStep =
         when (change) {
@@ -119,10 +126,14 @@ internal class NetworkWatch {
         watch = Watch.Usable
     }
 
-    /** A datagram arrived from the peer: whatever was reported, the network carries. */
-    fun heard() {
+    /** A datagram arrived from the peer at [now]: whatever was reported, the network carries. */
+    fun heard(now: Nanos) {
         watch = Watch.Usable
+        heardAt = now.value
     }
+
+    /** How long before [now] the peer's last datagram came, or the connection began. */
+    fun quietNanos(now: Nanos): Long = now.value - heardAt
 
     /** The end quiche reported, named for the last report when it is an idle timeout after a bad one. */
     fun endOf(quiche: ConnEnd): ConnEnd {

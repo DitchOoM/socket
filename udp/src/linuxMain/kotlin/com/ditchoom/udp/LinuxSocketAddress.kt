@@ -12,6 +12,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Zone
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.ResolveFailure
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.alloc
@@ -230,7 +231,7 @@ private fun zoneOf(scopeId: Int): Zone = if (scopeId == 0) Zone.None else Zone.I
 
 /**
  * Resolve [host]:[port] through `getaddrinfo` into a [LinuxEndpoint]. When [numericOnly] is set,
- * `AI_NUMERICHOST` skips any DNS lookup (the literal fast path). Returns `null` if resolution fails.
+ * `AI_NUMERICHOST` skips any DNS lookup (the literal fast path). Returns `null` if resolution fails, and tells [failed] the code.
  * Prefers the first IPv4 result, else the first IPv6, for loopback determinism.
  */
 @ExperimentalDatagramApi
@@ -238,6 +239,7 @@ internal fun resolveViaGetaddrinfo(
     host: String,
     port: Int,
     numericOnly: Boolean,
+    failed: (code: Int) -> Unit = {},
 ): LinuxEndpoint? =
     memScoped {
         val hints = alloc<addrinfo>()
@@ -246,7 +248,7 @@ internal fun resolveViaGetaddrinfo(
         if (numericOnly) hints.ai_flags = AI_NUMERICHOST
         val resultPtr = allocPointerTo<addrinfo>()
         val rc = getaddrinfo(host, port.toString(), hints.ptr, resultPtr.ptr)
-        if (rc != 0) return@memScoped null
+        if (rc != 0) return@memScoped null.also { failed(rc) }
         try {
             // Walk the list: prefer an IPv4 answer for deterministic loopback behavior, else first.
             var chosen: CPointer<sockaddr>? = null
@@ -283,10 +285,11 @@ internal object LinuxSocketAddressResolver {
         when (host) {
             is Host.Literal -> LinuxSocketAddress(host.address.withIndexedZone(), port)
             is Host.Name -> {
+                var why: ResolveFailure = ResolveFailure.NotFound
                 val endpoint =
                     withContext(Dispatchers.Default) {
-                        resolveViaGetaddrinfo(host.lookup, port.number, numericOnly = false)
-                    } ?: throw IllegalArgumentException("Could not resolve host: '${host.lookup}'")
+                        resolveViaGetaddrinfo(host.lookup, port.number, numericOnly = false) { why = lookupFailureOf(it) }
+                    } ?: host.notResolved(why)
                 LinuxSocketAddress(endpoint.ip, port)
             }
         }

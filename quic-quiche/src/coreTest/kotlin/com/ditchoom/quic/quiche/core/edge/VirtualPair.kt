@@ -450,6 +450,12 @@ internal class VirtualPair private constructor(
     /** Whether the client's sockets on the default route carry nothing, as a dark Wi-Fi link: pinned ones still carry. */
     var defaultDark = false
 
+    /** Client addresses, their ports 0, whose sockets carry nothing: the interface of a network that is up and dead. */
+    val darkHosts = HashSet<PathKey>()
+
+    /** The size of each datagram the client sent from a socket on the default route that carried nothing. */
+    val lostOnDefault = ArrayList<Int>()
+
     /** What the default route's path takes longer than the link each way, as a slow Wi-Fi beside a fast standby link. */
     var defaultSlower: Duration = Duration.ZERO
 
@@ -804,7 +810,11 @@ internal class VirtualPair private constructor(
                         }
                     }
                 val pinned = port in pinnedPorts
-                if (port in deadClientPorts || (defaultDark && !pinned) || (pinnedDark && pinned)) continue
+                val host = source.copy(port = 0)
+                if (port in deadClientPorts || (defaultDark && !pinned) || (pinnedDark && pinned) || host in darkHosts) {
+                    if (end == End.Client && !pinned) lostOnDefault += bytes.size
+                    continue
+                }
                 if (!pinned && defaultLoss > 0.0 && lossDraws.nextDouble() < defaultLoss) continue
                 link.carry(end, bytes, port, source, extra = if (pinned) Duration.ZERO else defaultSlower)
             }

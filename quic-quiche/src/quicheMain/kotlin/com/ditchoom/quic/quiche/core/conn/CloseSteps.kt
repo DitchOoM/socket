@@ -152,13 +152,12 @@ internal fun ConnParts.ended(
 internal fun ConnParts.quicheEnded(
     now: Nanos,
     quiche: LifeStep,
-    paths: Paths,
 ): ConnEnd {
     when (quiche) {
         LifeStep.Draining -> life.drains(timer.drainEnds(now))
         LifeStep.Open, LifeStep.Closed -> Unit
     }
-    return paths.endOf(network.endOf(life.quicheEnd()))
+    return network.endOf(life.afterQuiet(life.quicheEnd(), network.quietNanos(now), network.idle))
 }
 
 /**

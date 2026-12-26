@@ -287,4 +287,16 @@ class TlsAlertTests {
             assertEquals(if (transient) Repeat.Always else Repeat.Never, dialRepeat(Unreachable(fault, dialed)), "$step")
         }
     }
+
+    /** A loss prints the alert by the name this table has: `outcome` holds the names again, since a kind is a number and it depends on nothing. */
+    @Test
+    fun aLossByAnAlertPrintsTheAlertsName() {
+        for (number in 0..255) {
+            val alert = TlsAlert(number)
+            val loss = TlsLoss.endedBy(RefusalEvidence.Unauthenticated(alert)).why.toString()
+            val named = TlsAlerts.entries.find { it.number == number }
+            assertEquals(if (named == null) "TLS alert $number, which no RFC lists" else "TLS alert ${named.label}", loss)
+        }
+        assertEquals("TlsLoss.Unnamed", TlsLoss.Unnamed.toString())
+    }
 }

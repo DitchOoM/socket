@@ -17,7 +17,6 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.StandbyLink
-import com.ditchoom.quic.quiche.core.edge.LinkSocketRefused
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
 import com.ditchoom.quic.quiche.core.edge.OptionVerdict
 import com.ditchoom.quic.quiche.core.edge.StandbySource

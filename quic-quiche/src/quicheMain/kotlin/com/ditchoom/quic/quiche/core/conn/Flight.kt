@@ -452,7 +452,7 @@ internal fun ConnEnd.inError(): Boolean =
         is ConnEnd.IdleTimeout, is ConnEnd.HandshakeTimedOut, is ConnEnd.NeverSent,
         is ConnEnd.HandshakeSendRefused, is ConnEnd.ServerCertificateRefused, is ConnEnd.AccessDenied, is ConnEnd.SocketFailed,
         is ConnEnd.ProcessingFailed, is ConnEnd.CallerFailed, is ConnEnd.LoopFailed, is ConnEnd.NetworkLost, is ConnEnd.LocalAddressGone,
-        is ConnEnd.NoUsablePath, is ConnEnd.EarlyDataRejected,
+        is ConnEnd.NoWayBack, is ConnEnd.NoUsablePath, is ConnEnd.EarlyDataRejected,
         -> true
     }
 

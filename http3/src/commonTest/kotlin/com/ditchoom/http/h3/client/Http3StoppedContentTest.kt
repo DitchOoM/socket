@@ -267,7 +267,7 @@ class Http3StoppedContentTest {
             val ends =
                 listOf<Pair<String, (World) -> Unit>>(
                     "reset $code" to { it.respond(Response.Reset, code) },
-                    "${End.Lost(LossKind.NetworkGone)}" to { it.wire.lose() },
+                    "${End.Lost(LossKind.IdleTimeout)}" to { it.wire.lose() },
                 )
             for ((expected, ending) in ends) {
                 val world = world()

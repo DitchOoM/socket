@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.LocalStall
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicAccessDenial
 import com.ditchoom.quic.QuicAccessRemedy
@@ -11,10 +13,12 @@ import com.ditchoom.quic.QuicCloseFrameType
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicHandshakeReached
+import com.ditchoom.quic.QuicLoss
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicRttSample
 import com.ditchoom.quic.QuicSendRefusal
 import com.ditchoom.quic.QuicSocketFault
+import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.HandshakeProgress
@@ -32,6 +36,7 @@ import com.ditchoom.transport.TrustFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -77,6 +82,7 @@ class ConnectionEndMappingTests {
             ConnEnd.ServerCertificateRefused(TrustFailure.Chain(PeerCertificateRejection.RejectedByVerifier("not our key"))),
             ConnEnd.ByPeerApplication(QuicAppErrorCode(7)),
             ConnEnd.NeverSent(10.seconds, QuicPreSendHold.SetupQueued(9.seconds)),
+            ConnEnd.NoWayBack,
         )
 
     /** Exhaustive without `else`: a new [ConnEnd] does not compile until it is numbered here and sampled above. */
@@ -99,6 +105,7 @@ class ConnectionEndMappingTests {
             is ConnEnd.Released -> 12
             is ConnEnd.NetworkLost -> 13
             is ConnEnd.LocalAddressGone -> 14
+            is ConnEnd.NoWayBack -> 22
             is ConnEnd.NoUsablePath -> 15
             is ConnEnd.HandshakeSendRefused -> 16
             is ConnEnd.AccessDenied -> 17
@@ -127,6 +134,7 @@ class ConnectionEndMappingTests {
             is QuicConnectionEnd.Lifecycle.Released -> 12
             is QuicConnectionEnd.Network.Lost -> 13
             is QuicConnectionEnd.Network.LocalAddressGone -> 14
+            is QuicConnectionEnd.Network.NoWayBack -> 22
             is QuicConnectionEnd.Network.NoUsablePath -> 15
             is QuicConnectionEnd.Refused.HandshakeSend -> 16
             is QuicConnectionEnd.Refused.AccessDenied -> 17
@@ -229,6 +237,24 @@ class ConnectionEndMappingTests {
         assertEquals(QuicError.NoError, publicEndOf(ConnEnd.ServerClosed).quicError)
         assertEquals(QuicError.NoViablePath, publicEndOf(ConnEnd.NoUsablePath).quicError)
         assertEquals(QuicError.NoError, publicEndOf(ConnEnd.NetworkLost).quicError)
+    }
+
+    /** Nothing came for the idle time: what a call reads is one kind, whatever the platform had said of the network. */
+    @Test
+    fun everyIdleEndIsOneKindOfLoss() {
+        for (end in listOf(idleEnd, ConnEnd.NetworkLost, ConnEnd.LocalAddressGone)) {
+            assertEquals(LossKind.IdleTimeout, assertIs<End.Lost>(publicEndOf(end).asEnd()).why, "$end")
+        }
+        assertEquals(QuicLoss.NoUsablePath, assertIs<End.Lost>(publicEndOf(ConnEnd.NoUsablePath).asEnd()).why)
+    }
+
+    /** The way back from a lost second socket was refused at once: no idle time passed, so the end is not an idle timeout, and a type tells it apart. */
+    @Test
+    fun aWayBackRefusedAtOnceIsNotAnIdleTimeout() {
+        val end = publicEndOf(ConnEnd.NoWayBack)
+        assertSame(QuicConnectionEnd.Network.NoWayBack, end)
+        assertEquals(QuicLoss.LocalAddressGone, assertIs<End.Lost>(end.asEnd()).why)
+        assertNotEquals(LossKind.IdleTimeout, assertIs<End.Lost>(end.asEnd()).why)
     }
 
     @Test

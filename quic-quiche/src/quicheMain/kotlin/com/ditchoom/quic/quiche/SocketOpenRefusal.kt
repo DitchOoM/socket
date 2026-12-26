@@ -25,12 +25,12 @@ internal sealed interface SocketOpenRefusal {
 }
 
 /**
- * [thrown] read as a socket open refusal: qnet's [NativeSocketRefusal] everywhere, on the JVM the JDK's own
+ * [thrown] read as a socket open refusal: a [SocketNotOpened] everywhere, on the JVM the JDK's own
  * `SocketException` (a `BindException` for a port in use, say) from a stack that opens its socket through the JDK.
  */
 internal fun socketOpenRefusalOf(thrown: Throwable): SocketOpenRefusal =
     when {
-        thrown is NativeSocketRefusal || platformRefusesOpen(thrown) -> SocketOpenRefusal.Refused(openFaultOf(thrown))
+        thrown is SocketNotOpened || platformRefusesOpen(thrown) -> SocketOpenRefusal.Refused(openFaultOf(thrown))
         else -> SocketOpenRefusal.NotARefusal
     }
 

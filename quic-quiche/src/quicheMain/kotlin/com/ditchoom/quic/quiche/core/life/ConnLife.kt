@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.SingleOwner
+import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.observe.DriverActions
 import com.ditchoom.quic.quiche.core.time.WakeSink
@@ -125,6 +126,18 @@ internal class ConnLife(
         if (local is QuicError.NoViablePath) return ConnEnd.NoUsablePath
         return ConnEnd.ByLocal(local)
     }
+
+    /**
+     * [end], or what it was when quiche closed and recorded nothing, [quietNanos] after the peer's last datagram. The peer keeps the shorter of
+     * the two idle timeouts too, and answers what comes after it with a stateless reset: silence as long as [ours] or the peer's is the idle
+     * timeout, whoever counted it first.
+     */
+    fun afterQuiet(
+        end: ConnEnd,
+        quietNanos: Long,
+        ours: IdleTimeout,
+    ): ConnEnd =
+        if (end is ConnEnd.NoErrorRecorded && (ours.passedIn(quietNanos) || q.peersIdleTimeout().passedIn(quietNanos))) idle() else end
 
     /**
      * How a connection whose quiche refused to write a datagram ended: as quiche recorded, the peer's close or its own

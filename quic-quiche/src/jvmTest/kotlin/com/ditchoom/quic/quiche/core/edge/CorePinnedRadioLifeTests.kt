@@ -36,6 +36,7 @@ import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
+import com.ditchoom.quic.quiche.LinkSocketRefused
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -294,13 +295,12 @@ class CorePinnedRadioLifeTests {
             )
         for (refusal in listOf(
             DatagramRefusal.LinkRefusal.NetworkGone,
-            DatagramRefusal.PeerRefusal.Unreachable.Host,
+            DatagramRefusal.Address.FamilyUnsupported,
             DatagramRefusal.Pin.NetworkGone,
             DatagramRefusal.Pin.Unpinnable,
         )) {
             val raised = assertIs<Raised.RadioUnavailable>(pinned.openRefusedAs(refusal), "$refusal")
             assertSame(refusal, assertIs<LinkSocketRefused>(assertIs<PinnedRadioUnavailable.NoPath>(raised.reason).cause).refusal)
-            assertIs<Raised.Thrown>(FirstPin.Default.openRefusedAs(refusal), "$refusal unpinned")
         }
         assertIs<Raised.SocketRefused>(pinned.openRefusedAs(DatagramRefusal.Address.InUse))
     }

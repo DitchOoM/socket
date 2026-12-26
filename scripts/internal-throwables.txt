@@ -1,0 +1,95 @@
+# What becomes of every internal exception of a published module; read by scripts/InternalThrowablesCheck.java, which also says the format.
+# caught: the named file makes a typed answer of it.  carried: only ever inside a typed failure.  defect: a broken promise of ours, or a call its caller may not make.
+
+# QUIC
+quic-quiche/SocketNotOpened.kt:SocketNotOpened caught SocketOpenRefusal.kt a dial and a serve answer it as the end it is
+quic-quiche/Failures.kt:CoreLoopsClosed caught QuicCoreEntry.kt a dial answers why the loops stopped; a serve has none to close
+quic-quiche/RouteSource.kt:UnresolvedRouteSourceException caught QuicCoreEntry.kt the dial answers that the route was not known
+quic-quiche/ServerCertificateChainVerification.kt:ServerCheckOutlastedHandshake caught ServerVerificationAfterHandshake.kt the connection ends as one whose check came too late
+quic-quiche/FactoryMemory.kt:MemoryNotAddressable caught LiveTraces.kt the trace is not written
+quic-quiche/Thrown.kt:CarryingSocketClosed carried CarriageRehome.kt why the socket went, inside the fact the move acts on
+quic-quiche/WriteOut.kt:QuicheSendRefused carried Egress.kt the cause of the connection's typed end
+quic-quiche/DatagramsOut.kt:DatagramRefusedByQuiche carried Egress.kt the cause of the connection's typed end
+quic-quiche/MismatchResponse.kt:PacingClockMismatch carried Egress.kt the cause of a test run's end
+quic-quiche/QuicDatagramRefusals.kt:QuicDatagramRefused defect datagrams are received where the handshake agreed on none
+quic-quiche/Failures.kt:QuicStreamDirectionAbsent defect a write or a read on the side a one-way stream does not have
+quic-quiche/Failures.kt:LinkOfUsedStream defect a link asked of a stream already in use
+quic-quiche/Failures.kt:OutsideItsConnection defect a linked stream used outside its connection
+quic-quiche/Failures.kt:NothingToLend defect the read buffer has two holders
+quic-quiche/Failures.kt:SendPastChunkEnd defect the send queue counts past its own chunk
+quic-quiche/LinkBreaches.kt:LinkBreach defect the loop's single-reader rule or the slab's size
+quic-quiche/RecvInfoLifecycleGuard.kt:RecvInfoGuardFull defect the guard of the receive infos, of test runs
+quic-quiche/RecvInfoLifecycleGuard.kt:RecvInfoLifecycleViolation defect a receive info freed and used again
+quic-quiche/SessionResumption.kt:SessionTicketKeyRefused defect quiche refuses a key of the one length it takes
+quic/QuicVarInt.kt:QuicVarIntOutOfRange defect a number no QUIC integer can hold
+
+# HTTP
+http2/Sending.kt:HeadTooLarge caught ClientWrite.kt the request answers that its head is too large
+http3/Qpack.kt:FieldSectionOverrun caught QpackDecoder.kt the stream or the connection ends with its HTTP/3 code
+http3/QpackDecoderDriver.kt:WaitPassed caught QuicSeam.kt the call says which of its waits is over
+http3/Http3Lane.kt:UploadFailed caught Http3Lane.kt the call answers the failure of the upload
+http3/Http3Connection.kt:UploadFailed carried Http3Connection.kt cancels the request's scope once the upload failed; the failure itself is kept as UploadEnd.Threw
+http3/Http3Lane.kt:GoAwayRefused caught Http3Lane.kt the call answers that the server did not take it
+http3/Http3Lane.kt:CallerLeft carried Http3Lane.kt cancels the lane's own job once the caller is gone
+http3/Http3Lane.kt:NoAuthority defect a pool puts a Host field on every request it begins
+http2/ClientSlots.kt:NoFreeSlot defect send checked for a free slot before
+http2/RecordedBlocks.kt:NoBlockOffered defect a recorded block keeps bytes outside an offer
+http1/Client.kt:KeptFromNoBytes defect a machine keeps bytes of a delivery that has none
+http/Sites.kt:HeldByNobody defect a connection opened for an origin nobody held
+http/Pieces.kt:PieceOfManyRuns defect an inlet keeps one run a piece
+http-core/RedirectFollower.kt:NoReplyHeld defect a redirect followed with no reply in hand
+
+# TCP, TLS and the loops
+tcp/SeatReadDeadlines.kt:ReadDeadlineExpired caught SeatTcpConnection.kt the read answers that its time is over
+tcp/SeatDeadlines.kt:WriteDeadlineExpired caught SeatTcpConnection.kt the write answers that its time is over
+tcp/StacklessFailure.jvm.kt:StacklessFailure defect never thrown itself, only as the two above
+tcp/StacklessFailure.kt:StacklessFailure defect never thrown itself, only as the two above
+tcp/StacklessFailure.linux.kt:StacklessFailure defect never thrown itself, only as the two above
+tcp/AcceptedHandOff.kt:HandshakeTimedOut caught AcceptedHandOff.kt the accept answers a handshake that took too long
+tcp/JvmChainRejection.kt:RefusedChain carried JvmChainRejection.kt the peer's chain, suppressed inside the typed refusal
+tcp/NwStateTrace.kt:NwStateTimeline carried NWTcpConnection.kt the states of the connect, suppressed inside its typed failure
+tcp/ReadState.kt:ConcurrentRead defect a second reader on one connection
+tcp/SocketDescriptor.kt:ConcurrentWait defect a second waiter on one side of a descriptor
+tcp/ReadState.kt:ReadOutOfTurn defect the loop reads while no reader waits
+tcp/ReadState.kt:UnreadOutOfTurn defect the loop gives back what no reader left
+tcp/LoopBuffers.kt:LoopBufferMisuse defect a loop's buffer given back twice or on another thread
+io-loop/ReadinessSeat.kt:ConcurrentWait defect a second waiter on one side of a socket
+io-loop/EpollSeatPoller.kt:EpollFailure defect no public call is seated on epoll yet; the transport that will be must answer it as its dial's failure
+
+# UDP
+udp/PosixUdpDatagramChannel.kt:NoWakePipe caught UdpSocket.apple.kt the open answers the refusal
+udp/QnetRecord.kt:UnsupportedMemory caught QnetSockets.kt the open answers the refusal
+udp/QnetPoller.kt:PollerRefused carried QnetPoller.kt what the kernel said, inside the poller's answer; it is also thrown there when the poller cannot be made or a wait fails, on a loop's thread, where LinkLoop.kt ends the loop with it as End.Threw
+udp/NodeDatagramChannel.kt:NodeSendFailure carried NodeDatagramChannel.kt Node's words inside the typed send error
+udp/UdpSocket.js.kt:NodeConnectFailure carried UdpSocket.js.kt Node's words inside the typed connect error
+udp/UdpSocket.js.kt:NodeBindFailure carried UdpSocket.js.kt Node's words inside the typed bind error
+udp/NwConnectTrace.kt:NwConnectTimeline carried UdpSocket.apple.kt the states of the connect, suppressed inside its typed failure
+udp/QnetSockets.kt:QnetLayoutMismatch defect the engine and its native library come from other sources
+
+# WebTransport in a browser, the network monitor
+webtransport/BrowserPage.kt:BrowserRejected caught BrowserStreams.kt the session or the stream ends by name
+webtransport/BrowserWebTransportStreams.kt:WebTransportJsRejection caught BrowserWebTransportStreams.kt the stream ends by name
+network-monitor/NetworkCallbackLimitReached.kt:NetworkCallbackLimitReached caught DefaultNetworkMonitor.kt the monitor says that it cannot watch
+
+# Machines, memory and recordings
+io/MessageChannel.kt:Refused caught OutcomeWrites.kt the write answers the failure it carries
+io/OutcomeWrites.kt:Refused caught OutcomeWrites.kt the write answers the failure it carries
+io/ReceiveChunkPool.kt:HeldAfterRelease defect a chunk held after its last holder left
+io/ReceiveChunkPool.kt:ReleasedTwice defect a chunk given back twice
+io/Leases.kt:TooManyLeases defect half a million lent blocks at once
+io/DatagramOutbox.kt:OutboxFreed defect an outbox used after it was freed
+io/DriverLane.kt:KeptPastOffered defect a machine keeps more than it was offered
+io/DriverLane.kt:ReadGrantedWithNoChunk defect a read granted with no memory
+io/DriverLane.kt:ReadPastOffered defect a machine reads more than it was offered
+io/DriverLane.kt:ReadTookTwice defect one grant read twice
+io/DriverLane.kt:WroteAfterFinished defect a machine writes after its last byte
+io/DriverLane.kt:WrotePastRoom defect a machine writes more than its room
+sans-io/RecordingReader.kt:Cut caught RecordingReader.kt the reader answers a cut recording
+sans-io/RecordingReader.kt:Damage caught RecordingReader.kt the reader answers a damaged recording
+sans-io/RecordingReader.kt:TooBig caught RecordingReader.kt the reader answers a recording past its limits
+sans-io/FailureCodec.kt:RecordedCause carried FailureCodec.kt the words of a cause read back from a recording
+sans-io/LinkLane.kt:NoOfferToKeep defect bytes kept outside an offer
+sans-io/LinkLane.kt:NoTurnToWrite defect room asked for outside a turn
+trace/TraceFormat.kt:TraceKindMalformed defect parse says IllegalArgumentException for a line it cannot read
+trace/TraceFormat.kt:TraceLineFieldCount defect parse says IllegalArgumentException for a line it cannot read
+trace/TraceFormat.kt:TracePathFamilyMalformed defect parse says IllegalArgumentException for a line it cannot read

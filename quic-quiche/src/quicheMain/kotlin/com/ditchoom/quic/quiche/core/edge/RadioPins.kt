@@ -12,6 +12,7 @@ import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicRefusal
+import com.ditchoom.quic.quiche.LinkSocketRefused
 import com.ditchoom.quic.quiche.core.udp.PinBinding
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.binding
@@ -133,7 +134,8 @@ internal fun FirstPin.binding(): NetworkBinding =
     }
 
 /** A pin the platform refused on the first socket, for [cause]: the radio offers no path. */
-internal fun FirstPin.Radio.noPath(cause: Throwable): Raised = Raised.RadioUnavailable(radio, PinnedRadioUnavailable.NoPath(cause))
+internal fun FirstPin.Radio.noPath(cause: Throwable): Raised.NotOpened =
+    Raised.RadioUnavailable(radio, PinnedRadioUnavailable.NoPath(cause))
 
 /**
  * Whether a connect's setup waits for its pinned radio's network: what the connect reads when its deadline passes while

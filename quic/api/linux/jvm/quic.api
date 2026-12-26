@@ -1923,6 +1923,13 @@ public final class com/ditchoom/quic/QuicConnectionEnd$Network$NoUsablePath : co
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/quic/QuicConnectionEnd$Network$NoWayBack : com/ditchoom/quic/QuicConnectionEnd$Network {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicConnectionEnd$Network$NoWayBack;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/quic/QuicConnectionEnd$Network$SocketFailed : com/ditchoom/quic/QuicConnectionEnd$Network {
 	public fun <init> (Lcom/ditchoom/quic/QuicSocketFault;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -2160,7 +2167,7 @@ public final class com/ditchoom/quic/QuicEndsKt {
 public abstract interface class com/ditchoom/quic/QuicEngine {
 	public abstract fun connect-zkXUZaI (Lcom/ditchoom/address/Dial;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getPeerCertificates ()Lcom/ditchoom/quic/trust/PeerCertificateSupport;
-	public abstract fun serve (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun serve (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/quic/QuicEntryKt {

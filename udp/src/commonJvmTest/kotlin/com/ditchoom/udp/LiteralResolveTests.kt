@@ -3,14 +3,19 @@ package com.ditchoom.udp
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.ResolveFailure
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
+import java.net.UnknownHostException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 
 /**
@@ -71,5 +76,16 @@ class LiteralResolveTests {
             }
         }
         assertEquals(listOf("example.test.", "example.test"), asked, "a literal is parsed, never looked up")
+    }
+
+    /** The JDK's own exception stays here: every dial of a name answers the leaf a TCP connect does. */
+    @Test
+    fun aNameTheResolverDoesNotKnowIsTheTypedFailure() {
+        val name = Host("nosuch.test") as Host.Name
+        val raised =
+            assertFailsWith<TransportException> {
+                runBlocking { JvmSocketAddressResolver.resolve(name, Port(443)) { throw UnknownHostException(it) } }
+            }
+        assertEquals<TransportFailure>(TransportFailure.UnknownHost.ResolveFailed(name, ResolveFailure.NotFound), raised.failure)
     }
 }

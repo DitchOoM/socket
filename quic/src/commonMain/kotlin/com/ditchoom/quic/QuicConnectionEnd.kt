@@ -81,6 +81,12 @@ sealed interface QuicConnectionEnd {
          */
         data object LocalAddressGone : Network
 
+        /**
+         * The socket the connection moved to was lost and the QUIC stack would not take the way back to the old one: the connection ended
+         * at once, with no idle time passed. A stream's [com.ditchoom.outcome.End] says [QuicLoss.LocalAddressGone].
+         */
+        data object NoWayBack : Network
+
         /** No path the connection could send on was left. */
         data object NoUsablePath : Network
 
@@ -92,7 +98,8 @@ sealed interface QuicConnectionEnd {
 
         /**
          * The QUIC stack closed the connection and recorded no error, no peer close and no timeout: a stateless reset
-         * from the peer (RFC 9000 §10.3), or its active path failing with no other to move to.
+         * from the peer (RFC 9000 §10.3), or its active path failing with no other to move to. After nothing came for the
+         * idle time it is [TimedOut.Idle]: the peer had timed out first.
          */
         data object NoErrorRecorded : Network
     }
@@ -239,7 +246,7 @@ val QuicConnectionEnd.quicError: QuicError
             is QuicConnectionEnd.OurFailure.Caller, is QuicConnectionEnd.OurFailure.Loop,
             is QuicConnectionEnd.OurFailure.LoopStopped, is QuicConnectionEnd.Network.NoErrorRecorded,
             is QuicConnectionEnd.Lifecycle.Released, is QuicConnectionEnd.Network.Lost,
-            is QuicConnectionEnd.Network.LocalAddressGone,
+            is QuicConnectionEnd.Network.LocalAddressGone, is QuicConnectionEnd.Network.NoWayBack,
             -> QuicError.NoError
         }
 

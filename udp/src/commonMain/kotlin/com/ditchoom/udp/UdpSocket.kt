@@ -117,7 +117,9 @@ expect object UdpSocket {
     /**
      * Resolve [host] on [port] to a [SocketAddress] that owns its platform representation (zero-alloc reuse
      * as a send target, RFC §4). Numeric literals resolve without a DNS lookup; hostnames perform real
-     * DNS off the caller's thread, through this platform's own resolver.
+     * DNS off the caller's thread, through this platform's own resolver. A name that does not resolve throws
+     * [TransportException][com.ditchoom.transport.TransportException] with
+     * [UnknownHost.ResolveFailed][com.ditchoom.transport.TransportFailure.UnknownHost.ResolveFailed], on every platform.
      */
     suspend fun resolve(
         host: Host,

@@ -4,10 +4,12 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.ResolveFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.UnknownHostException
 
 /**
  * The JVM/Android hostname resolver installed as [SocketAddress.resolve]'s (RFC §10.1: DNS happens once, out of
@@ -39,7 +41,12 @@ internal object JvmSocketAddressResolver {
                     InternedJvmSocketAddress(InetSocketAddress(InetAddress.getByName(address.toString()), port.number))
                 }
             }
-            is Host.Name -> resolveWith(host.lookup, port.number, lookup)
+            is Host.Name ->
+                try {
+                    resolveWith(host.lookup, port.number, lookup)
+                } catch (_: UnknownHostException) {
+                    host.notResolved(ResolveFailure.NotFound)
+                }
         }
 
     /** [resolve] with the lookup it makes named, so a test can see which thread runs it. */

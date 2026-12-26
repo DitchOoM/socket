@@ -20,14 +20,13 @@ import com.ditchoom.quic.quiche.core.testing.stubClientPaths
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertSame
+import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * A move that waits for a spare id adds no path to quiche: the connection's one path is the validated one it had, so a
- * close and the ACK hold read it as on a settled path. An idle end while it waits is the move's end: the peer sent no
- * id the socket could move with, so no usable path was left. On a [ConnRig] over [StubQuicheApi] whose peer hands out
+ * close and the ACK hold read it as on a settled path. An idle end while it waits is the idle end it is anywhere. On a [ConnRig] over [StubQuicheApi] whose peer hands out
  * no spare id; virtual time.
  */
 class MoveWaitingTests {
@@ -47,18 +46,18 @@ class MoveWaitingTests {
         assertEquals(settled.closesSent(), waiting.closesSent(), "a close while a move waited for a spare id was not repeated")
     }
 
-    /** An idle timeout while a move waits for a spare id ends with no usable path: the move it waited for never came. */
+    /** Nothing came for the idle time: one name for it, whatever the connection was waiting for meanwhile. */
     @Test
-    fun anIdleTimeoutWhileAMoveWaitsForASpareIdEndsWithNoUsablePath() {
+    fun anIdleTimeoutWhileAMoveWaitsForASpareIdIsAnIdleTimeout() {
         val f = Fixture(timeout = IDLE)
         f.moveWanted()
         f.api.timedOut = true
         f.api.closed = true
         f.rig.pass(IDLE)
-        val end =
+        assertIs<ConnEnd.IdleTimeout>(
             f.rig.sink.ended
-                .single()
-        assertSame(ConnEnd.NoUsablePath, end, "a move that waited for a spare id ended as a plain idle timeout")
+                .single(),
+        )
     }
 
     /** While a move waits for a spare id the path is calm and its address validated: the ACK may be held as on a settled path. */

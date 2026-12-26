@@ -159,17 +159,6 @@ internal enum class SocketRefusal(
     }
 }
 
-/**
- * A `qnet` refusal as a throwable: what a socket call that cannot be retried, or a failed open, reports. [reason] is the
- * platform's own reason a refused pin carries, else the refusal itself.
- */
-internal class NativeSocketRefusal(
-    val refusal: SocketRefusal,
-    val reason: SocketRefusal = refusal,
-) : Exception() {
-    override val message: String get() = if (reason == refusal) refusal.name else "${refusal.name} (${reason.name})"
-}
-
 /** The refusal a negated `qnet` [code] names, with the cause it carries. */
 internal fun nativeRefusalOf(code: Int): NativeSocketRefusal {
     val refusal = SocketRefusal.of(code)

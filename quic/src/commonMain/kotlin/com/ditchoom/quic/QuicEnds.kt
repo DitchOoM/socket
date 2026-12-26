@@ -17,7 +17,10 @@ import com.ditchoom.transport.evidenceFrom
 object QuicLoss {
     // QUIC or 1 was HandshakeTimeout, now the shared LossKind.HandshakeUnanswered; never reuse the id.
 
-    /** The address the connection used left this device. */
+    /**
+     * The socket the connection moved to was lost and there was no way back to the old one: the connection ended at once. An idle timeout
+     * after the connection's address had left this device is [LossKind.IdleTimeout], as every idle timeout is.
+     */
     val LocalAddressGone = LossKind(QUIC or 2)
 
     /** No path to the peer is left. */
@@ -76,10 +79,12 @@ class QuicErrorCode internal constructor(
         is QuicConnectionEnd.ByASide.ByPeerTransport -> End.PeerClosed(QuicErrorCode(error), PeerReason.of(reason))
         is QuicConnectionEnd.ByASide.ByLocal -> End.WeClosed(error.endCode())
         QuicConnectionEnd.Lifecycle.Released, QuicConnectionEnd.Lifecycle.ServerClosed -> End.WeClosed(EndCode.None)
-        is QuicConnectionEnd.TimedOut.Idle -> End.Lost(LossKind.IdleTimeout)
+        // Nothing came for the idle time is one event, whatever the platform had said of the network: QuicConnection.awaitEnd has the rest.
+        is QuicConnectionEnd.TimedOut.Idle, QuicConnectionEnd.Network.Lost, QuicConnectionEnd.Network.LocalAddressGone ->
+            End.Lost(LossKind.IdleTimeout)
+        // Nothing waited here: the way back from a lost second socket was refused at once.
+        QuicConnectionEnd.Network.NoWayBack -> End.Lost(QuicLoss.LocalAddressGone)
         is QuicConnectionEnd.TimedOut.Handshake -> End.Lost(LossKind.HandshakeUnanswered)
-        QuicConnectionEnd.Network.Lost -> End.Lost(LossKind.NetworkGone)
-        QuicConnectionEnd.Network.LocalAddressGone -> End.Lost(QuicLoss.LocalAddressGone)
         QuicConnectionEnd.Network.NoUsablePath -> End.Lost(QuicLoss.NoUsablePath)
         is QuicConnectionEnd.Network.SocketFailed -> End.Lost(QuicLoss.SocketFailed)
         QuicConnectionEnd.Network.NoErrorRecorded -> End.Lost(QuicLoss.NoErrorRecorded)

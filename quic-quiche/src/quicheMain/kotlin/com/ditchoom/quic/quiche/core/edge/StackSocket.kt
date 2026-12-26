@@ -6,6 +6,7 @@ import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.quic.QuicCloseCircumstance
+import com.ditchoom.quic.quiche.LinkSlabFailed
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.loop.Readiness
 import com.ditchoom.quic.quiche.core.loop.SlabMade
@@ -19,7 +20,6 @@ import com.ditchoom.quic.quiche.core.udp.IoDrops
 import com.ditchoom.quic.quiche.core.udp.LentDrops
 import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.link.LinkLedger
-import com.ditchoom.quic.quiche.link.LinkSlabFailed
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 
 /**
@@ -150,7 +150,7 @@ internal fun SocketRole.slabsOf(): SlabSource =
 internal fun SocketRole.slab(): ReceiveSlab =
     when (val made = slabsOf().slab()) {
         is SlabMade.Made -> made.slab
-        is SlabMade.Failed -> raise(Raised.Thrown(LinkSlabFailed(made.failure)), QuicCloseCircumstance.HandshakeFailed)
+        is SlabMade.Failed -> raise(Raised.SocketRefused(LinkSlabFailed(made.failure)), QuicCloseCircumstance.HandshakeFailed)
     }
 
 /** A socket's batch io and the handles its loop's poller watches. */

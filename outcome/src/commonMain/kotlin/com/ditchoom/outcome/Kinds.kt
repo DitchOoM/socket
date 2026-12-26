@@ -53,7 +53,7 @@ public value class LossKind(
             PeerUnanswered -> "PeerUnanswered"
             DestroyedByOs -> "DestroyedByOs"
             CallSilent -> "CallSilent"
-            else -> "LossKind($id)"
+            else -> protocolLossName(id)
         }
 
     public companion object {

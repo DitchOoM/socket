@@ -9,6 +9,7 @@ import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.LinkSocketRefused
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.testing.pathKeyOf

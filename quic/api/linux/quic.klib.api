@@ -618,7 +618,7 @@ abstract interface com.ditchoom.quic/QuicEngine { // com.ditchoom.quic/QuicEngin
         abstract fun <get-peerCertificates>(): com.ditchoom.quic.trust/PeerCertificateSupport // com.ditchoom.quic/QuicEngine.peerCertificates.<get-peerCertificates>|<get-peerCertificates>(){}[0]
 
     abstract suspend fun connect(com.ditchoom.address/Dial, com.ditchoom.quic/QuicOptions, com.ditchoom.transport/TransportConfig, kotlin.time/Duration): com.ditchoom.quic/QuicConnect<com.ditchoom.quic/QuicConnection> // com.ditchoom.quic/QuicEngine.connect|connect(com.ditchoom.address.Dial;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig;kotlin.time.Duration){}[0]
-    abstract suspend fun serve(com.ditchoom.address/BindTo, com.ditchoom.quic/QuicTlsConfig, com.ditchoom.quic/QuicOptions): com.ditchoom.quic/QuicServe<com.ditchoom.quic/QuicListener> // com.ditchoom.quic/QuicEngine.serve|serve(com.ditchoom.address.BindTo;com.ditchoom.quic.QuicTlsConfig;com.ditchoom.quic.QuicOptions){}[0]
+    abstract suspend fun serve(com.ditchoom.address/BindTo, com.ditchoom.quic/QuicTlsConfig, com.ditchoom.quic/QuicOptions, com.ditchoom.transport/TransportConfig): com.ditchoom.quic/QuicServe<com.ditchoom.quic/QuicListener> // com.ditchoom.quic/QuicEngine.serve|serve(com.ditchoom.address.BindTo;com.ditchoom.quic.QuicTlsConfig;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig){}[0]
 }
 
 abstract interface com.ditchoom.quic/QuicLayerAbove { // com.ditchoom.quic/QuicLayerAbove|null[0]
@@ -2689,6 +2689,12 @@ sealed interface com.ditchoom.quic/QuicConnectionEnd { // com.ditchoom.quic/Quic
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicConnectionEnd.Network.NoUsablePath.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicConnectionEnd.Network.NoUsablePath.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnectionEnd.Network.NoUsablePath.toString|toString(){}[0]
+        }
+
+        final object NoWayBack : com.ditchoom.quic/QuicConnectionEnd.Network { // com.ditchoom.quic/QuicConnectionEnd.Network.NoWayBack|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicConnectionEnd.Network.NoWayBack.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicConnectionEnd.Network.NoWayBack.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnectionEnd.Network.NoWayBack.toString|toString(){}[0]
         }
     }
 

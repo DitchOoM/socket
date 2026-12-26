@@ -55,9 +55,9 @@ class MigrationConditionTests {
         assertEquals(PATH_PROBE, serverSizes.max(), "the server's datagrams while moving: $serverSizes")
     }
 
-    /** A move to an address from which nothing gets through ends the connection at its idle timeout as NoUsablePath. */
+    /** A move to an address from which nothing gets through ends the connection at its idle timeout, as that. */
     @Test
-    fun aMoveToAnAddressThatNeverWorksEndsAsNoUsablePath() {
+    fun aMoveToAnAddressThatNeverWorksEndsAsTheIdleTimeout() {
         val flowing = DelayRange(30.milliseconds, 30.milliseconds)
         val conditions =
             move(flowing, PerMille(0)).copy(
@@ -68,7 +68,7 @@ class MigrationConditionTests {
                         LinkWindow.Outage(MOVE_AT, RUN_FOR),
                     ),
             )
-        replayTwice(conditions, Expect.Ends(ConnEnd.NoUsablePath::class, notAfter = MOVE_AT + IDLE + 1.seconds))
+        replayTwice(conditions, Expect.Ends(ConnEnd.IdleTimeout::class, notAfter = MOVE_AT + IDLE + 1.seconds))
     }
 
     /**

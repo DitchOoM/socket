@@ -94,7 +94,7 @@ class PromotionFactTests {
         val end =
             f.rig.sink.ended
                 .single()
-        assertSame(ConnEnd.LocalAddressGone, end, "a landing quiche could not leave ended as something else")
+        assertSame(ConnEnd.NoWayBack, end, "a landing quiche could not leave ended as something else")
     }
 
     /** A move wanted while landing asks for its socket only once the loop promoted the landing's. */
@@ -175,7 +175,7 @@ class PromotionFactTests {
         assertEquals(1, f.api.migratedTo.size, "a closing connection was asked to migrate back")
         assertEquals(0, f.stub.requeuePathCount, "a closing connection resent the lost path's flight")
         assertEquals(emptyList(), f.stub.retiredPaths, "a closing connection retired an id")
-        assertTrue(ConnEnd.LocalAddressGone !in f.rig.sink.ended, "the loss replaced the application's close: ${f.rig.sink.ended}")
+        assertTrue(ConnEnd.NoWayBack !in f.rig.sink.ended, "the loss replaced the application's close: ${f.rig.sink.ended}")
     }
 
     /** A move wanted once the application closed asks for no socket: quiche holds the close on the one it has. */

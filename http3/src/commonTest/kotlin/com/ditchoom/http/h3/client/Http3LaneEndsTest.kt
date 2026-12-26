@@ -282,7 +282,7 @@ class Http3LaneEndsTest {
         recordedTest {
             val last = assertIs<LastEvent.Ended>(run(Row.ConnectionLostAfterTheHead), Row.ConnectionLostAfterTheHead.peer)
             assertIs<End.Lost>(last.end)
-            assertEquals(LossKind.NetworkGone, assertIs<End.Lost>(last.end).why)
+            assertEquals(LossKind.IdleTimeout, assertIs<End.Lost>(last.end).why)
         }
 
     /** A call given up before its body ran still hears exactly one last event: nothing else would tell its caller. */

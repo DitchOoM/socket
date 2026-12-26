@@ -83,6 +83,7 @@ internal fun publicEndOf(end: ConnEnd): QuicConnectionEnd =
         is ConnEnd.Released -> QuicConnectionEnd.Lifecycle.Released
         is ConnEnd.NetworkLost -> QuicConnectionEnd.Network.Lost
         is ConnEnd.LocalAddressGone -> QuicConnectionEnd.Network.LocalAddressGone
+        is ConnEnd.NoWayBack -> QuicConnectionEnd.Network.NoWayBack
         is ConnEnd.NoUsablePath -> QuicConnectionEnd.Network.NoUsablePath
         is ConnEnd.EarlyDataRejected -> QuicConnectionEnd.Refused.EarlyData(end.reason, end.change)
         is ConnEnd.ServerCertificateRefused -> QuicConnectionEnd.Refused.ServerCertificate(end.refusal)
@@ -116,7 +117,7 @@ internal fun ConnEnd.circumstance(during: QuicCloseCircumstance): QuicCloseCircu
         is ConnEnd.ByPeerTransport, is ConnEnd.ByPeerApplication, is ConnEnd.ByLocal, is ConnEnd.IdleTimeout, is ConnEnd.HandshakeTimedOut,
         is ConnEnd.HandshakeSendRefused, is ConnEnd.AccessDenied, is ConnEnd.NeverSent,
         is ConnEnd.SocketFailed, is ConnEnd.LoopStopped, is ConnEnd.ServerClosed, is ConnEnd.NoErrorRecorded,
-        is ConnEnd.NetworkLost, is ConnEnd.LocalAddressGone, is ConnEnd.ServerClosedUnsettled, is ConnEnd.NoUsablePath,
-        is ConnEnd.EarlyDataRejected, is ConnEnd.ServerCertificateRefused,
+        is ConnEnd.NetworkLost, is ConnEnd.LocalAddressGone, is ConnEnd.NoWayBack, is ConnEnd.ServerClosedUnsettled,
+        is ConnEnd.NoUsablePath, is ConnEnd.EarlyDataRejected, is ConnEnd.ServerCertificateRefused,
         -> during
     }

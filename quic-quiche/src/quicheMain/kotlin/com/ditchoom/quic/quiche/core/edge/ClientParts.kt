@@ -147,6 +147,7 @@ internal class ClientParts(
                     datagramRuleOf(w.options),
                     keepAliveRuleOf(w.options),
                     mismatch = w.mismatch,
+                    idle = w.options.idleTimeout,
                 ),
             q = QuicheConnRef(w.api, w.handle),
             side =

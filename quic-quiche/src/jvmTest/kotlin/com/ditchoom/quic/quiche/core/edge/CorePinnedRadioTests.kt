@@ -13,6 +13,7 @@ import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
+import com.ditchoom.quic.quiche.LinkSocketRefused
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicConfigCalls
 import com.ditchoom.quic.quiche.QuicRole

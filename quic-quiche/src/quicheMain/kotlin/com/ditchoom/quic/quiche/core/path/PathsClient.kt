@@ -12,7 +12,6 @@ import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.connPeerMigrationPermission
-import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
@@ -493,9 +492,6 @@ internal class ClientPaths(
 
     /** Whether the path quiche carries on leaves from a validated endpoint ([Move.address]). */
     fun address(): PeerAddress = move.address()
-
-    /** How an idle timeout reads while the move stands ([Move.idleEnd]). */
-    fun idleEnd(idle: ConnEnd.IdleTimeout): ConnEnd = move.idleEnd(hold.held, idle)
 
     /** Hands [each] every endpoint this connection made, for its release, and frees the paths' own memory. */
     fun made(each: (LocalAddr) -> Unit) {

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.io.loop.since
+import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.core.life.CloseChoice
@@ -170,6 +171,8 @@ internal class SlotRules(
     val datagrams: DatagramRule = DatagramRule.Off,
     val keepAlive: KeepAliveRule = KeepAliveRule.Off,
     val earlyData: ServerEarlyData = ServerEarlyData.Refused,
+    /** The idle timeout this side asked for. */
+    val idle: IdleTimeout = IdleTimeout.Never,
 ) {
     companion object {
         /**
@@ -198,6 +201,7 @@ internal class SlotRules(
             earlyData: ServerEarlyData = ServerEarlyData.Refused,
             ack: AckRule = AckRule.UntilPassEnds,
             mismatch: MismatchResponse = MismatchResponse.Unpaced,
+            idle: IdleTimeout = IdleTimeout.Never,
         ) = SlotRules(
             PacingRule.ByQuiche(allowanceNanos = waits.nanos, mismatch = mismatch),
             ack,
@@ -206,6 +210,7 @@ internal class SlotRules(
             datagrams,
             keepAlive,
             earlyData,
+            idle,
         )
     }
 }

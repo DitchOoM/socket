@@ -258,7 +258,7 @@ internal class Inside(
     fun secondLost(ticket: SocketTicket) =
         when (c.secondLost(clock.now(), ticket)) {
             SecondLoss.MoveEnded, SecondLoss.MovedBack, SecondLoss.Stale -> Unit
-            SecondLoss.NoPathBack -> end(ConnEnd.LocalAddressGone)
+            SecondLoss.NoPathBack -> end(ConnEnd.NoWayBack)
         }
 
     /** The client's loop closed the left socket [ticket] names, as [why] says: the flight records why. */

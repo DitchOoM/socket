@@ -45,7 +45,7 @@ class PathChallengeCadenceTests {
             )
         val replayed = ConditionReplay(move(dead), 1L).run()
         val ended = replayed.outcome as? Outcome.Ended ?: throw AssertionError("did not end: ${replayed.describe()}")
-        assertTrue(ended.end == ConnEnd.NoUsablePath::class, replayed.describe())
+        assertTrue(ended.end == ConnEnd.IdleTimeout::class, replayed.describe())
         assertTrue(ended.at <= MOVE_AT + IDLE + 1.seconds, replayed.describe())
         val moved = replayed.pathMarks.first { it.phase == "Moved" }.at
         val abandoned = replayed.pathMarks.first { it.phase == "ProbeFailed" }.at - moved

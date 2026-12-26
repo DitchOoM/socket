@@ -6,8 +6,8 @@ import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.QuicAccessDenial
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
-import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.RouteProbeFailure
+import com.ditchoom.quic.quiche.SocketNotOpened
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.transport.PeerCertificateRejection
@@ -22,9 +22,12 @@ internal sealed interface OpFailure {
 
 /** A failure that is an exception, raised on the caller's thread or resumed into its continuation. */
 internal sealed interface Raised : OpFailure {
+    /** What an open of a socket that failed is told as: a named end or refusal, never what a step happened to throw ([Thrown]). */
+    sealed interface NotOpened : Raised
+
     class ConnEnded(
         val end: ConnEnd,
-    ) : Raised
+    ) : NotOpened
 
     /** A write, an open or a datagram came after the close point of a close that ends with [end]; a typed frame cut short resets its stream. */
     class PastClose(
@@ -91,16 +94,16 @@ internal sealed interface Raised : OpFailure {
     /** A second call asked to handle a connection's streams while a first still does. */
     data object StreamsHandled : Raised
 
-    /** The native stack could not open the socket or the loop's poller. */
+    /** The socket, or what its loop needs for it, could not be opened. */
     class SocketRefused(
-        val refusal: NativeSocketRefusal,
-    ) : Raised
+        val refusal: SocketNotOpened,
+    ) : NotOpened
 
     /** The radio a pinned client asked for had no network to open its socket on, for [reason]. */
     class RadioUnavailable(
         val radio: NetworkKind.Radio,
         val reason: PinnedRadioUnavailable,
-    ) : Raised
+    ) : NotOpened
 
     /** The system refused the client's socket the network access it needs, before its connection was built. */
     class AccessDenied(

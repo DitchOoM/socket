@@ -32,5 +32,6 @@ internal fun ConnEnd.describe(): String =
         is ConnEnd.Released -> "lifecycle: Released"
         is ConnEnd.NetworkLost -> "network: Lost"
         is ConnEnd.LocalAddressGone -> "network: LocalAddressGone"
+        is ConnEnd.NoWayBack -> "network: NoWayBack"
         is ConnEnd.NoUsablePath -> "network: NoUsablePath"
     }

@@ -122,8 +122,14 @@ internal sealed interface ConnEnd {
     /** The idle timeout passed while the network monitor reported no usable network. */
     data object NetworkLost : ConnEnd
 
-    /** The local address the connection's socket is bound to went away, and the connection could not move with it. */
+    /** The idle timeout passed after a usable network was reported without the local address the connection's socket is bound to. */
     data object LocalAddressGone : ConnEnd
+
+    /**
+     * The second socket of a move was lost and quiche would not take the way back to the old one: the connection ended at once, no idle time
+     * passed. [LocalAddressGone] is the same loss after the idle time.
+     */
+    data object NoWayBack : ConnEnd
 
     /** No path the connection could send on was left: every one it had failed, or none it moved to was validated. */
     data object NoUsablePath : ConnEnd

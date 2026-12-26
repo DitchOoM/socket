@@ -35,7 +35,18 @@ internal sealed interface SetupOwner {
         val config: QuicheConfig,
     ) : SetupOwner
 
-    /** The setup also closes the socket it opened. */
+    /**
+     * The setup also closes the socket it opened, from the moment it is open: the receive slab and the io are made after, and either
+     * can fail.
+     */
+    class Bound(
+        val memory: EdgeMemory,
+        val poller: Poller,
+        val config: QuicheConfig,
+        val socket: StackSocket,
+    ) : SetupOwner
+
+    /** The setup also closes the socket's io. */
     class Opened(
         val memory: EdgeMemory,
         val poller: Poller,
@@ -91,6 +102,12 @@ internal fun SetupOwner.endFailed(api: QuicheApi) {
             memory.freeAll()
         }
         is SetupOwner.Configured -> {
+            poller.close()
+            api.configFree(config)
+            memory.freeAll()
+        }
+        is SetupOwner.Bound -> {
+            socket.close()
             poller.close()
             api.configFree(config)
             memory.freeAll()

@@ -93,7 +93,7 @@ class RouteChangeConditionTests {
                     ),
                 os = moveAt(MOVE_AT),
             )
-        val replayed = replayTwice(conditions, Expect.Ends(ConnEnd.NoUsablePath::class, notAfter = MOVE_AT + IDLE + 1.seconds))
+        val replayed = replayTwice(conditions, Expect.Ends(ConnEnd.IdleTimeout::class, notAfter = MOVE_AT + IDLE + 1.seconds))
         val ended = replayed.outcome as Outcome.Ended
         assertTrue(ended.at >= MOVE_AT + IDLE - echoEvery, "ended at ${ended.at}, before its idle deadline: ${replayed.describe()}")
         val probesOut = replayed.clientSends.filterIndexed { i, at -> replayed.clientSendsMoved[i] && at >= MOVE_AT }
@@ -122,7 +122,7 @@ class RouteChangeConditionTests {
                             OsEvent.Route(deadAt, RouteFrom.Other("198.51.100.2")),
                         ),
             )
-        val replayed = replayTwice(conditions, Expect.Ends(ConnEnd.NoUsablePath::class, notAfter = deadAt + IDLE + 1.seconds))
+        val replayed = replayTwice(conditions, Expect.Ends(ConnEnd.IdleTimeout::class, notAfter = deadAt + IDLE + 1.seconds))
         val ended = replayed.outcome as Outcome.Ended
         assertTrue(ended.at >= deadAt + IDLE - echoEvery, "ended at ${ended.at}, before its idle deadline: ${replayed.describe()}")
         assertEquals(

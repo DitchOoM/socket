@@ -30,6 +30,7 @@ internal fun ConnEnd.flightCode(): Int =
         is ConnEnd.EarlyDataRejected -> 19
         is ConnEnd.ServerCertificateRefused -> 20
         is ConnEnd.NeverSent -> 21
+        is ConnEnd.NoWayBack -> 22
     }
 
 /** The wire error this end carries, as a number, for the flight record; zero when it carries none. */
@@ -43,7 +44,7 @@ internal fun ConnEnd.errorCode(): Long =
         is ConnEnd.NeverSent, is ConnEnd.SocketFailed, is ConnEnd.ProcessingFailed,
         is ConnEnd.CallerFailed, is ConnEnd.LoopFailed, is ConnEnd.LoopStopped, is ConnEnd.ServerClosed,
         is ConnEnd.NoErrorRecorded, is ConnEnd.Released, is ConnEnd.NetworkLost, is ConnEnd.LocalAddressGone,
-        is ConnEnd.ServerClosedUnsettled, is ConnEnd.NoUsablePath, is ConnEnd.EarlyDataRejected,
+        is ConnEnd.NoWayBack, is ConnEnd.ServerClosedUnsettled, is ConnEnd.NoUsablePath, is ConnEnd.EarlyDataRejected,
         -> 0L
     }
 
@@ -56,8 +57,8 @@ internal fun ConnEnd.kind(): EndKind =
         is ConnEnd.IdleTimeout, is ConnEnd.HandshakeTimedOut, is ConnEnd.HandshakeSendRefused, is ConnEnd.AccessDenied,
         is ConnEnd.NeverSent, is ConnEnd.SocketFailed, is ConnEnd.ProcessingFailed,
         is ConnEnd.CallerFailed, is ConnEnd.LoopFailed, is ConnEnd.NoErrorRecorded, is ConnEnd.NetworkLost,
-        is ConnEnd.LocalAddressGone, is ConnEnd.ServerClosedUnsettled, is ConnEnd.NoUsablePath, is ConnEnd.EarlyDataRejected,
-        is ConnEnd.ServerCertificateRefused,
+        is ConnEnd.LocalAddressGone, is ConnEnd.NoWayBack, is ConnEnd.ServerClosedUnsettled, is ConnEnd.NoUsablePath,
+        is ConnEnd.EarlyDataRejected, is ConnEnd.ServerCertificateRefused,
         -> EndKind.Abnormal
         is ConnEnd.LoopStopped, is ConnEnd.ServerClosed, is ConnEnd.Released -> EndKind.Normal
     }

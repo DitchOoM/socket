@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.WakeSink
@@ -89,36 +88,6 @@ internal fun Move.address(): PeerAddress =
                 is Promotion.Asked -> PeerAddress.Validated
             }
         is Move.Settled, is Move.Asked -> PeerAddress.Validated
-    }
-
-/**
- * How an idle timeout reads: with no usable path while a required move's second socket's path is probed or stranded,
- * or while a move [held] waits for a spare id that never came; else as the idle timeout it is.
- */
-internal fun Move.idleEnd(
-    held: HeldMove,
-    idle: ConnEnd.IdleTimeout,
-): ConnEnd =
-    when (this) {
-        is Move.Probing -> toward.need.idleEnd(held, idle)
-        is Move.Stranded -> toward.need.idleEnd(held, idle)
-        is Move.Settled, is Move.Asked, is Move.Landing -> held.idleEnd(idle)
-    }
-
-/** An idle end while a move of this need is probed: an optional move's leaves the carrying path's end standing. */
-private fun Need.idleEnd(
-    held: HeldMove,
-    idle: ConnEnd.IdleTimeout,
-): ConnEnd =
-    when (this) {
-        Need.Required -> ConnEnd.NoUsablePath
-        Need.Optional, Need.Prompt -> held.idleEnd(idle)
-    }
-
-private fun HeldMove.idleEnd(idle: ConnEnd.IdleTimeout): ConnEnd =
-    when (this) {
-        is HeldMove.None, is HeldMove.Unconfirmed, is HeldMove.Kept -> idle
-        is HeldMove.Waiting -> ConnEnd.NoUsablePath
     }
 
 /** Whether the connection is settled on a socket that already serves [wanted]: on its address, whatever the port. */

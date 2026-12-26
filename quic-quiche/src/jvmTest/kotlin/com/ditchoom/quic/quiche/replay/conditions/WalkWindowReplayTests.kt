@@ -19,25 +19,25 @@ class WalkWindowReplayTests {
     /** Cellular reported 3.6 s in while every send on the old Wi-Fi socket fails: the connection moves, nothing answers, it ends at the deadline. */
     @Test
     fun aDeadLinkHandoffReportedLateEndsOnTheIdleDeadline() {
-        endsOnTheIdleDeadline(WalkWindows.deadLinkHandoffCellularAt3600ms, ConnEnd.NoUsablePath::class, moves = 1, rebinds = 1)
+        endsOnTheIdleDeadline(WalkWindows.deadLinkHandoffCellularAt3600ms, ConnEnd.IdleTimeout::class, moves = 1, rebinds = 1)
     }
 
     /** The same, cellular reported 0.8 s in. */
     @Test
     fun aDeadLinkHandoffReportedEarlyEndsOnTheIdleDeadline() {
-        endsOnTheIdleDeadline(WalkWindows.deadLinkHandoffCellularAt800ms, ConnEnd.NoUsablePath::class, moves = 1, rebinds = 0)
+        endsOnTheIdleDeadline(WalkWindows.deadLinkHandoffCellularAt800ms, ConnEnd.IdleTimeout::class, moves = 1, rebinds = 0)
     }
 
     /** The downlink dark while the uplink flows, cellular reported a second in: every answer is lost, and the connection ends at the deadline. */
     @Test
     fun aDownlinkBlackoutEndsOnTheIdleDeadline() {
-        endsOnTheIdleDeadline(WalkWindows.downlinkBlackout, ConnEnd.NoUsablePath::class, moves = 1, rebinds = 0)
+        endsOnTheIdleDeadline(WalkWindows.downlinkBlackout, ConnEnd.IdleTimeout::class, moves = 1, rebinds = 0)
     }
 
     /** Offline at 15.1 s and a cellular link not yet passing traffic at 15.4 s end it at the deadline, neither report sooner. */
     @Test
     fun anOfflineReportAndACellularLinkNotYetPassingEndOnTheIdleDeadline() {
-        endsOnTheIdleDeadline(WalkWindows.cellularNotYetPassing, ConnEnd.NoUsablePath::class, moves = 1, rebinds = 1)
+        endsOnTheIdleDeadline(WalkWindows.cellularNotYetPassing, ConnEnd.IdleTimeout::class, moves = 1, rebinds = 1)
     }
 
     /** The OS reports the only network gone at 23.8 s: the end is the network's loss, at the deadline, not at the report. */
