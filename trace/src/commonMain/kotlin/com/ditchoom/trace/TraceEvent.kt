@@ -52,7 +52,7 @@ data class TracePathStats(
     val rtt: Duration,
     /** Minimum observed round-trip time. */
     val minRtt: Duration,
-    /** Maximum observed round-trip time. */
+    /** Maximum observed round-trip time; zero before the first sample. */
     val maxRtt: Duration,
     /** Estimated round-trip time variation. */
     val rttvar: Duration,

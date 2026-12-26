@@ -13,7 +13,7 @@ Details (the Kotlin function's KDoc, as it was):
   `quiche/include/quiche.h` declares it as a plain C struct — ten `uint64_t`, then `bool
   peer_disable_active_migration`, then `uint64_t peer_active_conn_id_limit`, then `ssize_t
   peer_max_datagram_frame_size`. But the Rust definition has **no `#[repr(C)]`**, while its immediate
-  neighbours `Stats` (ffi.rs ~1325) and `PathStats` (~1437) both do — in every release from 0.28.0 through 0.30.0.
+  neighbours `Stats` (ffi.rs ~1325) and `PathStats` (~1437) both do — in every release from 0.28.0 through 0.30.2.
   Without the attribute rustc is free to reorder by alignment, and it does: the 1-byte `bool` sinks to the
   end of the record. Measured, mutation-proven, on both K/N cinterop and JVM FFM:
 

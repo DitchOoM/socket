@@ -15,7 +15,7 @@ Details (the Kotlin function's KDoc, as it was):
   After a client moves, the peer retires the id its packets on the left path carried, and that
   RETIRE_CONNECTION_ID travels the new path. When the new path is the faster one it arrives first, quiche
   removes the id, and the peer's last packets on the left path then miss the id lookup in
-  `get_or_create_recv_path_id` and are dropped (`socket-retired-cid-recv-is-drop`). A peer that cannot
+  `get_or_create_recv_path_id` and are dropped (quiche's own answer since 0.30.2, 44016937). A peer that cannot
   declare a left path's packets lost (stock quiche) never resends what they carried.
 
   The edits: `ConnectionIdentifiers` keeps the ids the peer retired, the newest `2 * source_conn_id_limit`
@@ -24,14 +24,14 @@ Details (the Kotlin function's KDoc, as it was):
   4-tuple is still dropped, and every packet still has to decrypt.
 
   Reproduced by `QuichePatchCidRetirementTests.packetsOnASlowerLeftPathAreReceivedAfterThePeerRetiresTheirConnectionId`.
-  Applied after `retired-cid-recv-is-drop` and `retired-scid-is-not-advertised`, whose edits
+  Applied after `retired-scid-is-not-advertised`, whose edits
   its anchors include. Marker-guarded and loud: a re-run returns, a moved anchor throws.
 
 ---
 diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
 --- a/quiche/src/cid.rs
 +++ b/quiche/src/cid.rs
-@@ -240,6 +240,10 @@ pub struct ConnectionIdentifiers {
+@@ -237,6 +237,10 @@ pub struct ConnectionIdentifiers {
      /// application.
      retired_scids: VecDeque<ConnectionId<'static>>,
  
@@ -42,7 +42,7 @@ diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
      /// Largest "Retire Prior To" we received from the peer.
      largest_peer_retire_prior_to: u64,
  
-@@ -578,6 +582,11 @@ impl ConnectionIdentifiers {
+@@ -575,6 +579,11 @@ impl ConnectionIdentifiers {
              }
  
              // Notifies the application.
@@ -54,7 +54,7 @@ diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
              self.retired_scids.push_back(e.cid);
  
              // Retiring this SCID may increase the retire prior to.
-@@ -678,6 +687,11 @@ impl ConnectionIdentifiers {
+@@ -675,6 +684,11 @@ impl ConnectionIdentifiers {
      /// Finds the sequence number of the Source Connection ID having the
      /// provided value and the identifier of the path using it, if any.
      #[inline]
@@ -69,10 +69,10 @@ diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
 diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 --- a/quiche/src/lib.rs
 +++ b/quiche/src/lib.rs
-@@ -9145,8 +9145,15 @@ impl<F: BufFactory> Connection<F> {
-         // which closes the connection with PROTOCOL_VIOLATION (InvalidState.to_wire()) —
-         // so one reordered packet from a path the peer just migrated away from kills a
-         // healthy connection. Error::Done is quiche's own "drop this packet" disposition.
+@@ -9362,8 +9362,15 @@ impl<F: BufFactory> Connection<F> {
+         // Packets that the peer sent before retiring the CID they use can
+         // arrive after the retirement. Drop them rather than closing the
+         // connection.
 -        let (in_scid_seq, mut in_scid_pid) =
 -            ids.find_scid_seq(dcid).ok_or(Error::Done)?;
 +        // socket-retired-scid-still-received: a packet bearing an id the peer just retired, on a path

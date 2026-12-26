@@ -51,7 +51,7 @@ run, so a lost case or a lost test of quiche is seen. Whoever adds a patch with 
 
 ## Change a patch
 
-1. `git clone --branch 0.30.0 https://github.com/cloudflare/quiche.git /tmp/q && tools/apply.sh /tmp/q --before 0049-handshake-pto-ceiling.patch`
+1. `git clone --branch 0.30.2 https://github.com/cloudflare/quiche.git /tmp/q && tools/apply.sh /tmp/q --before 0049-handshake-pto-ceiling.patch`
 2. `cd /tmp/q && git add -A && git -c user.name=x -c user.email=x@x commit -qm base`, then `git apply` the patch itself
    (`<repo>/quic-quiche/patches/0049-handshake-pto-ceiling.patch`) and edit the Rust.
 3. `tools/save.sh /tmp/q patches/0049-handshake-pto-ceiling.patch`, then fix the header by hand if the purpose changed.
@@ -60,5 +60,5 @@ run, so a lost case or a lost test of quiche is seen. Whoever adds a patch with 
 
 ## Try a newer quiche
 
-`tools/try-newer-quiche.sh 0.30.2` lists what does not apply. Refit each listed patch as above, in order; when all apply, set
+`tools/try-newer-quiche.sh <tag>` lists what does not apply. Refit each listed patch as above, in order; when all apply, set
 `quiche`, `quicheSha256` and the Cargo.lock (`docs/docs/quic/cargo-lock.md`) in the catalog.

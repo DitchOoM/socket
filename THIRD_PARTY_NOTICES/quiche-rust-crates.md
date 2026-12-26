@@ -1,5 +1,5 @@
 <!-- check: .github/scripts/check-quiche-crate-notices.py reads the next two lines against quic-quiche/cargo/Cargo.lock, and the std lines against a toolchain's library/Cargo.lock when given one -->
-<!-- linked: bitflags=2.13.2 boring=4.22.0 boring-sys=4.22.0 bytes=1.12.2 debug_panic=0.2.1 either=1.19.0 foreign-types=0.5.0 foreign-types-shared=0.3.1 intrusive-collections=0.10.3 libc=0.2.192 libm=0.2.16 log=0.4.35 once_cell=1.21.4 slab=0.4.12 smallvec=1.16.7 windows-sys=0.59.0 windows-targets=0.52.6 windows_aarch64_gnullvm=0.52.6 windows_aarch64_msvc=0.52.6 windows_i686_gnu=0.52.6 windows_i686_gnullvm=0.52.6 windows_i686_msvc=0.52.6 windows_x86_64_gnu=0.52.6 windows_x86_64_gnullvm=0.52.6 windows_x86_64_msvc=0.52.6 -->
+<!-- linked: bitflags=2.13.2 boring=4.22.0 boring-sys=4.22.0 bytes=1.12.2 debug_panic=0.2.1 either=1.19.0 foreign-types=0.5.0 foreign-types-shared=0.3.1 intrusive-collections=0.10.3 libc=0.2.189 libm=0.2.16 log=0.4.35 once_cell=1.21.4 slab=0.4.12 smallvec=1.16.7 windows-sys=0.59.0 windows-targets=0.52.6 windows_aarch64_gnullvm=0.52.6 windows_aarch64_msvc=0.52.6 windows_i686_gnu=0.52.6 windows_i686_gnullvm=0.52.6 windows_i686_msvc=0.52.6 windows_x86_64_gnu=0.52.6 windows_x86_64_gnullvm=0.52.6 windows_x86_64_msvc=0.52.6 -->
 <!-- not-linked: bindgen cdylib-link-lines cmake enum_dispatch foreign-types-macros fs_extra fslock mio openssl-macros qlog ring rstest serde serde_json serde_with sfv url windows-link (build scripts, proc macros, features the build does not enable, dev dependencies) -->
 <!-- std-linked: addr2line=0.27.1 adler2=2.0.1 cfg-if=1.0.4 gimli=0.34.0 hashbrown=0.17.1 libc=0.2.189 memchr=2.8.3 miniz_oxide=0.9.1 object=0.39.1 rustc-demangle=0.1.28 -->
 <!-- std-not-linked: cc dlmalloc find-msvc-tools foldhash fortanix-sgx-abi getopts hermit-abi moto-rt r-efi r-efi-alloc rand rand_core rand_xorshift rustc-literal-escaper shlex unwinding vex-sdk wasip1 wasip2 wasip3 wit-bindgen (other operating systems, dev dependencies, build scripts, features the standard library does not enable) -->
@@ -8,7 +8,7 @@
 # Rust crates linked into libquiche
 
 - What this covers: the Rust crates that `libquiche` (every `quic-quiche-natives-<host>` jar, the `libquiche.so` of the Android aar and the `libquiche.a` inside the Apple and Linux klibs) is compiled from, besides quiche itself (BSD-2-Clause, see `quiche.md`) and BoringSSL (see `boringssl.md`).
-- How the list was made: `cargo tree -p quiche --no-default-features --features ffi,boringssl-boring-crate -e normal --target aarch64-apple-darwin` on the quiche 0.30.0 source the build clones, proc-macro and build-time crates removed (they are not linked). `strings libquiche.dylib` of the macOS arm64 build shows `bytes`, `intrusive-collections`, `slab` and `smallvec` source paths; the other crates are inlined by LTO and carry no path. quiche ships no lockfile, so the build copies ours, `quic-quiche/cargo/Cargo.lock`, into the clone and runs every cargo call with `--locked`; `.github/scripts/check-quiche-crate-notices.py` (run by its script test) fails when this table and that lock disagree.
+- How the list was made: `cargo tree -p quiche --no-default-features --features ffi,boringssl-boring-crate -e normal --target aarch64-apple-darwin` on the quiche 0.30.2 source the build clones, proc-macro and build-time crates removed (they are not linked). `strings libquiche.dylib` of the macOS arm64 build shows `bytes`, `intrusive-collections`, `slab` and `smallvec` source paths; the other crates are inlined by LTO and carry no path. quiche ships no lockfile, so the build copies ours, `quic-quiche/cargo/Cargo.lock`, into the clone and runs every cargo call with `--locked`; `.github/scripts/check-quiche-crate-notices.py` (run by its script test) fails when this table and that lock disagree.
 - Where a crate is dual licensed (`MIT OR Apache-2.0`) we use it under the MIT licence, and reproduce that licence. `boring` is Apache-2.0 only, so its Apache-2.0 text is reproduced.
 - `windows-sys` 0.59.0 (`MIT OR Apache-2.0`, Copyright (c) Microsoft Corporation) is linked into the Windows build only; its MIT text is the last entry.
 - `octets` (BSD-2-Clause, Cloudflare) is part of the quiche workspace and is covered by the notice in `quiche.md`.
@@ -24,7 +24,7 @@
 | foreign-types | 0.5.0 | MIT/Apache-2.0 | MIT |
 | foreign-types-shared | 0.3.1 | MIT/Apache-2.0 | MIT |
 | intrusive-collections | 0.10.3 | MIT OR Apache-2.0 | MIT |
-| libc | 0.2.192 | MIT OR Apache-2.0 | MIT |
+| libc | 0.2.189 | MIT OR Apache-2.0 | MIT |
 | libm | 0.2.16 | MIT | MIT |
 | log | 0.4.35 | MIT OR Apache-2.0 | MIT |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 | MIT |
@@ -282,7 +282,7 @@ Source: the crate's `LICENSE-MIT`, from the crate archive on crates.io.
     IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
     DEALINGS IN THE SOFTWARE.
 
-## libc 0.2.192 (MIT OR Apache-2.0, used under MIT)
+## libc 0.2.189 (MIT OR Apache-2.0, used under MIT)
 
 Source: the crate's `LICENSE-MIT`, from the crate archive on crates.io.
 

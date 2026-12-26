@@ -5,8 +5,6 @@ For:    Export a stream's send-side counts (bytes written, sent, acknowledged) a
         is acknowledged, and a shutdown can report what each stream left undelivered.
 Proof:  QuichePatchStreamTests (names this patch)
 Kind:   our need: adds a C export that quiche's C API lacks
-Order:  Applied after 0031-fin-is-sent-until-acknowledged.patch, whose `reset()` edits it anchors
-        beside.
 
 Details (the Kotlin function's KDoc, as it was):
 
@@ -28,7 +26,7 @@ Details (the Kotlin function's KDoc, as it was):
 diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 --- a/quiche/src/ffi.rs
 +++ b/quiche/src/ffi.rs
-@@ -2570,3 +2570,10 @@ pub extern "C" fn quiche_conn_peer_cert_chain_at(
+@@ -2589,3 +2589,10 @@ pub extern "C" fn quiche_conn_peer_cert_chain_at(
          None => *out_len = 0,
      }
  }
@@ -42,7 +40,7 @@ diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
 --- a/quiche/src/stream/mod.rs
 +++ b/quiche/src/stream/mod.rs
-@@ -228,6 +228,14 @@ pub struct StreamMap<F: BufFactory = DefaultBufFactory> {
+@@ -231,6 +231,14 @@ pub struct StreamMap<F: BufFactory = DefaultBufFactory> {
  }
  
  impl<F: BufFactory> StreamMap<F> {
@@ -60,10 +58,10 @@ diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
 diff --git a/quiche/src/stream/send_buf.rs b/quiche/src/stream/send_buf.rs
 --- a/quiche/src/stream/send_buf.rs
 +++ b/quiche/src/stream/send_buf.rs
-@@ -136,9 +136,26 @@ where
+@@ -224,9 +224,26 @@ where
  
-     // socket-fin-sent-until-acknowledged: the peer acknowledged a frame carrying the FIN.
-     socket_fin_acked: bool,
+     /// The STOP_SENDING error and whether it was returned to the application.
+     peer_stop_sending: PeerStopSendingState,
 +
 +    // socket-stream-send-counts: (written, sent, acknowledged) as they stood at the first reset of the send side.
 +    socket_reset_counts: Option<(u64, u64, u64)>,
@@ -84,10 +82,10 @@ diff --git a/quiche/src/stream/send_buf.rs b/quiche/src/stream/send_buf.rs
 +        }
 +    }
 +
-     // socket-fin-sent-until-acknowledged: the peer acknowledged a frame that carried the FIN.
-     pub fn socket_ack_fin(&mut self) {
-         self.socket_fin_acked = true;
-@@ -475,6 +492,11 @@ impl<F: BufFactory> SendBuf<F> {
+     // socket-stream-data-unacknowledged: whether the peer still owes an acknowledgement for data, or the FIN, this endpoint
+     // wrote. A send side the peer stopped, or this endpoint shut down, owes nothing.
+     pub fn socket_unacknowledged(&self) -> bool {
+@@ -577,6 +594,11 @@ impl<F: BufFactory> SendBuf<F> {
          let unsent_off = cmp::max(self.off_front(), self.emit_off);
          let unsent_len = self.off_back().saturating_sub(unsent_off);
  
@@ -97,5 +95,5 @@ diff --git a/quiche/src/stream/send_buf.rs b/quiche/src/stream/send_buf.rs
 +        }
 +
          self.fin_off = Some(unsent_off);
-         self.socket_fin_sent = true;
-         self.socket_fin_acked = true;
+ 
+         // The final size is sent in RESET_STREAM instead.

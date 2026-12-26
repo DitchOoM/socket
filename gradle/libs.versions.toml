@@ -9,8 +9,8 @@ liburingSha256 = "8d052f2622dcb3678cbaee5ff582a87572672a6c0a56533cdda5b65cb63612
 # ADVISORY (downloadQuicheSource suppresses it) — it pins the SHA256 of
 # https://github.com/cloudflare/quiche/archive/refs/tags/<quiche>.tar.gz as documentation.
 # liburingSha256 IS enforced (liburing uses a tarball download).
-quiche = "0.30.0"
-quicheSha256 = "5ef0e72c2c4047d2bfe9a6ba2b5b5f1ff11d22d77b6c0be3e931c755c7b329dd"
+quiche = "0.30.2"
+quicheSha256 = "e4cbed146e7fadfb713620e6d9018eaecfe9cc4b5bf31821177f8094afe633af"
 # The `boring` / `boring-sys` crate every self-contained libquiche (Apple, Android, Windows, the Linux
 # fallback) builds its BoringSSL from. quiche accepts 4.19 through 5.x and ships no lockfile, so the build
 # pins it (0001-boring-crate-pin.patch) to the boring-sys whose BoringSSL is the canonical Linux bundle

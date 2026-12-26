@@ -15,7 +15,8 @@ import kotlin.test.assertTrue
  * has filled the window still sends its close, and the peer ends on it, not on its idle timer.
  *
  * Each test fills the client's window with a stream write nobody acknowledges, closes the client, and delivers only what
- * the client sends after the close. Red against a quiche built without `0058-close-ignores-congestion-window.patch`.
+ * the client sends after the close. Holds since quiche 0.30.2 (a close passes the congestion window there, see upstream 96e7dd51,
+ * "Move PTO probe handling to packet generation"), which replaced our patch 0058; the test stays.
  */
 class QuicheCloseIgnoresCongestionWindowTests {
     private val env = jvmMigrationSimEnv()

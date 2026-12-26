@@ -184,7 +184,7 @@ class QuichePatchStreamTests {
      * that records the final size and then discards the frame as a duplicate holds a stream that has ended but that
      * nobody can see end, and each later FIN-only copy is discarded because the final size is already known.
      *
-     * Red against a quiche built without `0033-duplicate-data-fin-is-kept.patch`.
+     * Holds since quiche 0.30.2 (upstream a237d405, "deliver the first FIN carried by consumed data"), which replaced our patch 0033; the test stays.
      */
     @Test
     fun aFinRetransmittedWithBytesTheReaderAlreadyConsumedEndsTheStream() =
@@ -231,7 +231,7 @@ class QuichePatchStreamTests {
      * The client writes its request with its FIN in one packet and the server reads both, but its ACK is lost, so the client
      * sends the frame again. Every byte and the FIN are duplicates.
      *
-     * Red against a quiche whose `0033-duplicate-data-fin-is-kept.patch` keeps the FIN of every duplicate frame.
+     * Holds in quiche 0.30.2 (upstream a237d405); it was red against a quiche that kept the FIN of every duplicate frame.
      */
     @Test
     fun aRequestThatComesAgainAfterItsEndWasReadHasNoSecondEnd() =
@@ -272,7 +272,7 @@ class QuichePatchStreamTests {
      * data was acknowledged, and a zero-length FIN frame adds nothing to what is acknowledged, so the stream was
      * collected with its FIN unacknowledged: the peer read the whole reply and never its end.
      *
-     * Red against a quiche built without the `socket_fin_acked` gate of `0031-fin-is-sent-until-acknowledged.patch`.
+     * Holds since quiche 0.30.2 (upstream af8788e0, "track FIN acknowledgements separately", and 1128f945), which replaced our patch 0031; the test stays.
      */
     @Test
     fun aFinLostBehindAcknowledgedDataIsSentAgain() =
@@ -319,7 +319,7 @@ class QuichePatchStreamTests {
      * when the application was told of the stop: a reset that is lost is then sent again for a stream that is there. The core learns
      * of a stop as this test does, by asking the stream's capacity.
      *
-     * Red against a quiche built without `0115-reset-stream-kept-until-acknowledged.patch`.
+     * Holds since quiche 0.30.2 (upstream e4966ce5, "retain reset streams until RESET_STREAM is acknowledged"), which replaced our patch 0115; the test stays.
      */
     @Test
     fun aStreamThePeerStoppedIsKeptUntilOurResetIsAcknowledged() =
@@ -355,7 +355,7 @@ class QuichePatchStreamTests {
      * A reset that comes after the FIN, while the data before it is missing, is told to the reader. quiche threw the data away and
      * gave the reader nothing in its place: it waited until the connection ended.
      *
-     * Red against a quiche built without `0116-unread-reset-after-fin-is-told.patch`.
+     * Holds since quiche 0.30.2 (upstream 2f21a5ba, "preserve unread reset notifications after FIN"), which replaced our patch 0116; the test stays.
      */
     @Test
     fun aResetAfterAnEndThatWasNotReadIsToldToTheReader() =

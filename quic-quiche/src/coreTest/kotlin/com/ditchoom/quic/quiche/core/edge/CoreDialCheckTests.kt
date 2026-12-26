@@ -170,7 +170,7 @@ class CoreDialCheckTests {
 
     /**
      * Why a migration asks no check: it changes where the client sends from, never where to. The one way to a new peer address in QUIC
-     * v1 is the server's preferred address (RFC 9000 section 9.6), which quiche 0.30.0 does not decode. Code that follows one must ask
+     * v1 is the server's preferred address (RFC 9000 section 9.6), which quiche 0.30.2 does not decode. Code that follows one must ask
      * the check first.
      */
     @Test

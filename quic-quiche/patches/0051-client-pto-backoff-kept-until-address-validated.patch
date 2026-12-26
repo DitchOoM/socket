@@ -23,7 +23,7 @@ Details (the Kotlin function's KDoc, as it was):
   client once it processes an acknowledgement in a Handshake packet or in an established connection's 1-RTT packet, or
   HANDSHAKE_DONE (lib.rs sets it before it reads the status). None of this repository's patches sets it otherwise, so
   it means what the RFC says. The edit guards `self.pto_count = 0` in both recovery implementations; the reset on a
-  discarded packet number space (`pto-backoff-resets-on-key-discard`) stays unconditional. Under
+  discarded packet number space (quiche's own since 0.30.2, e42e7f61) stays unconditional. Under
   `handshake-pto-ceiling` the interval a client waits in the handshake stays capped by the ceiling, which
   grows by its rule's factor at each expiry whether or not the backoff was reset.
 

@@ -2,9 +2,6 @@
 # test that is not here and on a line whose test is green. Four columns separated by TAB: test, the patch that turned it red (found by
 # running the suite after each patch of the series), what the test expects, why we do otherwise. A patch that changes more than one
 # thing a test checks hides the later checks: keep this list short, and look here before a new line is added.
-stream::tests::stream_complete	0031-fin-is-sent-until-acknowledged.patch	a send side is complete once its data is acknowledged	its end has to be acknowledged too, or a lost end is never sent again
-stream::recv_buf::tests::past_read::emit_1_true	0033-duplicate-data-fin-is-kept.patch	a repeated frame of data already read leaves nothing, even with the end on it	the end is kept, or the reader waits for it until the idle timeout
-stream::recv_buf::tests::past_read::emit_2_false	0033-duplicate-data-fin-is-kept.patch	as above	as above
 tests::early_1rtt_packet::cc_algorithm_name_1___cubic__	0041-early-one-rtt-is-buffered.patch	a server drops 1-RTT packets that come before its handshake is complete	it keeps ten and reads them then (RFC 9001 section 5.7 allows it)
 tests::early_1rtt_packet::cc_algorithm_name_2___bbr2_gcongestion__	0041-early-one-rtt-is-buffered.patch	as above	as above
 tests::early_retransmit::cc_algorithm_name_1___cubic__	0069-pto-probes.patch	the first probe timeout sends one probe	with stream data to send again it sends two (RFC 9002 section 6.2.4 allows it)
@@ -13,3 +10,7 @@ tests::dont_coalesce_probes::cc_algorithm_name_1___cubic__	0071-client-handshake
 tests::dont_coalesce_probes::cc_algorithm_name_2___bbr2_gcongestion__	0071-client-handshake-probes.patch	as above	as above
 tests::resilience_against_migration_attack::cc_algorithm_name_1___cubic__	0094-spent-allowance-waits.patch	an address that never answers is reported as failed first, then the way back	the server goes back as soon as the allowance for that address is spent
 tests::resilience_against_migration_attack::cc_algorithm_name_2___bbr2_gcongestion__	0094-spent-allowance-waits.patch	as above	as above
+tests::skip_ping_ack_while_closing_in_early_data::cc_algorithm_name_1___cubic__	0025-closing-sends-no-probes.patch	a server that closes in early data sends nothing at the first call, its Handshake probe being due	the CONNECTION_CLOSE goes at once in a 1-RTT packet (close_in_early_data_goes_before_handshake_probes)
+tests::skip_ping_ack_while_closing_in_early_data::cc_algorithm_name_2___bbr2_gcongestion__	0025-closing-sends-no-probes.patch	as above	as above
+tests::stream_empty_fin_is_retransmitted::cc_algorithm_name_1___cubic__::fin_with_data_1_true	0069-pto-probes.patch	the end is sent once more after the one probe that carried it was lost	the second probe carried it too and arrived: nothing is left to send
+tests::stream_empty_fin_is_retransmitted::cc_algorithm_name_2___bbr2_gcongestion__::fin_with_data_1_true	0069-pto-probes.patch	as above	as above

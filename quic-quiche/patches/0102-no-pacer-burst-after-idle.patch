@@ -1,0 +1,328 @@
+Patch:  no-pacer-burst-after-idle
+For:    Take out the burst quiche 0.30.2 lets a sender have each time everything it sent is acknowledged: the pacer stays as it was measured.
+Proof:  PacerBurstTests.aLateSenderAndAPunctualOneShareALineWithAShallowQueue (49% of the line for the late sender, 39% with the burst; the
+        floor is 40%), LateWakeUploadVirtualTests
+Kind:   an upstream change not taken
+Order:  Applied before 0083-pacer-makes-up-lost-time.patch, whose text it leaves as it was.
+
+Details:
+
+  The revert of upstream commit 21ef07c0 (quiche 0.30.2: "recovery: reset pacer burst tokens after idle"), its tests with it. It works against our own burst rule (0083).
+  Tried as a patch of ours and taken out before a release: docs/perf-log.md, 2026-12-25 (rejected). PacerAfterIdleVirtualTests found no
+  time lost after an idle spell for it to cure.
+
+---
+diff --git a/quiche/src/recovery/gcongestion/bbr2.rs b/quiche/src/recovery/gcongestion/bbr2.rs
+--- a/quiche/src/recovery/gcongestion/bbr2.rs
++++ b/quiche/src/recovery/gcongestion/bbr2.rs
+@@ -773,6 +773,11 @@ impl CongestionControl for BBRv2 {
+ 
+     fn on_connection_migration(&mut self) {}
+ 
++    fn is_in_recovery(&self) -> bool {
++        // TODO(vlad): is this true?
++        self.last_quiescence_start.is_none()
++    }
++
+     fn is_cwnd_limited(&self, bytes_in_flight: usize) -> bool {
+         bytes_in_flight >= self.get_congestion_window()
+     }
+diff --git a/quiche/src/recovery/gcongestion/mod.rs b/quiche/src/recovery/gcongestion/mod.rs
+--- a/quiche/src/recovery/gcongestion/mod.rs
++++ b/quiche/src/recovery/gcongestion/mod.rs
+@@ -108,6 +108,8 @@ pub(super) trait CongestionControl: Debug {
+     /// Adjust the current cwnd to a new maximal size
+     fn limit_cwnd(&mut self, _max_cwnd: usize) {}
+ 
++    fn is_in_recovery(&self) -> bool;
++
+     #[allow(dead_code)]
+     fn is_cwnd_limited(&self, bytes_in_flight: usize) -> bool;
+ 
+diff --git a/quiche/src/recovery/gcongestion/pacer.rs b/quiche/src/recovery/gcongestion/pacer.rs
+--- a/quiche/src/recovery/gcongestion/pacer.rs
++++ b/quiche/src/recovery/gcongestion/pacer.rs
+@@ -139,6 +139,15 @@ impl Pacer {
+             return;
+         }
+ 
++        // If in recovery, the connection is not coming out of quiescence.
++        if bytes_in_flight == 0 && !self.sender.is_in_recovery() {
++            // When leaving quiescence, replenish burst tokens up to one bulk
++            // write without exceeding the current CWND in packets.
++            self.burst_tokens = self
++                .initial_burst_size
++                .min(self.sender.get_congestion_window_in_packets());
++        }
++
+         if self.burst_tokens > 0 {
+             self.burst_tokens -= 1;
+             self.ideal_next_packet_send_time = ReleaseTime::Immediate;
+@@ -207,16 +216,9 @@ impl Pacer {
+             return;
+         }
+ 
+-        if lost_packets.iter().any(|lost| lost.bytes_lost > 0) {
++        if !lost_packets.is_empty() {
+             // Clear any burst tokens when entering recovery.
+             self.burst_tokens = 0;
+-        } else if prior_in_flight > 0 && bytes_in_flight == 0 {
+-            // When entering quiescence, replenish burst tokens up to one bulk
+-            // write without exceeding the current CWND in packets.
+-            self.burst_tokens = self
+-                .initial_burst_size
+-                .min(self.sender.get_congestion_window_in_packets());
+-            self.ideal_next_packet_send_time = ReleaseTime::Immediate;
+         }
+ 
+         if let Some(max_pacing_rate) = self.max_pacing_rate {
+@@ -293,109 +295,3 @@ impl Pacer {
+         !self.pacing_limited && self.sender.is_cwnd_limited(bytes_in_flight)
+     }
+ }
+-
+-#[cfg(test)]
+-mod tests {
+-    use super::*;
+-    use std::time::Duration;
+-
+-    #[test]
+-    fn burst_tokens_refill_when_flight_drains_without_loss() {
+-        const PACKET_SIZE: usize = 1200;
+-
+-        let now = Instant::now();
+-        let initial_rtt = Duration::from_millis(100);
+-        let rtt_stats = RttStats::new(initial_rtt, Duration::from_millis(25));
+-        let sender = BBRv2::new(20, 10000, PACKET_SIZE, initial_rtt, None);
+-        let mut pacer = Pacer::new(true, sender, None);
+-
+-        let burst = INITIAL_UNPACED_BURST as u64;
+-        for pkt_num in 0..burst {
+-            pacer.on_packet_sent(
+-                now,
+-                pkt_num as usize * PACKET_SIZE,
+-                pkt_num,
+-                PACKET_SIZE,
+-                true,
+-                &rtt_stats,
+-            );
+-        }
+-        assert_eq!(pacer.burst_tokens, 0);
+-
+-        let lost: Vec<Lost> = (0..burst)
+-            .map(|packet_number| Lost {
+-                packet_number,
+-                bytes_lost: PACKET_SIZE,
+-            })
+-            .collect();
+-        pacer.on_congestion_event(
+-            false,
+-            INITIAL_UNPACED_BURST * PACKET_SIZE,
+-            0,
+-            now,
+-            &[],
+-            &lost,
+-            burst,
+-            &rtt_stats,
+-            &mut RecoveryStats::default(),
+-        );
+-
+-        pacer.on_congestion_event(
+-            false,
+-            0,
+-            0,
+-            now,
+-            &[],
+-            &[],
+-            burst,
+-            &rtt_stats,
+-            &mut RecoveryStats::default(),
+-        );
+-        assert_eq!(pacer.burst_tokens, 0);
+-
+-        pacer.on_packet_sent(now, 0, burst, PACKET_SIZE, true, &rtt_stats);
+-        assert_eq!(pacer.burst_tokens, 0);
+-
+-        pacer.on_congestion_event(
+-            false,
+-            2 * PACKET_SIZE,
+-            PACKET_SIZE,
+-            now,
+-            &[],
+-            &[],
+-            burst,
+-            &rtt_stats,
+-            &mut RecoveryStats::default(),
+-        );
+-        assert_eq!(pacer.burst_tokens, 0);
+-
+-        pacer.on_congestion_event(
+-            true,
+-            PACKET_SIZE,
+-            0,
+-            now + initial_rtt,
+-            &[Acked {
+-                pkt_num: burst,
+-                time_sent: now,
+-            }],
+-            &[Lost {
+-                packet_number: burst + 1,
+-                bytes_lost: 0,
+-            }],
+-            burst + 2,
+-            &rtt_stats,
+-            &mut RecoveryStats::default(),
+-        );
+-        assert_eq!(pacer.burst_tokens, INITIAL_UNPACED_BURST);
+-
+-        pacer.on_packet_sent(
+-            now + initial_rtt,
+-            0,
+-            burst + 2,
+-            PACKET_SIZE,
+-            true,
+-            &rtt_stats,
+-        );
+-        assert_eq!(pacer.burst_tokens, INITIAL_UNPACED_BURST - 1);
+-    }
+-}
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -2266,7 +2266,13 @@ mod tests {
+         assert_eq!(r.bytes_in_flight(), 6000);
+         assert_eq!(r.bytes_in_flight_duration(), initial_rtt);
+ 
+-        assert_eq!(r.get_packet_send_time(now), now);
++        if !pacing_enabled {
++            // Pacing is disabled.
++            assert_eq!(r.get_packet_send_time(now), now);
++        } else {
++            // Pacing is done from the beginning.
++            assert_ne!(r.get_packet_send_time(now), now);
++        }
+ 
+         // Send the third and fourth packet bursts together.
+         let p = Sent {
+@@ -2332,6 +2338,8 @@ mod tests {
+         assert_eq!(r.bytes_in_flight(), 13000);
+         assert_eq!(r.bytes_in_flight_duration(), initial_rtt);
+ 
++        // We pace this outgoing packet. as all conditions for pacing
++        // are passed.
+         let pacing_rate = if pacing_enabled {
+             let cwnd_gain: f64 = 2.0;
+             let startup_pacing_gain: f64 = 2.773;
+@@ -2344,7 +2352,17 @@ mod tests {
+         };
+         assert_eq!(r.pacing_rate(), pacing_rate);
+ 
+-        assert_eq!(r.get_packet_send_time(now) - now, Duration::ZERO);
++        // The 13000 bytes in flight are released at the pacing rate.
++        let expected_delay = if pacing_enabled {
++            Bandwidth::from_bytes_per_second(pacing_rate).transfer_time(13000)
++        } else {
++            Duration::ZERO
++        };
++        let delay = r.get_packet_send_time(now) - now;
++        assert!(
++            delay.abs_diff(expected_delay) < Duration::from_micros(1),
++            "{delay:?} != {expected_delay:?}"
++        );
+         assert_eq!(r.startup_exit(), None);
+ 
+         let reduced_rtt = Duration::from_millis(40);
+@@ -2401,7 +2419,20 @@ mod tests {
+             }
+         );
+ 
+-        let expected_min_rtt = reduced_rtt;
++        // When enabled, the pacer delays the packet send by the time it
++        // takes to release the 6000 bytes sent before it. The delay is
++        // applied to the sent times tracked by the recovery module, bringing
++        // down the RTT.
++        let expected_min_rtt = if pacing_enabled &&
++            !time_sent_set_to_now &&
++            cfg!(feature = "internal")
++        {
++            reduced_rtt -
++                Bandwidth::from_bytes_per_second(pacing_rate)
++                    .transfer_time(6000)
++        } else {
++            reduced_rtt
++        };
+ 
+         assert_eq!(r.sent_packets_len(packet::Epoch::Application), 1);
+         assert_eq!(r.bytes_in_flight(), 1000);
+@@ -2433,7 +2464,18 @@ mod tests {
+             }
+         );
+ 
+-        let expected_min_rtt = reduced_rtt;
++        // The pacer delays the second packet by the release time of both
++        // 6000 byte sends before it.
++        let expected_min_rtt = if pacing_enabled &&
++            !time_sent_set_to_now &&
++            cfg!(feature = "internal")
++        {
++            reduced_rtt -
++                2 * Bandwidth::from_bytes_per_second(pacing_rate)
++                    .transfer_time(6000)
++        } else {
++            reduced_rtt
++        };
+         assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
+         assert_eq!(r.bytes_in_flight(), 0);
+         assert_eq!(r.bytes_in_flight_duration(), initial_rtt + reduced_rtt);
+@@ -2441,51 +2483,6 @@ mod tests {
+ 
+         let expected_srtt = (7 * expected_srtt + expected_min_rtt) / 8;
+         assert_eq!(r.rtt(), expected_srtt);
+-
+-        if pacing_enabled {
+-            for pkt_num in 13..=23 {
+-                r.on_packet_sent(
+-                    test_utils::helper_packet_sent(pkt_num, now, 1200),
+-                    packet::Epoch::Application,
+-                    HandshakeStatus::default(),
+-                    now,
+-                    "",
+-                );
+-                assert_eq!(r.get_packet_send_time(now) > now, pkt_num >= 23);
+-            }
+-
+-            let pacing_delay = r.get_packet_send_time(now) - now;
+-            r.on_packet_sent(
+-                test_utils::helper_packet_sent(24, now, 1200),
+-                packet::Epoch::Application,
+-                HandshakeStatus::default(),
+-                now,
+-                "",
+-            );
+-
+-            now += reduced_rtt;
+-
+-            let mut acked = RangeSet::default();
+-            acked.insert(13..25);
+-            r.on_ack_received(
+-                &acked,
+-                0,
+-                packet::Epoch::Application,
+-                HandshakeStatus::default(),
+-                now,
+-                None,
+-                "",
+-            )
+-            .unwrap();
+-
+-            let expected_min_rtt =
+-                if !time_sent_set_to_now && cfg!(feature = "internal") {
+-                    reduced_rtt - pacing_delay
+-                } else {
+-                    reduced_rtt
+-                };
+-            assert_eq!(r.min_rtt(), Some(expected_min_rtt));
+-        }
+     }
+ 
+     #[rstest]

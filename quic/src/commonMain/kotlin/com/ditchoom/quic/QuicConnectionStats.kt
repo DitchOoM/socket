@@ -96,6 +96,7 @@ sealed interface QuicActivePathStats {
     class Measured(
         val smoothedRtt: Duration,
         val minRtt: Duration,
+        /** The largest round-trip sample of the path; [Duration.ZERO] before the first sample. */
         val maxRtt: Duration,
         val rttVariance: Duration,
         val congestionWindowBytes: ByteCount,

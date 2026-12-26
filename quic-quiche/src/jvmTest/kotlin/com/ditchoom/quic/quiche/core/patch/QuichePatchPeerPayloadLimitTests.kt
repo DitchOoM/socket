@@ -17,10 +17,10 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Regression guard for `0110-peer-payload-limit-on-later-paths.patch`, on a real quiche pair under both recovery
+ * Regression guard for upstream c99613b6 (quiche 0.30.1, "recovery: Update max send payload size when receiving peer TPs"), which replaced our patch 0110, on a real quiche pair under both recovery
  * implementations, with path MTU discovery off (the default, where a path sends at the options' size): an endpoint that says
  * it receives less than the other sends, in its `max_udp_payload_size` (RFC 9000 section 18.2), is sent no larger datagram
- * on any path, also on a path made after its transport parameters came. Red without the patch: the first path keeps to the
+ * on any path, also on a path made after its transport parameters came. Red without that commit: the first path keeps to the
  * limit, a path the client moves onto, or the server makes for the client's new address, sends at the options' size.
  */
 class QuichePatchPeerPayloadLimitTests {

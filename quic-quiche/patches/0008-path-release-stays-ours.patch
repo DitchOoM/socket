@@ -1,0 +1,340 @@
+Patch:  path-release-stays-ours
+For:    Take out how quiche itself releases the paths a peer left, since 0.30.2, so that the patches from 0013 on go on doing it.
+Proof:  cargo test -p quiche --lib: repeated_passive_migration_reuses_path and connection_migration, the tests of the commit this takes out, pass with
+        ours in its place; NatRebindIdTests, AbandonedMoveIdsVirtualTests, MovesGiveIdsBackVirtualTests, RecordedMovesReplayTests
+Kind:   an upstream change not taken
+Order:  Applied before 0013-retire-dcid-no-relink.patch and the patches that build on it.
+
+Details:
+
+  Upstream commit 4401693737300e82202664aadd8fa8b00a4b872f (quiche 0.30.2: "path: release connection IDs after migration") cures what 0013, 0016, 0017
+  and 0095 cure, in one step at the moment the active path is validated. Ours do it packet by packet and go further: the client's side (0091), a validation
+  that failed (0018), a lost question or answer (0019, 0092), an allowance that is spent (0094), a lost path's frames (0014, 0015) and whose turn it is
+  for a scarce id (0097). Two rules for the same ids beside each other would retire some twice and hand others out again, so one had to go.
+
+  What goes: Path::migrated_away and what sets it, Connection::complete_peer_migration, largest_retired_dcid_seq, the refill rule and the condition in
+  Path::unused. What stays of the commit: a packet with a retired id is dropped (was 0020), a retired id that waits to be advertised is
+  skipped (part of 0098), nothing moves to a path without an id when ids may not be shared, on_path_abandoned (without a caller), and all its tests.
+  A path that was left keeps no copy of an id it shared with the next: 0123.
+
+  One expectation of connection_migration is ours: a late answer to a challenge still proves the path (RFC 9000 section 8.2.3, 0092), where
+  upstream forgets the challenges of a path it released and asks again.
+
+  When the upstream way is to be taken instead: delete this file and 0013, 0016 to 0019, 0091 to 0095, 0097 and 0123 together, never one of them.
+
+---
+diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
+--- a/quiche/src/cid.rs
++++ b/quiche/src/cid.rs
+@@ -243,9 +243,6 @@ pub struct ConnectionIdentifiers {
+     /// Largest sequence number we received from the peer.
+     largest_destination_seq: u64,
+ 
+-    /// Largest sequence number of a Destination Connection ID we retired.
+-    largest_retired_dcid_seq: Option<u64>,
+-
+     /// Next sequence number to use.
+     next_scid_seq: u64,
+ 
+@@ -488,12 +485,8 @@ impl ConnectionIdentifiers {
+         // number smaller than the Retire Prior To field of a previously
+         // received NEW_CONNECTION_ID frame MUST send a corresponding
+         // RETIRE_CONNECTION_ID frame that retires the newly received connection
+-        // ID, unless it has already done so for that sequence number. Do the
+-        // same up to the largest sequence number we retired, as the frame
+-        // might repeat a connection ID that is no longer tracked.
+-        if seq < self.largest_peer_retire_prior_to ||
+-            Some(seq) <= self.largest_retired_dcid_seq
+-        {
++        // ID, unless it has already done so for that sequence number.
++        if seq < self.largest_peer_retire_prior_to {
+             self.mark_retire_dcid_seq(seq, true)?;
+             return Ok(());
+         }
+@@ -617,8 +610,6 @@ impl ConnectionIdentifiers {
+         let e = self.dcids.remove(seq)?.ok_or(Error::InvalidState)?;
+ 
+         self.mark_retire_dcid_seq(seq, true)?;
+-        self.largest_retired_dcid_seq =
+-            self.largest_retired_dcid_seq.max(Some(seq));
+ 
+         Ok(e.path_id)
+     }
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3772,21 +3772,13 @@ impl<F: BufFactory> Connection<F> {
+         }
+ 
+         // Now that we processed all the frames, if there is a path that has no
+-        // Destination CID, try to allocate one. Skip the paths the peer
+-        // migrated away from so that they can be evicted, unless they need to
+-        // respond to a PATH_CHALLENGE or this packet makes the peer migrate
+-        // back to them.
+-        let migrating_back = !probing &&
+-            pn >= self.pkt_num_spaces[epoch].largest_rx_non_probing_pkt_num;
+-
+-        let paths_needing_dcid = self.paths.iter_mut().filter(|(pid, p)| {
+-            p.active_dcid_seq.is_none() &&
+-                (!p.migrated_away() ||
+-                    p.has_received_challenges() ||
+-                    (migrating_back && *pid == recv_pid))
+-        });
++        // Destination CID, try to allocate one.
++        let no_dcid = self
++            .paths
++            .iter_mut()
++            .filter(|(_, p)| p.active_dcid_seq.is_none());
+ 
+-        for (pid, p) in paths_needing_dcid {
++        for (pid, p) in no_dcid {
+             if self.ids.zero_length_dcid() {
+                 p.active_dcid_seq = Some(0);
+                 continue;
+@@ -9066,9 +9058,7 @@ impl<F: BufFactory> Connection<F> {
+             },
+ 
+             frame::Frame::PathResponse { data } => {
+-                if self.paths.on_response_received(data)? {
+-                    self.complete_peer_migration(now)?;
+-                }
++                self.paths.on_response_received(data)?;
+             },
+ 
+             frame::Frame::ConnectionClose {
+@@ -9468,70 +9458,6 @@ impl<F: BufFactory> Connection<F> {
+                 self.paths.get_mut(active_path_id)?.active_dcid_seq;
+         }
+ 
+-        // A migration to a path that still needs validation completes when
+-        // its PATH_RESPONSE is received instead.
+-        if self.paths.get(new_pid)?.validated() {
+-            self.complete_peer_migration(now)?;
+-        }
+-
+-        Ok(())
+-    }
+-
+-    /// Completes the peer migration to the active path once it is validated.
+-    ///
+-    /// The paths that the peer migrated away from remain a fallback until
+-    /// then. They are now released, so that they can be evicted when the peer
+-    /// migrates again.
+-    fn complete_peer_migration(&mut self, now: Instant) -> Result<()> {
+-        let handshake_status = self.handshake_status();
+-
+-        let (active_pid, active_path) = self
+-            .paths
+-            .get_active_with_pid()
+-            .ok_or(Error::InvalidState)?;
+-
+-        let active_dcid_seq = active_path.active_dcid_seq;
+-        let active_scid_seq = active_path.active_scid_seq;
+-
+-        let migrated_away =
+-            self.paths.iter_mut().filter(|(_, p)| p.migrated_away());
+-
+-        for (_, path) in migrated_away {
+-            // Packets are only declared lost when later packets sent on the
+-            // same path are acknowledged, so those still outstanding on a
+-            // released path might never be. Retransmit their frames instead.
+-            path.recovery.on_path_abandoned(
+-                packet::Epoch::Application,
+-                handshake_status,
+-                now,
+-            );
+-
+-            // Abandoning the path's packets disarms its loss detection timer,
+-            // which resends PATH_CHALLENGE and expires the challenges in
+-            // flight. Discard them and request a new one, so that it is sent
+-            // if the peer migrates back to the path.
+-            if path.under_validation() {
+-                path.restart_validation();
+-            }
+-
+-            // A DCID that the active path reused, such as a zero-length one,
+-            // remains in use. Otherwise retire it, unless another released
+-            // path that shared it already did.
+-            if let Some(dcid_seq) = path.active_dcid_seq.take() {
+-                if Some(dcid_seq) == active_dcid_seq {
+-                    self.ids.link_dcid_to_path_id(dcid_seq, active_pid)?;
+-                } else if self.ids.get_dcid(dcid_seq).is_ok() {
+-                    self.ids.retire_dcid(dcid_seq)?;
+-                }
+-            }
+-        }
+-
+-        // The active path may use a SCID that was linked to a released path,
+-        // if the peer did not change it when migrating.
+-        if let Some(scid_seq) = active_scid_seq {
+-            self.ids.link_scid_to_path_id(scid_seq, active_pid)?;
+-        }
+-
+         Ok(())
+     }
+ 
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -250,11 +250,6 @@ pub struct Path {
+     /// to be validated.
+     migrating: bool,
+ 
+-    /// Whether the peer migrated away from this path. The path remains a
+-    /// fallback until the migration completes, and is then released so that
+-    /// it can be evicted.
+-    migrated_away: bool,
+-
+     /// Whether or not we should force eliciting of an ACK (e.g. via PING frame)
+     pub needs_ack_eliciting: bool,
+ }
+@@ -325,7 +320,6 @@ impl Path {
+             challenge_requested: false,
+             failure_notified: false,
+             migrating: false,
+-            migrated_away: false,
+             needs_ack_eliciting: false,
+         }
+     }
+@@ -365,16 +359,8 @@ impl Path {
+     /// Returns whether the path is unused.
+     #[inline]
+     fn unused(&self) -> bool {
+-        // Frames scheduled for retransmission stay in the recovery state of the
+-        // path that sent them until the next packet is sent, so keep the path
+-        // until then to avoid dropping them.
+-        //
+-        // FIXME: we should also check that there is nothing in the sent queue.
+-        !self.active() &&
+-            self.active_dcid_seq.is_none() &&
+-            !self
+-                .recovery
+-                .has_lost_frames(crate::packet::Epoch::Application)
++        // FIXME: we should check that there is nothing in the sent queue.
++        !self.active() && self.active_dcid_seq.is_none()
+     }
+ 
+     /// Returns whether the path requires sending a probing packet.
+@@ -383,18 +369,6 @@ impl Path {
+         !self.received_challenges.is_empty() || self.validation_requested()
+     }
+ 
+-    /// Returns whether the path has received challenges to respond to.
+-    #[inline]
+-    pub fn has_received_challenges(&self) -> bool {
+-        !self.received_challenges.is_empty()
+-    }
+-
+-    /// Returns whether the peer migrated away from this path.
+-    #[inline]
+-    pub fn migrated_away(&self) -> bool {
+-        self.migrated_away
+-    }
+-
+     /// Promotes the path to the provided state only if the new state is greater
+     /// than the current one.
+     fn promote_to(&mut self, state: PathState) {
+@@ -427,12 +401,6 @@ impl Path {
+         self.challenge_requested = true;
+     }
+ 
+-    /// Discards the challenges in flight and requests a new one.
+-    pub fn restart_validation(&mut self) {
+-        self.in_flight_challenges.clear();
+-        self.request_validation();
+-    }
+-
+     /// Returns whether a validation is requested.
+     #[inline]
+     pub fn validation_requested(&self) -> bool {
+@@ -518,11 +486,7 @@ impl Path {
+         false
+     }
+ 
+-    fn on_failed_validation(&mut self, is_server: bool) {
+-        // On a server, the connection falls back to another path when the
+-        // active one fails. Release it like a replaced active path, as it can
+-        // share a DCID that is retired when the path it replaced is released.
+-        self.migrated_away |= is_server && self.active;
++    fn on_failed_validation(&mut self) {
+         self.state = PathState::Failed;
+         self.active = false;
+     }
+@@ -578,7 +542,7 @@ impl Path {
+             if self.probing_lost >= crate::MAX_PROBING_TIMEOUTS ||
+                 (is_server && self.max_send_bytes < crate::MIN_PROBING_SIZE)
+             {
+-                self.on_failed_validation(is_server);
++                self.on_failed_validation();
+             } else {
+                 self.request_validation();
+             }
+@@ -912,9 +876,7 @@ impl PathMap {
+     }
+ 
+     /// Handles incoming PATH_RESPONSE data.
+-    ///
+-    /// Returns whether the response completes a migration to the active path.
+-    pub fn on_response_received(&mut self, data: [u8; 8]) -> Result<bool> {
++    pub fn on_response_received(&mut self, data: [u8; 8]) -> Result<()> {
+         let active_pid = self.get_active_path_id()?;
+ 
+         let challenge_pending =
+@@ -937,13 +899,10 @@ impl PathMap {
+                     self.notify_event(PathEvent::PeerMigrated(
+                         local_addr, peer_addr,
+                     ));
+-
+-                    return Ok(true);
+                 }
+             }
+         }
+-
+-        Ok(false)
++        Ok(())
+     }
+ 
+     /// Sets the path with identifier 'path_id' to be active.
+@@ -961,16 +920,10 @@ impl PathMap {
+ 
+         if let Ok(old_active_path) = self.get_active_mut() {
+             old_active_path.active = false;
+-
+-            // On a server, replacing the active path means that the peer
+-            // migrated away from it. It remains a fallback until the new path
+-            // is validated.
+-            old_active_path.migrated_away = is_server;
+         }
+ 
+         let new_active_path = self.get_mut(path_id)?;
+         new_active_path.active = true;
+-        new_active_path.migrated_away = false;
+ 
+         if is_server {
+             if new_active_path.validated() {
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -12427,9 +12427,10 @@ fn connection_migration(
+ 
+     // Case 2: the client migrates on a path that was not previously
+     // validated, and has spare SCIDs/DCIDs to do so. A flight from the
+-    // previous address releases the new path before the server's flight with
+-    // its PATH_CHALLENGE arrives, so the response to that challenge does not
+-    // validate the path, and the server challenges it again.
++    // previous address takes the server back before its flight with the
++    // PATH_CHALLENGE arrives.
++    // socket-path-release-stays-ours: the late answer to that challenge still
++    // proves the path (RFC 9000 section 8.2.3).
+     assert_eq!(pipe.client.migrate(client_addr_3, server_addr), Ok(2));
+     assert_eq!(pipe.client.stream_send(4, b"data", true), Ok(4));
+     let flight = test_utils::emit_flight(&mut pipe.client).unwrap();
+@@ -12451,7 +12452,7 @@ fn connection_migration(
+     assert_eq!(test_utils::process_flight(&mut pipe.server, flight), Ok(()));
+     assert_eq!(
+         pipe.server.is_path_validated(server_addr, client_addr_3),
+-        Ok(false)
++        Ok(true)
+     );
+ 
+     assert_eq!(pipe.advance(), Ok(()));

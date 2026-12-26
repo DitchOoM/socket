@@ -29,7 +29,7 @@ diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
  use crate::packet::ConnectionId;
  
  use std::collections::HashSet;
-@@ -250,6 +251,10 @@ pub struct ConnectionIdentifiers {
+@@ -247,6 +248,10 @@ pub struct ConnectionIdentifiers {
      /// Largest sequence number we received from the peer.
      largest_destination_seq: u64,
  
@@ -40,7 +40,7 @@ diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
      /// Next sequence number to use.
      next_scid_seq: u64,
  
-@@ -444,6 +449,7 @@ impl ConnectionIdentifiers {
+@@ -441,6 +446,7 @@ impl ConnectionIdentifiers {
      ) {
          // Record the zero-length DCID status.
          self.zero_length_dcid = cid.is_empty();
@@ -48,7 +48,7 @@ diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
          self.dcids.clear_and_insert(ConnectionIdEntry {
              cid,
              seq: 0,
-@@ -494,6 +500,16 @@ impl ConnectionIdentifiers {
+@@ -491,6 +497,16 @@ impl ConnectionIdentifiers {
              return Err(Error::InvalidFrame);
          }
  
@@ -65,7 +65,7 @@ diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
          // An endpoint that receives a NEW_CONNECTION_ID frame with a sequence
          // number smaller than the Retire Prior To field of a previously
          // received NEW_CONNECTION_ID frame MUST send a corresponding
-@@ -501,6 +517,7 @@ impl ConnectionIdentifiers {
+@@ -498,6 +514,7 @@ impl ConnectionIdentifiers {
          // ID, unless it has already done so for that sequence number.
          if seq < self.largest_peer_retire_prior_to {
              self.mark_retire_dcid_seq(seq, true)?;
@@ -73,7 +73,7 @@ diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
              return Ok(());
          }
  
-@@ -555,6 +572,7 @@ impl ConnectionIdentifiers {
+@@ -552,6 +569,7 @@ impl ConnectionIdentifiers {
          // Note that if no element has been retired and the `VecDeque` reaches
          // its capacity limit, this will raise an `IdLimit`.
          self.dcids.insert(new_entry)?;
@@ -81,9 +81,9 @@ diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
  
          // Propagate the error triggered when inserting a retired DCID seq to
          // the queue.
-@@ -1183,4 +1201,167 @@ mod tests {
-         assert_eq!(ids.pop_retired_scid(), Some(scid2));
-         assert_eq!(ids.pop_retired_scid(), None);
+@@ -1196,4 +1214,167 @@ mod tests {
+         assert_eq!(ids.retire_scid(2, &scid3), Err(Error::OutOfIdentifiers));
+         assert_eq!(ids.scids.len(), 1);
      }
 +
 +    /// An endpoint that allows `limit` ids, its peer's first one on path 0.

@@ -20,7 +20,7 @@ Details (the Kotlin function's KDoc, as it was):
   packet number space, so an estimate inflated by a handshake-era sample (the peer's handshake computation, or its own
   PTO delaying its ACK) is not held to multi-second retransmit gaps before a sample of the connection proper replaces
   it. Each PTO expiry grows the ceiling by the rule's factor, up to its maximum; discarding a packet number space's
-  keys starts it again from the first ceiling, as `pto-backoff-resets-on-key-discard` does the backoff (applied
+  keys starts it again from the first ceiling, as quiche does the backoff since 0.30.2 (e42e7f61) (applied
   before this patch, whose reset it anchors on). A released recovery ignores later rules. Setting a rule re-arms each
   path's loss-detection timer. A first ceiling of zero across the C seam removes a ceiling not yet released.
 
@@ -31,7 +31,7 @@ Details (the Kotlin function's KDoc, as it was):
 diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 --- a/quiche/src/ffi.rs
 +++ b/quiche/src/ffi.rs
-@@ -2593,3 +2593,33 @@ pub extern "C" fn quiche_conn_probe_now(conn: &mut Connection) -> ssize_t {
+@@ -2612,3 +2612,33 @@ pub extern "C" fn quiche_conn_probe_now(conn: &mut Connection) -> ssize_t {
          Err(e) => e.to_c(),
      }
  }
@@ -68,7 +68,7 @@ diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 --- a/quiche/src/lib.rs
 +++ b/quiche/src/lib.rs
-@@ -7036,6 +7036,25 @@ impl<F: BufFactory> Connection<F> {
+@@ -7175,6 +7175,25 @@ impl<F: BufFactory> Connection<F> {
          Ok(())
      }
  
@@ -97,7 +97,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
 --- a/quiche/src/recovery/congestion/recovery.rs
 +++ b/quiche/src/recovery/congestion/recovery.rs
-@@ -359,6 +359,9 @@ pub struct LegacyRecovery {
+@@ -393,6 +393,9 @@ pub struct LegacyRecovery {
  
      pto_count: u32,
  
@@ -107,7 +107,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
      rtt_stats: RttStats,
  
      lost_spurious_count: usize,
-@@ -399,6 +402,8 @@ impl LegacyRecovery {
+@@ -431,6 +434,8 @@ impl LegacyRecovery {
  
              pto_count: 0,
  
@@ -116,7 +116,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
              rtt_stats: RttStats::new(
                  recovery_config.initial_rtt,
                  recovery_config.max_ack_delay,
-@@ -458,6 +463,9 @@ impl LegacyRecovery {
+@@ -488,6 +493,9 @@ impl LegacyRecovery {
      ) -> (Option<Instant>, Epoch) {
          let mut duration = self.pto() * 2_u32.saturating_pow(self.pto_count);
  
@@ -126,7 +126,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
          // Arm PTO from now when there are no inflight packets.
          if self.bytes_in_flight.is_zero() {
              if handshake_status.has_handshake_keys {
-@@ -790,6 +798,10 @@ impl RecoveryOps for LegacyRecovery {
+@@ -818,6 +826,10 @@ impl RecoveryOps for LegacyRecovery {
                  now,
                  handshake_status.completed,
              );
@@ -137,7 +137,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
          }
  
          // Detect and mark lost packets without removing them from the sent
-@@ -846,6 +858,20 @@ impl RecoveryOps for LegacyRecovery {
+@@ -874,6 +886,20 @@ impl RecoveryOps for LegacyRecovery {
          }
      }
  
@@ -158,7 +158,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
      fn on_loss_detection_timeout(
          &mut self, handshake_status: HandshakeStatus, now: Instant,
          trace_id: &str,
-@@ -885,6 +911,9 @@ impl RecoveryOps for LegacyRecovery {
+@@ -913,6 +939,9 @@ impl RecoveryOps for LegacyRecovery {
  
          self.pto_count += 1;
  
@@ -168,9 +168,9 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
          let epoch = &mut self.epochs[epoch];
  
          epoch.loss_probes =
-@@ -955,6 +984,8 @@ impl RecoveryOps for LegacyRecovery {
- 
-         // socket-pto-backoff-resets-on-key-discard: RFC 9002 §6.2.1 and A.10.
+@@ -975,6 +1004,8 @@ impl RecoveryOps for LegacyRecovery {
+         // Discarding a packet number space is forward progress, so the PTO
+         // backoff starts over (RFC 9002, Appendix A.11).
          self.pto_count = 0;
 +        // socket-handshake-pto-ceiling-v3: and the ceiling starts again from its first.
 +        self.socket_pto_ceiling = self.socket_pto_ceiling.restarted();
@@ -180,7 +180,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
 diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
 --- a/quiche/src/recovery/gcongestion/recovery.rs
 +++ b/quiche/src/recovery/gcongestion/recovery.rs
-@@ -462,6 +462,9 @@ pub struct GRecovery {
+@@ -482,6 +482,9 @@ pub struct GRecovery {
  
      pto_count: u32,
  
@@ -190,7 +190,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
      rtt_stats: RttStats,
  
      recovery_stats: RecoveryStats,
-@@ -533,6 +536,8 @@ impl GRecovery {
+@@ -551,6 +554,8 @@ impl GRecovery {
              loss_timer: Default::default(),
              pto_count: 0,
  
@@ -199,7 +199,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
              lost_count: 0,
              lost_spurious_count: 0,
  
-@@ -615,6 +620,9 @@ impl GRecovery {
+@@ -632,6 +637,9 @@ impl GRecovery {
      ) -> (Option<Instant>, packet::Epoch) {
          let mut duration = self.pto() * 2_u32.saturating_pow(self.pto_count);
  
@@ -209,7 +209,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
          // Arm PTO from now when there are no inflight packets.
          if self.bytes_in_flight.is_zero() {
              if handshake_status.has_handshake_keys {
-@@ -922,6 +930,10 @@ impl RecoveryOps for GRecovery {
+@@ -937,6 +945,10 @@ impl RecoveryOps for GRecovery {
                  now,
                  handshake_status.completed,
              );
@@ -220,7 +220,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
          }
  
          let (lost_bytes, lost_packets) =
-@@ -990,6 +1002,20 @@ impl RecoveryOps for GRecovery {
+@@ -1005,6 +1017,20 @@ impl RecoveryOps for GRecovery {
          epoch.lost_frames_pto.extend(unacked_frames.cloned());
      }
  
@@ -241,7 +241,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
      fn on_loss_detection_timeout(
          &mut self, handshake_status: HandshakeStatus, now: Instant,
          trace_id: &str,
-@@ -1044,6 +1070,9 @@ impl RecoveryOps for GRecovery {
+@@ -1059,6 +1085,9 @@ impl RecoveryOps for GRecovery {
  
          self.pto_count += 1;
  
@@ -251,9 +251,9 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
          let epoch = &mut self.epochs[epoch];
  
          epoch.loss_probes = MAX_PTO_PROBES_COUNT.min(self.pto_count as usize);
-@@ -1109,6 +1138,8 @@ impl RecoveryOps for GRecovery {
-             .saturating_subtract(epoch.discard(&mut self.pacer), now);
-         // socket-pto-backoff-resets-on-key-discard: RFC 9002 §6.2.1 and A.10.
+@@ -1126,6 +1155,8 @@ impl RecoveryOps for GRecovery {
+         // Discarding a packet number space is forward progress, so the PTO
+         // backoff starts over (RFC 9002, Appendix A.11).
          self.pto_count = 0;
 +        // socket-handshake-pto-ceiling-v3: and the ceiling starts again from its first.
 +        self.socket_pto_ceiling = self.socket_pto_ceiling.restarted();
@@ -263,7 +263,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
 diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
 --- a/quiche/src/recovery/mod.rs
 +++ b/quiche/src/recovery/mod.rs
-@@ -184,6 +184,68 @@ pub struct OnLossDetectionTimeoutOutcome {
+@@ -196,6 +196,68 @@ pub struct OnLossDetectionTimeoutOutcome {
      pub lost_bytes: usize,
  }
  
@@ -332,7 +332,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
  #[enum_dispatch::enum_dispatch]
  /// Api for the Recovery implementation
  pub trait RecoveryOps {
-@@ -235,6 +297,15 @@ pub trait RecoveryOps {
+@@ -247,6 +309,15 @@ pub trait RecoveryOps {
      // socket-probe-now: sends up to two probes now, as a PTO would, without counting one.
      fn socket_probe_now(&mut self, handshake_status: HandshakeStatus, now: Instant);
  

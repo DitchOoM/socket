@@ -8,10 +8,13 @@
 sim/0005-for-sim-entropy.patch  sim
 diag/0006-diag-soname.patch  diag
 0007-qlog-stub.patch
+0008-path-release-stays-ours.patch
 0009-host-name-for-ip-literal.patch
 0010-pacing-time-on-apple.patch
 0011-pacing-time-on-windows.patch
 0012-transport-params-repr.patch
+0102-no-pacer-burst-after-idle.patch
+0103-startup-pacing-as-before.patch
 0013-retire-dcid-no-relink.patch
 0014-orphan-path-loss.patch
 0015-evicted-path-frames-requeued.patch
@@ -19,9 +22,7 @@ diag/0006-diag-soname.patch  diag
 0017-server-releases-left-paths.patch
 0018-failed-path-revalidates.patch
 0019-lost-challenge-is-asked-again.patch
-0020-retired-cid-recv-is-drop.patch
 0021-retired-scid-is-not-advertised.patch
-0022-repeated-retirement-is-ignored.patch
 0023-retired-scid-still-received-on-a-held-path.patch
 0024-close-before-confirmation-also-in-one-rtt.patch
 0025-closing-sends-no-probes.patch
@@ -31,10 +32,7 @@ sim/0027-early-data-reason-ffi.patch  sim
 0028-stream-data-unacknowledged-ffi.patch
 0029-recv-gap-counter.patch
 0030-peer-cert-chain-ffi.patch
-0031-fin-is-sent-until-acknowledged.patch
 0032-stream-send-counts-ffi.patch
-0033-duplicate-data-fin-is-kept.patch
-0034-drained-stream-is-collected.patch
 0035-pto-waits-for-confirmation.patch
 0036-peer-key-update-read-before-confirmation.patch
 0037-handshake-probes-carry-crypto.patch
@@ -45,7 +43,6 @@ sim/0027-early-data-reason-ffi.patch  sim
 0042-client-keeps-early-handshake-packets.patch
 0043-handshake-confirmed-ffi.patch
 0044-coalesced-packets-after-an-undecryptable-one.patch
-0045-pto-backoff-resets-on-key-discard.patch
 0046-handshake-probe-carries-app-data.patch
 0047-probe-app-data-in-its-own-datagram.patch
 0048-probe-now-ffi.patch
@@ -58,7 +55,6 @@ sim/0027-early-data-reason-ffi.patch  sim
 0055-probe-path-with-ffi.patch
 0056-probe-replaces-left-path.patch
 0057-transport-params-fit-their-buffer.patch
-0058-close-ignores-congestion-window.patch
 0059-new-token-ffi.patch
 0060-resumed-stream-limits-from-the-handshake.patch
 0061-rejected-early-data-is-dropped.patch
@@ -103,15 +99,9 @@ sim/0089-told-skips.patch  sim
 0099-repeat-raises-retire-prior-to.patch
 0100-window-far-jump.patch
 0101-padding-is-no-early-packet.patch
-0110-peer-payload-limit-on-later-paths.patch
-0112-ping-only-packet-too-short.patch
 0113-limit-of-tracked-packets.patch
-0114-frames-for-implicitly-opened-streams.patch
-0115-reset-stream-kept-until-acknowledged.patch
-0116-unread-reset-after-fin-is-told.patch
-0117-stream-header-that-does-not-fit.patch
 0118-byte-totals-in-64-bits.patch
-0119-prr-allowance-in-64-bits.patch
 0120-tests-closing-and-ids.patch
 0121-tests-size-search-after-bulk.patch
 0122-stop-of-an-idle-stream-is-listed.patch
+0123-shared-id-leaves-left-paths.patch

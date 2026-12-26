@@ -27,7 +27,7 @@ Details:
 diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 --- a/quiche/src/lib.rs
 +++ b/quiche/src/lib.rs
-@@ -1437,6 +1437,9 @@ where
+@@ -1495,6 +1495,9 @@ where
      /// Total number of received DATAGRAM frames.
      dgram_recv_count: usize,
  
@@ -37,15 +37,15 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
      /// Total number of bytes received from the peer.
      rx_data: u64,
  
-@@ -2190,6 +2193,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -2255,6 +2258,7 @@ impl<F: BufFactory> Connection<F> {
              retrans_count: 0,
              dgram_sent_count: 0,
              dgram_recv_count: 0,
 +            socket_datagram_use: Default::default(), // socket-size-search-for-datagrams
              sent_bytes: 0,
+             handshake_sent_bytes: 0,
              recv_bytes: 0,
-             acked_bytes: 0,
-@@ -4318,13 +4322,19 @@ impl<F: BufFactory> Connection<F> {
+@@ -4343,13 +4347,19 @@ impl<F: BufFactory> Connection<F> {
              left = cmp::min(left, self.max_send_udp_payload_size());
          }
  
@@ -65,7 +65,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
              if !pmtud.is_released() &&
                  send_path.recovery.max_datagram_size() !=
                      pmtud.get_current_mtu()
-@@ -5091,7 +5101,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -5174,7 +5184,7 @@ impl<F: BufFactory> Connection<F> {
  
                          // Reset probe flag after sending to prevent duplicate
                          // probes in a single flight.
@@ -74,7 +74,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
                          is_pmtud_probe = true;
                      }
                  }
-@@ -5643,6 +5653,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -5737,6 +5747,7 @@ impl<F: BufFactory> Connection<F> {
                                      dgram_emitted = true;
                                      self.dgram_sent_count =
                                          self.dgram_sent_count.saturating_add(1);
@@ -82,7 +82,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
                                      path.dgram_sent_count =
                                          path.dgram_sent_count.saturating_add(1);
                                  }
-@@ -7594,6 +7605,8 @@ impl<F: BufFactory> Connection<F> {
+@@ -7730,6 +7741,8 @@ impl<F: BufFactory> Connection<F> {
          };
  
          if buf.as_ref().len() > max_payload_len {
@@ -91,7 +91,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
              return Err(Error::BufferTooShort);
          }
  
-@@ -7661,6 +7674,15 @@ impl<F: BufFactory> Connection<F> {
+@@ -7797,6 +7810,15 @@ impl<F: BufFactory> Connection<F> {
                  let dcid = self.destination_id();
                  // Start from the maximum packet size...
                  let mut max_len = self.max_send_udp_payload_size();
@@ -107,7 +107,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
                  // ...subtract the Short packet header overhead...
                  // (1 byte of pkt_len + len of dcid)
                  max_len = max_len.saturating_sub(1 + dcid.len());
-@@ -7726,8 +7748,21 @@ impl<F: BufFactory> Connection<F> {
+@@ -7862,8 +7884,21 @@ impl<F: BufFactory> Connection<F> {
                  .as_ref()
                  .map(|key_update| key_update.timer);
  
@@ -131,7 +131,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
  
              timers.iter().filter_map(|&x| x).min()
          }
-@@ -7812,6 +7847,18 @@ impl<F: BufFactory> Connection<F> {
+@@ -7948,6 +7983,18 @@ impl<F: BufFactory> Connection<F> {
              }
          }
  
@@ -150,7 +150,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
          let handshake_status = self.handshake_status();
  
          for (_, p) in self.paths.iter_mut() {
-@@ -9861,6 +9908,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -10051,6 +10098,7 @@ impl<F: BufFactory> Connection<F> {
                  self.dgram_recv_queue.push(data.into())?;
  
                  self.dgram_recv_count = self.dgram_recv_count.saturating_add(1);

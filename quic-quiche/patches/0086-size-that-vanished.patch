@@ -26,7 +26,7 @@ Details:
 diff --git a/quiche/src/frame.rs b/quiche/src/frame.rs
 --- a/quiche/src/frame.rs
 +++ b/quiche/src/frame.rs
-@@ -66,7 +66,7 @@ pub enum Frame {
+@@ -65,7 +65,7 @@ pub enum Frame {
          // large the probe was. This will only show up on sent frames and be
          // None otherwise. This is the total size of the QUIC packet in the
          // probe.
@@ -38,7 +38,7 @@ diff --git a/quiche/src/frame.rs b/quiche/src/frame.rs
 diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 --- a/quiche/src/lib.rs
 +++ b/quiche/src/lib.rs
-@@ -3789,9 +3789,13 @@ impl<F: BufFactory> Connection<F> {
+@@ -3877,9 +3877,13 @@ impl<F: BufFactory> Connection<F> {
  
                          let local = p.local_addr();
                          let peer = p.peer_addr();
@@ -54,7 +54,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
                              let new_pmtu = pmtud.get_current_mtu();
  
                              // Update the datagram size only after validating
-@@ -4307,6 +4311,13 @@ impl<F: BufFactory> Connection<F> {
+@@ -4332,6 +4336,13 @@ impl<F: BufFactory> Connection<F> {
              _ => self.get_send_path_id(from, to)?,
          };
  
@@ -68,7 +68,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
          let send_path = self.paths.get_mut(send_pid)?;
  
          // Increase the maximum datagram size for a PMTUD probe.
-@@ -4707,13 +4718,16 @@ impl<F: BufFactory> Connection<F> {
+@@ -4780,13 +4791,16 @@ impl<F: BufFactory> Connection<F> {
                      frame::Frame::Ping { mtu_probe } => {
                          // Ping frames are not retransmitted.
                          if let Some(failed_probe) = mtu_probe {
@@ -88,7 +88,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
                                  let new_pmtu = pmtud.get_current_mtu();
  
                                  if let Some(event) = path::pmtu_event(
-@@ -5058,7 +5072,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -5149,7 +5163,7 @@ impl<F: BufFactory> Connection<F> {
  
                          if push_frame_to_pkt!(b, frames, frame, left) {
                              let frame = frame::Frame::Ping {
@@ -231,9 +231,9 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
          let mut largest_lost_pkt = None;
 +        let socket_newest_sent = self.sent_packets.back().map(|p| p.pkt_num); // socket-black-hole
  
-         let unacked_iter = self.sent_packets
-         .iter_mut()
-@@ -278,6 +287,9 @@ impl RecoveryEpoch {
+         let unacked_iter = self
+             .sent_packets
+@@ -279,6 +288,9 @@ impl RecoveryEpoch {
                  if unacked.in_flight {
                      lost_bytes += unacked.size;
  
@@ -243,7 +243,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
                      // Frames have already been removed from the packet, so
                      // cloning the whole packet should be relatively cheap.
                      largest_lost_pkt = Some(unacked.clone());
-@@ -306,6 +318,8 @@ impl RecoveryEpoch {
+@@ -307,6 +319,8 @@ impl RecoveryEpoch {
              }
          }
  
@@ -252,7 +252,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
          LossDetectionResult {
              largest_lost_pkt,
              lost_packets,
-@@ -639,6 +653,13 @@ impl RecoveryOps for LegacyRecovery {
+@@ -669,6 +683,13 @@ impl RecoveryOps for LegacyRecovery {
          }
      }
  
@@ -266,7 +266,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
      // socket-evicted-path-frames-requeued
      fn socket_take_outstanding_frames(&mut self, epoch: Epoch) -> Vec<frame::Frame> {
          let e = &mut self.epochs[epoch];
-@@ -988,6 +1009,16 @@ impl RecoveryOps for LegacyRecovery {
+@@ -1016,6 +1037,16 @@ impl RecoveryOps for LegacyRecovery {
          epoch.loss_probes =
              cmp::min(self.pto_count as usize, MAX_PTO_PROBES_COUNT);
  
@@ -296,7 +296,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
      loss_probes: usize,
      pkts_in_flight: usize,
  
-@@ -199,6 +202,8 @@ impl RecoveryEpoch {
+@@ -219,6 +222,8 @@ impl RecoveryEpoch {
          let mut spurious_pkt_thresh = None;
          let mut has_ack_eliciting = false;
  
@@ -305,7 +305,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
          let largest_ack_received = peer_sent_ack_ranges.last().unwrap();
          let largest_acked = self
              .largest_acked_packet
-@@ -243,6 +248,9 @@ impl RecoveryEpoch {
+@@ -263,6 +268,9 @@ impl RecoveryEpoch {
                              ack_eliciting,
                              ..
                          } => {
@@ -315,7 +315,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
                              if in_flight {
                                  self.pkts_in_flight -= 1;
                                  acked_bytes += sent_bytes;
-@@ -295,6 +303,7 @@ impl RecoveryEpoch {
+@@ -315,6 +323,7 @@ impl RecoveryEpoch {
          let largest_acked = self.largest_acked_packet.unwrap_or(0);
          let mut pmtud_lost_bytes = 0;
          let mut pmtud_lost_packets = SmallVec::new();
@@ -323,7 +323,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
  
          for SentPacket { pkt_num, status } in &mut self.sent_packets {
              if *pkt_num > largest_acked {
-@@ -330,6 +339,9 @@ impl RecoveryEpoch {
+@@ -350,6 +359,9 @@ impl RecoveryEpoch {
                              }
  
                              lost_bytes += sent_bytes;
@@ -333,7 +333,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
                          }
  
                          newly_lost.push(Lost {
-@@ -344,6 +356,8 @@ impl RecoveryEpoch {
+@@ -364,6 +376,8 @@ impl RecoveryEpoch {
              }
          }
  
@@ -342,7 +342,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
          LossDetectionResult {
              lost_bytes,
              lost_packets: newly_lost.len(),
-@@ -764,6 +778,13 @@ impl RecoveryOps for GRecovery {
+@@ -781,6 +795,13 @@ impl RecoveryOps for GRecovery {
          }
      }
  
@@ -356,7 +356,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
      // socket-evicted-path-frames-requeued
      fn socket_take_outstanding_frames(&mut self, epoch: packet::Epoch) -> Vec<frame::Frame> {
          let e = &mut self.epochs[epoch];
-@@ -1138,6 +1159,16 @@ impl RecoveryOps for GRecovery {
+@@ -1153,6 +1174,16 @@ impl RecoveryOps for GRecovery {
  
          epoch.loss_probes = MAX_PTO_PROBES_COUNT.min(self.pto_count as usize);
  
@@ -376,7 +376,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
 diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
 --- a/quiche/src/recovery/mod.rs
 +++ b/quiche/src/recovery/mod.rs
-@@ -338,6 +338,9 @@ pub trait RecoveryOps {
+@@ -350,6 +350,9 @@ pub trait RecoveryOps {
      fn socket_requeue_lost_frames(&mut self, epoch: packet::Epoch, frames: Vec<frame::Frame>);
      fn loss_probes(&self, epoch: packet::Epoch) -> usize;
  
@@ -386,7 +386,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
      // socket-pto-probes: the first of a PTO's two probes has left with everything queued: queue the second's.
      fn socket_second_probe(&mut self, epoch: packet::Epoch);
      #[cfg(test)]
-@@ -3318,5 +3321,6 @@ mod bandwidth;
+@@ -3543,5 +3546,6 @@ mod bandwidth;
  mod bytes_in_flight;
  mod congestion;
  mod socket_probes; // socket-pto-probes

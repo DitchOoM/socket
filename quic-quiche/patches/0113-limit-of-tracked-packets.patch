@@ -9,8 +9,8 @@ Proof:  cargo test -p quiche --lib: small_packets_in_the_largest_window_wait_for
         record_of_a_sent_ack_keeps_its_largest_number, close_goes_before_a_path_to_probe,
         a_lost_record_at_the_front_holds_no_more_than_the_limit_allows, the_window_does_not_grow_while_data_waits_for_the_count_of_packets,
         a_left_path_keeps_the_records_newer_than_the_acknowledgement, the_limit_counts_every_packet_number_space; QuichePatchTrackedPacketsTests
-Kind:   fix of quiche, in place of an upstream commit that closes the connection
-Order:  Applied after 0112-ping-only-packet-too-short.patch and 0014-orphan-path-loss.patch, whose answer to an ACK of another path's packets it
+Kind:   fix of quiche, in place of an upstream limit that closes the connection, which it switches off
+Order:  Applied after 0014-orphan-path-loss.patch, whose answer to an ACK of another path's packets it
         adds to.
 
 Details:
@@ -19,7 +19,8 @@ Details:
   bytes of those with data; this counts the packets.
 
   Upstream commit 4ebd2133a27277117b8bb6915e0f4e367c144f07 (quiche 0.30.2: "add outstanding sent packets limit") closes the connection with
-  PROTOCOL_VIOLATION past 22,000 records. That number is met by a peer that did nothing wrong: the largest window of BBR2 is 20,000 packets of the
+  PROTOCOL_VIOLATION past 22,000 records. Its default is none here (Config::max_outstanding_sent_packets), and our C calls never set one: it would
+  end the connection before the 25,000 below hold a packet back. That number is met by a peer that did nothing wrong: the largest window of BBR2 is 20,000 packets of the
   largest size, 27 MB at 1,350 bytes, and holds 26,000 packets with 1,000 bytes of data each. So nothing is closed here:
 
   - In flight, 25,000 packets on a path: the largest window (20,000 packets of up to 1,500 bytes) filled with packets of 1,200 bytes, the smallest
@@ -50,13 +51,37 @@ Details:
     acknowledged. LegacyRecovery::update_app_limited now keeps the path application limited at the count while the bytes in
     flight are below the window; with the window full of bytes it grows as ever.
 
-  The close that ignores the congestion window is 0058-close-ignores-congestion-window.patch.
+  A close passes the congestion window, and goes before a path to probe, by quiche itself since 0.30.2 (4ebd2133, 44016937 and its neighbours).
 
 ---
 diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 --- a/quiche/src/lib.rs
 +++ b/quiche/src/lib.rs
-@@ -5982,6 +5982,17 @@ impl<F: BufFactory> Connection<F> {
+@@ -714,9 +714,10 @@ impl Config {
+             track_unknown_transport_params: None,
+             initial_rtt: DEFAULT_INITIAL_RTT,
+ 
+-            max_outstanding_sent_packets: Some(
+-                DEFAULT_MAX_OUTSTANDING_SENT_PACKETS,
+-            ),
++            // socket-limit-of-tracked-packets: no close at a number of records unless
++            // asked for. New data waits at SOCKET_MAX_PACKETS_IN_FLIGHT packets, more
++            // than the 22,000 that would end the connection.
++            max_outstanding_sent_packets: None,
+         })
+     }
+ 
+@@ -958,7 +959,8 @@ impl Config {
+     ///
+     /// The connection is closed with a `PROTOCOL_VIOLATION` transport error.
+     ///
+-    /// `None` disables this limit. The default value is `22,000`.
++    /// `None` disables this limit, which is the default here
++    /// (socket-limit-of-tracked-packets).
+     pub fn set_max_outstanding_sent_packets(
+         &mut self, max_packets: Option<NonZeroUsize>,
+     ) {
+@@ -6067,6 +6069,17 @@ impl<F: BufFactory> Connection<F> {
              self.socket_key_sealed += 1;
          }
  
@@ -74,18 +99,6 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
          let sent_pkt_has_data = if path.recovery.gcongestion_enabled() {
              has_data || dgram_emitted
          } else {
-@@ -10336,8 +10347,9 @@ impl<F: BufFactory> Connection<F> {
-         &self, from: Option<SocketAddr>, to: Option<SocketAddr>,
-     ) -> Result<usize> {
-         // A probing packet must be sent, but only if the connection is fully
--        // established.
--        if self.is_established() {
-+        // established. A closing connection only sends the CONNECTION_CLOSE
-+        // frame, on the active path.
-+        if self.is_established() && self.local_error.is_none() {
-             let mut probing = self
-                 .paths
-                 .iter()
 diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
 --- a/quiche/src/recovery/congestion/recovery.rs
 +++ b/quiche/src/recovery/congestion/recovery.rs
@@ -98,7 +111,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
  
  #[derive(Default)]
  struct RecoveryEpoch {
-@@ -339,7 +341,14 @@ impl RecoveryEpoch {
+@@ -340,7 +342,14 @@ impl RecoveryEpoch {
          // time, once the gaps have been filled.
          while let Some(pkt) = self.sent_packets.front() {
              if let Some(time_lost) = pkt.time_lost {
@@ -114,7 +127,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
                      break;
                  }
              }
-@@ -423,6 +432,13 @@ pub struct LegacyRecovery {
+@@ -455,6 +464,13 @@ pub struct LegacyRecovery {
  }
  
  impl LegacyRecovery {
@@ -128,7 +141,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
      pub fn new_with_config(recovery_config: &RecoveryConfig) -> Self {
          Self {
              epochs: Default::default(),
-@@ -753,7 +769,14 @@ impl RecoveryOps for LegacyRecovery {
+@@ -781,7 +797,14 @@ impl RecoveryOps for LegacyRecovery {
                  .max(Some(pkt.pkt_num));
          }
  
@@ -144,7 +157,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
  
          trace!("{trace_id} {self:?}");
      }
-@@ -814,6 +837,17 @@ impl RecoveryOps for LegacyRecovery {
+@@ -842,6 +865,17 @@ impl RecoveryOps for LegacyRecovery {
                      .largest_acked_packet
                      .is_none_or(|current| largest_in_ack > current);
  
@@ -162,10 +175,10 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
                  if advanced && self.epochs[epoch].in_flight_count > 0 {
                      self.epochs[epoch].largest_acked_packet = Some(largest_in_ack);
  
-@@ -1105,6 +1139,11 @@ impl RecoveryOps for LegacyRecovery {
-             return usize::MAX;
-         }
+@@ -1127,6 +1161,11 @@ impl RecoveryOps for LegacyRecovery {
+     }
  
+     fn cwnd_available(&self) -> usize {
 +        // socket-limit-of-tracked-packets
 +        if self.at_the_limit_of_packets_in_flight() {
 +            return 0;
@@ -174,7 +187,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
          // Open more space (snd_cnt) for PRR when allowed.
          self.cwnd().saturating_sub(self.bytes_in_flight.get()) +
              self.congestion.prr.snd_cnt
-@@ -1184,6 +1223,11 @@ impl RecoveryOps for LegacyRecovery {
+@@ -1206,6 +1245,11 @@ impl RecoveryOps for LegacyRecovery {
          self.epochs[epoch].sent_packets.len()
      }
  
@@ -186,7 +199,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
      #[cfg(test)]
      fn in_flight_count(&self, epoch: Epoch) -> usize {
          self.epochs[epoch].in_flight_count
-@@ -1246,7 +1290,13 @@ impl RecoveryOps for LegacyRecovery {
+@@ -1268,7 +1312,13 @@ impl RecoveryOps for LegacyRecovery {
      }
  
      fn update_app_limited(&mut self, v: bool) {
@@ -213,7 +226,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
  
  use super::bbr2::BBRv2;
  use super::pacer::Pacer;
-@@ -873,7 +875,13 @@ impl RecoveryOps for GRecovery {
+@@ -890,7 +892,13 @@ impl RecoveryOps for GRecovery {
                  .max(Some(pkt.pkt_num));
          }
  
@@ -228,7 +241,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
  
          if ack_eliciting {
              epoch.time_of_last_ack_eliciting_packet = Some(time_sent);
-@@ -940,6 +948,17 @@ impl RecoveryOps for GRecovery {
+@@ -955,6 +963,17 @@ impl RecoveryOps for GRecovery {
                      .largest_acked_packet
                      .is_none_or(|current| largest_in_ack > current);
  
@@ -246,10 +259,10 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
                  if advanced && self.epochs[epoch].pkts_in_flight > 0 {
                      self.epochs[epoch].largest_acked_packet = Some(largest_in_ack);
  
-@@ -1242,6 +1261,13 @@ impl RecoveryOps for GRecovery {
-             return usize::MAX;
-         }
+@@ -1264,6 +1283,13 @@ impl RecoveryOps for GRecovery {
+     }
  
+     fn cwnd_available(&self) -> usize {
 +        // socket-limit-of-tracked-packets
 +        if self.epochs.iter().map(|e| e.pkts_in_flight).sum::<usize>() >=
 +            SOCKET_MAX_PACKETS_IN_FLIGHT
@@ -260,7 +273,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
          self.cwnd().saturating_sub(self.bytes_in_flight.get())
      }
  
-@@ -1309,6 +1335,11 @@ impl RecoveryOps for GRecovery {
+@@ -1330,6 +1356,11 @@ impl RecoveryOps for GRecovery {
          self.epochs[epoch].sent_packets.len()
      }
  
@@ -291,8 +304,8 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
  #[derive(Default)]
  struct LossDetectionTimer {
      time: Option<Instant>,
-@@ -448,6 +457,10 @@ pub trait RecoveryOps {
-     #[cfg(test)]
+@@ -459,6 +468,10 @@ pub trait RecoveryOps {
+ 
      fn sent_packets_len(&self, epoch: packet::Epoch) -> usize;
  
 +    /// The memory held for the records of sent packets.
@@ -305,8 +318,8 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
 diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
 --- a/quiche/src/tests.rs
 +++ b/quiche/src/tests.rs
-@@ -7623,6 +7623,573 @@ fn limit_ack_ranges(
-     );
+@@ -8341,6 +8341,573 @@ fn max_outstanding_sent_packets_multiple_paths(
+     assert!(tracked_sent_packets > MAX_OUTSTANDING_SENT_PACKETS);
  }
  
 +#[rstest]

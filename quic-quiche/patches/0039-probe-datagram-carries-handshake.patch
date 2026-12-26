@@ -26,13 +26,17 @@ Details (the Kotlin function's KDoc, as it was):
   second Initial probe still leaves in a datagram of its own. Applied after `lost-flight-is-resent-whole`, whose
   field it sits beside.
 
+  Since 0.30.2 (upstream 96e7dd51) quiche tries the spaces that owe a probe first, and only a space's own probes pass a full congestion window. So the
+  floor bounds that scan too, or the second Initial probe would join the first, and a packet above the floor passes the window as the
+  probe it rides behind does: tests.rs, an_initial_probe_brings_the_handshake_data_past_a_full_window.
+
   **Idempotent and loud** (the `for-caller-clock` discipline).
 
 ---
 diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 --- a/quiche/src/lib.rs
 +++ b/quiche/src/lib.rs
-@@ -1522,6 +1522,9 @@ where
+@@ -1583,6 +1583,9 @@ where
      // socket-lost-flight-resent-whole: early re-sends of the handshake flight on a repeated ClientHello.
      socket_flight_resends: u8,
  
@@ -42,7 +46,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
      // socket-recv-gaps: ack-eliciting packets received after a gap of two or more packet numbers.
      socket_recv_gaps: u64,
  
-@@ -2189,6 +2192,8 @@ impl<F: BufFactory> Connection<F> {
+@@ -2255,6 +2258,8 @@ impl<F: BufFactory> Connection<F> {
  
              socket_flight_resends: 0,
  
@@ -51,7 +55,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
              socket_recv_gaps: 0,
  
              socket_close_short_sent: false,
-@@ -4073,6 +4078,9 @@ impl<F: BufFactory> Connection<F> {
+@@ -4098,6 +4103,9 @@ impl<F: BufFactory> Connection<F> {
              return Err(Error::Done);
          }
  
@@ -61,7 +65,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
          let mut has_initial = false;
  
          let mut done = 0;
-@@ -4165,7 +4173,15 @@ impl<F: BufFactory> Connection<F> {
+@@ -4190,7 +4198,15 @@ impl<F: BufFactory> Connection<F> {
              // so they are sent on separate UDP datagrams.
              if let Ok(epoch) = ty.to_epoch() {
                  if self.paths.get_mut(send_pid)?.recovery.loss_probes(epoch) > 0 {
@@ -78,7 +82,30 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
                  }
              }
  
-@@ -8522,7 +8538,8 @@ impl<F: BufFactory> Connection<F> {
+@@ -4259,7 +4275,8 @@ impl<F: BufFactory> Connection<F> {
+ 
+         if self.local_error.is_none() {
+             for &epoch in packet::Epoch::epochs(
+-                packet::Epoch::Initial..=packet::Epoch::Application,
++                // socket-probe-datagram-carries-handshake: no space below the datagram's floor.
++                self.socket_datagram_floor..=packet::Epoch::Application,
+             ) {
+                 let has_probe = self.crypto_ctx[epoch].crypto_seal.is_some() &&
+                     self.paths.get(send_pid)?.recovery.loss_probes(epoch) > 0;
+@@ -4293,8 +4310,10 @@ impl<F: BufFactory> Connection<F> {
+         let sends_close = self.local_error.is_some() &&
+             (send_path.active() || self.paths.len() == 1);
+ 
+-        let bypass_cwnd =
+-            send_path.recovery.loss_probes(epoch) > 0 || sends_close;
++        // socket-probe-datagram-carries-handshake: nor is what rides behind an Initial probe in its datagram.
++        let bypass_cwnd = send_path.recovery.loss_probes(epoch) > 0 ||
++            sends_close ||
++            self.socket_datagram_floor != packet::Epoch::Initial;
+ 
+         self.send_single_for_type(
+             out,
+@@ -8692,7 +8711,8 @@ impl<F: BufFactory> Connection<F> {
          }
  
          for &epoch in packet::Epoch::epochs(
@@ -88,3 +115,56 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
          ) {
              let crypto_ctx = &self.crypto_ctx[epoch];
              let pkt_space = &self.pkt_num_spaces[epoch];
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -9251,6 +9251,49 @@ fn dont_coalesce_probes(
+     );
+ }
+ 
++#[rstest]
++/// A probe is not held by the congestion window (RFC 9002 section 7.5), and what
++/// rides behind it in its datagram is part of it: a server's Initial probe
++/// brings the Handshake data also with the window full.
++fn an_initial_probe_brings_the_handshake_data_past_a_full_window(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++) {
++    let mut buf = [0; 65535];
++    let mut pipe = test_utils::Pipe::new(cc_algorithm_name).unwrap();
++
++    // The client's hello arrives, the server's answer is lost.
++    let hello = test_utils::emit_flight(&mut pipe.client).unwrap();
++    test_utils::process_flight(&mut pipe.server, hello).unwrap();
++    test_utils::emit_flight(&mut pipe.server).unwrap();
++
++    // The window is full, and an Initial probe timeout asks for two probes.
++    let handshake_status = pipe.server.handshake_status();
++    let pkt_num = pipe.server.next_pkt_num;
++    pipe.server.next_pkt_num += 1;
++    let now = Instant::now();
++    let path = pipe.server.paths.get_active_mut().unwrap();
++    path.max_send_bytes = 10_000;
++    let room = path.recovery.cwnd_available();
++    path.recovery.on_packet_sent(
++        test_utils::helper_packet_sent(pkt_num, now, room),
++        packet::Epoch::Handshake,
++        handshake_status,
++        now,
++        "",
++    );
++    path.recovery.inc_loss_probes(packet::Epoch::Initial);
++    path.recovery.inc_loss_probes(packet::Epoch::Initial);
++    pipe.server.socket_resend_flight();
++
++    let (len, _) = pipe.server.send(&mut buf).unwrap();
++    let mut b = octets::OctetsMut::with_slice(&mut buf[..len]);
++    let first = Header::from_bytes(&mut b, 0).unwrap();
++    assert_eq!(first.ty, Type::Initial);
++    let rest = b.get_varint().unwrap() as usize;
++    b.skip(rest).unwrap();
++    assert_eq!(Header::from_bytes(&mut b, 0).unwrap().ty, Type::Handshake);
++}
++
+ #[rstest]
+ fn coalesce_padding_short(
+     #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,

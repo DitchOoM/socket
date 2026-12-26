@@ -1,0 +1,281 @@
+Patch:  shared-id-leaves-left-paths
+For:    A path the peer left gives back an id it shares with the active path, as it already does with an id of its own.
+Proof:  cargo test -p quiche --lib: a_client_with_one_id_is_followed_to_every_address, a_client_with_one_id_is_followed_back_and_on, a_client_is_followed_through_random_address_changes, repeated_passive_migration_reuses_path, connection_migration
+Kind:   fix of quiche (completes 0017 and 0018)
+Order:  Applied after 0097-active-path-takes-the-id-first.patch, whose refill loop it edits.
+
+Details:
+
+  The server may use one id on several paths when the peer has no spare one (RFC 9000 section 9.5). Once the active path is validated, only that
+  path keeps it. A path the peer returns to takes a spare id if there is one.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -4052,16 +4052,24 @@ impl<F: BufFactory> Connection<F> {
+         // PathState::Validating. Refilling either pins it in the path table — `unused()` is
+         // `!active() && active_dcid_seq.is_none()` — and burns a spare CID that never comes
+         // back (#395 for the first, #459 for the second).
++        // socket-shared-id-leaves-left-paths: nor does a path the peer comes back to with this packet share an id while
++        // there is a spare one (RFC 9000 section 9.5).
++        let migrating_back = !probing &&
++            pn >= self.pkt_num_spaces[epoch].largest_rx_non_probing_pkt_num;
++
+         // socket-active-path-takes-the-id-first: in their turn, not in the order of their numbers.
+         while let Some(pid) = self
+             .paths
+             .iter()
+-            .filter(|(_, p)| {
++            .filter(|(pid, p)| {
+                 p.active_dcid_seq.is_none() &&
+                     // socket-server-releases-abandoned-paths
+                     !(self.is_server && p.socket_abandoned_by_peer()) &&
+                     !p.socket_left_by_client() && // socket-client-releases-left-paths
+-                    (p.socket_designated_active() || p.probing_required())
++                    (p.socket_designated_active() ||
++                        p.probing_required() ||
++                        // socket-shared-id-leaves-left-paths
++                        (self.is_server && migrating_back && *pid == recv_pid))
+             })
+             .min_by_key(|(_, p)| (p.socket_dcid_turn(), cmp::Reverse(p.socket_last_recv)))
+             .map(|(pid, _)| pid)
+@@ -8421,6 +8429,32 @@ impl<F: BufFactory> Connection<F> {
+         self.socket_drop_retired_dcids()
+     }
+ 
++    // socket-shared-id-leaves-left-paths: a peer that gave no spare id, or whose ids are empty, is answered on every address
++    // with the same one. A path it left keeps no copy of it, or the path could never make room for the next address.
++    // The ids are linked to the path that goes on with them: the number of the left one may name another path soon.
++    fn socket_take_back_shared_ids(&mut self) {
++        let Some((pid, scid, dcid)) = self
++            .paths
++            .iter()
++            .find(|(_, p)| p.socket_designated_active())
++            .map(|(pid, p)| (pid, p.active_scid_seq, p.active_dcid_seq))
++        else {
++            return;
++        };
++        let mut left = false;
++        for (_, p) in self.paths.iter_mut() {
++            if p.active_dcid_seq.is_some() && p.socket_left_by_peer(scid) {
++                left = true;
++                p.active_dcid_seq =
++                    p.active_dcid_seq.filter(|seq| Some(*seq) != dcid);
++            }
++        }
++        if let (true, Some(scid), Some(dcid)) = (left, scid, dcid) {
++            let _ = self.ids.link_scid_to_path_id(scid, pid);
++            let _ = self.ids.link_dcid_to_path_id(dcid, pid);
++        }
++    }
++
+     // socket-active-path-takes-the-id-first: an active path whose id was retired takes a spare one, if there is one.
+     fn socket_replace_active_dcid(&mut self) -> Result<()> {
+         let retired = self.paths.iter().find(|(_, p)| {
+@@ -8532,6 +8566,8 @@ impl<F: BufFactory> Connection<F> {
+                     .filter_map(|(_, p)| p.active_dcid_seq)
+                     .filter(|seq| Some(*seq) != active_dcid),
+             );
++            // socket-shared-id-leaves-left-paths
++            self.socket_take_back_shared_ids();
+         }
+ 
+         for seq in abandoned {
+@@ -10604,6 +10640,9 @@ impl<F: BufFactory> Connection<F> {
+         if let (Some(old_seq), true) = (old_seq, new_path.validated()) {
+             if Some(old_seq) != new_seq {
+                 let _ = self.retire_dcid(old_seq);
++            } else {
++                // socket-shared-id-leaves-left-paths: the id stays with the new path alone.
++                self.socket_take_back_shared_ids();
+             }
+         }
+ 
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -16093,3 +16093,183 @@ fn stop_with_no_connection_credit_is_told(
+     assert_eq!(pipe.server.stream_capacity(0), Err(Error::StreamStopped(42)));
+     assert_eq!(pipe.server.stream_capacity(8), Err(Error::StreamStopped(43)));
+ }
++
++#[rstest]
++/// A client is seen from one address after the other and gives no id to spare,
++/// or its ids are empty: the server follows it to more addresses than it keeps
++/// paths.
++fn a_client_with_one_id_is_followed_to_every_address(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++    #[values(0, 16)] client_scid_len: usize,
++) {
++    let mut config = test_utils::Pipe::default_config(cc_algorithm_name).unwrap();
++    config.set_active_connection_id_limit(2);
++    config.set_initial_max_streams_bidi(10);
++    config.set_initial_max_data(1000);
++    let mut pipe = pipe_with_exchanged_cids(&mut config, client_scid_len, 16, 0);
++    let client_addr = test_utils::Pipe::client_addr();
++
++    for turn in 0..6 {
++        let address: SocketAddr =
++            format!("127.0.0.1:{}", 6000 + turn).parse().unwrap();
++        let stream_id = turn * 4;
++        assert_eq!(pipe.client.stream_send(stream_id, b"data", true), Ok(4));
++
++        // Both send until neither has anything left.
++        loop {
++            let there = test_utils::emit_flight(&mut pipe.client);
++            let mut quiet = there.is_err();
++            for (mut packet, _) in there.unwrap_or_default() {
++                let info = RecvInfo {
++                    from: address,
++                    to: test_utils::Pipe::server_addr(),
++                };
++                pipe.server.recv(&mut packet, info).unwrap();
++            }
++            let back = test_utils::emit_flight(&mut pipe.server);
++            quiet &= back.is_err();
++            for (mut packet, info) in back.unwrap_or_default() {
++                let info = RecvInfo {
++                    from: info.from,
++                    to: client_addr,
++                };
++                pipe.client.recv(&mut packet, info).unwrap();
++            }
++            if quiet {
++                break;
++            }
++        }
++
++        assert_eq!(
++            stream_recv_discard(&mut pipe.server, false, stream_id),
++            Ok((4, true))
++        );
++        let active = pipe.server.paths.get_active().unwrap();
++        assert_eq!(active.peer_addr(), address);
++        assert!(active.validated());
++    }
++}
++
++// socket-shared-id-leaves-left-paths: the client sends one stream from `address`, both sides send until neither has
++// anything left, and the server has read the stream.
++fn one_stream_from(
++    pipe: &mut test_utils::Pipe, address: SocketAddr, stream_id: u64,
++) {
++    let client_addr = test_utils::Pipe::client_addr();
++    assert_eq!(pipe.client.stream_send(stream_id, b"data", true), Ok(4));
++
++    for round in 0.. {
++        assert!(round < 50, "no rest at {address}");
++        let there = test_utils::emit_flight(&mut pipe.client);
++        let mut quiet = there.is_err();
++        for (mut packet, _) in there.unwrap_or_default() {
++            let info = RecvInfo {
++                from: address,
++                to: test_utils::Pipe::server_addr(),
++            };
++            pipe.server.recv(&mut packet, info).unwrap();
++        }
++        let back = test_utils::emit_flight(&mut pipe.server);
++        quiet &= back.is_err();
++        for (mut packet, info) in back.unwrap_or_default() {
++            let info = RecvInfo {
++                from: info.from,
++                to: client_addr,
++            };
++            pipe.client.recv(&mut packet, info).unwrap();
++        }
++        if quiet {
++            break;
++        }
++    }
++
++    assert_eq!(
++        stream_recv_discard(&mut pipe.server, false, stream_id),
++        Ok((4, true)),
++        "stream of {address}"
++    );
++    while pipe.server.path_event_next().is_some() {}
++    while pipe.client.retired_scid_next().is_some() {}
++    let active = pipe.server.paths.get_active().unwrap();
++    assert_eq!(active.peer_addr(), address);
++    assert!(active.validated(), "{address} not validated");
++}
++
++#[rstest]
++/// A client with one id, or empty ones, goes to A, to B, back to A and then to
++/// a new address: the path it came back to gave back the id it shares.
++fn a_client_with_one_id_is_followed_back_and_on(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++    #[values(0, 16)] client_scid_len: usize,
++    #[values(false, true)] stays_at_a: bool,
++) {
++    let mut config = test_utils::Pipe::default_config(cc_algorithm_name).unwrap();
++    config.set_active_connection_id_limit(2);
++    config.set_initial_max_streams_bidi(100);
++    config.set_initial_max_data(100_000);
++    let mut pipe = pipe_with_exchanged_cids(&mut config, client_scid_len, 16, 0);
++
++    let mut ports = vec![6001, 6002, 6001];
++    if stays_at_a {
++        ports.push(6001);
++    }
++    ports.extend([6009, 6010, 6011, 6012]);
++    for (turn, port) in ports.into_iter().enumerate() {
++        let address: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
++        one_stream_from(&mut pipe, address, turn as u64 * 4);
++    }
++    assert!(pipe.server.local_error.is_none());
++}
++
++#[rstest]
++/// The client changes its address at random (a fixed sequence of each seed),
++/// with the ids it has: the server follows every time, and never shares an id
++/// while it has a spare one.
++fn a_client_is_followed_through_random_address_changes(
++    #[values(0, 16)] client_scid_len: usize, #[values(0, 1, 3)] spares: usize,
++    #[values(2, 4)] limit: u64, #[values(1, 2)] seed: u64,
++) {
++    let mut config = test_utils::Pipe::default_config("cubic").unwrap();
++    config.set_active_connection_id_limit(limit);
++    config.set_initial_max_streams_bidi(1000);
++    config.set_initial_max_data(1_000_000);
++    let spares = if client_scid_len == 0 {
++        0
++    } else {
++        spares.min(limit as usize - 1)
++    };
++    let mut pipe =
++        pipe_with_exchanged_cids(&mut config, client_scid_len, 16, spares);
++
++    let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
++    for turn in 0..60u64 {
++        x ^= x << 13;
++        x ^= x >> 7;
++        x ^= x << 17;
++        let address: SocketAddr =
++            format!("127.0.0.1:{}", 6000 + x % 6).parse().unwrap();
++        // The client has new ids for the server as long as it may.
++        if client_scid_len > 0 && spares > 0 {
++            while pipe.client.scids_left() > 0 {
++                let (cid, token) = test_utils::create_cid_and_reset_token(16);
++                pipe.client.new_scid(&cid, token, true).unwrap();
++            }
++        }
++        let had_spare = pipe.server.available_dcids() > 0;
++        one_stream_from(&mut pipe, address, turn * 4);
++
++        let held: Vec<u64> = pipe
++            .server
++            .paths
++            .iter()
++            .filter_map(|(_, p)| p.active_dcid_seq)
++            .collect();
++        let mut distinct = held.clone();
++        distinct.sort_unstable();
++        distinct.dedup();
++        assert!(
++            !had_spare || distinct.len() == held.len(),
++            "turn {turn}: an id is shared with a spare one left"
++        );
++    }
++}

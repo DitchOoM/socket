@@ -30,7 +30,7 @@ Details (the Kotlin function's KDoc, as it was):
 diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 --- a/quiche/src/ffi.rs
 +++ b/quiche/src/ffi.rs
-@@ -2756,3 +2756,16 @@ pub extern "C" fn quiche_conn_peer_close_frame_type(conn: &Connection, out: *mut
+@@ -2775,3 +2775,16 @@ pub extern "C" fn quiche_conn_peer_close_frame_type(conn: &Connection, out: *mut
          _ => false,
      }
  }
@@ -50,7 +50,7 @@ diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 --- a/quiche/src/lib.rs
 +++ b/quiche/src/lib.rs
-@@ -1586,6 +1586,21 @@ where
+@@ -1647,6 +1647,21 @@ where
      /// Key phase bit used for outgoing protected packets.
      key_phase: bool,
  
@@ -72,7 +72,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
      /// Whether an ack-eliciting packet has been sent since last receiving a
      /// packet.
      ack_eliciting_sent: bool,
-@@ -2261,6 +2276,16 @@ impl<F: BufFactory> Connection<F> {
+@@ -2327,6 +2342,16 @@ impl<F: BufFactory> Connection<F> {
  
              key_phase: false,
  
@@ -89,7 +89,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
              ack_eliciting_sent: false,
  
              closed: false,
-@@ -3476,14 +3501,18 @@ impl<F: BufFactory> Connection<F> {
+@@ -3564,14 +3589,18 @@ impl<F: BufFactory> Connection<F> {
              }
          }
  
@@ -116,7 +116,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
              drop_pkt_on_err(e, self.recv_count, self.is_server, &self.trace_id)
          })?;
          // socket-reserved-bits-must-be-zero: reserved bits are zero in an authenticated packet (RFC 9000 sections 17.2, 17.3.1).
-@@ -3545,6 +3574,11 @@ impl<F: BufFactory> Connection<F> {
+@@ -3633,6 +3662,11 @@ impl<F: BufFactory> Connection<F> {
  
              self.key_phase = !self.key_phase;
  
@@ -128,7 +128,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
              qlog_with_type!(QLOG_PACKET_RX, self.qlog, q, {
                  let trigger = Some(
                      qlog::events::quic::KeyUpdateOrRetiredTrigger::RemoteUpdate,
-@@ -3570,6 +3604,24 @@ impl<F: BufFactory> Connection<F> {
+@@ -3658,6 +3692,24 @@ impl<F: BufFactory> Connection<F> {
              });
          }
  
@@ -153,9 +153,9 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
          if !self.is_server && !self.got_peer_conn_id {
              if self.odcid.is_none() {
                  self.odcid = Some(self.destination_id().into_owned());
-@@ -4440,6 +4492,11 @@ impl<F: BufFactory> Connection<F> {
+@@ -4519,6 +4571,11 @@ impl<F: BufFactory> Connection<F> {
  
-         let pkt_type = self.write_pkt_type(send_pid)?;
+         let mut b = octets::OctetsMut::with_slice(out);
  
 +        // socket-key-update: before a 1-RTT packet is sealed, keep to the AEAD's confidentiality limit.
 +        if pkt_type == Type::Short && !is_closing {
@@ -165,7 +165,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
          let max_dgram_len = if !self.dgram_send_queue.is_empty() {
              self.dgram_max_writable_len()
          } else {
-@@ -5850,6 +5907,10 @@ impl<F: BufFactory> Connection<F> {
+@@ -5941,6 +5998,10 @@ impl<F: BufFactory> Connection<F> {
              aead,
          )?;
  
@@ -176,7 +176,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
          let sent_pkt_has_data = if path.recovery.gcongestion_enabled() {
              has_data || dgram_emitted
          } else {
-@@ -7676,10 +7737,29 @@ impl<F: BufFactory> Connection<F> {
+@@ -7812,10 +7873,29 @@ impl<F: BufFactory> Connection<F> {
              .map(|key_update| key_update.timer)
          {
              if timer <= now {
@@ -210,7 +210,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
              }
          }
  
-@@ -10532,3 +10612,155 @@ pub(crate) fn pin_monotonic_time_nanos(_nanos: u64) -> i32 {
+@@ -10729,3 +10809,155 @@ pub(crate) fn pin_monotonic_time_nanos(_nanos: u64) -> i32 {
  
  // socket-resumed-stream-limits-from-the-handshake: BoringSSL's `ssl_early_data_accepted`.
  const SOCKET_EARLY_DATA_ACCEPTED: u32 = 2;

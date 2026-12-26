@@ -1,16 +1,15 @@
 Patch:  tests-closing-and-ids
-For:    Tests only: a close goes before the probes of the Handshake space (0024, 0025), a repeated id with a Retire Prior To above its own
+For:    Tests only: a close in early data goes before the probes of the Handshake space (0025), a repeated id with a Retire Prior To above its own
         number changes nothing (0099), and a path the client let go gets a spare id last (0097).
-Proof:  cargo test -p quiche --lib: app_close_by_client, close_in_early_data_goes_before_handshake_probes,
+Proof:  cargo test -p quiche --lib: close_in_early_data_goes_before_handshake_probes,
         repeated_new_dcid_of_a_held_id_that_retires_itself_changes_nothing, a_path_let_go_waits_behind_one_to_probe
 Kind:   tests
-Order:  Applied after 0119-prr-allowance-in-64-bits.patch; edits no text of another patch.
+Order:  Edits no text of another patch.
 
 Details:
 
-  The first two are those of upstream commit fc9fe129da22ee6f9a2ad3a5fbe1b1d2ab9fc007 (quiche 0.30.1: "skip PING ACKs during handshake
-  close"), whose fix is not taken: 0024 and 0025 do it. In early data upstream sends nothing at the first call; here the CONNECTION_CLOSE
-  goes at once in a 1-RTT packet, and the test says so.
+  The first is quiche's own skip_ping_ack_while_closing_in_early_data (fc9fe129), which expects that nothing is sent at the first call and is red here:
+  with 0025 the CONNECTION_CLOSE goes at once in a 1-RTT packet, and this test says so.
 
   The other two are for lines of 0099 and 0097 that could be taken out without a red test.
 
@@ -18,7 +17,7 @@ Details:
 diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
 --- a/quiche/src/cid.rs
 +++ b/quiche/src/cid.rs
-@@ -1419,6 +1419,21 @@ mod tests {
+@@ -1432,6 +1432,21 @@ mod tests {
          assert_eq!(ids.lowest_available_dcid_seq(), Some(3));
      }
  
@@ -43,60 +42,8 @@ diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
 diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
 --- a/quiche/src/tests.rs
 +++ b/quiche/src/tests.rs
-@@ -9654,11 +9654,38 @@ fn close(#[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str) {
- #[rstest]
- fn app_close_by_client(
-     #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
-+    #[values(false, true)] simulate_pto: bool,
- ) {
-     let mut buf = [0; 65535];
- 
-     let mut pipe = test_utils::Pipe::new(cc_algorithm_name).unwrap();
--    assert_eq!(pipe.handshake(), Ok(()));
-+
-+    if simulate_pto {
-+        // Advance the handshake until the client is established, but has not
-+        // yet received HANDSHAKE_DONE from the server.
-+        let flight = test_utils::emit_flight(&mut pipe.client).unwrap();
-+        test_utils::process_flight(&mut pipe.server, flight).unwrap();
-+
-+        let flight = test_utils::emit_flight(&mut pipe.server).unwrap();
-+        test_utils::process_flight(&mut pipe.client, flight).unwrap();
-+
-+        let flight = test_utils::emit_flight(&mut pipe.client).unwrap();
-+        test_utils::process_flight(&mut pipe.server, flight).unwrap();
-+
-+        assert!(pipe.client.is_established());
-+        assert!(!pipe.client.handshake_confirmed);
-+
-+        // Model a Handshake PTO expiring before the client closes the
-+        // connection.
-+        pipe.client
-+            .paths
-+            .get_active_mut()
-+            .unwrap()
-+            .recovery
-+            .inc_loss_probes(packet::Epoch::Handshake);
-+    } else {
-+        assert_eq!(pipe.handshake(), Ok(()));
-+    }
- 
-     assert_eq!(pipe.client.close(true, 0x1234, b"hello!"), Ok(()));
- 
-@@ -9676,6 +9703,11 @@ fn app_close_by_client(
-             reason: b"hello!".to_vec(),
-         })
-     );
-+    assert!(pipe.client.is_draining());
-+
-+    // A pending Handshake PTO does not cause ACK-only packets after
-+    // the application close is sent.
-+    assert_eq!(pipe.client.send(&mut buf), Err(Error::Done));
- }
- 
- #[rstest]
-@@ -9946,6 +9978,84 @@ fn local_error(#[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str) {
-     );
+@@ -10988,6 +10988,84 @@ fn skip_ping_ack_while_closing_in_early_data(
+     assert_eq!(pipe.server.send(&mut out), Err(Error::Done));
  }
  
 +#[rstest]
@@ -180,7 +127,7 @@ diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
  #[rstest]
  fn update_max_datagram_size(
      #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
-@@ -14260,6 +14370,32 @@ fn a_new_id_goes_to_the_probed_path_before_a_left_one() {
+@@ -15794,6 +15872,32 @@ fn a_new_id_goes_to_the_probed_path_before_a_left_one() {
      assert_eq!((seq(active), seq(probed), seq(left)), (Some(3), Some(4), None));
  }
  

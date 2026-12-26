@@ -32,6 +32,6 @@ diff --git a/Cargo.toml b/Cargo.toml
 +# socket-boring-crate-pin: every platform's BoringSSL is boring-sys 4.22.0's (the canonical Linux bundle's).
 +boring = { version = "=4.22.0" }
 +boring-sys = { version = "=4.22.0" }
- buffer-pool = { version = "0.2.1", path = "./buffer-pool" }
  bytes = { version = "1.11.1" }
  clap = { version = "4" }
+ crossbeam = { version = "0.8.1", default-features = false }

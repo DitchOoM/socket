@@ -42,7 +42,7 @@ Details:
 diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 --- a/quiche/src/lib.rs
 +++ b/quiche/src/lib.rs
-@@ -4323,7 +4323,8 @@ impl<F: BufFactory> Connection<F> {
+@@ -4348,7 +4348,8 @@ impl<F: BufFactory> Connection<F> {
                      .pmtud_update_max_datagram_size(pmtud.get_current_mtu());
              }
  
@@ -52,7 +52,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
                  let size = if self.handshake_confirmed || self.handshake_completed
                  {
                      pmtud.get_probe_size()
-@@ -4723,6 +4724,13 @@ impl<F: BufFactory> Connection<F> {
+@@ -4795,6 +4796,13 @@ impl<F: BufFactory> Connection<F> {
                                          .pmtud_update_max_datagram_size(new_pmtu);
                                      path_events.push_back(event);
                                  }
@@ -66,7 +66,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
                              }
                          }
                      },
-@@ -5012,7 +5020,9 @@ impl<F: BufFactory> Connection<F> {
+@@ -5095,7 +5103,9 @@ impl<F: BufFactory> Connection<F> {
              //
              // Generate PMTUD probes only after handshake confirmation to avoid
              // interference from anti-amplification limits.
@@ -77,7 +77,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
                  let should_probe_pmtu = active_path.should_send_pmtu_probe(
                      self.handshake_confirmed,
                      self.handshake_completed,
-@@ -10107,6 +10117,10 @@ impl<F: BufFactory> Connection<F> {
+@@ -10294,6 +10304,10 @@ impl<F: BufFactory> Connection<F> {
              None,
          );
  
@@ -88,7 +88,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
          path.max_send_bytes = buf_len * self.max_amplification_factor;
          path.active_scid_seq = Some(in_scid_seq);
  
-@@ -10277,6 +10291,9 @@ impl<F: BufFactory> Connection<F> {
+@@ -10470,6 +10484,9 @@ impl<F: BufFactory> Connection<F> {
              None,
          );
          path.active_dcid_seq = Some(dcid_seq);
@@ -181,6 +181,15 @@ diff --git a/quiche/src/path.rs b/quiche/src/path.rs
          }
  
          let new_active_path = self.get_mut(path_id)?;
+@@ -1363,6 +1401,8 @@ mod tests {
+         path.recovery
+             .inc_loss_probes(crate::packet::Epoch::Application);
+ 
++        path.active = true;
++        path.pmtud.as_mut().unwrap().release_after(u64::MAX);
+         assert!(path.pmtud.as_ref().unwrap().should_probe());
+         assert!(!path.should_send_pmtu_probe(true, true, 1400, false, true));
+     }
 diff --git a/quiche/src/pmtud.rs b/quiche/src/pmtud.rs
 --- a/quiche/src/pmtud.rs
 +++ b/quiche/src/pmtud.rs

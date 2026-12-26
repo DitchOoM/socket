@@ -32,7 +32,7 @@ Details (the Kotlin function's KDoc, as it was):
 diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 --- a/quiche/src/lib.rs
 +++ b/quiche/src/lib.rs
-@@ -8653,6 +8653,13 @@ impl<F: BufFactory> Connection<F> {
+@@ -8795,6 +8795,13 @@ impl<F: BufFactory> Connection<F> {
  
          active_path.recovery.update_max_ack_delay(max_ack_delay);
  
@@ -49,13 +49,14 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 diff --git a/quiche/src/path.rs b/quiche/src/path.rs
 --- a/quiche/src/path.rs
 +++ b/quiche/src/path.rs
-@@ -271,13 +271,14 @@ impl Path {
+@@ -271,14 +271,14 @@ impl Path {
  
          let pmtud = config.and_then(|c| {
              if c.pmtud {
 -                let maximum_supported_mtu: usize = std::cmp::min(
--                    // if the max_udp_payload_size doesn't fit into a usize, then
--                    // max_send_udp_payload_size must be smaller so use that
+-                    // if the max_udp_payload_size doesn't fit into a usize,
+-                    // then max_send_udp_payload_size must be smaller so use
+-                    // that
 +                // socket-pmtud-probes-to-receive-ceiling: up to what this endpoint receives,
 +                // which may exceed what it sends unprobed.
 +                let maximum_supported_mtu: usize = std::cmp::max(

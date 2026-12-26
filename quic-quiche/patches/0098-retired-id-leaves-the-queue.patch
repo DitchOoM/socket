@@ -12,13 +12,13 @@ Details:
   wait; the packet arrives after all, and the peer retires an id that waits. send() then asked for the frame of an id that is not
   there, answered InvalidState, and left the number at the head of the queue: every later send answered the same, and the
   connection was silent until its idle timeout. Now the number goes with the id. A number that has no id, however it came
-  there, is dropped by send() instead of failing it.
+  there, is dropped by send() instead of failing it: quiche's own since 0.30.2 (part of 44016937), its test here stays.
 
 ---
 diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
 --- a/quiche/src/cid.rs
 +++ b/quiche/src/cid.rs
-@@ -613,6 +613,9 @@ impl ConnectionIdentifiers {
+@@ -610,6 +610,9 @@ impl ConnectionIdentifiers {
              }
              self.retired_scids.push_back(e.cid);
  
@@ -28,27 +28,10 @@ diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
              // Retiring this SCID may increase the retire prior to.
              let lowest_scid_seq = self.lowest_usable_scid_seq()?;
              self.retire_prior_to = lowest_scid_seq;
-diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
---- a/quiche/src/lib.rs
-+++ b/quiche/src/lib.rs
-@@ -5161,7 +5161,12 @@ impl<F: BufFactory> Connection<F> {
-         if pkt_type == Type::Short && !is_closing {
-             // Create NEW_CONNECTION_ID frames as needed.
-             while let Some(seq_num) = self.ids.next_advertise_new_scid_seq() {
--                let frame = self.ids.get_new_connection_id_frame_for(seq_num)?;
-+                // socket-retired-id-leaves-the-queue: an error here would come back with every later packet.
-+                let Ok(frame) = self.ids.get_new_connection_id_frame_for(seq_num)
-+                else {
-+                    self.ids.mark_advertise_new_scid_seq(seq_num, false);
-+                    continue;
-+                };
- 
-                 if push_frame_to_pkt!(b, frames, frame, left) {
-                     self.ids.mark_advertise_new_scid_seq(seq_num, false);
 diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
 --- a/quiche/src/tests.rs
 +++ b/quiche/src/tests.rs
-@@ -13578,3 +13578,67 @@ fn a_spare_id_goes_to_the_path_the_peer_was_heard_on_last() {
+@@ -15213,3 +15213,67 @@ fn a_spare_id_goes_to_the_path_the_peer_was_heard_on_last() {
      let seq = |pid| pipe.server.paths.get(pid).unwrap().active_dcid_seq;
      assert_eq!((seq(last), seq(before)), (Some(1), None));
  }

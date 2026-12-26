@@ -2,7 +2,7 @@ Patch:  stream-data-unacknowledged-ffi (was the Kotlin function
         patchQuicheStreamDataUnacknowledgedFfi in quic-quiche/build.gradle.kts)
 For:    Export whether any stream still has data (or a FIN) the peer has not acknowledged, the fact
         a graceful close waits for.
-Proof:  VendoredQuicheHeaderSyncTest (names this patch)
+Proof:  VendoredQuicheHeaderSyncTest (names this patch); cargo test -p quiche --lib a_reset_send_side_owes_no_data
 Kind:   our need: adds a C export that quiche's C API lacks
 
 Details (the Kotlin function's KDoc, as it was):
@@ -27,7 +27,7 @@ Details (the Kotlin function's KDoc, as it was):
 diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 --- a/quiche/src/ffi.rs
 +++ b/quiche/src/ffi.rs
-@@ -2540,3 +2540,10 @@ pub extern "C" fn quiche_pin_monotonic_time_nanos(nanos: u64) -> i32 {
+@@ -2559,3 +2559,10 @@ pub extern "C" fn quiche_pin_monotonic_time_nanos(nanos: u64) -> i32 {
  pub extern "C" fn quiche_conn_early_data_reason(conn: &Connection) -> u32 {
      conn.early_data_reason()
  }
@@ -41,7 +41,7 @@ diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
 --- a/quiche/src/stream/mod.rs
 +++ b/quiche/src/stream/mod.rs
-@@ -228,6 +228,11 @@ pub struct StreamMap<F: BufFactory = DefaultBufFactory> {
+@@ -231,6 +231,11 @@ pub struct StreamMap<F: BufFactory = DefaultBufFactory> {
  }
  
  impl<F: BufFactory> StreamMap<F> {
@@ -56,14 +56,14 @@ diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
 diff --git a/quiche/src/stream/send_buf.rs b/quiche/src/stream/send_buf.rs
 --- a/quiche/src/stream/send_buf.rs
 +++ b/quiche/src/stream/send_buf.rs
-@@ -133,6 +133,18 @@ where
+@@ -227,6 +227,18 @@ where
  }
  
  impl<F: BufFactory> SendBuf<F> {
 +    // socket-stream-data-unacknowledged: whether the peer still owes an acknowledgement for data, or the FIN, this endpoint
 +    // wrote. A send side the peer stopped, or this endpoint shut down, owes nothing.
 +    pub fn socket_unacknowledged(&self) -> bool {
-+        if self.error.is_some() || self.shutdown {
++        if self.is_reset() {
 +            return false;
 +        }
 +        match self.fin_off {
@@ -75,3 +75,28 @@ diff --git a/quiche/src/stream/send_buf.rs b/quiche/src/stream/send_buf.rs
      /// Creates a new send buffer.
      pub fn new(max_data: u64) -> SendBuf<F> {
          SendBuf {
+@@ -755,6 +767,24 @@ mod tests {
+ 
+     use super::*;
+ 
++    /// A reset stream stays until its RESET_STREAM is acknowledged, and a close
++    /// has no data of it to wait for.
++    #[test]
++    fn a_reset_send_side_owes_no_data() {
++        for local_reset in [true, false] {
++            let mut send = <SendBuf>::new(15);
++            assert!(!send.socket_unacknowledged());
++            assert_eq!(send.write(b"hello", true), Ok(5));
++            assert_eq!(send.emit(&mut [0; 5]), Ok((5, true)));
++            assert!(send.socket_unacknowledged());
++
++            let reset = if local_reset { send.shutdown() } else { send.stop(42) };
++            assert_eq!(reset, Ok((5, 0)));
++            assert!(!send.is_complete());
++            assert!(!send.socket_unacknowledged());
++        }
++    }
++
+     #[rstest]
+     fn reset_waits_for_ack(
+         #[values(true, false)] local_reset: bool,

@@ -43,7 +43,7 @@ Details (the Kotlin function's KDoc, as it was):
 diff --git a/quiche/include/quiche.h b/quiche/include/quiche.h
 --- a/quiche/include/quiche.h
 +++ b/quiche/include/quiche.h
-@@ -1290,6 +1290,16 @@ void quiche_h3_conn_stats(const quiche_h3_conn *conn, quiche_h3_stats *out);
+@@ -1305,6 +1305,16 @@ void quiche_h3_conn_stats(const quiche_h3_conn *conn, quiche_h3_stats *out);
  // Frees the HTTP/3 connection object.
  void quiche_h3_conn_free(quiche_h3_conn *conn);
  
@@ -63,7 +63,7 @@ diff --git a/quiche/include/quiche.h b/quiche/include/quiche.h
 diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 --- a/quiche/src/ffi.rs
 +++ b/quiche/src/ffi.rs
-@@ -2456,3 +2456,24 @@ mod tests {
+@@ -2476,3 +2476,24 @@ mod tests {
          ) -> *mut c_char;
      }
  }
@@ -117,7 +117,7 @@ diff --git a/quiche/src/flowcontrol.rs b/quiche/src/flowcontrol.rs
 diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 --- a/quiche/src/lib.rs
 +++ b/quiche/src/lib.rs
-@@ -2350,9 +2350,9 @@ impl<F: BufFactory> Connection<F> {
+@@ -2418,9 +2418,9 @@ impl<F: BufFactory> Connection<F> {
  
          self.qlog.level = level;
  
@@ -129,7 +129,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
          let now_wall_clock = std::time::SystemTime::now();
          let common_fields = CommonFields {
              reference_time: ReferenceTime::new_monotonic(Some(now_wall_clock)),
-@@ -2972,7 +2972,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -3060,7 +3060,7 @@ impl<F: BufFactory> Connection<F> {
      fn recv_single(
          &mut self, buf: &mut [u8], info: &RecvInfo, recv_pid: Option<usize>,
      ) -> Result<usize> {
@@ -138,7 +138,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
  
          if buf.is_empty() {
              return Err(Error::Done);
-@@ -3987,7 +3987,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -4024,7 +4024,7 @@ impl<F: BufFactory> Connection<F> {
              return Err(Error::Done);
          }
  
@@ -147,7 +147,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
  
          if self.local_error.is_none() {
              self.do_handshake(now)?;
-@@ -4572,7 +4572,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -4663,7 +4663,7 @@ impl<F: BufFactory> Connection<F> {
              path.active()
          {
              #[cfg(not(feature = "fuzzing"))]
@@ -156,7 +156,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
  
              #[cfg(not(feature = "fuzzing"))]
              let ack_delay = ack_delay.as_micros() as u64 /
-@@ -5900,7 +5900,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -6055,7 +6055,7 @@ impl<F: BufFactory> Connection<F> {
                  },
              );
  
@@ -165,7 +165,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
              q.add_event_data_with_instant(ev_data, now).ok();
          });
  
-@@ -6183,7 +6183,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -6322,7 +6322,7 @@ impl<F: BufFactory> Connection<F> {
                  },
              );
  
@@ -174,7 +174,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
              q.add_event_data_with_instant(ev_data, now).ok();
          });
  
-@@ -6342,7 +6342,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -6491,7 +6491,7 @@ impl<F: BufFactory> Connection<F> {
                          },
                      );
  
@@ -183,7 +183,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
                  });
  
                  // Update send capacity.
-@@ -7105,7 +7105,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -7257,7 +7257,7 @@ impl<F: BufFactory> Connection<F> {
      /// [`on_timeout()`]: struct.Connection.html#method.on_timeout
      pub fn timeout(&self) -> Option<Duration> {
          self.timeout_instant().map(|timeout| {
@@ -192,7 +192,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
  
              if timeout <= now {
                  Duration::ZERO
-@@ -7119,7 +7119,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -7271,7 +7271,7 @@ impl<F: BufFactory> Connection<F> {
      ///
      /// If no timeout has occurred it does nothing.
      pub fn on_timeout(&mut self) {
@@ -201,7 +201,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
  
          if let Some(draining_timer) = self.draining_timer {
              if draining_timer <= now {
-@@ -7334,7 +7334,7 @@ impl<F: BufFactory> Connection<F> {
+@@ -7486,7 +7486,7 @@ impl<F: BufFactory> Connection<F> {
          };
  
          // Change the active path.
@@ -210,7 +210,7 @@ diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
  
          Ok(dcid_seq)
      }
-@@ -9610,3 +9610,59 @@ mod recovery;
+@@ -9917,3 +9917,59 @@ mod recovery;
  mod stream;
  mod tls;
  mod transport_params;
@@ -396,7 +396,7 @@ diff --git a/quiche/src/packet.rs b/quiche/src/packet.rs
 diff --git a/quiche/src/path.rs b/quiche/src/path.rs
 --- a/quiche/src/path.rs
 +++ b/quiche/src/path.rs
-@@ -1203,7 +1203,7 @@ mod tests {
+@@ -1289,7 +1289,7 @@ mod tests {
          path_mgr.get_mut(pid).unwrap().add_challenge_sent(
              data,
              MIN_CLIENT_INITIAL_LEN - 1,
@@ -405,7 +405,7 @@ diff --git a/quiche/src/path.rs b/quiche/src/path.rs
          );
  
          assert!(!path_mgr.get_mut(pid).unwrap().validation_requested());
-@@ -1233,7 +1233,7 @@ mod tests {
+@@ -1319,7 +1319,7 @@ mod tests {
          path_mgr.get_mut(pid).unwrap().add_challenge_sent(
              data,
              MIN_CLIENT_INITIAL_LEN,
@@ -414,7 +414,7 @@ diff --git a/quiche/src/path.rs b/quiche/src/path.rs
          );
  
          path_mgr.on_response_received(data).unwrap();
-@@ -1285,7 +1285,7 @@ mod tests {
+@@ -1371,7 +1371,7 @@ mod tests {
          client_path_mgr
              .get_mut(client_pid)
              .unwrap()
@@ -423,7 +423,7 @@ diff --git a/quiche/src/path.rs b/quiche/src/path.rs
  
          // Second probe.
          let data_2 = rand::rand_u64().to_be_bytes();
-@@ -1293,7 +1293,7 @@ mod tests {
+@@ -1379,7 +1379,7 @@ mod tests {
          client_path_mgr
              .get_mut(client_pid)
              .unwrap()
@@ -432,7 +432,7 @@ diff --git a/quiche/src/path.rs b/quiche/src/path.rs
          assert_eq!(
              client_path_mgr
                  .get(client_pid)
-@@ -1369,7 +1369,7 @@ mod tests {
+@@ -1455,7 +1455,7 @@ mod tests {
          client_path_mgr
              .get_mut(client_pid)
              .unwrap()
@@ -441,7 +441,7 @@ diff --git a/quiche/src/path.rs b/quiche/src/path.rs
  
          // Second probe.
          let data_2 = rand::rand_u64().to_be_bytes();
-@@ -1377,7 +1377,7 @@ mod tests {
+@@ -1463,7 +1463,7 @@ mod tests {
          client_path_mgr
              .get_mut(client_pid)
              .unwrap()
@@ -450,7 +450,7 @@ diff --git a/quiche/src/path.rs b/quiche/src/path.rs
          assert_eq!(
              client_path_mgr
                  .get(client_pid)
-@@ -1393,7 +1393,7 @@ mod tests {
+@@ -1479,7 +1479,7 @@ mod tests {
          client_path_mgr
              .get_mut(client_pid)
              .unwrap()
@@ -459,7 +459,7 @@ diff --git a/quiche/src/path.rs b/quiche/src/path.rs
          assert_eq!(
              client_path_mgr
                  .get(client_pid)
-@@ -1409,7 +1409,7 @@ mod tests {
+@@ -1495,7 +1495,7 @@ mod tests {
          client_path_mgr
              .get_mut(client_pid)
              .unwrap()
@@ -519,16 +519,16 @@ diff --git a/quiche/src/recovery/congestion/delivery_rate.rs b/quiche/src/recove
          let mss = r.max_datagram_size();
  
          // `Rate` is not app-limited before any activity.
-@@ -376,7 +376,7 @@ mod tests {
-         let config = Config::new(0xbabababa).unwrap();
-         let mut r = LegacyRecovery::new(&config);
+@@ -379,7 +379,7 @@ mod tests {
+         let base = u64::from(u32::MAX);
+         r.congestion.delivery_rate.delivered = base;
  
 -        let now = Instant::now();
 +        let now = crate::now();
          let mss = r.max_datagram_size();
  
          // Send 2 packets.
-@@ -426,7 +426,7 @@ mod tests {
+@@ -429,7 +429,7 @@ mod tests {
          let config = Config::new(0xbabababa).unwrap();
          let mut r = LegacyRecovery::new(&config);
  
@@ -540,7 +540,7 @@ diff --git a/quiche/src/recovery/congestion/delivery_rate.rs b/quiche/src/recove
 diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
 --- a/quiche/src/recovery/congestion/recovery.rs
 +++ b/quiche/src/recovery/congestion/recovery.rs
-@@ -1172,7 +1172,7 @@ mod tests {
+@@ -1200,7 +1200,7 @@ mod tests {
              has_handshake_keys: true,
              peer_verified_address: true,
          };
@@ -575,7 +575,7 @@ diff --git a/quiche/src/recovery/gcongestion/bbr/bandwidth_sampler.rs b/quiche/s
              is_app_limited: true,
              connection_state_map: ConnectionStateMap::default(),
              max_ack_height_tracker: MaxAckHeightTracker::new(
-@@ -902,7 +902,7 @@ mod bandwidth_sampler_tests {
+@@ -905,7 +905,7 @@ mod bandwidth_sampler_tests {
                  sampler_app_limited_at_start: sampler.is_app_limited(),
                  sampler,
                  bytes_in_flight: 0,
@@ -584,7 +584,7 @@ diff --git a/quiche/src/recovery/gcongestion/bbr/bandwidth_sampler.rs b/quiche/s
                  max_bandwidth: Bandwidth::zero(),
                  est_bandwidth_upper_bound: Bandwidth::infinite(),
                  round_trip_count: 0,
-@@ -1752,7 +1752,7 @@ mod max_ack_height_tracker_tests {
+@@ -1795,7 +1795,7 @@ mod max_ack_height_tracker_tests {
                  MaxAckHeightTracker::new(10, overestimate_avoidance);
              tracker.ack_aggregation_bandwidth_threshold = 1.8;
              tracker.start_new_aggregation_epoch_after_full_round = true;
@@ -617,7 +617,7 @@ diff --git a/quiche/src/recovery/gcongestion/bbr2/network_model.rs b/quiche/src/
              },
              max_bandwidth_filter: MaxBandwidthFilter {
                  max_bandwidth: [Bandwidth::zero(), Bandwidth::zero()],
-@@ -891,7 +891,7 @@ mod tests {
+@@ -893,7 +893,7 @@ mod tests {
      fn rtt_jump_detector_is_disabled_by_default() {
          let params = &DEFAULT_PARAMS;
          let mut model = BBRv2NetworkModel::new(params, RTT);
@@ -626,7 +626,7 @@ diff --git a/quiche/src/recovery/gcongestion/bbr2/network_model.rs b/quiche/src/
  
          for pkt in 1..5 {
              ack_with_rtt(&mut model, params, pkt, base, ms(pkt * 10), RTT);
-@@ -912,7 +912,7 @@ mod tests {
+@@ -914,7 +914,7 @@ mod tests {
      fn global_min_detector_can_be_enabled() {
          let params = &rtt_jump_params(BbrRttJumpDetector::GlobalMin);
          let mut model = BBRv2NetworkModel::new(params, RTT);
@@ -635,7 +635,7 @@ diff --git a/quiche/src/recovery/gcongestion/bbr2/network_model.rs b/quiche/src/
  
          for pkt in 1..5 {
              ack_with_rtt(&mut model, params, pkt, base, ms(pkt * 10), RTT);
-@@ -932,7 +932,7 @@ mod tests {
+@@ -934,7 +934,7 @@ mod tests {
      fn hmm_detector_can_be_enabled() {
          let params = &rtt_jump_params(BbrRttJumpDetector::Hmm);
          let mut model = BBRv2NetworkModel::new(params, RTT);
@@ -644,7 +644,7 @@ diff --git a/quiche/src/recovery/gcongestion/bbr2/network_model.rs b/quiche/src/
  
          for pkt in 1..9u64 {
              ack_with_rtt(&mut model, params, pkt, base, ms(pkt * 10), RTT);
-@@ -954,7 +954,7 @@ mod tests {
+@@ -956,7 +956,7 @@ mod tests {
      fn global_min_detector_sustained_step_becomes_persistent() {
          let params = &rtt_jump_params(BbrRttJumpDetector::GlobalMin);
          let mut model = BBRv2NetworkModel::new(params, RTT);
@@ -653,7 +653,7 @@ diff --git a/quiche/src/recovery/gcongestion/bbr2/network_model.rs b/quiche/src/
  
          for pkt in 1..5 {
              ack_with_rtt(&mut model, params, pkt, base, ms(pkt * 10), RTT);
-@@ -977,7 +977,7 @@ mod tests {
+@@ -979,7 +979,7 @@ mod tests {
      #[test]
      fn global_min_detector_uses_strict_3x_threshold() {
          let params = &rtt_jump_params(BbrRttJumpDetector::GlobalMin);
@@ -662,7 +662,7 @@ diff --git a/quiche/src/recovery/gcongestion/bbr2/network_model.rs b/quiche/src/
  
          let mut at_edge = BBRv2NetworkModel::new(params, RTT);
          ack_with_rtt(&mut at_edge, params, 1, base, ms(10), RTT);
-@@ -996,7 +996,7 @@ mod tests {
+@@ -998,7 +998,7 @@ mod tests {
      fn global_min_detector_tracks_downward_baseline() {
          let params = &rtt_jump_params(BbrRttJumpDetector::GlobalMin);
          let mut model = BBRv2NetworkModel::new(params, RTT);
@@ -671,7 +671,7 @@ diff --git a/quiche/src/recovery/gcongestion/bbr2/network_model.rs b/quiche/src/
  
          ack_with_rtt(&mut model, params, 1, base, ms(100), ms(100));
          ack_with_rtt(&mut model, params, 2, base, ms(200), ms(299));
-@@ -1014,7 +1014,7 @@ mod tests {
+@@ -1016,7 +1016,7 @@ mod tests {
      fn global_min_detector_ignores_startup_rtt_jump_until_full_bandwidth() {
          let params = &rtt_jump_params(BbrRttJumpDetector::GlobalMin);
          let mut model = BBRv2NetworkModel::new(params, RTT);
@@ -680,7 +680,7 @@ diff --git a/quiche/src/recovery/gcongestion/bbr2/network_model.rs b/quiche/src/
  
          ack_with_rtt(&mut model, params, 1, base, ms(10), RTT);
          ack_with_rtt(&mut model, params, 2, base, ms(20), RTT_JUMP);
-@@ -1037,7 +1037,7 @@ mod tests {
+@@ -1039,7 +1039,7 @@ mod tests {
      fn hmm_detector_ignores_startup_rtt_jump_until_full_bandwidth() {
          let params = &rtt_jump_params(BbrRttJumpDetector::Hmm);
          let mut model = BBRv2NetworkModel::new(params, RTT);
@@ -947,7 +947,7 @@ diff --git a/quiche/src/recovery/gcongestion/bbr2/rtt_jump_detector/mod.rs b/qui
 diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
 --- a/quiche/src/recovery/gcongestion/recovery.rs
 +++ b/quiche/src/recovery/gcongestion/recovery.rs
-@@ -1380,7 +1380,7 @@ mod tests {
+@@ -1404,7 +1404,7 @@ mod tests {
              has_handshake_keys: true,
              peer_verified_address: true,
          };
@@ -968,7 +968,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
                  if v > now {
                      let d = v.duration_since(now);
                      write!(f, "{d:?}")
-@@ -962,7 +962,7 @@ mod tests {
+@@ -1150,7 +1150,7 @@ mod tests {
  
          let mut r = Recovery::new(&cfg);
  
@@ -977,7 +977,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
  
          assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
  
-@@ -1248,7 +1248,7 @@ mod tests {
+@@ -1441,7 +1441,7 @@ mod tests {
  
          let mut r = Recovery::new(&cfg);
  
@@ -986,16 +986,16 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
  
          assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
  
-@@ -1444,7 +1444,7 @@ mod tests {
- 
+@@ -1643,7 +1643,7 @@ mod tests {
          let mut r = Recovery::new(&cfg);
+         let initial_cwnd = r.cwnd();
  
 -        let mut now = Instant::now();
 +        let mut now = crate::now();
  
          assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
  
-@@ -1562,7 +1562,7 @@ mod tests {
+@@ -1773,7 +1773,7 @@ mod tests {
          let mut cfg = Config::new(crate::PROTOCOL_VERSION).unwrap();
          assert_eq!(cfg.set_cc_algorithm_name(cc_algorithm_name), Ok(()));
  
@@ -1004,7 +1004,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
          let mut r = Recovery::new(&cfg);
          assert_eq!(r.rtt(), DEFAULT_INITIAL_RTT);
  
-@@ -1737,7 +1737,7 @@ mod tests {
+@@ -1948,7 +1948,7 @@ mod tests {
          cfg.enable_relaxed_loss_threshold = true;
          assert_eq!(cfg.set_cc_algorithm_name(cc_algorithm_name), Ok(()));
  
@@ -1013,7 +1013,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
          let mut r = Recovery::new(&cfg);
          assert_eq!(r.rtt(), DEFAULT_INITIAL_RTT);
  
-@@ -1940,7 +1940,7 @@ mod tests {
+@@ -2151,7 +2151,7 @@ mod tests {
  
          let mut r = Recovery::new(&cfg);
  
@@ -1022,7 +1022,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
  
          assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
  
-@@ -2308,7 +2308,7 @@ mod tests {
+@@ -2523,7 +2523,7 @@ mod tests {
  
          let mut r = Recovery::new(&cfg);
  
@@ -1031,7 +1031,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
  
          assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
  
-@@ -2385,7 +2385,7 @@ mod tests {
+@@ -2600,7 +2600,7 @@ mod tests {
  
          let epoch = packet::Epoch::Application;
          let mut r = Recovery::new(&cfg);
@@ -1040,7 +1040,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
          assert_eq!(r.sent_packets_len(epoch), 0);
  
          // Send 4 packets
-@@ -2470,7 +2470,7 @@ mod tests {
+@@ -2685,7 +2685,7 @@ mod tests {
          let mut r = Recovery::new(&cfg);
          assert_eq!(r.cwnd(), 12000);
  
@@ -1049,7 +1049,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
  
          assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
  
-@@ -2640,7 +2640,7 @@ mod tests {
+@@ -2855,7 +2855,7 @@ mod tests {
          let mut r = Recovery::new(&cfg);
          assert_eq!(r.cwnd(), 12000);
  
@@ -1058,7 +1058,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
  
          let mut total_bytes_sent = 0;
          for pn in 0..10 {
-@@ -2701,7 +2701,7 @@ mod tests {
+@@ -2921,7 +2921,7 @@ mod tests {
  
          let mut r = Recovery::new(&cfg);
  
@@ -1067,7 +1067,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
  
          assert_eq!(r.sent_packets_len(packet::Epoch::Application), 0);
  
-@@ -2846,7 +2846,7 @@ mod tests {
+@@ -3075,7 +3075,7 @@ mod tests {
          let mut cfg = Config::new(crate::PROTOCOL_VERSION).unwrap();
          assert_eq!(cfg.set_cc_algorithm_name(cc_algorithm_name), Ok(()));
          let mut r = Recovery::new(&cfg);
@@ -1076,7 +1076,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
  
          // Scenario: Handshake not completed
          let handshake_status = HandshakeStatus {
-@@ -2947,7 +2947,7 @@ mod tests {
+@@ -3176,7 +3176,7 @@ mod tests {
          assert_eq!(cfg.set_cc_algorithm_name(cc_algorithm_name), Ok(()));
  
          let mut r = Recovery::new(&cfg);
@@ -1088,7 +1088,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
 diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
 --- a/quiche/src/stream/mod.rs
 +++ b/quiche/src/stream/mod.rs
-@@ -1349,7 +1349,7 @@ mod tests {
+@@ -1483,7 +1483,7 @@ mod tests {
  
          assert!(stream.recv.almost_full());
  
@@ -1112,7 +1112,7 @@ diff --git a/quiche/src/test_utils.rs b/quiche/src/test_utils.rs
 diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
 --- a/quiche/src/tests.rs
 +++ b/quiche/src/tests.rs
-@@ -8512,7 +8512,7 @@ fn handshake_packet_type_corruption(
+@@ -9375,7 +9375,7 @@ fn handshake_packet_type_corruption(
      let active_pid = pipe.client.paths.get_active_path_id().expect("no active");
      let (ty, len) = pipe
          .client
@@ -1121,7 +1121,7 @@ diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
          .unwrap();
      assert_eq!(ty, Type::Initial);
  
-@@ -8521,7 +8521,7 @@ fn handshake_packet_type_corruption(
+@@ -9384,7 +9384,7 @@ fn handshake_packet_type_corruption(
      // Client sends Handshake packet.
      let (ty, len) = pipe
          .client
@@ -1130,7 +1130,7 @@ diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
          .unwrap();
      assert_eq!(ty, Type::Handshake);
  
-@@ -10905,7 +10905,7 @@ fn losing_probing_packets(
+@@ -11854,7 +11854,7 @@ fn losing_probing_packets(
          .recovery
          .loss_detection_timer()
          .unwrap();
@@ -1139,7 +1139,7 @@ diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
      std::thread::sleep(timer + Duration::from_millis(1));
  
      pipe.client.on_timeout();
-@@ -10974,7 +10974,7 @@ fn failed_path_validation(
+@@ -11923,7 +11923,7 @@ fn failed_path_validation(
              .recovery
              .loss_detection_timer()
              .unwrap();
@@ -1148,7 +1148,7 @@ diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
          std::thread::sleep(timer + Duration::from_millis(1));
  
          pipe.client.on_timeout();
-@@ -11824,7 +11824,7 @@ fn resilience_against_migration_attack(
+@@ -13044,7 +13044,7 @@ fn resilience_against_migration_attack(
          .recovery
          .loss_detection_timer()
          .unwrap();

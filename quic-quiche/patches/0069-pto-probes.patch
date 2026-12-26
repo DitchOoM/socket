@@ -32,7 +32,7 @@ Details (the Kotlin function's KDoc, as it was):
 diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
 --- a/quiche/src/lib.rs
 +++ b/quiche/src/lib.rs
-@@ -4426,6 +4426,20 @@ impl<F: BufFactory> Connection<F> {
+@@ -4505,6 +4505,20 @@ impl<F: BufFactory> Connection<F> {
          let pkt_space = &mut self.pkt_num_spaces[epoch];
          let crypto_ctx = &mut self.crypto_ctx[epoch];
  
@@ -82,7 +82,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
  impl RecoveryEpoch {
      // `peer_sent_ack_ranges` should not be used without validation.
      fn detect_and_remove_acked_packets(
-@@ -610,11 +622,10 @@ impl RecoveryOps for LegacyRecovery {
+@@ -640,11 +652,10 @@ impl RecoveryOps for LegacyRecovery {
          if e.has_lost_frames() {
              return;
          }
@@ -98,7 +98,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
      }
  
      // socket-evicted-path-frames-requeued
-@@ -649,6 +660,18 @@ impl RecoveryOps for LegacyRecovery {
+@@ -679,6 +690,18 @@ impl RecoveryOps for LegacyRecovery {
          self.epochs[epoch].lost_frames_count()
      }
  
@@ -117,7 +117,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
      fn ping_sent(&mut self, epoch: Epoch) {
          self.epochs[epoch].loss_probes =
              self.epochs[epoch].loss_probes.saturating_sub(1);
-@@ -851,14 +874,12 @@ impl RecoveryOps for LegacyRecovery {
+@@ -879,14 +902,12 @@ impl RecoveryOps for LegacyRecovery {
          if !epoch.lost_frames_pto.is_empty() {
              return;
          }
@@ -138,7 +138,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
      }
  
      // socket-handshake-pto-ceiling-v3
-@@ -883,6 +904,10 @@ impl RecoveryOps for LegacyRecovery {
+@@ -911,6 +932,10 @@ impl RecoveryOps for LegacyRecovery {
      // socket-probe-path-with: the next application packet is a probe the congestion window does not hold.
      fn socket_probe_past_cwnd(&mut self) {
          let epoch = &mut self.epochs[crate::packet::Epoch::Application];
@@ -149,7 +149,7 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
          epoch.loss_probes = epoch.loss_probes.max(1);
      }
  
-@@ -937,38 +962,29 @@ impl RecoveryOps for LegacyRecovery {
+@@ -965,41 +990,29 @@ impl RecoveryOps for LegacyRecovery {
          // socket-handshake-pto-ceiling-v3: each PTO expiry grows the ceiling.
          self.socket_pto_ceiling = self.socket_pto_ceiling.grown();
  
@@ -167,12 +167,15 @@ diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/co
 -            usize::MAX
 -        };
 -
--        let unacked_iter = epoch.sent_packets
+-        let unacked_iter = epoch
+-            .sent_packets
 -            .iter()
 -            .take(sent_packets_iter_limit)
 -            // Skip packets that have already been acked or lost, and packets
 -            // that don't contain either CRYPTO or STREAM frames.
--            .filter(|p| p.has_data && p.time_acked.is_none() && p.time_lost.is_none())
+-            .filter(|p| {
+-                p.has_data && p.time_acked.is_none() && p.time_lost.is_none()
+-            })
 -            // Only return as many packets as the number of probe packets that
 -            // will be sent.
 -            .take(epoch.loss_probes);
@@ -238,9 +241,9 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
 +}
 +
  impl RecoveryEpoch {
-     /// Discard the Epoch state and return the total size of unacked packets
-     /// that were discarded
-@@ -730,13 +747,10 @@ impl RecoveryOps for GRecovery {
+     /// Stops tracking sent packets, schedules the frames of unacknowledged
+     /// ones for retransmission and returns the number of bytes they had in
+@@ -747,13 +764,10 @@ impl RecoveryOps for GRecovery {
          if e.has_lost_frames() {
              return;
          }
@@ -258,7 +261,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
      }
  
      // socket-evicted-path-frames-requeued
-@@ -771,6 +785,18 @@ impl RecoveryOps for GRecovery {
+@@ -788,6 +802,18 @@ impl RecoveryOps for GRecovery {
          self.epochs[epoch].lost_frames_count()
      }
  
@@ -277,7 +280,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
      fn ping_sent(&mut self, epoch: packet::Epoch) {
          self.epochs[epoch].loss_probes =
              self.epochs[epoch].loss_probes.saturating_sub(1);
-@@ -984,25 +1010,12 @@ impl RecoveryOps for GRecovery {
+@@ -999,25 +1025,12 @@ impl RecoveryOps for GRecovery {
          if !epoch.lost_frames_pto.is_empty() {
              return;
          }
@@ -309,7 +312,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
      }
  
      // socket-handshake-pto-ceiling-v3
-@@ -1027,6 +1040,10 @@ impl RecoveryOps for GRecovery {
+@@ -1042,6 +1055,10 @@ impl RecoveryOps for GRecovery {
      // socket-probe-path-with: the next application packet is a probe the congestion window does not hold.
      fn socket_probe_past_cwnd(&mut self) {
          let epoch = &mut self.epochs[crate::packet::Epoch::Application];
@@ -320,7 +323,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
          epoch.loss_probes = epoch.loss_probes.max(1);
      }
  
-@@ -1096,49 +1113,29 @@ impl RecoveryOps for GRecovery {
+@@ -1111,49 +1128,29 @@ impl RecoveryOps for GRecovery {
          // socket-handshake-pto-ceiling-v3: each PTO expiry grows the ceiling.
          self.socket_pto_ceiling = self.socket_pto_ceiling.grown();
  
@@ -392,7 +395,7 @@ diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/g
 diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
 --- a/quiche/src/recovery/mod.rs
 +++ b/quiche/src/recovery/mod.rs
-@@ -274,6 +274,9 @@ pub trait RecoveryOps {
+@@ -286,6 +286,9 @@ pub trait RecoveryOps {
      // socket-evicted-path-frames-requeued: queue [frames] for retransmission as if this path had declared them lost.
      fn socket_requeue_lost_frames(&mut self, epoch: packet::Epoch, frames: Vec<frame::Frame>);
      fn loss_probes(&self, epoch: packet::Epoch) -> usize;
@@ -402,7 +405,7 @@ diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
      #[cfg(test)]
      fn inc_loss_probes(&mut self, epoch: packet::Epoch);
      #[cfg(test)]
-@@ -3248,5 +3251,6 @@ mod tests {
+@@ -3473,5 +3476,6 @@ mod tests {
  mod bandwidth;
  mod bytes_in_flight;
  mod congestion;
