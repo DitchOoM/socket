@@ -7,12 +7,17 @@ import com.ditchoom.io.write
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okio.BufferedSink
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -20,6 +25,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** Bodies stream both ways, the app's pace is the connection's, and a cancel from either side ends the other. */
@@ -139,39 +145,92 @@ class StreamingTests {
         assertEquals(0L, wrong)
     }
 
+    /** Cancels its call at the moment [at] of it, on the call's own thread: the order is the listener's, not the scheduler's. */
+    private class CancelsAt(
+        private val at: Moment,
+    ) : EventListener() {
+        enum class Moment { RequestBegins, RequestSent }
+
+        override fun requestHeadersStart(call: Call) {
+            if (at == Moment.RequestBegins) call.cancel()
+        }
+
+        override fun requestHeadersEnd(
+            call: Call,
+            request: Request,
+        ) {
+            if (at == Moment.RequestSent) call.cancel()
+        }
+    }
+
+    /** What [client] throws for a call to [url] that ends by a cancel. */
+    private fun canceledCall(
+        client: OkHttpClient,
+        url: String,
+        whileItRuns: (Call) -> Unit = {},
+    ): IOException {
+        val call = client.newCall(Request.Builder().url(url).build())
+        val thrown = CompletableFuture<Throwable>()
+        Thread {
+            try {
+                call.execute().close()
+                thrown.complete(AssertionError("the call was answered"))
+            } catch (e: Throwable) {
+                thrown.complete(e)
+            }
+        }.start()
+        whileItRuns(call)
+        val e = thrown.get(30, TimeUnit.SECONDS)
+        assertTrue(call.isCanceled())
+        return assertIs<IOException>(e)
+    }
+
+    /** Before its request is out a call ends the same way in both. The adapter's flight is not yet started at either moment. */
     @Test
-    fun cancelEndsACallThatWaitsForTheHeadInBothClientsTheSameWay() {
+    fun aCallCancelledBeforeItsRequestIsOutIsCanceledInBothClients() {
+        val rig = rig { text("answered") }
+        val listens = { client: OkHttpClient, at: CancelsAt.Moment -> client.newBuilder().eventListener(CancelsAt(at)).build() }
+        assertEquals("Canceled", canceledCall(listens(rig.plain, CancelsAt.Moment.RequestBegins), rig.url("/early")).message)
+        assertEquals("Canceled", canceledCall(listens(rig.adapted, CancelsAt.Moment.RequestBegins), rig.url("/early")).message)
+        assertEquals("Canceled", canceledCall(listens(rig.adapted, CancelsAt.Moment.RequestSent), rig.url("/early")).message)
+    }
+
+    /**
+     * Once the request is out, OkHttp's own HTTP/2 names the reset it sent (`stream was reset: CANCEL`), and the adapter says `Canceled` as
+     * at every other moment. Both are an [IOException] of a call that says `isCanceled`.
+     */
+    @Test
+    fun aCallCancelledWhileItWaitsForTheHeadEndsInBothClients() {
+        val asked = Semaphore(0)
         val gate = CompletableDeferred<Unit>()
         val rig =
             rig {
+                asked.release()
                 gate.await()
                 text("late")
             }
-        for (client in listOf(rig.plain, rig.adapted)) {
-            val call = client.newCall(Request.Builder().url(rig.url("/wait")).build())
-            val thrown = AtomicReference<Throwable>()
-            val started = CountDownLatch(1)
-            val thread =
-                Thread {
-                    started.countDown()
-                    try {
-                        call.execute().close()
-                    } catch (e: Throwable) {
-                        thrown.set(e)
-                    }
-                }
-            thread.start()
-            started.await()
-            // The call is not over until it was cancelled: no sleep, the cancel finds it wherever it is.
-            while (thread.isAlive && !call.isExecuted()) Thread.yield()
-            call.cancel()
-            thread.join(30_000)
-            assertTrue(!thread.isAlive)
-            assertTrue(call.isCanceled())
-            val e = assertTrue(thrown.get() is IOException, "${thrown.get()}").let { thrown.get() }
-            assertEquals("Canceled", e.message)
+        // OkHttp's own stream belongs to its call from here on: a cancel resets it.
+        val sent = Semaphore(0)
+        val listener =
+            object : EventListener() {
+                override fun requestHeadersEnd(
+                    call: Call,
+                    request: Request,
+                ) = sent.release()
+            }
+        val waiting = { client: OkHttpClient ->
+            canceledCall(client.newBuilder().eventListener(listener).build(), rig.url("/wait")) { call ->
+                assertTrue(asked.tryAcquire(30, TimeUnit.SECONDS), "the server has the request")
+                assertTrue(sent.tryAcquire(30, TimeUnit.SECONDS), "the call has sent its request")
+                call.cancel()
+            }.message
         }
-        gate.complete(Unit)
+        try {
+            assertEquals("stream was reset: CANCEL", waiting(rig.plain))
+            assertEquals("Canceled", waiting(rig.adapted))
+        } finally {
+            gate.complete(Unit)
+        }
     }
 
     @Test

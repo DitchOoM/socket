@@ -74,6 +74,11 @@ internal class Flight(
     private val trailing = CompletableFuture<Headers>()
     private val job: Job = scope.launch(start = CoroutineStart.LAZY) { fly() }
 
+    init {
+        // By the coroutine's end, never by its body: a cancel before [start], or before a thread took it up, leaves a body that never runs.
+        job.invokeOnCompletion { cause -> if (cause != null) over(canceled()) }
+    }
+
     fun start() = job.start()
 
     /** Ends the call: its stream or connection goes, a read of the content throws, a wait for the head throws. */
@@ -132,7 +137,6 @@ internal class Flight(
                 }
             settle(result)
         } catch (e: CancellationException) {
-            over(canceled())
             throw e
         } catch (e: Throwable) {
             over(if (e is IOException) e else IOException(e))
