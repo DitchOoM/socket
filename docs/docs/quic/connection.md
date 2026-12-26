@@ -160,7 +160,7 @@ These are TCP's verbs, answering TCP's `Outcome` and `Failure`. A stream's own e
 | The peer reset its side, or told us to stop sending | `End.PeerReset(code)`, a `QuicAppErrorCode` |
 | The peer closed the connection | `End.PeerClosed(code, reason)`: a `QuicAppErrorCode`, or a `QuicErrorCode` for a transport error |
 | We finished, reset or closed | `End.WeFinished`, `End.WeReset(code)`, `End.WeClosed(code)` |
-| The connection was lost | `End.Lost(kind)`: `LossKind.IdleTimeout`, `LossKind.NetworkGone`, or one of `QuicLoss` |
+| The connection was lost | `End.Lost(kind)`: `LossKind.IdleTimeout` (nothing came for the idle time, whatever the platform said of the network), or one of `QuicLoss` (`NoUsablePath`, `LocalAddressGone` for a way back that was refused at once, ...) |
 | A deadline passed | `DeadlinePassed(bytesTaken)`; a send's also resets the stream, so the peer takes no part for the whole |
 
 Every later call answers the same end. `connection.awaitEnd()` has the connection's end in full.
@@ -370,7 +370,7 @@ A connect, an open, a read, a write and a datagram send answer a typed result ra
 `QuicConnect`, `StreamOpen`, `Outcome`, `DatagramSend`. A connect, open or datagram send that ends because
 the connection did carries the `QuicConnectionEnd` it ended with, a sealed type grouped by who or what ended it:
 `ByASide` (`ByLocal`, `ByPeerApplication`, `ByPeerTransport`), `TimedOut` (`Idle`, `Handshake`), `Network` (`Lost`,
-`LocalAddressGone`, `NoUsablePath`, `SocketFailed`, `NoErrorRecorded`), `Refused` (`AccessDenied`, `ServerCertificate`,
+`LocalAddressGone`, `NoWayBack`, `NoUsablePath`, `SocketFailed`, `NoErrorRecorded`), `Refused` (`AccessDenied`, `ServerCertificate`,
 `EarlyData`, `HandshakeSend`), `OurFailure` (`Loop`, `Caller`, `Processing`, `LoopStopped`) and `Lifecycle` (`Released`,
 `ServerClosed`, `ServerClosedUnsettled`, `NeverSent`). `when` over a group or a case; `end.quicError` is its error code
 alone, and `end.describe()` a log line. A connect or serve refused before any socket opened answers a `QuicRefusal`:

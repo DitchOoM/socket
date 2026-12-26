@@ -197,7 +197,7 @@ XNU: `ECONNREFUSED`), so `NetworkAccess` has no value for it.
 before the connection was made, for the same `LossKind` (`DestroyedByOs`, such as Android dropping the sockets of a removed address).
 Nothing was sent; `retry` is `OnNetworkChange`. The `cause` is derived from `kind`, never stored beside it: `DestroyedByOs` is `Local`
 (this device's system ended it), `PeerUnanswered` and every other kind is `Network`; `Closed.LinkLost` does the same. It is `ECONNABORTED` at a connect on Linux, Android, the JVM and
-Node (not Windows), and `EBADF` from an Apple defunct socket. A connect's `ETIMEDOUT` and `ECONNREFUSED` are unchanged.
+Node (Windows included: `WSAECONNABORTED`), and `EBADF` from an Apple defunct socket. A connect's `ETIMEDOUT` and `ECONNREFUSED` are unchanged.
 
 ### JVM: the errno behind a message, in any language
 

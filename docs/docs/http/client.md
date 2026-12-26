@@ -79,6 +79,12 @@ with `HttpRequest.withSilence(…)`; `Silence.Off` switches it off. For a limit 
 `TimeoutCancellationException`, and does not say whether the request had left. Connecting has its own limit, of the owner's configuration
 (`TransportConfig.withConnectTimeout`). Cancelling a call ends only that call.
 
+Only the server's time counts: while your block does something other than read, or your upload has not given its next piece, no clock runs. A
+call that waits for a free connection (six to one server on HTTP/1.1) has not begun: it waits until one is free, also when that takes longer than
+the silence limit. On HTTP/2, answers you hold without reading them can fill the window that all calls of a connection share (16 MiB, 16 answers
+of 1 MiB or more): the server then may send nothing to the other calls either, and no clock runs for them until you read on. If you keep bodies open for long, bound that wait with `PoolLimits.withWait` (see [Limits](#limits)) or put `withTimeout`
+around the call.
+
 **Exceptions** come from your side only: what your block or your upload throws, a cancelled caller, and a request built wrongly
 (`HttpRequest.withField` with a line end in the value).
 

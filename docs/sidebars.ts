@@ -38,6 +38,7 @@ const sidebars: SidebarsConfig = {
         'http/slow-consumers',
         'http/transfer-progress',
         'http/tunnels',
+        'http/okhttp',
       ],
     },
     {

@@ -2222,7 +2222,7 @@ type	com.ditchoom.socket.http3.codec.Http3Violation.PushIdExceedsMax	(deleted in
 type	com.ditchoom.socket.http3.codec.Http3Violation.PushCancelledByClient	(deleted in alpha10: Server push removed)
 type	com.ditchoom.socket.http3.codec.Http3Violation.PushCancelledByServer	(deleted in alpha10: Server push removed)
 type	com.ditchoom.socket.http3.codec.Http3Violation.PushStreamError	(deleted in alpha10: Server push removed)
-type	com.ditchoom.http.h3.Http3Fault.CancelPushAboveAllowed	com.ditchoom.http.h3.Http3Fault.CancelPushNotGranted (alpha10: no push is ever granted)
+type	com.ditchoom.http.h3.Http3Fault.CancelPushAboveAllowed	com.ditchoom.http.h3.Http3Violation.Ids.CancelPushNotGranted (alpha10: no push is ever granted)
 type	com.ditchoom.http.h3.Http3PromisedRequest	(deleted in alpha10: Server push removed)
 member	WebTransportRequest.headers	WebTransportRequest.headers is Fields (alpha10: was List<QpackHeaderField>)
 member	WebTransportAnswer.headers	WebTransportAnswer.headers is Fields (alpha10: was List<QpackHeaderField>)
@@ -2245,3 +2245,106 @@ type	com.ditchoom.http.client.PieceDelivery	(deleted in alpha11: a streamed answ
 type	com.ditchoom.http.client.PieceDelivery.CallerDispatcher	(deleted in alpha11: a streamed answer is read by a block, `get(url) { body.readEach { ... } }`; there is no piece delivery to choose)
 type	com.ditchoom.http.client.PieceDelivery.ConnectionThread	(deleted in alpha11: a streamed answer is read by a block, `get(url) { body.readEach { ... } }`; there is no piece delivery to choose)
 type	com.ditchoom.http.client.PieceHandler	(deleted in alpha11: a streamed answer is read by a block, `get(url) { body.readEach { ... } }`; there is no piece delivery to choose)
+type	com.ditchoom.http.h3.Http3Fault.CancelPushNotGranted	com.ditchoom.http.h3.Http3Violation.Ids.CancelPushNotGranted
+type	com.ditchoom.http.h3.Http3Fault.CancelPushNotPromised	com.ditchoom.http.h3.Http3Violation.Ids.CancelPushNotPromised
+type	com.ditchoom.http.h3.Http3Fault.ConnectionSpecificField	com.ditchoom.http.h3.Http3Violation.Fields.ConnectionSpecificField
+type	com.ditchoom.http.h3.Http3Fault.ContentLengthMismatch	com.ditchoom.http.h3.Http3Violation.Message.ContentLengthMismatch
+type	com.ditchoom.http.h3.Http3Fault.DuplicatePseudoHeader	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.DuplicatePseudoHeader
+type	com.ditchoom.http.h3.Http3Fault.EmptyPseudoHeader	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.EmptyPseudoHeader
+type	com.ditchoom.http.h3.Http3Fault.FieldNameNotLowercase	com.ditchoom.http.h3.Http3Violation.Fields.FieldNameNotLowercase
+type	com.ditchoom.http.h3.Http3Fault.FieldSectionExceedsPeerLimit	com.ditchoom.http.h3.Http3Violation.Fields.FieldSectionExceedsPeerLimit
+type	com.ditchoom.http.h3.Http3Fault.FieldSectionTooLarge	com.ditchoom.http.h3.Http3Violation.Fields.FieldSectionTooLarge
+type	com.ditchoom.http.h3.Http3Fault.FieldValueFault	com.ditchoom.http.h3.Http3Violation.Fields.FieldValueFault
+type	com.ditchoom.http.h3.Http3Fault.GoawayIncreased	com.ditchoom.http.h3.Http3Violation.Ids.GoawayIncreased
+type	com.ditchoom.http.h3.Http3Fault.HostNotAuthority	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.HostNotAuthority
+type	com.ditchoom.http.h3.Http3Fault.InvalidContentLength	com.ditchoom.http.h3.Http3Violation.Message.InvalidContentLength
+type	com.ditchoom.http.h3.Http3Fault.InvalidFieldName	com.ditchoom.http.h3.Http3Violation.Fields.InvalidFieldName
+type	com.ditchoom.http.h3.Http3Fault.InvalidFieldValue	com.ditchoom.http.h3.Http3Violation.Fields.InvalidFieldValue
+type	com.ditchoom.http.h3.Http3Fault.MaxPushIdDecreased	com.ditchoom.http.h3.Http3Violation.Ids.MaxPushIdDecreased
+type	com.ditchoom.http.h3.Http3Fault.MissingPseudoHeader	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.MissingPseudoHeader
+type	com.ditchoom.http.h3.Http3Fault.NothingButIgnored	com.ditchoom.http.h3.Http3Violation.Abuse.NothingButIgnored
+type	com.ditchoom.http.h3.Http3Fault.PriorityUpdateIdInvalid	com.ditchoom.http.h3.Http3Violation.Ids.PriorityUpdateIdInvalid
+type	com.ditchoom.http.h3.Http3Fault.PseudoHeaderAfterRegularField	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.PseudoHeaderAfterRegularField
+type	com.ditchoom.http.h3.Http3Fault.PushStreamFromClient	com.ditchoom.http.h3.Http3Violation.Streams.PushStreamFromClient
+type	com.ditchoom.http.h3.Http3Fault.QpackBlockedStreamsExceeded	com.ditchoom.http.h3.Http3Violation.Qpack.QpackBlockedStreamsExceeded
+type	com.ditchoom.http.h3.Http3Fault.SecondHost	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.SecondHost
+type	com.ditchoom.http.h3.Http3Fault.TooManyStreamsGivenUp	com.ditchoom.http.h3.Http3Violation.Abuse.TooManyStreamsGivenUp
+type	com.ditchoom.http.h3.Http3Fault.UnexpectedPseudoHeader	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.UnexpectedPseudoHeader
+type	com.ditchoom.http.h3.Http3Violation.ClosedCriticalStream	com.ditchoom.http.h3.Http3Violation.Streams.ClosedCriticalStream
+type	com.ditchoom.http.h3.Http3Violation.ControlStreamEndedBeforeSettings	com.ditchoom.http.h3.Http3Violation.Streams.ControlStreamEndedBeforeSettings
+type	com.ditchoom.http.h3.Http3Violation.DatagramQuarterIdTooLarge	com.ditchoom.http.h3.Http3Violation.Datagram.DatagramQuarterIdTooLarge
+type	com.ditchoom.http.h3.Http3Violation.DatagramSettingOutOfRange	com.ditchoom.http.h3.Http3Violation.Datagram.DatagramSettingOutOfRange
+type	com.ditchoom.http.h3.Http3Violation.DatagramTooShort	com.ditchoom.http.h3.Http3Violation.Datagram.DatagramTooShort
+type	com.ditchoom.http.h3.Http3Violation.DuplicateCriticalStream	com.ditchoom.http.h3.Http3Violation.Streams.DuplicateCriticalStream
+type	com.ditchoom.http.h3.Http3Violation.DuplicateSetting	com.ditchoom.http.h3.Http3Violation.Settings.DuplicateSetting
+type	com.ditchoom.http.h3.Http3Violation.FirstControlFrameNotSettings	com.ditchoom.http.h3.Http3Violation.Settings.FirstControlFrameNotSettings
+type	com.ditchoom.http.h3.Http3Violation.FrameOverReadBound	com.ditchoom.http.h3.Http3Violation.Abuse.FrameOverReadBound
+type	com.ditchoom.http.h3.Http3Violation.FrameSizeExceedsAddressableRange	com.ditchoom.http.h3.Http3Violation.Frame.FrameSizeExceedsAddressableRange
+type	com.ditchoom.http.h3.Http3Violation.FrameTruncatedAtEnd	com.ditchoom.http.h3.Http3Violation.Frame.FrameTruncatedAtEnd
+type	com.ditchoom.http.h3.Http3Violation.MalformedFrame	com.ditchoom.http.h3.Http3Violation.Frame.MalformedFrame
+type	com.ditchoom.http.h3.Http3Violation.MalformedQpackInstruction	com.ditchoom.http.h3.Http3Violation.Qpack.MalformedQpackInstruction
+type	com.ditchoom.http.h3.Http3Violation.MaxPushIdFromServer	com.ditchoom.http.h3.Http3Violation.Placement.MaxPushIdFromServer
+type	com.ditchoom.http.h3.Http3Violation.MissingPseudoHeader	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.MissingPseudoHeader
+type	com.ditchoom.http.h3.Http3Violation.PriorityUpdateFromServer	com.ditchoom.http.h3.Http3Violation.Placement.PriorityUpdateFromServer
+type	com.ditchoom.http.h3.Http3Violation.PushDisabled	com.ditchoom.http.h3.Http3Violation.Ids.PushDisabled
+type	com.ditchoom.http.h3.Http3Violation.PushPromiseOnControlStream	com.ditchoom.http.h3.Http3Violation.Placement.PushPromiseOnControlStream
+type	com.ditchoom.http.h3.Http3Violation.QpackDecompressionFailed	com.ditchoom.http.h3.Http3Violation.Qpack.QpackDecompressionFailed
+type	com.ditchoom.http.h3.Http3Violation.QpackEncoderRelativeIndexMissing	com.ditchoom.http.h3.Http3Violation.Qpack.QpackEncoderRelativeIndexMissing
+type	com.ditchoom.http.h3.Http3Violation.QpackInsertCountIncrementPastInserts	com.ditchoom.http.h3.Http3Violation.Qpack.QpackInsertCountIncrementPastInserts
+type	com.ditchoom.http.h3.Http3Violation.QpackInsertExceedsCapacity	com.ditchoom.http.h3.Http3Violation.Qpack.QpackInsertExceedsCapacity
+type	com.ditchoom.http.h3.Http3Violation.QpackInstructionTruncated	com.ditchoom.http.h3.Http3Violation.Qpack.QpackInstructionTruncated
+type	com.ditchoom.http.h3.Http3Violation.QpackSectionAckWithoutOutstanding	com.ditchoom.http.h3.Http3Violation.Qpack.QpackSectionAckWithoutOutstanding
+type	com.ditchoom.http.h3.Http3Violation.QpackSetCapacityExceedsMax	com.ditchoom.http.h3.Http3Violation.Qpack.QpackSetCapacityExceedsMax
+type	com.ditchoom.http.h3.Http3Violation.QpackStaticNameIndexOutOfRange	com.ditchoom.http.h3.Http3Violation.Qpack.QpackStaticNameIndexOutOfRange
+type	com.ditchoom.http.h3.Http3Violation.QpackStreamReset	com.ditchoom.http.h3.Http3Violation.Streams.QpackStreamReset
+type	com.ditchoom.http.h3.Http3Violation.ReservedHttp2Frame	com.ditchoom.http.h3.Http3Violation.Placement.ReservedHttp2Frame
+type	com.ditchoom.http.h3.Http3Violation.ReservedHttp2Setting	com.ditchoom.http.h3.Http3Violation.Settings.ReservedHttp2Setting
+type	com.ditchoom.http.h3.Http3Violation.SecondSettingsFrame	com.ditchoom.http.h3.Http3Violation.Placement.SecondSettingsFrame
+type	com.ditchoom.http.h3.Http3Violation.ServerBidiStreamNotWebTransport	com.ditchoom.http.h3.Http3Violation.WebTransportH3.ServerBidiStreamNotWebTransport
+type	com.ditchoom.http.h3.Http3Violation.StatusNotNumeric	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.StatusNotNumeric
+type	com.ditchoom.http.h3.Http3Violation.StatusPseudoHeaderMissing	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.StatusPseudoHeaderMissing
+type	com.ditchoom.http.h3.Http3Violation.StreamEndedBeforeHeaders	com.ditchoom.http.h3.Http3Violation.Message.StreamEndedBeforeHeaders
+type	com.ditchoom.http.h3.Http3Violation.UnexpectedFrame	com.ditchoom.http.h3.Http3Violation.Placement.UnexpectedFrame
+type	com.ditchoom.http.h3.Http3Violation.VarIntTruncatedAtEnd	com.ditchoom.http.h3.Http3Violation.Frame.VarIntTruncatedAtEnd
+type	com.ditchoom.http.h3.Http3Violation.WebTransportCloseCapsuleTooShort	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportCloseCapsuleTooShort
+type	com.ditchoom.http.h3.Http3Violation.WebTransportCloseReasonNotUtf8	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportCloseReasonNotUtf8
+type	com.ditchoom.http.h3.Http3Violation.WebTransportEnabledOutOfRange	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportEnabledOutOfRange
+type	com.ditchoom.http.h3.Http3Violation.WebTransportSessionIdInvalid	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportSessionIdInvalid
+type	com.ditchoom.http.h3.Http3Violation.WebTransportStreamSignalOutOfPlace	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace
+type	com.ditchoom.socket.http3.codec.Http3Violation.ClosedCriticalStream	com.ditchoom.http.h3.Http3Violation.Streams.ClosedCriticalStream
+type	com.ditchoom.socket.http3.codec.Http3Violation.ControlStreamEndedBeforeSettings	com.ditchoom.http.h3.Http3Violation.Streams.ControlStreamEndedBeforeSettings
+type	com.ditchoom.socket.http3.codec.Http3Violation.DuplicateCriticalStream	com.ditchoom.http.h3.Http3Violation.Streams.DuplicateCriticalStream
+type	com.ditchoom.socket.http3.codec.Http3Violation.DuplicateSetting	com.ditchoom.http.h3.Http3Violation.Settings.DuplicateSetting
+type	com.ditchoom.socket.http3.codec.Http3Violation.FirstControlFrameNotSettings	com.ditchoom.http.h3.Http3Violation.Settings.FirstControlFrameNotSettings
+type	com.ditchoom.socket.http3.codec.Http3Violation.FrameOverReadBound	com.ditchoom.http.h3.Http3Violation.Abuse.FrameOverReadBound
+type	com.ditchoom.socket.http3.codec.Http3Violation.FrameSizeExceedsAddressableRange	com.ditchoom.http.h3.Http3Violation.Frame.FrameSizeExceedsAddressableRange
+type	com.ditchoom.socket.http3.codec.Http3Violation.FrameTruncatedAtEnd	com.ditchoom.http.h3.Http3Violation.Frame.FrameTruncatedAtEnd
+type	com.ditchoom.socket.http3.codec.Http3Violation.MalformedFrame	com.ditchoom.http.h3.Http3Violation.Frame.MalformedFrame
+type	com.ditchoom.socket.http3.codec.Http3Violation.MalformedQpackInstruction	com.ditchoom.http.h3.Http3Violation.Qpack.MalformedQpackInstruction
+type	com.ditchoom.socket.http3.codec.Http3Violation.MaxPushIdFromServer	com.ditchoom.http.h3.Http3Violation.Placement.MaxPushIdFromServer
+type	com.ditchoom.socket.http3.codec.Http3Violation.MissingPseudoHeader	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.MissingPseudoHeader
+type	com.ditchoom.socket.http3.codec.Http3Violation.PushDisabled	com.ditchoom.http.h3.Http3Violation.Ids.PushDisabled
+type	com.ditchoom.socket.http3.codec.Http3Violation.PushPromiseOnControlStream	com.ditchoom.http.h3.Http3Violation.Placement.PushPromiseOnControlStream
+type	com.ditchoom.socket.http3.codec.Http3Violation.QpackDecompressionFailed	com.ditchoom.http.h3.Http3Violation.Qpack.QpackDecompressionFailed
+type	com.ditchoom.socket.http3.codec.Http3Violation.QpackEncoderRelativeIndexMissing	com.ditchoom.http.h3.Http3Violation.Qpack.QpackEncoderRelativeIndexMissing
+type	com.ditchoom.socket.http3.codec.Http3Violation.QpackInsertCountIncrementPastInserts	com.ditchoom.http.h3.Http3Violation.Qpack.QpackInsertCountIncrementPastInserts
+type	com.ditchoom.socket.http3.codec.Http3Violation.QpackInsertExceedsCapacity	com.ditchoom.http.h3.Http3Violation.Qpack.QpackInsertExceedsCapacity
+type	com.ditchoom.socket.http3.codec.Http3Violation.QpackInstructionTruncated	com.ditchoom.http.h3.Http3Violation.Qpack.QpackInstructionTruncated
+type	com.ditchoom.socket.http3.codec.Http3Violation.QpackSectionAckWithoutOutstanding	com.ditchoom.http.h3.Http3Violation.Qpack.QpackSectionAckWithoutOutstanding
+type	com.ditchoom.socket.http3.codec.Http3Violation.QpackSetCapacityExceedsMax	com.ditchoom.http.h3.Http3Violation.Qpack.QpackSetCapacityExceedsMax
+type	com.ditchoom.socket.http3.codec.Http3Violation.QpackStaticNameIndexOutOfRange	com.ditchoom.http.h3.Http3Violation.Qpack.QpackStaticNameIndexOutOfRange
+type	com.ditchoom.socket.http3.codec.Http3Violation.QpackStreamReset	com.ditchoom.http.h3.Http3Violation.Streams.QpackStreamReset
+type	com.ditchoom.socket.http3.codec.Http3Violation.ReservedHttp2Frame	com.ditchoom.http.h3.Http3Violation.Placement.ReservedHttp2Frame
+type	com.ditchoom.socket.http3.codec.Http3Violation.ReservedHttp2Setting	com.ditchoom.http.h3.Http3Violation.Settings.ReservedHttp2Setting
+type	com.ditchoom.socket.http3.codec.Http3Violation.SecondSettingsFrame	com.ditchoom.http.h3.Http3Violation.Placement.SecondSettingsFrame
+type	com.ditchoom.socket.http3.codec.Http3Violation.ServerBidiStreamNotWebTransport	com.ditchoom.http.h3.Http3Violation.WebTransportH3.ServerBidiStreamNotWebTransport
+type	com.ditchoom.socket.http3.codec.Http3Violation.StatusNotNumeric	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.StatusNotNumeric
+type	com.ditchoom.socket.http3.codec.Http3Violation.StatusPseudoHeaderMissing	com.ditchoom.http.h3.Http3Violation.PseudoHeaders.StatusPseudoHeaderMissing
+type	com.ditchoom.socket.http3.codec.Http3Violation.StreamEndedBeforeHeaders	com.ditchoom.http.h3.Http3Violation.Message.StreamEndedBeforeHeaders
+type	com.ditchoom.socket.http3.codec.Http3Violation.UnexpectedFrame	com.ditchoom.http.h3.Http3Violation.Placement.UnexpectedFrame
+type	com.ditchoom.socket.http3.codec.Http3Violation.VarIntTruncatedAtEnd	com.ditchoom.http.h3.Http3Violation.Frame.VarIntTruncatedAtEnd
+type	com.ditchoom.socket.http3.codec.Http3Violation.WebTransportCloseCapsuleTooShort	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportCloseCapsuleTooShort
+type	com.ditchoom.socket.http3.codec.Http3Violation.WebTransportCloseReasonNotUtf8	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportCloseReasonNotUtf8
+type	com.ditchoom.socket.http3.codec.Http3Violation.WebTransportEnabledOutOfRange	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportEnabledOutOfRange
+type	com.ditchoom.socket.http3.codec.Http3Violation.WebTransportSessionIdInvalid	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportSessionIdInvalid
+type	com.ditchoom.socket.http3.codec.Http3Violation.WebTransportStreamSignalOutOfPlace	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace
