@@ -2,11 +2,18 @@
 
 package com.ditchoom.io
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.coroutineContext
 import kotlin.test.Test
@@ -67,6 +74,31 @@ class OpenPreparationTests {
             assertEquals(3, madeOn.size)
             madeOn.forEach { assertNotSame(caller, it) }
         }
+    }
+
+    /** An app may block all of Dispatchers.IO in calls that wait for the first connection of the process, and so for this. */
+    @Test
+    fun anOpenIsPreparedWhileEveryThreadOfTheIoDispatcherIsHeld() {
+        val threads = maxOf(64, Runtime.getRuntime().availableProcessors())
+        val allHeld = CountDownLatch(threads)
+        val prepared = CountDownLatch(1)
+        val holders =
+            List(threads) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    allHeld.countDown()
+                    prepared.await()
+                }
+            }
+        allHeld.await()
+        val preparation = OpenPreparation { Prepared.Ready }
+        val opened = FutureTask { onACallersThread { preparation.ensure() } }
+        Thread(opened).start()
+        try {
+            assertSame(Prepared.Ready, opened.get(30, TimeUnit.SECONDS))
+        } finally {
+            prepared.countDown()
+        }
+        runBlocking { holders.joinAll() }
     }
 }
 

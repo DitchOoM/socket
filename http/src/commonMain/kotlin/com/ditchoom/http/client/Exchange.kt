@@ -130,6 +130,8 @@ internal class Exchange(
 
     /** How long the call may see no progress, in nanoseconds; 0 for no limit. */
     private var silence = settings.silence.nanos()
+    private var resend: Resending = core.resend
+    private var refusals: RefusalKept = RefusalKept.Start
 
     // ── the attempts, on the caller ──────────────────────────────────────────────────────────────────────────────
 
@@ -233,6 +235,8 @@ internal class Exchange(
         versions = settings.versions
         redirects = settings.redirects
         silence = settings.silence.nanos()
+        resend = core.resend
+        refusals = RefusalKept.Start
         tracking = CallProgress.Off
         last = HopEnd.NotMade
         acted = false
@@ -251,6 +255,19 @@ internal class Exchange(
         this.redirects = redirects
         this.tracking = tracking
         this.silence = silence.nanos()
+    }
+
+    /** Which requests this call may send again by itself, and how much of an answer that is no 2xx it keeps when a block reads the others. */
+    internal fun asksOfRefusals(
+        resend: Said<Resend>,
+        refusals: RefusalKept,
+    ) {
+        this.resend =
+            when (resend) {
+                Said.Nothing -> core.resend
+                is Said.Own -> Resending.As(resend.value)
+            }
+        this.refusals = refusals
     }
 
     /** The request's content is written while the call runs, through [flow], typed [contentType]. */
@@ -317,7 +334,10 @@ internal class Exchange(
     /** As [start], for a call whose 2xx goes to a block. */
     @PublishedApi
     internal fun startLent(): Boolean {
-        asResult()
+        when (refusals) {
+            RefusalKept.Start -> asResult()
+            RefusalKept.Whole -> answers.asResult(maxContent.toInt())
+        }
         lendAnew()
         return start(Bodies.Discard)
     }
@@ -766,7 +786,7 @@ internal class Exchange(
         if (r.outcome != Reception.O_ENDED || !lease.isReused || r.heard || draft.content is RequestContent.Written) return false
         if (!endedByConnection(r.end)) return false
         val method = draft.head.method
-        return when (val may = core.resend) {
+        return when (val may = resend) {
             Resending.ReplaySafe -> replay == ReplaySafety.Safe
             is Resending.As ->
                 when (may.chosen) {

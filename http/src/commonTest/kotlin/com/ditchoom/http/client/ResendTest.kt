@@ -121,6 +121,20 @@ class ResendTest {
         }
 
     @Test
+    fun aRequestThatSaysNeverIsSentOnceWhateverTheClientsSettings() =
+        rows { peer ->
+            val old = warm(peer)
+            val dials = peer.rig.net(peer.origin).dials
+            val call = async { peer.rig.http.send(HttpRequest.of(Method.Get, peer.url).withResend(Resend.Never), Bodies.Discard) }
+            runCurrent()
+            old.end(End.PeerReset(com.ditchoom.outcome.EndCode.None))
+            runCurrent()
+            assertIs<HttpResult.NoResponse>(call.await())
+            assertEquals(dials, peer.rig.net(peer.origin).dials, "http2=${peer.two}")
+            assertEquals(0, told().size)
+        }
+
+    @Test
     fun itIsSentOnceMoreAndNoMore() =
         rows { peer ->
             val old = warm(peer)

@@ -170,7 +170,7 @@ public sealed interface OriginalSize {
         override fun toString(): String = "$bytes"
     }
 
-    /** [bytes] came, and how many more there were nobody knows. */
+    /** There were [bytes] at least, and how many more nobody knows. */
     public class AtLeast(
         override val bytes: Long,
     ) : OriginalSize {

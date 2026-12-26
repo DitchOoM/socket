@@ -27,6 +27,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.Outcome
@@ -460,7 +461,7 @@ class HttpClientCallTest {
             runCurrent()
             val answer = assertIs<HttpResult.ServerError.InternalServerError>(no.await())
             assertEquals("abcdef", answer.content.decodeToString())
-            assertEquals(OriginalSize.AtLeast(6), answer.content.originalSize)
+            assertEquals(OriginalSize.AtLeast(7), answer.content.originalSize, "one byte at least was left out")
             rig.cut()
         }
 
@@ -477,6 +478,33 @@ class HttpClientCallTest {
                 assertEquals("abc", answer.content.decodeToString())
                 assertEquals(OriginalSize.Exactly(6), answer.content.originalSize)
             }
+            rig.cut()
+        }
+
+    @Test
+    fun aRequestThatWantsRefusalsWholeKeepsThemUpToMaxContentBytes() =
+        runTest {
+            val rig = ClientRig { it.withEvidence(EvidenceLimits.Default.withPerFailureBytes(3)).withMaxContentBytes(8.bytes) }
+
+            suspend fun refused(answer: String): Evidence {
+                val call = async { rig.http.send(HttpRequest.of(Method.Get, plain).withWholeRefusals()) { "read" } }
+                runCurrent()
+                val link = rig.link(PLAIN)
+                link.feed(answer)
+                runCurrent()
+                link.lose()
+                runCurrent()
+                return assertIs<HttpResult.ServerError.InternalServerError>(call.await()).content
+            }
+            val whole = refused("HTTP/1.1 500 X\r\ncontent-length: 6\r\n\r\nabcdef")
+            assertEquals("abcdef", whole.decodeToString())
+            assertEquals(OriginalSize.Exactly(6), whole.originalSize)
+            // Cut by the server: no more than what came is known. Cut at the client's bound: one byte more at least.
+            val cut = refused("HTTP/1.1 500 X\r\ncontent-length: 6\r\n\r\nabcd")
+            assertEquals("abcd", cut.decodeToString())
+            assertEquals(OriginalSize.AtLeast(4), cut.originalSize)
+            val long = refused("HTTP/1.1 500 X\r\ncontent-length: 12\r\n\r\nabcdefghijkl")
+            assertTrue(long.originalSize.bytes > long.size, "$long")
             rig.cut()
         }
 

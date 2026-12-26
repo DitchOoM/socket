@@ -289,7 +289,8 @@ private fun Caller.exchangeOf(
     asked: Asked,
     track: CallProgress,
 ): Exchange {
-    val exchange = begin(Routes.of(method), to)
+    val by = if (asked.steps.isEmpty()) this else asked.steps.fold(this) { caller, step -> caller.after(step) }
+    val exchange = by.begin(Routes.of(method), to)
     exchange.building {
         exchange.path(target.text)
         exchange.asks(
@@ -298,6 +299,7 @@ private fun Caller.exchangeOf(
             track,
             asked.silence.or(core.settings.silence),
         )
+        exchange.asksOfRefusals(asked.resend, asked.refusals)
         for (i in asked.names.indices) exchange.header(asked.names[i], asked.values[i])
     }
     return exchange

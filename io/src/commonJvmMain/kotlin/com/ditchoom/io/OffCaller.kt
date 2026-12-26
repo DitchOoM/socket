@@ -15,8 +15,11 @@ class OffCaller private constructor() {
     companion object {
         private val proof = OffCaller()
 
+        /** Counted apart from Dispatchers.IO's 64, which an app may have blocked in calls that wait for the very open this prepares. */
+        private val threads = Dispatchers.IO.limitedParallelism(4)
+
         /** Runs [work] on the blocking-work threads and answers what it made. */
-        suspend fun <T> run(work: (OffCaller) -> T): T = withContext(Dispatchers.IO) { work(proof) }
+        suspend fun <T> run(work: (OffCaller) -> T): T = withContext(threads) { work(proof) }
 
         /**
          * The proof for code that is on a thread of the library's own already. The caller vouches for it; every use is found by

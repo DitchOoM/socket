@@ -27,8 +27,8 @@ before="
 :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-call:jvmTest
 :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :http-core:jvmTest
 :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest
-:http1:wasmJsNodeTest :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http-json:jvmTest
-:http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-ksp:test :http2:jvmTest
+:http1:wasmJsNodeTest :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http-json:jvmTest :http-okhttp:jvmTest
+:http-json:testDebugUnitTest :http-okhttp:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-ksp:test :http2:jvmTest
 :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :address:wasmJsNodeTest :file:wasmJsNodeTest
 :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest :tcp-testkit:wasmJsNodeTest :address:jsNodeTest
 :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest

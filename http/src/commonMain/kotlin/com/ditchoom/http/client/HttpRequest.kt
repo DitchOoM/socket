@@ -2,6 +2,7 @@ package com.ditchoom.http.client
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.Redirects
 import com.ditchoom.http.Url
@@ -9,7 +10,9 @@ import com.ditchoom.http.UrlParse
 import com.ditchoom.http.Versions
 import com.ditchoom.http.checkField
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.FieldsWriter
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.sansio.call.Step
 
 /** What a request says of a setting: nothing (the client's holds), or its own. */
 internal sealed interface Said<out T> {
@@ -26,6 +29,15 @@ internal fun <T> Said<T>.or(clients: T): T =
         is Said.Own -> value
     }
 
+/** How much a call read by a block keeps of the content of an answer that is no 2xx. */
+internal sealed interface RefusalKept {
+    /** Its start, as [HttpSettings.evidence] says. */
+    object Start : RefusalKept
+
+    /** All of it, up to [HttpSettings.maxContentBytes]. */
+    object Whole : RefusalKept
+}
+
 /** What a request asks beyond its method and URL. */
 internal class Asked(
     val names: Array<FieldName>,
@@ -34,6 +46,9 @@ internal class Asked(
     val redirects: Said<Redirects>,
     val versions: Said<Versions>,
     val silence: Said<Silence> = Said.Nothing,
+    val resend: Said<Resend> = Said.Nothing,
+    val refusals: RefusalKept = RefusalKept.Start,
+    val steps: List<Step<FieldsWriter>> = emptyList(),
 ) {
     fun with(
         names: Array<FieldName> = this.names,
@@ -42,7 +57,10 @@ internal class Asked(
         redirects: Said<Redirects> = this.redirects,
         versions: Said<Versions> = this.versions,
         silence: Said<Silence> = this.silence,
-    ): Asked = Asked(names, values, content, redirects, versions, silence)
+        resend: Said<Resend> = this.resend,
+        refusals: RefusalKept = this.refusals,
+        steps: List<Step<FieldsWriter>> = this.steps,
+    ): Asked = Asked(names, values, content, redirects, versions, silence, resend, refusals, steps)
 
     companion object {
         val Nothing = Asked(emptyArray(), emptyArray(), HttpContent.None, Said.Nothing, Said.Nothing)
@@ -106,6 +124,21 @@ public class HttpRequest private constructor(
 
     /** This request ending after [silence] without progress, whatever its client's settings; [Silence.Off] for none. */
     public fun withSilence(silence: Silence): HttpRequest = HttpRequest(method, url, asked.with(silence = Said.Own(silence)))
+
+    /** This request sent again by the client only as [resend] says, whatever its settings. For another client's API put over this one. */
+    @InternalHttpApi
+    public fun withResend(resend: Resend): HttpRequest = HttpRequest(method, url, asked.with(resend = Said.Own(resend)))
+
+    /**
+     * This request keeping an answer that is no 2xx whole, up to [HttpSettings.maxContentBytes] in place of the start that [HttpSettings.evidence]
+     * keeps. For another client's API put over this one, whose callers read every answer.
+     */
+    @InternalHttpApi
+    public fun withWholeRefusals(): HttpRequest = HttpRequest(method, url, asked.with(refusals = RefusalKept.Whole))
+
+    /** This request with the fields [step] adds after its own, as [HttpOrigin.step] adds them: octets, and a `Content-Type` without content. */
+    @InternalHttpApi
+    public fun withStep(step: Step<FieldsWriter>): HttpRequest = HttpRequest(method, url, asked.with(steps = asked.steps + step))
 
     // The method alone: a URL may hold a token.
     override fun toString(): String = "HttpRequest($method, fields=${asked.names.size}, ${asked.content})"

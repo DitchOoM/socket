@@ -249,11 +249,15 @@ internal class AnswerReader(
         return kept
     }
 
-    /** How big the content was of which [n] bytes came: what a cut or a bound left out is not known. */
+    /**
+     * How big the content was of which [n] bytes came: what a cut or a bound left out is not known, but a bound of ours left out one byte at
+     * least, which tells it from a content the server cut.
+     */
     private fun sizeOf(
         r: Reception,
         n: Int,
     ): OriginalSize {
+        if (content.how === ContentCame.TooMuch) return OriginalSize.AtLeast(n + 1L)
         val isWhole = r.outcome == Reception.O_ANSWERED && content.how === ContentCame.Whole
         return if (isWhole) OriginalSize.Exactly(n.toLong()) else OriginalSize.AtLeast(n.toLong())
     }

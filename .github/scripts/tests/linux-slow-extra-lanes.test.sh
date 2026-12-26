@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The four lanes added to slow-jvm-modules on 2026-12-23 (each a runner of its own, beside the others, left out of a quick run):
 #   jdk17 udp                      :udp:jvmTest on a JDK 17 launcher, in a network namespace (.github/scripts/netns-run.sh)
-#   jdk17 file and network-monitor :file:jvmTest :network-monitor:jvmTest on a JDK 17 launcher
+#   jdk17 file and network-monitor :file:jvmTest :network-monitor:jvmTest :http-okhttp:jvmTest on a JDK 17 launcher
 #   retained tcp / retained quic   :tcp:retainedMemoryTest and :quic-quiche:retainedMemoryTest
 #   network walk                   :quic-quiche:networkWalkTest, the walk of a device's network readings past the depth a pull request runs
 # Each must be able to fail: the Run step may not hide a red (no continue-on-error, no `|| true`), the launcher it asks for must be
@@ -26,7 +26,7 @@ legs = {}
 for blk in re.finditer(r'          - name: "([^"]+)"\n((?:            [a-z]+: "[^"]*"\n)+)', code):
     legs[blk[1]] = dict(re.findall(r'([a-z]+): "([^"]*)"', blk[2]))
 want = {
-    "jdk17 udp": ":udp:jvmTest", "jdk17 file and network-monitor": ":file:jvmTest :network-monitor:jvmTest",
+    "jdk17 udp": ":udp:jvmTest", "jdk17 file and network-monitor": ":file:jvmTest :network-monitor:jvmTest :http-okhttp:jvmTest",
     "retained tcp": ":tcp:retainedMemoryTest", "retained quic": ":quic-quiche:retainedMemoryTest",
     "network walk": ":quic-quiche:networkWalkTest",
     "http3": ":http3:jvmTest", "http-tunnel": ":http-tunnel:jvmTest",

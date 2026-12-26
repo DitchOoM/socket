@@ -86,6 +86,9 @@ task :http-json wasmJsBrowserTest
 task :http-json wasmJsNodeTest
 task :http-json watchosSimulatorArm64Test
 task :http-ksp test
+task :http-okhttp jvmAllocationTest
+task :http-okhttp jvmTest
+task :http-okhttp testDebugUnitTest
 task :http-quic iosSimulatorArm64Test
 task :http-quic jsBrowserTest
 task :http-quic jsNodeTest

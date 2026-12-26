@@ -970,7 +970,6 @@ udp/src/linkContractTest/kotlin/com/ditchoom/udp/SocketLinkContract.kt|S|1|a tes
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|N|2|(b) releaseDescriptor on the last out of the handoff: after the ring ops were cancelled (a close), and from a send, which cannot wait, when it is the last one out: a local close
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
-udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxSocketAddress.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxSocketAddress.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/MulticastIoUringDatagramChannel.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/UdpSocket.linux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -1027,7 +1026,6 @@ tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/TcpSeat.kt|Z:nullable|2
 tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/ThreadMark.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/UnsentLimit.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/WriteCoalescing.kt|Z:bare-exception|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
-udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/AppleSocketAddress.kt|Z:bare-exception|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/AppleSocketAddress.kt|Z:nullable|7|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/DarwinDatagramEngine.kt|Z:nullable|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/DarwinSourcePinning.kt|Z:nullable|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
@@ -1297,6 +1295,7 @@ quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/DecodeRateMea
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/EdgeEndOrderTests.kt|TC|4|burn-down: convert to a clock of the test's own
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/EdgeUnreadAtEndTests.kt|TC|3|burn-down: convert to a clock of the test's own
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/FakeNetworkQuicTests.kt|TC|1|burn-down: convert to a clock of the test's own
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/FirstSocketRefusedTests.kt|TC|1|a loop set's thread needs a running clock; no socket opens and nothing is timed
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/LentTestSupport.kt|TC|2|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/ListenerCloseReportTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/ListenerStopsAcceptingTests.kt|TC|1|burn-down: convert to a clock of the test's own
@@ -1504,7 +1503,6 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/CodecWriteAbMeasurement.kt
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/RecordedIoAllocationTest.kt|TC|1|CPU or allocation proof: it counts what the real loops cost
 tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/AbPlatform.kt|TC|1|real integration: what is proven is the operating system's own
 tcp/src/seatSharedTest/kotlin/com/ditchoom/tcp/internal/seat/WriteCoalescingTest.kt|TC|7|burn-down: convert to a clock of the test's own
-http/src/commonMain/kotlin/com/ditchoom/http/client/Reception.kt|CE|1|the silent-call verdict: this attempt WAS silent (CallSilent), and the failure it was handed is not an end it could have kept
 http/src/jvmTest/kotlin/com/ditchoom/http/client/AgeClockAllocationTest.kt|TC|1|CPU or allocation proof: it counts what the real loops cost
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/NeutralReads.kt|CE|2|maps WebTransportRead results, not a Failure: PeerFinished is a plain finish, and the else is a result a stream's read never answers (Broken keeps its failure through asEnd)
 http3/src/androidInstrumentedTest/kotlin/com/ditchoom/http/h3/AndroidLocalNetworkDeniedTest.kt|TC|1|burn-down: convert to a clock of the test's own
@@ -1528,3 +1526,12 @@ io/src/commonTest/kotlin/com/ditchoom/io/KeptBytesTests.kt|TC|1|burn-down: a tes
 io/src/commonTest/kotlin/com/ditchoom/io/LookForLossTests.kt|TC|1|burn-down: a test of what the bytes do with no deadline in it, on the process clock the class had as its default until it had none
 io/src/jvmTest/kotlin/com/ditchoom/io/KeepAllAllocationTest.kt|TC|1|burn-down: a test of what the bytes do with no deadline in it, on the process clock the class had as its default until it had none
 io/src/jvmTest/kotlin/com/ditchoom/io/chunk/ReadAgainstLookLincheckTest.kt|TC|1|burn-down: a test of what the bytes do with no deadline in it, on the process clock the class had as its default until it had none
+# http-okhttp: the adapter's blocking edges and its real-server tests.
+http-okhttp/src/commonJvmMain/kotlin/com/ditchoom/http/okhttp/Flight.kt|BW|1|the app's own thread reading Response.body().source() is the one that waits: OkHttp's Source API is blocking; this never runs on a connection's or the main thread's loop (enqueue runs on OkHttp's dispatcher)
+http-okhttp/src/commonJvmMain/kotlin/com/ditchoom/http/okhttp/Wire.kt|BW|1|the app's RequestBody.writeTo runs on callThreads, which has no bound, and its Okio sink is blocking: each write waits for the connection to take the piece (this is the back pressure)
+http-okhttp/src/commonJvmMain/kotlin/com/ditchoom/http/okhttp/Settings.kt|Z:nullable|2|OkHttp's own getters are nullable (a socket factory and a trust manager that a call may carry apart): the pair is made one sealed state here, at the boundary, and nothing nullable goes on
+http-okhttp/src/jvmTest/kotlin/com/ditchoom/http/okhttp/FullPoolsTests.kt|RT|2|the proof is real pools with every thread held at once; the 60 s awaits are hang guards, nothing is paced
+http-okhttp/src/jvmTest/kotlin/com/ditchoom/http/okhttp/Http11AndWebSocketTests.kt|RT|2|real integration: a real loopback server, a real OkHttp dispatcher and threads; the 30 s awaits are hang guards, nothing is paced
+http-okhttp/src/jvmTest/kotlin/com/ditchoom/http/okhttp/RetrofitTest.kt|RT|1|real integration: a real loopback server, a real OkHttp dispatcher and threads; the 30 s awaits are hang guards, nothing is paced
+http-okhttp/src/jvmTest/kotlin/com/ditchoom/http/okhttp/StreamingTests.kt|RT|5|real integration: a real loopback server, a real OkHttp dispatcher and threads; the 30 s awaits are hang guards, nothing is paced
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/FailedServeClosesItsSocketTests.kt|TC|1|real integration: a serve of ours binds the kernel's loopback, and the port is bound again after its failure

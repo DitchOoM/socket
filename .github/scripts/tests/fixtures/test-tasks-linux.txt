@@ -67,6 +67,9 @@ task :http-json testDebugUnitTest
 task :http-json wasmJsBrowserTest
 task :http-json wasmJsNodeTest
 task :http-ksp test
+task :http-okhttp jvmAllocationTest
+task :http-okhttp jvmTest
+task :http-okhttp testDebugUnitTest
 task :http-quic jsBrowserTest
 task :http-quic jsNodeTest
 task :http-quic jvmAllocationTest

@@ -1113,9 +1113,9 @@ jobs:
           # The HTTP modules, and behind them the conformance tools that drive them (h3spec, h2spec) and the error tables under a German locale.
           - name: "JVM / HTTP and conformance"
             slug: "jvm-http"
-            compile: ":http-core:jvmTestClasses :http-json:jvmTestClasses :api-ksp:testClasses :http-ksp:testClasses :http-testkit:jvmTestClasses :http1-testkit:jvmTestClasses :http1:jvmTestClasses :http2:jvmTestClasses :http2-testkit:jvmTestClasses :http:jvmTestClasses"
+            compile: ":http-core:jvmTestClasses :http-json:jvmTestClasses :http-okhttp:jvmTestClasses :api-ksp:testClasses :http-ksp:testClasses :http-testkit:jvmTestClasses :http1-testkit:jvmTestClasses :http1:jvmTestClasses :http2:jvmTestClasses :http2-testkit:jvmTestClasses :http:jvmTestClasses"
             tasks: >-
-              :http1-testkit:jvmTest :http-testkit:jvmTest :http-core:jvmTest :http1:jvmTest :http:jvmTest :http-json:jvmTest :http-ksp:test :api-ksp:test :api-ksp:testC1 :http2:jvmTest :http2-testkit:jvmTest
+              :http1-testkit:jvmTest :http-testkit:jvmTest :http-core:jvmTest :http1:jvmTest :http:jvmTest :http-json:jvmTest :http-okhttp:jvmTest :http-ksp:test :api-ksp:test :api-ksp:testC1 :http2:jvmTest :http2-testkit:jvmTest
           - name: "JS / Wasm"
             slug: "js"
             compile: "jsTestClasses wasmJsTestClasses compileTestDevelopmentExecutableKotlinJs compileTestDevelopmentExecutableKotlinWasmJs"
@@ -1138,7 +1138,7 @@ jobs:
               :transport-network:testDebugUnitTest :testkit:testDebugUnitTest :testsuite:testDebugUnitTest :http3:testDebugUnitTest :webtransport:testDebugUnitTest
               :io:testDebugUnitTest :io-loop:testDebugUnitTest :udp:testDebugUnitTest :udp-natives:testDebugUnitTest :outcome:testDebugUnitTest
               :sans-io:testDebugUnitTest :sans-io-testkit:testDebugUnitTest :sans-io-call:testDebugUnitTest :http-core:testDebugUnitTest :http1:testDebugUnitTest
-              :http:testDebugUnitTest :http-json:testDebugUnitTest :http2:testDebugUnitTest :address:testDebugUnitTest :file:testDebugUnitTest
+              :http:testDebugUnitTest :http-json:testDebugUnitTest :http-okhttp:testDebugUnitTest :http2:testDebugUnitTest :address:testDebugUnitTest :file:testDebugUnitTest
               :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest
               :tcp-testkit:testDebugUnitTest :docs-samples:checkDocSamples
     steps:
@@ -1910,10 +1910,11 @@ jobs:
             wrap: ".github/scripts/netns-run.sh"
             netns: "true"
           # :file and :network-monitor keep their Java 21 classes as plain directories on the test classpath, so a 17 launcher runs them.
+          # :http-okhttp runs here too: it is the adapter an Android app on a Java 17 runtime puts under OkHttp, and no other lane runs it on a 17 launcher.
           - name: "jdk17 file and network-monitor"
             slug: "jdk17-file-nm"
-            tasks: ":file:jvmTest :network-monitor:jvmTest"
-            compile: ":file:jvmTestClasses :network-monitor:jvmTestClasses"
+            tasks: ":file:jvmTest :network-monitor:jvmTest :http-okhttp:jvmTest"
+            compile: ":file:jvmTestClasses :network-monitor:jvmTestClasses :http-okhttp:jvmTestClasses"
             interop: "false"
             launcher: "17"
             args: "-PjfrEvidence -PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64"
@@ -3519,8 +3520,12 @@ jobs:
         shard:
           - name: "root"
             tasks: ":lincheckTest :tcp:lincheckTest"
+          # Two jobs: :io's and :sans-io's checks each run about as long as the other's, side by side on one 4-core runner. In run 51843608963
+          # both attempts met the step's 45 minutes in the last check (37 minutes on a faster runner for the same commit).
           - name: "modules-io"
-            tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest"
+            tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest"
+          - name: "modules-sans-io"
+            tasks: ":sans-io:lincheckTest :sans-io-call:lincheckTest"
           - name: "modules-http"
             tasks: ":http:lincheckTest"
           # On its own: 21 checks, 863 s of them on a Mac beside :http's 14 (660 s), and the longest single check of the two is 297 s. On one 4-core

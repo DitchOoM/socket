@@ -438,6 +438,12 @@ public class CoreDefaultsCheck {
         ALLOWLISTED_RULES = names;
     }
 
+    /**
+     * Modules that are written to publish but whose build does not apply the publishing plugin yet (they are not in socket-bom/published-artifacts.txt):
+     * every production rule scans them as it will once they publish. The commit that publishes a module takes it out of here.
+     */
+    static final Set<String> PENDING_PUBLICATION = Set.of("http-okhttp");
+
     /** The modules that publish: those whose build applies the maven publish plugin. */
     static List<String> publishedModules(Path root) throws IOException {
         List<String> modules = new ArrayList<>();
@@ -447,7 +453,7 @@ public class CoreDefaultsCheck {
                 Path build = dir.resolve("build.gradle.kts");
                 if (!Files.isRegularFile(build)) continue;
                 String text = Files.readString(build);
-                if (text.contains("maven.publish") || text.contains("mavenPublish")) modules.add(dir.getFileName().toString());
+                if (text.contains("maven.publish") || text.contains("mavenPublish") || PENDING_PUBLICATION.contains(dir.getFileName().toString())) modules.add(dir.getFileName().toString());
             }
         }
         return modules;
@@ -3047,7 +3053,7 @@ public class CoreDefaultsCheck {
      */
     /** The files :http3 had before :socket-http3 merged into it: frames, error codes, field sections and QPACK's state. */
     static final Set<String> HTTP3_WIRE = Set.of(
-        "CriticalStreamGuard.kt", "Http3ErrorCode.kt", "Http3Fault.kt", "Http3Frame.kt", "Http3FrameHead.kt",
+        "CriticalStreamGuard.kt", "Http3ErrorCode.kt", "Http3Frame.kt", "Http3FrameHead.kt",
         "Http3LengthCodec.kt", "Http3StreamId.kt", "Http3Violation.kt", "Qpack.kt", "QpackAcknowledgments.kt",
         "QpackBlockedStreams.kt", "QpackDecoder.kt", "QpackDynamicTable.kt", "QpackEncoder.kt", "QpackFieldSectionCodec.kt",
         "QpackFieldSectionPrefix.kt", "QpackHuffman.kt", "QpackInsertCount.kt", "QpackInstructions.kt",

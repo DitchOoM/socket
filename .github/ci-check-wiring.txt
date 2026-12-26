@@ -2,6 +2,8 @@
 # Checked by .github/scripts/ci-check-wiring.py (and, by removing each line in turn, by .github/scripts/tests/ci-check-wiring.test.sh).
 # <check> | <workflow file> | <job key> | <text a non-comment line of that job must contain>
 Ownership names (OwnershipNamesCheck) | source-checks.yaml | source-checks | OwnershipNamesCheck
+Internal exceptions (InternalThrowablesCheck) | source-checks.yaml | source-checks | InternalThrowablesCheck
+Names of losses (LossKindNamesCheck) | source-checks.yaml | source-checks | LossKindNamesCheck
 JDK 17 launcher exclude lists (Jdk17LauncherExcludesCheck) | source-checks.yaml | source-checks | Jdk17LauncherExcludesCheck
 Seven defaults (CoreDefaultsCheck, all rules) | source-checks.yaml | source-checks | scripts/CoreDefaultsCheck.java --rules=all
 Self-tests of the Java checks (--selftest) | source-checks.yaml | source-checks | --selftest
@@ -18,7 +20,10 @@ Test tasks all run or named (test-coverage.py), Apple | build-apple.yaml | kn-te
 Every AAR with a native library keeps its native methods (AarJniRulesCheck) | review.yaml | android-minsdk-consumer | scripts/AarJniRulesCheck.java --repo
 :udp:jvmTest on a JDK 17 launcher, in a namespace of its own | build-linux.yaml | slow-jvm-modules | .github/scripts/netns-run.sh
 :udp:jvmTest on a JDK 17 launcher | build-linux.yaml | slow-jvm-modules | tasks: ":udp:jvmTest"
-:file and :network-monitor jvmTest on a JDK 17 launcher | build-linux.yaml | slow-jvm-modules | tasks: ":file:jvmTest :network-monitor:jvmTest"
+:file and :network-monitor jvmTest on a JDK 17 launcher | build-linux.yaml | slow-jvm-modules | tasks: ":file:jvmTest :network-monitor:jvmTest :http-okhttp:jvmTest"
+:http-okhttp jvmTest on JDK 25, with the HTTP modules | build-linux.yaml | checks-tests | :http-okhttp:jvmTest
+:http-okhttp unit tests on the Android library | build-linux.yaml | checks-tests | :http-okhttp:testDebugUnitTest
+:http-okhttp jvmTest on Windows (JDK 25 and 21 legs) | review.yaml | build-windows | :http-okhttp:jvmTest
 Retained memory per idle connection, TCP | build-linux.yaml | slow-jvm-modules | tasks: ":tcp:retainedMemoryTest"
 Retained memory per idle connection, QUIC | build-linux.yaml | slow-jvm-modules | tasks: ":quic-quiche:retainedMemoryTest"
 Network walk past the pull-request depth, full run | build-linux.yaml | slow-jvm-modules | tasks: ":quic-quiche:networkWalkTest"

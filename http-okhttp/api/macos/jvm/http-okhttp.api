@@ -1,0 +1,15 @@
+public abstract class com/ditchoom/http/okhttp/HttpCallFailure : java/io/IOException {
+	public synthetic fun <init> (Lcom/ditchoom/outcome/Failure;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+}
+
+public final class com/ditchoom/http/okhttp/HttpCallFailure$NoResponse : com/ditchoom/http/okhttp/HttpCallFailure {
+}
+
+public final class com/ditchoom/http/okhttp/HttpCallFailure$NotSent : com/ditchoom/http/okhttp/HttpCallFailure {
+}
+
+public final class com/ditchoom/http/okhttp/OverKt {
+	public static final fun over (Lokhttp3/OkHttpClient;Lcom/ditchoom/http/client/HttpClient;)Lokhttp3/OkHttpClient;
+}
+

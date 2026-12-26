@@ -4,6 +4,7 @@ package com.ditchoom.http.client
 
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldNotAllowed
+import com.ditchoom.http.Method
 import com.ditchoom.http.Refused
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
@@ -70,6 +71,30 @@ class StepTest {
             link.feed("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nme")
             runCurrent()
             assertEquals("me", call.await().success())
+            rig.cut()
+        }
+
+    @Test
+    fun aRequestsOwnStepAddsAContentTypeWithoutContentAndTheNextRequestHasNone() =
+        runTest {
+            val rig = ClientRig()
+            val url = "$PLAIN/x"
+            val typed = HttpRequest.of(Method.Get, url).withStep { fields, _ -> fields.add(FieldNames.ContentType, "application/json") }
+            val first = async { rig.http.send(typed, Bodies.Discard) }
+            runCurrent()
+            val link = rig.link(PLAIN)
+            runCurrent()
+            assertEquals(listOf("application/json"), link.fields("content-type"))
+            assertEquals(emptyList(), link.fields("content-length"))
+            link.feed("HTTP/1.1 204 No Content\r\n\r\n")
+            runCurrent()
+            first.await().success()
+            val second = async { rig.http.send(HttpRequest.of(Method.Get, url), Bodies.Discard) }
+            runCurrent()
+            assertEquals(emptyList(), link.fields("content-type"))
+            link.feed("HTTP/1.1 204 No Content\r\n\r\n")
+            runCurrent()
+            second.await().success()
             rig.cut()
         }
 
