@@ -582,6 +582,10 @@ fun QuicheFlavour.patchLibrary(): String =
         is QuicheFlavour.Diag -> "diag"
     }
 
+/** What quiche would load a config's roots with by itself; .github/scripts/default-roots-check.sh looks for the same in our own sources. */
+val quicheDefaultRootLoaders =
+    listOf("set_default_verify_paths", "CertOpenSystemStore", "load_ca_certs")
+
 /**
  * Applies the patch series (`patches/series`) to the clone at [sourceDir], in order, those for [flavour]'s library.
  *
@@ -633,6 +637,14 @@ fun applyQuichePatches(
             )
         }
     }
+    val loading =
+        canonical.resolve("quiche/src").walkTopDown().filter { it.extension == "rs" }.filter { file ->
+            val text = file.readText()
+            quicheDefaultRootLoaders.any { it in text }
+        }
+    check(
+        loading.none(),
+    ) { "the patched quiche loads default roots in ${loading.toList()}: see patches/0126-roots-are-the-configs-own.patch" }
     logger.lifecycle("Applied the quiche patch series for the $library library (${sourceDir.name})")
 }
 
@@ -1803,6 +1815,17 @@ afterEvaluate {
         // RUST_BACKTRACE is set on every run, local or CI: a panic in quiche (panic = abort) kills the JVM, and the backtrace is
         // all there is to read afterwards. `quiche.currentTest` makes the listener write the running test's name straight to the
         // process's stderr (and to jvm-logs/current-test-<pid>.txt) the moment it starts, which Gradle's own batched output cannot.
+        // Every test of this module runs in a process whose SSL_CERT_FILE vouches for the `localhost` server and for the "other"
+        // authority of TrustTestMaterial: a config that trusted more than its options name would show in every trust test
+        // (JvmNamedAnchorsTests, JvmQuicServerTestSuite.pinnedWrongCaAnchorRejectsPeer).
+        val defaultRoots =
+            layout.buildDirectory
+                .file("tmp/default-roots-of-tests.pem")
+                .get()
+                .asFile
+        val vouchedFor = listOf("localhost.crt", "other-authority.crt").map { projectDir.resolve("testcerts/$it") }
+        doFirst { defaultRoots.apply { parentFile.mkdirs() }.writeText(vouchedFor.joinToString("\n") { it.readText() }) }
+        environment("SSL_CERT_FILE", defaultRoots.path)
         environment("RUST_BACKTRACE", "1")
         systemProperty("quiche.currentTest", File(layout.buildDirectory.get().asFile, "jvm-logs").absolutePath)
         if (providers.gradleProperty("quicCrashDiag").isPresent) {

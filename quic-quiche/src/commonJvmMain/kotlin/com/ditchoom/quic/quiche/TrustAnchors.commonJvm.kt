@@ -21,9 +21,9 @@ private fun writeCaBundleToTempFile(pems: List<String>): String {
 }
 
 /**
- * The client's CA trust anchors: the caller's pinned PEM bundle if it gave one, else, when the peer is verified,
- * the roots of the system's trust, where that is a list of them ([systemTrust]). quiche bundles BoringSSL with no default
- * verify paths and loads anchors only from a file, so the bundle goes through a temporary file.
+ * The CA trust anchors a peer is checked against: the caller's pinned PEM bundle if it gave one, else, when the peer is verified,
+ * the roots of the system's trust, where that is a list of them ([systemTrust]). A quiche config starts
+ * with no anchors and loads them only from a file, so the bundle goes through a temporary file.
  */
 internal actual fun loadTrustAnchors(
     api: QuicheApi,

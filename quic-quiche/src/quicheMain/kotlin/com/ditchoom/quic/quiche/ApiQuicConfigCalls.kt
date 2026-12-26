@@ -60,8 +60,9 @@ internal class ApiQuicConfigCalls(
 }
 
 /**
- * Loads the trust anchors a client verifies its peer against into [config]: the caller's pinned CAs, else the
- * platform's default store where peer verification is on.
+ * Loads the trust anchors the peer is verified against into [config]: the caller's pinned CAs, else, for a client, the
+ * platform's default store where peer verification is on. A config starts with none, so these are all it trusts. A default
+ * store with nothing in it raises [com.ditchoom.quic.NoTrustAnchorsException].
  */
 internal expect fun loadTrustAnchors(
     api: QuicheApi,

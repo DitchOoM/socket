@@ -105,6 +105,12 @@ internal fun resolveVerifyPeer(options: QuicOptions): Boolean =
         options.peerVerification == PeerVerification.Required || options.trustedCaCertificatesPem.isNotEmpty()
     }
 
+/**
+ * Whether a server asks its clients for a certificate: only when it names the authorities to check one against. Without
+ * them nothing could vouch for a certificate, so none is asked for and the client is served without one.
+ */
+internal fun asksForClientCertificate(options: QuicOptions): Boolean = options.trustedCaCertificatesPem.isNotEmpty()
+
 /** The [Deadline] every stream on a connection built from [options] gets: [QuicOptions.streamReadPolicy]. */
 internal fun resolveStreamReadPolicy(options: QuicOptions): Deadline = options.streamReadPolicy
 
@@ -205,8 +211,12 @@ internal fun applyQuicOptions(
         },
     )
     calls.setActiveConnectionIdLimit(options.activeConnectionIdLimit)
-    // Peer verification policy — see [resolveVerifyPeer].
-    calls.verifyPeer(resolveVerifyPeer(options))
+    calls.verifyPeer(
+        when (role) {
+            QuicRole.Client -> resolveVerifyPeer(options)
+            QuicRole.Server -> asksForClientCertificate(options)
+        },
+    )
 
     // Congestion control
     calls.setCcAlgorithm(options.congestionControl.quicheValue)

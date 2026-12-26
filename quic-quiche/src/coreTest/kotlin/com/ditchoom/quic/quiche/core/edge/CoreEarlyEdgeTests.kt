@@ -41,6 +41,7 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.core.testing.readTestText
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -157,8 +158,8 @@ class CoreEarlyEdgeTests {
             withTimeout(60.seconds) {
                 mint().use { certificate ->
                     certificate.withPemFiles { clientTls ->
-                        val trusting = { api: QuicheApi -> TrustingApi(api, clientTls.certChainPath) }
-                        withHeldServer(serverOptions.withPeerVerification(PeerVerification.Required), trusting) { server, hold ->
+                        val naming = serverOptions.withTrustedCaCertificatesPem(listOf(readTestText(clientTls.certChainPath)))
+                        withHeldServer(naming) { server, hold ->
                             val started = Channel<Pair<ConnectionPhase, QuicPeerLeaf>>(Channel.UNLIMITED)
                             val serving =
                                 serve(server) {
@@ -297,10 +298,9 @@ class CoreEarlyEdgeTests {
     /** A core server whose quiche drops inbound Handshake datagrams while [HandshakeHold.holding]. */
     private suspend fun withHeldServer(
         options: QuicOptions,
-        wrap: (QuicheApi) -> QuicheApi = { it },
         block: suspend CoroutineScope.(CoreServer, HandshakeHold) -> Unit,
     ) {
-        val api = HandshakeHoldApi(wrap(platformQuicheApi()))
+        val api = HandshakeHoldApi(platformQuicheApi())
         val server =
             coreServe(
                 mismatch = MismatchResponse.Fail,
@@ -438,17 +438,6 @@ internal class PresentingApi(
         inner.configNew(version).also { config ->
             assertEquals(0, withPath(tls.certChainPath) { inner.configLoadCertChainFromPemFile(config, it) }, "the client's chain loads")
             assertEquals(0, withPath(tls.privKeyPath) { inner.configLoadPrivKeyFromPemFile(config, it) }, "the client's key loads")
-        }
-}
-
-/** A server's quiche that verifies its clients against the certificate at [anchor]: every config it makes trusts it. */
-internal class TrustingApi(
-    private val inner: QuicheApi,
-    private val anchor: String,
-) : QuicheApi by inner {
-    override fun configNew(version: Int): QuicheConfig =
-        inner.configNew(version).also { config ->
-            assertEquals(0, withPath(anchor) { inner.configLoadVerifyLocationsFromFile(config, it) }, "the client's certificate is trusted")
         }
 }
 

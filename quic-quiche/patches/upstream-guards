@@ -126,3 +126,4 @@ sim/0089-told-skips.patch	quiche/src/lib.rs	PRESENT	        if pkt_num_manager.s
 0123-shared-id-leaves-left-paths.patch	-	KEEP		cargo test -p quiche --lib: a_client_with_one_id_is_followed_to_every_address, repeated_passive_migration_reuses_path
 0124-connection-credit-follows-reads.patch	quiche/src/lib.rs	PRESENT	            if flow_control.should_update_max_data() &&\n                flow_control.max_data() < flow_control.max_data_next()\n	cargo test -p quiche --lib: a_stream_that_is_read_goes_on_beside_unread_ones; ConnectionRoomTests
 0125-receive-room-ffi.patch	quiche/src/ffi.rs	ABSENT	fn quiche_conn_recv_room	cargo test -p quiche --lib: room_is_left_while_a_stream_waits_for_a_gap; ConnectionRoomTests and VendoredQuicheHeaderSyncTest
+0126-roots-are-the-configs-own.patch	quiche/src/tls/mod.rs	PRESENT	            ctx.load_ca_certs()?;\n	NamedAnchorsTests

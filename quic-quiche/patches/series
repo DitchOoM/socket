@@ -107,3 +107,4 @@ sim/0089-told-skips.patch  sim
 0123-shared-id-leaves-left-paths.patch
 0124-connection-credit-follows-reads.patch
 0125-receive-room-ffi.patch
+0126-roots-are-the-configs-own.patch

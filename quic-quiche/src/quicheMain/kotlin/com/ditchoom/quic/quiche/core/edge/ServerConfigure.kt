@@ -15,10 +15,12 @@ import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.ReceiveCeiling
 import com.ditchoom.quic.quiche.applyQuicOptions
 import com.ditchoom.quic.quiche.applySessionTicketKeys
+import com.ditchoom.quic.quiche.asksForClientCertificate
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
+import com.ditchoom.quic.quiche.loadTrustAnchors
 import com.ditchoom.quic.quiche.pemFileAt
 
-/** Applies the certificate, ALPN, options, handshake rule and session ticket keys to [quicheConfig]; an unusable identity is refused. */
+/** Applies the certificate, ALPN, options, the authorities a client's certificate is checked against, handshake rule and session ticket keys to [quicheConfig]; an unusable identity is refused. */
 internal fun configureServer(
     api: QuicheApi,
     quicheConfig: QuicheConfig,
@@ -34,6 +36,7 @@ internal fun configureServer(
         factory,
     ).use { api.configSetApplicationProtos(quicheConfig, addressOf(it), it.remaining()) }
     applyQuicOptions(options.forQuiche(QuicRole.Server), ApiQuicConfigCalls(api, quicheConfig), QuicRole.Server, ceiling)
+    if (asksForClientCertificate(options)) loadTrustAnchors(api, quicheConfig, options, factory)
     handshake.applyTo(api, quicheConfig)
     api.applySessionTicketKeys(quicheConfig, tls.sessionTicketKeys, factory)
 }

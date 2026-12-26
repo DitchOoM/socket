@@ -424,7 +424,10 @@ class QuicOptions
          * spare pool of every client that connects, so there is no reason to lower it below 4.
          */
         val activeConnectionIdLimit: Long,
-        /** Whether the peer's certificate chain is verified: [PeerVerification.Required] by default. */
+        /**
+         * Whether a client verifies its server's certificate chain: [PeerVerification.Required] by default. On a server it changes
+         * nothing: a server checks its clients' certificates when [trustedCaCertificatesPem] names authorities, and only then.
+         */
         val peerVerification: PeerVerification,
         /**
          * Trusted CA certificates (PEM, one `-----BEGIN CERTIFICATE-----` block per entry)
@@ -438,10 +441,15 @@ class QuicOptions
          * `quiche_config_load_verify_locations_from_file`. Each anchor must be a CA certificate
          * (`basicConstraints` `CA:TRUE`). Supplying anchors forces peer verification on (overriding
          * [PeerVerification.Skipped]), so validation is real chain evaluation against the pinned anchors —
-         * not a bypass.
+         * not a bypass. They are all that is trusted: no file, folder or store of the system counts beside them.
          *
-         * Empty (the default) verifies against the default roots: the JVM trust store (`cacerts`), the
-         * system CA bundle on Linux, `/etc/ssl/cert.pem` on macOS, and on iOS/tvOS/watchOS the device's own
+         * **On a server** they are the authorities a client's certificate has to lead to. A server that names some asks every client
+         * for a certificate and refuses one of another authority, but **a client that sends none is served all the same**: that is no
+         * client authentication yet, see [QuicPeerLeaf]. A server that names none asks for no certificate.
+         *
+         * Empty (the default) makes a client verify against the default roots: the JVM trust store (`cacerts`), the
+         * system CA bundle on Linux and `/etc/ssl/cert.pem` on macOS (both with what the environment's `SSL_CERT_FILE` and
+         * `SSL_CERT_DIR` name; where there is no certificate at all a connect fails with [NoTrustAnchorsException]), and on iOS/tvOS/watchOS the device's own
          * trust store through Security.framework (MDM and user roots, OS revocation) — or the bundled Mozilla
          * roots, if [appleTrustSource] asks for them. On Android the platform's trust manager decides.
          */

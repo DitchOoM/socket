@@ -338,7 +338,16 @@ class QuicHandshakeFacts(
     val peerLeaf: QuicPeerLeaf,
 )
 
-/** The leaf certificate a connection's peer presented in its handshake. */
+/**
+ * The leaf certificate a connection's peer presented in its handshake.
+ *
+ * **On a server this is the only sign of client authentication, and your code has to read it.** A server that names authorities in
+ * [QuicOptions.trustedCaCertificatesPem] refuses a certificate that does not lead to one of them, but serves a client that sends no
+ * certificate: that connection is [NotPresented]. If only known clients may be served, close the connection unless this is [Presented].
+ * [Presented] says that one of the named authorities vouches for the client, not which client it is: compare
+ * [sha256][Presented.sha256] with the certificates you know for that. A server that names no authority asks for no certificate and always
+ * reads [NotPresented].
+ */
 sealed interface QuicPeerLeaf {
     /** The peer presented a certificate; [sha256] is the SHA-256 of its leaf's DER encoding. */
     @Value
@@ -348,7 +357,7 @@ sealed interface QuicPeerLeaf {
         override fun toString(): String = "Presented($sha256)"
     }
 
-    /** The peer presented none: a client asked for no certificate, or quiche could not hand it over. */
+    /** The peer presented none: a client that was asked for one and has none, or was not asked, or quiche could not hand it over. */
     data object NotPresented : QuicPeerLeaf
 }
 

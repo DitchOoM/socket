@@ -1,0 +1,143 @@
+Patch:  roots-are-the-configs-own
+For:    A new config starts with no trusted roots on every system: it loads no default file, no default folder and, on Windows, no
+        system store. What it trusts is what is loaded into it, which is what QuicOptions and the platform's own default say.
+Proof:  NamedAnchorsTests (JVM, macOS, Linux); .github/scripts/tests/default-roots-check.test.sh
+Kind:   our choice: quiche loads BoringSSL's default paths, or Windows's Root store, into every config
+Order:  any
+
+---
+diff --git a/quiche/src/tls/mod.rs b/quiche/src/tls/mod.rs
+--- a/quiche/src/tls/mod.rs
++++ b/quiche/src/tls/mod.rs
+@@ -88,26 +88,12 @@ struct X509_VERIFY_PARAM {
+     _unused: c_void,
+ }
+ 
+-#[allow(non_camel_case_types)]
+-#[repr(transparent)]
+-#[cfg(windows)]
+-struct X509_STORE {
+-    _unused: c_void,
+-}
+-
+ #[allow(non_camel_case_types)]
+ #[repr(transparent)]
+ struct X509_STORE_CTX {
+     _unused: c_void,
+ }
+ 
+-#[allow(non_camel_case_types)]
+-#[repr(transparent)]
+-#[cfg(windows)]
+-struct X509 {
+-    _unused: c_void,
+-}
+-
+ #[allow(non_camel_case_types)]
+ #[repr(transparent)]
+ struct STACK_OF {
+@@ -143,8 +129,8 @@ impl Context {
+ 
+             ctx.set_session_callback();
+ 
+-            ctx.load_ca_certs()?;
+-
++            // socket-named-roots: no default file, folder or system store is
++            // loaded. A config trusts what the application loads into it.
+             Ok(ctx)
+         }
+     }
+@@ -211,63 +197,6 @@ impl Context {
+         })
+     }
+ 
+-    #[cfg(not(windows))]
+-    fn load_ca_certs(&mut self) -> Result<()> {
+-        unsafe { map_result(SSL_CTX_set_default_verify_paths(self.as_mut_ptr())) }
+-    }
+-
+-    #[cfg(windows)]
+-    fn load_ca_certs(&mut self) -> Result<()> {
+-        unsafe {
+-            let cstr = ffi::CString::new("Root").map_err(|_| Error::TlsFail)?;
+-            let sys_store =
+-                windows_sys::Win32::Security::Cryptography::CertOpenSystemStoreA(
+-                    0,
+-                    cstr.as_ptr() as windows_sys::core::PCSTR,
+-                );
+-            if sys_store.is_null() {
+-                return Err(Error::TlsFail);
+-            }
+-
+-            let ctx_store = SSL_CTX_get_cert_store(self.as_mut_ptr());
+-            if ctx_store.is_null() {
+-                return Err(Error::TlsFail);
+-            }
+-
+-            let mut ctx_p = windows_sys::Win32::Security::Cryptography::CertEnumCertificatesInStore(
+-                sys_store,
+-                ptr::null(),
+-            );
+-
+-            while !ctx_p.is_null() {
+-                let in_p = (*ctx_p).pbCertEncoded as *const u8;
+-
+-                let cert = d2i_X509(
+-                    ptr::null_mut(),
+-                    &in_p,
+-                    (*ctx_p).cbCertEncoded as i32,
+-                );
+-                if !cert.is_null() {
+-                    X509_STORE_add_cert(ctx_store, cert);
+-                }
+-
+-                X509_free(cert);
+-
+-                ctx_p = windows_sys::Win32::Security::Cryptography::CertEnumCertificatesInStore(
+-                    sys_store, ctx_p,
+-                );
+-            }
+-
+-            // tidy up
+-            windows_sys::Win32::Security::Cryptography::CertFreeCertificateContext(ctx_p);
+-            windows_sys::Win32::Security::Cryptography::CertCloseStore(
+-                sys_store, 0,
+-            );
+-        }
+-
+-        Ok(())
+-    }
+-
+     fn set_session_callback(&mut self) {
+         unsafe {
+             // This is needed to enable the session callback on the client. On
+@@ -1135,12 +1064,6 @@ extern "C" {
+         ctx: *mut SSL_CTX, file: *const c_char, path: *const c_char,
+     ) -> c_int;
+ 
+-    #[cfg(not(windows))]
+-    fn SSL_CTX_set_default_verify_paths(ctx: *mut SSL_CTX) -> c_int;
+-
+-    #[cfg(windows)]
+-    fn SSL_CTX_get_cert_store(ctx: *mut SSL_CTX) -> *mut X509_STORE;
+-
+     fn SSL_CTX_set_verify(
+         ctx: *mut SSL_CTX, mode: c_int,
+         cb: Option<
+@@ -1261,16 +1184,6 @@ extern "C" {
+         param: *mut X509_VERIFY_PARAM, name: *const c_char, namelen: usize,
+     ) -> c_int;
+ 
+-    // X509_STORE
+-    #[cfg(windows)]
+-    fn X509_STORE_add_cert(ctx: *mut X509_STORE, x: *mut X509) -> c_int;
+-
+-    // X509
+-    #[cfg(windows)]
+-    fn X509_free(x: *mut X509);
+-    #[cfg(windows)]
+-    fn d2i_X509(px: *mut X509, input: *const *const u8, len: c_int) -> *mut X509;
+-
+     // ERR
+     fn ERR_peek_error() -> c_uint;
+ 

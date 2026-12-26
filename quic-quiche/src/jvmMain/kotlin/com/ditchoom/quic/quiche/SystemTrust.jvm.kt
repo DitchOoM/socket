@@ -1,34 +1,43 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.quic.NoTrustAnchorsException
+import java.io.File
+import java.io.IOException
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
+
 /** The JVM's default roots, which BoringSSL checks the chain against in the handshake. */
 internal actual val systemTrust: SystemTrust = SystemTrust.Roots(::loadPlatformDefaultCaCertificatesPem)
 
 /**
- * Load the JVM's default CA trust anchors as PEM blocks.
- *
- * quiche's bundled BoringSSL has no default verify paths, so a `verify_peer = true` handshake with no
- * caller-pinned anchors would have an empty trust store and reject every real server. We materialise
- * the platform default store ourselves: [TrustManagerFactory] with a null key store yields the JDK
- * `cacerts` (or `javax.net.ssl.trustStore`), and we PEM-encode each trusted root for [writeCaBundleToTempFile] → `load_verify_locations`.
- *
- * Returns an empty list if no default trust manager / no anchors are available, in which case the
- * caller loads nothing and the handshake behaves as before (BoringSSL default paths, if any).
+ * The JVM's default CA trust anchors as PEM blocks: a [TrustManagerFactory] with a null key store yields the JDK's `cacerts`
+ * (or what `javax.net.ssl.trustStore` names). They are all a client trusts: a quiche config starts with none. A store that
+ * cannot be read or holds nothing raises [NoTrustAnchorsException].
  */
-private fun loadPlatformDefaultCaCertificatesPem(): List<String> =
-    runCatching {
-        val tmf =
-            javax.net.ssl.TrustManagerFactory
-                .getInstance(
-                    javax.net.ssl.TrustManagerFactory
-                        .getDefaultAlgorithm(),
-                )
-        tmf.init(null as java.security.KeyStore?)
-        tmf.trustManagers
-            .filterIsInstance<javax.net.ssl.X509TrustManager>()
-            .flatMap { it.acceptedIssuers.asList() }
-            .distinct()
-            .map { encodeCertificateToPem(it) }
-    }.getOrDefault(emptyList())
+private fun loadPlatformDefaultCaCertificatesPem(): List<String> {
+    val roots =
+        try {
+            val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+            factory.init(null as KeyStore?)
+            factory.trustManagers.filterIsInstance<X509TrustManager>().flatMap { it.acceptedIssuers.asList() }
+        } catch (e: IOException) {
+            throw noRoots(e)
+        } catch (e: GeneralSecurityException) {
+            throw noRoots(e)
+        }
+    if (roots.isEmpty()) throw NoTrustAnchorsException(defaultStores())
+    return roots.distinct().map { encodeCertificateToPem(it) }
+}
+
+private fun noRoots(why: Exception): NoTrustAnchorsException = NoTrustAnchorsException(defaultStores()).apply { initCause(why) }
+
+/** Where JSSE looks for the default trust store: what the property names, or `jssecacerts` without it, then `cacerts`. */
+private fun defaultStores(): List<String> {
+    val (own, common) = listOf("jssecacerts", "cacerts").map { File(System.getProperty("java.home"), "lib/security/$it").path }
+    return listOf(System.getProperty("javax.net.ssl.trustStore") ?: own, common)
+}
 
 /**
  * PEM-encode a single X.509 certificate (`-----BEGIN CERTIFICATE-----` … base64 DER … `-----END…`).

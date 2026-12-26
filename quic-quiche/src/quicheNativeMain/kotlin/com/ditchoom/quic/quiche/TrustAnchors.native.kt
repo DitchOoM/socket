@@ -24,7 +24,8 @@ import platform.posix.unlink
 /**
  * The caller's pinned CAs, through a temporary file (quiche loads anchors only from one); with none pinned and quiche
  * checking the chain in the handshake, this platform's default anchors ([loadDefaultTrustAnchors]). A bundle quiche
- * refuses leaves the store empty, and the handshake then fails verification: that is the failure the caller sees.
+ * refuses leaves the store empty (a config starts with no anchors), and the handshake then fails verification: that is the
+ * failure the caller sees.
  */
 internal actual fun loadTrustAnchors(
     api: QuicheApi,
@@ -68,15 +69,13 @@ internal fun loadPemBundle(
     }
 }
 
-/** Loads the PEM file at [path] as anchors. */
+/** Loads the PEM file at [path] as anchors; quiche's return code, 0 on success. */
 internal fun loadAnchorFile(
     api: QuicheApi,
     config: QuicheConfig,
     path: String,
     bufferFactory: BufferFactory,
-) {
-    withNativePath(path, bufferFactory) { api.configLoadVerifyLocationsFromFile(config, it) }
-}
+): Int = withNativePath(path, bufferFactory) { api.configLoadVerifyLocationsFromFile(config, it) } ?: NO_NATIVE_MEMORY
 
 /** Loads the hashed certificate directory at [path] as anchors; quiche's return code, 0 on success. */
 internal fun loadAnchorDirectory(

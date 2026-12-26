@@ -287,13 +287,15 @@ allocates a managed `ByteArray`, and `BufferFactory.managed()` is heap everywher
 ## Server Certificate Trust
 
 With `peerVerification = PeerVerification.Required` (the default) a client validates the server's chain against the platform's
-anchors: the JVM trust store (`cacerts`), the system CA bundle on Linux, `/etc/ssl/cert.pem` on macOS.
+anchors: the JVM trust store (`cacerts`), the system CA bundle on Linux, `/etc/ssl/cert.pem` on macOS (Linux and macOS with
+Kotlin/Native also load what `SSL_CERT_FILE` and `SSL_CERT_DIR` name; the JVM does not read them).
 On **Android** the platform's own trust manager decides, with the server's name; a refusal is
 `PeerCertificateRejection.ChainNotVerified`. On **iOS, tvOS and watchOS** the device's own trust store decides,
 through Security.framework (`SecTrustEvaluateWithError` with an SSL policy for the server name), so
 roots installed by MDM or the user, OS revocation and certificate-transparency policy all apply.
 `QuicOptions.appleTrustSource = AppleTrustSource.BundledMozillaRoots` swaps that for the Mozilla root
-set compiled into the library. `trustedCaCertificatesPem` pins private anchors on every platform.
+set compiled into the library. `trustedCaCertificatesPem` pins private anchors on every platform: a server has to lead to one of them, and
+nothing the system trusts counts beside them. A host whose default store has no certificate in it fails the connect with `NoTrustAnchorsException`.
 
 For a rule of your own, such as pinning the key of the server's certificate, add a `ServerCertVerifier`
 to `serverCertVerifiers`. Compare the **leaf's** key: the other certificates are what the server sent, and need not be on
@@ -322,6 +324,24 @@ Verifiers are **additive**. With `PeerVerification.Required` (the default), they
 already accepted, so they can narrow trust but never widen it. The first rejection ends the
 connect as `Untrusted`, whose `why` (`TrustFailure.Chain` or `TrustFailure.Pin`) says why, and the server is told with the TLS alert the refusal calls for; the connection is never
 handed to your block, so no application data is sent. A resumed connection's trust was settled by the connection that issued its ticket.
+
+### Client certificates on a server
+
+A server that names authorities in `trustedCaCertificatesPem` asks each client for a certificate. One that does not lead to a named authority is
+refused in the handshake. **A client that sends no certificate is served**, so a server that may serve only known clients has to check this itself,
+before it serves anything:
+
+```kotlin given="connection: QuicConnection"
+import com.ditchoom.quic.QuicPeerLeaf
+
+when (val leaf = connection.handshake.peerLeaf) {
+    is QuicPeerLeaf.Presented -> println("a client with the certificate ${leaf.sha256}")
+    is QuicPeerLeaf.NotPresented -> connection.close() // no certificate: not authenticated
+}
+```
+
+`Presented` says that a named authority vouches for the client; its `sha256` says which certificate it was. A server that names no authority asks for
+none, whatever a client has to offer, and `peerLeaf` is always `NotPresented`. (TLS over TCP has a setting for this: `ClientAuth.Required`.)
 
 ## When the connection moves to another network
 
