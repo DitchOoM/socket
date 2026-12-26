@@ -38,6 +38,12 @@ http1/Client.kt:KeptFromNoBytes defect a machine keeps bytes of a delivery that 
 http/Sites.kt:HeldByNobody defect a connection opened for an origin nobody held
 http/Pieces.kt:PieceOfManyRuns defect an inlet keeps one run a piece
 http-core/RedirectFollower.kt:NoReplyHeld defect a redirect followed with no reply in hand
+http-okhttp/Asking.kt:RequestNotCarried carried Asking.kt an IOException, which is what OkHttp's callers catch: the request is none HTTP allows
+http-okhttp/Route.kt:ProxyNotCarried carried Route.kt an IOException, which is what OkHttp's callers catch: the system asks for a proxy
+http-okhttp/Settings.kt:CallSettingsNotCarried carried Settings.kt an IOException, which is what OkHttp's callers catch: the call is set to what would be lost
+http-okhttp/Settings.kt:SettingsNotCarried defect over is given a client whose settings would be lost
+http-okhttp/Settings.kt:SubclassNotCarried defect over is given a subclass of OkHttpClient
+http-okhttp/Hops.kt:PriorBodyUnreadable defect the body of an answer before a redirect is read, which OkHttp refuses too
 
 # TCP, TLS and the loops
 tcp/SeatReadDeadlines.kt:ReadDeadlineExpired caught SeatTcpConnection.kt the read answers that its time is over

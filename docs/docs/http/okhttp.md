@@ -20,7 +20,7 @@ val api = Retrofit.Builder().client(client).baseUrl("https://api.example.com/").
 What `over` answers is an `OkHttpClient`, so everything that takes one takes it: `Retrofit.Builder.client`, Coil's `OkHttpNetworkFetcherFactory`,
 Apollo's `okHttpClient`, a `Call.Factory` parameter, `newWebSocket`.
 
-Add the module (`implementation("com.ditchoom:http-okhttp")`) to a project that already has OkHttp 5.5 or later. The module never brings OkHttp: yours is used, and the core
+The module is not published yet. Once it is, add it (`implementation("com.ditchoom:http-okhttp")`) to a project that already has OkHttp 5.5 or later. The module never brings OkHttp: yours is used, and the core
 modules never see it.
 
 ## Why an interceptor and not a `Call.Factory`
