@@ -287,15 +287,17 @@ allocates a managed `ByteArray`, and `BufferFactory.managed()` is heap everywher
 ## Server Certificate Trust
 
 With `peerVerification = PeerVerification.Required` (the default) a client validates the server's chain against the platform's
-anchors: the JVM trust store (`cacerts`, or `AndroidCAStore` on Android), the system CA bundle on
-Linux, `/etc/ssl/cert.pem` on macOS. On **iOS, tvOS and watchOS** the device's own trust store decides,
+anchors: the JVM trust store (`cacerts`), the system CA bundle on Linux, `/etc/ssl/cert.pem` on macOS.
+On **Android** the platform's own trust manager decides, with the server's name; a refusal is
+`PeerCertificateRejection.ChainNotVerified`. On **iOS, tvOS and watchOS** the device's own trust store decides,
 through Security.framework (`SecTrustEvaluateWithError` with an SSL policy for the server name), so
 roots installed by MDM or the user, OS revocation and certificate-transparency policy all apply.
 `QuicOptions.appleTrustSource = AppleTrustSource.BundledMozillaRoots` swaps that for the Mozilla root
 set compiled into the library. `trustedCaCertificatesPem` pins private anchors on every platform.
 
-For a rule of your own, such as pinning a key or requiring an intermediate, add a `ServerCertVerifier`
-to `serverCertVerifiers`. Each receives the server's **whole** chain (DER, leaf first) once the
+For a rule of your own, such as pinning the key of the server's certificate, add a `ServerCertVerifier`
+to `serverCertVerifiers`. Compare the **leaf's** key: the other certificates are what the server sent, and need not be on
+the path that was validated. To require a CA, use `trustedCaCertificatesPem`. Each receives the server's **whole** chain (DER, leaf first) once the
 handshake completes and before your block runs, and answers with a typed verdict:
 
 ```kotlin given="myPins: Set<String>"

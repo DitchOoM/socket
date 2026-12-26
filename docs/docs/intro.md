@@ -18,7 +18,7 @@ Socket provides suspend-based async socket I/O with platform-native implementati
 - **Compression** — `compress` and `decompress` from `buffer-compression` work on any buffer
 - **Failures are values** — every connect, read and write answers an `Outcome` with a sealed `Failure`, the same on all platforms
 - **Lambda-scoped connections** — auto-cleanup, no try-finally
-- **Platform-native performance** — io_uring on Linux, NWConnection on Apple, owned selector loops on JVM
+- **Platform-native performance** — epoll on Linux, NWConnection on Apple, owned selector loops on JVM
 
 ## Platform Implementations
 
@@ -30,7 +30,7 @@ below.
 | JVM | [`SocketChannel`](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/nio/channels/SocketChannel.html) | Non-blocking, on the library's own selector loops |
 | Android | Same as JVM | Shared `commonJvmMain` source set |
 | iOS/macOS/tvOS/watchOS | [`NWConnection`](https://developer.apple.com/documentation/network/nwconnection) | Network.framework, zero-copy |
-| Linux (x64/arm64) | [`io_uring`](https://kernel.dk/io_uring.pdf) | Kernel 5.13+ or 5.10.162+, zero-copy, static OpenSSL; QUIC runs on epoll |
+| Linux (x64/arm64) | epoll, with and without TLS | Static TLS library; no io_uring needed |
 | Node.js | [`net.Socket`](https://nodejs.org/api/net.html#class-netsocket) | Node.js networking API |
 
 **QUIC, HTTP/3 and WebTransport are Cloudflare [quiche](https://github.com/cloudflare/quiche) on

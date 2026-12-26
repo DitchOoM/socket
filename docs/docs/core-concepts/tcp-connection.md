@@ -193,7 +193,7 @@ On the JVM the limit needs the `tcp-natives-<host>` artifact (or `tcp-natives-al
 
 ## Buffer Factory
 
-The config's `bufferFactory` controls how the socket's read and write buffers are allocated. The default is `BufferPool.io`, which provides native memory with explicit cleanup, required for I/O paths that need `nativeAddress` (TLS handler, NIO channels, io_uring).
+The config's `bufferFactory` controls how the socket's read and write buffers are allocated. The default is `BufferPool.io`, which provides native memory with explicit cleanup, required for I/O paths that need `nativeAddress` (TLS handler, NIO channels, epoll sockets).
 
 ```kotlin
 val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())

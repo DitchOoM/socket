@@ -76,12 +76,31 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 | Failure | When |
 |---|---|
 | `Unreachable(TransportFailure.Connect.Refused)` | nothing is listening on the target port |
-| `Unreachable(TransportFailure.UnknownHost)` | the name has no address |
+| `Unreachable(TransportFailure.UnknownHost)` | the name came to no address; [why](#why-a-name-came-to-no-address) is in the case |
 | `Unreachable(TransportFailure.Timeout.Connect)` | no answer within `TransportConfig.connectTimeout` |
+| `Unreachable(TransportFailure.UnknownHost.ResolveFailed)` with `ResolveFailure.TimedOut` | the resolver gave no address within `TransportConfig.connectTimeout`: TCP, QUIC and `connectUdp` |
 | `Unreachable(TransportFailure.Connect.NotAllowed)` | the config's [dial check](../guides/connecting-to-untrusted-addresses) allowed no address of the target |
 | `Untrusted(why)` | the server's certificate chain, name or pin was not trusted. It fails the dial; a session with a reconnect plan [dials on](#a-server-that-is-not-trusted) |
 | `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered. It fails the dial; a session with a reconnect plan dials on, more and more slowly, up to every 10 minutes |
 | `NotBound(port, why)` | `TcpListener.bind`: the port could not be had |
+
+### Why a name came to no address
+
+`UnknownHost.ResolveFailed(name, why)` says what the resolver said, and no more:
+
+| `ResolveFailure` | What it says |
+|---|---|
+| `Unexplained` | no address, and not why. The systems' own resolvers have the same words for a name that does not exist and for a DNS server that fails |
+| `NotFound` | the name does not exist: from a resolver of your own (`NameResolution.Via`) that can tell |
+| `TimedOut` | no answer in time |
+| `NotAsked` | the name was never asked for: 16 other names were being looked up, none with an answer yet, until this connect's time was up |
+| `NoNetwork` | the device has no route out |
+| `Os(code)`, `Unsupported` | another error of the system; a platform without a resolver |
+
+`retry` is `Transient` for `NotAsked`, as the lookups in the way end, and `OnNetworkChange` for the others.
+
+On Android, the JVM and Linux, connects to one name at the same time on one network share its lookup, so a DNS server that is gone holds one
+thread for that name and not one for each connect. After a move to another network a connect gets a lookup of its own.
 
 ### A server that is not trusted
 
@@ -181,7 +200,7 @@ On Node.js the name is resolved by this library (`dns.lookup(host, { all: true, 
 configured `ConnectPacing`). Every attempt dials one literal address with `autoSelectFamily: false`, so Node's own per-attempt timer
 (`net.js:1800-1805`), its `AggregateError` and `ERR_SOCKET_CONNECTION_TIMEOUT` (error-map rows N5 aggregate and N16) no longer occur: a
 connect's deadline is `Timeout.Connect`, a refusal on every address is `Connect.Refused`, and a lookup failure is `UnknownHost`
-(`ENOTFOUND` and `ENODATA` are `NotFound`, `EAI_AGAIN` and `ETIMEOUT` are `TimedOut`). TLS still sends the host name as `servername`.
+(`ENOTFOUND` and `ENODATA` are `Unexplained`, `EAI_AGAIN` and `ETIMEOUT` are `TimedOut`). TLS still sends the host name as `servername`.
 
 On Apple, a connect that Network.framework holds in `waiting` or fails is first checked against the path's own unsatisfied reason
 (`nw_path_get_unsatisfied_reason`). If the user turned off cellular, Wi-Fi or local-network access for the app, the connect ends at

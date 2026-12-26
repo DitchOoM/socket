@@ -81,8 +81,8 @@ with `HttpRequest.withSilence(…)`; `Silence.Off` switches it off. For a limit 
 
 Only the server's time counts: while your block does something other than read, or your upload has not given its next piece, no clock runs. A
 call that waits for a free connection (six to one server on HTTP/1.1) has not begun: it waits until one is free, also when that takes longer than
-the silence limit. On HTTP/2, answers you hold without reading them can fill the window that all calls of a connection share (16 MiB, 16 answers
-of 1 MiB or more): the server then may send nothing to the other calls either, and no clock runs for them until you read on. If you keep bodies open for long, bound that wait with `PoolLimits.withWait` (see [Limits](#limits)) or put `withTimeout`
+the silence limit. On HTTP/2 and HTTP/3, answers you hold without reading them can fill the window that all calls of a connection share (16 MiB
+on HTTP/2, 10 MiB at first on HTTP/3, with 1 MiB or more for each answer): the server then may send nothing to the other calls either, and no clock runs for them until you read on. Then it goes on from where it stood: a call ends once the server had room for the whole limit, in one go or in parts, and said nothing to it. If you keep bodies open for long, bound that wait with `PoolLimits.withWait` (see [Limits](#limits)) or put `withTimeout`
 around the call.
 
 **Exceptions** come from your side only: what your block or your upload throws, a cancelled caller, and a request built wrongly
@@ -310,6 +310,7 @@ A request with a `Range` does not ask for compression, and an encoding the clien
 | Content a decoder reads (`Bodies.Text`, JSON) | 8 MiB; more is `Unreadable(ResponseTooLarge)`, and the client stops reading there | `HttpSettings.withMaxContentBytes`, or a block, which has no limit |
 | Memory held for a block that does not read, HTTP/1.1 | 1 MiB for each connection, up to six to one server; then the server waits | `HttpSettings.withHeldBytes` |
 | The same, HTTP/2 | 1 MiB for each call, 16 MiB for each connection | `H2Settings.withStreamWindow`, `withConnectionWindow` |
+| The same, HTTP/3 | 1 MiB for each call and 10 MiB for each connection at first. QUIC gives more to those that read fast enough to need it, up to 64 MiB and 128 MiB, and a block that stops reading then holds that much | `QuicOptions.withFlowControl`: `withInitialMaxStreamDataBidiLocal`, `withInitialMaxData` at first, `withMaxStreamWindow`, `withMaxConnectionWindow` at the most |
 | Unpacked ahead of blocks that read a compressed answer | in addition to the packed bytes above: 32 KiB for each call, and 8 MiB for all calls of the client together, of which one call takes at most 1 MiB. Past that the next bytes stay packed until the block has read | `HttpSettings.withHeldBytes` for less than 1 MiB a call; the rest is fixed |
 | Compressed bytes in a row that unpack to nothing, read by a block | 1 MiB; more ends its `body` with `End.Overrun(HeldBytes, 1 MiB)`. `withHeldBytes` does not change it | fixed |
 | Work between two points of cancellation, unpacking | 64 KiB of packed bytes that become less, or 4 MiB of unpacked bytes: then others get a turn and a cancel or a timeout is seen | fixed |

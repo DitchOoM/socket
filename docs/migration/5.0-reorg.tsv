@@ -2348,3 +2348,7 @@ type	com.ditchoom.socket.http3.codec.Http3Violation.WebTransportCloseReasonNotUt
 type	com.ditchoom.socket.http3.codec.Http3Violation.WebTransportEnabledOutOfRange	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportEnabledOutOfRange
 type	com.ditchoom.socket.http3.codec.Http3Violation.WebTransportSessionIdInvalid	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportSessionIdInvalid
 type	com.ditchoom.socket.http3.codec.Http3Violation.WebTransportStreamSignalOutOfPlace	com.ditchoom.http.h3.Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace
+type	com.ditchoom.socket.quic.QuicConnect.NameNotFound	com.ditchoom.quic.QuicConnect.NameNotResolved (why: TransportFailure.UnknownHost)
+type	com.ditchoom.quic.QuicConnect.NameNotFound	com.ditchoom.quic.QuicConnect.NameNotResolved (why: TransportFailure.UnknownHost)
+type	com.ditchoom.socket.quic.QuicPreSendHold.ResolvingName	(deleted: a name without an answer in time is UnknownHost.ResolveFailed with ResolveFailure.TimedOut, as TCP answers)
+type	com.ditchoom.quic.QuicPreSendHold.ResolvingName	(deleted: a name without an answer in time is UnknownHost.ResolveFailed with ResolveFailure.TimedOut, as TCP answers)

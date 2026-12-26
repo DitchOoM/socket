@@ -26,7 +26,7 @@ The socket closes when the block returns, throws or is cancelled.
 |----------|-------------------|
 | JVM/Android | `SSLEngine` wrapping NIO sockets |
 | Apple | Network.framework (native TLS in `NWConnection`) |
-| Linux Native | OpenSSL 3.0 (statically linked for glibc compatibility) |
+| Linux Native | BoringSSL (statically linked) |
 | Node.js | Node.js `tls` module |
 
 ## Streaming over TLS

@@ -100,7 +100,13 @@ recognised. A prefix of the network's own looks like any public address:
   `ipv4only.arpa` (RFC 7050; the system caches the answer). When that shows a prefix the address is in, the check is asked about the IPv4
   address as well. It is **not found**, and the address is dialled, when the resolver does not go through the network's own DNS (private or
   encrypted DNS) or when the network announces its prefix only in router advertisements (RFC 8781).
-- When that lookup fails, other than by "no such name", the address is refused (`DialRefusal.TranslationUnknown`). On an IPv6-only network
-  with a broken resolver nothing connects while a check is set.
+- When that lookup does not give the known addresses of `ipv4only.arpa`, the address is refused (`DialRefusal.TranslationUnknown`). On a network
+  whose resolver is broken, or does not know the name, no public IPv6 address is dialled while a check is set.
+- **Android on a network that has IPv6 only and no NAT64:** Android asks for IPv4 addresses only where it has a way to send IPv4, so the two
+  addresses never come and no IPv6 address is dialled while a check is set. With a NAT64 the network's IPv6 answer or Android's own
+  translation (464XLAT) gives them. If your app must work there, dial the hosts
+  of your own with a config that has no check.
+- `TranslationUnknown` is the network's answer, not the check's: its `retry` is `OnNetworkChange`, so a session with a reconnect plan dials on at
+  its usual pace. Every other refusal is `NotAsIs`.
 - **The JVM, Linux and Node do not look.** If your servers are on an IPv6-only network whose NAT64 has its own prefix, refuse that prefix in
   a check of your own.

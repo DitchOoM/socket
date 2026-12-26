@@ -39,6 +39,66 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-26: native Linux on epoll against the io_uring engine of alpha14 (49cea23d0d -> 5.0.0-alpha15)
+
+Perf (median io_uring -> epoll, range of 8 interleaved rounds; client and server in one process, a message is a round trip of 64 B):
+
+| case | rate or p50 | CPU | objects an operation |
+|---|---|---|---|
+| TCP round trip, 1 connection | 148 [137..161] -> 150 [140..167] us | 61.5 [58.7..64.2] -> 48.5 [44.7..51.6] us a message | 96 -> 32 |
+| TLS round trip, 1 connection | 165 [131..172] -> 165 [148..194] us | 66.8 [60.8..69.3] -> 60.5 [55.0..65.4] us a message | 107 -> 50 |
+| **TCP round trips, 100 connections at once** | **80.4 [77.6..83.0] -> 64.0 [61.0..67.6] thousand/s** | **52.9 [50.3..53.2] -> 60.5 [57.4..63.8] us a message** | 10550 -> 4550 |
+| **TLS round trips, 100 connections at once** | **83.4 [78.9..88.1] -> 64.0 [59.8..65.9] thousand/s** | **54.2 [52.8..55.9] -> 66.9 [66.0..73.2] us a message** | 11580 -> 6354 |
+| TCP bulk up, 1 connection | 2344 [2036..2428] -> 2320 [2061..2380] MiB/s | 353 -> 333 us a MiB | 37480 -> 14760 |
+| TCP bulk down, 1 connection | 2340 [2040..2365] -> 2337 [2285..2401] MiB/s | 352 -> 343 us a MiB | 37690 -> 14500 |
+| TLS bulk up, 1 connection | 2211 [1925..2295] -> 2261 [1982..2314] MiB/s | 594 -> 555 us a MiB | 115000 -> 37050 |
+| TLS bulk down, 1 connection | 2232 [1909..2312] -> 2236 [2026..2318] MiB/s | 580 -> 576 us a MiB | 115000 -> 36980 |
+| **TCP bulk up, 100 connections** | 6369 [5806..6584] -> 6627 [5995..6752] MiB/s | **795 [759..814] -> 923 [902..927] us a MiB** | 34940 -> 16840 |
+| TCP bulk down, 100 connections | 6342 [5229..6749] -> 6579 [5908..7127] MiB/s | 876 -> 893 us a MiB | 33910 -> 15640 |
+| TLS bulk up, 100 connections | 5852 [5795..6019] -> 5945 [5894..6094] MiB/s | 1227 -> 1204 us a MiB | 125900 -> 40570 |
+| TLS bulk down, 100 connections | 5755 [5467..5983] -> 6011 [5749..6131] MiB/s | 1218 -> 1173 us a MiB | 124700 -> 40290 |
+| **TLS handshake** | 892 [886..904] -> 939 [934..946] us | **713 [706..726] -> 810 [799..812] us each** | 1203 -> 1208 |
+
+Clear: 100 connections with small messages are 20 % (TCP) and 26 % (TLS) slower at 15 and 25 % more CPU a message; bulk up on 100 connections costs 16 % more CPU, a handshake 13 %. Clear the other way: the CPU
+of one connection's round trip (21 % less), and a half to two thirds of the objects are gone. The rest is within the spread.
+
+- Counted with `strace -c` over about as many messages (24 thousand sends): the ring makes 24.5 thousand `recvfrom` and 3.4 thousand `io_uring_enter`, so one call takes the arrivals of about seven messages; epoll makes
+  48.4 thousand `recvfrom` (half of them find nothing yet) and 20 thousand waits, and 20 % more `futex`. Readiness needs a wait and a read of its own where the ring's answer brings the bytes. Bulk up on 100
+  connections adds 25 thousand `epoll_ctl` (interest in room, on and off) and 37 % more `futex`; handshakes add 107 thousand `epoll_ctl` for 68 thousand sends, and 44 % more `futex`. These are counts and not a trial: no change was made to test them.
+- To try: a read that skips the look that finds nothing when the last one found nothing; a loop that looks again before it sleeps while its connections are busy.
+- Not measured: arm64, a real network, more than 100 connections, resident memory.
+
+Rig: x64 Linux in a VM, 8 CPUs pinned, K/N release executables with the same benchmark sources; base 49cea23d0d, new 5.0.0-alpha15.
+
+## 2026-12-26: an idle connection on native Linux keeps no buffer of an injected factory either
+
+Memory: a client and a server under TLS that exchanged one message and went quiet, over one pool on a counted factory: 2 buffers of 64 KiB kept for good -> 0 after one to two seconds
+(`LinuxTlsRecordsTests.aPairThatIsQuietHoldsNoBuffer`). In a process of its own each end has its own pool, so it is up to 128 KiB a connection that is no longer held.
+
+- A busy connection sets one timer a second and not one a message; a quiet one has none. The default factory's pool is shared by all connections and is not trimmed.
+- Not measured: resident memory of many idle connections, and the speed of a round trip before and after.
+- JVM, live heap of an idle TLS connection (before -> after, one run each): client 9297 -> 9313 B, server 10436 -> 10453 B: 16 B for the one state that decides who frees what its
+  read holds. As an object of its own beside the record layer it was 88 B, which is not kept. Plain TCP is the same. The TLS and plain rows were 14 to 38 B over their gates before already.
+
+## 2026-12-25: TLS over TCP on native Linux runs on the epoll loops, no io_uring
+
+Perf (median ring -> epoll, range of 8 interleaved rounds, one process a side a round, client and server in one process, loopback): TLS 64 B round trip p50 192.4 [152..235] -> 192.8 [170..223] us,
+p99 383 [315..458] -> 368 [337..590] us; TLS bulk 1977 [1698..2170] -> 2056 [1796..2207] MiB/s; TLS handshake with a byte each way p50 1080 [886..1311] -> 1067 [968..1380] us: all within noise.
+Objects an operation (clear): round trip 107.4 -> 50.2, 16 MiB of bulk 14190 -> 6098, handshake 1267 -> 1195. Plain TCP, on epoll on both sides: the same.
+Rig: x64 Linux in a VM, 8 CPUs pinned, other programs on the other CPUs (load 7 to 16), K/N release executables; base: TLS on the ring, plain TCP on epoll.
+
+- The TLS library works over memory, so a record's ciphertext is copied once more in each direction than when the library read and wrote the socket itself. It costs nothing that shows in bulk: one
+  read opens every record at hand and one send carries up to 64 KiB of them, where the ring made a system call or two a record. A library that reads a record's body straight into its own buffer
+  was to be built if bulk came out more than 10% slower; it did not, and is not built.
+- The library's steps run on the caller's thread, one at a time under a suspending mutex: 26 ns uncontended. Sending each step to the connection's loop and back costs 28 to 35 us on the same machine
+  (measured with a benchmark that is not committed), a seventh of a round trip, so the steps do not run on the loop.
+- A step makes no object (gate `LinuxTlsStepsAllocationTests`). Not measured: arm64, a network path, many connections at once, CPU an operation.
+
+## 2026-12-26: what asking for the peer's room costs a turn
+
+Perf (Mac, 36 cores, JDK 25, FFM, 2 million calls in a row, five rounds after the first): one ask a turn of a connection, 4.3 to 5.5 ns and 0 B with room. With the window used up quiche also looks at each stream
+for a gap: 76 ns with 90 streams, 0 B; the peer sends nothing new then. A change between the two allocates one small object.
+
 ## 2026-12-25 b5/a14-apple-pool: a loop's pass has an autorelease pool of its own on Apple, and a link's sends make no Kotlin block (ebafe725b6 -> this branch)
 
 Perf (median old -> new, range of 8 interleaved rounds, one process a side a round, native Mac, loopback): sends on a Network.framework link, one datagram a pass 165k [112k..190k] -> 167k
@@ -3694,3 +3754,83 @@ our own burst rule (0083). `PacerBurstTests.aLateSenderAndAPunctualOneShareALine
 line with it and 49% without (floor 40%), on the Mac (FFM, JNI) and on Linux. `PacerAfterIdleVirtualTests` (20 ms round trip, 40 Mbit, 100 KB after 1 MB) takes
 30 ms with BBR2 after 10 s idle and without the idle, measured without the patch: there was no loss of time for it to cure. To be looked at again when
 quiche itself is updated, where the change comes along.
+
+## 2026-12-25: plain TCP on native Linux, epoll against io_uring
+
+`scripts/native-bench/ab.sh`, linuxX64 release binaries, loopback, 8 CPUs, 8 interleaved rounds of one process per benchmark and side (3 s warm-up, 5 x 1 s); medians, ranges in brackets. A is the commit before the switch (io_uring), B the commit with it (epoll). The machine was not idle (load 1.5 to 7.7, builds on other CPUs), so the ranges are wide.
+
+| benchmark | io_uring | epoll | objects an op, io_uring | epoll |
+|---|---|---|---|---|
+| round trip 64 B, mean us | 196 (173 to 283) | 195 (175 to 280) | 96.4 | 32.2 |
+| gathered round trip 64 B + 1 KiB, mean us | 207 (169 to 242) | 192 (158 to 258) | 108 | 38 |
+| gathered round trip 64 B + 64 KiB, mean us | 327 (301 to 387) | 337 (312 to 432) | 116 | 41 |
+| codec echo 56 B, mean us | 230 (186 to 274) | 231 (178 to 300) | 81.5 | 27.3 |
+| codec echo 64 KiB, mean us | 1135 (1089 to 1432) | 1159 (1109 to 1287) | 157 | 88 |
+| burst of 16 B messages, messages/s | 219 k (203 to 239) | 226 k (190 to 244) | 16.8 k | 16.2 k |
+| bulk in 64 KiB writes, MiB/s | 2254 (1960 to 2295) | 2258 (1839 to 2297) | 5181 | 2053 |
+
+No speed difference: the median of the eight paired rounds is 0.97 to 1.01 of io_uring in every row. The epoll engine makes a third to a half of the objects (the burst excepted, where the callers' coroutines are most of them), and the collector runs half to a third as often.
+
+**The same for `UdpSocket`** (A: UDP on io_uring, B: on epoll; TCP on epoll in both; 8 interleaved rounds):
+
+| benchmark | io_uring, mean us | epoll, mean us | epoll / io_uring in each round | objects an op, io_uring | epoll |
+|---|---|---|---|---|---|
+| echo 64 B, IPv4 | 167 (148 to 330) | 186 (151 to 343) | 0.88 to 1.39, median 1.02 | 76.4 | 48.2 |
+| echo 64 B, IPv6 | 73.6 (57.6 to 88.9) | 72.8 (69.4 to 91.7) | 0.87 to 1.29, median 1.12 | 78.4 | 50.2 |
+| one TCP and one UDP round trip at once | 237 (192 to 321) | 253 (202 to 478) | 0.88 to 1.28, median 1.08 | 153 | 127 |
+
+Within the spread, but the pairs lean to epoll being a few per cent slower for a lone datagram back and forth: its receive that finds nothing arms the loop, and the receiver reads again once woken, where the ring's one operation brings the datagram along. A loop that reads for the waiting receiver, as it does for TCP, would save both; not built.
+
+## 2026-12-26: a turn for the others of a thread before every 64th call answered at once
+
+A read or a send that never has to wait gives its thread up before every 64th such call (`InlineRun`); the section after this one says where the turn is now. JVM 25 on Linux, loopback, 8 CPUs, interleaved rounds of one process per benchmark and side (3 s warm-up, 5 x 1 s); medians, ranges in brackets; "ratio" is the median of the paired rounds. The machine was not idle.
+
+| benchmark | rounds | before | after | ratio | bytes an op, before | after |
+|---|---|---|---|---|---|---|
+| TCP round trip 64 B, mean us | 16 | 154 (138 to 226) | 154 (138 to 165) | 1.00 | 2040 | 2041 |
+| TCP bulk in 64 KiB writes, MiB/s | 8 | 2338 (2144 to 2381) | 2325 (2269 to 2337) | 0.99 | 168.5 k | 168.2 k |
+| UDP echo 64 B, mean us | 8 | 154 (138 to 161) | 152 (135 to 170) | 1.04 | 1616 | 1618 |
+| QUIC round trip 64 B, mean us | 8 | 177 (163 to 182) | 181 (167 to 195) | 1.03 | 625 | 738 |
+| QUIC bulk, MiB/s | 8 | 229 (225 to 249) | 227 (225 to 237) | 1.00 | | |
+
+An earlier 8 rounds of the TCP round trip gave a ratio of 1.08, and the build before against itself gave 1.04 in 7: the spread of this machine. The TCP bulk row compares builds that also differ in the epoll work, which the JVM does not run. A read or a send that is answered at once still allocates nothing (the allocation gates). The QUIC round trip makes 113 bytes more an operation: 112 of them are the caller's own frame (64 B of `writeBounded` and two `Deadline.Within` of 24 B), which the JIT can no longer optimise away once a send can suspend; the library itself allocates nothing more (allocation samples of JFR on both sides). The 1.3 objects more an operation of the native TCP round trip are not profiled.
+
+## 2026-12-26: the turn belongs to the calls: before a read, after a write's message, whatever answered it
+
+Every read counts, also one of bytes that were held already, and a write's turn comes after its whole message. JVM 25 on macOS arm64, loopback, one read verb and one write verb of 64 B an end, 10 interleaved rounds with one process a round, side and kind, 5 x 20,000 round trips after 40,000; medians of the rounds' medians, ranges in brackets; "ratio" is the median of the paired rounds. The machine was not idle.
+
+| benchmark | before | after | ratio | bytes a round trip, before | after |
+|---|---|---|---|---|---|
+| TCP round trip 64 B, p50 us | 22.6 (21.4 to 26.0) | 22.4 (21.6 to 38.8) | 1.00 | 480 | 480 |
+| TLS round trip 64 B, p50 us | 26.8 (24.1 to 40.8) | 26.9 (24.6 to 38.8) | 0.98 | 7080 | 7080 |
+
+Live heap of an idle JVM connection (`retainedMemoryTest`), bytes. "Without" is the build before there were any turns; the gates did not move.
+
+| case | without | now | gate |
+|---|---|---|---|
+| TCP client | 3897 | 3906 | 3950 |
+| TCP client, a read waits | 4615 | 4623 | 4670 |
+| TCP server | 4576 | 4581 | 4630 |
+| TCP server, a read waits | 5145 | 5153 | 5190 |
+| TLS client | 9207 | 9215 | 9270 |
+| TLS client, a read waits | 10091 | 10099 | 10160 |
+| TLS server | 10346 | 10358 | 10410 |
+| TLS server, a read waits | 10894 | 10905 | 10960 |
+| session client | 9342 | 9351 | 9400 |
+| session client over TLS | 15915 | 15928 | 15990 |
+
+A counter object for each direction, and an owner of the socket made of three objects, had cost 14 to 38 bytes over those gates: the count is a field now, the owner is one cell that holds the socket itself, and two once-only flags share a cell.
+
+## 2026-12-26: a UDP socket on epoll keeps its interest between two receives
+
+Every wait of a receiver cost an `EPOLL_CTL_ADD` and a `DEL`. The socket is now watched edge triggered (`Reports.OnArrival`) and the interest stays for the next wait; an arrival nobody waits for drops it, so a socket nobody reads wakes its loop once. linuxX64 release binaries, 8 interleaved rounds, otherwise as above; objects an operation in the last columns.
+
+| benchmark | before | after | ratio | objects before | after |
+|---|---|---|---|---|---|
+| UDP echo 64 B, IPv4, mean us | 164 (153 to 172) | 169 (153 to 175) | 1.01 | 48.2 | 48.2 |
+| UDP echo 64 B, IPv6, mean us | 71.6 (69.8 to 74.9) | 59.9 (58.1 to 64.1) | 0.84 | 50.2 | 50.2 |
+| one TCP and one UDP round trip at once, mean us | 203 (194 to 207) | 198 (188 to 214) | 0.97 | 122 | 124 |
+| TCP round trip 64 B, mean us | 164 (162 to 178) | 166 (160 to 171) | 1.01 | 32.2 | 33.5 |
+| TCP bulk in 64 KiB writes, MiB/s | 2346 (2316 to 2371) | 2339 (2055 to 2363) | 1.00 | 2125 | 2190 |
+
+The IPv4 echo gained nothing. The TCP rows carry the turn before every 64th call, which is the one object more a round trip.

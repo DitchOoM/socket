@@ -5,9 +5,9 @@ title: Slow consumers
 
 # Slow consumers
 
-A response's content arrives in pieces the connection keeps without copying. Until a piece is released, the
+A response's content arrives in pieces the connection keeps without copying (on HTTP/3 with one copy). Until a piece is released, the
 connection counts it as held: on HTTP/1.1 against the client's held bound (`HttpSettings.withHeldBytes`, 1 MiB by
-default; once full, the socket is not read and TCP slows the server), on HTTP/2 against the stream's flow-control window (the credit goes back only on release, so the
+default; once full, the socket is not read and TCP slows the server), on HTTP/2 and HTTP/3 against the stream's flow-control window (the credit goes back only on release, so the
 server stops at the window for that stream alone). How fast your code lets go of pieces is how fast the server may
 send. There are two ways to consume a response.
 
@@ -69,7 +69,7 @@ interface ExportApi {
 val done = api.export(since) { body.readEach { process(readString()) } } // copy out of a piece what you keep
 ```
 
-Memory per call is the stream's window (HTTP/2, `H2Settings.streamWindow`) or the link's held bound (HTTP/1.1), never
+Memory per call is the stream's window (HTTP/2, `H2Settings.streamWindow`; HTTP/3, `FlowControl.initialMaxStreamDataBidiLocal`) or the link's held bound (HTTP/1.1), never
 the size of the content. However the block is left (its value, a throw, a cancel, a `return` from the function around
 the call) the connection goes back: used again when the content was read to its end, or nearly, and ended otherwise.
 What the block throws is rethrown unchanged. A call that streams is not sent again by `retry` once a piece may have

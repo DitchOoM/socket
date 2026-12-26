@@ -87,7 +87,7 @@ val custom = connectTcp(Dial("example.com", 443), tls = TlsConfig.Default) { }
 
 ### Linux Native
 
-- **Implementation**: OpenSSL 3.0 (statically linked)
+- **Implementation**: BoringSSL (statically linked)
 - **Trust Store**: System CA certificates (`/etc/ssl/certs/`, `/etc/pki/tls/certs/`)
 - **Certificate Validation**: Configurable via `SSL_CTX_set_verify()`
 - **SNI**: Configured via `SSL_set_tlsext_host_name()`

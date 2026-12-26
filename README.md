@@ -9,7 +9,7 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 
 | Concern | Without | With socket + buffer |
 |---------|---------|---------------------|
-| **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `connectTcp()` / `connectQuic()` |
+| **Platform I/O** | Separate NIO, NWConnection, epoll, net.Socket (and quiche per-platform for QUIC) | `connectTcp()` / `connectQuic()` |
 | **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, tls separately | `connectTcp(dial, tls = TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `ReadBuffer` / `WriteBuffer` everywhere via `BufferFactory` |
 | **Memory** | Manual pool or GC pressure | `BufferPool.io`: reads lend you its memory, `write { }` builds in it |
@@ -281,7 +281,7 @@ Socket builds on the [buffer](https://github.com/DitchOoM/buffer) library for me
 |------|---------|-----|
 | TLS handshake/unwrap (JVM) | `BufferFactory.deterministic()` | SSLEngine needs direct ByteBuffers with explicit cleanup |
 | NIO read buffers (JVM) | `BufferFactory.deterministic()` | Channel reads require native memory |
-| io_uring I/O (Linux) | `BufferFactory.deterministic()` | Kernel requires stable native addresses |
+| Socket I/O (Linux) | `BufferFactory.deterministic()` | The system calls and the TLS library take native addresses |
 | General-purpose | `BufferFactory.Default` | Platform-optimal allocation, GC-managed |
 
 ## Platform Support
@@ -293,7 +293,7 @@ Socket builds on the [buffer](https://github.com/DitchOoM/buffer) library for me
 | JVM 1.8+ | Non-blocking `SocketChannel` on the library's own selector loops, on every OS |
 | Android | Non-blocking `SocketChannel` on the library's own selector loops |
 | iOS/macOS/tvOS/watchOS | `NWConnection` (Network.framework) |
-| Linux (x64/arm64) | `io_uring` (kernel 5.13+ or 5.10.162+, static OpenSSL) |
+| Linux (x64/arm64) | epoll, with and without TLS (static TLS library, no io_uring needed) |
 | Node.js | `net.Socket` |
 | Browser | Not supported (throws `UnsupportedOperationException`) |
 

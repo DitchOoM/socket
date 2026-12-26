@@ -154,7 +154,7 @@ socket.write {
 
 ### Internal Buffer Allocation
 
-The socket library uses native memory for I/O paths, because TLS handlers, NIO channels, and io_uring all require native memory access (`nativeAddress`). The config's `bufferFactory` defaults to `BufferPool.io` and can be overridden:
+The socket library uses native memory for I/O paths, because TLS handlers, NIO channels, and epoll sockets all work best with native memory access (`nativeAddress`). The config's `bufferFactory` defaults to `BufferPool.io` and can be overridden:
 
 ```kotlin
 val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
@@ -235,7 +235,7 @@ The key value of this stack is what you **don't** have to write:
 
 | Concern | Without this library | With socket + buffer |
 |---------|---------------------|---------------------|
-| **Platform I/O** | Separate implementations for NIO, NWConnection, io_uring, net.Socket | One `connectTcp()` call |
+| **Platform I/O** | Separate implementations for NIO, NWConnection, epoll, net.Socket | One `connectTcp()` call |
 | **QUIC backend** | Bind quiche (or another stack) per platform yourself | One `connectQuic()` call — quiche everywhere |
 | **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, and Node tls module separately | `connectTcp(dial, tls = TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `PlatformBuffer` everywhere |
@@ -250,7 +250,7 @@ The key value of this stack is what you **don't** have to write:
 
 Each platform uses its fastest available I/O primitive — no abstraction penalty:
 
-- **Linux**: `io_uring` for kernel-level async I/O with zero-copy buffer submission. OpenSSL 3.0 statically linked for glibc compatibility.
+- **Linux**: epoll loops with zero-copy reads and writes for TCP; with TLS the same loops carry the records. The TLS library is statically linked for glibc compatibility.
 - **Apple**: `NWConnection` via Network.framework for TCP/TLS — the same API that Safari and system services use. Zero-copy NSData buffer integration. (QUIC on Apple is quiche, not Network.framework — see [Apple platforms](../platforms/apple).)
 - **JVM/Android**: Non-blocking NIO `SocketChannel` on the library's own selector loops. Uses `BufferFactory.deterministic()` for direct `ByteBuffer` allocation with explicit cleanup.
 - **Node.js**: Native `net.Socket` and `tls` module with proper backpressure handling.
