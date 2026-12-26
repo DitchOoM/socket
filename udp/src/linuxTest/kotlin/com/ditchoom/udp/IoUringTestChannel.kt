@@ -46,7 +46,12 @@ internal class BoundIoUringChannel(
  * channel class, the ring for its wait — plus the [beforeSubmit] seam.
  */
 @ExperimentalDatagramApi
-internal fun boundLoopbackIoUringChannel(beforeSubmit: suspend () -> Unit = {}): BoundIoUringChannel {
+internal fun boundLoopbackIoUringChannel(beforeSubmit: suspend () -> Unit = {}): BoundIoUringChannel =
+    boundLoopbackChannel { made, number -> RingDatagramWait(made, number, beforeSubmit) }
+
+/** The same with the engine of [waits]. */
+@ExperimentalDatagramApi
+internal fun boundLoopbackChannel(waits: DatagramWaits): BoundIoUringChannel {
     val fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
     check(fd >= 0) { "socket(AF_INET, SOCK_DGRAM) failed" }
     val boundLocal =
@@ -74,7 +79,7 @@ internal fun boundLoopbackIoUringChannel(beforeSubmit: suspend () -> Unit = {}):
             localAddress = boundLocal,
             ipv6 = false,
             clocks = Clocks.System,
-            waits = { made, number -> RingDatagramWait(made, number, beforeSubmit) },
+            waits = waits,
         )
     return BoundIoUringChannel(fd, channel)
 }

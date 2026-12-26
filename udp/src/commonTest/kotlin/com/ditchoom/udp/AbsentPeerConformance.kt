@@ -11,11 +11,14 @@ import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.fail
 
 /**
@@ -27,7 +30,8 @@ internal suspend fun assertAReceiveOutlivesAnAbsentPeer() =
     coroutineScope {
         val first = UdpSocket.bind(BindTo.at(IpAddress(HOST), LocalPort.Ephemeral), bufferFactory = datagramMemory())
         val port = first.localAddress.port
-        first.close()
+        // The port is free once this returned; a plain close does not promise that.
+        assertSame(ShutdownReport.Clean, first.close(Shutdown.Immediate))
         val client =
             UdpSocket.connect(
                 Dial(HOST, port.number),

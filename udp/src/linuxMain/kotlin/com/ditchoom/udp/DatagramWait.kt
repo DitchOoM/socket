@@ -23,6 +23,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.EAGAIN
 import platform.posix.EBADF
 import kotlin.concurrent.AtomicLong
+import kotlin.concurrent.AtomicReference
 
 /** How one datagram channel waits for the next datagram. The channel counts who is inside; a wait names its descriptor only for one that is. */
 internal interface DatagramWait {
@@ -45,28 +46,39 @@ internal fun interface DatagramWaits {
 
     companion object {
         /** On the process's shared loops, over epoll: the default. */
-        val OnTheLoops = DatagramWaits(::EpollDatagramWait)
+        val OnTheLoops = DatagramWaits { channel, fd -> EpollDatagramWait(channel, fd, ChannelLoopGroup.shared) }
+
+        /** [OnTheLoops], on loops of the caller's own. */
+        fun on(loops: ChannelLoopGroup) = DatagramWaits { channel, fd -> EpollDatagramWait(channel, fd, loops) }
 
         /** On the process's io_uring. */
         val OnTheRing = DatagramWaits { channel, fd -> RingDatagramWait(channel, fd) }
     }
 }
 
-/** Waits on a shared loop until the socket is readable, then receives on the receiver's own thread. */
+/**
+ * Waits on a loop until the socket is readable, then receives on the receiver's own thread.
+ *
+ * From the first wait on the loop is a party that names the descriptor, until it proved that it does not watch the number any more: only then
+ * may it be closed. Before that wait it never heard of the socket, so a channel nobody waited on is closed by its close itself.
+ */
 private class EpollDatagramWait(
     private val channel: LinuxDatagramChannelCore,
     private val fd: Int,
+    loops: ChannelLoopGroup,
 ) : DatagramWait {
+    private enum class Loop { NeverAsked, IsAParty, Closed }
+
+    private val asked = AtomicReference(Loop.NeverAsked)
+
     private val counted: CountedSocket
 
     private val seat: ReadinessSeat
 
     init {
         // First, as it alone may be refused: nothing is counted yet then, and the descriptor is still the opener's to close.
-        val loop = ChannelLoopGroup.shared.next { none -> throw none }
+        val loop = loops.next { none -> throw none }
         counted = CountedSocket()
-        // The loop is a party until it proved that it does not watch the number any more: only then may it be closed.
-        channel.enterForGood()
         // Told once for what arrives: a receiver waits only after a receive that found nothing, and between two waits the interest stays.
         val watched = SocketRef { if (channel.isClosed) PollHandle.NotPolled else PollHandle.Descriptor(fd, Reports.OnArrival) }
         seat =
@@ -78,7 +90,18 @@ private class EpollDatagramWait(
             ) { stopped -> channel.endedBy(stopped.cause) }
     }
 
+    /** For the one receiver, who is inside: the loop is counted in before it is asked. Not when a close came first, which saw no loop to tell. */
+    private fun askTheLoop(): Loop {
+        val now = asked.value
+        if (now != Loop.NeverAsked) return now
+        if (channel.enterForGood() == LastOutHandoff.Admission.Refused) return Loop.Closed
+        if (asked.compareAndSet(Loop.NeverAsked, Loop.IsAParty)) return Loop.IsAParty
+        channel.leaveWithoutWaiting()
+        return Loop.Closed
+    }
+
     override suspend fun receive(msg: CPointer<msghdr>): Int {
+        if (askTheLoop() == Loop.Closed) return -EBADF
         while (true) {
             when (seat.awaitIncoming()) {
                 Readiness.Refused, Readiness.Closed -> return seat.closedErrno()
@@ -91,7 +114,10 @@ private class EpollDatagramWait(
 
     override fun closeBegins() {
         counted.closeBegins()
-        seat.close()
+        when (asked.getAndSet(Loop.Closed)) {
+            Loop.IsAParty -> seat.close()
+            Loop.NeverAsked, Loop.Closed -> Unit
+        }
     }
 
     override fun closeEnded() = counted.closed()

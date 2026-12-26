@@ -195,7 +195,7 @@ internal abstract class LinuxDatagramChannelCore(
     /**
      * Who releases the descriptor: the last party out, in one CAS; see [LastOutHandoff]. A flag cannot do it: a receiver that read "open"
      * names the number later, on the ring's thread even after a queue, and a close in between frees it for another socket. On epoll the
-     * loop that watches the number is a party too ([enterForGood]), out once it proved that it does not any more.
+     * loop that watches the number is a party too from the first wait on ([enterForGood]), out once it proved that it does not any more.
      */
     private val handoff = LastOutHandoff()
 
@@ -374,12 +374,10 @@ internal abstract class LinuxDatagramChannelCore(
     private val closedResult: DatagramReceipt.Closed get() = closedAs.value
 
     /**
-     * Counts in a party that names the descriptor until it calls [leaveWithoutWaiting]: the loop that watches it. Called while the channel is
-     * made, when nobody can have closed it, so it is always admitted.
+     * Counts in a party that names the descriptor until it calls [leaveWithoutWaiting]: the loop that watches it. Called by a receiver that is
+     * inside, before it asks the loop; [LastOutHandoff.Admission.Refused] once the channel is closed.
      */
-    internal fun enterForGood() {
-        handoff.enter()
-    }
+    internal fun enterForGood(): LastOutHandoff.Admission = handoff.enter()
 
     /** Whether [close] was called. */
     internal val isClosed: Boolean get() = handoff.closed
@@ -932,7 +930,8 @@ internal abstract class LinuxDatagramChannelCore(
      *
      * How the wait ends is its engine's: see [RingDatagramWait] and [EpollDatagramWait].
      *
-     * So the port may still be taken when this returns, for as long as the receiver takes to leave; [gone] tells when it is free.
+     * So the port may still be taken when this returns, for as long as the receiver takes to leave, or the loop that a receive once waited on;
+     * [gone] tells when it is free. A channel nobody waited on is closed when this returns.
      */
     fun close() {
         scratch.retire()

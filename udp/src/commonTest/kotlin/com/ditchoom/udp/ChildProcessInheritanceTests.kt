@@ -17,12 +17,15 @@ import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 
 /**
  * Edge case F4 (os-edge-case-catalogue 14) for UDP: a program the process starts holds every descriptor that is not close-on-exec, so a
@@ -54,7 +57,8 @@ class ChildProcessInheritanceTests {
             // The program is started after the socket exists, as an app that starts a helper does.
             val child = assertNotNull(startIdleChild(), "this host started a program a moment ago")
             try {
-                first.close()
+                // The close that waits for the system to have the socket back; a plain one promises no free port (see Datagrams.close).
+                assertSame(ShutdownReport.Clean, first.close(Shutdown.Immediate))
                 val again = owner.bindUdp(BindTo.loopback(LocalPort.At(Port(port))))
                 assertNotNull(okOf(again), "port $port is still held after close: $again")
             } finally {
