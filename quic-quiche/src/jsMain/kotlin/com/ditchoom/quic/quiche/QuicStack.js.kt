@@ -39,12 +39,14 @@ internal actual suspend fun coreServe(
     at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
+    transport: TransportConfig,
 ): QuicServe<QuicListener> = QuicServe.Refused(QuicRefusal.Platform.NoQuic)
 
 internal actual suspend fun <R> coreServe(
     at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
+    transport: TransportConfig,
     block: suspend (QuicListener) -> R,
 ): QuicServe<R> = QuicServe.Refused(QuicRefusal.Platform.NoQuic)
 
@@ -54,6 +56,7 @@ internal actual suspend fun coreConnectOver(
     peer: SocketAddress,
     identity: Host,
     options: QuicOptions,
+    transport: TransportConfig,
     timeout: Duration,
 ): QuicConnect<QuicConnection> = QuicConnect.Refused(QuicRefusal.Platform.NoQuic)
 
@@ -62,6 +65,7 @@ internal actual suspend fun coreServeOver(
     channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicOptions,
+    transport: TransportConfig,
 ): QuicServe<QuicListener> = QuicServe.Refused(QuicRefusal.Platform.NoQuic)
 
 /** Nothing records where nothing connects. */

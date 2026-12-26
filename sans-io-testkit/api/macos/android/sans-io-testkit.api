@@ -774,33 +774,8 @@ public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$Perfor
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$RealKernel : com/ditchoom/sansio/testkit/conformance/ExternalReason {
-	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$RealKernel;
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$RealPeer : com/ditchoom/sansio/testkit/conformance/ExternalReason {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$RealPeer;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$RealTcpTiming : com/ditchoom/sansio/testkit/conformance/ExternalReason {
-	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$RealTcpTiming;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$TlsAlertOwnedByBoringSsl : com/ditchoom/sansio/testkit/conformance/ExternalReason {
-	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$TlsAlertOwnedByBoringSsl;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$TransportOwnedByQuiche : com/ditchoom/sansio/testkit/conformance/ExternalReason {
-	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$TransportOwnedByQuiche;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$ZeroRttNotOffered : com/ditchoom/sansio/testkit/conformance/ExternalReason {
-	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$ZeroRttNotOffered;
 	public fun toString ()Ljava/lang/String;
 }
 

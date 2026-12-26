@@ -140,6 +140,7 @@ class Http3RaceOnFakeNetworkTest {
             at: BindTo,
             tls: QuicTlsConfig,
             options: QuicOptions,
+            transport: TransportConfig,
         ): QuicServe<QuicListener> = error("not a server")
 
         private fun connection(): QuicConnection {

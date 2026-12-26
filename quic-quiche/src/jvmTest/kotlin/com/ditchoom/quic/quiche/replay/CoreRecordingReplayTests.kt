@@ -402,8 +402,14 @@ class CoreRecordingReplayTests {
             clientTurn[0] = TurnTime.of(client.loop.time, client.loop.clock)
             val payload = Random(3).nextBytes(PAYLOAD)
             assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
-            // Recordings reach their sinks off the loop: give them a moment to arrive.
-            delay(500.milliseconds)
+            // Recordings reach their sinks off the loop: wait until the client's holds every datagram its link sent and handed up.
+            withTimeoutOrNull(5.seconds) {
+                while (clientRecording.count { it is TraceEvent.DgramOut } < link[0]!!.sent ||
+                    clientRecording.count { it is TraceEvent.DgramIn } < link[0]!!.received.sum()
+                ) {
+                    delay(10.milliseconds)
+                }
+            }
             client.connection.close(QuicError.NoError)
             // close() returns once the CONNECTION_CLOSE is sent, but the client lingers (RFC 9000 §10.2.1) and repeats
             // its close unprompted until the linger is over and its socket closes: only then has it sent its last

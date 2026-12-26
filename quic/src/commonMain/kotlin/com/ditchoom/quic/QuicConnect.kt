@@ -302,7 +302,7 @@ suspend fun ConnectionScope.bindQuic(
     return heldUntilReturned<QuicListener, Outcome<QuicListener>>({ it.closeAll() }) { hold ->
         val bound =
             withContext(config.serveContext()) {
-                engine.serve(at, tls, options.offering(alpn)).also { if (it is QuicServe.Serving) hold(it.value) }
+                engine.serve(at, tls, options.offering(alpn), config).also { if (it is QuicServe.Serving) hold(it.value) }
             }.answer(at)
         bound.fold({ listener ->
             listener

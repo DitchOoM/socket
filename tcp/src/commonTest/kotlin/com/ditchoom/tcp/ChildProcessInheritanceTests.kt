@@ -107,8 +107,7 @@ class ChildProcessInheritanceTests {
                 }
             try {
                 first.stopAccepting()
-                val second = TcpListener.bindLoopback(port).orReturn { fail("port $port is still held after stopAccepting: $it") }
-                second.stopAccepting()
+                assertNothingListensOn(port)
             } finally {
                 child.stop()
             }
@@ -122,9 +121,20 @@ class ChildProcessInheritanceTests {
             val first = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
             val port = first.port.number
             first.stopAccepting()
-            val second = TcpListener.bindLoopback(port).orReturn { fail("port $port is still held after stopAccepting: $it") }
-            second.stopAccepting()
+            assertNothingListensOn(port)
         }
+
+    /**
+     * A dial of [port] is refused: no socket listens on it, ours or one a program we started kept. The port is not bound again: a bind
+     * of a number the system has freed fails when anybody else (another process's outgoing connection, say) was handed it meanwhile,
+     * and a dial does not.
+     */
+    private suspend fun assertNothingListensOn(port: Int) {
+        TcpConnection.connect(Dial(LOOPBACK, port)).fold(
+            { fail("something still listens on port $port after stopAccepting") },
+            { Unit },
+        )
+    }
 
     /** The started program, or null after recording that this host starts none. */
     private fun startedOrSkip(): IdleChild? {

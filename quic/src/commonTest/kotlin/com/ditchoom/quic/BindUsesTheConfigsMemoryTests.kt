@@ -1,0 +1,59 @@
+@file:OptIn(InternalQuicApi::class)
+
+package com.ditchoom.quic
+
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
+import kotlin.test.Test
+import kotlin.test.assertSame
+import kotlin.time.Duration
+
+/** A bind hands its engine the config it was given, whose buffer factory is the listener's memory (ALL transport memory is injected). */
+class BindUsesTheConfigsMemoryTests {
+    private class RecordingEngine : QuicEngine {
+        var served: TransportConfig? = null
+
+        override val peerCertificates: PeerCertificateSupport get() = PeerCertificateSupport.Unavailable
+
+        override suspend fun connect(
+            to: Dial,
+            options: QuicOptions,
+            transport: TransportConfig,
+            timeout: Duration,
+        ): QuicConnect<QuicConnection> = error("not dialled")
+
+        override suspend fun serve(
+            at: BindTo,
+            tls: QuicTlsConfig,
+            options: QuicOptions,
+            transport: TransportConfig,
+        ): QuicServe<QuicListener> {
+            served = transport
+            return QuicServe.Refused(QuicRefusal.Platform.NoQuic)
+        }
+    }
+
+    private val mine = TransportConfig.Default.withBufferFactory(BufferFactory.managed())
+
+    @Test
+    fun theBindOfAnOwnerGivesItsEngineTheOwnersConfig() =
+        recordedTest {
+            val engine = RecordingEngine()
+            connectionScope(mine) { bindQuic(engine, BindTo.Ephemeral, Alpn("t"), QuicTlsConfig.of("cert.pem", "key.pem")) }
+            assertSame(mine.bufferFactory, engine.served?.bufferFactory)
+        }
+
+    @Test
+    fun theBindWithAConfigOfItsOwnGivesItsEngineThatConfig() =
+        recordedTest {
+            val engine = RecordingEngine()
+            connectionScope { bindQuic(engine, BindTo.Ephemeral, Alpn("t"), QuicTlsConfig.of("cert.pem", "key.pem"), config = mine) }
+            assertSame(mine.bufferFactory, engine.served?.bufferFactory)
+        }
+}

@@ -43,6 +43,7 @@ internal expect suspend fun coreServe(
     at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
+    transport: TransportConfig,
 ): QuicServe<QuicListener>
 
 /** [serveQuic]'s block form on this platform's core. */
@@ -50,6 +51,7 @@ internal expect suspend fun <R> coreServe(
     at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
+    transport: TransportConfig,
     block: suspend (QuicListener) -> R,
 ): QuicServe<R>
 
@@ -60,6 +62,7 @@ internal expect suspend fun coreConnectOver(
     peer: SocketAddress,
     identity: Host,
     options: QuicOptions,
+    transport: TransportConfig,
     timeout: Duration,
 ): QuicConnect<QuicConnection>
 
@@ -69,6 +72,7 @@ internal expect suspend fun coreServeOver(
     channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicOptions,
+    transport: TransportConfig,
 ): QuicServe<QuicListener>
 
 /** Suspends until the memory of the recordings that gather by [writes] went back to its factory. */

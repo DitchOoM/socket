@@ -41,10 +41,11 @@ object Quiche : QuicEngine {
         at: BindTo,
         tls: QuicTlsConfig,
         options: QuicOptions,
-    ): QuicServe<QuicListener> = coreServe(at, tls, options)
+        transport: TransportConfig,
+    ): QuicServe<QuicListener> = coreServe(at, tls, options, transport)
 
     /**
-     * Connects to [peer] over [channel], which the caller bound and keeps. There is no [TransportConfig] here, so no
+     * Connects to [peer] over [channel], which the caller bound and keeps. [transport] gives the connection's memory; no
      * [com.ditchoom.transport.DialCheck] is asked: the caller chose the address itself.
      */
     @ExperimentalDatagramApi
@@ -53,15 +54,17 @@ object Quiche : QuicEngine {
         peer: SocketAddress,
         identity: Host,
         options: QuicOptions,
+        transport: TransportConfig,
         timeout: Duration,
-    ): QuicConnect<QuicConnection> = coreConnectOver(channel, peer, identity, options, timeout)
+    ): QuicConnect<QuicConnection> = coreConnectOver(channel, peer, identity, options, transport, timeout)
 
     @ExperimentalDatagramApi
     suspend fun serveOver(
         channel: AnyPeerDatagramChannel,
         tls: QuicTlsConfig,
         options: QuicOptions,
-    ): QuicServe<QuicListener> = coreServeOver(channel, tls, options)
+        transport: TransportConfig,
+    ): QuicServe<QuicListener> = coreServeOver(channel, tls, options, transport)
 
     /**
      * Suspends until the memory of the recordings that gather by [writes] is back with its factory

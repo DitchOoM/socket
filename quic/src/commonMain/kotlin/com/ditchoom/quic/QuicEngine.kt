@@ -27,11 +27,15 @@ interface QuicEngine {
         timeout: Duration,
     ): QuicConnect<QuicConnection>
 
-    /** Binds a server at [at] with the certificate of [tls], or answers why not. */
+    /**
+     * Binds a server at [at] with the certificate of [tls], or answers why not. [transport] is the owner's: the listener and
+     * its connections take their memory from its buffer factory.
+     */
     @InternalQuicApi
     suspend fun serve(
         at: BindTo,
         tls: QuicTlsConfig,
         options: QuicOptions,
+        transport: TransportConfig,
     ): QuicServe<QuicListener>
 }

@@ -50,7 +50,7 @@ suspend fun ConnectionScope.connectQuic(
 ): Outcome<QuicConnection> {
     refusal()?.let { return Outcome.failed(it) }
     return engine
-        .connectOver(channel, peer, identity, options.offering(alpn), timeout)
+        .connectOver(channel, peer, identity, options.offering(alpn), config, timeout)
         .answer(alpn, Dialed.Endpoint(peer, Dial.Endpoints(peer, emptyList(), identity)))
         .fold({ connection -> takenOnto(connection, onThrow) }, { Outcome.failed(it) })
 }
@@ -71,7 +71,7 @@ suspend fun ConnectionScope.bindQuic(
 ): Outcome<QuicListener> {
     refusal()?.let { return Outcome.failed(it) }
     return engine
-        .serveOver(channel, tls, options.offering(alpn))
+        .serveOver(channel, tls, options.offering(alpn), config)
         .answer(BindTo.at(channel.localAddress.ip, channel.localAddress.port))
         .fold({ listener -> listenedOn(listener, onThrow) }, { Outcome.failed(it) })
 }

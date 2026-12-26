@@ -57,6 +57,7 @@ class CancelledAsTheEngineAnswersTests {
             at: BindTo,
             tls: QuicTlsConfig,
             options: QuicOptions,
+            transport: TransportConfig,
         ): QuicServe<QuicListener> = QuicServe.Serving(countingCloses<QuicListener>()).also { caller().cancel() }
     }
 

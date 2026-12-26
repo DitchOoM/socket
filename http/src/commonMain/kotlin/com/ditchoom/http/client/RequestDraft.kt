@@ -282,7 +282,8 @@ internal class RequestDraft(
         contentType: String,
         total: TransferTotal,
     ) {
-        fields.add(FieldNames.ContentType, contentType)
+        // An empty type names nothing: RFC 9110 section 8.3 makes the field optional, and `Content-Type:` with no value is not a media type.
+        if (contentType.isNotEmpty()) fields.add(FieldNames.ContentType, contentType)
         if (total !is TransferTotal.Known) return
         digits.setLength(0)
         digits.append(total.bytes.inWholeBytes)

@@ -63,15 +63,17 @@ internal suspend fun serveQuic(
     tls: QuicTlsConfig,
     options: QuicOptions,
     at: BindTo = BindTo.Ephemeral,
-): QuicServe<QuicListener> = coreServe(at, tls, options)
+    transport: TransportConfig = TransportConfig.Default,
+): QuicServe<QuicListener> = coreServe(at, tls, options, transport)
 
 /** [serveQuic], then [block] with the listener, which closes when [block] ends. */
 internal suspend fun <R> serveQuic(
     tls: QuicTlsConfig,
     options: QuicOptions,
     at: BindTo = BindTo.Ephemeral,
+    transport: TransportConfig = TransportConfig.Default,
     block: suspend (QuicListener) -> R,
-): QuicServe<R> = coreServe(at, tls, options, block)
+): QuicServe<R> = coreServe(at, tls, options, transport, block)
 
 /**
  * Connects to [peer] over [channel], a datagram channel the caller bound and keeps: the QUIC branch of a port it shares
@@ -89,7 +91,8 @@ internal suspend fun connectQuic(
     identity: Host,
     options: QuicOptions,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
-): QuicConnect<QuicConnection> = coreConnectOver(channel, peer, identity, options, timeout)
+    transport: TransportConfig = TransportConfig.Default,
+): QuicConnect<QuicConnection> = coreConnectOver(channel, peer, identity, options, transport, timeout)
 
 /**
  * Serves QUIC over [channel], a datagram channel the caller bound and keeps, such as the QUIC branch of a port it shares
@@ -102,4 +105,5 @@ internal suspend fun serveQuic(
     channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicOptions,
-): QuicServe<QuicListener> = coreServeOver(channel, tls, options)
+    transport: TransportConfig = TransportConfig.Default,
+): QuicServe<QuicListener> = coreServeOver(channel, tls, options, transport)

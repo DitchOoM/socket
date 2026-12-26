@@ -117,6 +117,7 @@ class Http3SlowTransferTest {
             at: BindTo,
             tls: QuicTlsConfig,
             options: QuicOptions,
+            transport: TransportConfig,
         ): QuicServe<QuicListener> = error("not a server")
     }
 

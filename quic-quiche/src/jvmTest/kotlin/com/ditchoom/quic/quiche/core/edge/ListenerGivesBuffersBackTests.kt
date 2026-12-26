@@ -45,6 +45,7 @@ import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramSendError
@@ -174,6 +175,7 @@ class ListenerGivesBuffersBackTests {
         SocketAddress(IpAddress(dialled), Port(port)),
         Host("localhost"),
         options(),
+        TransportConfig.Default,
         timeout,
     )
 

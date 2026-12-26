@@ -388,28 +388,8 @@ sealed interface com.ditchoom.sansio.testkit.conformance/ExternalReason { // com
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/ExternalReason.Performance.toString|toString(){}[0]
     }
 
-    final object RealKernel : com.ditchoom.sansio.testkit.conformance/ExternalReason { // com.ditchoom.sansio.testkit.conformance/ExternalReason.RealKernel|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/ExternalReason.RealKernel.toString|toString(){}[0]
-    }
-
     final object RealPeer : com.ditchoom.sansio.testkit.conformance/ExternalReason { // com.ditchoom.sansio.testkit.conformance/ExternalReason.RealPeer|null[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/ExternalReason.RealPeer.toString|toString(){}[0]
-    }
-
-    final object RealTcpTiming : com.ditchoom.sansio.testkit.conformance/ExternalReason { // com.ditchoom.sansio.testkit.conformance/ExternalReason.RealTcpTiming|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/ExternalReason.RealTcpTiming.toString|toString(){}[0]
-    }
-
-    final object TlsAlertOwnedByBoringSsl : com.ditchoom.sansio.testkit.conformance/ExternalReason { // com.ditchoom.sansio.testkit.conformance/ExternalReason.TlsAlertOwnedByBoringSsl|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/ExternalReason.TlsAlertOwnedByBoringSsl.toString|toString(){}[0]
-    }
-
-    final object TransportOwnedByQuiche : com.ditchoom.sansio.testkit.conformance/ExternalReason { // com.ditchoom.sansio.testkit.conformance/ExternalReason.TransportOwnedByQuiche|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/ExternalReason.TransportOwnedByQuiche.toString|toString(){}[0]
-    }
-
-    final object ZeroRttNotOffered : com.ditchoom.sansio.testkit.conformance/ExternalReason { // com.ditchoom.sansio.testkit.conformance/ExternalReason.ZeroRttNotOffered|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/ExternalReason.ZeroRttNotOffered.toString|toString(){}[0]
     }
 }
 

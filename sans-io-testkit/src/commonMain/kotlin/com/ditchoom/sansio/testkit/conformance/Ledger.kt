@@ -91,39 +91,14 @@ public sealed interface Disposition {
 
 /** Why a case stays external. Sealed: a new reason is a design decision, not a string. */
 public sealed interface ExternalReason {
-    /** RFC 9000 transport behaviour owned by quiche, which we do not patch. */
-    public object TransportOwnedByQuiche : ExternalReason {
-        override fun toString(): String = "TransportOwnedByQuiche"
-    }
-
     /** Throughput, latency or scale: a number only a real run gives. */
     public object Performance : ExternalReason {
         override fun toString(): String = "Performance"
     }
 
-    /** Needs real TCP timing (Nagle, delayed acks, kernel buffers). */
-    public object RealTcpTiming : ExternalReason {
-        override fun toString(): String = "RealTcpTiming"
-    }
-
-    /** Needs a real kernel or NIC (GSO, GRO, ECN marking, path MTU discovery). */
-    public object RealKernel : ExternalReason {
-        override fun toString(): String = "RealKernel"
-    }
-
     /** Needs another implementation's actual bytes (an interop peer, a browser). */
     public object RealPeer : ExternalReason {
         override fun toString(): String = "RealPeer"
-    }
-
-    /** A TLS alert BoringSSL sends or withholds, below anything of ours: only a peer that forges TLS records shows it. */
-    public object TlsAlertOwnedByBoringSsl : ExternalReason {
-        override fun toString(): String = "TlsAlertOwnedByBoringSsl"
-    }
-
-    /** The server takes no 0-RTT by default, so the external suite's 0-RTT case is pending there, not run. */
-    public object ZeroRttNotOffered : ExternalReason {
-        override fun toString(): String = "ZeroRttNotOffered"
     }
 }
 

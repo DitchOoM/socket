@@ -146,6 +146,7 @@ class CompressedAnswerH3Test : CompressedAnswerSuite() {
             at: BindTo,
             tls: QuicTlsConfig,
             options: QuicOptions,
+            transport: TransportConfig,
         ): QuicServe<QuicListener> = error("not a server")
     }
 

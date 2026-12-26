@@ -1166,6 +1166,22 @@ allprojects {
                     environment("NODE_OPTIONS", inherited + report.joinToString(" "))
                     doFirst { hang.mkdirs() }
                 }
+                // A Node process that a signal ended (the OOM guard, a kill) after a test had finished is no failure to the plugin: every
+                // test it ran passed. Node runs its 'exit' listeners on every end but a signal's, so a preload script leaves a file when a process
+                // starts and another when it ends, and a task with a process that began and did not end is red.
+                val exitDir = File(flight, "node-exit/$name")
+                val exitScript = rootProject.file("gradle/node-exit-marker.js").absolutePath.replace("\\", "/")
+                environment("NODE_EXIT_DIR", exitDir.absolutePath)
+                environment("NODE_OPTIONS", (environment["NODE_OPTIONS"]?.toString() ?: "") + " --require=\"$exitScript\"")
+                doFirst("nodeExitMarker") { exitDir.deleteRecursively() }
+                val taskPath = path
+                doLast("nodeExitedByItself") {
+                    val names = exitDir.list()?.toSet().orEmpty()
+                    val killed = names.filter { it.startsWith("started-") && "done-" + it.removePrefix("started-") !in names }
+                    check(killed.isEmpty()) {
+                        "$taskPath: ${killed.size} Node test process(es) ended without running their exit handlers: a signal ended them (killed?), whatever the tests before reported"
+                    }
+                }
             }
             is org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest -> variables.forEach { (k, v) -> environment(k, v) }
             else -> Unit

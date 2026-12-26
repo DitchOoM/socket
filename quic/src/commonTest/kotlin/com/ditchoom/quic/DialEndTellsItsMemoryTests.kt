@@ -48,6 +48,7 @@ class DialEndTellsItsMemoryTests {
             at: BindTo,
             tls: QuicTlsConfig,
             options: QuicOptions,
+            transport: TransportConfig,
         ): QuicServe<QuicListener> = error("not dialled")
     }
 
