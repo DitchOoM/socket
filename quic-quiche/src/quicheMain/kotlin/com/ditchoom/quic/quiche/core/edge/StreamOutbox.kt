@@ -10,6 +10,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
@@ -39,6 +40,8 @@ internal class StreamOutbox(
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
     private val feed = OutboxFeed(this, host)
     private val listener = AtomicReference<RoomListener>(NoRoomListener)
+
+    override val sentInline: InlineRun get() = host.sentInline
 
     override val bufferFactory: BufferFactory get() = host.bufferFactory
 

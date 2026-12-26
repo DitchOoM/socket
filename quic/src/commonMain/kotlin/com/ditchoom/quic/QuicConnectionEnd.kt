@@ -352,9 +352,6 @@ sealed interface QuicRttSample {
 
 /** The step of a connect that still held it, nothing sent, when its deadline passed. */
 sealed interface QuicPreSendHold {
-    /** The peer's name had not resolved. */
-    data object ResolvingName : QuicPreSendHold
-
     /** The config's [com.ditchoom.transport.DialCheck] had not answered. */
     data object CheckingAddress : QuicPreSendHold
 

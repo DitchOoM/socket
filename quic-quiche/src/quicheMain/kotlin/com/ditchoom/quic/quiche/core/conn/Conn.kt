@@ -34,6 +34,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
 
 /** What a caller that served a connection in place leaves behind. */
 private enum class CallerLeaves { WithNothingLeft, WorkToTheLoop }
@@ -74,6 +75,12 @@ internal class Conn(
     private val serverClose = ServerCloseCell()
     private var hold = LoopHold.Out
     private val live = liveTicketOf(this, turn.role(), turn.flight())
+
+    /** Any thread: for how long in all the peer might send no stream data, as [ReceiveRoom.heldBack]. */
+    fun heldBack(): Duration = turn.room().heldBack(clock.live())
+
+    /** Any thread: whether the peer may send stream data. */
+    fun givesRoom(): Boolean = turn.room().givesRoom()
 
     /** Any thread: whether the connection has ended, and how. */
     fun life(): Life = turn.life()

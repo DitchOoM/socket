@@ -367,6 +367,7 @@ class CoreNativeCrossingTests {
                     CountLaws.atMost("connRecv", datagrams, n("sendInfoAtNanos"), slack),
                     // At most one per turn.
                     CountLaws.atMost("connTimeoutNanos", n("connTimeoutNanos"), turns, slack),
+                    CountLaws.atMost("connRecvRoom", n("connRecvRoom"), turns, slack),
                     CountLaws.atMost("connOnTimeout", n("connOnTimeout"), turns, slack),
                     // One per quiche timer firing on a client that judges its path's silence; a server reads none.
                     CountLaws.atMost("connActivePathProbes", n("connActivePathProbes"), n("connOnTimeout"), slack),

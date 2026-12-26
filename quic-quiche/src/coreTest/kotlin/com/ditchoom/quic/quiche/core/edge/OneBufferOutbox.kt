@@ -32,6 +32,8 @@ internal class OneBufferOutbox(
     override val gate: SenderGate,
     private val capacity: Int = OUTBOX_CAPACITY,
 ) : SendOutbox {
+    override val sentInline get() = host.sentInline
+
     override val bufferFactory: BufferFactory get() = host.bufferFactory
 
     override fun chain(): ChainedWriteBuffer = host.chain()

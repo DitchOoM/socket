@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicStreamId
@@ -36,6 +37,9 @@ internal interface SendOutbox : RoomSource {
 
     /** The connection's memory, where this stream's writes are built: asked of the queue, which has the host, so a stream holds no field for it. */
     val bufferFactory: BufferFactory
+
+    /** The sends made in a row on the connection's streams: asked of the queue, which has the host. */
+    val sentInline: InlineRun
 
     /** A chain to build one write in, over the connection's memory: shared by the connection's streams, not held by each. */
     fun chain(): ChainedWriteBuffer
@@ -174,6 +178,9 @@ internal interface SendOutbox : RoomSource {
 internal interface OutboxHost {
     /** The pool a queue's memory comes from. */
     val bufferFactory: BufferFactory
+
+    /** The sends made in a row on its streams: one count for the connection, as one caller may go from stream to stream. */
+    val sentInline: InlineRun
 
     /** A chain over [bufferFactory] to build one write in; a host that makes writes keeps one memory for all its streams. */
     fun chain(): ChainedWriteBuffer = Staging(bufferFactory).chain()

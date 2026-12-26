@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
@@ -45,6 +46,7 @@ class OutboxFeedSettlesTests {
     private val outbox = StreamOutbox(host, stream, SenderGate(HandClock().clocks()))
 
     private class Host : OutboxHost {
+        override val sentInline = InlineRun()
         override val bufferFactory: BufferFactory = leakedMemory()
         val handed = ArrayList<ConnWork>()
 

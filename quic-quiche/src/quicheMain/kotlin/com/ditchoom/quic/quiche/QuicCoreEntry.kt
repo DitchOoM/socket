@@ -259,7 +259,7 @@ internal suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnect
         QuicConnect.Refused(refused.refusal)
     } catch (unknown: TransportException) {
         when (val failure = unknown.failure) {
-            is TransportFailure.UnknownHost -> QuicConnect.NameNotFound
+            is TransportFailure.UnknownHost -> QuicConnect.NameNotResolved(failure)
             is TransportFailure.Connect.NotAllowed -> QuicConnect.NotAllowed(failure)
             else -> throw unknown
         }

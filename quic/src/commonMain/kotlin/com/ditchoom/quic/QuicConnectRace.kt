@@ -42,7 +42,7 @@ import kotlinx.coroutines.isActive
     transport: TransportConfig,
     close: suspend (C) -> Unit,
     attempt: suspend (SocketAddress) -> C,
-): QuicRacedConnect<C> = raceEndpoints(this, transport.nameResolution.endpointsOf(this), transport, close, attempt)
+): QuicRacedConnect<C> = raceEndpoints(this, transport.endpointsOf(this), transport, close, attempt)
 
 /**
  * [Dial.raceCandidates] over the [candidates] the caller already resolved for [to]: each is dialed on its own and a failure

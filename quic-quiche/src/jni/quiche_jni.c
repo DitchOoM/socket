@@ -858,6 +858,10 @@ JNIEXPORT jlong JNICALL JNI_FN(nConnSkippedNumbers)(JNIEnv *env, jclass cls, jlo
     return (jlong)quiche_conn_skipped_numbers((const quiche_conn *)(uintptr_t)conn);
 }
 
+JNIEXPORT jlong JNICALL JNI_FN(nConnRecvRoom)(JNIEnv *env, jclass cls, jlong conn) {
+    return (jlong)quiche_conn_recv_room((const quiche_conn *)(uintptr_t)conn);
+}
+
 JNIEXPORT jlong JNICALL JNI_FN(nConnTimeoutAsNanos)(JNIEnv *env, jclass cls, jlong conn) {
     return (jlong)quiche_conn_timeout_as_nanos((const quiche_conn *)(uintptr_t)conn);
 }

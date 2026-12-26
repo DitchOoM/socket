@@ -440,10 +440,10 @@ class QuicOptions
          * [PeerVerification.Skipped]), so validation is real chain evaluation against the pinned anchors —
          * not a bypass.
          *
-         * Empty (the default) verifies against the default roots: the JVM trust store (`cacerts`, or
-         * `AndroidCAStore` on Android), the system CA bundle on Linux, `/etc/ssl/cert.pem` on macOS, and
-         * on iOS/tvOS/watchOS the device's own trust store through Security.framework (MDM and user roots,
-         * OS revocation) — or the bundled Mozilla roots, if [appleTrustSource] asks for them.
+         * Empty (the default) verifies against the default roots: the JVM trust store (`cacerts`), the
+         * system CA bundle on Linux, `/etc/ssl/cert.pem` on macOS, and on iOS/tvOS/watchOS the device's own
+         * trust store through Security.framework (MDM and user roots, OS revocation) — or the bundled Mozilla
+         * roots, if [appleTrustSource] asks for them. On Android the platform's trust manager decides.
          */
         val trustedCaCertificatesPem: List<String>,
         /**

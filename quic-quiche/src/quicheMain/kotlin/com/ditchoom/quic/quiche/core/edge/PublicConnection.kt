@@ -15,6 +15,7 @@ import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ManagedMemoryStaged
 import com.ditchoom.quic.ObservableQuicLink
+import com.ditchoom.quic.PeerRoom
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnection
@@ -131,12 +132,17 @@ internal class CoreQuicConnection(
     private val negotiation: Negotiation,
 ) : QuicConnection,
     ObservableQuicLink,
+    PeerRoom,
     Tallied by core.ledgers {
     private val streams = PublicStreams(core, codes)
 
     override val remotePort: Int get() = core.remoteAddress.port.number
 
     override val name: QuicName get() = core.counts.facts.name()
+
+    override fun heldBack(): Duration = core.conn.heldBack()
+
+    override fun givesRoom(): Boolean = core.conn.givesRoom()
 
     @OptIn(InternalSocketApi::class)
     override fun observe(

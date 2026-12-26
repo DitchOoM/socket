@@ -577,6 +577,11 @@ abstract interface com.ditchoom.quic/PeerCertificateBackend { // com.ditchoom.qu
     abstract suspend fun <#A1: kotlin/Any?> withPemFiles(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/ReadBuffer, kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicTlsConfig, #A1>): #A1 // com.ditchoom.quic/PeerCertificateBackend.withPemFiles|withPemFiles(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.ReadBuffer;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicTlsConfig,0:0>){0§<kotlin.Any?>}[0]
 }
 
+abstract interface com.ditchoom.quic/PeerRoom { // com.ditchoom.quic/PeerRoom|null[0]
+    abstract fun givesRoom(): kotlin/Boolean // com.ditchoom.quic/PeerRoom.givesRoom|givesRoom(){}[0]
+    abstract fun heldBack(): kotlin.time/Duration // com.ditchoom.quic/PeerRoom.heldBack|heldBack(){}[0]
+}
+
 abstract interface com.ditchoom.quic/QuicConnection : com.ditchoom.io/BidiStreams<com.ditchoom.quic/QuicStream>, com.ditchoom.io/UniStreams<com.ditchoom.quic/QuicSendStream, com.ditchoom.quic/QuicReceiveStream> { // com.ditchoom.quic/QuicConnection|null[0]
     abstract val bufferFactory // com.ditchoom.quic/QuicConnection.bufferFactory|{}bufferFactory[0]
         abstract fun <get-bufferFactory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.quic/QuicConnection.bufferFactory.<get-bufferFactory>|<get-bufferFactory>(){}[0]
@@ -683,8 +688,10 @@ abstract interface com.ditchoom.quic/QuicSendSeam { // com.ditchoom.quic/QuicSen
     abstract fun reset(com.ditchoom.quic/QuicAppErrorCode) // com.ditchoom.quic/QuicSendSeam.reset|reset(com.ditchoom.quic.QuicAppErrorCode){}[0]
     abstract fun resetUnfinished(com.ditchoom.quic/QuicAppErrorCode) // com.ditchoom.quic/QuicSendSeam.resetUnfinished|resetUnfinished(com.ditchoom.quic.QuicAppErrorCode){}[0]
     abstract fun tryWriteEnd(): com.ditchoom.quic/StreamSend // com.ditchoom.quic/QuicSendSeam.tryWriteEnd|tryWriteEnd(){}[0]
+    abstract fun turnDue(): kotlin/Boolean // com.ditchoom.quic/QuicSendSeam.turnDue|turnDue(){}[0]
     abstract fun whenNothingWent(kotlin/Function0<kotlin/Unit>) // com.ditchoom.quic/QuicSendSeam.whenNothingWent|whenNothingWent(kotlin.Function0<kotlin.Unit>){}[0]
     abstract suspend fun <#A1: kotlin/Any?> writeValue(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.quic/SendEnd = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.quic/StreamWrite // com.ditchoom.quic/QuicSendSeam.writeValue|writeValue(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.quic.SendEnd;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
+    abstract suspend fun giveTurn() // com.ditchoom.quic/QuicSendSeam.giveTurn|giveTurn(){}[0]
     abstract suspend fun write(com.ditchoom.buffer/ReadBuffer, com.ditchoom.quic/SendEnd = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.quic/StreamWrite // com.ditchoom.quic/QuicSendSeam.write|write(com.ditchoom.buffer.ReadBuffer;com.ditchoom.quic.SendEnd;com.ditchoom.io.Deadline){}[0]
     abstract suspend fun writeEnd(): com.ditchoom.quic/StreamWrite // com.ditchoom.quic/QuicSendSeam.writeEnd|writeEnd(){}[0]
     open fun tryWriteValue(com.ditchoom.buffer/ReadBuffer, com.ditchoom.quic/SendEnd = ...): com.ditchoom.quic/StreamSend // com.ditchoom.quic/QuicSendSeam.tryWriteValue|tryWriteValue(com.ditchoom.buffer.ReadBuffer;com.ditchoom.quic.SendEnd){}[0]
@@ -766,6 +773,17 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.quic/QuicConnect { // com.di
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnect.Failed.toString|toString(){}[0]
     }
 
+    final class NameNotResolved : com.ditchoom.quic/QuicConnect.NotConnected { // com.ditchoom.quic/QuicConnect.NameNotResolved|null[0]
+        constructor <init>(com.ditchoom.transport/TransportFailure.UnknownHost) // com.ditchoom.quic/QuicConnect.NameNotResolved.<init>|<init>(com.ditchoom.transport.TransportFailure.UnknownHost){}[0]
+
+        final val why // com.ditchoom.quic/QuicConnect.NameNotResolved.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.transport/TransportFailure.UnknownHost // com.ditchoom.quic/QuicConnect.NameNotResolved.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicConnect.NameNotResolved.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicConnect.NameNotResolved.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnect.NameNotResolved.toString|toString(){}[0]
+    }
+
     final class NotAllowed : com.ditchoom.quic/QuicConnect.NotConnected { // com.ditchoom.quic/QuicConnect.NotAllowed|null[0]
         constructor <init>(com.ditchoom.transport/TransportFailure.Connect.NotAllowed) // com.ditchoom.quic/QuicConnect.NotAllowed.<init>|<init>(com.ditchoom.transport.TransportFailure.Connect.NotAllowed){}[0]
 
@@ -786,12 +804,6 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.quic/QuicConnect { // com.di
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicConnect.Refused.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicConnect.Refused.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnect.Refused.toString|toString(){}[0]
-    }
-
-    final object NameNotFound : com.ditchoom.quic/QuicConnect.NotConnected { // com.ditchoom.quic/QuicConnect.NameNotFound|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicConnect.NameNotFound.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicConnect.NameNotFound.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnect.NameNotFound.toString|toString(){}[0]
     }
 }
 
@@ -3302,12 +3314,6 @@ sealed interface com.ditchoom.quic/QuicPreSendHold { // com.ditchoom.quic/QuicPr
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicPreSendHold.OpeningSocket.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicPreSendHold.OpeningSocket.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicPreSendHold.OpeningSocket.toString|toString(){}[0]
-    }
-
-    final object ResolvingName : com.ditchoom.quic/QuicPreSendHold { // com.ditchoom.quic/QuicPreSendHold.ResolvingName|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicPreSendHold.ResolvingName.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicPreSendHold.ResolvingName.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/QuicPreSendHold.ResolvingName.toString|toString(){}[0]
     }
 
     final object TraceFactory : com.ditchoom.quic/QuicPreSendHold { // com.ditchoom.quic/QuicPreSendHold.TraceFactory|null[0]

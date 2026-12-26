@@ -81,6 +81,7 @@ suspend inline fun QuicSendStream.write(
     val sends = scopedSends
     var sent = sends.sendNow(bytes, end)
     if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, bytes, end, policy)
+    if (sends.turnDue()) sends.giveTurn()
     return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
 }
 
@@ -94,5 +95,6 @@ suspend inline fun <T> QuicSendStream.write(
     val sends = scopedSends
     var sent = sends.valueNow(value, encoder, end)
     if (sent !== Unit && sent !is Failure) sent = sends.valueWaiting(value, encoder, end, policy)
+    if (sends.turnDue()) sends.giveTurn()
     return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
 }

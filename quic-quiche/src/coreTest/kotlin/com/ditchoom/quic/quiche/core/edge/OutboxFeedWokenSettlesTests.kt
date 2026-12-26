@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
@@ -39,6 +40,7 @@ class OutboxFeedWokenSettlesTests {
     private val outbox = StreamOutbox(host, stream, SenderGate(HandClock().clocks()))
 
     private inner class Host : OutboxHost {
+        override val sentInline = InlineRun()
         override val bufferFactory: BufferFactory get() = tracked
         val handed = ArrayList<ConnWork>()
 

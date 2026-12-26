@@ -76,80 +76,81 @@ internal object TapeOp {
     const val connStreamSendCount = 70
     const val connRecvGaps = 71
     const val connSkippedNumbers = 72
-    const val connTimeout = 73
-    const val connTimeoutNanos = 74
-    const val connOnTimeout = 75
-    const val connSendAckEliciting = 76
-    const val connProbeNow = 77
-    const val connRequeuePath = 78
-    const val connClose = 79
-    const val connPeerCert = 80
-    const val connPeerCertChainAt = 81
-    const val connApplicationProto = 82
-    const val connTraceId = 83
-    const val connSourceId = 84
-    const val connPeerError = 85
-    const val connPeerClose = 86
-    const val connLocalError = 87
-    const val connStats = 88
-    const val connLossEvidence = 89
-    const val connPathStats = 90
-    const val connPeerTransportParams = 91
-    const val connSetQlogPath = 92
-    const val connQlogBytes = 93
-    const val connQlogWriteThrough = 94
-    const val qlogSync = 95
-    const val qlogBuiltOut = 96
-    const val configLogKeys = 97
-    const val connSetKeylogPath = 98
-    const val connProbePath = 99
-    const val connProbePathWith = 100
-    const val connNewScid = 101
-    const val connMigrate = 102
-    const val connMigrateSource = 103
-    const val connAvailableDcids = 104
-    const val connRetireDcid = 105
-    const val connPathState = 106
-    const val connRetirePathDcid = 107
-    const val connScidsLeft = 108
-    const val connRetiredScids = 109
-    const val connDrainRetiredScids = 110
-    const val connActiveScids = 111
-    const val connOwnIds = 112
-    const val connReadSourceIds = 113
-    const val connPathEventNext = 114
-    const val configLoadCertChainFromPemFile = 115
-    const val configLoadPrivKeyFromPemFile = 116
-    const val configLoadVerifyLocationsFromFile = 117
-    const val configLoadVerifyLocationsFromDirectory = 118
-    const val headerInfo = 119
-    const val accept = 120
-    const val negotiateVersion = 121
-    const val retry = 122
-    const val refuse = 123
-    const val connReadable = 124
-    const val connWritable = 125
-    const val connStreamWritableNext = 126
-    const val streamIterNext = 127
-    const val streamIterNextId = 128
-    const val streamIterFree = 129
-    const val recvInfoNew = 130
-    const val recvInfoFree = 131
-    const val sendInfoNew = 132
-    const val sendInfoFree = 133
-    const val sendInfoToAddr = 134
-    const val sendInfoToAddrLen = 135
-    const val sendInfoFromAddr = 136
-    const val sendInfoFromAddrLen = 137
-    const val sendInfoAtNanos = 138
-    const val sockAddrFamily = 139
-    const val sockAddrPort = 140
-    const val sockAddrV4 = 141
-    const val sockAddrV6Hi = 142
-    const val sockAddrV6Lo = 143
-    const val connActivePathRttNanos = 144
-    const val connActivePathProbes = 145
-    const val COUNT = 146
+    const val connRecvRoom = 73
+    const val connTimeout = 74
+    const val connTimeoutNanos = 75
+    const val connOnTimeout = 76
+    const val connSendAckEliciting = 77
+    const val connProbeNow = 78
+    const val connRequeuePath = 79
+    const val connClose = 80
+    const val connPeerCert = 81
+    const val connPeerCertChainAt = 82
+    const val connApplicationProto = 83
+    const val connTraceId = 84
+    const val connSourceId = 85
+    const val connPeerError = 86
+    const val connPeerClose = 87
+    const val connLocalError = 88
+    const val connStats = 89
+    const val connLossEvidence = 90
+    const val connPathStats = 91
+    const val connPeerTransportParams = 92
+    const val connSetQlogPath = 93
+    const val connQlogBytes = 94
+    const val connQlogWriteThrough = 95
+    const val qlogSync = 96
+    const val qlogBuiltOut = 97
+    const val configLogKeys = 98
+    const val connSetKeylogPath = 99
+    const val connProbePath = 100
+    const val connProbePathWith = 101
+    const val connNewScid = 102
+    const val connMigrate = 103
+    const val connMigrateSource = 104
+    const val connAvailableDcids = 105
+    const val connRetireDcid = 106
+    const val connPathState = 107
+    const val connRetirePathDcid = 108
+    const val connScidsLeft = 109
+    const val connRetiredScids = 110
+    const val connDrainRetiredScids = 111
+    const val connActiveScids = 112
+    const val connOwnIds = 113
+    const val connReadSourceIds = 114
+    const val connPathEventNext = 115
+    const val configLoadCertChainFromPemFile = 116
+    const val configLoadPrivKeyFromPemFile = 117
+    const val configLoadVerifyLocationsFromFile = 118
+    const val configLoadVerifyLocationsFromDirectory = 119
+    const val headerInfo = 120
+    const val accept = 121
+    const val negotiateVersion = 122
+    const val retry = 123
+    const val refuse = 124
+    const val connReadable = 125
+    const val connWritable = 126
+    const val connStreamWritableNext = 127
+    const val streamIterNext = 128
+    const val streamIterNextId = 129
+    const val streamIterFree = 130
+    const val recvInfoNew = 131
+    const val recvInfoFree = 132
+    const val sendInfoNew = 133
+    const val sendInfoFree = 134
+    const val sendInfoToAddr = 135
+    const val sendInfoToAddrLen = 136
+    const val sendInfoFromAddr = 137
+    const val sendInfoFromAddrLen = 138
+    const val sendInfoAtNanos = 139
+    const val sockAddrFamily = 140
+    const val sockAddrPort = 141
+    const val sockAddrV4 = 142
+    const val sockAddrV6Hi = 143
+    const val sockAddrV6Lo = 144
+    const val connActivePathRttNanos = 145
+    const val connActivePathProbes = 146
+    const val COUNT = 147
 
     val NAMES: Array<String> =
         arrayOf(
@@ -226,6 +227,7 @@ internal object TapeOp {
             "connStreamSendCount",
             "connRecvGaps",
             "connSkippedNumbers",
+            "connRecvRoom",
             "connTimeout",
             "connTimeoutNanos",
             "connOnTimeout",
@@ -382,6 +384,7 @@ internal object TapeOp {
             "conn:1",
             "conn:1",
             "conn:1",
+            "conn:1",
             "conn:1,localAddr:0,localLen:1,peerAddr:0,peerLen:1",
             "conn:1,error.app:1,error.code:1",
             "conn:1,buf:0,bufLen:1",
@@ -525,6 +528,7 @@ internal object TapeOp {
             "Int",
             "Unit",
             "Boolean",
+            "Long",
             "Long",
             "Long",
             "Long",

@@ -27,4 +27,6 @@ internal class ConnParts(
     /** What a handshake whose sends were all refused says about the app's access to its peer. */
     val access: SendsAccess,
     val endHold: EndHold,
+    /** Whether the peer may send, for whoever waits for it. */
+    val room: ReceiveRoom,
 )

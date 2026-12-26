@@ -12,6 +12,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.Gone
@@ -46,6 +47,8 @@ internal class TestOutboxHost(
     override val firstCopyChunk: Int = OUTBOX_FIRST_COPY_CHUNK,
     private val built: Staging = Staging(bufferFactory),
 ) : OutboxHost {
+    override val sentInline = InlineRun()
+
     override fun chain(): ChainedWriteBuffer = built.chain()
 
     override fun chainDone() = built.settled()

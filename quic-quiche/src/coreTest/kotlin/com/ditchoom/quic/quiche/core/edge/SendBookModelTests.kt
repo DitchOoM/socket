@@ -10,6 +10,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicError
@@ -442,6 +443,7 @@ class SendBookModelTests {
         var between: () -> Unit = {}
 
         val memory = TrackedFactory()
+        override val sentInline = InlineRun()
         override val bufferFactory: BufferFactory get() = memory.also { copying.also { copying = {} }() }
 
         /** Runs once, as the next call that was let in is about to copy bytes of the heap into its queue. */

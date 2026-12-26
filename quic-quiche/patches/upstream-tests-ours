@@ -54,3 +54,6 @@ tests::stop_with_no_connection_credit_is_told	0122-stop-of-an-idle-stream-is-lis
 tests::a_client_with_one_id_is_followed_to_every_address	0123-shared-id-leaves-left-paths.patch
 tests::a_client_with_one_id_is_followed_back_and_on	0123-shared-id-leaves-left-paths.patch
 tests::a_client_is_followed_through_random_address_changes	0123-shared-id-leaves-left-paths.patch
+flowcontrol::tests::should_update_max_data_at	0124-connection-credit-follows-reads.patch
+tests::a_stream_that_is_read_goes_on_beside_unread_ones	0124-connection-credit-follows-reads.patch
+tests::room_is_left_while_a_stream_waits_for_a_gap	0125-receive-room-ffi.patch

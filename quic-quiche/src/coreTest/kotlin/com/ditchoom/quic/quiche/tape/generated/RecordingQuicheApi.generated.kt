@@ -1079,6 +1079,20 @@ internal class RecordingQuicheApi(
         }
     }
 
+    override fun connRecvRoom(conn: QuicheConn): Long {
+        tape.open(TapeOp.connRecvRoom)
+        tape.arg(conn.handle)
+        var threw = true
+        try {
+            val r = inner.connRecvRoom(conn)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
     override fun connTimeout(conn: QuicheConn): Duration? {
         tape.open(TapeOp.connTimeout)
         tape.arg(conn.handle)

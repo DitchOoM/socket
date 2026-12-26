@@ -739,6 +739,16 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
+    override fun connRecvRoom(conn: QuicheConn): Long {
+        val key = conn.handle
+        val owned = guard.enter(key, "connRecvRoom")
+        try {
+            return inner.connRecvRoom(conn)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
     override fun connTimeout(conn: QuicheConn): Duration? {
         val key = conn.handle
         val owned = guard.enter(key, "connTimeout")

@@ -20,7 +20,7 @@ import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.SocketView
-import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
+import com.ditchoom.quic.quiche.core.testing.nativeStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
@@ -161,8 +161,8 @@ class CoreRouteSourceBindTests {
 
     @Test
     fun aSocketBoundToTheRouteSourceNeverLosesADrawToTheSocketsAlreadyHeldToThePeerOnTheNativeStack() {
-        assumeNativeStack()
-        neverLosesADraw(LoopIo(::nativeLinks))
+        val stack = nativeStack(CoreRouteSourceBindTests::class)
+        neverLosesADraw(LoopIo { nativeLinks(stack) })
     }
 
     private fun neverLosesADraw(io: LoopIo) =

@@ -1,0 +1,175 @@
+Patch:  connection-credit-follows-reads
+For:    The connection's limit also goes up when the update gives the peer at least as much as it has left, and a packet's worth.
+        What is received and not read counts as left by quiche's own rule, which waits for half of the window.
+Proof:  cargo test -p quiche --lib: should_update_max_data_at, a_stream_that_is_read_goes_on_beside_unread_ones; ConnectionRoomTests
+Kind:   a rule of ours: a connection's credit follows what is read on it
+
+Details:
+
+  With everything read this is quiche's own rule: the two are equal at half of the window. The window still grows as before, when two
+  updates come within two round trips, up to the configured ceiling.
+
+---
+diff --git a/quiche/src/flowcontrol.rs b/quiche/src/flowcontrol.rs
+--- a/quiche/src/flowcontrol.rs
++++ b/quiche/src/flowcontrol.rs
+@@ -35,6 +35,10 @@ const WINDOW_INCREASE_FACTOR: u64 = 2;
+ // update is within RTT * this constant.
+ const WINDOW_TRIGGER_FACTOR: u32 = 2;
+ 
++// The least an update gives while more than half of the window is left: what a
++// packet carries.
++const WORTH_AN_UPDATE: u64 = 1200;
++
+ #[derive(Default, Debug)]
+ pub struct FlowControl {
+     /// Total consumed bytes by the receiver.
+@@ -98,6 +102,30 @@ impl FlowControl {
+         available_window < (self.window / 2)
+     }
+ 
++    /// Whether the limit goes up now that the peer sent `received` of it: as
++    /// [`should_update_max_data()`] says, and also once the update gives the
++    /// peer as much as it has left, and a packet's worth, whatever is received
++    /// and not read.
++    ///
++    /// [`should_update_max_data()`]: Self::should_update_max_data
++    pub fn should_update_max_data_at(&self, received: u64) -> bool {
++        let gives = self.max_data_next().saturating_sub(self.max_data);
++
++        gives > 0 &&
++            (self.should_update_max_data() ||
++                gives >= WORTH_AN_UPDATE.max(self.max_data - received))
++    }
++
++    /// How much the peer may still send, having sent `received`, with the
++    /// update that is due.
++    pub fn room_at(&self, received: u64) -> u64 {
++        if self.should_update_max_data_at(received) {
++            return self.max_data_next() - received;
++        }
++
++        self.max_data - received
++    }
++
+     /// Returns the new max_data limit.
+     pub fn max_data_next(&self) -> u64 {
+         self.consumed + self.window
+@@ -219,6 +247,40 @@ mod tests {
+         assert_eq!(max_data_next, consumed + consumed_inc + w);
+     }
+ 
++    #[test]
++    fn should_update_max_data_at() {
++        let window = 100_000;
++        let new = || FlowControl::new(window, window, window);
++
++        // Everything received was read: at half of the window, no sooner.
++        let mut fc = new();
++        fc.add_consumed(49_000);
++        assert!(!fc.should_update_max_data_at(49_000));
++        assert_eq!(fc.room_at(49_000), 51_000);
++        fc.add_consumed(2_000);
++        assert!(fc.should_update_max_data_at(51_000));
++        assert_eq!(fc.room_at(51_000), window);
++
++        // 60,000 were received and are not read.
++        let mut fc = new();
++        fc.add_consumed(10_000);
++        assert!(!fc.should_update_max_data_at(70_000));
++        assert_eq!(fc.room_at(70_000), 30_000);
++        fc.add_consumed(10_000);
++        assert!(!fc.should_update_max_data());
++        assert!(fc.should_update_max_data_at(80_000));
++        assert_eq!(fc.room_at(80_000), 40_000);
++
++        // The whole window is received: nothing is read, then little.
++        let mut fc = new();
++        assert!(!fc.should_update_max_data_at(window));
++        assert_eq!(fc.room_at(window), 0);
++        fc.add_consumed(1_199);
++        assert_eq!(fc.room_at(window), 0);
++        fc.add_consumed(1);
++        assert_eq!(fc.room_at(window), 1_200);
++    }
++
+     #[test]
+     fn ensure_window_lower_bound() {
+         let w = 20;
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -5452,9 +5452,8 @@ impl<F: BufFactory> Connection<F> {
+             }
+ 
+             // Create MAX_DATA frame as needed.
+-            if flow_control.should_update_max_data() &&
+-                flow_control.max_data() < flow_control.max_data_next()
+-            {
++            // socket-connection-credit: also when little is left, whatever is held unread
++            if flow_control.should_update_max_data_at(self.rx_data) {
+                 // Autotune the connection window size. We only tune the window
+                 // if we are sending an "organic" update, not on retransmits.
+                 flow_control.autotune_window(now, path.recovery.rtt());
+@@ -9541,7 +9540,8 @@ impl<F: BufFactory> Connection<F> {
+         let send_path = self.paths.get(send_pid)?;
+         if (self.is_established() || self.is_in_early_data()) &&
+             (self.should_send_handshake_done() ||
+-                self.flow_control.should_update_max_data() ||
++                self.flow_control
++                    .should_update_max_data_at(self.rx_data) ||
+                 self.should_send_max_data ||
+                 self.blocked_limit.is_some() ||
+                 self.streams_blocked_bidi_state
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -16094,6 +16094,48 @@ fn stop_with_no_connection_credit_is_told(
+     assert_eq!(pipe.server.stream_capacity(8), Err(Error::StreamStopped(43)));
+ }
+ 
++#[rstest]
++/// Streams with more than half of the connection's window in them are not read:
++/// a stream that is read goes on for as long as the peer has any credit left.
++fn a_stream_that_is_read_goes_on_beside_unread_ones(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++) {
++    let mut config = test_utils::Pipe::default_config(cc_algorithm_name).unwrap();
++    config.set_initial_max_data(100_000);
++    config.set_max_connection_window(100_000);
++    config.set_initial_max_stream_data_bidi_local(30_000);
++    config.set_initial_max_stream_data_bidi_remote(30_000);
++    config.set_initial_max_streams_bidi(4);
++    let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++
++    for id in [0, 4, 8] {
++        let mut sent = 0;
++        while sent < 30_000 {
++            sent += pipe
++                .client
++                .stream_send(id, &[1; 30_000][sent..], false)
++                .unwrap();
++            assert_eq!(pipe.advance(), Ok(()));
++        }
++    }
++
++    let mut buf = [0; 30_000];
++    let mut read = 0;
++    for _ in 0..100 {
++        match pipe.client.stream_send(12, &[2; 30_000], false) {
++            Ok(_) | Err(Error::Done) => (),
++            other => panic!("{other:?}"),
++        }
++        assert_eq!(pipe.advance(), Ok(()));
++        while let Ok((len, _)) = pipe.server.stream_recv(12, &mut buf) {
++            read += len;
++        }
++        assert_eq!(pipe.advance(), Ok(()));
++    }
++    assert!(read >= 300_000, "the peer had 10,000 at a time, and sent {read}");
++}
++
+ #[rstest]
+ /// A client is seen from one address after the other and gives no id to spare,
+ /// or its ids are empty: the server follows it to more addresses than it keeps

@@ -4,6 +4,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.ReceiveBatching
 import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
+import com.ditchoom.quic.quiche.core.testing.nativeStack
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.toPathKey
@@ -47,7 +48,7 @@ class CoreSocketGroTests {
 
     private fun open(batching: UdpBatching): Opened.Link {
         assumeNativeStack()
-        val links = nativeLinks()
+        val links = nativeLinks(nativeStack(CoreSocketGroTests::class))
         val spec =
             specOf(
                 InetSocketAddress("::1", 0).toPathKey(),

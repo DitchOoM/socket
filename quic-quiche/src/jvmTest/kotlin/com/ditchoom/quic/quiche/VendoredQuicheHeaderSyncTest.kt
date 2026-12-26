@@ -186,6 +186,7 @@ private val OURS =
         "quiche_conn_handshake_pto_ceiling_held",
         "quiche_conn_recv_gaps",
         "quiche_conn_skipped_numbers",
+        "quiche_conn_recv_room",
         "quiche_refuse",
         "quiche_conn_qlog_bytes",
         "quiche_conn_qlog_write_through",

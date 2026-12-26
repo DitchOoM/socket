@@ -1355,6 +1355,10 @@ uint64_t quiche_conn_recv_gaps(const quiche_conn *conn);
 // socket-skipped-numbers: how many packet numbers this endpoint skipped so far. Reads what was drawn; nothing sets it.
 uint64_t quiche_conn_skipped_numbers(const quiche_conn *conn);
 
+// socket-receive-room: how many bytes of stream data the peer may still send on the connection, with the MAX_DATA that is due. Added by
+// quic-quiche/patches/0125-receive-room-ffi.patch.
+uint64_t quiche_conn_recv_room(const quiche_conn *conn);
+
 // socket: bytes the connection logged to its present qlog, written to the file yet or not; 0 without one.
 uint64_t quiche_conn_qlog_bytes(const quiche_conn *conn);
 

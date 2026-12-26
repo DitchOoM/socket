@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.io.loop.Published
@@ -105,6 +106,8 @@ internal class CoreConnection(
     OutboxHost,
     InboxHost,
     LinkHost {
+    override val sentInline = InlineRun()
+
     override fun overranSession(): String = identity.session.hex
 
     override fun overranOnLoop(): String {

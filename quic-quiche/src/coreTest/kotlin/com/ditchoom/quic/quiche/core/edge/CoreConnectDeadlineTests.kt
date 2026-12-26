@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
@@ -12,7 +13,6 @@ import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicHandshakeReached
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -22,7 +22,9 @@ import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -75,8 +77,9 @@ class CoreConnectDeadlineTests {
             val connect =
                 withTimeout(HANG_GUARD) { connectQuicOnCore(Dial("never.invalid", 443), coreTestOptions, silent, TIMEOUT) }
             val took = started.elapsedNow()
-            val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(assertIs<QuicConnect.Failed>(connect).end)
-            assertEquals(QuicPreSendHold.ResolvingName, neverSent.held, "the name never resolved")
+            // The same failure as a TCP connect's to that name.
+            val expected = TransportFailure.UnknownHost.ResolveFailed(Host("never.invalid") as Host.Name, ResolveFailure.TimedOut)
+            assertEquals(expected, assertIs<QuicConnect.NameNotResolved>(connect).why)
             assertTrue(took < TIMEOUT + SLACK, "the connect ended within its $TIMEOUT: it took $took")
         }
 

@@ -6,6 +6,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.core.testing.nativeStack
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
@@ -44,7 +45,7 @@ class NativeLinksJvmTests {
 
     @Test
     fun theNativeStackOpensClientLinksWithTheQnetEngineWatchedByDescriptor() {
-        val links = assertIs<NativeLinks>(nativeLinks())
+        val links = assertIs<NativeLinks>(nativeLinks(nativeStack(NativeLinksJvmTests::class)))
         assertIs<QnetDatagramEngine>(links.engine)
         val server = peer()
         try {
@@ -65,7 +66,7 @@ class NativeLinksJvmTests {
 
     @Test
     fun aSecondSocketIsALinkOfTheSameEngineOnAPortOfItsOwn() {
-        val links = assertIs<NativeLinks>(nativeLinks())
+        val links = assertIs<NativeLinks>(nativeLinks(nativeStack(NativeLinksJvmTests::class)))
         val server = peer()
         try {
             val peerPath = SocketPeer.Connected(pathOf(server))
@@ -108,7 +109,7 @@ class NativeLinksJvmTests {
                     return
                 }
             }
-        val links = assertIs<NativeLinks>(nativeLinks())
+        val links = assertIs<NativeLinks>(nativeLinks(nativeStack(NativeLinksJvmTests::class)))
         val server = peer()
         try {
             val peerPath = SocketPeer.Connected(pathOf(server))

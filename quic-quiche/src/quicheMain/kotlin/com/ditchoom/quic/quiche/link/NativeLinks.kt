@@ -6,6 +6,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -32,8 +33,12 @@ internal class NativeLinks(
     val clients: ClientSockets = ClientSockets.ConnectedToPeer,
 )
 
-/** The links this platform's native stack opens: qnet's engine on a JVM, Kotlin/Native Linux's epoll engine, and Apple's Network.framework and POSIX engine. */
-internal expect fun nativeLinks(): NativeLinks
+/**
+ * The links this platform's native stack opens: qnet's engine on a JVM, Kotlin/Native Linux's epoll engine, and Apple's Network.framework
+ * and POSIX engine. They are asked for with the native stack in hand, which a process on the JDK's (Windows) never has; one that does not
+ * mind which stack it runs on asks its own for `platformLinks()`.
+ */
+internal expect fun nativeLinks(stack: NetStack.Native): NativeLinks
 
 /** The links of the JDK stack (Windows, or a process without natives): the JDK engine's channels, which the JDK's selector watches. */
-internal expect fun jdkLinks(stack: com.ditchoom.quic.quiche.core.ready.NetStack.Jdk): NativeLinks
+internal expect fun jdkLinks(stack: NetStack.Jdk): NativeLinks

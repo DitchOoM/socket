@@ -1108,7 +1108,7 @@ private fun connectFailure(connect: QuicConnect.NotConnected): ConnectFailure =
                 QuicConnectionEnd.Network.NoUsablePath -> ConnectFailure.UnresolvedRoute
                 else -> ConnectFailure.Threw(connect.end::class.simpleName ?: "QuicConnectionEnd")
             }
-        QuicConnect.NameNotFound -> ConnectFailure.UnresolvedRoute
+        is QuicConnect.NameNotResolved -> ConnectFailure.UnresolvedRoute
         is QuicConnect.Refused -> ConnectFailure.Threw("Refused(${connect.refusal})")
         is QuicConnect.NotAllowed -> ConnectFailure.Threw("NotAllowed(${connect.refusal.why})")
     }

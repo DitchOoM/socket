@@ -14,7 +14,7 @@ internal class LoopIo(
 /** The links of [this] stack as the platform has them: qnet's, epoll's, Network.framework and POSIX sockets, or the JDK's channels. */
 internal fun NetStack.platformLinks(): NativeLinks =
     when (this) {
-        is NetStack.Native -> nativeLinks()
+        is NetStack.Native -> nativeLinks(this)
         is NetStack.Jdk -> jdkLinks(this)
     }
 

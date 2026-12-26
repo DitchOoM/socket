@@ -44,8 +44,8 @@ internal expect fun OnSetupLane.loadCoreQuicheApi(): QuicheApi
 /**
  * Connects to [to] on the core, racing its endpoints; a connect whose options cannot be honoured is refused before
  * any name is resolved or socket opened. Each endpoint is one core connect; one that completes after the race
- * was decided is closed at once. [deadline] bounds the whole connect: a name not resolved by then ends it as never
- * sent, and each endpoint has what is left of it.
+ * was decided is closed at once. [deadline] bounds the whole connect: a name not resolved by then ends it as a TCP connect's does,
+ * a [com.ditchoom.transport.TransportException] of the name's failure, and each endpoint has what is left of it.
  */
 internal suspend fun connectOnTheCore(
     to: Dial,
@@ -61,9 +61,11 @@ internal suspend fun connectOnTheCore(
         is OptionVerdict.Honoured -> Unit
     }
     val candidates =
-        when (val resolved = boundedOn(deadline.until) { transport.nameResolution.endpointsOf(to) }) {
-            is OnClock.Done -> resolved.value
-            is OnClock.Passed -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(QuicPreSendHold.ResolvingName)))
+        transport.endpointsOf(to) { late, lookup ->
+            when (val resolved = boundedOn(deadline.until) { lookup() }) {
+                is OnClock.Done -> resolved.value
+                OnClock.Passed -> late()
+            }
         }
     // Nothing of the runtime loads before the options were honoured; the lane's wait is the connect's too.
     val api =

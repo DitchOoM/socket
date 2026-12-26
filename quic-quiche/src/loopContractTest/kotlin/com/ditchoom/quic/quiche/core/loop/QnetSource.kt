@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
 import com.ditchoom.quic.quiche.core.edge.io
 import com.ditchoom.quic.quiche.core.edge.specOf
+import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
@@ -32,8 +33,10 @@ import com.ditchoom.udp.Opened
  * writable. What the native poller (kqueue, epoll) watches in production.
  */
 @OptIn(InternalDatagramLoopApi::class)
-internal class QnetSource : PollSource {
-    private val links = nativeLinks()
+internal class QnetSource(
+    stack: NetStack.Native,
+) : PollSource {
+    private val links = nativeLinks(stack)
     private val server = open(SocketPeer.Unconnected)
     private val client = open(SocketPeer.Connected(server.second.local.toPathKey()))
     private val serverIo = server.first

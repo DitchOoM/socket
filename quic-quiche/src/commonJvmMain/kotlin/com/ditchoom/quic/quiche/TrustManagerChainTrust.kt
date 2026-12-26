@@ -1,0 +1,151 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalCoroutinesApi::class)
+
+package com.ditchoom.quic.quiche
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.toNativeData
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PresentedCertificate
+import com.ditchoom.transport.PresentedChain
+import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.chainVerdictOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.security.KeyStore
+import java.security.cert.CertificateException
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import javax.net.ssl.TrustManager
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509ExtendedTrustManager
+import javax.net.ssl.X509TrustManager
+import javax.security.auth.x500.X500Principal
+
+/** The trust managers of the system's default trust. */
+internal fun defaultTrustManagers(): Array<TrustManager> =
+    TrustManagerFactory
+        .getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        .apply { init(null as KeyStore?) }
+        .trustManagers
+
+/** How a platform's own TLS asks a trust manager that is no [X509ExtendedTrustManager]. It returns for a chain that is trusted and throws for any other. */
+internal fun interface AskPlainManager {
+    fun ask(
+        manager: X509TrustManager,
+        chain: Array<X509Certificate>,
+        keyExchange: String,
+        serverName: String,
+    )
+}
+
+/**
+ * The chain put to the trust manager among [managers], and the certificate then held to the server's name.
+ *
+ * An [X509ExtendedTrustManager] sees a handshake with that name ([ServerHandshake]), whose key exchange is [keyExchange].
+ * A provider that has only a plain [X509TrustManager] is asked as [askPlain] does. Then the certificate has to
+ * name the server ([certificateNames]). Whatever keeps the check from an answer is a refusal: no manager, a certificate it cannot read, anything thrown.
+ *
+ * The manager blocks its thread, so it runs on one of [CHECK_THREADS] and the connect, which bounds it, only awaits it.
+ */
+internal fun trustManagerChainTrust(
+    keyExchange: String,
+    askPlain: AskPlainManager,
+    managers: () -> Array<TrustManager>,
+): PlatformChainTrust.AfterHandshake {
+    val threads = Dispatchers.IO.limitedParallelism(CHECK_THREADS)
+    return PlatformChainTrust.AfterHandshake { serverName, chain ->
+        val running = CoroutineScope(threads).async { verdictOf(managers, keyExchange, askPlain, serverName, chain) }
+        try {
+            running.await()
+        } catch (e: CancellationException) {
+            running.cancel()
+            throw e
+        }
+    }
+}
+
+private fun verdictOf(
+    managers: () -> Array<TrustManager>,
+    keyExchange: String,
+    askPlain: AskPlainManager,
+    serverName: String,
+    chain: List<ReadBuffer>,
+): SystemTrustVerdict {
+    var presented: PresentedChain = PresentedChain.NotReported
+    return try {
+        val certificates = certificatesOf(chain)
+        presented =
+            PresentedChain.Certificates(
+                certificates.map { PresentedCertificate(it.subjectX500Principal.text(), it.issuerX500Principal.text()) },
+            )
+        checkChain(managers(), certificates, keyExchange, askPlain, serverName)
+        if (!certificateNames(certificates.first().subjectAlternativeNames.orEmpty(), serverName)) {
+            throw CertificateException("No subject alternative name of the certificate is $serverName")
+        }
+        SystemTrustVerdict.Trusted
+    } catch (e: Throwable) {
+        // An Error too (a provider that does not link, say): the connect owes its caller a typed failure, and the check gave no answer.
+        SystemTrustVerdict.Refused(
+            PeerCertificateRejection.ChainNotVerified(serverName, chainVerdictOf(e), TrustStoreUsed.SystemAnchors, presented),
+        )
+    }
+}
+
+private fun checkChain(
+    managers: Array<TrustManager>,
+    certificates: Array<X509Certificate>,
+    keyExchange: String,
+    askPlain: AskPlainManager,
+    serverName: String,
+) {
+    val asked = managers.filterIsInstance<X509TrustManager>()
+    when (val manager = asked.firstOrNull { it is X509ExtendedTrustManager } ?: asked.firstOrNull()) {
+        is X509ExtendedTrustManager ->
+            manager.checkServerTrusted(certificates, keyExchange, ServerHandshake(serverName, certificates))
+        is X509TrustManager -> askPlain.ask(manager, certificates, keyExchange, serverName)
+        else -> throw CertificateException("the default trust has no manager for X.509 certificates")
+    }
+}
+
+private fun X500Principal.text(): String = getName(X500Principal.RFC2253)
+
+private fun certificatesOf(chain: List<ReadBuffer>): Array<X509Certificate> {
+    val factory = CertificateFactory.getInstance("X.509")
+    return Array(chain.size) { index ->
+        val der = chain[index].toNativeData().byteBuffer
+        val certificate = factory.generateCertificate(DerInput(der)) as X509Certificate
+        if (der.hasRemaining()) throw CertificateException("certificate $index has bytes after its end")
+        certificate
+    }
+}
+
+/** [der] as the stream a [CertificateFactory] reads. */
+private class DerInput(
+    private val der: ByteBuffer,
+) : InputStream() {
+    override fun available(): Int = der.remaining()
+
+    override fun read(): Int = if (der.hasRemaining()) der.get().toInt() and 0xFF else -1
+
+    @Suppress("NoByteArrayInProd") // java.io.InputStream's bulk read, which CertificateFactory calls
+    override fun read(
+        into: ByteArray,
+        offset: Int,
+        length: Int,
+    ): Int {
+        if (length == 0) return 0
+        if (!der.hasRemaining()) return -1
+        val taken = minOf(length, der.remaining())
+        der.get(into, offset, taken)
+        return taken
+    }
+}
+
+/** Threads a slow trust manager may hold; a check past them waits, and its connect's deadline ends it as not trusted. */
+internal const val CHECK_THREADS = 4

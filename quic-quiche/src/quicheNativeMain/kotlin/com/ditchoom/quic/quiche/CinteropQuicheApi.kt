@@ -90,6 +90,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_qlog_write_through
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_readable
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_recv
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_recv_gaps
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_recv_room
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_requeue_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_reset_streams_on_early_data_reject
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_retire_dcid
@@ -890,6 +891,8 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
     override fun connRecvGaps(conn: QuicheConn): Long = quiche_conn_recv_gaps(conn.handle.toCPointer()!!).toLong()
 
     override fun connSkippedNumbers(conn: QuicheConn): Long = quiche_conn_skipped_numbers(conn.handle.toCPointer()!!).toLong()
+
+    override fun connRecvRoom(conn: QuicheConn): Long = quiche_conn_recv_room(conn.handle.toCPointer()!!).toLong()
 
     override fun connTimeout(conn: QuicheConn): Duration? {
         val nanos = quiche_conn_timeout_as_nanos(conn.handle.toCPointer()!!)

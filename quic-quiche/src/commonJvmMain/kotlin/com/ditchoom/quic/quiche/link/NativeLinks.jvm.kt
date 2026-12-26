@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.link
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.QnetDatagramEngine
@@ -17,7 +18,7 @@ import java.util.function.IntSupplier
  * the loop's own poller (qnet's kqueue or epoll), never the JDK's selector. A process whose stack is the JDK's (Windows, or no natives)
  * never asks: its clients' links are the JDK engine's channels.
  */
-internal actual fun nativeLinks(): NativeLinks {
+internal actual fun nativeLinks(stack: NetStack.Native): NativeLinks {
     val engine = QnetDatagramEngine(qnetCallsOfThisRuntime())
     return NativeLinks(
         engine,

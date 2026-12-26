@@ -10,6 +10,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.stream.SendBook
@@ -59,6 +60,7 @@ class OutboxCopyThrowsTests {
 
     private val host =
         object : OutboxHost {
+            override val sentInline = InlineRun()
             override val bufferFactory: BufferFactory get() = failing
 
             override val book = SendBook()

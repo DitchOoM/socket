@@ -10,7 +10,6 @@ import com.ditchoom.io.loop.testkit.LoopUnderTest
 import com.ditchoom.io.loop.testkit.PollSource
 import com.ditchoom.io.loop.testkit.PollerCapability
 import com.ditchoom.io.loop.testkit.PollerContract
-import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.core.ready.NativePoller
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.ready.PollerOpened
@@ -37,15 +36,15 @@ import platform.posix.write
 /** The socket handle the native poller reads [descriptor] from when it adds the socket. */
 internal fun descriptorRef(descriptor: () -> Int): SocketRef = socketRefOf { PollHandle.Descriptor(descriptor()) }
 
-private val shim: NetShim
+private val stack: NetStack.Native
     get() =
         when (val stack = testNetStack) {
-            is NetStack.Native -> stack.shim
+            is NetStack.Native -> stack
             is NetStack.Jdk -> throw AssertionError("Kotlin/Native runs the native stack")
         }
 
 private fun nativePoller(): Poller =
-    when (val opened = NativePoller.open(shim, 64)) {
+    when (val opened = NativePoller.open(stack.shim, 64)) {
         is PollerOpened.Opened -> opened.poller
         is PollerOpened.Refused -> throw AssertionError("qnet refused a poller: ${opened.refusal}")
     }
@@ -93,7 +92,7 @@ private class PairedSource : FullSource {
 class NativePollerContractTests : PollerContract() {
     override fun poller(): Poller = nativePoller()
 
-    override fun source(poller: Poller): PollSource = QnetSource()
+    override fun source(poller: Poller): PollSource = QnetSource(stack)
 
     override val capabilities = setOf(PollerCapability.WriteReadiness, PollerCapability.FullSources { PairedSource() })
 }

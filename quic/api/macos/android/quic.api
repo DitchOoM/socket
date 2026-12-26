@@ -1235,6 +1235,11 @@ public final class com/ditchoom/quic/PeerCloseKind : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/quic/PeerCloseKind;
 }
 
+public abstract interface class com/ditchoom/quic/PeerRoom {
+	public abstract fun givesRoom ()Z
+	public abstract fun heldBack-UwyO8pc ()J
+}
+
 public final class com/ditchoom/quic/PeerVerification : java/lang/Enum {
 	public static final field Required Lcom/ditchoom/quic/PeerVerification;
 	public static final field Skipped Lcom/ditchoom/quic/PeerVerification;
@@ -1712,9 +1717,10 @@ public final class com/ditchoom/quic/QuicConnect$Failed : com/ditchoom/quic/Quic
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/QuicConnect$NameNotFound : com/ditchoom/quic/QuicConnect$NotConnected {
-	public static final field INSTANCE Lcom/ditchoom/quic/QuicConnect$NameNotFound;
+public final class com/ditchoom/quic/QuicConnect$NameNotResolved : com/ditchoom/quic/QuicConnect$NotConnected {
+	public fun <init> (Lcom/ditchoom/transport/TransportFailure$UnknownHost;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/transport/TransportFailure$UnknownHost;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2813,13 +2819,6 @@ public final class com/ditchoom/quic/QuicPreSendHold$OpeningSocket : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/QuicPreSendHold$ResolvingName : com/ditchoom/quic/QuicPreSendHold {
-	public static final field INSTANCE Lcom/ditchoom/quic/QuicPreSendHold$ResolvingName;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/quic/QuicPreSendHold$SetupLane : com/ditchoom/quic/QuicPreSendHold {
 	public abstract fun getQueued-UwyO8pc ()J
 }
@@ -3216,6 +3215,7 @@ public final class com/ditchoom/quic/QuicSendRefusal$Unnamed : com/ditchoom/quic
 public abstract interface class com/ditchoom/quic/QuicSendSeam {
 	public abstract fun getId-_eCsS1Y ()J
 	public abstract fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
+	public abstract fun giveTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun reset-OqLjwTk (J)V
 	public abstract fun resetUnfinished-OqLjwTk (J)V
 	public abstract fun tryWriteEnd ()Lcom/ditchoom/quic/StreamSend;
@@ -3223,6 +3223,7 @@ public abstract interface class com/ditchoom/quic/QuicSendSeam {
 	public abstract fun tryWriteValue (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;)Lcom/ditchoom/quic/StreamSend;
 	public static synthetic fun tryWriteValue$default (Lcom/ditchoom/quic/QuicSendSeam;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamSend;
 	public static synthetic fun tryWriteValue$default (Lcom/ditchoom/quic/QuicSendSeam;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamSend;
+	public abstract fun turnDue ()Z
 	public abstract fun whenNothingWent (Lkotlin/jvm/functions/Function0;)V
 	public abstract fun write (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun write$default (Lcom/ditchoom/quic/QuicSendSeam;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;

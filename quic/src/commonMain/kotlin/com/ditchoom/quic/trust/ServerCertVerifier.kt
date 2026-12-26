@@ -12,8 +12,9 @@ import kotlin.time.Instant
  * connection is handed to the caller. Set through [QuicOptions.serverCertVerifiers].
  *
  * Additive: with [QuicOptions.peerVerification] on, the platform validates the chain first and a verifier only
- * sees a chain it accepted, so a verifier can narrow trust (pin a key, require an intermediate) but never
- * widen it. With [QuicOptions.peerVerification] off, the verifiers are the only check.
+ * sees a chain it accepted, so a verifier can narrow trust but never widen it. A pin compares the key of
+ * [PeerCertificateChain.leaf]: the other certificates are what the server sent, and need not be on the path
+ * that was validated. To require a CA, use [QuicOptions.trustedCaCertificatesPem]. With [QuicOptions.peerVerification] off, the verifiers are the only check.
  *
  * A rejection throws [ServerCertificateRejectedException]. A resumed connection presents no certificate,
  * so verifiers are not consulted for it.

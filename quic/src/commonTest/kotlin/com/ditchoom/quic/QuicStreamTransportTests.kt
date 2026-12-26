@@ -286,6 +286,10 @@ internal class ScriptedStream : QuicStream {
 
             override fun chain(): ChainedWriteBuffer = throw UnsupportedOperationException()
 
+            override fun turnDue(): Boolean = false
+
+            override suspend fun giveTurn() = Unit
+
             override fun sendNow(
                 bytes: ReadBuffer,
                 end: SendEnd,

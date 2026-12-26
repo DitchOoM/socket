@@ -68,7 +68,7 @@ internal class LinkEcho(
     private val send = SendBatch(nativeBytes(limits.maxDatagrams * limits.maxDatagramSize), limits)
     private val links: NativeLinks =
         when (stack) {
-            EchoStack.Native -> nativeLinks()
+            EchoStack.Native -> nativeLinks(nativeStack(LinkEcho::class))
             EchoStack.Jdk -> jdkLinks(jdkStackOfThisRuntime())
         }
     private val poller: Poller =

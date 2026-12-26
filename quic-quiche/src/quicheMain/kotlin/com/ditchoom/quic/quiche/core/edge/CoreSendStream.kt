@@ -59,6 +59,10 @@ internal class CoreSendStream(
 
     override fun chainDone() = outbox.chainDone()
 
+    override fun turnDue(): Boolean = outbox.sentInline.turnDue()
+
+    override suspend fun giveTurn() = outbox.sentInline.giveTurn()
+
     /** The stream's send queue; its receive direction listens to it for room. */
     val outbox: SendOutbox = StreamOutbox(connection, half.id, SenderGate(connection.clocks))
 

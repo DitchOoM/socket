@@ -23,7 +23,7 @@ internal object AndroidTestCerts {
 
     /** Extract bundled `certs/[name]` to a real file and return its absolute path. */
     fun path(name: String): String {
-        val out = File(cacheDir, name)
+        val out = File(cacheDir, name).apply { parentFile?.mkdirs() }
         val cl = AndroidTestCerts::class.java.classLoader ?: error("no classloader")
         val resource = "certs/$name"
         val input =

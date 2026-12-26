@@ -11,6 +11,7 @@ import com.ditchoom.io.loop.testkit.PollerContract
 import com.ditchoom.quic.quiche.core.ready.NativePoller
 import com.ditchoom.quic.quiche.core.ready.PollerOpened
 import com.ditchoom.quic.quiche.core.testing.nativeShim
+import com.ditchoom.quic.quiche.core.testing.nativeStack
 import java.util.function.IntSupplier
 
 /** The socket handle the native poller reads [descriptor] from when it adds the socket. */
@@ -28,7 +29,7 @@ private const val CAPACITY = 64
 class NativePollerContractTests : PollerContract() {
     override fun poller(): Poller = nativePoller(NativePollerContractTests::class)
 
-    override fun source(poller: Poller): PollSource = QnetSource()
+    override fun source(poller: Poller): PollSource = QnetSource(nativeStack(NativePollerContractTests::class))
 }
 
 /** QUIC's loop keeps the loop contract blocking in the native poller, as it does on Linux, macOS and Android. */

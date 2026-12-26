@@ -121,6 +121,14 @@ interface QuicSendSeam {
     /** How long a write waits for the peer's flow control when the call names no other policy. */
     val writePolicy: Deadline
 
+    /**
+     * After a message of an app's, taken whole: whether the others on the caller's thread run now, for which [giveTurn] is called.
+     * No call below gives a turn, as it may be given a part of a message ([com.ditchoom.io.chunk.InlineRun]).
+     */
+    fun turnDue(): Boolean
+
+    suspend fun giveTurn()
+
     /** Writes all of [bytes], which are read in place and never moved; with [SendEnd.Finish] our FIN goes with the last. */
     suspend fun write(
         bytes: ReadBuffer,

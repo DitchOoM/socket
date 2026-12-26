@@ -324,7 +324,7 @@ class FakeNetwork(
                 is NameResolution.Via -> chosen
             }
         connectRace(
-            candidates = resolution.endpointsOf(to),
+            candidates = config.withNameResolution(resolution).endpointsOf(to),
             dialedOf = { Dialed.Endpoint(it, to) },
             // One attempt at a time: [client] is the one socket every attempt of this connect would fill.
             pacing = ConnectPacing.Sequential,

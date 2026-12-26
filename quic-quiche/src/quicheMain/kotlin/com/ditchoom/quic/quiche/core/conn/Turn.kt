@@ -50,6 +50,9 @@ internal class Turn(
     /** Any thread: what the connection's writes were told is taken. */
     fun book(): SendBook = c.streams.book
 
+    /** Any thread: whether the peer may send. */
+    fun room(): ReceiveRoom = c.room
+
     /** Any thread: the connection's life as published. */
     fun life(): Life = c.life.view()
 
@@ -252,6 +255,7 @@ internal class Turn(
             return Collected.Everything
         }
         if (c.firstFlight() === FlightGate.Held) return Collected.Everything
+        c.room.look(now)
         if (!c.slots.resetsAfterAck.isEmpty()) c.slots.resetsAfterAck.due(now, c.streams.io)
         c.ackStep(now).let { if (it !== AckStep.Write) return it.collected() }
         val wrote = c.writeOut(out, paths)

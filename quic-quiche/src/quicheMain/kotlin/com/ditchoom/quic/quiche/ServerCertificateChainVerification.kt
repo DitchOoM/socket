@@ -83,6 +83,11 @@ internal sealed interface SystemTrustVerdict {
     data class Untrusted(
         val failure: SystemTrustFailure,
     ) : SystemTrustVerdict
+
+    /** Refused with a [rejection] of the platform's own making, the one its TLS would have given. */
+    class Refused(
+        val rejection: PeerCertificateRejection,
+    ) : SystemTrustVerdict
 }
 
 /**
@@ -150,6 +155,8 @@ private suspend fun judge(
                         reportingStall(WaitKind.CertificateCheck) { platformTrust.evaluate(serverName, chain.map { it.managedCopy() }) }
                 ) {
                     SystemTrustVerdict.Trusted -> Unit
+                    is SystemTrustVerdict.Refused ->
+                        throw TransportException(TransportFailure.Tls.ServerCertificateRejected(verdict.rejection))
                     is SystemTrustVerdict.Untrusted ->
                         throw TransportException(
                             TransportFailure.Tls.ServerCertificateRejected(

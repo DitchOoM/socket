@@ -25,6 +25,10 @@ internal class CoreSendSeam(
     override val id: QuicStreamId get() = stream.id
     override val writePolicy: Deadline get() = stream.writePolicy
 
+    override fun turnDue(): Boolean = stream.turnDue()
+
+    override suspend fun giveTurn() = stream.giveTurn()
+
     /** The answer for want of room; its wait takes the sender as a call of its own, or answers room at once. */
     private fun full() =
         NotNow.WindowFull(

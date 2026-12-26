@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.loop.Pushed
 import com.ditchoom.io.loop.Shut
 import com.ditchoom.io.loop.WorkInbox
@@ -212,6 +213,7 @@ class StreamInboxAgainTests {
         override val bufferFactory: BufferFactory = leakedMemory(),
     ) : OutboxHost,
         InboxHost {
+        override val sentInline = InlineRun()
         override val clocks: com.ditchoom.io.Clocks = HandClock().clocks()
         override var decodePolicy: com.ditchoom.io.decode.DecodePolicy = com.ditchoom.io.decode.DecodePolicy.Measured
         override val decodePlacement: com.ditchoom.io.decode.DecodeDemotions =

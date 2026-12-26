@@ -635,6 +635,14 @@ internal class PlayingQuicheApi(
         return r
     }
 
+    override fun connRecvRoom(conn: QuicheConn): Long {
+        val call = player.next(TapeOp.connRecvRoom)
+        call.arg(conn.handle)
+        val r = call.answers.long()
+        call.done()
+        return r
+    }
+
     override fun connTimeout(conn: QuicheConn): Duration? {
         val call = player.next(TapeOp.connTimeout)
         call.arg(conn.handle)

@@ -8,10 +8,12 @@ import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.LoopWake
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.loop.LoopIo
+import com.ditchoom.quic.quiche.core.loop.platformLinks
+import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.link.NativeLinks
-import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.udp.DatagramEngine
@@ -32,7 +34,10 @@ import kotlin.test.assertIs
  * A connect's first socket is opened on the setup lane, which every connect shares, and every connection's news of its network: while the
  * platform takes its time making the socket (up to 10 s on Apple) the lane is free.
  */
-class FirstSocketOpenNeverHoldsTheLaneTests {
+open class FirstSocketOpenNeverHoldsTheLaneTests {
+    /** The stack the sockets are opened on: this process's. A JVM holds the JDK's too, as Windows runs on it. */
+    internal open val stack: NetStack get() = testNetStack
+
     /** An engine that makes its next socket until [ready], and may not be asked to wait for it. */
     private class TakesItsTime(
         private val real: DatagramEngine,
@@ -61,8 +66,8 @@ class FirstSocketOpenNeverHoldsTheLaneTests {
         }
     }
 
-    private val platform = nativeLinks()
-    private val engine = TakesItsTime(platform.engine)
+    private val platform by lazy { stack.platformLinks() }
+    private val engine by lazy { TakesItsTime(platform.engine) }
     private val io = LoopIo { NativeLinks(engine, platform.probe, platform.watch, platform.clients) }
 
     private suspend fun open(): StackSocket =

@@ -42,6 +42,7 @@ public class com/ditchoom/testkit/FakeTcpConnection : com/ditchoom/tcp/TcpConnec
 	public synthetic fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Clocks;)V
 	public fun abort ()V
+	public fun afterMessage (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V

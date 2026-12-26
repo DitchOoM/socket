@@ -480,6 +480,8 @@ internal object JniQuicheApi : QuicheApi {
 
     override fun connSkippedNumbers(conn: QuicheConn): Long = nConnSkippedNumbers(conn.handle)
 
+    override fun connRecvRoom(conn: QuicheConn): Long = nConnRecvRoom(conn.handle)
+
     override fun connPeerError(conn: QuicheConn): QuicError? = readConnError(conn, peer = true)
 
     override fun connLocalError(conn: QuicheConn): QuicError? = readConnError(conn, peer = false)
@@ -1388,6 +1390,8 @@ internal object JniQuicheApi : QuicheApi {
     @JvmStatic private external fun nConnRecvGaps(conn: Long): Long
 
     @JvmStatic private external fun nConnSkippedNumbers(conn: Long): Long
+
+    @JvmStatic private external fun nConnRecvRoom(conn: Long): Long
 
     @JvmStatic private external fun nConnIsHandshakeConfirmed(conn: Long): Boolean
 

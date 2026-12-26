@@ -5,7 +5,10 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.loop.platformLinks
+import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
@@ -14,7 +17,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.ReceiveSlab
-import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.udp.DatagramEngine
@@ -32,7 +34,10 @@ import kotlin.test.assertNotEquals
  * is asked for without waiting, never by the call that may wait for the platform (Network.framework's was seen to take 7 s). One that is
  * still being made wakes the loop once there is news of it.
  */
-class SecondSocketOpenNeverWaitsTests {
+open class SecondSocketOpenNeverWaitsTests {
+    /** The stack the sockets are opened on: this process's. A JVM holds the JDK's too, as Windows runs on it. */
+    internal open val stack: NetStack get() = testNetStack
+
     private val loopback = PathKey(family = 4, port = 0, hi = 0L, lo = 0x7F000001L)
     private val buffers = SocketBuffers(receiveBytes = 1 shl 18, sendBytes = 1 shl 18)
 
@@ -76,7 +81,7 @@ class SecondSocketOpenNeverWaitsTests {
         }
 
     private suspend fun moving(body: suspend (com.ditchoom.quic.quiche.link.LinkBatchIo, Channel<Unit>, PeerKey) -> Unit) {
-        val links = nativeLinks()
+        val links = stack.platformLinks()
         val server = assertIs<Opened.Link>(links.engine.open(specOf(loopback, SocketPeer.Unconnected, buffers, links.clients)))
         try {
             val peer = SocketPeer.Connected(PathKey(4, server.local.port, 0L, 0x7F000001L))

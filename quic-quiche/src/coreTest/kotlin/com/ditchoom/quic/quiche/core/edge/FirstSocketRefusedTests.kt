@@ -24,7 +24,9 @@ import com.ditchoom.quic.quiche.answered
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
+import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -32,7 +34,6 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.link.NativeLinks
-import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.quiche.servedOrWhyNot
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -54,7 +55,10 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
  * A phone without a network dials all the time. Whatever the platform's engine says to a connect's or a serve's first socket, the call answers
  * it as a value; nothing of it is thrown at an application, which could not name the class.
  */
-class FirstSocketRefusedTests {
+open class FirstSocketRefusedTests {
+    /** The stack the sockets are opened on: this process's. A JVM holds the JDK's too, as Windows runs on it. */
+    internal open val stack: NetStack get() = testNetStack
+
     /** An engine that refuses every socket with [refusal]. */
     private class Refuses(
         private val refusal: DatagramRefusal.OpenRefusal,
@@ -137,7 +141,7 @@ class FirstSocketRefusedTests {
         recordedBlocking {
             val clock = HandClock()
             val loops =
-                LoopSet(1, clock = realClock, stack = testNetStack, links = { links(DatagramRefusal.LinkRefusal.NetworkGone) })
+                LoopSet(1, clock = realClock, stack = stack, links = { links(DatagramRefusal.LinkRefusal.NetworkGone) })
             try {
                 val config = TransportConfig.Default
                 val answer =
@@ -154,7 +158,7 @@ class FirstSocketRefusedTests {
                             loops = loops,
                         )
                     }
-                assertEquals(QuicConnectionEnd.Network.NoUsablePath, assertIs<QuicConnect.Failed>(answer).end)
+                assertEquals(QuicConnectionEnd.Network.NoUsablePath, assertIs<QuicConnect.Failed>(answer, "$answer").end)
             } finally {
                 loops.close()
             }
@@ -185,7 +189,7 @@ class FirstSocketRefusedTests {
     private fun refusing(refusal: DatagramRefusal.OpenRefusal) = LoopIo { links(refusal) }
 
     private fun links(refusal: DatagramRefusal.OpenRefusal): NativeLinks {
-        val real = nativeLinks()
+        val real = stack.platformLinks()
         return NativeLinks(Refuses(refusal, real.engine), real.probe, real.watch, real.clients)
     }
 

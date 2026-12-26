@@ -1129,6 +1129,8 @@ internal class StubQuicheApi(
 
     override fun connSkippedNumbers(conn: QuicheConn): Long = 0L
 
+    override fun connRecvRoom(conn: QuicheConn): Long = Long.MAX_VALUE
+
     /** What [connStreamSendCount] reports per stream: written, sent, acked; absent for a stream the stub holds nothing of. */
     val streamSendCounts = HashMap<Long, LongArray>()
 

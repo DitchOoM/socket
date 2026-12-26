@@ -1,0 +1,118 @@
+Patch:  receive-room-ffi
+For:    Export how many bytes the peer may still send on the connection, so a layer above knows whether its own unread streams are why
+        nothing comes.
+        Bytes the peer left out before others that came are its to send: with one of those owed there is room.
+Proof:  cargo test -p quiche --lib: room_is_left_while_a_stream_waits_for_a_gap; ConnectionRoomTests; VendoredQuicheHeaderSyncTest
+        (names this export)
+Kind:   our need: adds a C export that quiche's C API lacks
+Order:  after 0124, whose rule says when an update is due
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2650,6 +2650,12 @@ pub extern "C" fn quiche_conn_skipped_numbers(conn: &Connection) -> u64 {
+ }
+ 
+ 
++// socket-receive-room: how many bytes of stream data the peer may still send on the connection, with the MAX_DATA that is due.
++#[no_mangle]
++pub extern "C" fn quiche_conn_recv_room(conn: &Connection) -> u64 {
++    conn.recv_room()
++}
++
+ // socket-peer-cert-chain: the peer's certificate at `index` of its chain (0 = leaf), or out_len = 0 past the end.
+ #[no_mangle]
+ pub extern "C" fn quiche_conn_peer_cert_chain_at(
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -10298,6 +10298,17 @@ impl<F: BufFactory> Connection<F> {
+         trace!("{} dropped epoch {} state", self.trace_id, epoch);
+     }
+ 
++    /// How much stream data the peer may still send on the connection, with
++    /// the MAX_DATA that is due. None only when all it sent is there to be
++    /// read: 1 at the least while a stream waits for bytes before some that
++    /// came, which are the peer's to send.
++    pub fn recv_room(&self) -> u64 {
++        match self.flow_control.room_at(self.rx_data) {
++            0 => u64::from(self.streams.any_waits_for_a_gap()),
++            room => room,
++        }
++    }
++
+     /// Returns the connection level flow control limit.
+     fn max_rx_data(&self) -> u64 {
+         self.flow_control.max_data()
+diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
+--- a/quiche/src/stream/mod.rs
++++ b/quiche/src/stream/mod.rs
+@@ -848,6 +848,12 @@ impl<F: BufFactory> StreamMap<F> {
+         self.streams.len()
+     }
+ 
++    /// Whether a stream has received bytes, and not the ones to read before
++    /// them.
++    pub(crate) fn any_waits_for_a_gap(&self) -> bool {
++        self.streams.values().any(|s| s.recv.waits_for_a_gap())
++    }
++
+     /// Returns the total number of bytes buffered across all streams.
+     pub(crate) fn tx_buffered(&self) -> usize {
+         self.tx_buffered
+diff --git a/quiche/src/stream/recv_buf.rs b/quiche/src/stream/recv_buf.rs
+--- a/quiche/src/stream/recv_buf.rs
++++ b/quiche/src/stream/recv_buf.rs
+@@ -406,6 +406,11 @@ impl RecvBuf {
+         self.off
+     }
+ 
++    /// Whether later bytes came and the next to be read did not.
++    pub fn waits_for_a_gap(&self) -> bool {
++        self.error.is_none() && self.off < self.len && !self.ready()
++    }
++
+     /// Returns true if we need to update the local flow control limit.
+     pub fn almost_full(&self) -> bool {
+         self.fin_off.is_none() && self.flow_control.should_update_max_data()
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -16136,6 +16136,36 @@ fn a_stream_that_is_read_goes_on_beside_unread_ones(
+     assert!(read >= 300_000, "the peer had 10,000 at a time, and sent {read}");
+ }
+ 
++#[rstest]
++/// Room is what the peer may send, new bytes or the ones it left out before
++/// others: it has none only when all it sent waits to be read.
++fn room_is_left_while_a_stream_waits_for_a_gap(
++    #[values("cubic", "bbr2_gcongestion")] cc_algorithm_name: &str,
++) {
++    let mut config = test_utils::Pipe::default_config(cc_algorithm_name).unwrap();
++    config.set_initial_max_data(1_000);
++    config.set_max_connection_window(1_000);
++    config.set_initial_max_stream_data_bidi_remote(1_000);
++    let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    assert_eq!(pipe.server.recv_room(), 1_000);
++
++    let mut buf = [0; 65535];
++    let mut sends = |pipe: &mut test_utils::Pipe, from: u64, len: usize| {
++        let frames = [frame::Frame::Stream {
++            stream_id: 0,
++            data: <RangeBuf>::from(&[1; 1_000][..len], from, false),
++        }];
++        pipe.send_pkt_to_server(Type::Short, &frames, &mut buf)
++            .unwrap();
++    };
++
++    sends(&mut pipe, 999, 1);
++    assert_eq!(pipe.server.recv_room(), 1, "999 bytes before the one that came");
++    sends(&mut pipe, 0, 999);
++    assert_eq!(pipe.server.recv_room(), 0, "all of it waits to be read");
++}
++
+ #[rstest]
+ /// A client is seen from one address after the other and gives no id to spare,
+ /// or its ids are empty: the server follows it to more addresses than it keeps

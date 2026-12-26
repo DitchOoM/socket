@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicStreamId
@@ -38,6 +39,7 @@ import kotlin.time.Duration.Companion.hours
 class FinishWaitTests {
     /** A connection as the send queue sees it, with every deadline lent and given back counted. */
     private class Host : OutboxHost {
+        override val sentInline = InlineRun()
         override val bufferFactory: BufferFactory = leakedMemory()
         val handed = ArrayList<ConnWork>()
         var armed = ArrayList<Duration>()

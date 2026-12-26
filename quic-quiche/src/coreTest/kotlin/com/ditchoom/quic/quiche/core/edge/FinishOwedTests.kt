@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.stream.SendBook
@@ -25,6 +26,7 @@ import kotlin.test.assertTrue
  */
 class FinishOwedTests {
     private class Host : OutboxHost {
+        override val sentInline = InlineRun()
         override val bufferFactory = com.ditchoom.buffer.pool.BufferPool.io
         val handed = ArrayList<ConnWork>()
 

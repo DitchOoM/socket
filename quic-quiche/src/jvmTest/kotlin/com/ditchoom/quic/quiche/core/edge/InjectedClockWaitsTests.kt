@@ -9,9 +9,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.quic.QuicConnect
-import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -21,7 +18,10 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +31,7 @@ import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CountDownLatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.hours
@@ -74,29 +75,33 @@ class InjectedClockWaitsTests {
         }
 
     @Test
-    fun aNameThatNeverResolvesIsWaitedForOnTheConnectsClockAndEndsNeverSentResolvingTheName(): Unit =
+    fun aNameThatNeverResolvesIsWaitedForOnTheConnectsClockAndIsTimedOut(): Unit =
         recordedBlocking {
             val clock = HandClock()
             val transport = TransportConfig.Default.leaked().withNameResolution(NameResolution.Via(HostResolver { awaitCancellation() }))
-            val answered = CompletableDeferred<QuicConnect<CoreQuicConnection>>()
+            val answered = CompletableDeferred<TransportFailure>()
             launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
                 answered.complete(
-                    connectOnTheCore(
-                        Dial.HostPort(Host("never.resolves.test"), Port(443)),
-                        coreTestOptions,
-                        transport,
-                        ConnectDeadline.after(1.hours, clock.clocks()),
-                        BufferPool.io,
-                        loops = realClock.loops,
-                    ),
+                    assertFailsWith<TransportException> {
+                        connectOnTheCore(
+                            Dial.HostPort(Host("never.resolves.test"), Port(443)),
+                            coreTestOptions,
+                            transport,
+                            ConnectDeadline.after(1.hours, clock.clocks()),
+                            BufferPool.io,
+                            loops = realClock.loops,
+                        )
+                    }.failure,
                 )
             }
             assertEquals(1, clock.sleeping(), "step Armed: the wait for the name sleeps on the connect's clock")
             assertFalse(answered.isCompleted, "step Armed: the clock has not moved")
             clock.advance(1.hours)
-            val failed = assertIs<QuicConnect.Failed>(withTimeout(HANG_GUARD) { answered.await() }, "step Passed: the connect's answer")
-            val never = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(failed.end, "step Passed: how the connect ended")
-            assertEquals(QuicPreSendHold.ResolvingName, never.held, "step Passed: what held it")
+            assertEquals(
+                TransportFailure.UnknownHost.ResolveFailed(Host("never.resolves.test") as Host.Name, ResolveFailure.TimedOut),
+                withTimeout(HANG_GUARD) { answered.await() },
+                "step Passed: the connect's answer",
+            )
         }
 
     @Test

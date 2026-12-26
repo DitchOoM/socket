@@ -5,6 +5,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
@@ -28,7 +30,7 @@ class AppleNativeLinksTests {
 
     @Test
     fun anAnyPeerSocketIsWatchedByDescriptorAndAConnectedOneCallsBack() {
-        val links = assertIs<NativeLinks>(nativeLinks())
+        val links = assertIs<NativeLinks>(nativeLinks(assertIs<NetStack.Native>(testNetStack)))
         assertIs<DarwinDatagramEngine>(links.engine)
         val server = assertIs<Opened.Link>(links.engine.open(specOf(loopback, SocketPeer.Unconnected, buffers, links.clients)))
         try {

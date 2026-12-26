@@ -39,8 +39,13 @@ sealed interface QuicConnect<out T> {
         override fun toString(): String = "Refused($refusal)"
     }
 
-    /** The peer's name resolved to no address: nothing was dialled. */
-    data object NameNotFound : NotConnected
+    /** The peer's name came to no address, for [why]: nothing was dialled. */
+    @Value
+    class NameNotResolved(
+        val why: TransportFailure.UnknownHost,
+    ) : NotConnected {
+        override fun toString(): String = "NameNotResolved(${why.description})"
+    }
 
     /** The config's [com.ditchoom.transport.DialCheck] allowed none of the peer's addresses, so none was dialled: [refusal] is the last one's. */
     @Value

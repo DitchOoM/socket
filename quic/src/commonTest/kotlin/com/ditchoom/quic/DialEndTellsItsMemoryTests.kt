@@ -4,6 +4,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
@@ -15,7 +16,9 @@ import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.Buffers
 import com.ditchoom.transport.BuffersEnded
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -76,7 +79,10 @@ class DialEndTellsItsMemoryTests {
             "refused" to {
                 QuicConnect.Refused(QuicRefusal.Option.MaxUdpPayload.TooSmall(100.bytes, 1200.bytes))
             },
-            "nameNotFound" to { QuicConnect.NameNotFound },
+            "nameNotResolved" to {
+                val name = Host("example.test") as Host.Name
+                QuicConnect.NameNotResolved(TransportFailure.UnknownHost.ResolveFailed(name, ResolveFailure.TimedOut))
+            },
             "failed" to { QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath) },
         )
 

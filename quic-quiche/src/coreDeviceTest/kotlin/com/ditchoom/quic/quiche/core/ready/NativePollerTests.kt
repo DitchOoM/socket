@@ -14,6 +14,7 @@ import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.nativeShim
+import com.ditchoom.quic.quiche.core.testing.nativeStack
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
@@ -246,7 +247,7 @@ class NativePollerTests {
     /** A socket of the platform's engine on loopback, which the poller watches by its descriptor. */
     private fun link(peer: SocketPeer): Opened.Link =
         assertIs<Opened.Link>(
-            nativeLinks().engine.open(
+            nativeLinks(nativeStack(NativePollerTests::class)).engine.open(
                 specOf(InetSocketAddress("127.0.0.1", 0).toPathKey(), peer, SocketBuffers.Default, ClientSockets.ConnectedToPeer),
             ),
         )

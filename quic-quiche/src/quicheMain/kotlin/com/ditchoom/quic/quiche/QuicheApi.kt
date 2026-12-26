@@ -524,6 +524,13 @@ internal interface QuicheApi {
     fun connSkippedNumbers(conn: QuicheConn): Long
 
     /**
+     * How many bytes of stream data the peer may still send on the connection, with the MAX_DATA that is due (`quiche_conn_recv_room`, a
+     * patched-in export): 0 once what it sent and nobody read fills the connection's window. Read once per serve, so every backend
+     * answers without allocating. Same threading contract as [connStats].
+     */
+    fun connRecvRoom(conn: QuicheConn): Long
+
+    /**
      * Returns the timeout duration until the next quiche timer fires, or `null` if no timeout is set.
      * Implementations normalize platform-specific "no timeout" sentinels (UINT64_MAX on native,
      * negative Long on JVM) into `null`.

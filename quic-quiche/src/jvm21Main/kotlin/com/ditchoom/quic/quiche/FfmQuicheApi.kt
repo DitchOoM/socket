@@ -824,6 +824,8 @@ internal class FfmQuicheApi private constructor(
 
     override fun connSkippedNumbers(conn: QuicheConn): Long = HotCalls.hSkippedNumbers.invokeExact(conn.handle) as Long
 
+    override fun connRecvRoom(conn: QuicheConn): Long = HotCalls.hRecvRoom.invokeExact(conn.handle) as Long
+
     override fun connTimeout(conn: QuicheConn): Duration? {
         val nanos = HotCalls.hTimeoutNanos.invokeExact(conn.handle) as Long
         return if (nanos < 0) null else nanos.nanoseconds

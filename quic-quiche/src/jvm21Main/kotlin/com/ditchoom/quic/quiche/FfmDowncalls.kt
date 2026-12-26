@@ -154,6 +154,11 @@ internal object HotCalls {
         FfmLibrary.downcall("quiche_conn_skipped_numbers", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
 
     @JvmField
+    val hRecvRoom: MethodHandle =
+        // uint64_t quiche_conn_recv_room(const quiche_conn *conn) — patched-in export
+        FfmLibrary.downcall("quiche_conn_recv_room", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
+
+    @JvmField
     val hTimeoutNanos: MethodHandle = FfmLibrary.downcall("quiche_conn_timeout_as_nanos", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
 
     @JvmField

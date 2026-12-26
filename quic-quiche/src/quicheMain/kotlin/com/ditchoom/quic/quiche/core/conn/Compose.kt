@@ -268,6 +268,7 @@ private fun composed(
                     is ConnSide.Server -> SendsAccess.NeverDenied
                 },
             endHold = EndHold(StreamIo(q, flight.actions, counts.facts), memory.factory),
+            room = ReceiveRoom(q),
         )
     return Conn(
         Turn(parts, turnClock, port),

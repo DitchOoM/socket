@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.LincheckBudget
@@ -71,6 +72,7 @@ abstract class SendBookModel(
     @Volatile private var over = false
 
     private inner class Host : OutboxHost {
+        override val sentInline = InlineRun()
         override val bufferFactory: BufferFactory = ONE_CHUNK
         override val book = this@SendBookModel.book
 

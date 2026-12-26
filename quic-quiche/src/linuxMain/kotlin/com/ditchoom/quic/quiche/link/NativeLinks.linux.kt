@@ -6,6 +6,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.PollHandle
 import com.ditchoom.io.loop.socketRefOf
+import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.PosixDatagramEngine
@@ -15,7 +16,7 @@ import platform.posix.fcntl
 
 /** Kotlin/Native Linux: the epoll engine, one socket per link, its descriptor watched by the loop's poller. */
 @OptIn(InternalIoApi::class)
-internal actual fun nativeLinks(): NativeLinks =
+internal actual fun nativeLinks(stack: NetStack.Native): NativeLinks =
     NativeLinks(
         PosixDatagramEngine(),
         { link ->

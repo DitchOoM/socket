@@ -124,3 +124,5 @@ sim/0089-told-skips.patch	quiche/src/lib.rs	PRESENT	        if pkt_num_manager.s
 0102-no-pacer-burst-after-idle.patch	quiche/src/recovery/gcongestion/pacer.rs	PRESENT	            // When entering quiescence, replenish burst tokens up to one bulk\n	PacerBurstTests, LateWakeUploadVirtualTests, PacerAfterIdleVirtualTests
 0103-startup-pacing-as-before.patch	quiche/src/recovery/gcongestion/bbr2.rs	PRESENT	            ) * self.params.startup_pacing_gain;\n	none: a comparison of speed decides whether it goes
 0123-shared-id-leaves-left-paths.patch	-	KEEP		cargo test -p quiche --lib: a_client_with_one_id_is_followed_to_every_address, repeated_passive_migration_reuses_path
+0124-connection-credit-follows-reads.patch	quiche/src/lib.rs	PRESENT	            if flow_control.should_update_max_data() &&\n                flow_control.max_data() < flow_control.max_data_next()\n	cargo test -p quiche --lib: a_stream_that_is_read_goes_on_beside_unread_ones; ConnectionRoomTests
+0125-receive-room-ffi.patch	quiche/src/ffi.rs	ABSENT	fn quiche_conn_recv_room	cargo test -p quiche --lib: room_is_left_while_a_stream_waits_for_a_gap; ConnectionRoomTests and VendoredQuicheHeaderSyncTest
