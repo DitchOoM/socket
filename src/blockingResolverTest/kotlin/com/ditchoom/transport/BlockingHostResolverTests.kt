@@ -3,7 +3,6 @@ package com.ditchoom.transport
 import com.ditchoom.address.Host
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
@@ -25,6 +24,10 @@ import kotlin.time.Duration.Companion.seconds
  * finished. A caller whose cancellation waited for its lookup could therefore never finish: the outcome is an ordering,
  * not a timing, and the bound only turns that deadlock into a failure.
  *
+ * The callers run on the test's own thread, `runBlocking`'s, and not on `Dispatchers.Default`: kotlinx.coroutines 1.11.0 can leave a task of
+ * that dispatcher queued while its workers sleep (cured in 1.12.0 by "Fix a race in CoroutineScheduler tryPark", #4528). A caller that already
+ * had its answer then never went on, and neither did `runBlocking`, whatever [BOUND] said.
+ *
  * Shared by the JVM, Linux and Apple test source sets: those are the resolvers that block a thread. (On JS the lookup
  * is a callback and there is no thread to hold.)
  */
@@ -35,7 +38,7 @@ class BlockingHostResolverTests {
             val lookups = HeldLookups()
             val resolver = blockingLookupResolver({ oneNetwork }, lookups::lookup)
             try {
-                val caller = launch(Dispatchers.Default) { resolver.resolve(name("held.invalid")) }
+                val caller = launch { resolver.resolve(name("held.invalid")) }
                 withTimeout(BOUND) { assertEquals("held.invalid", lookups.entered.receive()) }
                 caller.cancel()
                 joinOrFail(caller, "a caller cancelled while its lookup is held")
@@ -52,11 +55,11 @@ class BlockingHostResolverTests {
             val lookups = HeldLookups()
             val resolver = blockingLookupResolver({ oneNetwork }, lookups::lookup)
             val busy = List(LOOKUP_THREADS) { i -> "busy-$i.invalid" }
-            val busyCallers = busy.map { host -> launch(Dispatchers.Default) { resolver.resolve(name(host)) } }
+            val busyCallers = busy.map { host -> launch { resolver.resolve(name(host)) } }
             try {
                 withTimeout(BOUND) { assertEquals(busy.toSet(), List(busy.size) { lookups.entered.receive() }.toSet()) }
                 // Undispatched, so the caller has asked for its lookup and waits for it when it is cancelled.
-                val queued = launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { resolver.resolve(name("queued.invalid")) }
+                val queued = launch(start = CoroutineStart.UNDISPATCHED) { resolver.resolve(name("queued.invalid")) }
                 queued.cancel()
                 joinOrFail(queued, "a caller cancelled while its lookup is queued for a resolver thread")
             } finally {
@@ -65,7 +68,7 @@ class BlockingHostResolverTests {
             busyCallers.forEach { joinOrFail(it, "a caller whose lookup was let go") }
             // Lookups run in the order they were asked for, so this one starts only after the cancelled one had its turn.
             assertEquals(Resolution.NoAddress(name("after.invalid")), withTimeout(BOUND) { resolver.resolve(name("after.invalid")) })
-            assertEquals("after.invalid", lookups.entered.receive(), "the cancelled caller's lookup started")
+            assertEquals("after.invalid", lookups.entered.tryReceive().getOrNull(), "the cancelled caller's lookup started")
             assertTrue(lookups.entered.tryReceive().isFailure, "a lookup started that nobody asked for")
         }
 
