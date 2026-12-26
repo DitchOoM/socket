@@ -633,7 +633,7 @@ class Http3ConnectionTests {
                         "the stream it depends on (#530)",
                 )
             assertEquals(
-                Http3Violation.ClosedCriticalStream(CriticalStreamType.CONTROL),
+                Http3Violation.Streams.ClosedCriticalStream(CriticalStreamType.CONTROL),
                 error.violation,
                 "the reason must name the stream that was closed, typed — not a generic control-stream failure",
             )
@@ -686,7 +686,7 @@ class Http3ConnectionTests {
                         "decoder's table silently stopped tracking the peer's (#530)",
                 )
             assertEquals(
-                Http3Violation.ClosedCriticalStream(CriticalStreamType.QPACK_ENCODER),
+                Http3Violation.Streams.ClosedCriticalStream(CriticalStreamType.QPACK_ENCODER),
                 error.violation,
                 "the reason must name the QPACK encoder stream",
             )
@@ -719,7 +719,7 @@ class Http3ConnectionTests {
             }
 
             assertEquals(
-                Http3Violation.ClosedCriticalStream(CriticalStreamType.QPACK_DECODER),
+                Http3Violation.Streams.ClosedCriticalStream(CriticalStreamType.QPACK_DECODER),
                 connection.connectionError?.violation,
                 "the peer FINed its QPACK decoder stream while the connection was live — RFC 9204 §4.2 makes that " +
                     "a connection error of type H3_CLOSED_CRITICAL_STREAM (#530)",
@@ -815,7 +815,7 @@ class Http3ConnectionTests {
             }
 
             assertEquals(
-                Http3Violation.ClosedCriticalStream(CriticalStreamType.CONTROL),
+                Http3Violation.Streams.ClosedCriticalStream(CriticalStreamType.CONTROL),
                 connection.connectionError?.violation,
                 "the peer FINed its control stream; the read returned end-of-stream, which is the peer's FIN and " +
                     "nothing else. Whether the peer-stream flow completed before the reader got there must not " +
@@ -1204,7 +1204,7 @@ class Http3ConnectionTests {
                 )
 
             val error = connection.connectionError
-            assertEquals(Http3Violation.DuplicateCriticalStream(CriticalStreamType.QPACK_ENCODER), error?.violation)
+            assertEquals(Http3Violation.Streams.DuplicateCriticalStream(CriticalStreamType.QPACK_ENCODER), error?.violation)
             assertEquals(Http3ErrorCode.STREAM_CREATION_ERROR, error?.errorCode)
         }
 
@@ -1222,7 +1222,7 @@ class Http3ConnectionTests {
                 )
 
             val error = connection.connectionError
-            assertEquals(Http3Violation.DuplicateCriticalStream(CriticalStreamType.CONTROL), error?.violation)
+            assertEquals(Http3Violation.Streams.DuplicateCriticalStream(CriticalStreamType.CONTROL), error?.violation)
             assertEquals(Http3ErrorCode.STREAM_CREATION_ERROR, error?.errorCode)
         }
 

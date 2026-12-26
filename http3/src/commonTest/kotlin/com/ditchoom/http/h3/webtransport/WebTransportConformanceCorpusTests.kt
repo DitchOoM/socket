@@ -52,8 +52,11 @@ class WebTransportConformanceCorpusTests {
                 assertFailsWith<Http3StreamException>("value length $valueLength must be rejected") {
                     WebTransportWire.readCloseSessionValue(buf, valueLength)
                 }
-            assertIs<Http3Violation.WebTransportCloseCapsuleTooShort>(ex.violation, "exact violation for length $valueLength")
-            assertEquals(Http3ErrorCode.GENERAL_PROTOCOL_ERROR, ex.errorCode, "H3_GENERAL_PROTOCOL_ERROR for length $valueLength")
+            assertIs<Http3Violation.WebTransportH3.WebTransportCloseCapsuleTooShort>(
+                ex.violation,
+                "exact violation for length $valueLength",
+            )
+            assertEquals(Http3ErrorCode.MESSAGE_ERROR, ex.errorCode, "H3_MESSAGE_ERROR for length $valueLength")
         }
     }
 
@@ -159,8 +162,8 @@ class WebTransportConformanceCorpusTests {
 
         assertEquals(CapsuleEvent.Drain, decodeCapsule(buf))
         val ex = assertFailsWith<Http3StreamException> { decodeCapsule(buf) }
-        assertIs<Http3Violation.WebTransportCloseCapsuleTooShort>(ex.violation)
-        assertEquals(Http3ErrorCode.GENERAL_PROTOCOL_ERROR, ex.errorCode)
+        assertIs<Http3Violation.WebTransportH3.WebTransportCloseCapsuleTooShort>(ex.violation)
+        assertEquals(Http3ErrorCode.MESSAGE_ERROR, ex.errorCode)
     }
 
     // ---- §4.1 / §4.2 stream framing: signal + Session ID --------------------------------------------

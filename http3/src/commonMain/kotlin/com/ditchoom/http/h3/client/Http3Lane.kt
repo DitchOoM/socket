@@ -46,7 +46,6 @@ import com.ditchoom.http.h3.H3Fields
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3DataPiece
 import com.ditchoom.http.h3.Http3ErrorCode
-import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
@@ -655,11 +654,16 @@ internal class Http3Lane(
 
     private fun Http3Violation.asRejection(): Failure =
         when (this) {
-            is Http3Fault.ConnectionSpecificField -> FieldNotAllowed(FieldName(name))
-            is Http3Fault.InvalidFieldName -> FieldNotAllowed(FieldName(name))
-            is Http3Fault.FieldNameNotLowercase -> FieldNotAllowed(FieldName(name))
-            is Http3Fault.InvalidFieldValue -> FieldNotAllowed(FieldName(name))
-            is Http3Fault.FieldSectionExceedsPeerLimit -> HeadTooLarge(Limit.MessageBytes, sizeBytes.inWholeBytes, limitBytes.inWholeBytes)
+            is Http3Violation.Fields.ConnectionSpecificField -> FieldNotAllowed(FieldName(name))
+            is Http3Violation.Fields.InvalidFieldName -> FieldNotAllowed(FieldName(name))
+            is Http3Violation.Fields.FieldNameNotLowercase -> FieldNotAllowed(FieldName(name))
+            is Http3Violation.Fields.InvalidFieldValue -> FieldNotAllowed(FieldName(name))
+            is Http3Violation.Fields.FieldSectionExceedsPeerLimit ->
+                HeadTooLarge(
+                    Limit.MessageBytes,
+                    sizeBytes.inWholeBytes,
+                    limitBytes.inWholeBytes,
+                )
             else -> Unsupported(HttpVersion.Http3)
         }
 
@@ -712,7 +716,7 @@ internal class Http3Lane(
             is Http3StreamException ->
                 when (val v = violation) {
                     is Http3Violation.StreamResetByPeer -> End.PeerReset(RawCode(v.resetCode))
-                    is Http3Violation.StreamEndedBeforeHeaders -> End.Truncated(com.ditchoom.outcome.FrameKind.None, 0, 0)
+                    is Http3Violation.Message.StreamEndedBeforeHeaders -> End.Truncated(com.ditchoom.outcome.FrameKind.None, 0, 0)
                     else -> if (stage == Stage.Opening) End.Threw(this) else v
                 }
             is Http3TransportException ->

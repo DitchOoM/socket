@@ -156,6 +156,8 @@ public class H2StreamReset internal constructor(
     override val at: Where.Stream,
     public val by: H2Side,
     public val code: H2Code,
+    /** Why the stream was reset: the broken rule when this end reset it for one (an [H2Violation]), else the peer's reset or our own choice. */
+    public val end: End,
 ) : Fact(),
     Http2Observed {
     override val level: Level get() = if (code === H2Code.NoError) Level.Info else Level.Warning
@@ -163,6 +165,7 @@ public class H2StreamReset internal constructor(
     override fun write(out: FactWriter) {
         out.put("by", Shown(by.name))
         out.put("code", Shown(code.toString()))
+        out.put("end", end)
     }
 }
 

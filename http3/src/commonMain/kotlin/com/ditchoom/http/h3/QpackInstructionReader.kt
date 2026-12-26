@@ -55,24 +55,39 @@ internal class QpackInstructionReader<T> private constructor(
     /** What [end] makes of a stream it met inside an instruction, or that may not end so anywhere. */
     private fun cutOff(end: ScopedRead.End): Exception =
         when (end) {
-            ScopedRead.End.PeerFinished -> Http3StreamException(Http3Violation.QpackInstructionTruncated(qpackStream))
+            ScopedRead.End.PeerFinished -> Http3StreamException(Http3Violation.Qpack.QpackInstructionTruncated(qpackStream))
             // A QPACK encoder/decoder stream is critical; the peer resetting it is fatal (§4.2).
-            is ScopedRead.End.PeerReset -> Http3StreamException(Http3Violation.QpackStreamReset(end.code.value))
+            is ScopedRead.End.PeerReset -> Http3StreamException(Http3Violation.Streams.QpackStreamReset(end.code.value))
             is ScopedRead.End.ConnectionEnded -> Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(end.end))
         }
 
     private fun broken(failure: QuicFrameFailure): Http3Violation =
         when (failure) {
-            is QuicFrameFailure.Truncated -> Http3Violation.QpackInstructionTruncated(qpackStream)
-            is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes)
-            is QuicFrameFailure.Unsized -> Http3Violation.FrameOverReadBound(failure.capBytes, failure.capBytes)
+            is QuicFrameFailure.Truncated -> Http3Violation.Qpack.QpackInstructionTruncated(qpackStream)
+            is QuicFrameFailure.Oversized ->
+                Http3Violation.Qpack.QpackInstructionOverReadBound(
+                    qpackStream,
+                    failure.declaredBytes,
+                    failure.capBytes,
+                )
+            is QuicFrameFailure.Unsized ->
+                Http3Violation.Qpack.QpackInstructionOverReadBound(
+                    qpackStream,
+                    failure.capBytes,
+                    failure.capBytes,
+                )
             // An instruction over the read bound, the buffer layer's DecodeException, or a platform-specific buffer or
             // decoding error, all from the wire.
             is QuicFrameFailure.Rejected ->
-                (failure.rejection as? Http3StreamException)?.violation
-                    ?: Http3Violation.MalformedQpackInstruction(qpackStream, failure.rejection)
+                when (val v = (failure.rejection as? Http3StreamException)?.violation) {
+                    // The instruction codec's peek knows no stream: its bound is the stream's own error here (RFC 9204 §7.4).
+                    is Http3Violation.Abuse.FrameOverReadBound ->
+                        Http3Violation.Qpack.QpackInstructionOverReadBound(qpackStream, v.declaredBytes, v.boundBytes)
+                    null -> Http3Violation.Qpack.MalformedQpackInstruction(qpackStream, failure.rejection)
+                    else -> v
+                }
             // HTTP/3's own bounds are within what a stream holds, so BoundOutOfRange is not met here.
-            QuicFrameFailure.Unframed, is QuicFrameFailure.BoundOutOfRange -> Http3Violation.MalformedQpackInstruction(qpackStream)
+            QuicFrameFailure.Unframed, is QuicFrameFailure.BoundOutOfRange -> Http3Violation.Qpack.MalformedQpackInstruction(qpackStream)
         }
 
     /** One direction's instructions: where each ends, and the owned value it decodes to. */

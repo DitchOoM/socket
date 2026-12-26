@@ -135,7 +135,7 @@ class QpackDecoderRfcTests {
                 is QpackSectionRead.TooLarge -> "too large"
             }
         } catch (e: Http3StreamException) {
-            assertIs<Http3Violation.QpackDecompressionFailed>(e.violation)
+            assertIs<Http3Violation.Qpack.QpackDecompressionFailed>(e.violation)
             "failed"
         }
 

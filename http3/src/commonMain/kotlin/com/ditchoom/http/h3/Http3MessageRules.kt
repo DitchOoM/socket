@@ -9,6 +9,7 @@ import com.ditchoom.http.BodyFit
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldRules
 import com.ditchoom.http.FieldVerdict
+import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.MessageShape
 import com.ditchoom.http.NameCase
 import com.ditchoom.http.Pseudo
@@ -60,7 +61,7 @@ internal sealed interface BodyBound {
             if (declared.fitAfter(received) !=
                 BodyFit.Fits
             ) {
-                throw Http3StreamException(Http3Fault.ContentLengthMismatch(count, received))
+                throw Http3StreamException(Http3Violation.Message.ContentLengthMismatch(count, received))
             }
         }
 
@@ -68,7 +69,7 @@ internal sealed interface BodyBound {
             if (declared.fitAtEnd(received) !=
                 BodyFit.Fits
             ) {
-                throw Http3StreamException(Http3Fault.ContentLengthMismatch(count, received))
+                throw Http3StreamException(Http3Violation.Message.ContentLengthMismatch(count, received))
             }
         }
     }
@@ -123,7 +124,9 @@ internal object Http3MessageRules {
                 ":path",
                 found = { path ->
                     if (!path.startsWith('/') && !(path == "*" && method == "OPTIONS")) {
-                        throw Http3StreamException(Http3Fault.InvalidFieldValue(":path", Http3Fault.FieldValueFault.ForbiddenCharacter))
+                        throw Http3StreamException(
+                            Http3Violation.Fields.InvalidFieldValue(":path", Http3Violation.Fields.FieldValueFault.ForbiddenCharacter),
+                        )
                     }
                 },
                 absent = { },
@@ -132,7 +135,7 @@ internal object Http3MessageRules {
             if (method != "CONNECT") return@releasingOnFailure Request.Plain(scanned.bound(), authority)
             // A CONNECT names its target in :authority alone (§4.4), an extended one too (RFC 8441 §4).
             if (!seen.has(Pseudo.Authority) || authority !is RequestAuthority.Named) {
-                throw Http3StreamException(Http3Fault.MissingPseudoHeader(AUTHORITY))
+                throw Http3StreamException(Http3Violation.PseudoHeaders.MissingPseudoHeader(AUTHORITY))
             }
             Request.Connect(authority.authority)
         }
@@ -146,7 +149,7 @@ internal object Http3MessageRules {
         return AuthorityRules.withHost(
             fields,
             none = { authority(section, NO_HOST) },
-            second = { throw Http3StreamException(Http3Fault.SecondHost) },
+            second = { throw Http3StreamException(Http3Violation.PseudoHeaders.SecondHost) },
             one = { authority(section, it) },
         )
     }
@@ -161,12 +164,16 @@ internal object Http3MessageRules {
             section.pseudoValue(
                 AUTHORITY,
                 found = { text ->
-                    if (text.isEmpty()) throw Http3StreamException(Http3Fault.EmptyPseudoHeader(AUTHORITY))
-                    typed(AUTHORITY) { RequestAuthority.of(text) }
+                    if (text.isEmpty()) throw Http3StreamException(Http3Violation.PseudoHeaders.InvalidAuthority(AUTHORITY))
+                    try {
+                        RequestAuthority.of(text)
+                    } catch (_: InvalidSyntax) {
+                        throw Http3StreamException(Http3Violation.PseudoHeaders.InvalidAuthority(AUTHORITY))
+                    }
                 },
                 absent = {
                     if (host == NO_HOST && PseudoRules.isWebScheme(scheme)) {
-                        throw Http3StreamException(Http3Fault.MissingPseudoHeader(AUTHORITY))
+                        throw Http3StreamException(Http3Violation.PseudoHeaders.MissingAuthority)
                     }
                     RequestAuthority.Unnamed
                 },
@@ -174,13 +181,13 @@ internal object Http3MessageRules {
         if (host == NO_HOST) return named
         return fields.valueOctets(host) { octets, from, to ->
             if (from == to || !AuthorityRules.isAuthority(octets, from, to)) {
-                throw Http3StreamException(Http3Fault.InvalidFieldValue("host", Http3Fault.FieldValueFault.ForbiddenCharacter))
+                throw Http3StreamException(Http3Violation.PseudoHeaders.InvalidAuthority("host"))
             }
             when (named) {
                 RequestAuthority.Unnamed -> RequestAuthority.of(octets, from, to)
                 is RequestAuthority.Named -> {
                     if (!AuthorityRules.agree(named.authority.text, octets, from, to, AuthorityRules.defaultPort(scheme))) {
-                        throw Http3StreamException(Http3Fault.HostNotAuthority)
+                        throw Http3StreamException(Http3Violation.PseudoHeaders.HostNotAuthority)
                     }
                     named
                 }
@@ -280,7 +287,9 @@ internal object Http3MessageRules {
     ) {
         FieldRules.checkValue(octets, from, to).refuse(name)
         if (!isWellFormedUtf8(octets, from, to)) {
-            throw Http3StreamException(Http3Fault.InvalidFieldValue(name, Http3Fault.FieldValueFault.ForbiddenCharacter))
+            throw Http3StreamException(
+                Http3Violation.Fields.InvalidFieldValue(name, Http3Violation.Fields.FieldValueFault.ForbiddenCharacter),
+            )
         }
     }
 
@@ -288,13 +297,17 @@ internal object Http3MessageRules {
     private fun FieldVerdict.refuse(name: String) {
         when (this) {
             FieldVerdict.Accepted -> Unit
-            is FieldVerdict.NotAToken -> throw Http3StreamException(Http3Fault.InvalidFieldName(name))
-            is FieldVerdict.NotLowerCase -> throw Http3StreamException(Http3Fault.FieldNameNotLowercase(name))
+            is FieldVerdict.NotAToken -> throw Http3StreamException(Http3Violation.Fields.InvalidFieldName(name))
+            is FieldVerdict.NotLowerCase -> throw Http3StreamException(Http3Violation.Fields.FieldNameNotLowercase(name))
             is FieldVerdict.ForbiddenOctet ->
-                throw Http3StreamException(Http3Fault.InvalidFieldValue(name, Http3Fault.FieldValueFault.ForbiddenCharacter))
+                throw Http3StreamException(
+                    Http3Violation.Fields.InvalidFieldValue(name, Http3Violation.Fields.FieldValueFault.ForbiddenCharacter),
+                )
             is FieldVerdict.EdgeSpace ->
-                throw Http3StreamException(Http3Fault.InvalidFieldValue(name, Http3Fault.FieldValueFault.EdgeWhitespace))
-            FieldVerdict.ConnectionSpecific -> throw Http3StreamException(Http3Fault.ConnectionSpecificField(name))
+                throw Http3StreamException(
+                    Http3Violation.Fields.InvalidFieldValue(name, Http3Violation.Fields.FieldValueFault.EdgeWhitespace),
+                )
+            FieldVerdict.ConnectionSpecific -> throw Http3StreamException(Http3Violation.Fields.ConnectionSpecificField(name))
         }
     }
 
@@ -309,11 +322,13 @@ internal object Http3MessageRules {
     ) {
         when (verdict) {
             PseudoVerdict.Accepted -> Unit
-            is PseudoVerdict.Unexpected -> throw Http3StreamException(Http3Fault.UnexpectedPseudoHeader(name))
-            is PseudoVerdict.AfterRegularField -> throw Http3StreamException(Http3Fault.PseudoHeaderAfterRegularField(name))
-            is PseudoVerdict.Duplicate -> throw Http3StreamException(Http3Fault.DuplicatePseudoHeader(name))
-            is PseudoVerdict.Missing -> throw Http3StreamException(Http3Fault.MissingPseudoHeader(name))
-            is PseudoVerdict.Empty -> throw Http3StreamException(Http3Fault.EmptyPseudoHeader(name))
+            is PseudoVerdict.Unexpected -> throw Http3StreamException(Http3Violation.PseudoHeaders.UnexpectedPseudoHeader(name))
+            is PseudoVerdict.AfterRegularField -> throw Http3StreamException(
+                Http3Violation.PseudoHeaders.PseudoHeaderAfterRegularField(name),
+            )
+            is PseudoVerdict.Duplicate -> throw Http3StreamException(Http3Violation.PseudoHeaders.DuplicatePseudoHeader(name))
+            is PseudoVerdict.Missing -> throw Http3StreamException(Http3Violation.PseudoHeaders.MissingPseudoHeader(name))
+            is PseudoVerdict.Empty -> throw Http3StreamException(Http3Violation.PseudoHeaders.EmptyPseudoHeader(name))
         }
     }
 
@@ -337,6 +352,16 @@ internal object Http3MessageRules {
                 status == 304 ||
                 (requestMethod == "CONNECT" && status in 200..299)
         return if (none) BodyBound.Unbounded else length.bound()
+    }
+
+    /** A response's `:status` (§4.3.2): three digits, 100..599. Missing, or not that, is a stream error. */
+    fun status(section: ReceivedSection): Int {
+        val raw =
+            section.pseudoValue(":status", { it }, { throw Http3StreamException(Http3Violation.PseudoHeaders.StatusPseudoHeaderMissing) })
+        return PseudoRules.statusCode(raw).fold(
+            parsed = { it.code },
+            malformed = { throw Http3StreamException(Http3Violation.PseudoHeaders.StatusNotNumeric(raw)) },
+        )
     }
 
     /** A trailer section: regular fields only, so no pseudo-header at all (§4.3). A section it refuses is released. */
@@ -381,7 +406,11 @@ internal object Http3MessageRules {
                 FieldRules.checkConnectionSpecific(id, octets, from, to).refuse(name)
                 if (id == CONTENT_LENGTH) {
                     declared = declared.declare(octets, from, to)
-                    if (declared.isInvalid) throw Http3StreamException(Http3Fault.InvalidContentLength(textOf(octets, from, to)))
+                    if (declared.isInvalid) {
+                        throw Http3StreamException(
+                            Http3Violation.Message.InvalidContentLength(textOf(octets, from, to)),
+                        )
+                    }
                 }
             }
         }
@@ -416,7 +445,7 @@ internal fun checkFieldSectionSendable(
     for (i in 0 until fields.size) {
         size += Utf8.Lenient.size(fields.name(i).text) + fields.valueBytes(i) { _, from, to -> to - from } + QPACK_ENTRY_OVERHEAD
     }
-    if (size > limit) throw Http3StreamException(Http3Fault.FieldSectionExceedsPeerLimit(size.bytes, limit.bytes))
+    if (size > limit) throw Http3StreamException(Http3Violation.Fields.FieldSectionExceedsPeerLimit(size.bytes, limit.bytes))
 }
 
 internal fun checkFieldSectionSendable(
@@ -426,5 +455,5 @@ internal fun checkFieldSectionSendable(
     if (limit == Long.MAX_VALUE) return
     var size = 0L
     for (field in fields) size += qpackEntrySize(field.name, field.value)
-    if (size > limit) throw Http3StreamException(Http3Fault.FieldSectionExceedsPeerLimit(size.bytes, limit.bytes))
+    if (size > limit) throw Http3StreamException(Http3Violation.Fields.FieldSectionExceedsPeerLimit(size.bytes, limit.bytes))
 }

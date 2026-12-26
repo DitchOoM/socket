@@ -46,9 +46,9 @@ class Http3ErrorCodeTests {
         )
         assertEquals(
             Http3ErrorCode.FRAME_UNEXPECTED,
-            Http3StreamException(Http3Violation.UnexpectedFrame(Http3FrameType.DATA, Http3FrameContext.CONTROL_STREAM)).errorCode,
+            Http3StreamException(Http3Violation.Placement.UnexpectedFrame(Http3FrameType.DATA, Http3FrameContext.CONTROL_STREAM)).errorCode,
         )
-        assertEquals(Http3ErrorCode.SETTINGS_ERROR, Http3StreamException(Http3Violation.DuplicateSetting(0x01)).errorCode)
+        assertEquals(Http3ErrorCode.SETTINGS_ERROR, Http3StreamException(Http3Violation.Settings.DuplicateSetting(0x01)).errorCode)
     }
 
     @Test
@@ -56,11 +56,11 @@ class Http3ErrorCodeTests {
         // describe() builds the diagnostic message from the variant's typed fields (no hand-written strings).
         assertEquals(
             "reserved HTTP/2 frame type 0x2 received",
-            Http3StreamException(Http3Violation.ReservedHttp2Frame(0x02)).message,
+            Http3StreamException(Http3Violation.Placement.ReservedHttp2Frame(0x02)).message,
         )
         assertEquals(
             "CANCEL_PUSH for push id 9, though no push was granted",
-            Http3Fault.CancelPushNotGranted(pushId = 9).describe(),
+            Http3Violation.Ids.CancelPushNotGranted(pushId = 9).describe(),
         )
     }
 
@@ -68,6 +68,6 @@ class Http3ErrorCodeTests {
     fun violationChainsUnderlyingCause() {
         // A wire-driven failure wrapped into a cause-bearing violation is chained onto the exception.
         val root = IllegalStateException("boom")
-        assertEquals(root, Http3StreamException(Http3Violation.QpackDecompressionFailed(root)).cause)
+        assertEquals(root, Http3StreamException(Http3Violation.Qpack.QpackDecompressionFailed(root)).cause)
     }
 }

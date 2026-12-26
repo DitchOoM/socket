@@ -133,13 +133,13 @@ class QpackDecodeBytesTests {
     @Test
     fun aRawValueThatIsNotUtf8IsADecompressionFailure() {
         val wire = ReadBufferBuilder().also { literalLine(it, listOf(0xC3, 0x28)) }
-        assertIs<Http3Violation.QpackDecompressionFailed>(violationOf { read(QpackDecoder(0), wire.buffer()) })
+        assertIs<Http3Violation.Qpack.QpackDecompressionFailed>(violationOf { read(QpackDecoder(0), wire.buffer()) })
     }
 
     @Test
     fun aHuffmanValueThatIsNotUtf8IsADecompressionFailure() {
         val wire = ReadBufferBuilder().also { literalLine(it, listOf(0xC3, 0x28), huffman = true) }
-        assertIs<Http3Violation.QpackDecompressionFailed>(violationOf { read(QpackDecoder(0), wire.buffer()) })
+        assertIs<Http3Violation.Qpack.QpackDecompressionFailed>(violationOf { read(QpackDecoder(0), wire.buffer()) })
     }
 
     @Test
@@ -160,7 +160,7 @@ class QpackDecodeBytesTests {
         val received = decode(QpackDecoder(0), wire.buffer())
         assertEquals(listOf("accept-encoding", ":method"), received.asList().map { it.name })
         val violation = violationOf { Http3MessageRules.request(received) }
-        assertIs<Http3Fault.PseudoHeaderAfterRegularField>(violation)
+        assertIs<Http3Violation.PseudoHeaders.PseudoHeaderAfterRegularField>(violation)
     }
 
     private fun response(vararg fields: Pair<String, String>): ReceivedSection =
@@ -170,16 +170,18 @@ class QpackDecodeBytesTests {
     fun theRulesReadValuesAsOctets() {
         // content-length as a list of agreeing members, with the spaces RFC 9110 allows around a comma.
         assertIs<BodyBound.Exactly>(Http3MessageRules.response(response("content-length" to "5, 5"), 200, "GET"))
-        assertIs<Http3Fault.InvalidContentLength>(
+        assertIs<Http3Violation.Message.InvalidContentLength>(
             violationOf { Http3MessageRules.response(response("content-length" to "5, 6"), 200, "GET") },
         )
-        assertIs<Http3Fault.InvalidContentLength>(
+        assertIs<Http3Violation.Message.InvalidContentLength>(
             violationOf { Http3MessageRules.response(response("content-length" to "5x"), 200, "GET") },
         )
-        assertIs<Http3Fault.ConnectionSpecificField>(
+        assertIs<Http3Violation.Fields.ConnectionSpecificField>(
             violationOf { Http3MessageRules.response(response("connection" to "close"), 200, "GET") },
         )
-        assertIs<Http3Fault.ConnectionSpecificField>(violationOf { Http3MessageRules.response(response("te" to "gzip"), 200, "GET") })
+        assertIs<Http3Violation.Fields.ConnectionSpecificField>(
+            violationOf { Http3MessageRules.response(response("te" to "gzip"), 200, "GET") },
+        )
         assertIs<BodyBound.Unbounded>(Http3MessageRules.response(response("te" to "trailers"), 200, "GET"))
     }
 }

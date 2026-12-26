@@ -64,7 +64,7 @@ class QpackReferenceTests {
 
     private fun described(e: Throwable): String {
         val violation = (e as? Http3StreamException)?.violation ?: return "${e::class.simpleName}: ${e.message}"
-        val cause = (violation as? Http3Violation.QpackDecompressionFailed)?.cause ?: return violation.toString()
+        val cause = (violation as? Http3Violation.Qpack.QpackDecompressionFailed)?.cause ?: return violation.toString()
         return "QpackDecompressionFailed(${cause::class.simpleName}: ${cause.message})"
     }
 

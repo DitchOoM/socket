@@ -227,9 +227,9 @@ internal class Http3LoopbackServer(
         try {
             val first =
                 reader.waiting({ config.readPolicy.toDuration() }) { reader.nextFrame(it) }
-                    ?: throw Http3StreamException(Http3Violation.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_REQUEST_HEADERS))
+                    ?: throw Http3StreamException(Http3Violation.Message.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_REQUEST_HEADERS))
             if (first !is Http3Frame.Headers) {
-                throw Http3StreamException(Http3Violation.UnexpectedFrame(first.wireType, Http3FrameContext.REQUEST_HEAD))
+                throw Http3StreamException(Http3Violation.Placement.UnexpectedFrame(first.wireType, Http3FrameContext.REQUEST_HEAD))
             }
             val decoder = serverDecoder
             val fields =
@@ -416,5 +416,5 @@ internal class Http3LoopbackServer(
         name: String,
     ): String =
         fields.firstOrNull { it.name == name }?.value
-            ?: throw Http3StreamException(Http3Violation.MissingPseudoHeader(name))
+            ?: throw Http3StreamException(Http3Violation.PseudoHeaders.MissingPseudoHeader(name))
 }

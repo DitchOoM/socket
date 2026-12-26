@@ -21,7 +21,7 @@ class Http3LoopbackDiagnosticsTests {
         val diagnostics = Http3LoopbackDiagnostics()
         diagnostics.recordStreamViolation(
             "S",
-            Http3StreamException(Http3Violation.QpackSectionAckWithoutOutstanding(streamId = Http3StreamId(4L))),
+            Http3StreamException(Http3Violation.Qpack.QpackSectionAckWithoutOutstanding(streamId = Http3StreamId(4L))),
         )
 
         val report = diagnostics.report(IllegalStateException("boom"))
@@ -42,7 +42,7 @@ class Http3LoopbackDiagnosticsTests {
         val diagnostics = Http3LoopbackDiagnostics()
         diagnostics.recordStreamViolation(
             "C",
-            Http3StreamException(Http3Violation.QpackInsertCountIncrementPastInserts(increment = InsertCountDelta(7))),
+            Http3StreamException(Http3Violation.Qpack.QpackInsertCountIncrementPastInserts(increment = InsertCountDelta(7))),
         )
 
         val report = diagnostics.report(IllegalStateException("boom"))

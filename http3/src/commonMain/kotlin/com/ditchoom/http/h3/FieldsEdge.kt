@@ -45,7 +45,9 @@ internal fun Fields.addQpackTo(out: MutableList<QpackHeaderField>) {
             try {
                 view.readText(view.remaining(), Utf8.Strict)
             } catch (_: MalformedTextException) {
-                throw Http3StreamException(Http3Fault.InvalidFieldValue(name, Http3Fault.FieldValueFault.ForbiddenCharacter))
+                throw Http3StreamException(
+                    Http3Violation.Fields.InvalidFieldValue(name, Http3Violation.Fields.FieldValueFault.ForbiddenCharacter),
+                )
             } finally {
                 view.position(start)
             }
@@ -177,5 +179,5 @@ internal inline fun <T> typed(
     try {
         make()
     } catch (_: InvalidSyntax) {
-        throw Http3StreamException(Http3Fault.InvalidFieldValue(name, Http3Fault.FieldValueFault.ForbiddenCharacter))
+        throw Http3StreamException(Http3Violation.Fields.InvalidFieldValue(name, Http3Violation.Fields.FieldValueFault.ForbiddenCharacter))
     }

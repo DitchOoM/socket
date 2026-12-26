@@ -19,7 +19,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.Method
-import com.ditchoom.http.PseudoRules
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
@@ -40,7 +39,6 @@ import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3BodyWriter
 import com.ditchoom.http.h3.Http3DataPiece
 import com.ditchoom.http.h3.Http3ErrorCode
-import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3Layer
@@ -180,14 +178,14 @@ internal fun validatePeerSettings(entries: List<Http3Setting>): Http3Settings {
     val seen = HashSet<Long>(entries.size)
     for (entry in entries) {
         if (entry.identifier in Http3SettingId.RESERVED_HTTP2_IDS) {
-            throw Http3StreamException(Http3Violation.ReservedHttp2Setting(entry.identifier))
+            throw Http3StreamException(Http3Violation.Settings.ReservedHttp2Setting(entry.identifier))
         }
         if (!seen.add(entry.identifier)) {
-            throw Http3StreamException(Http3Violation.DuplicateSetting(entry.identifier))
+            throw Http3StreamException(Http3Violation.Settings.DuplicateSetting(entry.identifier))
         }
         // RFC 9297 §2.1.1: SETTINGS_H3_DATAGRAM is 0 or 1; any other value terminates the connection.
         if (entry.identifier == Http3SettingId.H3_DATAGRAM && entry.value > 1L) {
-            throw Http3StreamException(Http3Violation.DatagramSettingOutOfRange(entry.value))
+            throw Http3StreamException(Http3Violation.Datagram.DatagramSettingOutOfRange(entry.value))
         }
     }
     return Http3Settings(entries)
@@ -778,7 +776,9 @@ class Http3Connection private constructor(
     ): ConnectHead {
         while (true) {
             when (val frame = reader.nextFrame(until)) {
-                null -> throw Http3StreamException(Http3Violation.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_RESPONSE_HEADERS))
+                null -> throw Http3StreamException(
+                    Http3Violation.Message.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_RESPONSE_HEADERS),
+                )
                 is Http3Frame.Headers -> {
                     // A CONNECT's head is read as text (WebTransport's, rare): its arena is the heap's, and nothing holds it.
                     val decoded =
@@ -789,7 +789,7 @@ class Http3Connection private constructor(
                             BufferFactory.managed(),
                             reader,
                         )
-                    val status = parseStatus(decoded)
+                    val status = Http3MessageRules.status(decoded)
                     Http3MessageRules.response(decoded, status, "CONNECT")
                     if (status in 100..199) {
                         decoded.release()
@@ -799,9 +799,11 @@ class Http3Connection private constructor(
                     link.watch.requestAnswered(H3Role.Client, stream, status)
                     return ConnectHead(status, decoded.regularAsList())
                 }
-                is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.ReservedHttp2Frame(frame.type))
+                is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.Placement.ReservedHttp2Frame(frame.type))
                 else ->
-                    throw Http3StreamException(Http3Violation.UnexpectedFrame(frame.wireType, Http3FrameContext.BEFORE_RESPONSE_HEADERS))
+                    throw Http3StreamException(
+                        Http3Violation.Placement.UnexpectedFrame(frame.wireType, Http3FrameContext.BEFORE_RESPONSE_HEADERS),
+                    )
             }
         }
     }
@@ -965,12 +967,12 @@ class Http3Connection private constructor(
                 // Stream ended before the response message began (RFC 9114 §4.1).
                 null ->
                     throw Http3StreamException(
-                        Http3Violation.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_RESPONSE_HEADERS),
+                        Http3Violation.Message.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_RESPONSE_HEADERS),
                     )
                 is Http3Frame.Headers -> {
                     val streamId = stream.streamId.toHttp3StreamId()
                     val decoded = decoder.decodeSection(frame.encodedFieldSection, streamId, pool, link.bufferFactory, reader)
-                    val status = decoded.releasingOnFailure { parseStatus(decoded) }
+                    val status = decoded.releasingOnFailure { Http3MessageRules.status(decoded) }
                     // An interim response (1xx, §4.1) precedes the final one on the stream: the final one is the response.
                     val bound = boundOf(decoded, status)
                     if (status in 100..199) {
@@ -998,15 +1000,15 @@ class Http3Connection private constructor(
                     )
                 }
                 // A PUSH_PROMISE names a push id above the maximum granted; none was (RFC 9114 §7.2.5).
-                is Http3Frame.PushPromise -> throw Http3StreamException(Http3Violation.PushDisabled)
+                is Http3Frame.PushPromise -> throw Http3StreamException(Http3Violation.Ids.PushDisabled)
                 // GREASE/unknown frame types are ignored (RFC 9114 §9); a reserved HTTP/2 type is
                 // FRAME_UNEXPECTED.
-                is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.ReservedHttp2Frame(frame.type))
+                is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.Placement.ReservedHttp2Frame(frame.type))
                 // Any other frame before the response's first HEADERS — DATA, SETTINGS, GOAWAY,
                 // … — is an invalid sequence on a request stream: H3_FRAME_UNEXPECTED (§4.1).
                 else ->
                     throw Http3StreamException(
-                        Http3Violation.UnexpectedFrame(frame.wireType, Http3FrameContext.BEFORE_RESPONSE_HEADERS),
+                        Http3Violation.Placement.UnexpectedFrame(frame.wireType, Http3FrameContext.BEFORE_RESPONSE_HEADERS),
                     )
             }
         }
@@ -1034,7 +1036,7 @@ class Http3Connection private constructor(
             Http3ErrorCode.QPACK_DECOMPRESSION_FAILED,
             -> abortConnection(error)
             Http3ErrorCode.MESSAGE_ERROR, Http3ErrorCode.EXCESSIVE_LOAD ->
-                if (error.violation is Http3Fault.NothingButIgnored) {
+                if (error.violation is Http3Violation.Abuse.NothingButIgnored) {
                     stream.resetQuietly(error.errorCode, ResetWhy.LeftUnread)
                     streamGivenUp()
                 } else {
@@ -1142,16 +1144,6 @@ class Http3Connection private constructor(
         }
         out.add(FieldName(PriorityField.NAME), field)
         return out
-    }
-
-    private fun parseStatus(section: ReceivedSection): Int {
-        val raw =
-            section.pseudoValue(":status", { it }, { throw Http3StreamException(Http3Violation.StatusPseudoHeaderMissing) })
-        // Three digits (§4.3.2): 100..599.
-        return PseudoRules.statusCode(raw).fold(
-            parsed = { it.code },
-            malformed = { throw Http3StreamException(Http3Violation.StatusNotNumeric(raw)) },
-        )
     }
 
     /**
@@ -1297,7 +1289,7 @@ class Http3Connection private constructor(
                         readPeerDecoderInstructions(stream)
                     }
                 // A push stream (RFC 9114 §4.6) names a push id above the maximum granted; none was: H3_ID_ERROR (§7.2.5).
-                Http3StreamType.PUSH -> abortConnection(Http3StreamException(Http3Violation.PushDisabled))
+                Http3StreamType.PUSH -> abortConnection(Http3StreamException(Http3Violation.Ids.PushDisabled))
                 WebTransportWire.WT_UNI_STREAM_TYPE ->
                     when (val wt = webTransport) {
                         WebTransportRouting.Off -> drain(stream)
@@ -1333,7 +1325,7 @@ class Http3Connection private constructor(
         val until = stream.begins(PROTOCOL_WAIT)
         when (val first = stream.naming({ PROTOCOL_WAIT }) { frames.nextVarInt(until) }) {
             WebTransportWire.WT_BIDI_STREAM_SIGNAL -> routed(router.route(stream, frames, PROTOCOL_WAIT, until))
-            else -> abortConnection(Http3StreamException(Http3Violation.ServerBidiStreamNotWebTransport(first)))
+            else -> abortConnection(Http3StreamException(Http3Violation.WebTransportH3.ServerBidiStreamNotWebTransport(first)))
         }
     }
 
@@ -1490,11 +1482,11 @@ class Http3Connection private constructor(
                 // The control stream is critical; the peer ending it before SETTINGS is fatal.
                 null ->
                     abortConnection(
-                        Http3StreamException(Http3Violation.ControlStreamEndedBeforeSettings),
+                        Http3StreamException(Http3Violation.Streams.ControlStreamEndedBeforeSettings),
                     )
                 !is Http3Frame.Settings ->
                     abortConnection(
-                        Http3StreamException(Http3Violation.FirstControlFrameNotSettings(first.wireType)),
+                        Http3StreamException(Http3Violation.Settings.FirstControlFrameNotSettings(first.wireType)),
                     )
                 else -> {
                     // Reject duplicate / reserved-HTTP/2 setting ids (H3_SETTINGS_ERROR) before
@@ -1546,6 +1538,8 @@ class Http3Connection private constructor(
                 // GOAWAY (RFC 9114 §7.2.6): the server is going away; surface the last processable
                 // stream id. Ids are non-increasing across repeated GOAWAYs — keep the lowest.
                 is Http3Frame.GoAway -> {
+                    // §7.2.6: from a server it names a client-initiated bidirectional stream (the low two bits of its id are 00).
+                    if (frame.id and 0x3L != 0L) throw Http3StreamException(Http3Violation.Ids.GoawayNotRequestStream(frame.id))
                     val lowest = frame.loweringFrom(_goAway.value ?: Long.MAX_VALUE)
                     _goAway.value = lowest
                     // The value first, then the swap, then the completion: a watcher that loads the old one is completed, one that loads the new
@@ -1558,25 +1552,25 @@ class Http3Connection private constructor(
                     }
                 }
                 // CANCEL_PUSH (§7.2.3) names a push id above the maximum granted; none was: H3_ID_ERROR.
-                is Http3Frame.CancelPush -> throw Http3StreamException(Http3Fault.CancelPushNotGranted(frame.pushId))
+                is Http3Frame.CancelPush -> throw Http3StreamException(Http3Violation.Ids.CancelPushNotGranted(frame.pushId))
                 // PRIORITY_UPDATE is client→server only (RFC 9218 §7.1).
                 is Http3Frame.PriorityUpdateRequest, is Http3Frame.PriorityUpdatePush ->
-                    throw Http3StreamException(Http3Violation.PriorityUpdateFromServer)
+                    throw Http3StreamException(Http3Violation.Placement.PriorityUpdateFromServer)
                 // MAX_PUSH_ID is client→server only; a server sending one is a violation (RFC 9114 §7.2.7).
                 is Http3Frame.MaxPushId ->
-                    throw Http3StreamException(Http3Violation.MaxPushIdFromServer)
+                    throw Http3StreamException(Http3Violation.Placement.MaxPushIdFromServer)
                 // GREASE/unknown frames are ignored (RFC 9114 §9); a reserved HTTP/2 type is FRAME_UNEXPECTED.
-                is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.ReservedHttp2Frame(frame.type))
+                is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.Placement.ReservedHttp2Frame(frame.type))
                 // PUSH_PROMISE is a request-stream frame and never valid on the control stream (§7.2.5).
                 is Http3Frame.PushPromise ->
-                    throw Http3StreamException(Http3Violation.PushPromiseOnControlStream)
+                    throw Http3StreamException(Http3Violation.Placement.PushPromiseOnControlStream)
                 // SETTINGS may appear only once, as the first frame; a second is a violation (§7.2.4).
                 is Http3Frame.Settings ->
-                    throw Http3StreamException(Http3Violation.SecondSettingsFrame)
+                    throw Http3StreamException(Http3Violation.Placement.SecondSettingsFrame)
                 // DATA/HEADERS are request-stream frames and are never valid on the control stream (§4.1).
                 is Http3Frame.Data, is Http3Frame.Headers ->
                     throw Http3StreamException(
-                        Http3Violation.UnexpectedFrame(frame.wireType, Http3FrameContext.CONTROL_STREAM),
+                        Http3Violation.Placement.UnexpectedFrame(frame.wireType, Http3FrameContext.CONTROL_STREAM),
                     )
             }
         }

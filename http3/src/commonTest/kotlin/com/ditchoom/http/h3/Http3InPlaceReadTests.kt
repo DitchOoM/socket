@@ -92,11 +92,11 @@ class Http3InPlaceReadTests {
             val settings = settingsBytes()
             val cutSettings = readerOver(ScriptedPeer(listOf(settings.dropLast(1))))
             val cut = assertFailsWith<Http3StreamException> { cutSettings.nextFrame() }
-            assertIs<Http3Violation.FrameTruncatedAtEnd>(cut.violation)
+            assertIs<Http3Violation.Frame.FrameTruncatedAtEnd>(cut.violation)
             assertEquals(Http3ErrorCode.FRAME_ERROR, cut.errorCode)
 
             val cutHeader = readerOver(ScriptedPeer(listOf(dataBytes(300).take(2))))
-            assertIs<Http3Violation.FrameTruncatedAtEnd>(assertFailsWith<Http3StreamException> { cutHeader.nextFrame() }.violation)
+            assertIs<Http3Violation.Frame.FrameTruncatedAtEnd>(assertFailsWith<Http3StreamException> { cutHeader.nextFrame() }.violation)
 
             val cutData = readerOver(ScriptedPeer(listOf(dataBytes(300).take(100))))
             val bodyRead = mutableListOf<Int>()
@@ -104,7 +104,7 @@ class Http3InPlaceReadTests {
                 assertFailsWith<Http3StreamException> {
                     while (true) bodyRead += assertIs<Http3Frame.Data>(cutData.nextFrame()).payload.toIntList()
                 }
-            assertIs<Http3Violation.FrameTruncatedAtEnd>(ended.violation)
+            assertIs<Http3Violation.Frame.FrameTruncatedAtEnd>(ended.violation)
             assertEquals(List(97) { it and 0xFF }, bodyRead)
         }
 
@@ -148,7 +148,7 @@ class Http3InPlaceReadTests {
             val stream = h3StreamOf(FakeReceive(2, ResetPeer(emptyList(), PEER_CODE)), pool, TransportConfig.Default.leaked())
             val reader = QpackInstructionReader.encoder(stream, pool)
             val reset = assertFailsWith<Http3StreamException> { reader.next() }
-            assertEquals(Http3Violation.QpackStreamReset(PEER_CODE), reset.violation)
+            assertEquals(Http3Violation.Streams.QpackStreamReset(PEER_CODE), reset.violation)
         }
 
     @Test

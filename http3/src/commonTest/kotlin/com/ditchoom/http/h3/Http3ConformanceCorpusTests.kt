@@ -183,7 +183,7 @@ class Http3ConformanceCorpusTests {
                 assertTrue(Http3FrameType.isReservedHttp2(reserved))
                 for (reading in StreamFrames.entries) {
                     val frame = assertIs<Http3Frame.Unknown>(frameReaderOf(reserved.toInt(), 0x00).reading(reading).nextFrame())
-                    assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, Http3Violation.ReservedHttp2Frame(frame.type).errorCode)
+                    assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, Http3Violation.Placement.ReservedHttp2Frame(frame.type).errorCode)
                 }
             }
         }

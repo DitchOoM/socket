@@ -185,6 +185,6 @@ class WebTransportCapsuleTests {
         // valid UTF-8 (0xFF) must be rejected with a typed Http3StreamException, not a raw charset crash.
         val processor = capsulesOf(bytes(0x68, 0x43, 0x05, 0, 0, 0, 0, 0xff))
         val ex = assertFailsWith<Http3StreamException> { WebTransportWire.nextCapsule(processor) }
-        assertTrue(ex.violation is Http3Violation.WebTransportCloseReasonNotUtf8)
+        assertTrue(ex.violation is Http3Violation.WebTransportH3.WebTransportCloseReasonNotUtf8)
     }
 }

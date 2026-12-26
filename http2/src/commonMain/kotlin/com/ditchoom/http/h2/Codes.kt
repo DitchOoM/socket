@@ -1,5 +1,6 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.http.BadMessage
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.outcome.CodeDecoder
 import com.ditchoom.outcome.End
@@ -197,91 +198,95 @@ public sealed class H2Violation(
     public sealed class Frame(
         code: H2Code,
         section: String,
-        leaf: String,
-    ) : H2Violation(code, SpecRef(section), "Http2/Frame/$leaf") {
+        path: String,
+    ) : H2Violation(code, SpecRef(section), path) {
         /** A frame was longer than the SETTINGS_MAX_FRAME_SIZE this side advertised (§4.2). */
-        public object FrameTooLarge : Frame(H2Code.FrameSizeError, "RFC 9113 section 4.2", "FrameTooLarge")
+        public object FrameTooLarge : Frame(H2Code.FrameSizeError, "RFC 9113 section 4.2", "Http2/Frame/FrameTooLarge")
 
         /** A frame's length is not the one its type fixes: SETTINGS, PING, WINDOW_UPDATE, RST_STREAM, PRIORITY, GOAWAY (§6). */
-        public object FrameSizeForType : Frame(H2Code.FrameSizeError, "RFC 9113 section 6", "FrameSizeForType")
+        public object FrameSizeForType : Frame(H2Code.FrameSizeError, "RFC 9113 section 6", "Http2/Frame/FrameSizeForType")
 
         /** A frame that needs a stream came on stream 0, or one that needs stream 0 on a stream (§6). */
-        public object WrongStreamZero : Frame(H2Code.ProtocolError, "RFC 9113 section 6", "WrongStreamZero")
+        public object WrongStreamZero : Frame(H2Code.ProtocolError, "RFC 9113 section 6", "Http2/Frame/WrongStreamZero")
 
         /** A padded frame too short to hold its padding length (§6.1, §6.2). */
-        public object PadLengthMissing : Frame(H2Code.FrameSizeError, "RFC 9113 section 6.1", "PadLengthMissing")
+        public object PadLengthMissing : Frame(H2Code.FrameSizeError, "RFC 9113 section 6.1", "Http2/Frame/PadLengthMissing")
 
         /** The padding length was not less than the frame's payload (§6.1, §6.2). */
-        public object PaddingTooLong : Frame(H2Code.ProtocolError, "RFC 9113 section 6.1", "PaddingTooLong")
+        public object PaddingTooLong : Frame(H2Code.ProtocolError, "RFC 9113 section 6.1", "Http2/Frame/PaddingTooLong")
 
         /** A frame other than CONTINUATION came inside a header block, or a CONTINUATION outside one (§6.10). */
-        public object ExpectedContinuation : Frame(H2Code.ProtocolError, "RFC 9113 section 6.10", "ExpectedContinuation")
+        public object ExpectedContinuation : Frame(H2Code.ProtocolError, "RFC 9113 section 6.10", "Http2/Frame/ExpectedContinuation")
 
         /** A frame on a stream this side never opened (an idle stream, or one the server would have had to start) (§5.1). */
-        public object IdleStream : Frame(H2Code.ProtocolError, "RFC 9113 section 5.1", "IdleStream")
+        public object IdleStream : Frame(H2Code.ProtocolError, "RFC 9113 section 5.1", "Http2/Frame/IdleStream")
 
         /** A frame on a stream the peer had already finished (END_STREAM) or reset, other than PRIORITY, WINDOW_UPDATE or RST_STREAM (§5.1). */
-        public object StreamClosed : Frame(H2Code.StreamClosed, "RFC 9113 section 5.1", "StreamClosed")
+        public object StreamClosed : Frame(H2Code.StreamClosed, "RFC 9113 section 5.1", "Http2/Frame/StreamClosed")
 
         /** A HEADERS opened a stream with an id not above the highest one the peer opened (§5.1.1). */
-        public object StreamIdOrder : Frame(H2Code.ProtocolError, "RFC 9113 section 5.1.1", "StreamIdOrder")
+        public object StreamIdOrder : Frame(H2Code.ProtocolError, "RFC 9113 section 5.1.1", "Http2/Frame/StreamIdOrder")
 
         /** PUSH_PROMISE came to an end that disabled push: the server sent one to a client that said no, or a client sent one at all (§6.6, §8.4). */
-        public object PushDisabled : Frame(H2Code.ProtocolError, "RFC 9113 section 6.6", "PushDisabled")
+        public object PushDisabled : Frame(H2Code.ProtocolError, "RFC 9113 section 6.6", "Http2/Frame/PushDisabled")
 
         /** A header block passed this side's bound on one block's encoded size. */
-        public object HeaderBlockTooLarge : Frame(H2Code.ProtocolError, "RFC 9113 section 4.3", "HeaderBlockTooLarge")
+        public object HeaderBlockTooLarge : Frame(H2Code.ProtocolError, "RFC 9113 section 4.3", "Http2/Frame/HeaderBlockTooLarge")
     }
 
     /** The connection preface and SETTINGS. */
     public sealed class Settings(
         code: H2Code,
         section: String,
-        leaf: String,
-    ) : H2Violation(code, SpecRef(section), "Http2/Settings/$leaf") {
+        path: String,
+    ) : H2Violation(code, SpecRef(section), path) {
         /** The server's preface did not start with a SETTINGS frame (§3.4). */
-        public object PrefaceNotSettings : Settings(H2Code.ProtocolError, "RFC 9113 section 3.4", "PrefaceNotSettings")
+        public object PrefaceNotSettings : Settings(H2Code.ProtocolError, "RFC 9113 section 3.4", "Http2/Settings/PrefaceNotSettings")
 
         /** A SETTINGS value outside its range: ENABLE_PUSH not 0, MAX_FRAME_SIZE out of 2^14..2^24−1 (§6.5.2). */
-        public object SettingValue : Settings(H2Code.ProtocolError, "RFC 9113 section 6.5.2", "SettingValue")
+        public object SettingValue : Settings(H2Code.ProtocolError, "RFC 9113 section 6.5.2", "Http2/Settings/SettingValue")
 
         /** A SETTINGS ACK carried a payload (§6.5). */
-        public object SettingsAckWithPayload : Settings(H2Code.FrameSizeError, "RFC 9113 section 6.5", "SettingsAckWithPayload")
+        public object SettingsAckWithPayload : Settings(
+            H2Code.FrameSizeError,
+            "RFC 9113 section 6.5",
+            "Http2/Settings/SettingsAckWithPayload",
+        )
     }
 
     /** Flow control. */
     public sealed class Flow(
         code: H2Code,
         section: String,
-        leaf: String,
-    ) : H2Violation(code, SpecRef(section), "Http2/Flow/$leaf") {
+        path: String,
+    ) : H2Violation(code, SpecRef(section), path) {
         /** INITIAL_WINDOW_SIZE above 2^31−1, or a window update that would pass it (§6.9.1, §6.9.2). */
-        public object WindowOverflow : Flow(H2Code.FlowControlError, "RFC 9113 section 6.9.1", "WindowOverflow")
+        public object WindowOverflow : Flow(H2Code.FlowControlError, "RFC 9113 section 6.9.1", "Http2/Flow/WindowOverflow")
 
         /** DATA beyond the window this side granted (§6.9.1). */
-        public object WindowExceeded : Flow(H2Code.FlowControlError, "RFC 9113 section 6.9.1", "WindowExceeded")
+        public object WindowExceeded : Flow(H2Code.FlowControlError, "RFC 9113 section 6.9.1", "Http2/Flow/WindowExceeded")
 
         /** A WINDOW_UPDATE with an increment of zero (§6.9). */
-        public object ZeroWindowIncrement : Flow(H2Code.ProtocolError, "RFC 9113 section 6.9", "ZeroWindowIncrement")
+        public object ZeroWindowIncrement : Flow(H2Code.ProtocolError, "RFC 9113 section 6.9", "Http2/Flow/ZeroWindowIncrement")
     }
 
     /** Field compression (RFC 7541). */
     public sealed class Hpack(
         code: H2Code,
         section: String,
-        leaf: String,
-    ) : H2Violation(code, SpecRef(section), "Http2/Hpack/$leaf") {
+        path: String,
+    ) : H2Violation(code, SpecRef(section), path) {
         /** HPACK: an index outside the static and dynamic tables (RFC 7541 §2.3.3). */
-        public object Index : Hpack(H2Code.CompressionError, "RFC 7541 section 2.3.3", "Index")
+        public object Index : Hpack(H2Code.CompressionError, "RFC 7541 section 2.3.3", "Http2/Hpack/Index")
 
         /** HPACK: an integer or string that runs past the block, or an integer too large (RFC 7541 §5). */
-        public object Truncated : Hpack(H2Code.CompressionError, "RFC 7541 section 5", "Truncated")
+        public object Truncated : Hpack(H2Code.CompressionError, "RFC 7541 section 5", "Http2/Hpack/Truncated")
 
         /** HPACK: an invalid Huffman string (RFC 7541 §5.2). */
-        public object Huffman : Hpack(H2Code.CompressionError, "RFC 7541 section 5.2", "Huffman")
+        public object Huffman : Hpack(H2Code.CompressionError, "RFC 7541 section 5.2", "Http2/Hpack/Huffman")
 
         /** HPACK: a dynamic table size update above the limit, or not at the start of a block (RFC 7541 §4.2, §6.3). */
-        public object TableSize : Hpack(H2Code.CompressionError, "RFC 7541 section 4.2", "TableSize")
+        public object TableSize : Hpack(H2Code.CompressionError, "RFC 7541 section 4.2", "Http2/Hpack/TableSize")
     }
 
     /**
@@ -289,59 +294,90 @@ public sealed class H2Violation(
      * GOAWAY(ENHANCE_YOUR_CALM), or the stream does, as each leaf says. The bounds are [H2AbuseLimits].
      */
     public sealed class Abuse(
-        leaf: String,
-    ) : H2Violation(H2Code.EnhanceYourCalm, SpecRef("RFC 9113 section 10.5"), "Http2/Abuse/$leaf") {
+        path: String,
+    ) : H2Violation(H2Code.EnhanceYourCalm, SpecRef("RFC 9113 section 10.5"), path) {
         /** More RST_STREAMs of streams with a handler than [H2AbuseLimits.resets] allows: rapid reset (CVE-2023-44487). */
-        public object RapidReset : Abuse("RapidReset")
+        public object RapidReset : Abuse("Http2/Abuse/RapidReset")
 
         /** More resets sent for the peer's malformed requests and frames than [H2AbuseLimits.resets] allows: "MadeYouReset" (CVE-2025-8671). */
-        public object MadeYouReset : Abuse("MadeYouReset")
+        public object MadeYouReset : Abuse("Http2/Abuse/MadeYouReset")
 
         /** More CONTINUATION frames in one header block than [H2AbuseLimits.continuations] allows (CVE-2024-27316). */
-        public object ContinuationFlood : Abuse("ContinuationFlood")
+        public object ContinuationFlood : Abuse("Http2/Abuse/ContinuationFlood")
 
         /** A header block spread over HEADERS and CONTINUATION grew past the bytes this side keeps for one. */
-        public object ContinuationBytes : Abuse("ContinuationBytes")
+        public object ContinuationBytes : Abuse("Http2/Abuse/ContinuationBytes")
 
         /** A header block was not ended, or a frame that had begun was not whole, within [H2AbuseLimits.headWait]. */
-        public object HeadTimeout : Abuse("HeadTimeout")
+        public object HeadTimeout : Abuse("Http2/Abuse/HeadTimeout")
 
         /** More empty frames than [H2AbuseLimits.emptyFrames] allows (CVE-2019-9518). */
-        public object EmptyFrames : Abuse("EmptyFrames")
+        public object EmptyFrames : Abuse("Http2/Abuse/EmptyFrames")
 
         /** More PRIORITY frames than [H2AbuseLimits.priorityFrames] allows (CVE-2019-9513). */
-        public object PriorityFlood : Abuse("PriorityFlood")
+        public object PriorityFlood : Abuse("Http2/Abuse/PriorityFlood")
 
         /** A response with content to send waited [H2AbuseLimits.windowStallWait] for a window of at least [H2AbuseLimits.minDataFrame] (CVE-2019-9511). */
-        public object WindowStall : Abuse("WindowStall")
+        public object WindowStall : Abuse("Http2/Abuse/WindowStall")
 
         /** A peer's frames earned more RST_STREAMs than this side keeps unwritten (CVE-2019-9514). */
-        public object ResetsOwed : Abuse("ResetsOwed")
+        public object ResetsOwed : Abuse("Http2/Abuse/ResetsOwed")
     }
 
     /** A message that is not well formed (a response, or a request a server read): its stream is reset, the connection runs on. */
     public sealed class Message(
         code: H2Code,
         section: String,
-        leaf: String,
-    ) : H2Violation(code, SpecRef(section), "Http2/Message/$leaf") {
+        path: String,
+    ) : H2Violation(code, SpecRef(section), path) {
         /** A message's fields broke a rule of §8.2–§8.3: pseudo-fields (a request's mandatory set included), upper-case names, connection-specific fields. */
-        public object MalformedFields : Message(H2Code.ProtocolError, "RFC 9113 section 8.2", "MalformedFields")
+        public object MalformedFields :
+            Message(
+                H2Code.ProtocolError,
+                "RFC 9113 section 8.2",
+                "Http2/Message/MalformedFields",
+            ),
+            BadMessage.Header
+
+        /**
+         * A request's host is wrong: neither `:authority` nor Host names one, either is empty or is no `uri-host [":" port]` (a `user@` in it),
+         * there are two Host fields, or Host names another host or port than `:authority` (§8.3.1, RFC 9110 §7.2). The same mistake is `Host` in
+         * HTTP/1.1 and HTTP/3.
+         */
+        public object MalformedHost :
+            Message(
+                H2Code.ProtocolError,
+                "RFC 9113 section 8.3.1",
+                "Http2/Message/MalformedHost",
+            ),
+            BadMessage.Host
 
         /** A response without `:status`, or with a status out of range or 101 (§8.3.2, §8.6). */
-        public object MalformedStatus : Message(H2Code.ProtocolError, "RFC 9113 section 8.3.2", "MalformedStatus")
+        public object MalformedStatus :
+            Message(
+                H2Code.ProtocolError,
+                "RFC 9113 section 8.3.2",
+                "Http2/Message/MalformedStatus",
+            ),
+            BadMessage.Status
 
         /** Content that disagrees with its Content-Length, or content where none may be (§8.1.1). */
-        public object ContentLength : Message(H2Code.ProtocolError, "RFC 9113 section 8.1.1", "ContentLength")
+        public object ContentLength :
+            Message(
+                H2Code.ProtocolError,
+                "RFC 9113 section 8.1.1",
+                "Http2/Message/ContentLength",
+            ),
+            BadMessage.Length
 
         /** HEADERS after the final response that did not end the stream (trailers end it), or before DATA was due (§8.1). */
-        public object UnexpectedHeaders : Message(H2Code.ProtocolError, "RFC 9113 section 8.1", "UnexpectedHeaders")
+        public object UnexpectedHeaders : Message(H2Code.ProtocolError, "RFC 9113 section 8.1", "Http2/Message/UnexpectedHeaders")
 
         /** More streams were refused in one turn than this side keeps the RST_STREAMs of: the peer opens streams it knows it may not (§5.1.2). */
-        public object TooManyRefused : Message(H2Code.EnhanceYourCalm, "RFC 9113 section 5.1.2", "TooManyRefused")
+        public object TooManyRefused : Message(H2Code.EnhanceYourCalm, "RFC 9113 section 5.1.2", "Http2/Message/TooManyRefused")
 
         /** DATA before the final response head (§8.1). */
-        public object UnexpectedData : Message(H2Code.ProtocolError, "RFC 9113 section 8.1", "UnexpectedData")
+        public object UnexpectedData : Message(H2Code.ProtocolError, "RFC 9113 section 8.1", "Http2/Message/UnexpectedData")
     }
 }
 

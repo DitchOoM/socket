@@ -42,8 +42,8 @@ internal class WebTransportEndpoint(
             is DatagramDemuxEnd.Violated ->
                 violated(
                     when (val why = end.violation) {
-                        DatagramViolation.TooShort -> Http3Violation.DatagramTooShort
-                        is DatagramViolation.QuarterIdTooLarge -> Http3Violation.DatagramQuarterIdTooLarge(why.quarter)
+                        DatagramViolation.TooShort -> Http3Violation.Datagram.DatagramTooShort
+                        is DatagramViolation.QuarterIdTooLarge -> Http3Violation.Datagram.DatagramQuarterIdTooLarge(why.quarter)
                     },
                 )
         }

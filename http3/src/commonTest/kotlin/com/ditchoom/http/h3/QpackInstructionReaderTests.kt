@@ -118,7 +118,14 @@ class QpackInstructionReaderTests {
     fun aValueLiteralDeclaredPastTheIntRangeIsOverTheReadBoundAtItsHead() =
         recordedTest {
             val crash = listOf(0xff, 0xff, 0x6d, 0xff, 0xff, 0xff, 0xff, 0xff, 0x0b, 0x01)
-            assertEquals(Http3Violation.FrameOverReadBound(3_221_225_607L.bytes, MAX_RECEIVED_FRAME_BYTES.bytes), violationOf(crash))
+            assertEquals(
+                Http3Violation.Qpack.QpackInstructionOverReadBound(
+                    QpackStream.ENCODER,
+                    3_221_225_607L.bytes,
+                    MAX_RECEIVED_FRAME_BYTES.bytes,
+                ),
+                violationOf(crash),
+            )
         }
 
     @Test
@@ -127,7 +134,10 @@ class QpackInstructionReaderTests {
             for (declared in listOf((1L shl 30) + 135, Int.MAX_VALUE.toLong(), (1L shl 62) - 1)) {
                 val wire = head(listOf(STATIC_NAME_REF), declared, prefixBits = 7)
                 val total = wire.size + declared
-                assertEquals(Http3Violation.FrameOverReadBound(total.bytes, MAX_RECEIVED_FRAME_BYTES.bytes), violationOf(wire))
+                assertEquals(
+                    Http3Violation.Qpack.QpackInstructionOverReadBound(QpackStream.ENCODER, total.bytes, MAX_RECEIVED_FRAME_BYTES.bytes),
+                    violationOf(wire),
+                )
             }
         }
 
@@ -138,14 +148,17 @@ class QpackInstructionReaderTests {
             val wire = head(emptyList(), declared, prefixBits = 5, flags = LITERAL_NAME)
             // The value literal takes a byte at least: the instruction is over the bound from the name's head alone.
             val atLeast = wire.size + declared + 1
-            assertEquals(Http3Violation.FrameOverReadBound(atLeast.bytes, MAX_RECEIVED_FRAME_BYTES.bytes), violationOf(wire))
+            assertEquals(
+                Http3Violation.Qpack.QpackInstructionOverReadBound(QpackStream.ENCODER, atLeast.bytes, MAX_RECEIVED_FRAME_BYTES.bytes),
+                violationOf(wire),
+            )
         }
 
     @Test
     fun aLengthPastTheLargestIntegerIsAMalformedInstruction() =
         recordedTest {
             val wire = listOf(STATIC_NAME_REF, 0x7f) + List(8) { 0xff } + 0x7f
-            assertIs<Http3Violation.MalformedQpackInstruction>(violationOf(wire))
+            assertIs<Http3Violation.Qpack.MalformedQpackInstruction>(violationOf(wire))
         }
 
     private companion object {

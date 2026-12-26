@@ -191,7 +191,7 @@ internal class Http3StreamReader(
     ): ReadBuffer =
         when (got) {
             is ReadBuffer -> got
-            ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(at.seen.bytes)))
+            ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.Frame.FrameTruncatedAtEnd(at.seen.bytes)))
             // What the connection held for the stream is lent a piece at a time: none is kept inside a payload.
             is ScopedRead.End.ConnectionEnded -> fail(Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(got.end)))
             is ScopedRead.NoData -> notRead(got)
@@ -242,7 +242,7 @@ internal class Http3StreamReader(
         while (true) {
             when (val ended = over) {
                 Over.No -> Unit
-                Over.Finished, Over.Released -> throw Http3StreamException(Http3Violation.VarIntTruncatedAtEnd)
+                Over.Finished, Over.Released -> throw Http3StreamException(Http3Violation.Frame.VarIntTruncatedAtEnd)
                 is Over.Failed -> throw ended.failure
             }
             when (val from = source) {
@@ -255,9 +255,9 @@ internal class Http3StreamReader(
                     when (val got = stream.reading { stream.receiveNext(VarIntCodec, VarIntCodec, MAX_VAR_INT_BYTES.bytes, until) }) {
                         ScopedRead.End.PeerFinished -> {
                             over = Over.Finished
-                            throw Http3StreamException(Http3Violation.VarIntTruncatedAtEnd)
+                            throw Http3StreamException(Http3Violation.Frame.VarIntTruncatedAtEnd)
                         }
-                        is ScopedRead.Broken -> fail(Http3StreamException(Http3Violation.VarIntTruncatedAtEnd))
+                        is ScopedRead.Broken -> fail(Http3StreamException(Http3Violation.Frame.VarIntTruncatedAtEnd))
                         is ScopedRead.NoData -> drainOrFail(got, until)
                         is ReceivedFrame -> {
                             val value = got.value
@@ -300,7 +300,7 @@ internal class Http3StreamReader(
                         }
                         is ScopedRead.EndedShort ->
                             when (got.end) {
-                                ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.VarIntTruncatedAtEnd))
+                                ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.Frame.VarIntTruncatedAtEnd))
                                 is ScopedRead.End.PeerReset, is ScopedRead.End.ConnectionEnded -> drainOrFail(got.end, until)
                             }
                         is ScopedRead.NoData -> drainOrFail(got, until)
@@ -434,7 +434,7 @@ internal class Http3StreamReader(
             is ScopedRead.End.PeerReset -> fail(Http3StreamException(Http3Violation.StreamResetByPeer(why.code.value)))
             is ScopedRead.Broken -> fail(Http3StreamException(violationOf(why.failure)))
             ScopedRead.DeadlinePassed -> throw WaitPassed()
-            ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(0.bytes)))
+            ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.Frame.FrameTruncatedAtEnd(0.bytes)))
             is ScopedRead.End.ConnectionEnded -> fail(Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(why.end)))
         }
 
@@ -654,7 +654,7 @@ internal enum class StreamFrames {
 
     fun refusal(unreadable: FrameStart.Unreadable): Http3StreamException =
         if ((this == Message || this == Content) && unreadable.type in CONTROL_ONLY) {
-            Http3StreamException(Http3Violation.UnexpectedFrame(unreadable.type, Http3FrameContext.MESSAGE_STREAM))
+            Http3StreamException(Http3Violation.Placement.UnexpectedFrame(unreadable.type, Http3FrameContext.MESSAGE_STREAM))
         } else {
             unreadable.failure
         }
@@ -710,7 +710,7 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
         val type = QuicVarInt.get(buffer, start)
         // WT_STREAM has no length: it is refused on its type alone, before a length that is not there.
         if (type == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
-            return FrameStart.Refused(Http3StreamException(Http3Violation.WebTransportStreamSignalOutOfPlace))
+            return FrameStart.Refused(Http3StreamException(Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace))
         }
         val headerBytes = typeBytes + QuicVarInt.lengthFromFirstByte(buffer[start + typeBytes].toInt())
         val length = QuicVarInt.get(buffer, start + typeBytes)
@@ -720,7 +720,7 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
         }
         if (length > Int.MAX_VALUE) return FrameStart.Refused(lengthOutOfRange(start + typeBytes, length))
         if (headerBytes + length > Int.MAX_VALUE) {
-            return FrameStart.Refused(Http3StreamException(Http3Violation.FrameSizeExceedsAddressableRange))
+            return FrameStart.Refused(Http3StreamException(Http3Violation.Frame.FrameSizeExceedsAddressableRange))
         }
         if (type == Http3FrameType.DATA) {
             buffer.position(start + headerBytes)
@@ -728,7 +728,7 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
         }
         if (headerBytes + length > MAX_RECEIVED_FRAME_BYTES) {
             return FrameStart.Refused(
-                Http3StreamException(Http3Violation.FrameOverReadBound((headerBytes + length).bytes, MAX_RECEIVED_FRAME_BYTES.bytes)),
+                Http3StreamException(Http3Violation.Abuse.FrameOverReadBound((headerBytes + length).bytes, MAX_RECEIVED_FRAME_BYTES.bytes)),
             )
         }
         return try {
@@ -736,13 +736,13 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Http3StreamException) {
-            if (e.violation is Http3Violation.MalformedFrame) FrameStart.Unreadable(type, e) else FrameStart.Refused(e)
+            if (e.violation is Http3Violation.Frame.MalformedFrame) FrameStart.Unreadable(type, e) else FrameStart.Refused(e)
         } catch (e: Throwable) {
             // Our own bug is not the peer's frame: rethrown as it is.
             if (!isMalformedInput(e)) throw e
             // Payload bytes past the framed length, or a structured frame that under-reads its own length, is
             // H3_FRAME_ERROR (RFC 9114 §7.1).
-            FrameStart.Unreadable(type, Http3StreamException(Http3Violation.MalformedFrame(e)))
+            FrameStart.Unreadable(type, Http3StreamException(Http3Violation.Frame.MalformedFrame(e)))
         }
     }
 
@@ -768,13 +768,13 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
 /** What a receive that broke a frame's rule means to HTTP/3. */
 private fun violationOf(failure: QuicFrameFailure): Http3Violation =
     when (failure) {
-        is QuicFrameFailure.Truncated -> Http3Violation.FrameTruncatedAtEnd(failure.heldBytes)
-        is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes)
+        is QuicFrameFailure.Truncated -> Http3Violation.Frame.FrameTruncatedAtEnd(failure.heldBytes)
+        is QuicFrameFailure.Oversized -> Http3Violation.Abuse.FrameOverReadBound(failure.declaredBytes, failure.capBytes)
         is QuicFrameFailure.Rejected ->
             (failure.rejection as? Http3StreamException)?.violation
-                ?: Http3Violation.MalformedFrame(failure.rejection)
+                ?: Http3Violation.Frame.MalformedFrame(failure.rejection)
         // HTTP/3's own bounds are within what a stream holds, so BoundOutOfRange is not met here.
-        is QuicFrameFailure.Unsized, QuicFrameFailure.Unframed, is QuicFrameFailure.BoundOutOfRange -> Http3Violation.MalformedFrame()
+        is QuicFrameFailure.Unsized, QuicFrameFailure.Unframed, is QuicFrameFailure.BoundOutOfRange -> Http3Violation.Frame.MalformedFrame()
     }
 
 private fun lengthOutOfRange(
@@ -782,7 +782,7 @@ private fun lengthOutOfRange(
     length: Long,
 ): Http3StreamException =
     Http3StreamException(
-        Http3Violation.MalformedFrame(
+        Http3Violation.Frame.MalformedFrame(
             DecodeException(
                 fieldPath = "Http3Frame.length",
                 bufferPosition = position,

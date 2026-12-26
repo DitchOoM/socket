@@ -72,7 +72,7 @@ class QpackBlockedStreamsOnQuicTests {
                 }
             // Two are parked on the encoder stream; the third found the limit reached.
             val third = results[2].await().exceptionOrNull() as Http3StreamException
-            assertEquals(Http3Fault.QpackBlockedStreamsExceeded(2), third.violation)
+            assertEquals(Http3Violation.Qpack.QpackBlockedStreamsExceeded(2), third.violation)
             assertEquals(Http3ErrorCode.QPACK_DECOMPRESSION_FAILED, third.errorCode)
             assertEquals(2, d.blockedStreamCount)
 

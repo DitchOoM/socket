@@ -5,7 +5,6 @@ import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.Framing
 import com.ditchoom.http.h3.Http3ErrorCode
-import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.io.datagram.DatagramCloseReason
@@ -183,7 +182,7 @@ sealed interface WebTransportViolation {
 
 /** Whether the peer sent nothing but what this side ignores, too much of it. */
 internal fun WebTransportViolation.isOnlyIgnored(): Boolean =
-    this is WebTransportViolation.Framing && violation is Http3Fault.NothingButIgnored
+    this is WebTransportViolation.Framing && violation is Http3Violation.Abuse.NothingButIgnored
 
 /**
  * The connection error this violation is, if it is one (RFC 9114 §7.1, §7.2: a frame that is unexpected or malformed
@@ -194,9 +193,9 @@ internal fun WebTransportViolation.connectionError(): Http3Violation? =
     when (this) {
         is WebTransportViolation.FrameOnConnectStream ->
             if (wireType == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
-                Http3Violation.WebTransportStreamSignalOutOfPlace
+                Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace
             } else {
-                Http3Violation.UnexpectedFrame(wireType, Http3FrameContext.WEBTRANSPORT_CONNECT_STREAM)
+                Http3Violation.Placement.UnexpectedFrame(wireType, Http3FrameContext.WEBTRANSPORT_CONNECT_STREAM)
             }
         is WebTransportViolation.Framing ->
             violation.takeIf { it.errorCode == Http3ErrorCode.FRAME_UNEXPECTED || it.errorCode == Http3ErrorCode.FRAME_ERROR }

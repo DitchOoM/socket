@@ -240,9 +240,9 @@ private fun rows(): List<Row> {
         row(
             capsuleId("3.3", "the stream's FIN inside a DATA frame is a frame error"),
             violated(
-                WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(6.bytes)),
+                WebTransportViolation.Framing(Http3Violation.Frame.FrameTruncatedAtEnd(6.bytes)),
                 Http3ErrorCode.FRAME_ERROR,
-                Http3Violation.FrameTruncatedAtEnd(6.bytes),
+                Http3Violation.Frame.FrameTruncatedAtEnd(6.bytes),
             ),
         ) {
             bytes(varint(Http3FrameType.DATA) + varint(10) + listOf(0x29, 0x0a, 1, 2))
@@ -413,9 +413,9 @@ private fun rows(): List<Row> {
             row(
                 wtId("§4.3", "the HTTP/2 frame type 0x${type.toString(16)} is reserved and is not skipped (RFC 9114 §7.2.8)"),
                 violated(
-                    WebTransportViolation.Framing(Http3Violation.ReservedHttp2Frame(type)),
+                    WebTransportViolation.Framing(Http3Violation.Placement.ReservedHttp2Frame(type)),
                     Http3ErrorCode.FRAME_UNEXPECTED,
-                    Http3Violation.ReservedHttp2Frame(type),
+                    Http3Violation.Placement.ReservedHttp2Frame(type),
                 ),
             ) {
                 bytes(frame(type, listOf(1)))
@@ -442,9 +442,9 @@ private fun rows(): List<Row> {
                     WebTransportViolation.FrameOnConnectStream(type),
                     Http3ErrorCode.FRAME_UNEXPECTED,
                     if (type == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
-                        Http3Violation.WebTransportStreamSignalOutOfPlace
+                        Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace
                     } else {
-                        Http3Violation.UnexpectedFrame(type, Http3FrameContext.WEBTRANSPORT_CONNECT_STREAM)
+                        Http3Violation.Placement.UnexpectedFrame(type, Http3FrameContext.WEBTRANSPORT_CONNECT_STREAM)
                     },
                 ),
             ) {

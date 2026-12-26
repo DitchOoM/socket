@@ -121,13 +121,13 @@ private fun rows(): List<EscalationRow> {
     connectionError(
         "a reserved HTTP/2 frame type on a CONNECT stream closes the connection with H3_FRAME_UNEXPECTED, ending the other session too",
         unexpected,
-        WebTransportViolation.Framing(Http3Violation.ReservedHttp2Frame(0x02)),
+        WebTransportViolation.Framing(Http3Violation.Placement.ReservedHttp2Frame(0x02)),
         frame(0x02, listOf(0)),
     )
     connectionError(
         "a DATA frame the stream's FIN cuts short closes the connection with H3_FRAME_ERROR, ending the other session too",
         Http3ErrorCode.FRAME_ERROR,
-        WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(6.bytes)),
+        WebTransportViolation.Framing(Http3Violation.Frame.FrameTruncatedAtEnd(6.bytes)),
         varint(Http3FrameType.DATA) + varint(10) + listOf(0x29, 0x0a, 1, 2),
         fin = true,
         section = "§6",

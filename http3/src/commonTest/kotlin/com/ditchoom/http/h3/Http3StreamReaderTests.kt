@@ -148,7 +148,10 @@ class Http3StreamReaderTests {
                 listOf(0x04, 0x80 or (declared ushr 24), (declared ushr 16) and 0xFF, (declared ushr 8) and 0xFF, declared and 0xFF)
             val r = reader(ScriptedByteStream(listOf(dataChunk(header), Outcome.failed(End.PeerFinished))))
             val e = assertFailsWith<Http3StreamException> { r.nextFrame() }
-            assertEquals(Http3Violation.FrameOverReadBound((header.size + declared).bytes, MAX_RECEIVED_FRAME_BYTES.bytes), e.violation)
+            assertEquals(
+                Http3Violation.Abuse.FrameOverReadBound((header.size + declared).bytes, MAX_RECEIVED_FRAME_BYTES.bytes),
+                e.violation,
+            )
         }
 
     @Test

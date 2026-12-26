@@ -32,14 +32,14 @@ class Http3SendableFieldTests {
 
     private val bad: List<Pair<QpackHeaderField, KClass<out Http3Violation>>> =
         listOf(
-            QpackHeaderField("x-a", "a\r\nx-injected: 1") to Http3Fault.InvalidFieldValue::class,
-            QpackHeaderField("x-a", "a\u0000b") to Http3Fault.InvalidFieldValue::class,
-            QpackHeaderField("x-a", " a") to Http3Fault.InvalidFieldValue::class,
-            QpackHeaderField("x-a", "a\t") to Http3Fault.InvalidFieldValue::class,
-            QpackHeaderField("X-A", "1") to Http3Fault.FieldNameNotLowercase::class,
-            QpackHeaderField("x a", "1") to Http3Fault.InvalidFieldName::class,
-            QpackHeaderField("x:a", "1") to Http3Fault.InvalidFieldName::class,
-            QpackHeaderField("", "1") to Http3Fault.InvalidFieldName::class,
+            QpackHeaderField("x-a", "a\r\nx-injected: 1") to Http3Violation.Fields.InvalidFieldValue::class,
+            QpackHeaderField("x-a", "a\u0000b") to Http3Violation.Fields.InvalidFieldValue::class,
+            QpackHeaderField("x-a", " a") to Http3Violation.Fields.InvalidFieldValue::class,
+            QpackHeaderField("x-a", "a\t") to Http3Violation.Fields.InvalidFieldValue::class,
+            QpackHeaderField("X-A", "1") to Http3Violation.Fields.FieldNameNotLowercase::class,
+            QpackHeaderField("x a", "1") to Http3Violation.Fields.InvalidFieldName::class,
+            QpackHeaderField("x:a", "1") to Http3Violation.Fields.InvalidFieldName::class,
+            QpackHeaderField("", "1") to Http3Violation.Fields.InvalidFieldName::class,
         )
 
     private val requestHead =
@@ -107,7 +107,7 @@ class Http3SendableFieldTests {
                 }).serve()
             }
             assertTrue(done.isCompleted)
-            assertEquals(bad.map { it.second } + Http3Fault.InvalidFieldValue::class, failures.map { it::class })
+            assertEquals(bad.map { it.second } + Http3Violation.Fields.InvalidFieldValue::class, failures.map { it::class })
             assertTrue(peer.written.isNotEmpty(), "the clean HEADERS that followed the refusals was sent")
         }
 }

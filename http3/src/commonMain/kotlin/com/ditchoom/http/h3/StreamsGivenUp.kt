@@ -47,4 +47,4 @@ internal enum class AfterGivingUp {
 }
 
 /** The violation of a peer that [StreamsGivenUp] ends the connection of. */
-internal fun tooManyGivenUp(): Http3Violation = Http3Fault.TooManyStreamsGivenUp(StreamsGivenUp.AT_ONCE)
+internal fun tooManyGivenUp(): Http3Violation = Http3Violation.Abuse.TooManyStreamsGivenUp(StreamsGivenUp.AT_ONCE)

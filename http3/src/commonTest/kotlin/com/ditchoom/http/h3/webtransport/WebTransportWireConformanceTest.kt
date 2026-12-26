@@ -419,7 +419,7 @@ private fun rows(): List<PureRow> {
     }
     pure(
         wtId("§3.2", "an Extended CONNECT whose :authority is no host is malformed"),
-        "stream error 0x10e InvalidFieldValue(name=:authority, fault=ForbiddenCharacter)",
+        "stream error 0x10e InvalidAuthority(name=:authority)",
     ) {
         request(*full.map { if (it.first == ":authority") ":authority" to "u@example.test" else it }.toTypedArray())
     }

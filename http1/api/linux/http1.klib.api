@@ -747,41 +747,41 @@ sealed class com.ditchoom.http.h1/H1Violation : com.ditchoom.outcome/End.Violate
     }
 
     sealed class Field : com.ditchoom.http.h1/H1Violation { // com.ditchoom.http.h1/H1Violation.Field|null[0]
-        final object InvalidFieldName : com.ditchoom.http.h1/H1Violation.Field // com.ditchoom.http.h1/H1Violation.Field.InvalidFieldName|null[0]
+        final object InvalidFieldName : com.ditchoom.http.h1/H1Violation.Field, com.ditchoom.http/BadMessage.Header // com.ditchoom.http.h1/H1Violation.Field.InvalidFieldName|null[0]
 
-        final object InvalidFieldValue : com.ditchoom.http.h1/H1Violation.Field // com.ditchoom.http.h1/H1Violation.Field.InvalidFieldValue|null[0]
+        final object InvalidFieldValue : com.ditchoom.http.h1/H1Violation.Field, com.ditchoom.http/BadMessage.Header // com.ditchoom.http.h1/H1Violation.Field.InvalidFieldValue|null[0]
 
-        final object ObsFold : com.ditchoom.http.h1/H1Violation.Field // com.ditchoom.http.h1/H1Violation.Field.ObsFold|null[0]
+        final object ObsFold : com.ditchoom.http.h1/H1Violation.Field, com.ditchoom.http/BadMessage.Header // com.ditchoom.http.h1/H1Violation.Field.ObsFold|null[0]
 
-        final object WhitespaceBeforeColon : com.ditchoom.http.h1/H1Violation.Field // com.ditchoom.http.h1/H1Violation.Field.WhitespaceBeforeColon|null[0]
+        final object WhitespaceBeforeColon : com.ditchoom.http.h1/H1Violation.Field, com.ditchoom.http/BadMessage.Header // com.ditchoom.http.h1/H1Violation.Field.WhitespaceBeforeColon|null[0]
 
-        final object WhitespaceBeforeFirstField : com.ditchoom.http.h1/H1Violation.Field // com.ditchoom.http.h1/H1Violation.Field.WhitespaceBeforeFirstField|null[0]
+        final object WhitespaceBeforeFirstField : com.ditchoom.http.h1/H1Violation.Field, com.ditchoom.http/BadMessage.Header // com.ditchoom.http.h1/H1Violation.Field.WhitespaceBeforeFirstField|null[0]
     }
 
     sealed class Framing : com.ditchoom.http.h1/H1Violation { // com.ditchoom.http.h1/H1Violation.Framing|null[0]
-        final object ChunkedNotFinal : com.ditchoom.http.h1/H1Violation.Framing // com.ditchoom.http.h1/H1Violation.Framing.ChunkedNotFinal|null[0]
+        final object ChunkedNotFinal : com.ditchoom.http.h1/H1Violation.Framing, com.ditchoom.http/BadMessage.Length // com.ditchoom.http.h1/H1Violation.Framing.ChunkedNotFinal|null[0]
 
-        final object ChunkedTwice : com.ditchoom.http.h1/H1Violation.Framing // com.ditchoom.http.h1/H1Violation.Framing.ChunkedTwice|null[0]
+        final object ChunkedTwice : com.ditchoom.http.h1/H1Violation.Framing, com.ditchoom.http/BadMessage.Length // com.ditchoom.http.h1/H1Violation.Framing.ChunkedTwice|null[0]
 
-        final object ContentLengthWithTransferEncoding : com.ditchoom.http.h1/H1Violation.Framing // com.ditchoom.http.h1/H1Violation.Framing.ContentLengthWithTransferEncoding|null[0]
+        final object ContentLengthWithTransferEncoding : com.ditchoom.http.h1/H1Violation.Framing, com.ditchoom.http/BadMessage.Length // com.ditchoom.http.h1/H1Violation.Framing.ContentLengthWithTransferEncoding|null[0]
 
-        final object ContentOnConnect : com.ditchoom.http.h1/H1Violation.Framing // com.ditchoom.http.h1/H1Violation.Framing.ContentOnConnect|null[0]
+        final object ContentOnConnect : com.ditchoom.http.h1/H1Violation.Framing, com.ditchoom.http/BadMessage.Length // com.ditchoom.http.h1/H1Violation.Framing.ContentOnConnect|null[0]
 
-        final object InvalidContentLength : com.ditchoom.http.h1/H1Violation.Framing // com.ditchoom.http.h1/H1Violation.Framing.InvalidContentLength|null[0]
+        final object InvalidContentLength : com.ditchoom.http.h1/H1Violation.Framing, com.ditchoom.http/BadMessage.Length // com.ditchoom.http.h1/H1Violation.Framing.InvalidContentLength|null[0]
 
-        final object InvalidTransferEncoding : com.ditchoom.http.h1/H1Violation.Framing // com.ditchoom.http.h1/H1Violation.Framing.InvalidTransferEncoding|null[0]
+        final object InvalidTransferEncoding : com.ditchoom.http.h1/H1Violation.Framing, com.ditchoom.http/BadMessage.Length // com.ditchoom.http.h1/H1Violation.Framing.InvalidTransferEncoding|null[0]
 
-        final object TransferEncodingInHttp10 : com.ditchoom.http.h1/H1Violation.Framing // com.ditchoom.http.h1/H1Violation.Framing.TransferEncodingInHttp10|null[0]
+        final object TransferEncodingInHttp10 : com.ditchoom.http.h1/H1Violation.Framing, com.ditchoom.http/BadMessage.Length // com.ditchoom.http.h1/H1Violation.Framing.TransferEncodingInHttp10|null[0]
 
         final object UnsupportedTransferCoding : com.ditchoom.http.h1/H1Violation.Framing // com.ditchoom.http.h1/H1Violation.Framing.UnsupportedTransferCoding|null[0]
     }
 
     sealed class Host : com.ditchoom.http.h1/H1Violation { // com.ditchoom.http.h1/H1Violation.Host|null[0]
-        final object DuplicateHost : com.ditchoom.http.h1/H1Violation.Host // com.ditchoom.http.h1/H1Violation.Host.DuplicateHost|null[0]
+        final object DuplicateHost : com.ditchoom.http.h1/H1Violation.Host, com.ditchoom.http/BadMessage.Host // com.ditchoom.http.h1/H1Violation.Host.DuplicateHost|null[0]
 
-        final object InvalidHost : com.ditchoom.http.h1/H1Violation.Host // com.ditchoom.http.h1/H1Violation.Host.InvalidHost|null[0]
+        final object InvalidHost : com.ditchoom.http.h1/H1Violation.Host, com.ditchoom.http/BadMessage.Host // com.ditchoom.http.h1/H1Violation.Host.InvalidHost|null[0]
 
-        final object MissingHost : com.ditchoom.http.h1/H1Violation.Host // com.ditchoom.http.h1/H1Violation.Host.MissingHost|null[0]
+        final object MissingHost : com.ditchoom.http.h1/H1Violation.Host, com.ditchoom.http/BadMessage.Host // com.ditchoom.http.h1/H1Violation.Host.MissingHost|null[0]
     }
 
     sealed class Line : com.ditchoom.http.h1/H1Violation { // com.ditchoom.http.h1/H1Violation.Line|null[0]
@@ -801,7 +801,7 @@ sealed class com.ditchoom.http.h1/H1Violation : com.ditchoom.outcome/End.Violate
 
         final object InvalidRequestLine : com.ditchoom.http.h1/H1Violation.StartLine // com.ditchoom.http.h1/H1Violation.StartLine.InvalidRequestLine|null[0]
 
-        final object InvalidStatusLine : com.ditchoom.http.h1/H1Violation.StartLine // com.ditchoom.http.h1/H1Violation.StartLine.InvalidStatusLine|null[0]
+        final object InvalidStatusLine : com.ditchoom.http.h1/H1Violation.StartLine, com.ditchoom.http/BadMessage.Status // com.ditchoom.http.h1/H1Violation.StartLine.InvalidStatusLine|null[0]
 
         final object InvalidTarget : com.ditchoom.http.h1/H1Violation.StartLine // com.ditchoom.http.h1/H1Violation.StartLine.InvalidTarget|null[0]
 

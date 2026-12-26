@@ -31,7 +31,6 @@ import com.ditchoom.http.h3.H3Origin
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
-import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3Layer
@@ -386,7 +385,7 @@ class Http3ServerConnection internal constructor(
                         readClientDecoderInstructions(stream)
                     }
                 // Only a server opens a push stream (RFC 9114 §6.2.2).
-                Http3StreamType.PUSH -> abortConnection(Http3StreamException(Http3Fault.PushStreamFromClient))
+                Http3StreamType.PUSH -> abortConnection(Http3StreamException(Http3Violation.Streams.PushStreamFromClient))
                 WebTransportWire.WT_UNI_STREAM_TYPE ->
                     when (val wt = webTransport) {
                         WebTransportRouting.Off -> drain(stream)
@@ -581,9 +580,9 @@ class Http3ServerConnection internal constructor(
             when (val first = reader.nextFrame()) {
                 // The control stream is critical; the peer ending it before SETTINGS is fatal (§6.2.1).
                 null ->
-                    abortConnection(Http3StreamException(Http3Violation.ControlStreamEndedBeforeSettings))
+                    abortConnection(Http3StreamException(Http3Violation.Streams.ControlStreamEndedBeforeSettings))
                 !is Http3Frame.Settings ->
-                    abortConnection(Http3StreamException(Http3Violation.FirstControlFrameNotSettings(first.wireType)))
+                    abortConnection(Http3StreamException(Http3Violation.Settings.FirstControlFrameNotSettings(first.wireType)))
                 else -> {
                     // Reject duplicate / reserved-HTTP2 setting ids (H3_SETTINGS_ERROR) before using them.
                     val clientSettings = validatePeerSettings(first.entries)
@@ -645,7 +644,7 @@ class Http3ServerConnection internal constructor(
                     if (frame.pushId <
                         clientMaxPushId
                     ) {
-                        throw Http3StreamException(Http3Fault.MaxPushIdDecreased(clientMaxPushId, frame.pushId))
+                        throw Http3StreamException(Http3Violation.Ids.MaxPushIdDecreased(clientMaxPushId, frame.pushId))
                     }
                     clientMaxPushId = frame.pushId
                 }
@@ -655,12 +654,12 @@ class Http3ServerConnection internal constructor(
                     link.watch.tell { GoAwayReceived(it, H3Role.Server, GoAwayId(clientGoawayId)) }
                 }
                 // CANCEL_PUSH (§7.2.3) withdraws a push this server promised; it promises none, so any push id is the client's error.
-                is Http3Frame.CancelPush -> throw Http3StreamException(Http3Fault.CancelPushNotPromised(frame.pushId))
+                is Http3Frame.CancelPush -> throw Http3StreamException(Http3Violation.Ids.CancelPushNotPromised(frame.pushId))
                 // PRIORITY_UPDATE (RFC 9218 §7.1): a client's new priority for a request, applied to its response.
                 is Http3Frame.PriorityUpdateRequest -> {
                     val id = frame.prioritizedElementId
                     // Only a client-initiated bidirectional stream carries a request: ids 0, 4, 8, ...
-                    if (id < 0 || id % 4 != 0L) throw Http3StreamException(Http3Fault.PriorityUpdateIdInvalid(frame.wireType, id))
+                    if (id < 0 || id % 4 != 0L) throw Http3StreamException(Http3Violation.Ids.PriorityUpdateIdInvalid(frame.wireType, id))
                     when (val parsed = PriorityField.parse(frame.priorityFieldValue)) {
                         is PriorityField.Parsed.Priority -> flights.update(id, parsed.priority)
                         // A field that is no Dictionary is ignored (RFC 8941 §4.2), leaving the priority as it was.
@@ -669,19 +668,19 @@ class Http3ServerConnection internal constructor(
                 }
                 // A pushed response's priority (RFC 9218 §7.1): no push was made, so any id is the client's error.
                 is Http3Frame.PriorityUpdatePush ->
-                    throw Http3StreamException(Http3Fault.PriorityUpdateIdInvalid(frame.wireType, frame.prioritizedElementId))
+                    throw Http3StreamException(Http3Violation.Ids.PriorityUpdateIdInvalid(frame.wireType, frame.prioritizedElementId))
                 // GREASE/unknown frames are ignored (§9); a reserved HTTP/2 type is FRAME_UNEXPECTED (§7.1).
-                is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.ReservedHttp2Frame(frame.type))
+                is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.Placement.ReservedHttp2Frame(frame.type))
                 // PUSH_PROMISE is a request-stream frame and never valid on the control stream (§7.2.5).
                 is Http3Frame.PushPromise ->
-                    throw Http3StreamException(Http3Violation.PushPromiseOnControlStream)
+                    throw Http3StreamException(Http3Violation.Placement.PushPromiseOnControlStream)
                 // SETTINGS may appear only once, as the first frame; a second is a violation (§7.2.4).
                 is Http3Frame.Settings ->
-                    throw Http3StreamException(Http3Violation.SecondSettingsFrame)
+                    throw Http3StreamException(Http3Violation.Placement.SecondSettingsFrame)
                 // DATA/HEADERS are request-stream frames and are never valid on the control stream (§4.1).
                 is Http3Frame.Data, is Http3Frame.Headers ->
                     throw Http3StreamException(
-                        Http3Violation.UnexpectedFrame(frame.wireType, Http3FrameContext.CONTROL_STREAM),
+                        Http3Violation.Placement.UnexpectedFrame(frame.wireType, Http3FrameContext.CONTROL_STREAM),
                     )
             }
         }
@@ -909,13 +908,13 @@ class Http3ServerConnection internal constructor(
     ): Http3Frame.Headers =
         when (val frame = reader.nextFrame(until)) {
             null ->
-                throw Http3StreamException(Http3Violation.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_REQUEST_HEADERS))
+                throw Http3StreamException(Http3Violation.Message.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_REQUEST_HEADERS))
             is Http3Frame.Headers -> frame
             // The reader passed over GREASE/unknown frames (§9); a reserved HTTP/2 type is FRAME_UNEXPECTED (§7.1).
-            is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.ReservedHttp2Frame(frame.type))
+            is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.Placement.ReservedHttp2Frame(frame.type))
             // DATA before HEADERS, SETTINGS, GOAWAY, … on a request stream — an invalid sequence (§4.1).
             else ->
-                throw Http3StreamException(Http3Violation.UnexpectedFrame(frame.wireType, Http3FrameContext.REQUEST_HEAD))
+                throw Http3StreamException(Http3Violation.Placement.UnexpectedFrame(frame.wireType, Http3FrameContext.REQUEST_HEAD))
         }
 
     /** Serves an Extended CONNECT for WebTransport when WebTransport is on and its `:protocol` is WebTransport's. */
@@ -963,7 +962,7 @@ class Http3ServerConnection internal constructor(
                 Http3ErrorCode.QPACK_DECOMPRESSION_FAILED,
                 -> abortConnection(error)
                 else ->
-                    if (error.violation is Http3Fault.NothingButIgnored) {
+                    if (error.violation is Http3Violation.Abuse.NothingButIgnored) {
                         stream.reset(error.errorCode, ResetWhy.LeftUnread)
                         streamGivenUp()
                     } else {
@@ -1026,7 +1025,7 @@ class Http3ServerConnection internal constructor(
             // No table holds no insertion to wait for: a section that needs one is refused as it is (RFC 9204 §2.1.2).
             is QpackSectionRead.Blocked -> {
                 staticOnlyDecoder.unblocked()
-                throw Http3StreamException(Http3Fault.QpackBlockedStreamsExceeded(0))
+                throw Http3StreamException(Http3Violation.Qpack.QpackBlockedStreamsExceeded(0))
             }
         }
     }
@@ -1109,7 +1108,7 @@ class Http3ServerConnection internal constructor(
         name: String,
     ): String =
         fields.firstOrNull { it.name == name }?.value
-            ?: throw Http3StreamException(Http3Violation.MissingPseudoHeader(name))
+            ?: throw Http3StreamException(Http3Violation.PseudoHeaders.MissingPseudoHeader(name))
 
     /** A pseudo-header a section may or may not carry. */
     private sealed interface Pseudo {

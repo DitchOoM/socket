@@ -184,7 +184,7 @@ class Http3FieldSectionSizeTests {
                     assertNull(c.connectionError, "the section is refused, the connection is not")
                     e
                 })
-            assertEquals(Http3Fault.FieldSectionTooLarge(limit.bytes), error.violation)
+            assertEquals(Http3Violation.Fields.FieldSectionTooLarge(limit.bytes), error.violation)
         }
 
     @Test
@@ -196,7 +196,7 @@ class Http3FieldSectionSizeTests {
                 val response = c.request(get)
                 assertEquals(2, response.body.read { remaining }.fold({ it }, { error("$it") }))
                 val first = assertFailsWith<Http3StreamException> { response.body.read { remaining } }
-                assertEquals(Http3Fault.FieldSectionTooLarge(limit.bytes), first.violation)
+                assertEquals(Http3Violation.Fields.FieldSectionTooLarge(limit.bytes), first.violation)
                 assertFailsWith<Http3StreamException> {
                     response.body
                         .retainAll(64.MiB)
@@ -218,7 +218,7 @@ class Http3FieldSectionSizeTests {
                 c.peerSettings()
                 val tooBig = get.withHeaders(fieldsOf("x-big" to "b".repeat(300)))
                 val e = assertFailsWith<Http3StreamException> { c.request(tooBig) }
-                assertIs<Http3Fault.FieldSectionExceedsPeerLimit>(e.violation)
+                assertIs<Http3Violation.Fields.FieldSectionExceedsPeerLimit>(e.violation)
                 assertTrue(peer.written.isEmpty(), "nothing of it reached the stream")
                 // A request that fits is sent on the same connection.
                 c.request(get).close()
@@ -245,7 +245,7 @@ class Http3FieldSectionSizeTests {
                 )
             assertTrue(failure.isCompleted, "the oversized response was refused before it was sent")
             val e = failure.await()
-            assertIs<Http3Fault.FieldSectionExceedsPeerLimit>(e.violation)
+            assertIs<Http3Violation.Fields.FieldSectionExceedsPeerLimit>(e.violation)
             assertTrue(peer.written.isNotEmpty(), "the smaller response that followed was sent")
         }
 }

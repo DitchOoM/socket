@@ -158,14 +158,14 @@ class QpackFieldBytesTests {
         }
     }
 
-    private fun refusal(fields: Fields): Http3Fault.FieldValueFault {
+    private fun refusal(fields: Fields): Http3Violation.Fields.FieldValueFault {
         val e = assertFailsWith<Http3StreamException> { Http3MessageRules.checkSendable(head, fields, request = true) }
-        return (e.violation as Http3Fault.InvalidFieldValue).fault
+        return (e.violation as Http3Violation.Fields.InvalidFieldValue).fault
     }
 
     @Test
     fun aValueThatIsNotWellFormedUtf8IsRefusedBeforeItIsSent() {
-        val forbidden = Http3Fault.FieldValueFault.ForbiddenCharacter
+        val forbidden = Http3Violation.Fields.FieldValueFault.ForbiddenCharacter
         assertEquals(forbidden, refusal(octets(0x61, 0xC0, 0x80)), "an overlong NUL")
         assertEquals(forbidden, refusal(octets(0x61, 0xED, 0xA0, 0x80)), "a surrogate")
         assertEquals(forbidden, refusal(octets(0x61, 0xF4, 0x90, 0x80, 0x80)), "past U+10FFFF")
@@ -173,8 +173,8 @@ class QpackFieldBytesTests {
         assertEquals(forbidden, refusal(octets(0x61, 0x80)), "a continuation with no lead")
         assertEquals(forbidden, refusal(octets(0x61, 0x00)), "a control character")
         assertEquals(forbidden, refusal(octets(0x61, 0x7F)), "DEL")
-        assertEquals(Http3Fault.FieldValueFault.EdgeWhitespace, refusal(octets(0x20, 0x61)))
-        assertEquals(Http3Fault.FieldValueFault.EdgeWhitespace, refusal(octets(0x61, 0x09)))
+        assertEquals(Http3Violation.Fields.FieldValueFault.EdgeWhitespace, refusal(octets(0x20, 0x61)))
+        assertEquals(Http3Violation.Fields.FieldValueFault.EdgeWhitespace, refusal(octets(0x61, 0x09)))
         // Well-formed multi-byte text passes.
         Http3MessageRules.checkSendable(head, octets(0x63, 0xC3, 0xA9, 0xE4, 0xB8, 0xAD, 0xF0, 0x9F, 0x98, 0x80), request = true)
     }

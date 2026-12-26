@@ -132,14 +132,14 @@ internal class ConnectStreamReader(
                 when (val failure = why.failure) {
                     // The peer's FIN inside a frame's head.
                     is QuicFrameFailure.Truncated ->
-                        violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(failure.heldBytes)))
+                        violated(WebTransportViolation.Framing(Http3Violation.Frame.FrameTruncatedAtEnd(failure.heldBytes)))
                     is QuicFrameFailure.Oversized, is QuicFrameFailure.Unsized, is QuicFrameFailure.Rejected, QuicFrameFailure.Unframed,
                     is QuicFrameFailure.BoundOutOfRange,
                     ->
-                        violated(WebTransportViolation.Framing(Http3Violation.MalformedFrame()))
+                        violated(WebTransportViolation.Framing(Http3Violation.Frame.MalformedFrame()))
                 }
             // A read under Deadline.UntilClosed never passes its deadline; were one to, the stream's framing is broken.
-            ScopedRead.DeadlinePassed -> violated(WebTransportViolation.Framing(Http3Violation.MalformedFrame()))
+            ScopedRead.DeadlinePassed -> violated(WebTransportViolation.Framing(Http3Violation.Frame.MalformedFrame()))
         }
 
     // The peer's FIN: clean between capsules; inside a frame or a capsule, the stream was cut short.
@@ -152,7 +152,7 @@ internal class ConnectStreamReader(
             }
         if (inFrame > 0) {
             val seen = inFrame.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            return violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(seen.bytes)))
+            return violated(WebTransportViolation.Framing(Http3Violation.Frame.FrameTruncatedAtEnd(seen.bytes)))
         }
         val inCapsule =
             when (val at = capsule) {
@@ -175,7 +175,7 @@ internal class ConnectStreamReader(
             type in DEFINED_ELSEWHERE || type == WebTransportWire.WT_BIDI_STREAM_SIGNAL ->
                 Framed.Refused(WebTransportViolation.FrameOnConnectStream(type))
             Http3FrameType.isReservedHttp2(type) ->
-                Framed.Refused(WebTransportViolation.Framing(Http3Violation.ReservedHttp2Frame(type)))
+                Framed.Refused(WebTransportViolation.Framing(Http3Violation.Placement.ReservedHttp2Frame(type)))
             else -> Framed.Next(if (length == 0L) Framing.Header else Framing.Skip(length, headerBytes))
         }
     }

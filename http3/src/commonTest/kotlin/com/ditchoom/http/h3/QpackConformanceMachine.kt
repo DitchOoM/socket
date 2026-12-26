@@ -227,17 +227,31 @@ private class InstructionStream<T>(
 
     /** The stream ended: what is held is a cut instruction, which closes a critical stream. */
     fun end() {
-        if (held.isNotEmpty()) throw Http3StreamException(Http3Violation.QpackInstructionTruncated(qpackStream))
+        if (held.isNotEmpty()) throw Http3StreamException(Http3Violation.Qpack.QpackInstructionTruncated(qpackStream))
     }
 
     private fun violationOf(failure: QuicFrameFailure): Http3Violation =
         when (failure) {
-            is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes)
-            is QuicFrameFailure.Unsized -> Http3Violation.FrameOverReadBound(failure.capBytes, failure.capBytes)
+            is QuicFrameFailure.Oversized ->
+                Http3Violation.Qpack.QpackInstructionOverReadBound(
+                    qpackStream,
+                    failure.declaredBytes,
+                    failure.capBytes,
+                )
+            is QuicFrameFailure.Unsized ->
+                Http3Violation.Qpack.QpackInstructionOverReadBound(
+                    qpackStream,
+                    failure.capBytes,
+                    failure.capBytes,
+                )
             is QuicFrameFailure.Rejected ->
-                (failure.rejection as? Http3StreamException)?.violation
-                    ?: Http3Violation.MalformedQpackInstruction(qpackStream, failure.rejection)
-            else -> Http3Violation.MalformedQpackInstruction(qpackStream)
+                when (val v = (failure.rejection as? Http3StreamException)?.violation) {
+                    is Http3Violation.Abuse.FrameOverReadBound ->
+                        Http3Violation.Qpack.QpackInstructionOverReadBound(qpackStream, v.declaredBytes, v.boundBytes)
+                    null -> Http3Violation.Qpack.MalformedQpackInstruction(qpackStream, failure.rejection)
+                    else -> v
+                }
+            else -> Http3Violation.Qpack.MalformedQpackInstruction(qpackStream)
         }
 }
 

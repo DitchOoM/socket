@@ -4,305 +4,829 @@ import com.ditchoom.buffer.BufferUnderflowException
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.MalformedTextException
 import com.ditchoom.buffer.codec.DecodeException
+import com.ditchoom.http.BadMessage
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.FrameKind
-import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.SpecRef
 import com.ditchoom.outcome.Value
-import com.ditchoom.outcome.WireCode
 import kotlin.time.Duration
 
 /**
- * A typed HTTP/3 (RFC 9114 §8.1) / QPACK (RFC 9204 §8.3) protocol violation. This is the reason an
- * [Http3StreamException] is raised — every distinct violation is its own variant carrying its structured
- * context (setting/frame type codes, an underlying buffer cause, …) rather than a hand-written
- * message string. The RFC application [errorCode] an endpoint puts on the wire is *derived* from the
- * variant, and [describe] renders the human-readable diagnostic from the typed fields. Errors stay typed,
- * never stringly — mirroring the transport layer's sealed error convention.
+ * A typed HTTP/3 (RFC 9114) / QPACK (RFC 9204) protocol violation. This is the reason an [Http3StreamException] is raised:
+ * every distinct violation is its own type carrying its structured context (setting/frame type codes, an underlying buffer
+ * cause, ...) rather than a hand-written message string. Errors stay typed, never stringly.
+ *
+ * Layered as HTTP/1.1's and HTTP/2's violations are, protocol then category then rule: `Http3Violation`, a group such as
+ * [Frame], [Fields] or [Qpack], the rule (`Http3/Fields/InvalidFieldName`, the [path]). A `when` over the groups, or over every
+ * rule of one, needs no `else`. Every rule carries the [code] the endpoint puts on the wire (an [H3Code], named, never a bare
+ * number) and the [spec] place in the RFC that defines the rule; the [path] is a constant written out, never read from the
+ * class name, which a shrinker shortens. The [code] is what the endpoint puts on the wire when it ends the stream or the connection
+ * for the rule, with two exceptions that send nothing: [Message.StreamEndedBeforeHeaders] on a client (the server ended a stream
+ * without a response: the client ends the exchange as truncated, and no code is sent) and [Fields.FieldSectionExceedsPeerLimit]
+ * (raised before a field section is sent, so the stream is never opened). The code is then the one a peer would be sent for it.
+ *
+ * The rules a message can break that every HTTP version breaks the same way are also a [com.ditchoom.http.BadMessage]
+ * ([com.ditchoom.http.BadMessage.Header], `Host`, `Length`, `Status`): one `is` for all three versions. In a `when` with both
+ * parents the first match wins.
+ *
+ * Not rules of the peer, and so in no group, are the five that say how a stream or the connection ended: [StreamResetByPeer],
+ * [PeerStreamDeadlineExpired], [QpackPumpDeadlineExpired], [ConnectionClosedBeforeSettings] and [ControlStreamError].
  */
-public sealed interface Http3Violation : End.Violated {
-    /** The RFC 9114 §8.1 / RFC 9204 §8.3 application error code for a CONNECTION_CLOSE or stream reset. */
-    public val errorCode: Long
+public sealed class Http3Violation(
+    override val code: H3Code,
+    override val spec: SpecRef,
+    override val path: String,
+) : End.Violated {
+    /** The RFC 9114 section 8.1 / RFC 9204 section 6 application error code for a CONNECTION_CLOSE or stream reset: the number of [code]. */
+    public val errorCode: Long get() = code.wire
 
     /** A human-readable diagnostic built from this violation's typed fields (used as the exception message). */
-    public fun describe(): String
-
-    /** What the link was closed with: [errorCode] as a number, so a log line and an observer name it like any other protocol's. */
-    override val code: WireCode get() = RawCode(errorCode)
-
-    /** The part of RFC 9114 / RFC 9204 that defines the rule; the section of one leaf is in its own documentation. */
-    override val spec: SpecRef get() = SpecRef("RFC 9114 section 8.1")
+    public abstract fun describe(): String
 
     override val at: FrameKind get() = FrameKind.None
 
     override val evidence: Evidence get() = Evidence.None
 
-    /** `Http3/Violation/Leaf`, the leaf's class name. */
-    override val path: String get() = "Http3/Violation/" + (this::class.simpleName ?: "Leaf")
+    /** A frame by itself: its layout, its size, where its stream ended (RFC 9114 section 7.1), `H3_FRAME_ERROR`. */
+    public sealed class Frame(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** A frame could not be decoded (truncated/oversized payload, bad varint, non-UTF-8 octet, …). */
+        @Value
+        public class MalformedFrame(
+            val cause: Throwable? = null,
+        ) : Frame(H3Code.FrameError, "RFC 9114 section 7.1", "Http3/Frame/MalformedFrame") {
+            override fun describe(): String = "malformed HTTP/3 frame" + (cause?.message?.let { ": $it" } ?: "")
+        }
 
-    // --- Frame layer (RFC 9114 §7.1) — H3_FRAME_ERROR ---------------------------------------------
+        /** A frame whose total size (type + length + body) exceeds the Int-addressable range (§7.1). */
+        public data object FrameSizeExceedsAddressableRange : Frame(
+            H3Code.FrameError,
+            "RFC 9114 section 7.1",
+            "Http3/Frame/FrameSizeExceedsAddressableRange",
+        ) {
+            override fun describe(): String = "HTTP/3 frame size exceeds the addressable range"
+        }
 
-    /** A frame could not be decoded (truncated/oversized payload, bad varint, non-UTF-8 octet, …). */
-    @Value
-    public class MalformedFrame(
-        val cause: Throwable? = null,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.FRAME_ERROR
+        /** The stream ended mid-frame, leaving [trailingBytes] that don't form a whole frame. */
+        @Value
+        public class FrameTruncatedAtEnd(
+            val trailingBytes: ByteCount,
+        ) : Frame(H3Code.FrameError, "RFC 9114 section 7.1", "Http3/Frame/FrameTruncatedAtEnd") {
+            override fun describe(): String = "stream ended mid-frame: $trailingBytes trailing byte(s)"
+        }
 
-        override fun describe(): String = "malformed HTTP/3 frame" + (cause?.message?.let { ": $it" } ?: "")
+        /** The stream ended before a complete QUIC varint (a uni stream-type prefix or WT signal). */
+        public data object VarIntTruncatedAtEnd : Frame(H3Code.FrameError, "RFC 9114 section 6.2", "Http3/Frame/VarIntTruncatedAtEnd") {
+            override fun describe(): String = "stream ended before a complete varint"
+        }
     }
 
-    /** A frame whose total size (type + length + body) exceeds the Int-addressable range (§7.1). */
-    public data object FrameSizeExceedsAddressableRange : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.FRAME_ERROR
+    /** A frame in a place it may not be: a second SETTINGS, a request frame on the control stream, a frame HTTP/3 reserved from HTTP/2 (RFC 9114 section 7.2), `H3_FRAME_UNEXPECTED`. */
+    public sealed class Placement(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** A reserved HTTP/2 frame type (§11.2.1) — PRIORITY/PING/WINDOW_UPDATE/CONTINUATION — was received. */
+        @Value
+        public class ReservedHttp2Frame(
+            val type: Long,
+        ) : Placement(H3Code.FrameUnexpected, "RFC 9114 section 7.2.8", "Http3/Placement/ReservedHttp2Frame") {
+            override fun describe(): String = "reserved HTTP/2 frame type 0x${type.toString(16)} received"
+        }
 
-        override fun describe(): String = "HTTP/3 frame size exceeds the addressable range"
+        /** A second SETTINGS frame on the control stream (SETTINGS may appear once, §7.2.4). */
+        public data object SecondSettingsFrame : Placement(
+            H3Code.FrameUnexpected,
+            "RFC 9114 section 7.2.4",
+            "Http3/Placement/SecondSettingsFrame",
+        ) {
+            override fun describe(): String = "a second SETTINGS frame on the control stream"
+        }
+
+        /** A server sent PRIORITY_UPDATE, which only a client sends (RFC 9218 §7.1). */
+        public data object PriorityUpdateFromServer : Placement(
+            H3Code.FrameUnexpected,
+            "RFC 9218 section 7.2",
+            "Http3/Placement/PriorityUpdateFromServer",
+        ) {
+            override fun describe(): String = "PRIORITY_UPDATE received from the server"
+        }
+
+        /** A server sent MAX_PUSH_ID, which is client→server only (§7.2.7). */
+        public data object MaxPushIdFromServer : Placement(
+            H3Code.FrameUnexpected,
+            "RFC 9114 section 7.2.7",
+            "Http3/Placement/MaxPushIdFromServer",
+        ) {
+            override fun describe(): String = "MAX_PUSH_ID received from the server"
+        }
+
+        /** A PUSH_PROMISE on the control stream — it is a request-stream frame (§7.2.5). */
+        public data object PushPromiseOnControlStream : Placement(
+            H3Code.FrameUnexpected,
+            "RFC 9114 section 7.2.5",
+            "Http3/Placement/PushPromiseOnControlStream",
+        ) {
+            override fun describe(): String = "PUSH_PROMISE on the control stream"
+        }
+
+        /** A frame of type [frameType] appeared where it is not permitted ([context]). */
+        @Value
+        public class UnexpectedFrame(
+            val frameType: Long,
+            val context: Http3FrameContext,
+        ) : Placement(H3Code.FrameUnexpected, "RFC 9114 section 4.1", "Http3/Placement/UnexpectedFrame") {
+            override fun describe(): String = "unexpected frame type 0x${frameType.toString(16)} ${context.label}"
+        }
     }
 
-    /** A frame of [declaredBytes], more than the [boundBytes] a frame is received in (RFC 9114 §10.5). */
-    @Value
-    public class FrameOverReadBound(
-        val declaredBytes: ByteCount,
-        val boundBytes: ByteCount,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.EXCESSIVE_LOAD
+    /** The control stream's SETTINGS (RFC 9114 section 7.2.4): one first, each setting once, none of the reserved ones. */
+    public sealed class Settings(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** A reserved HTTP/2 setting identifier (§11.2.2) was received. */
+        @Value
+        public class ReservedHttp2Setting(
+            val identifier: Long,
+        ) : Settings(H3Code.SettingsError, "RFC 9114 section 7.2.4.1", "Http3/Settings/ReservedHttp2Setting") {
+            override fun describe(): String = "reserved HTTP/2 setting identifier 0x${identifier.toString(16)} in SETTINGS"
+        }
 
-        override fun describe(): String = "HTTP/3 frame of $declaredBytes bytes, more than the $boundBytes a frame is received in"
+        /** A setting identifier appeared more than once in the SETTINGS frame. */
+        @Value
+        public class DuplicateSetting(
+            val identifier: Long,
+        ) : Settings(H3Code.SettingsError, "RFC 9114 section 7.2.4", "Http3/Settings/DuplicateSetting") {
+            override fun describe(): String = "duplicate setting identifier 0x${identifier.toString(16)} in SETTINGS"
+        }
+
+        /** The control stream's first frame (type [frameType]) was not SETTINGS. */
+        @Value
+        public class FirstControlFrameNotSettings(
+            val frameType: Long,
+        ) : Settings(H3Code.MissingSettings, "RFC 9114 section 6.2.1", "Http3/Settings/FirstControlFrameNotSettings") {
+            override fun describe(): String = "control stream's first frame was type 0x${frameType.toString(16)}, expected SETTINGS"
+        }
     }
 
-    /** The stream ended mid-frame, leaving [trailingBytes] that don't form a whole frame. */
-    @Value
-    public class FrameTruncatedAtEnd(
-        val trailingBytes: ByteCount,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.FRAME_ERROR
+    /** The fields of a message, as a field section carries them (RFC 9114 section 4.2): names, values, fields that belong to a connection, the size of the section. */
+    public sealed class Fields(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** A field name [name] with an upper-case letter: HTTP/3 field names are lower case on the wire (§4.2). */
+        @Value
+        public class FieldNameNotLowercase(
+            val name: String,
+        ) : Fields(H3Code.MessageError, "RFC 9114 section 4.2", "Http3/Fields/FieldNameNotLowercase"),
+            BadMessage.Header {
+            override fun describe(): String = "field name \"$name\" is not lower case"
+        }
 
-        override fun describe(): String = "stream ended mid-frame: $trailingBytes trailing byte(s)"
+        /** A field name [name] that is not an HTTP token (empty, or with a character outside RFC 9110 §5.6.2's `tchar`): an intermediary cannot translate it to HTTP/1.1 (§10.3). */
+        @Value
+        public class InvalidFieldName(
+            val name: String,
+        ) : Fields(H3Code.MessageError, "RFC 9114 section 4.1.2", "Http3/Fields/InvalidFieldName"),
+            BadMessage.Header {
+            override fun describe(): String = "field name \"$name\" is not a valid HTTP field name"
+        }
+
+        /** What is wrong with a field value (RFC 9114 §10.3, RFC 9110 §5.5). */
+        public enum class FieldValueFault {
+            /** A character outside `field-content`: NUL, CR, LF or another control character. */
+            ForbiddenCharacter,
+
+            /** A space or tab at the start or end of the value. */
+            EdgeWhitespace,
+        }
+
+        /** The value of field [name] holds a [fault]: sent on, it could split a request or response behind an HTTP/1.1 hop (§10.3). */
+        @Value
+        public class InvalidFieldValue(
+            val name: String,
+            val fault: FieldValueFault,
+        ) : Fields(H3Code.MessageError, "RFC 9114 section 4.1.2", "Http3/Fields/InvalidFieldValue"),
+            BadMessage.Header {
+            override fun describe(): String = "value of field \"$name\" has a $fault"
+        }
+
+        /** A connection-specific field [name] (§4.2: connection, keep-alive, proxy-connection, transfer-encoding, upgrade, a te other than trailers). */
+        @Value
+        public class ConnectionSpecificField(
+            val name: String,
+        ) : Fields(H3Code.MessageError, "RFC 9114 section 4.2", "Http3/Fields/ConnectionSpecificField"),
+            BadMessage.Header {
+            override fun describe(): String = "connection-specific field \"$name\" in an HTTP/3 message"
+        }
+
+        /** A field section decoded to more than [limitBytes] (§4.2.2: names + values + 32 per field). */
+        @Value
+        public class FieldSectionTooLarge(
+            val limitBytes: ByteCount,
+        ) : Fields(H3Code.MessageError, "RFC 9114 section 4.2.2", "Http3/Fields/FieldSectionTooLarge") {
+            override fun describe(): String = "field section larger than $limitBytes bytes"
+        }
+
+        /** A field section of [sizeBytes] we would send, more than the [limitBytes] the peer advertised in SETTINGS_MAX_FIELD_SECTION_SIZE (§4.2.2). Nothing was sent: the caller that tried gets this, and no code goes on the wire. */
+        @Value
+        public class FieldSectionExceedsPeerLimit(
+            val sizeBytes: ByteCount,
+            val limitBytes: ByteCount,
+        ) : Fields(H3Code.MessageError, "RFC 9114 section 4.2.2", "Http3/Fields/FieldSectionExceedsPeerLimit") {
+            override fun describe(): String = "field section of $sizeBytes bytes, more than the peer's limit of $limitBytes"
+        }
     }
 
-    /** The stream ended before a complete QUIC varint (a uni stream-type prefix or WT signal). */
-    public data object VarIntTruncatedAtEnd : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.FRAME_ERROR
+    /** The pseudo-header fields, `:method`, `:scheme`, `:authority`, `:path` and `:status`, and the host a request names (RFC 9114 section 4.3). */
+    public sealed class PseudoHeaders(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** A response field section had no `:status` pseudo-header. */
+        public data object StatusPseudoHeaderMissing :
+            PseudoHeaders(
+                H3Code.MessageError,
+                "RFC 9114 section 4.3.2",
+                "Http3/PseudoHeaders/StatusPseudoHeaderMissing",
+            ),
+            BadMessage.Status {
+            override fun describe(): String = "response HEADERS missing the :status pseudo-header"
+        }
 
-        override fun describe(): String = "stream ended before a complete varint"
+        /** The `:status` pseudo-header value [raw] was not a number. */
+        @Value
+        public class StatusNotNumeric(
+            val raw: String,
+        ) : PseudoHeaders(H3Code.MessageError, "RFC 9114 section 4.3.2", "Http3/PseudoHeaders/StatusNotNumeric"),
+            BadMessage.Status {
+            override fun describe(): String = "response :status was not a number: \"$raw\""
+        }
+
+        /**
+         * A pseudo-header [name] a request must carry was absent (RFC 9114 §4.3.1: `:method`, `:scheme` and `:path`; §4.4: the `:authority`
+         * a CONNECT names its target in). A request that names no host at all is [MissingAuthority], not this.
+         */
+        @Value
+        public class MissingPseudoHeader(
+            val name: String,
+        ) : PseudoHeaders(
+                H3Code.MessageError,
+                if (name == ":authority") "RFC 9114 section 4.4" else "RFC 9114 section 4.3.1",
+                "Http3/PseudoHeaders/MissingPseudoHeader",
+            ),
+            BadMessage.Header {
+            override fun describe(): String = "request HEADERS missing the $name pseudo-header"
+        }
+
+        /** An http or https request names no host: it has neither `:authority` nor a Host field (§4.3.1). The same mistake as `H1Violation.Host.MissingHost`. */
+        public data object MissingAuthority :
+            PseudoHeaders(
+                H3Code.MessageError,
+                "RFC 9114 section 4.3.1",
+                "Http3/PseudoHeaders/MissingAuthority",
+            ),
+            BadMessage.Host {
+            override fun describe(): String = "request names no host: neither :authority nor Host"
+        }
+
+        /**
+         * The host a request names in [name] (`:authority` or `host`) is empty or is no `uri-host [":" port]`: it has a `user@` in front,
+         * or is not a name or an address at all (§4.3.1: `:authority` carries no userinfo; RFC 9110 §7.2). The same mistake as
+         * `H1Violation.Host.InvalidHost`.
+         */
+        @Value
+        public class InvalidAuthority(
+            val name: String,
+        ) : PseudoHeaders(H3Code.MessageError, "RFC 9114 section 4.3.1", "Http3/PseudoHeaders/InvalidAuthority"),
+            BadMessage.Host {
+            override fun describe(): String = "the host in $name is empty or is not a host"
+        }
+
+        /** The pseudo-header [name] is empty where §4.3.1 forbids it (`:path` of an http or https request). */
+        @Value
+        public class EmptyPseudoHeader(
+            val name: String,
+        ) : PseudoHeaders(H3Code.MessageError, "RFC 9114 section 4.3.1", "Http3/PseudoHeaders/EmptyPseudoHeader"),
+            BadMessage.Header {
+            override fun describe(): String = "pseudo-header $name is empty"
+        }
+
+        /** The request has a second Host field (RFC 9110 §7.2): which host it is for could not be told. */
+        public data object SecondHost :
+            PseudoHeaders(
+                H3Code.MessageError,
+                "RFC 9112 section 3.2",
+                "Http3/PseudoHeaders/SecondHost",
+            ),
+            BadMessage.Host {
+            override fun describe(): String = "more than one host field"
+        }
+
+        /** The request's Host names another host or port than its `:authority` (§4.3.1). */
+        public data object HostNotAuthority :
+            PseudoHeaders(
+                H3Code.MessageError,
+                "RFC 9114 section 4.3.1",
+                "Http3/PseudoHeaders/HostNotAuthority",
+            ),
+            BadMessage.Host {
+            override fun describe(): String = "host and :authority differ"
+        }
+
+        /** The pseudo-header [name] appeared more than once (§4.3). */
+        @Value
+        public class DuplicatePseudoHeader(
+            val name: String,
+        ) : PseudoHeaders(
+                H3Code.MessageError,
+                if (name == ":status") "RFC 9114 section 4.3.2" else "RFC 9114 section 4.3.1",
+                "Http3/PseudoHeaders/DuplicatePseudoHeader",
+            ),
+            BadMessage.Header {
+            override fun describe(): String = "pseudo-header $name appears more than once"
+        }
+
+        /** The pseudo-header [name] came after a regular field (§4.3: pseudo-headers precede every regular field). */
+        @Value
+        public class PseudoHeaderAfterRegularField(
+            val name: String,
+        ) : PseudoHeaders(H3Code.MessageError, "RFC 9114 section 4.3", "Http3/PseudoHeaders/PseudoHeaderAfterRegularField"),
+            BadMessage.Header {
+            override fun describe(): String = "pseudo-header $name after a regular field"
+        }
+
+        /** The pseudo-header [name] is unknown, or not allowed in this kind of message (§4.3: a request's in a response, any in a trailer section, `:scheme`/`:path` of a CONNECT). */
+        @Value
+        public class UnexpectedPseudoHeader(
+            val name: String,
+        ) : PseudoHeaders(H3Code.MessageError, "RFC 9114 section 4.3", "Http3/PseudoHeaders/UnexpectedPseudoHeader"),
+            BadMessage.Header {
+            override fun describe(): String = "pseudo-header $name is not allowed here"
+        }
     }
 
-    // --- Stream reset — H3_GENERAL_PROTOCOL_ERROR -------------------------------------------------
+    /** A message as a whole (RFC 9114 section 4.1): it ended before its head, or its content has not the length it said. */
+    public sealed class Message(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** A request/response/CONNECT stream ended before its HEADERS frame ([context]). A server answers a request stream so with its [code] (H3_REQUEST_INCOMPLETE); a client reads it as the end of the exchange (truncated) and sends no code. */
+        @Value
+        public class StreamEndedBeforeHeaders(
+            val context: Http3FrameContext,
+        ) : Message(H3Code.RequestIncomplete, "RFC 9114 section 4.1", "Http3/Message/StreamEndedBeforeHeaders") {
+            override fun describe(): String = "stream ended ${context.label}"
+        }
+
+        /** A `content-length` value [raw] that is not a non-negative integer, or values that differ (RFC 9110 §8.6). */
+        @Value
+        public class InvalidContentLength(
+            val raw: String,
+        ) : Message(H3Code.MessageError, "RFC 9114 section 4.1.2", "Http3/Message/InvalidContentLength"),
+            BadMessage.Length {
+            override fun describe(): String = "invalid content-length: \"$raw\""
+        }
+
+        /** The content ended with [received] bytes, or went past them, where `content-length` declared [declared] (§4.1.2). */
+        @Value
+        public class ContentLengthMismatch(
+            val declared: Long,
+            val received: Long,
+        ) : Message(H3Code.MessageError, "RFC 9114 section 4.1.2", "Http3/Message/ContentLengthMismatch"),
+            BadMessage.Length {
+            override fun describe(): String = "content-length declared $declared bytes, the content has $received"
+        }
+    }
+
+    /** The streams a connection keeps: the control stream and the QPACK streams that must stay open, one of each, and the push stream only a server opens (RFC 9114 section 6.2). */
+    public sealed class Streams(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** The peer's control stream ended before delivering SETTINGS (a critical stream closed). */
+        public data object ControlStreamEndedBeforeSettings : Streams(
+            H3Code.ClosedCriticalStream,
+            "RFC 9114 section 6.2.1",
+            "Http3/Streams/ControlStreamEndedBeforeSettings",
+        ) {
+            override fun describe(): String = "peer control stream ended before SETTINGS"
+        }
+
+        /** A QPACK encoder/decoder stream (a critical stream) was reset by the peer with [code] (RFC 9204 §4.2). */
+        @Value
+        public class QpackStreamReset(
+            val resetCode: Long,
+        ) : Streams(H3Code.ClosedCriticalStream, "RFC 9204 section 4.2", "Http3/Streams/QpackStreamReset") {
+            override fun describe(): String = "QPACK stream was reset by the peer"
+        }
+
+        /**
+         * The peer closed its [type] stream while the connection was live.
+         *
+         * The rule is spelled out twice, once per family of critical stream, and both times as a MUST.
+         * RFC 9114 §6.2.1, on the control stream: *"The sender MUST NOT close the control stream, and the
+         * receiver MUST NOT request that the sender close the control stream. If **either** control stream is
+         * closed at any point, this MUST be treated as a connection error of type H3_CLOSED_CRITICAL_STREAM."*
+         * RFC 9204 §4.2, on the QPACK instruction streams: *"The sender MUST NOT close either of these
+         * streams, and the receiver MUST NOT request that the sender close either of these streams. Closure
+         * of either unidirectional stream type MUST be treated as a connection error of type
+         * H3_CLOSED_CRITICAL_STREAM."* "Either" is what makes this one violation shared by both roles: a
+         * client closing its own control stream and a server closing its own are the same error, so each
+         * endpoint enforces it on the streams it *reads*.
+         *
+         * Not a conformance nicety. Each of these streams is the only carrier of state the connection keeps
+         * using afterwards: the control stream carries GOAWAY / MAX_PUSH_ID / CANCEL_PUSH, the peer's encoder
+         * stream is what keeps our `QpackDecoder`'s dynamic table equal to the peer's encoder table, and the
+         * peer's decoder stream is what acknowledges our own insertions. Ending the reading child and
+         * returning would leave the connection running on machinery the peer has destroyed, and the first
+         * field section that references the dynamic table would then block on a Required Insert Count
+         * nothing will ever raise.
+         *
+         * §8.1 defines the code as "A stream required by the HTTP/3 connection was **closed or reset**", so a
+         * RESET_STREAM lands here too; [QpackStreamReset] is the same code named by the QPACK instruction
+         * readers, which see a reset as a distinct read result.
+         *
+         * Deliberately **not** routed through `abandonStalledStream`: that names a stall and sends
+         * STOP_SENDING, and a stream the peer has already closed neither stalled nor needs to be asked to
+         * stop. The report is a CONNECTION_CLOSE, not a per-stream signal.
+         */
+        @Value
+        public class ClosedCriticalStream(
+            val type: CriticalStreamType,
+        ) : Streams(
+                H3Code.ClosedCriticalStream,
+                if (type == CriticalStreamType.CONTROL) "RFC 9114 section 6.2.1" else "RFC 9204 section 4.2",
+                "Http3/Streams/ClosedCriticalStream",
+            ) {
+            override fun describe(): String = "peer closed its ${type.label} stream, which must stay open for the life of the connection"
+        }
+
+        /**
+         * The peer opened a second [type] stream. Exactly one control stream and one of each QPACK
+         * instruction stream is permitted per peer, and a second instance MUST be treated as a connection
+         * error of type `H3_STREAM_CREATION_ERROR` (RFC 9114 §6.2, RFC 9204 §4.2).
+         *
+         * Not merely a conformance rule: each critical stream is read by its own router coroutine, and the
+         * state behind it is written for a single reader. Two peer encoder streams put two coroutines into
+         * `QpackDecoder.receive` concurrently, where the insert count one of them captured
+         * under the table lock can be overtaken before it is reported under the acknowledgment lock.
+         */
+        @Value
+        public class DuplicateCriticalStream(
+            val type: CriticalStreamType,
+        ) : Streams(
+                H3Code.StreamCreationError,
+                if (type == CriticalStreamType.CONTROL) "RFC 9114 section 6.2.1" else "RFC 9204 section 4.2",
+                "Http3/Streams/DuplicateCriticalStream",
+            ) {
+            override fun describe(): String = "peer opened a second ${type.label} stream; only one per peer is permitted"
+        }
+
+        /** A client opened a push stream: only a server does (§6.2.2). */
+        public data object PushStreamFromClient : Streams(
+            H3Code.StreamCreationError,
+            "RFC 9114 section 6.2.2",
+            "Http3/Streams/PushStreamFromClient",
+        ) {
+            override fun describe(): String = "a client opened a push stream"
+        }
+    }
+
+    /** A stream id or a push id used wrongly: past a limit, below one, or reused (RFC 9114 section 4.6, 5.2, 7.2), `H3_ID_ERROR`. */
+    public sealed class Ids(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** A server push (a PUSH_PROMISE or a push stream) arrived though this client never sent MAX_PUSH_ID: it granted no push. */
+        public data object PushDisabled : Ids(H3Code.IdError, "RFC 9114 section 4.6", "Http3/Ids/PushDisabled") {
+            override fun describe(): String = "received a push but MAX_PUSH_ID was never sent (push disabled)"
+        }
+
+        /** A PRIORITY_UPDATE of [frameType] named [id], which is no request stream (not `0, 4, 8, ...`) or a push (this server makes none, RFC 9218 §7.1). */
+        @Value
+        public class PriorityUpdateIdInvalid(
+            val frameType: Long,
+            val id: Long,
+        ) : Ids(H3Code.IdError, "RFC 9218 section 7.2", "Http3/Ids/PriorityUpdateIdInvalid") {
+            override fun describe(): String =
+                "PRIORITY_UPDATE (type 0x${frameType.toString(16)}) names element $id, which it cannot prioritize"
+        }
+
+        /** A GOAWAY of [id], which a server sends as the id of a client-initiated bidirectional stream (`0, 4, 8, ...`): this one names no request stream (§7.2.6). */
+        @Value
+        public class GoawayNotRequestStream(
+            val id: Long,
+        ) : Ids(H3Code.IdError, "RFC 9114 section 7.2.6", "Http3/Ids/GoawayNotRequestStream") {
+            override fun describe(): String = "GOAWAY $id names no client-initiated bidirectional stream"
+        }
+
+        /** A MAX_PUSH_ID of [requested] after one of [previous]: it cannot reduce the maximum (§7.2.7). */
+        @Value
+        public class MaxPushIdDecreased(
+            val previous: Long,
+            val requested: Long,
+        ) : Ids(H3Code.IdError, "RFC 9114 section 7.2.7", "Http3/Ids/MaxPushIdDecreased") {
+            override fun describe(): String = "MAX_PUSH_ID $requested is below the $previous received before it"
+        }
+
+        /** A GOAWAY of [requested] after one of [previous]: the identifier never goes up (§5.2). */
+        @Value
+        public class GoawayIncreased(
+            val previous: Long,
+            val requested: Long,
+        ) : Ids(H3Code.IdError, "RFC 9114 section 5.2", "Http3/Ids/GoawayIncreased") {
+            override fun describe(): String = "GOAWAY $requested is above the $previous sent before it"
+        }
+
+        /** A client's CANCEL_PUSH for [pushId]: this server promises no push, so none was mentioned (§7.2.3). */
+        @Value
+        public class CancelPushNotPromised(
+            val pushId: Long,
+        ) : Ids(H3Code.IdError, "RFC 9114 section 7.2.3", "Http3/Ids/CancelPushNotPromised") {
+            override fun describe(): String = "CANCEL_PUSH for push id $pushId, which no PUSH_PROMISE has mentioned"
+        }
+
+        /** A server's CANCEL_PUSH for [pushId], when this client sent no MAX_PUSH_ID and so granted no push (§7.2.3). */
+        @Value
+        public class CancelPushNotGranted(
+            val pushId: Long,
+        ) : Ids(H3Code.IdError, "RFC 9114 section 7.2.3", "Http3/Ids/CancelPushNotGranted") {
+            override fun describe(): String = "CANCEL_PUSH for push id $pushId, though no push was granted"
+        }
+    }
+
+    /** Field compression (RFC 9204): the field section, the encoder stream and the decoder stream. */
+    public sealed class Qpack(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** A QPACK encoded field section could not be decoded. */
+        @Value
+        public class QpackDecompressionFailed(
+            val cause: Throwable? = null,
+        ) : Qpack(H3Code.QpackDecompressionFailed, "RFC 9204 section 6", "Http3/Qpack/QpackDecompressionFailed") {
+            override fun describe(): String = "QPACK field-section decode failed" + (cause?.message?.let { ": $it" } ?: "")
+        }
+
+        /** A Set Dynamic Table Capacity instruction exceeded the advertised maximum. */
+        @Value
+        public class QpackSetCapacityExceedsMax(
+            val requested: Long,
+        ) : Qpack(H3Code.QpackEncoderStreamError, "RFC 9204 section 4.3.1", "Http3/Qpack/QpackSetCapacityExceedsMax") {
+            override fun describe(): String = "Set Dynamic Table Capacity $requested exceeds the advertised maximum"
+        }
+
+        /** An encoder-stream relative index referenced a missing (evicted/never-inserted) entry. */
+        @Value
+        public class QpackEncoderRelativeIndexMissing(
+            val relativeIndex: Long,
+        ) : Qpack(H3Code.QpackEncoderStreamError, "RFC 9204 section 2.2.3", "Http3/Qpack/QpackEncoderRelativeIndexMissing") {
+            override fun describe(): String = "encoder-stream relative index $relativeIndex references a missing entry"
+        }
+
+        /** An encoder-stream instruction named a static-table index out of range. */
+        @Value
+        public class QpackStaticNameIndexOutOfRange(
+            val index: Long,
+        ) : Qpack(H3Code.QpackEncoderStreamError, "RFC 9204 section 3.1", "Http3/Qpack/QpackStaticNameIndexOutOfRange") {
+            override fun describe(): String = "static name index $index out of range"
+        }
+
+        /** An inserted entry's size exceeded the dynamic table capacity. */
+        @Value
+        public class QpackInsertExceedsCapacity(
+            val entrySize: ByteCount,
+            val capacity: ByteCount,
+        ) : Qpack(H3Code.QpackEncoderStreamError, "RFC 9204 section 3.2.2", "Http3/Qpack/QpackInsertExceedsCapacity") {
+            override fun describe(): String = "inserted entry (size $entrySize) exceeds table capacity $capacity"
+        }
+
+        /** An Insert Count Increment pushed the Known Received Count past the number of inserts. */
+        @Value
+        public class QpackInsertCountIncrementPastInserts(
+            val increment: InsertCountDelta,
+        ) : Qpack(H3Code.QpackDecoderStreamError, "RFC 9204 section 4.4.3", "Http3/Qpack/QpackInsertCountIncrementPastInserts") {
+            override fun describe(): String = "Insert Count Increment ${increment.value} pushes Known Received Count past inserts"
+        }
+
+        /** A Section Acknowledgment named a stream with no outstanding section. */
+        @Value
+        public class QpackSectionAckWithoutOutstanding(
+            val streamId: Http3StreamId,
+        ) : Qpack(H3Code.QpackDecoderStreamError, "RFC 9204 section 4.4.1", "Http3/Qpack/QpackSectionAckWithoutOutstanding") {
+            override fun describe(): String = "Section Acknowledgment for stream ${streamId.id} with no outstanding section"
+        }
+
+        /** A malformed instruction body on a QPACK [stream] (RFC 9204 §4.2). */
+        @Value
+        public class MalformedQpackInstruction(
+            val stream: QpackStream,
+            val cause: Throwable? = null,
+        ) : Qpack(
+                stream.code,
+                if (stream ==
+                    QpackStream.ENCODER
+                ) {
+                    "RFC 9204 section 4.3"
+                } else {
+                    "RFC 9204 section 4.4"
+                },
+                "Http3/Qpack/MalformedQpackInstruction",
+            ) {
+            override fun describe(): String = "malformed QPACK ${stream.label} instruction" + (cause?.message?.let { ": $it" } ?: "")
+        }
+
+        /**
+         * An instruction of [declaredBytes] on the QPACK [stream], more than the [boundBytes] one is read in. RFC 9204 §7.4: a value larger than
+         * the implementation can decode is "a connection error of the appropriate type" on the encoder or decoder stream (not H3_EXCESSIVE_LOAD),
+         * so the code is the [stream]'s own.
+         */
+        @Value
+        public class QpackInstructionOverReadBound(
+            val stream: QpackStream,
+            val declaredBytes: ByteCount,
+            val boundBytes: ByteCount,
+        ) : Qpack(stream.code, "RFC 9204 section 7.4", "Http3/Qpack/QpackInstructionOverReadBound") {
+            override fun describe(): String =
+                "QPACK ${stream.label} instruction of $declaredBytes bytes, more than the $boundBytes an instruction is read in"
+        }
+
+        /** A QPACK [stream] ended in the middle of an instruction: it is closed, which RFC 9204 §4.2 makes H3_CLOSED_CRITICAL_STREAM whatever it was saying. */
+        @Value
+        public class QpackInstructionTruncated(
+            val stream: QpackStream,
+        ) : Qpack(H3Code.ClosedCriticalStream, "RFC 9204 section 4.2", "Http3/Qpack/QpackInstructionTruncated") {
+            override fun describe(): String = "QPACK ${stream.label} stream ended mid-instruction"
+        }
+
+        /** More than the [limit] streams we advertised in SETTINGS_QPACK_BLOCKED_STREAMS waited on the encoder stream at once (RFC 9204 §2.1.2). */
+        @Value
+        public class QpackBlockedStreamsExceeded(
+            val limit: Long,
+        ) : Qpack(H3Code.QpackDecompressionFailed, "RFC 9204 section 2.1.2", "Http3/Qpack/QpackBlockedStreamsExceeded") {
+            override fun describe(): String = "more than $limit streams blocked on the QPACK encoder stream"
+        }
+    }
+
+    /** A peer used up a bound this side keeps against load that costs it more than the peer (RFC 9114 section 10.5), `H3_EXCESSIVE_LOAD`. */
+    public sealed class Abuse(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** A frame of [declaredBytes], more than the [boundBytes] a frame is received in (RFC 9114 §10.5). */
+        @Value
+        public class FrameOverReadBound(
+            val declaredBytes: ByteCount,
+            val boundBytes: ByteCount,
+        ) : Abuse(H3Code.ExcessiveLoad, "RFC 9114 section 10.5", "Http3/Abuse/FrameOverReadBound") {
+            override fun describe(): String = "HTTP/3 frame of $declaredBytes bytes, more than the $boundBytes a frame is received in"
+        }
+
+        /** The peer sent [atLeast] bytes of what a reader must ignore (§9), one after the other and with nothing else between: more than is sent between two pieces of content (§10.5). */
+        @Value
+        public class NothingButIgnored(
+            val atLeast: ByteCount,
+        ) : Abuse(H3Code.ExcessiveLoad, "RFC 9114 section 10.5", "Http3/Abuse/NothingButIgnored") {
+            override fun describe(): String = "$atLeast of frames or capsules to ignore, and nothing else between them"
+        }
+
+        /** More than [atOnce] streams of the connection were given up at once, or in a quick row, for [NothingButIgnored] or as unknown streams without an end (§10.5). */
+        @Value
+        public class TooManyStreamsGivenUp(
+            val atOnce: Int,
+        ) : Abuse(H3Code.ExcessiveLoad, "RFC 9114 section 10.5", "Http3/Abuse/TooManyStreamsGivenUp") {
+            override fun describe(): String = "more than $atOnce streams that went on with nothing but input to ignore"
+        }
+    }
+
+    /** WebTransport over HTTP/3 (draft-ietf-webtrans-http3-17): its setting, its streams, its session ids and its close capsule. A draft, not an RFC: the sections are the revision this library implements. */
+    public sealed class WebTransportH3(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** A server's `SETTINGS_WT_ENABLED` was [value], above the 1 that draft-ietf-webtrans-http3-17 §3.1 allows. */
+        @Value
+        public class WebTransportEnabledOutOfRange(
+            val value: Long,
+        ) : WebTransportH3(
+                H3Code.SettingsError,
+                "draft-ietf-webtrans-http3-17 section 3.1",
+                "Http3/WebTransportH3/WebTransportEnabledOutOfRange",
+            ) {
+            override fun describe(): String = "SETTINGS_WT_ENABLED was $value; only 0 and 1 are defined"
+        }
+
+        /** A WebTransport CLOSE_SESSION capsule was shorter than its 4-byte error code (draft §5). */
+        public data object WebTransportCloseCapsuleTooShort : WebTransportH3(
+            H3Code.MessageError,
+            "draft-ietf-webtrans-http3-17 section 6",
+            "Http3/WebTransportH3/WebTransportCloseCapsuleTooShort",
+        ) {
+            override fun describe(): String = "WT_CLOSE_SESSION capsule shorter than its 4-byte error code"
+        }
+
+        /**
+         * A WebTransport CLOSE_SESSION capsule's Application Error Message was not valid UTF-8
+         * (draft §6 requires the reason be UTF-8). Without this typed rejection the strict decoder
+         * throws a raw `MalformedInputException` — an untyped parser crash.
+         */
+        @Value
+        public class WebTransportCloseReasonNotUtf8(
+            val cause: Throwable? = null,
+        ) : WebTransportH3(
+                H3Code.MessageError,
+                "draft-ietf-webtrans-http3-17 section 6",
+                "Http3/WebTransportH3/WebTransportCloseReasonNotUtf8",
+            ) {
+            override fun describe(): String = "WT_CLOSE_SESSION reason was not valid UTF-8"
+        }
+
+        /**
+         * `WT_STREAM` (0x41) read as a frame type: draft-ietf-webtrans-http3-17 §4.3 allows it only as the first bytes of a
+         * bidirectional stream, and anywhere else it is a connection error.
+         */
+        public data object WebTransportStreamSignalOutOfPlace : WebTransportH3(
+            H3Code.FrameUnexpected,
+            "draft-ietf-webtrans-http3-17 section 4.3",
+            "Http3/WebTransportH3/WebTransportStreamSignalOutOfPlace",
+        ) {
+            override fun describe(): String = "WT_STREAM (0x41) as a frame type, not as the first bytes of a bidirectional stream"
+        }
+
+        /** A WebTransport stream named session [sessionId], which is not a client-initiated bidirectional stream id (§4). */
+        @Value
+        public class WebTransportSessionIdInvalid(
+            val sessionId: Long,
+        ) : WebTransportH3(H3Code.IdError, "draft-ietf-webtrans-http3-17 section 4", "Http3/WebTransportH3/WebTransportSessionIdInvalid") {
+            override fun describe(): String = "WebTransport session id $sessionId is not a client-initiated bidirectional stream id"
+        }
+
+        /**
+         * A server-initiated bidirectional stream whose first varint was [firstVarInt], not WebTransport's 0x41 signal: with
+         * WebTransport on that is the only use of one (RFC 9114 §6.1).
+         */
+        @Value
+        public class ServerBidiStreamNotWebTransport(
+            val firstVarInt: Long,
+        ) : WebTransportH3(H3Code.StreamCreationError, "RFC 9114 section 6.1", "Http3/WebTransportH3/ServerBidiStreamNotWebTransport") {
+            override fun describe(): String = "a server-initiated bidirectional stream began 0x${firstVarInt.toString(16)}, not WT_STREAM"
+        }
+    }
+
+    /** HTTP Datagrams (RFC 9297 section 2.1), `H3_DATAGRAM_ERROR` and the setting that turns them on. */
+    public sealed class Datagram(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** SETTINGS_H3_DATAGRAM (RFC 9297 §2.1.1) carried [value]; it is 0 or 1. */
+        @Value
+        public class DatagramSettingOutOfRange(
+            val value: Long,
+        ) : Datagram(H3Code.SettingsError, "RFC 9297 section 2.1.1", "Http3/Datagram/DatagramSettingOutOfRange") {
+            override fun describe(): String = "SETTINGS_H3_DATAGRAM was $value; only 0 and 1 are defined"
+        }
+
+        /** An HTTP Datagram ended inside, or before, its Quarter Stream ID (RFC 9297 §2.1). */
+        public data object DatagramTooShort : Datagram(H3Code.DatagramError, "RFC 9297 section 2.1", "Http3/Datagram/DatagramTooShort") {
+            override fun describe(): String = "an HTTP Datagram ended inside its Quarter Stream ID"
+        }
+
+        /** An HTTP Datagram named Quarter Stream ID [quarter], over 2^60-1 (RFC 9297 §2.1). */
+        @Value
+        public class DatagramQuarterIdTooLarge(
+            val quarter: Long,
+        ) : Datagram(H3Code.DatagramError, "RFC 9297 section 2.1", "Http3/Datagram/DatagramQuarterIdTooLarge") {
+            override fun describe(): String = "an HTTP Datagram named Quarter Stream ID $quarter, over 2^60-1"
+        }
+    }
+
+    // --- Not broken rules: how a stream or the connection ended -----------------------------------
 
     /** The peer reset the stream with [code] while it was being read. */
     @Value
     public class StreamResetByPeer(
         val resetCode: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
-
+    ) : Http3Violation(H3Code.GeneralProtocolError, SpecRef("RFC 9114 section 4.1.1"), "Http3/StreamResetByPeer") {
         override fun describe(): String = "stream was reset by the peer"
     }
-
-    // --- Invalid frame in context (RFC 9114 §4.1 / §7.1 / §7.2) — H3_FRAME_UNEXPECTED -------------
-
-    /** A reserved HTTP/2 frame type (§11.2.1) — PRIORITY/PING/WINDOW_UPDATE/CONTINUATION — was received. */
-    @Value
-    public class ReservedHttp2Frame(
-        val type: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.FRAME_UNEXPECTED
-
-        override fun describe(): String = "reserved HTTP/2 frame type 0x${type.toString(16)} received"
-    }
-
-    /** A second SETTINGS frame on the control stream (SETTINGS may appear once, §7.2.4). */
-    public data object SecondSettingsFrame : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.FRAME_UNEXPECTED
-
-        override fun describe(): String = "a second SETTINGS frame on the control stream"
-    }
-
-    /** A server sent PRIORITY_UPDATE, which only a client sends (RFC 9218 §7.1). */
-    public data object PriorityUpdateFromServer : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.FRAME_UNEXPECTED
-
-        override fun describe(): String = "PRIORITY_UPDATE received from the server"
-    }
-
-    /** A server sent MAX_PUSH_ID, which is client→server only (§7.2.7). */
-    public data object MaxPushIdFromServer : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.FRAME_UNEXPECTED
-
-        override fun describe(): String = "MAX_PUSH_ID received from the server"
-    }
-
-    /** A PUSH_PROMISE on the control stream — it is a request-stream frame (§7.2.5). */
-    public data object PushPromiseOnControlStream : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.FRAME_UNEXPECTED
-
-        override fun describe(): String = "PUSH_PROMISE on the control stream"
-    }
-
-    /** A frame of type [frameType] appeared where it is not permitted ([context]). */
-    @Value
-    public class UnexpectedFrame(
-        val frameType: Long,
-        val context: Http3FrameContext,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.FRAME_UNEXPECTED
-
-        override fun describe(): String = "unexpected frame type 0x${frameType.toString(16)} ${context.label}"
-    }
-
-    // --- Incomplete message (RFC 9114 §4.1) — H3_REQUEST_INCOMPLETE -------------------------------
-
-    /** A request/response/CONNECT stream ended before its HEADERS frame ([context]). */
-    @Value
-    public class StreamEndedBeforeHeaders(
-        val context: Http3FrameContext,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.REQUEST_INCOMPLETE
-
-        override fun describe(): String = "stream ended ${context.label}"
-    }
-
-    // --- Malformed message (RFC 9114 §4.1.2 / §4.3) — H3_MESSAGE_ERROR ----------------------------
-
-    /** A response field section had no `:status` pseudo-header. */
-    public data object StatusPseudoHeaderMissing : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
-
-        override fun describe(): String = "response HEADERS missing the :status pseudo-header"
-    }
-
-    /** The `:status` pseudo-header value [raw] was not a number. */
-    @Value
-    public class StatusNotNumeric(
-        val raw: String,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
-
-        override fun describe(): String = "response :status was not a number: \"$raw\""
-    }
-
-    /** A required pseudo-header [name] was absent from a request's HEADERS. */
-    @Value
-    public class MissingPseudoHeader(
-        val name: String,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
-
-        override fun describe(): String = "request HEADERS missing the $name pseudo-header"
-    }
-
-    // --- SETTINGS (RFC 9114 §7.2.4.1) — H3_SETTINGS_ERROR -----------------------------------------
-
-    /** A reserved HTTP/2 setting identifier (§11.2.2) was received. */
-    @Value
-    public class ReservedHttp2Setting(
-        val identifier: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.SETTINGS_ERROR
-
-        override fun describe(): String = "reserved HTTP/2 setting identifier 0x${identifier.toString(16)} in SETTINGS"
-    }
-
-    /** SETTINGS_H3_DATAGRAM (RFC 9297 §2.1.1) carried [value]; it is 0 or 1. */
-    @Value
-    public class DatagramSettingOutOfRange(
-        val value: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.SETTINGS_ERROR
-
-        override fun describe(): String = "SETTINGS_H3_DATAGRAM was $value; only 0 and 1 are defined"
-    }
-
-    /** A setting identifier appeared more than once in the SETTINGS frame. */
-    @Value
-    public class DuplicateSetting(
-        val identifier: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.SETTINGS_ERROR
-
-        override fun describe(): String = "duplicate setting identifier 0x${identifier.toString(16)} in SETTINGS"
-    }
-
-    // --- Control stream (RFC 9114 §6.2.1) — H3_MISSING_SETTINGS / H3_CLOSED_CRITICAL_STREAM -------
-
-    /** The control stream's first frame (type [frameType]) was not SETTINGS. */
-    @Value
-    public class FirstControlFrameNotSettings(
-        val frameType: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.MISSING_SETTINGS
-
-        override fun describe(): String = "control stream's first frame was type 0x${frameType.toString(16)}, expected SETTINGS"
-    }
-
-    /** The peer's control stream ended before delivering SETTINGS (a critical stream closed). */
-    public data object ControlStreamEndedBeforeSettings : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
-
-        override fun describe(): String = "peer control stream ended before SETTINGS"
-    }
-
-    /** A QPACK encoder/decoder stream (a critical stream) was reset by the peer with [code] (RFC 9204 §4.2). */
-    @Value
-    public class QpackStreamReset(
-        val resetCode: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
-
-        override fun describe(): String = "QPACK stream was reset by the peer"
-    }
-
-    /**
-     * The peer closed its [type] stream while the connection was live.
-     *
-     * The rule is spelled out twice, once per family of critical stream, and both times as a MUST.
-     * RFC 9114 §6.2.1, on the control stream: *"The sender MUST NOT close the control stream, and the
-     * receiver MUST NOT request that the sender close the control stream. If **either** control stream is
-     * closed at any point, this MUST be treated as a connection error of type H3_CLOSED_CRITICAL_STREAM."*
-     * RFC 9204 §4.2, on the QPACK instruction streams: *"The sender MUST NOT close either of these
-     * streams, and the receiver MUST NOT request that the sender close either of these streams. Closure
-     * of either unidirectional stream type MUST be treated as a connection error of type
-     * H3_CLOSED_CRITICAL_STREAM."* "Either" is what makes this one violation shared by both roles: a
-     * client closing its own control stream and a server closing its own are the same error, so each
-     * endpoint enforces it on the streams it *reads*.
-     *
-     * Not a conformance nicety. Each of these streams is the only carrier of state the connection keeps
-     * using afterwards: the control stream carries GOAWAY / MAX_PUSH_ID / CANCEL_PUSH, the peer's encoder
-     * stream is what keeps our `QpackDecoder`'s dynamic table equal to the peer's encoder table, and the
-     * peer's decoder stream is what acknowledges our own insertions. Ending the reading child and
-     * returning would leave the connection running on machinery the peer has destroyed, and the first
-     * field section that references the dynamic table would then block on a Required Insert Count
-     * nothing will ever raise.
-     *
-     * §8.1 defines the code as "A stream required by the HTTP/3 connection was **closed or reset**", so a
-     * RESET_STREAM lands here too; [QpackStreamReset] is the same code named by the QPACK instruction
-     * readers, which see a reset as a distinct read result.
-     *
-     * Deliberately **not** routed through `abandonStalledStream`: that names a stall and sends
-     * STOP_SENDING, and a stream the peer has already closed neither stalled nor needs to be asked to
-     * stop. The report is a CONNECTION_CLOSE, not a per-stream signal.
-     */
-    @Value
-    public class ClosedCriticalStream(
-        val type: CriticalStreamType,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
-
-        override fun describe(): String = "peer closed its ${type.label} stream, which must stay open for the life of the connection"
-    }
-
-    // --- Push (RFC 9114 §4.6 / §7.2.5) — H3_ID_ERROR -------------------------------------------------
-
-    /** A server push (a PUSH_PROMISE or a push stream) arrived though this client never sent MAX_PUSH_ID: it granted no push. */
-    public data object PushDisabled : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.ID_ERROR
-
-        override fun describe(): String = "received a push but MAX_PUSH_ID was never sent (push disabled)"
-    }
-
-    // --- Peer-stream router — H3_REQUEST_CANCELLED ------------------------------------------------
 
     /**
      * A peer-initiated [streamId] said nothing for [deadline] before the router could tell what it was:
@@ -331,102 +855,10 @@ public sealed interface Http3Violation : End.Violated {
         val streamId: Http3StreamId,
         val deadline: Duration,
         val cause: Throwable? = null,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.REQUEST_CANCELLED
-
+    ) : Http3Violation(H3Code.RequestCancelled, SpecRef("RFC 9114 section 4.1.1"), "Http3/PeerStreamDeadlineExpired") {
         override fun describe(): String =
             "peer ${if (streamId.isUnidirectional) "unidirectional" else "bidirectional"} stream ${streamId.id} " +
                 "sent nothing for $deadline while this endpoint waited on it; abandoned with H3_REQUEST_CANCELLED"
-    }
-
-    // --- QPACK field section (RFC 9204 §2.2) — QPACK_DECOMPRESSION_FAILED --------------------------
-
-    /** A QPACK encoded field section could not be decoded. */
-    @Value
-    public class QpackDecompressionFailed(
-        val cause: Throwable? = null,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.QPACK_DECOMPRESSION_FAILED
-
-        override fun describe(): String = "QPACK field-section decode failed" + (cause?.message?.let { ": $it" } ?: "")
-    }
-
-    // --- QPACK encoder stream (RFC 9204 §4.3) — QPACK_ENCODER_STREAM_ERROR -------------------------
-
-    /** A Set Dynamic Table Capacity instruction exceeded the advertised maximum. */
-    @Value
-    public class QpackSetCapacityExceedsMax(
-        val requested: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.QPACK_ENCODER_STREAM_ERROR
-
-        override fun describe(): String = "Set Dynamic Table Capacity $requested exceeds the advertised maximum"
-    }
-
-    /** An encoder-stream relative index referenced a missing (evicted/never-inserted) entry. */
-    @Value
-    public class QpackEncoderRelativeIndexMissing(
-        val relativeIndex: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.QPACK_ENCODER_STREAM_ERROR
-
-        override fun describe(): String = "encoder-stream relative index $relativeIndex references a missing entry"
-    }
-
-    /** An encoder-stream instruction named a static-table index out of range. */
-    @Value
-    public class QpackStaticNameIndexOutOfRange(
-        val index: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.QPACK_ENCODER_STREAM_ERROR
-
-        override fun describe(): String = "static name index $index out of range"
-    }
-
-    /** An inserted entry's size exceeded the dynamic table capacity. */
-    @Value
-    public class QpackInsertExceedsCapacity(
-        val entrySize: ByteCount,
-        val capacity: ByteCount,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.QPACK_ENCODER_STREAM_ERROR
-
-        override fun describe(): String = "inserted entry (size $entrySize) exceeds table capacity $capacity"
-    }
-
-    // --- QPACK decoder stream (RFC 9204 §4.4) — QPACK_DECODER_STREAM_ERROR -------------------------
-
-    /** An Insert Count Increment pushed the Known Received Count past the number of inserts. */
-    @Value
-    public class QpackInsertCountIncrementPastInserts(
-        val increment: InsertCountDelta,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.QPACK_DECODER_STREAM_ERROR
-
-        override fun describe(): String = "Insert Count Increment ${increment.value} pushes Known Received Count past inserts"
-    }
-
-    /** A Section Acknowledgment named a stream with no outstanding section. */
-    @Value
-    public class QpackSectionAckWithoutOutstanding(
-        val streamId: Http3StreamId,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.QPACK_DECODER_STREAM_ERROR
-
-        override fun describe(): String = "Section Acknowledgment for stream ${streamId.id} with no outstanding section"
-    }
-
-    // --- QPACK instruction stream (direction-dependent) ------------------------------------------
-
-    /** A malformed instruction body on a QPACK [stream] (RFC 9204 §4.2). */
-    @Value
-    public class MalformedQpackInstruction(
-        val stream: QpackStream,
-        val cause: Throwable? = null,
-    ) : Http3Violation {
-        override val errorCode: Long get() = stream.streamErrorCode
-
-        override fun describe(): String = "malformed QPACK ${stream.label} instruction" + (cause?.message?.let { ": $it" } ?: "")
     }
 
     /**
@@ -448,49 +880,16 @@ public sealed interface Http3Violation : End.Violated {
     public class QpackPumpDeadlineExpired(
         val stream: QpackStream,
         val cause: Throwable? = null,
-    ) : Http3Violation {
-        override val errorCode: Long get() = stream.streamErrorCode
-
+    ) : Http3Violation(stream.code, SpecRef("RFC 9204 section 4.2"), "Http3/QpackPumpDeadlineExpired") {
         override fun describe(): String = "QPACK ${stream.label} stream read hit its deadline while the pump was waiting for the peer"
     }
 
-    /** A QPACK [stream] ended in the middle of an instruction: it is closed, which RFC 9204 §4.2 makes H3_CLOSED_CRITICAL_STREAM whatever it was saying. */
-    @Value
-    public class QpackInstructionTruncated(
-        val stream: QpackStream,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
-
-        override fun describe(): String = "QPACK ${stream.label} stream ended mid-instruction"
-    }
-
-    // --- Critical stream creation (RFC 9114 §6.2 / RFC 9204 §4.2) — H3_STREAM_CREATION_ERROR ------
-
-    /**
-     * The peer opened a second [type] stream. Exactly one control stream and one of each QPACK
-     * instruction stream is permitted per peer, and a second instance MUST be treated as a connection
-     * error of type `H3_STREAM_CREATION_ERROR` (RFC 9114 §6.2, RFC 9204 §4.2).
-     *
-     * Not merely a conformance rule: each critical stream is read by its own router coroutine, and the
-     * state behind it is written for a single reader. Two peer encoder streams put two coroutines into
-     * `QpackDecoder.receive` concurrently, where the insert count one of them captured
-     * under the table lock can be overtaken before it is reported under the acknowledgment lock.
-     */
-    @Value
-    public class DuplicateCriticalStream(
-        val type: CriticalStreamType,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.STREAM_CREATION_ERROR
-
-        override fun describe(): String = "peer opened a second ${type.label} stream; only one per peer is permitted"
-    }
-
-    // --- Connection / WebTransport — H3_GENERAL_PROTOCOL_ERROR ------------------------------------
-
     /** The connection closed before the peer's SETTINGS were received. */
-    public data object ConnectionClosedBeforeSettings : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
-
+    public data object ConnectionClosedBeforeSettings : Http3Violation(
+        H3Code.GeneralProtocolError,
+        SpecRef("RFC 9114 section 6.2.1"),
+        "Http3/ConnectionClosedBeforeSettings",
+    ) {
         override fun describe(): String = "connection closed before the peer's SETTINGS were received"
     }
 
@@ -498,97 +897,14 @@ public sealed interface Http3Violation : End.Violated {
     @Value
     public class ControlStreamError(
         val cause: Throwable? = null,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
-
+    ) : Http3Violation(H3Code.GeneralProtocolError, SpecRef("RFC 9114 section 6.2.1"), "Http3/ControlStreamError") {
         override fun describe(): String = "control stream error" + (cause?.message?.let { ": $it" } ?: "")
-    }
-
-    /** A server's `SETTINGS_WT_ENABLED` was [value], above the 1 that draft-ietf-webtrans-http3-17 §3.1 allows. */
-    @Value
-    public class WebTransportEnabledOutOfRange(
-        val value: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.SETTINGS_ERROR
-
-        override fun describe(): String = "SETTINGS_WT_ENABLED was $value; only 0 and 1 are defined"
-    }
-
-    /** A WebTransport CLOSE_SESSION capsule was shorter than its 4-byte error code (draft §5). */
-    public data object WebTransportCloseCapsuleTooShort : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
-
-        override fun describe(): String = "WT_CLOSE_SESSION capsule shorter than its 4-byte error code"
-    }
-
-    /**
-     * A WebTransport CLOSE_SESSION capsule's Application Error Message was not valid UTF-8
-     * (draft §6 requires the reason be UTF-8). Without this typed rejection the strict decoder
-     * throws a raw `MalformedInputException` — an untyped parser crash.
-     */
-    @Value
-    public class WebTransportCloseReasonNotUtf8(
-        val cause: Throwable? = null,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
-
-        override fun describe(): String = "WT_CLOSE_SESSION reason was not valid UTF-8"
-    }
-
-    /**
-     * `WT_STREAM` (0x41) read as a frame type: draft-ietf-webtrans-http3-17 §4.3 allows it only as the first bytes of a
-     * bidirectional stream, and anywhere else it is a connection error.
-     */
-    public data object WebTransportStreamSignalOutOfPlace : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.FRAME_UNEXPECTED
-
-        override fun describe(): String = "WT_STREAM (0x41) as a frame type, not as the first bytes of a bidirectional stream"
-    }
-
-    /** A WebTransport stream named session [sessionId], which is not a client-initiated bidirectional stream id (§4). */
-    @Value
-    public class WebTransportSessionIdInvalid(
-        val sessionId: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.ID_ERROR
-
-        override fun describe(): String = "WebTransport session id $sessionId is not a client-initiated bidirectional stream id"
-    }
-
-    /**
-     * A server-initiated bidirectional stream whose first varint was [firstVarInt], not WebTransport's 0x41 signal: with
-     * WebTransport on that is the only use of one (RFC 9114 §6.1).
-     */
-    @Value
-    public class ServerBidiStreamNotWebTransport(
-        val firstVarInt: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.STREAM_CREATION_ERROR
-
-        override fun describe(): String = "a server-initiated bidirectional stream began 0x${firstVarInt.toString(16)}, not WT_STREAM"
-    }
-
-    /** An HTTP Datagram ended inside, or before, its Quarter Stream ID (RFC 9297 §2.1). */
-    public data object DatagramTooShort : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.DATAGRAM_ERROR
-
-        override fun describe(): String = "an HTTP Datagram ended inside its Quarter Stream ID"
-    }
-
-    /** An HTTP Datagram named Quarter Stream ID [quarter], over 2^60-1 (RFC 9297 §2.1). */
-    @Value
-    public class DatagramQuarterIdTooLarge(
-        val quarter: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.DATAGRAM_ERROR
-
-        override fun describe(): String = "an HTTP Datagram named Quarter Stream ID $quarter, over 2^60-1"
     }
 }
 
 /**
- * Where a frame appeared — the context for [Http3Violation.UnexpectedFrame] and
- * [Http3Violation.StreamEndedBeforeHeaders]. The [label] is a trailing clause that reads naturally after
+ * Where a frame appeared — the context for [Http3Violation.Placement.UnexpectedFrame] and
+ * [Http3Violation.Message.StreamEndedBeforeHeaders]. The [label] is a trailing clause that reads naturally after
  * both "unexpected frame type 0xNN …" and "stream ended …".
  */
 public enum class Http3FrameContext(
@@ -613,6 +929,10 @@ public enum class QpackStream(
 ) {
     ENCODER("encoder", Http3ErrorCode.QPACK_ENCODER_STREAM_ERROR),
     DECODER("decoder", Http3ErrorCode.QPACK_DECODER_STREAM_ERROR),
+    ;
+
+    /** [streamErrorCode] as the named code (`QPACK_ENCODER_STREAM_ERROR`, `QPACK_DECODER_STREAM_ERROR`). */
+    public val code: H3Code get() = H3Code.decode(streamErrorCode)
 }
 
 /** The wire frame-type code of any [Http3Frame] (the modeled variant's type, or [Http3Frame.Unknown.type]). */
@@ -657,12 +977,19 @@ public fun isMalformedInput(e: Throwable): Boolean =
 /** The underlying buffer/codec failure a cause-bearing violation wrapped, chained into the exception. */
 private fun Http3Violation.causeOrNull(): Throwable? =
     when (this) {
-        is Http3Violation.MalformedFrame -> cause
-        is Http3Violation.QpackDecompressionFailed -> cause
-        is Http3Violation.MalformedQpackInstruction -> cause
+        is Http3Violation.Frame.MalformedFrame -> cause
+        is Http3Violation.Qpack.QpackDecompressionFailed -> cause
+        is Http3Violation.Qpack.MalformedQpackInstruction -> cause
         is Http3Violation.QpackPumpDeadlineExpired -> cause
         is Http3Violation.PeerStreamDeadlineExpired -> cause
-        is Http3Violation.WebTransportCloseReasonNotUtf8 -> cause
+        is Http3Violation.WebTransportH3.WebTransportCloseReasonNotUtf8 -> cause
         is Http3Violation.ControlStreamError -> cause
         else -> null
     }
+
+/** The identifier a peer's GOAWAY carries, which never rises above [previous] (RFC 9114 §5.2): else H3_ID_ERROR. */
+@InternalHttpApi
+internal fun Http3Frame.GoAway.loweringFrom(previous: Long): Long {
+    if (id > previous) throw Http3StreamException(Http3Violation.Ids.GoawayIncreased(previous, id))
+    return id
+}

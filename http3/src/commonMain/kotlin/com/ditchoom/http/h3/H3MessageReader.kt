@@ -108,17 +108,17 @@ internal class H3MessageReader(
             is Http3Frame.PushPromise ->
                 throw Http3StreamException(
                     if (context == Http3FrameContext.RESPONSE_BODY) {
-                        Http3Violation.PushDisabled
+                        Http3Violation.Ids.PushDisabled
                     } else {
-                        Http3Violation.UnexpectedFrame(by.wireType, context)
+                        Http3Violation.Placement.UnexpectedFrame(by.wireType, context)
                     },
                 )
             // The reader ignores GREASE and unknown extension frames (RFC 9114 §9): this one is of a reserved HTTP/2 type
             // (PRIORITY/PING/WINDOW_UPDATE/CONTINUATION), which is H3_FRAME_UNEXPECTED (§7.1).
-            is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.ReservedHttp2Frame(by.type))
+            is Http3Frame.Unknown -> throw Http3StreamException(Http3Violation.Placement.ReservedHttp2Frame(by.type))
             // Only DATA and a trailing HEADERS section are valid in a message body; anything else
             // (SETTINGS, GOAWAY, a second leading HEADERS, …) on a request stream is H3_FRAME_UNEXPECTED (§4.1).
-            else -> throw Http3StreamException(Http3Violation.UnexpectedFrame(by.wireType, context))
+            else -> throw Http3StreamException(Http3Violation.Placement.UnexpectedFrame(by.wireType, context))
         }
         bodyDone = true
         return End.PeerFinished

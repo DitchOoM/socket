@@ -10,13 +10,13 @@ class CriticalStreamGuardTests {
     fun eachTypeIsClaimedOnce() {
         val guard = CriticalStreamGuard()
         for (type in CriticalStreamType.entries) assertNull(guard.claim(type))
-        for (type in CriticalStreamType.entries) assertEquals(Http3Violation.DuplicateCriticalStream(type), guard.claim(type))
+        for (type in CriticalStreamType.entries) assertEquals(Http3Violation.Streams.DuplicateCriticalStream(type), guard.claim(type))
     }
 
     @Test
     fun aStreamClaimedWhileAnotherClaimsItIsADuplicate() {
         val guard = CriticalStreamGuard()
-        var inner: Http3Violation? = Http3Violation.DuplicateCriticalStream(CriticalStreamType.CONTROL)
+        var inner: Http3Violation? = Http3Violation.Streams.DuplicateCriticalStream(CriticalStreamType.CONTROL)
         var raced = false
         val outer =
             guard.claim(CriticalStreamType.CONTROL) {
@@ -26,7 +26,7 @@ class CriticalStreamGuardTests {
                 }
             }
         assertNull(inner)
-        assertEquals(Http3Violation.DuplicateCriticalStream(CriticalStreamType.CONTROL), outer)
+        assertEquals(Http3Violation.Streams.DuplicateCriticalStream(CriticalStreamType.CONTROL), outer)
     }
 
     @Test
@@ -42,12 +42,12 @@ class CriticalStreamGuardTests {
             }
         assertNull(outer)
         val type = CriticalStreamType.QPACK_ENCODER
-        assertEquals(Http3Violation.DuplicateCriticalStream(type), guard.claim(type))
+        assertEquals(Http3Violation.Streams.DuplicateCriticalStream(type), guard.claim(type))
     }
 
     @Test
     fun aClosedCriticalStreamIsItsOwnViolation() {
         val type = CriticalStreamType.QPACK_DECODER
-        assertEquals(Http3Violation.ClosedCriticalStream(type), CriticalStreamGuard().peerClosed(type))
+        assertEquals(Http3Violation.Streams.ClosedCriticalStream(type), CriticalStreamGuard().peerClosed(type))
     }
 }

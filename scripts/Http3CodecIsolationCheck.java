@@ -30,7 +30,7 @@ public class Http3CodecIsolationCheck {
     static final String QUIC_DIR = "/com/ditchoom/quic/quiche/";
     static final Set<String> CODEC_FILES = Set.of(
         // the wire the module had before :socket-http3 merged into it
-        "CriticalStreamGuard.kt", "Http3ErrorCode.kt", "Http3Fault.kt", "Http3Frame.kt", "Http3FrameHead.kt",
+        "CriticalStreamGuard.kt", "H3Code.kt", "Http3ErrorCode.kt", "Http3Frame.kt", "Http3FrameHead.kt",
         "Http3LengthCodec.kt", "Http3StreamId.kt", "Http3Violation.kt", "Qpack.kt", "QpackAcknowledgments.kt",
         "QpackBlockedStreams.kt", "QpackDecoder.kt", "QpackDynamicTable.kt", "QpackEncoder.kt", "QpackFieldSectionCodec.kt",
         "QpackFieldSectionPrefix.kt", "QpackHuffman.kt", "QpackInsertCount.kt", "QpackInstructions.kt",

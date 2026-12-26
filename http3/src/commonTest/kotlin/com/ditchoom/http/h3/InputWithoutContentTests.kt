@@ -243,7 +243,7 @@ class InputWithoutContentTests {
         recordedTest {
             val peer = largeUnknownFrame(each = 1.milliseconds)
             val refused = assertFailsWith<Http3StreamException> { messageOver(peer).body.read { } }
-            assertIs<Http3Fault.NothingButIgnored>(refused.violation)
+            assertIs<Http3Violation.Abuse.NothingButIgnored>(refused.violation)
             assertTrue(peer.given in IgnoredInput.MOST - 2 * LARGE_PIECE..IgnoredInput.MOST + LARGE_PIECE, "after ${peer.given} bytes")
         }
 
@@ -262,7 +262,7 @@ class InputWithoutContentTests {
         recordedTest {
             val message = messageOver(ScriptedPeer(listOf(varint(0x21) + varint(10) + listOf(1, 2, 3))))
             val cut = assertFailsWith<Http3StreamException> { message.body.read { } }
-            assertEquals(5, assertIs<Http3Violation.FrameTruncatedAtEnd>(cut.violation).trailingBytes.toIntClamped())
+            assertEquals(5, assertIs<Http3Violation.Frame.FrameTruncatedAtEnd>(cut.violation).trailingBytes.toIntClamped())
         }
 
     /** What came before a head and what comes after it are each bounded on their own. */
@@ -394,7 +394,7 @@ class InputWithoutContentTests {
             var read = reader.next()
             while (read !is ConnectRead.Over) read = reader.next()
             val broke = assertIs<WebTransportViolation.Framing>(assertIs<WebTransportSessionEnd.PeerViolated>(read.end).violation)
-            assertIs<Http3Fault.NothingButIgnored>(broke.violation)
+            assertIs<Http3Violation.Abuse.NothingButIgnored>(broke.violation)
             reader.release()
         }
 

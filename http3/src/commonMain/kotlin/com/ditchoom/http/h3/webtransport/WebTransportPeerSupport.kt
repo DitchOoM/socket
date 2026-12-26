@@ -82,7 +82,7 @@ internal object WebTransportPeer {
         fun value(id: Long): Long? = entries.firstOrNull { it.identifier == id }?.value
         val enabled = value(Http3SettingId.WT_ENABLED)
         if (sender == SettingsSender.Server && enabled != null && enabled > 1L) {
-            return WebTransportPeerSupport.Malformed(Http3Violation.WebTransportEnabledOutOfRange(enabled))
+            return WebTransportPeerSupport.Malformed(Http3Violation.WebTransportH3.WebTransportEnabledOutOfRange(enabled))
         }
         val maxSessions = value(Http3SettingId.WEBTRANSPORT_MAX_SESSIONS)
         val legacyToggle = value(Http3SettingId.ENABLE_WEBTRANSPORT) == 1L

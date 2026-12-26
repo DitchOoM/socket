@@ -142,7 +142,11 @@ internal class WebTransportStreamRouter(
                 return StreamRouted.Done
             }
         // draft-17 §4: a session id is a client-initiated bidirectional stream id; ids of closed sessions are valid.
-        if (id and 0x3L != 0L) return StreamRouted.ConnectionError(Http3StreamException(Http3Violation.WebTransportSessionIdInvalid(id)))
+        if (id and 0x3L !=
+            0L
+        ) {
+            return StreamRouted.ConnectionError(Http3StreamException(Http3Violation.WebTransportH3.WebTransportSessionIdInvalid(id)))
+        }
         when (val route = routeOf(QuicStreamId(id))) {
             is Route.Settled -> settle(stream, route)
             Route.Wait -> held(stream, QuicStreamId(id))

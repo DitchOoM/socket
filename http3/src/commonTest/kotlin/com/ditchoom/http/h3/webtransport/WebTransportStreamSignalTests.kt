@@ -33,7 +33,7 @@ class WebTransportStreamSignalTests {
                 )
             val refused = assertFailsWith<Http3StreamException> { Http3StreamReader(stream).nextFrame() }
 
-            assertEquals(Http3Violation.WebTransportStreamSignalOutOfPlace, refused.violation)
+            assertEquals(Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace, refused.violation)
             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, refused.errorCode)
         }
 
@@ -49,6 +49,6 @@ class WebTransportStreamSignalTests {
                 )
             val refused = assertFailsWith<Http3StreamException> { Http3StreamReader(stream).nextFrame() }
 
-            assertEquals(Http3Violation.WebTransportStreamSignalOutOfPlace, refused.violation)
+            assertEquals(Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace, refused.violation)
         }
 }

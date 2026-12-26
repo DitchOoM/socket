@@ -410,23 +410,23 @@ public abstract class com/ditchoom/http/h1/H1Violation$Field : com/ditchoom/http
 	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Field$InvalidFieldName : com/ditchoom/http/h1/H1Violation$Field {
+public final class com/ditchoom/http/h1/H1Violation$Field$InvalidFieldName : com/ditchoom/http/h1/H1Violation$Field, com/ditchoom/http/BadMessage$Header {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Field$InvalidFieldName;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Field$InvalidFieldValue : com/ditchoom/http/h1/H1Violation$Field {
+public final class com/ditchoom/http/h1/H1Violation$Field$InvalidFieldValue : com/ditchoom/http/h1/H1Violation$Field, com/ditchoom/http/BadMessage$Header {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Field$InvalidFieldValue;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Field$ObsFold : com/ditchoom/http/h1/H1Violation$Field {
+public final class com/ditchoom/http/h1/H1Violation$Field$ObsFold : com/ditchoom/http/h1/H1Violation$Field, com/ditchoom/http/BadMessage$Header {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Field$ObsFold;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Field$WhitespaceBeforeColon : com/ditchoom/http/h1/H1Violation$Field {
+public final class com/ditchoom/http/h1/H1Violation$Field$WhitespaceBeforeColon : com/ditchoom/http/h1/H1Violation$Field, com/ditchoom/http/BadMessage$Header {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Field$WhitespaceBeforeColon;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Field$WhitespaceBeforeFirstField : com/ditchoom/http/h1/H1Violation$Field {
+public final class com/ditchoom/http/h1/H1Violation$Field$WhitespaceBeforeFirstField : com/ditchoom/http/h1/H1Violation$Field, com/ditchoom/http/BadMessage$Header {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Field$WhitespaceBeforeFirstField;
 }
 
@@ -434,31 +434,31 @@ public abstract class com/ditchoom/http/h1/H1Violation$Framing : com/ditchoom/ht
 	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Framing$ChunkedNotFinal : com/ditchoom/http/h1/H1Violation$Framing {
+public final class com/ditchoom/http/h1/H1Violation$Framing$ChunkedNotFinal : com/ditchoom/http/h1/H1Violation$Framing, com/ditchoom/http/BadMessage$Length {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Framing$ChunkedNotFinal;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Framing$ChunkedTwice : com/ditchoom/http/h1/H1Violation$Framing {
+public final class com/ditchoom/http/h1/H1Violation$Framing$ChunkedTwice : com/ditchoom/http/h1/H1Violation$Framing, com/ditchoom/http/BadMessage$Length {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Framing$ChunkedTwice;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Framing$ContentLengthWithTransferEncoding : com/ditchoom/http/h1/H1Violation$Framing {
+public final class com/ditchoom/http/h1/H1Violation$Framing$ContentLengthWithTransferEncoding : com/ditchoom/http/h1/H1Violation$Framing, com/ditchoom/http/BadMessage$Length {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Framing$ContentLengthWithTransferEncoding;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Framing$ContentOnConnect : com/ditchoom/http/h1/H1Violation$Framing {
+public final class com/ditchoom/http/h1/H1Violation$Framing$ContentOnConnect : com/ditchoom/http/h1/H1Violation$Framing, com/ditchoom/http/BadMessage$Length {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Framing$ContentOnConnect;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Framing$InvalidContentLength : com/ditchoom/http/h1/H1Violation$Framing {
+public final class com/ditchoom/http/h1/H1Violation$Framing$InvalidContentLength : com/ditchoom/http/h1/H1Violation$Framing, com/ditchoom/http/BadMessage$Length {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Framing$InvalidContentLength;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Framing$InvalidTransferEncoding : com/ditchoom/http/h1/H1Violation$Framing {
+public final class com/ditchoom/http/h1/H1Violation$Framing$InvalidTransferEncoding : com/ditchoom/http/h1/H1Violation$Framing, com/ditchoom/http/BadMessage$Length {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Framing$InvalidTransferEncoding;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Framing$TransferEncodingInHttp10 : com/ditchoom/http/h1/H1Violation$Framing {
+public final class com/ditchoom/http/h1/H1Violation$Framing$TransferEncodingInHttp10 : com/ditchoom/http/h1/H1Violation$Framing, com/ditchoom/http/BadMessage$Length {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Framing$TransferEncodingInHttp10;
 }
 
@@ -470,15 +470,15 @@ public abstract class com/ditchoom/http/h1/H1Violation$Host : com/ditchoom/http/
 	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Host$DuplicateHost : com/ditchoom/http/h1/H1Violation$Host {
+public final class com/ditchoom/http/h1/H1Violation$Host$DuplicateHost : com/ditchoom/http/h1/H1Violation$Host, com/ditchoom/http/BadMessage$Host {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Host$DuplicateHost;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Host$InvalidHost : com/ditchoom/http/h1/H1Violation$Host {
+public final class com/ditchoom/http/h1/H1Violation$Host$InvalidHost : com/ditchoom/http/h1/H1Violation$Host, com/ditchoom/http/BadMessage$Host {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Host$InvalidHost;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$Host$MissingHost : com/ditchoom/http/h1/H1Violation$Host {
+public final class com/ditchoom/http/h1/H1Violation$Host$MissingHost : com/ditchoom/http/h1/H1Violation$Host, com/ditchoom/http/BadMessage$Host {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Host$MissingHost;
 }
 
@@ -518,7 +518,7 @@ public final class com/ditchoom/http/h1/H1Violation$StartLine$InvalidRequestLine
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$StartLine$InvalidRequestLine;
 }
 
-public final class com/ditchoom/http/h1/H1Violation$StartLine$InvalidStatusLine : com/ditchoom/http/h1/H1Violation$StartLine {
+public final class com/ditchoom/http/h1/H1Violation$StartLine$InvalidStatusLine : com/ditchoom/http/h1/H1Violation$StartLine, com/ditchoom/http/BadMessage$Status {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$StartLine$InvalidStatusLine;
 }
 

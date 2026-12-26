@@ -63,7 +63,7 @@ class QpackFieldSectionLimitTests {
                         null,
                     )
                 }
-            assertEquals(Http3Fault.FieldSectionTooLarge((2 * 137 - 1).bytes), refused.violation)
+            assertEquals(Http3Violation.Fields.FieldSectionTooLarge((2 * 137 - 1).bytes), refused.violation)
             assertEquals(
                 Http3ErrorCode.MESSAGE_ERROR,
                 refused.errorCode,
@@ -81,7 +81,7 @@ class QpackFieldSectionLimitTests {
             val bomb = section(1, 1) { repeat(60) { dynamicIndexed(0) } }
             assertTrue(bomb.remaining() < 70)
             val refused = assertFailsWith<Http3StreamException> { d.decodeSection(bomb, stream, null) }
-            assertIs<Http3Fault.FieldSectionTooLarge>(refused.violation)
+            assertIs<Http3Violation.Fields.FieldSectionTooLarge>(refused.violation)
         }
 
     @Test
@@ -97,7 +97,7 @@ class QpackFieldSectionLimitTests {
             buf.writeByte('v'.code.toByte())
             buf.resetForRead()
             val refused = assertFailsWith<Http3StreamException> { d.decodeSection(buf, stream, null) }
-            assertEquals(Http3Fault.FieldSectionTooLarge(100.bytes), refused.violation)
+            assertEquals(Http3Violation.Fields.FieldSectionTooLarge(100.bytes), refused.violation)
             assertTrue(
                 emitted.none {
                     it is QpackDecoderInstruction.StreamCancellation

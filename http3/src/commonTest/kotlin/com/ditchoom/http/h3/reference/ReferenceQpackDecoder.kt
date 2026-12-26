@@ -8,7 +8,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.DEFAULT_MAX_BLOCKED_STREAMS
 import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.http.h3.FieldSectionOverrun
-import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.Http3Violation
@@ -60,7 +59,7 @@ internal class ReferenceQpackDecoder(
                 when (instruction) {
                     is QpackEncoderInstruction.SetCapacity ->
                         if (!table.setCapacity(instruction.capacity)) {
-                            throw Http3StreamException(Http3Violation.QpackSetCapacityExceedsMax(instruction.capacity))
+                            throw Http3StreamException(Http3Violation.Qpack.QpackSetCapacityExceedsMax(instruction.capacity))
                         }
                     is QpackEncoderInstruction.InsertWithNameRef -> {
                         val name =
@@ -103,7 +102,7 @@ internal class ReferenceQpackDecoder(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
+                throw Http3StreamException(Http3Violation.Qpack.QpackDecompressionFailed(e))
             }
         val referencesTable = prefix.requiredInsertCount > InsertCount.ZERO
         var section = buffer
@@ -129,9 +128,9 @@ internal class ReferenceQpackDecoder(
             throw e
         } catch (e: FieldSectionOverrun) {
             if (referencesTable) decoderStream.cancelStream(streamId)
-            throw Http3StreamException(Http3Fault.FieldSectionTooLarge(maxFieldSectionSize.bytes))
+            throw Http3StreamException(Http3Violation.Fields.FieldSectionTooLarge(maxFieldSectionSize.bytes))
         } catch (e: Throwable) {
-            throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
+            throw Http3StreamException(Http3Violation.Qpack.QpackDecompressionFailed(e))
         } finally {
             if (section !== buffer) section.freeIfNeeded()
         }
@@ -147,7 +146,7 @@ internal class ReferenceQpackDecoder(
         stream: ReferenceBlockedSection,
     ) {
         if (!blockedStreams.tryEnter(maxBlockedStreams)) {
-            throw Http3StreamException(Http3Fault.QpackBlockedStreamsExceeded(maxBlockedStreams))
+            throw Http3StreamException(Http3Violation.Qpack.QpackBlockedStreamsExceeded(maxBlockedStreams))
         }
         val abandoned: Throwable? =
             try {
@@ -275,11 +274,11 @@ internal class ReferenceQpackDecoder(
 
     private fun relativeEntry(relativeIndex: Long): ReferenceQpackDynamicTable.Entry =
         table.getByAbsolute(table.insertCount.value - 1 - relativeIndex)
-            ?: throw Http3StreamException(Http3Violation.QpackEncoderRelativeIndexMissing(relativeIndex))
+            ?: throw Http3StreamException(Http3Violation.Qpack.QpackEncoderRelativeIndexMissing(relativeIndex))
 
     private fun staticName(index: Long): String {
         if (index < 0 || index >= QpackStaticTable.size) {
-            throw Http3StreamException(Http3Violation.QpackStaticNameIndexOutOfRange(index))
+            throw Http3StreamException(Http3Violation.Qpack.QpackStaticNameIndexOutOfRange(index))
         }
         return QpackStaticTable.entry(index.toInt()).name
     }
@@ -290,7 +289,7 @@ internal class ReferenceQpackDecoder(
     ) {
         if (table.insert(name, value) == null) {
             throw Http3StreamException(
-                Http3Violation.QpackInsertExceedsCapacity((qpackEntrySize(name, value)).bytes, table.capacity.bytes),
+                Http3Violation.Qpack.QpackInsertExceedsCapacity((qpackEntrySize(name, value)).bytes, table.capacity.bytes),
             )
         }
     }

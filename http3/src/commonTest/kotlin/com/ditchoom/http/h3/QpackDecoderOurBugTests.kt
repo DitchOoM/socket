@@ -28,7 +28,7 @@ class QpackDecoderOurBugTests {
     fun aSectionThePeerGotWrongIsQpackDecompressionFailed() {
         // A static reference past the table's 99 entries: the peer's bytes, so the peer's violation.
         val failed = assertFailsWith<Http3StreamException> { QpackDecoder(0).read(bytes(0x00, 0x00, 0xff, 0x45), null) }
-        assertIs<Http3Violation.QpackDecompressionFailed>(failed.violation)
+        assertIs<Http3Violation.Qpack.QpackDecompressionFailed>(failed.violation)
     }
 
     private fun bytes(vararg b: Int): ReadBuffer {

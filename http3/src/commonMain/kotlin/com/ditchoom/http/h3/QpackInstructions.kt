@@ -113,7 +113,7 @@ public object QpackEncoderInstructionCodec {
     ): FrameSize = peekLength(stream, baseOffset, Int.MAX_VALUE)
 
     /**
-     * [peekLength], with an instruction over [maxBytes] thrown as [Http3Violation.FrameOverReadBound] as soon as its
+     * [peekLength], with an instruction over [maxBytes] thrown as [Http3Violation.Abuse.FrameOverReadBound] as soon as its
      * head says so: its declared size, or the least it can be when its value literal is not yet in sight.
      */
     public fun peekLength(
@@ -153,7 +153,7 @@ public object QpackEncoderInstructionCodec {
         maxBytes: Int,
     ): FrameSize =
         if (bytes > maxBytes) {
-            throw Http3StreamException(Http3Violation.FrameOverReadBound(bytes.bytes, maxBytes.bytes))
+            throw Http3StreamException(Http3Violation.Abuse.FrameOverReadBound(bytes.bytes, maxBytes.bytes))
         } else {
             FrameSize.declared(bytes.toInt(), 0L)
         }

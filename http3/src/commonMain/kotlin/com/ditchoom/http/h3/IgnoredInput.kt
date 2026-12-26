@@ -95,4 +95,4 @@ internal enum class BeforeReading {
 }
 
 /** The violation of a peer that [IgnoredInput] gave up. */
-internal fun onlyIgnored(): Http3Violation = Http3Fault.NothingButIgnored(IgnoredInput.MOST.bytes)
+internal fun onlyIgnored(): Http3Violation = Http3Violation.Abuse.NothingButIgnored(IgnoredInput.MOST.bytes)

@@ -95,6 +95,19 @@ final enum class com.ditchoom.http.testkit.client/ResponseEnd : kotlin/Enum<com.
     final fun values(): kotlin/Array<com.ditchoom.http.testkit.client/ResponseEnd> // com.ditchoom.http.testkit.client/ResponseEnd.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.http.testkit.rules/BadKind : kotlin/Enum<com.ditchoom.http.testkit.rules/BadKind> { // com.ditchoom.http.testkit.rules/BadKind|null[0]
+    enum entry Header // com.ditchoom.http.testkit.rules/BadKind.Header|null[0]
+    enum entry Host // com.ditchoom.http.testkit.rules/BadKind.Host|null[0]
+    enum entry Length // com.ditchoom.http.testkit.rules/BadKind.Length|null[0]
+    enum entry Status // com.ditchoom.http.testkit.rules/BadKind.Status|null[0]
+
+    final val entries // com.ditchoom.http.testkit.rules/BadKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.testkit.rules/BadKind> // com.ditchoom.http.testkit.rules/BadKind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http.testkit.rules/BadKind // com.ditchoom.http.testkit.rules/BadKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http.testkit.rules/BadKind> // com.ditchoom.http.testkit.rules/BadKind.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.http.testkit.rules/Judged : kotlin/Enum<com.ditchoom.http.testkit.rules/Judged> { // com.ditchoom.http.testkit.rules/Judged|null[0]
     enum entry Accepted // com.ditchoom.http.testkit.rules/Judged.Accepted|null[0]
     enum entry Malformed // com.ditchoom.http.testkit.rules/Judged.Malformed|null[0]
@@ -583,6 +596,21 @@ final class com.ditchoom.http.testkit.client/TrackedPieces { // com.ditchoom.htt
     final fun segments(kotlin/String): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.http.testkit.client/TrackedPieces.segments|segments(kotlin.String){}[0]
 }
 
+final class com.ditchoom.http.testkit.rules/BadMessageRow { // com.ditchoom.http.testkit.rules/BadMessageRow|null[0]
+    constructor <init>(kotlin/String, com.ditchoom.http.testkit.rules/BadKind, kotlin/String, kotlin.collections/Map<com.ditchoom.http.testkit.rules/Wire, kotlin/String> = ...) // com.ditchoom.http.testkit.rules/BadMessageRow.<init>|<init>(kotlin.String;com.ditchoom.http.testkit.rules.BadKind;kotlin.String;kotlin.collections.Map<com.ditchoom.http.testkit.rules.Wire,kotlin.String>){}[0]
+
+    final val about // com.ditchoom.http.testkit.rules/BadMessageRow.about|{}about[0]
+        final fun <get-about>(): kotlin/String // com.ditchoom.http.testkit.rules/BadMessageRow.about.<get-about>|<get-about>(){}[0]
+    final val cannotHappen // com.ditchoom.http.testkit.rules/BadMessageRow.cannotHappen|{}cannotHappen[0]
+        final fun <get-cannotHappen>(): kotlin.collections/Map<com.ditchoom.http.testkit.rules/Wire, kotlin/String> // com.ditchoom.http.testkit.rules/BadMessageRow.cannotHappen.<get-cannotHappen>|<get-cannotHappen>(){}[0]
+    final val id // com.ditchoom.http.testkit.rules/BadMessageRow.id|{}id[0]
+        final fun <get-id>(): kotlin/String // com.ditchoom.http.testkit.rules/BadMessageRow.id.<get-id>|<get-id>(){}[0]
+    final val kind // com.ditchoom.http.testkit.rules/BadMessageRow.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.http.testkit.rules/BadKind // com.ditchoom.http.testkit.rules/BadMessageRow.kind.<get-kind>|<get-kind>(){}[0]
+    final val wires // com.ditchoom.http.testkit.rules/BadMessageRow.wires|{}wires[0]
+        final fun <get-wires>(): kotlin.collections/Set<com.ditchoom.http.testkit.rules/Wire> // com.ditchoom.http.testkit.rules/BadMessageRow.wires.<get-wires>|<get-wires>(){}[0]
+}
+
 final class com.ditchoom.http.testkit.rules/MessageSection { // com.ditchoom.http.testkit.rules/MessageSection|null[0]
     constructor <init>(kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/String>>, kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/String>> = ...) // com.ditchoom.http.testkit.rules/MessageSection.<init>|<init>(kotlin.collections.List<kotlin.Pair<kotlin.String,kotlin.String>>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.Pair<kotlin.String,kotlin.String>>){}[0]
 
@@ -781,11 +809,25 @@ final class com.ditchoom.http.testkit/RecordedHttpResponse : com.ditchoom.http.t
     final fun toString(): kotlin/String // com.ditchoom.http.testkit/RecordedHttpResponse.toString|toString(){}[0]
 }
 
+final object com.ditchoom.http.testkit.rules/BadMessageRows { // com.ditchoom.http.testkit.rules/BadMessageRows|null[0]
+    final val rows // com.ditchoom.http.testkit.rules/BadMessageRows.rows|{}rows[0]
+        final fun <get-rows>(): kotlin.collections/List<com.ditchoom.http.testkit.rules/BadMessageRow> // com.ditchoom.http.testkit.rules/BadMessageRows.rows.<get-rows>|<get-rows>(){}[0]
+
+    final fun failures(com.ditchoom.http.testkit.rules/Wire, kotlin/Function1<com.ditchoom.http.testkit.rules/BadMessageRow, com.ditchoom.outcome/End.Violated?>): kotlin.collections/List<kotlin/String> // com.ditchoom.http.testkit.rules/BadMessageRows.failures|failures(com.ditchoom.http.testkit.rules.Wire;kotlin.Function1<com.ditchoom.http.testkit.rules.BadMessageRow,com.ditchoom.outcome.End.Violated?>){}[0]
+}
+
 final object com.ditchoom.http.testkit.rules/MessageRules { // com.ditchoom.http.testkit.rules/MessageRules|null[0]
     final val cases // com.ditchoom.http.testkit.rules/MessageRules.cases|{}cases[0]
         final fun <get-cases>(): kotlin.collections/List<com.ditchoom.http.testkit.rules/RuleCase> // com.ditchoom.http.testkit.rules/MessageRules.cases.<get-cases>|<get-cases>(){}[0]
 
     final fun failures(com.ditchoom.http.testkit.rules/Wire, com.ditchoom.http.testkit.rules/MessageJudge): kotlin.collections/List<kotlin/String> // com.ditchoom.http.testkit.rules/MessageRules.failures|failures(com.ditchoom.http.testkit.rules.Wire;com.ditchoom.http.testkit.rules.MessageJudge){}[0]
+}
+
+final object com.ditchoom.http.testkit.rules/RfcSections { // com.ditchoom.http.testkit.rules/RfcSections|null[0]
+    final val known // com.ditchoom.http.testkit.rules/RfcSections.known|{}known[0]
+        final fun <get-known>(): kotlin.collections/Map<kotlin/String, kotlin.collections/Set<kotlin/String>> // com.ditchoom.http.testkit.rules/RfcSections.known.<get-known>|<get-known>(){}[0]
+
+    final fun problems(kotlin/String): kotlin.collections/List<kotlin/String> // com.ditchoom.http.testkit.rules/RfcSections.problems|problems(kotlin.String){}[0]
 }
 
 final val com.ditchoom.http.testkit/httpSettings // com.ditchoom.http.testkit/httpSettings|@com.ditchoom.testkit.app.AppRun{}httpSettings[0]
@@ -795,3 +837,4 @@ final fun (com.ditchoom.testkit.app/AppRun).com.ditchoom.http.testkit/httpClient
 final fun (com.ditchoom.testkit.app/AppRun).com.ditchoom.http.testkit/httpSettings(com.ditchoom.http/SecretFields): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.testkit/httpSettings|httpSettings@com.ditchoom.testkit.app.AppRun(com.ditchoom.http.SecretFields){}[0]
 final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.http.testkit/httpClient(com.ditchoom.transport/ConnectionScope, com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/HttpClient // com.ditchoom.http.testkit/httpClient|httpClient@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.transport.ConnectionScope;com.ditchoom.http.client.HttpSettings){}[0]
 final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.http.testkit/serveHttp(com.ditchoom.http/Origin, kotlin/Function1<com.ditchoom.http.testkit/RecordedHttpRequest, com.ditchoom.http.testkit/CannedAnswer>): com.ditchoom.http.testkit/CannedServer // com.ditchoom.http.testkit/serveHttp|serveHttp@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.http.Origin;kotlin.Function1<com.ditchoom.http.testkit.RecordedHttpRequest,com.ditchoom.http.testkit.CannedAnswer>){}[0]
+final fun com.ditchoom.http.testkit.rules/kindsOf(com.ditchoom.outcome/End.Violated): kotlin.collections/List<com.ditchoom.http.testkit.rules/BadKind> // com.ditchoom.http.testkit.rules/kindsOf|kindsOf(com.ditchoom.outcome.End.Violated){}[0]

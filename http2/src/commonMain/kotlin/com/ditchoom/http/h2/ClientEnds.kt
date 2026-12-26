@@ -62,7 +62,7 @@ internal fun H2Client.resetStream(
     code: H2Code,
     end: End,
 ) {
-    watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Us, code) }
+    watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Us, code, end) }
     if (slot.receive != Receive.Done) endExchange(slot, end)
     dropContent(slot, end)
     slot.send = Send.Done

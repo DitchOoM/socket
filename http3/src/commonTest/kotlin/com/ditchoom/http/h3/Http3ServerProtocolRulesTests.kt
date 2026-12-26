@@ -54,6 +54,33 @@ class Http3ServerProtocolRulesTests {
             assertNull(closeCodeAfter(listOf(Http3Frame.GoAway(4), Http3Frame.GoAway(4), Http3Frame.GoAway(0))))
         }
 
+    /**
+     * RFC 9114 §7.2.6: a server's GOAWAY carries "a QUIC stream ID for a client-initiated bidirectional stream", and a client "MUST treat
+     * receipt of a GOAWAY frame containing a stream ID of any other type as a connection error of type H3_ID_ERROR".
+     */
+    @Test
+    fun aGoawayThatNamesNoRequestStreamIsAnIdError_oneThatNamesOneIsNot() =
+        recordedTest {
+            for (id in listOf(1L, 2L, 3L, 6L, 11L)) {
+                assertEquals(Http3ErrorCode.ID_ERROR, closeCodeAfter(listOf(Http3Frame.GoAway(id))), "GOAWAY $id")
+            }
+            for (id in listOf(0L, 4L, 400L, (1L shl 62) - 4)) assertNull(closeCodeAfter(listOf(Http3Frame.GoAway(id))), "GOAWAY $id")
+        }
+
+    /**
+     * RFC 9114 §6.2: "A receiver MUST tolerate unidirectional streams being closed or reset prior to the reception of the unidirectional
+     * stream header." A peer unidirectional stream that ends before its type is whole (nothing sent, or the first byte of a two-byte
+     * varint) leaves the connection alone.
+     */
+    @Test
+    fun aUnidirectionalStreamClosedBeforeItsTypeIsWholeIsTolerated() =
+        recordedTest {
+            for (prefix in listOf(emptyList(), listOf(0x40))) {
+                val cut = peerStream(15, OpenCriticalStream(prefix, openFor = 0.seconds, endsWith = StreamEnding.PeerFin))
+                assertNull(closeCodeAfter(emptyList(), cut), "type bytes $prefix")
+            }
+        }
+
     /** RFC 9114 §7.2.3, §7.2.5: this client sends no MAX_PUSH_ID, so a CANCEL_PUSH names a push id above the maximum it granted. */
     @Test
     fun aCancelPushIsAnIdError_sinceNoPushWasGranted() =

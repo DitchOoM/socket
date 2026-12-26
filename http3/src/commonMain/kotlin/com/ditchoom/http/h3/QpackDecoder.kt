@@ -51,7 +51,7 @@ internal class QpackDecoder(
         when (instruction) {
             is QpackEncoderInstruction.SetCapacity ->
                 if (!table.setCapacity(instruction.capacity)) {
-                    throw Http3StreamException(Http3Violation.QpackSetCapacityExceedsMax(instruction.capacity))
+                    throw Http3StreamException(Http3Violation.Qpack.QpackSetCapacityExceedsMax(instruction.capacity))
                 }
             is QpackEncoderInstruction.InsertWithNameRef -> {
                 val name =
@@ -86,13 +86,13 @@ internal class QpackDecoder(
                 QpackFieldSectionPrefix.decode(section, table.maxEntries, table.insertCount)
             } catch (e: Throwable) {
                 if (!isMalformedInput(e)) throw e // our own bug, not the peer's section
-                throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
+                throw Http3StreamException(Http3Violation.Qpack.QpackDecompressionFailed(e))
             }
         if (prefix.requiredInsertCount <= table.insertCount) {
             return readLines(section, prefix.requiredInsertCount, prefix.base, scratchPool, memory)
         }
         if (!blocked.tryEnter(maxBlockedStreams)) {
-            throw Http3StreamException(Http3Fault.QpackBlockedStreamsExceeded(maxBlockedStreams))
+            throw Http3StreamException(Http3Violation.Qpack.QpackBlockedStreamsExceeded(maxBlockedStreams))
         }
         return QpackSectionRead.Blocked(prefix.requiredInsertCount, prefix.base)
     }
@@ -126,11 +126,11 @@ internal class QpackDecoder(
             QpackSectionRead.Fields(into.finish(), requiredInsertCount)
         } catch (e: FieldSectionOverrun) {
             into.abandon()
-            QpackSectionRead.TooLarge(Http3Fault.FieldSectionTooLarge(maxFieldSectionSize.bytes), requiredInsertCount)
+            QpackSectionRead.TooLarge(Http3Violation.Fields.FieldSectionTooLarge(maxFieldSectionSize.bytes), requiredInsertCount)
         } catch (e: Throwable) {
             into.abandon()
             if (!isMalformedInput(e)) throw e // our own bug, not the peer's section
-            throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
+            throw Http3StreamException(Http3Violation.Qpack.QpackDecompressionFailed(e))
         }
     }
 
@@ -271,11 +271,11 @@ internal class QpackDecoder(
     /** Resolve an encoder-stream relative index (RFC 9204 §3.2.5): absolute = insertCount - 1 - index. */
     private fun relativeEntry(relativeIndex: Long): QpackDynamicTable.Entry =
         table.getByAbsolute(table.insertCount.value - 1 - relativeIndex)
-            ?: throw Http3StreamException(Http3Violation.QpackEncoderRelativeIndexMissing(relativeIndex))
+            ?: throw Http3StreamException(Http3Violation.Qpack.QpackEncoderRelativeIndexMissing(relativeIndex))
 
     private fun staticName(index: Long): String {
         if (index < 0 || index >= QpackStaticTable.size) {
-            throw Http3StreamException(Http3Violation.QpackStaticNameIndexOutOfRange(index))
+            throw Http3StreamException(Http3Violation.Qpack.QpackStaticNameIndexOutOfRange(index))
         }
         return QpackStaticTable.entry(index.toInt()).name
     }
@@ -286,7 +286,7 @@ internal class QpackDecoder(
     ) {
         if (table.insert(name, value) == null) {
             throw Http3StreamException(
-                Http3Violation.QpackInsertExceedsCapacity((qpackEntrySize(name, value)).bytes, table.capacity.bytes),
+                Http3Violation.Qpack.QpackInsertExceedsCapacity((qpackEntrySize(name, value)).bytes, table.capacity.bytes),
             )
         }
     }

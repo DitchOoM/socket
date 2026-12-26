@@ -51,7 +51,7 @@ public class CriticalStreamGuard {
         val bit = 1 shl type.ordinal
         while (true) {
             val now = claimed.load()
-            if (now and bit != 0) return Http3Violation.DuplicateCriticalStream(type)
+            if (now and bit != 0) return Http3Violation.Streams.DuplicateCriticalStream(type)
             afterLoad()
             if (claimed.compareAndSet(now, now or bit)) return null
         }
@@ -69,5 +69,5 @@ public class CriticalStreamGuard {
      * Returned rather than chosen by the caller for the same reason as [claim]: the error code travels
      * with the violation.
      */
-    public fun peerClosed(type: CriticalStreamType): Http3Violation = Http3Violation.ClosedCriticalStream(type)
+    public fun peerClosed(type: CriticalStreamType): Http3Violation = Http3Violation.Streams.ClosedCriticalStream(type)
 }

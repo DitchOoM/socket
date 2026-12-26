@@ -49,7 +49,7 @@ internal fun H2Server.resetStream(
     code: H2Code,
     end: End,
 ) {
-    watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Us, code) }
+    watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Us, code, end) }
     endExchange(slot, end)
     slot.send = Send.Done
     slot.receive = Receive.Done
@@ -68,7 +68,7 @@ internal fun H2Server.onReset(
     slot: ServerSlot,
     code: H2Code,
 ) {
-    watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Peer, code) }
+    watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Peer, code, End.PeerReset(code)) }
     endExchange(slot, End.PeerReset(code))
     link.notePeerClosed(slot.id, reset = true)
     slot.send = Send.Done
@@ -204,7 +204,16 @@ internal fun H2Server.wasReset(stream: Int): Boolean {
 // A stream that never got a slot (refused for the limit, or a malformed request): RST_STREAM([code]) goes out with the next flush.
 internal fun H2Server.refuse(
     stream: Int,
+    why: H2Violation,
+): Int = refuse(stream, why.code, why)
+
+// No slot is free: the stream is refused so that the client may retry it (§5.1.2), which is no mistake of the peer's.
+internal fun H2Server.refuseForRoom(stream: Int): Int = refuse(stream, H2Code.RefusedStream, End.WeReset(H2Code.RefusedStream))
+
+private fun H2Server.refuse(
+    stream: Int,
     code: H2Code,
+    end: End,
 ): Int {
     if (owedCount == H2Server.OWED_RESETS) {
         link.tripped(H2Flood.ResetsOwed, owedCount.toLong(), H2Server.OWED_RESETS.toLong())
@@ -219,7 +228,7 @@ internal fun H2Server.refuse(
     owedCodes[owedCount] = code
     owedCount++
     noteReset(stream)
-    watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, stream.toLong()), H2Side.Us, code) }
+    watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, stream.toLong()), H2Side.Us, code, end) }
     return STEP_ON
 }
 

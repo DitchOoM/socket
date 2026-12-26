@@ -28,7 +28,7 @@ class FrameStartOurBugTests {
         // SETTINGS whose 2-byte payload is a setting id with its value cut off.
         val start = FrameStarts.decode(bytes(0x04, 0x01, 0x40), DecodeContext.Empty)
         val unreadable = assertIs<FrameStart.Unreadable>(start)
-        assertIs<Http3Violation.MalformedFrame>(unreadable.failure.violation)
+        assertIs<Http3Violation.Frame.MalformedFrame>(unreadable.failure.violation)
     }
 
     private fun bytes(vararg b: Int): ReadBuffer {

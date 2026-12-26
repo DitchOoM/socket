@@ -91,7 +91,7 @@ class WebTransportSessionViolationTests {
             val running = runSession()
             running.peer.send(listOf(0x02, 0x00))
             running.violatedWith(
-                WebTransportViolation.Framing(Http3Violation.ReservedHttp2Frame(0x02)),
+                WebTransportViolation.Framing(Http3Violation.Placement.ReservedHttp2Frame(0x02)),
                 Http3ErrorCode.FRAME_UNEXPECTED,
             )
         }
@@ -112,7 +112,7 @@ class WebTransportSessionViolationTests {
             running.peer.send(listOf(0x00, 0x05, 0x01))
             running.peer.fin()
             running.violatedWith(
-                WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(3.bytes)),
+                WebTransportViolation.Framing(Http3Violation.Frame.FrameTruncatedAtEnd(3.bytes)),
                 Http3ErrorCode.FRAME_ERROR,
             )
         }

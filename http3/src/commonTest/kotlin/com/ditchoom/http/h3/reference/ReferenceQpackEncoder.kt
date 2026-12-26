@@ -216,7 +216,7 @@ internal class ReferenceQpackEncoder(
                 is QpackDecoderInstruction.InsertCountIncrement -> {
                     val updated = knownReceivedCount + instruction.increment
                     if (instruction.increment <= InsertCountDelta.ZERO || updated > table.insertCount) {
-                        throw Http3StreamException(Http3Violation.QpackInsertCountIncrementPastInserts(instruction.increment))
+                        throw Http3StreamException(Http3Violation.Qpack.QpackInsertCountIncrementPastInserts(instruction.increment))
                     }
                     knownReceivedCount = updated
                 }
@@ -225,7 +225,7 @@ internal class ReferenceQpackEncoder(
                     val section =
                         sections?.removeFirstOrNull()
                             ?: throw Http3StreamException(
-                                Http3Violation.QpackSectionAckWithoutOutstanding(instruction.streamId),
+                                Http3Violation.Qpack.QpackSectionAckWithoutOutstanding(instruction.streamId),
                             )
                     if (sections.isEmpty()) outstandingSections.remove(instruction.streamId)
                     for (absolute in section.referencedAbsolutes) releaseRef(absolute)

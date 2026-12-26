@@ -212,7 +212,7 @@ internal object WebTransportWire {
         buffer: ReadBuffer,
         valueLength: Int,
     ): WebTransportCloseInfo {
-        if (valueLength < 4) throw Http3StreamException(Http3Violation.WebTransportCloseCapsuleTooShort)
+        if (valueLength < 4) throw Http3StreamException(Http3Violation.WebTransportH3.WebTransportCloseCapsuleTooShort)
         val code =
             ((buffer.readByte().toInt() and 0xFF) shl 24) or
                 ((buffer.readByte().toInt() and 0xFF) shl 16) or
@@ -231,7 +231,7 @@ internal object WebTransportWire {
                 try {
                     buffer.readText(reasonBytes, Utf8.Strict)
                 } catch (e: MalformedTextException) {
-                    throw Http3StreamException(Http3Violation.WebTransportCloseReasonNotUtf8(e))
+                    throw Http3StreamException(Http3Violation.WebTransportH3.WebTransportCloseReasonNotUtf8(e))
                 }
             } else {
                 ""

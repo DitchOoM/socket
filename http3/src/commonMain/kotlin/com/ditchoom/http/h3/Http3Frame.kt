@@ -315,7 +315,7 @@ public object Http3StreamType {
  * The three unidirectional streams a peer may open **exactly once** each: the control stream
  * (RFC 9114 §6.2) and the two QPACK instruction streams (RFC 9204 §4.2). A second instance of any of
  * them is a connection error of type `H3_STREAM_CREATION_ERROR` — see
- * [Http3Violation.DuplicateCriticalStream] and `CriticalStreamGuard`.
+ * [Http3Violation.Streams.DuplicateCriticalStream] and `CriticalStreamGuard`.
  *
  * An enum rather than the bare [Http3StreamType] varint, so that "which critical stream" cannot be
  * asked about [Http3StreamType.PUSH] or a GREASE type — those are legitimately repeatable, and a

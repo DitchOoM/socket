@@ -123,14 +123,16 @@ internal fun H2Server.admit(
         return STEP_ON
     }
     val decoder = link.decoder
-    if (decoder.malformed != HpackDecoder.NO_RULE) return refuse(stream, H2Code.ProtocolError)
-    if (decoder.hasPseudo(Pseudo.Protocol) && settings.extendedConnect != ExtendedConnectUse.On) return refuse(stream, H2Code.ProtocolError)
+    if (decoder.malformed != HpackDecoder.NO_RULE) return refuse(stream, Rule.violations[decoder.malformed])
+    if (decoder.hasPseudo(Pseudo.Protocol) && settings.extendedConnect != ExtendedConnectUse.On) {
+        return refuse(stream, H2Violation.Message.MalformedFields)
+    }
     val declared = decoder.contentLength()
     val endStream = flags and END_STREAM != 0
-    if (declared.isInvalid || (endStream && declared.fitAtEnd(0) != BodyFit.Fits)) return refuse(stream, H2Code.ProtocolError)
-    if (!view.settleAuthority()) return refuse(stream, H2Code.ProtocolError)
-    if (view.kind !== RequestKind.Plain && !connectTargetOk()) return refuse(stream, H2Code.ProtocolError)
-    if (active >= slots.size) return refuse(stream, H2Code.RefusedStream)
+    if (declared.isInvalid || (endStream && declared.fitAtEnd(0) != BodyFit.Fits)) return refuse(stream, H2Violation.Message.ContentLength)
+    if (!view.settleAuthority()) return refuse(stream, H2Violation.Message.MalformedHost)
+    if (view.kind !== RequestKind.Plain && !connectTargetOk()) return refuse(stream, H2Violation.Message.MalformedHost)
+    if (active >= slots.size) return refuseForRoom(stream)
     val slot = freeSlot()
     slot.id = stream
     slot.send = Send.Head

@@ -1337,7 +1337,7 @@ class Http3ServerConnectionTests {
     /**
      * **The same for the client's QPACK decoder stream (#512).** §4.2 names both instruction streams and
      * §8.3 gives the decoder stream its own code. The witness instruction is a Section Acknowledgment for
-     * a stream with no outstanding section ([Http3Violation.QpackSectionAckWithoutOutstanding]) — this
+     * a stream with no outstanding section ([Http3Violation.Qpack.QpackSectionAckWithoutOutstanding]) — this
      * encoder cannot release references it never took, so the two tables have diverged exactly as above.
      *
      * The server only has an encoder to desync when the client advertised a non-zero

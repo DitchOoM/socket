@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.BadMessage
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.Status
@@ -34,147 +35,211 @@ public sealed class H1Violation(
     public sealed class Line(
         status: Status,
         section: String,
-        leaf: String,
-    ) : H1Violation(status, SpecRef(section), H1Frame.Head, "Http1/Line/$leaf") {
+        path: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Head, path) {
         /** A line ended in LF without CR (§2.2; the MAY to accept a bare LF is not taken). */
-        public object BareLf : Line(Status.BadRequest, "RFC 9112 section 2.2", "BareLf")
+        public object BareLf : Line(Status.BadRequest, "RFC 9112 section 2.2", "Http1/Line/BareLf")
 
         /** A CR not followed by LF inside a line (§2.2). */
-        public object BareCr : Line(Status.BadRequest, "RFC 9112 section 2.2", "BareCr")
+        public object BareCr : Line(Status.BadRequest, "RFC 9112 section 2.2", "Http1/Line/BareCr")
     }
 
     /** The request line or the status line. */
     public sealed class StartLine(
         status: Status,
         section: String,
-        leaf: String,
-    ) : H1Violation(status, SpecRef(section), H1Frame.Head, "Http1/StartLine/$leaf") {
+        path: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Head, path) {
         /** The request line is not `method SP request-target SP HTTP-version` with single spaces (§3). */
-        public object InvalidRequestLine : StartLine(Status.BadRequest, "RFC 9112 section 3", "InvalidRequestLine")
+        public object InvalidRequestLine : StartLine(Status.BadRequest, "RFC 9112 section 3", "Http1/StartLine/InvalidRequestLine")
 
         /** The method is not a token (§3.1). */
-        public object InvalidMethod : StartLine(Status.BadRequest, "RFC 9112 section 3.1", "InvalidMethod")
+        public object InvalidMethod : StartLine(Status.BadRequest, "RFC 9112 section 3.1", "Http1/StartLine/InvalidMethod")
 
         /** The request target holds an octet a URI may not, or is not in the form its method needs (§3.2). */
-        public object InvalidTarget : StartLine(Status.BadRequest, "RFC 9112 section 3.2", "InvalidTarget")
+        public object InvalidTarget : StartLine(Status.BadRequest, "RFC 9112 section 3.2", "Http1/StartLine/InvalidTarget")
 
         /** The version is not `HTTP/DIGIT.DIGIT`, case-sensitive (§2.3). */
-        public object InvalidVersion : StartLine(Status.BadRequest, "RFC 9112 section 2.3", "InvalidVersion")
+        public object InvalidVersion : StartLine(Status.BadRequest, "RFC 9112 section 2.3", "Http1/StartLine/InvalidVersion")
 
         /** A major version other than 1 (RFC 9110 §15.6.6). */
-        public object UnsupportedVersion : StartLine(Status.HttpVersionNotSupported, "RFC 9110 section 15.6.6", "UnsupportedVersion")
+        public object UnsupportedVersion : StartLine(
+            Status.HttpVersionNotSupported,
+            "RFC 9110 section 15.6.6",
+            "Http1/StartLine/UnsupportedVersion",
+        )
 
         /** The status line is not `HTTP-version SP 3DIGIT [SP reason-phrase]` with a code in 100–599 (§4). */
-        public object InvalidStatusLine : StartLine(Status.BadGateway, "RFC 9112 section 4", "InvalidStatusLine")
+        public object InvalidStatusLine :
+            StartLine(
+                Status.BadGateway,
+                "RFC 9112 section 4",
+                "Http1/StartLine/InvalidStatusLine",
+            ),
+            BadMessage.Status
     }
 
     /** A field line of a head or a trailer section. */
     public sealed class Field(
         status: Status,
         section: String,
-        leaf: String,
-    ) : H1Violation(status, SpecRef(section), H1Frame.Head, "Http1/Field/$leaf") {
+        path: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Head, path) {
         /** A line that starts with whitespace right after the start line (§2.2). */
-        public object WhitespaceBeforeFirstField : Field(Status.BadRequest, "RFC 9112 section 2.2", "WhitespaceBeforeFirstField")
+        public object WhitespaceBeforeFirstField :
+            Field(
+                Status.BadRequest,
+                "RFC 9112 section 2.2",
+                "Http1/Field/WhitespaceBeforeFirstField",
+            ),
+            BadMessage.Header
 
         /** Obsolete line folding (§5.2), refused in both roles. */
-        public object ObsFold : Field(Status.BadRequest, "RFC 9112 section 5.2", "ObsFold")
+        public object ObsFold : Field(Status.BadRequest, "RFC 9112 section 5.2", "Http1/Field/ObsFold"), BadMessage.Header
 
         /** A field name that is empty, not a token, or not followed by a colon (§5.1). */
-        public object InvalidFieldName : Field(Status.BadRequest, "RFC 9112 section 5.1", "InvalidFieldName")
+        public object InvalidFieldName : Field(Status.BadRequest, "RFC 9112 section 5.1", "Http1/Field/InvalidFieldName"), BadMessage.Header
 
         /** Whitespace between a field name and its colon (§5.1: a server MUST reject it). */
-        public object WhitespaceBeforeColon : Field(Status.BadRequest, "RFC 9112 section 5.1", "WhitespaceBeforeColon")
+        public object WhitespaceBeforeColon :
+            Field(
+                Status.BadRequest,
+                "RFC 9112 section 5.1",
+                "Http1/Field/WhitespaceBeforeColon",
+            ),
+            BadMessage.Header
 
         /** A field value with NUL or another control octet but HTAB, or DEL (RFC 9110 §5.5). */
-        public object InvalidFieldValue : Field(Status.BadRequest, "RFC 9110 section 5.5", "InvalidFieldValue")
+        public object InvalidFieldValue :
+            Field(
+                Status.BadRequest,
+                "RFC 9110 section 5.5",
+                "Http1/Field/InvalidFieldValue",
+            ),
+            BadMessage.Header
     }
 
     /** The Host field of a request. */
     public sealed class Host(
         status: Status,
         section: String,
-        leaf: String,
-    ) : H1Violation(status, SpecRef(section), H1Frame.Head, "Http1/Host/$leaf") {
+        path: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Head, path) {
         /** An HTTP/1.1 request without Host (§3.2). */
-        public object MissingHost : Host(Status.BadRequest, "RFC 9112 section 3.2", "MissingHost")
+        public object MissingHost : Host(Status.BadRequest, "RFC 9112 section 3.2", "Http1/Host/MissingHost"), BadMessage.Host
 
         /** A request with more than one Host line (§3.2). */
-        public object DuplicateHost : Host(Status.BadRequest, "RFC 9112 section 3.2", "DuplicateHost")
+        public object DuplicateHost : Host(Status.BadRequest, "RFC 9112 section 3.2", "Http1/Host/DuplicateHost"), BadMessage.Host
 
         /** A Host value that is not `uri-host [":" port]` (§3.2). */
-        public object InvalidHost : Host(Status.BadRequest, "RFC 9112 section 3.2", "InvalidHost")
+        public object InvalidHost : Host(Status.BadRequest, "RFC 9112 section 3.2", "Http1/Host/InvalidHost"), BadMessage.Host
     }
 
     /** What says how long the content is: every one of them a request-smuggling vector. */
     public sealed class Framing(
         status: Status,
         section: String,
-        leaf: String,
-    ) : H1Violation(status, SpecRef(section), H1Frame.Head, "Http1/Framing/$leaf") {
+        path: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Head, path) {
         /** Content-Length that is not one decimal count, or lines that disagree (§6.3 rule 5). */
-        public object InvalidContentLength : Framing(Status.BadRequest, "RFC 9112 section 6.3", "InvalidContentLength")
+        public object InvalidContentLength :
+            Framing(
+                Status.BadRequest,
+                "RFC 9112 section 6.3",
+                "Http1/Framing/InvalidContentLength",
+            ),
+            BadMessage.Length
 
         /** Both Content-Length and Transfer-Encoding (§6.3 rule 3: handled as an error, the smuggling vector CL.TE / TE.CL). */
-        public object ContentLengthWithTransferEncoding : Framing(
-            Status.BadRequest,
-            "RFC 9112 section 6.3",
-            "ContentLengthWithTransferEncoding",
-        )
+        public object ContentLengthWithTransferEncoding :
+            Framing(
+                Status.BadRequest,
+                "RFC 9112 section 6.3",
+                "Http1/Framing/ContentLengthWithTransferEncoding",
+            ),
+            BadMessage.Length
 
         /** Transfer-Encoding in an HTTP/1.0 message (§6.1: its framing is faulty). */
-        public object TransferEncodingInHttp10 : Framing(Status.BadRequest, "RFC 9112 section 6.1", "TransferEncodingInHttp10")
+        public object TransferEncodingInHttp10 :
+            Framing(
+                Status.BadRequest,
+                "RFC 9112 section 6.1",
+                "Http1/Framing/TransferEncodingInHttp10",
+            ),
+            BadMessage.Length
 
-        /** A Transfer-Encoding value that is not a list of tokens (RFC 9110 §10.1.4). */
-        public object InvalidTransferEncoding : Framing(Status.BadRequest, "RFC 9110 section 10.1.4", "InvalidTransferEncoding")
+        /** A Transfer-Encoding value that is not a list of transfer codings (§6.1). */
+        public object InvalidTransferEncoding :
+            Framing(
+                Status.BadRequest,
+                "RFC 9112 section 6.1",
+                "Http1/Framing/InvalidTransferEncoding",
+            ),
+            BadMessage.Length
 
         /** chunked applied more than once (§6.1). */
-        public object ChunkedTwice : Framing(Status.BadRequest, "RFC 9112 section 6.1", "ChunkedTwice")
+        public object ChunkedTwice : Framing(Status.BadRequest, "RFC 9112 section 6.1", "Http1/Framing/ChunkedTwice"), BadMessage.Length
 
         /** A request whose final transfer coding is not chunked (§6.3 rule 4). */
-        public object ChunkedNotFinal : Framing(Status.BadRequest, "RFC 9112 section 6.3", "ChunkedNotFinal")
+        public object ChunkedNotFinal :
+            Framing(
+                Status.BadRequest,
+                "RFC 9112 section 6.3",
+                "Http1/Framing/ChunkedNotFinal",
+            ),
+            BadMessage.Length
 
         /**
          * A CONNECT request that carries Content-Length or Transfer-Encoding (RFC 9110 §9.3.6: it has no content). Refused
          * whatever the value, so no tunnelling front-end can disagree about where the request ends.
          */
-        public object ContentOnConnect : Framing(Status.BadRequest, "RFC 9110 section 9.3.6", "ContentOnConnect")
+        public object ContentOnConnect :
+            Framing(
+                Status.BadRequest,
+                "RFC 9110 section 9.3.6",
+                "Http1/Framing/ContentOnConnect",
+            ),
+            BadMessage.Length
 
         /** A transfer coding other than chunked, which this library does not decode (§6.1: 501). */
-        public object UnsupportedTransferCoding : Framing(Status.NotImplemented, "RFC 9112 section 6.1", "UnsupportedTransferCoding")
+        public object UnsupportedTransferCoding : Framing(
+            Status.NotImplemented,
+            "RFC 9112 section 6.1",
+            "Http1/Framing/UnsupportedTransferCoding",
+        )
     }
 
     /** The chunked coding of the content. */
     public sealed class Chunk(
         status: Status,
         section: String,
-        leaf: String,
-    ) : H1Violation(status, SpecRef(section), H1Frame.Chunked, "Http1/Chunk/$leaf") {
+        path: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Chunked, path) {
         /** A chunk-size that is not `1*HEXDIG`, or is larger than 2^62 − 1 (§7.1). */
-        public object InvalidChunkSize : Chunk(Status.BadRequest, "RFC 9112 section 7.1", "InvalidChunkSize")
+        public object InvalidChunkSize : Chunk(Status.BadRequest, "RFC 9112 section 7.1", "Http1/Chunk/InvalidChunkSize")
 
         /** A chunk extension that is not `;name[=token|quoted-string]` (§7.1.1). */
-        public object InvalidChunkExtension : Chunk(Status.BadRequest, "RFC 9112 section 7.1.1", "InvalidChunkExtension")
+        public object InvalidChunkExtension : Chunk(Status.BadRequest, "RFC 9112 section 7.1.1", "Http1/Chunk/InvalidChunkExtension")
 
         /** Chunk data not followed by exactly CRLF (§7.1). */
-        public object MissingChunkDataEnd : Chunk(Status.BadRequest, "RFC 9112 section 7.1", "MissingChunkDataEnd")
+        public object MissingChunkDataEnd : Chunk(Status.BadRequest, "RFC 9112 section 7.1", "Http1/Chunk/MissingChunkDataEnd")
     }
 
     /** A response that answers nothing asked. */
     public sealed class Response(
         status: Status,
         section: String,
-        leaf: String,
-    ) : H1Violation(status, SpecRef(section), H1Frame.Head, "Http1/Response/$leaf") {
+        path: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Head, path) {
         /**
          * Response bytes with no request written to answer: before the request went out, or after the response before them
          * ended (RFC 9112 §9.3: responses answer requests in order). Attributing them to the next request is response
          * queue poisoning, so the client closes.
          */
-        public object UnexpectedResponse : Response(Status.BadGateway, "RFC 9112 section 9.3", "UnexpectedResponse")
+        public object UnexpectedResponse : Response(Status.BadGateway, "RFC 9112 section 9.3", "Http1/Response/UnexpectedResponse")
 
         /** 101 Switching Protocols to a request that asked for no upgrade (RFC 9110 §15.2.2). */
-        public object UnrequestedSwitch : Response(Status.BadGateway, "RFC 9110 section 15.2.2", "UnrequestedSwitch")
+        public object UnrequestedSwitch : Response(Status.BadGateway, "RFC 9110 section 15.2.2", "Http1/Response/UnrequestedSwitch")
     }
 }
 

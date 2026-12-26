@@ -576,6 +576,36 @@ public final class com/ditchoom/http/testkit/client/WriterSaw$Told : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/testkit/rules/BadKind : java/lang/Enum {
+	public static final field Header Lcom/ditchoom/http/testkit/rules/BadKind;
+	public static final field Host Lcom/ditchoom/http/testkit/rules/BadKind;
+	public static final field Length Lcom/ditchoom/http/testkit/rules/BadKind;
+	public static final field Status Lcom/ditchoom/http/testkit/rules/BadKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/testkit/rules/BadKind;
+	public static fun values ()[Lcom/ditchoom/http/testkit/rules/BadKind;
+}
+
+public final class com/ditchoom/http/testkit/rules/BadMessageRow {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/http/testkit/rules/BadKind;Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/http/testkit/rules/BadKind;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAbout ()Ljava/lang/String;
+	public final fun getCannotHappen ()Ljava/util/Map;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getKind ()Lcom/ditchoom/http/testkit/rules/BadKind;
+	public final fun getWires ()Ljava/util/Set;
+}
+
+public final class com/ditchoom/http/testkit/rules/BadMessageRows {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/rules/BadMessageRows;
+	public final fun failures (Lcom/ditchoom/http/testkit/rules/Wire;Lkotlin/jvm/functions/Function1;)Ljava/util/List;
+	public final fun getRows ()Ljava/util/List;
+}
+
+public final class com/ditchoom/http/testkit/rules/BadMessageRowsKt {
+	public static final fun kindsOf (Lcom/ditchoom/outcome/End$Violated;)Ljava/util/List;
+}
+
 public final class com/ditchoom/http/testkit/rules/Judged : java/lang/Enum {
 	public static final field Accepted Lcom/ditchoom/http/testkit/rules/Judged;
 	public static final field Malformed Lcom/ditchoom/http/testkit/rules/Judged;
@@ -601,6 +631,12 @@ public final class com/ditchoom/http/testkit/rules/MessageSection {
 	public final fun getFields ()Ljava/util/List;
 	public final fun getTrailers ()Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/rules/RfcSections {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/rules/RfcSections;
+	public final fun getKnown ()Ljava/util/Map;
+	public final fun problems (Ljava/lang/String;)Ljava/util/List;
 }
 
 public final class com/ditchoom/http/testkit/rules/RuleCase {

@@ -12,10 +12,10 @@ import kotlin.test.assertTrue
 class Http3ViolationEndTests {
     @Test
     fun aViolationIsAnEndViolatedCarryingItsWireCode() {
-        val violated: End.Violated = Http3Violation.SecondSettingsFrame
+        val violated: End.Violated = Http3Violation.Placement.SecondSettingsFrame
         assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, violated.code.wire)
-        assertEquals("Http3/Violation/SecondSettingsFrame", violated.path)
-        assertTrue(violated.render().startsWith("Failure/End/Broke/Violated/Http3/Violation/SecondSettingsFrame("))
+        assertEquals("Http3/Placement/SecondSettingsFrame", violated.path)
+        assertTrue(violated.render().startsWith("Failure/End/Broke/Violated/Http3/Placement/SecondSettingsFrame("))
     }
 
     @Test
@@ -23,6 +23,6 @@ class Http3ViolationEndTests {
         val reset = Http3Violation.StreamResetByPeer(0x10c)
         assertEquals(0x10c, reset.resetCode)
         assertEquals(Http3ErrorCode.GENERAL_PROTOCOL_ERROR, reset.code.wire)
-        assertEquals("Http3/Violation/StreamResetByPeer", reset.path)
+        assertEquals("Http3/StreamResetByPeer", reset.path)
     }
 }

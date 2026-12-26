@@ -52,7 +52,7 @@ class WebTransportPeerSupportTests {
     @Test
     fun server_wtEnabledAboveOne_isSettingsError() {
         val result = judge(settings(connect, datagram, Http3SettingId.WT_ENABLED to 2L))
-        assertEquals(WebTransportPeerSupport.Malformed(Http3Violation.WebTransportEnabledOutOfRange(2L)), result)
+        assertEquals(WebTransportPeerSupport.Malformed(Http3Violation.WebTransportH3.WebTransportEnabledOutOfRange(2L)), result)
         assertEquals(
             Http3ErrorCode.SETTINGS_ERROR,
             (result as WebTransportPeerSupport.Malformed).violation.errorCode,
