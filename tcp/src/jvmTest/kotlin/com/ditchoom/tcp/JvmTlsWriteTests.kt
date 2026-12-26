@@ -26,6 +26,7 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -107,6 +108,32 @@ open class JvmTlsWriteTests {
                     next[writer]++
                 }
                 assertContentEquals(IntArray(WRITERS) { MESSAGES }, next)
+            }
+        }
+
+    /** The turn comes after a message: the writer cancelled there has sent whole ones, the last included, and the connection goes on. */
+    @Test
+    fun aWriterCancelledWhereItGivesItsThreadUpLeavesTheConnectionWhole() =
+        runTestNoTimeSkipping {
+            val messages = 200
+            LoopbackTlsServer(expectedBytes = messages * SMALL_WRITE).use { server ->
+                server.connectClient { socket ->
+                    val oneThread = Dispatchers.Default.limitedParallelism(1)
+                    var whole = 0
+
+                    suspend fun writeOne() {
+                        whole++
+                        socket.writeFully(pattern(SMALL_WRITE).toReadBuffer())
+                    }
+                    val writer = launch(oneThread) { while (whole < messages) writeOne() }
+                    launch(oneThread) { writer.cancel() }.join()
+                    writer.join()
+                    assertTrue(whole in 1 until messages, "the writer kept its thread for all of its $whole messages")
+                    assertTrue(socket.isOpen, "cut after $whole whole messages")
+                    while (whole < messages) writeOne()
+                }
+                val expected = List(messages) { pattern(SMALL_WRITE) }.reduce(ByteArray::plus)
+                assertContentEquals(expected, server.received())
             }
         }
 

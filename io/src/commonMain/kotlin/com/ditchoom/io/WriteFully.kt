@@ -17,6 +17,16 @@ suspend fun ByteSink.writeFully(
     buffer: ReadBuffer,
     deadline: Duration,
 ): Outcome<BytesWritten> {
+    val written = drained(buffer, deadline)
+    afterMessage()
+    return written
+}
+
+/** [writeFully] for a part of a message: inlined, so that neither has a continuation more. */
+internal suspend inline fun ByteSink.drained(
+    buffer: ReadBuffer,
+    deadline: Duration,
+): Outcome<BytesWritten> {
     var total = 0
     while (buffer.remaining() > 0) {
         val before = buffer.position()

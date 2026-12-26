@@ -132,6 +132,10 @@ open class ChunkedReads(
         ) : Over
     }
 
+    final override fun linkOwesTurn(): Boolean = source.owesTurn()
+
+    final override suspend fun passTurn() = source.giveTurn()
+
     final override fun takeNow(atLeast: Int): Any =
         when (turn.start()) {
             ReadTurn.Start.Took -> within { look(atLeast) }
@@ -366,6 +370,7 @@ open class ChunkedReads(
                 return lend()
             }
             if (unused.needed.bytes > mostUnused) return unreadable(End.Overrun(Limit.HeldBytes, mostUnused.inWholeBytes))
+            if (source.owesTurn()) return NotNow
             val got = more()
             if (got !== this) return got
         }
@@ -401,6 +406,7 @@ open class ChunkedReads(
                 is Ending.Over -> return truncated(now.end)
                 Ending.None -> Unit
             }
+            if (source.owesTurn()) return NotNow
             val got = more()
             if (got !== this) return got
         }

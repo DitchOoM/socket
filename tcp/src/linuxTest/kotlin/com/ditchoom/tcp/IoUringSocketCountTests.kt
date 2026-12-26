@@ -1,7 +1,6 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
-import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -27,12 +26,12 @@ class IoUringSocketCountTests {
     @Test
     fun aClientWhoseTlsHandshakeFailsLeavesTheCountWhereItWas() =
         runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
+            val server = LinuxEngine.Ring.listener()
             val accepted = server.bindLoopback()
             // The server hangs up on every connection, so a client's handshake reads end-of-stream.
             val acceptJob = launch(Dispatchers.Default) { accepted.collect { it.close() } }
             try {
-                val withServer = IoUringManager.activeSockets
+                val withServer = OpenSockets.now
                 val opened =
                     runCatching {
                         openOrThrow(
@@ -57,16 +56,18 @@ class IoUringSocketCountTests {
      * number the kernel may already have handed to another socket, and uncount a socket that is not theirs.
      */
     @Test
-    fun concurrentClosesOfOneSocketUncountItOnce() =
+    fun concurrentClosesOfOneSocketUncountItOnce() = LinuxEngine.entries.forEach { closesRace(it) }
+
+    private fun closesRace(engine: LinuxEngine) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val server = PlatformTcpListener.allocate()
+            val server = engine.listener()
             val acceptedSockets = Channel<TcpConnection>(Channel.UNLIMITED)
             val accepted = server.bindLoopback()
             val acceptJob = launch(Dispatchers.Default) { accepted.collect { acceptedSockets.send(it) } }
             try {
-                val withServer = IoUringManager.activeSockets
+                val withServer = OpenSockets.now
                 repeat(ROUNDS) {
-                    val client = TcpConnection.allocate()
+                    val client = engine.client()
                     client.open(Dial("127.0.0.1", server.port()))
                     val serverSide = acceptedSockets.receive()
                     val gate = CompletableDeferred<Unit>()
@@ -75,7 +76,7 @@ class IoUringSocketCountTests {
                             List(CLOSERS) { launch(Dispatchers.Default) { gate.await().also { serverSide.close() } } }
                     gate.complete(Unit)
                     closers.joinAll()
-                    // Each close is a goodbye on the ring (our FIN, then until the peer's end), so the count settles when both FINs came.
+                    // Each close is a goodbye (our FIN, then until the peer's end), so the count settles when both FINs came.
                     assertSocketCountReturnsTo(withServer)
                 }
             } finally {

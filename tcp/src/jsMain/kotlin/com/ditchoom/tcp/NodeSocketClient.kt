@@ -204,6 +204,9 @@ internal open class NodeSocket(
     /** What is known of the peer: nothing until a dial's handshake is done, then what it and the data say. */
     protected var peer: PeerProof = PeerProof.None
 
+    /** Whose a dialled socket is: a close or a reset ends it, whether the dial is still waiting or not. */
+    protected val claim = SocketClaim<NodeDialled>()
+
     internal var isClosed = true
     internal var netSocket: Socket? = null
 
@@ -251,7 +254,7 @@ internal open class NodeSocket(
     @InternalSocketApi
     override val scopedSends: ScopedSends =
         ScopedSends(
-            OrderedWrites(::writeAvailable, ::writeGathered, ::packerNow),
+            OrderedWrites(::writeAvailable, { buffers, deadline -> gathered(buffers, deadline) }, ::packerNow),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -333,6 +336,16 @@ internal open class NodeSocket(
         deadline: Duration,
     ): Outcome<BytesWritten> {
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
+        val written = gathered(buffers, deadline)
+        afterMessage()
+        return written
+    }
+
+    /** [writeGathered] without the turn that comes after a message: inlined, so that neither it nor a verb's send has a continuation more. */
+    private suspend inline fun gathered(
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ): Outcome<BytesWritten> {
         val socket = netSocket
         if (socket == null || !isOpen) {
             throw TransportException(nodeClosure(hadTransmissionError))
@@ -501,6 +514,11 @@ internal open class NodeSocket(
         socket.resume()
     }
 
+    /** What an open cancelled as its dial ends had won by then: nobody else has it. */
+    protected fun letGoOfSocket() {
+        netSocket?.let { release(it, reset = false) }
+    }
+
     /** Destroys [socket] (a reset when [reset] and Node can) unless it is already gone. */
     private fun release(
         socket: Socket,
@@ -535,6 +553,7 @@ internal open class NodeSocket(
     }
 
     private suspend fun closeNow() {
+        claim.end()
         scopedReads.close()
         scopedSends.close()
         val socket = netSocket ?: return
@@ -550,6 +569,7 @@ internal open class NodeSocket(
      * One window only destroys, so the peer sees an end and not a reset: our own `end()` still being sent (a close just asked).
      */
     override fun abort() {
+        claim.end()
         val socket = netSocket
         // The reset comes first: failing a write whose bytes are in flight tears the socket down by a plain destroy ([NodeGatherSink]),
         // and a socket already destroyed cannot be reset any more.
@@ -562,6 +582,9 @@ internal open class NodeSocket(
         scopedSends.close()
     }
 }
+
+/** A socket the dial won, for the claim: which one it is, the connection holds. */
+internal data object NodeDialled : ClaimedSocket
 
 internal class NodeTcpConnection internal constructor(
     config: TcpConfig,
@@ -577,12 +600,28 @@ internal class NodeTcpConnection internal constructor(
     override val tls: Tls get() = handshake
 
     override suspend fun open(to: Dial) {
+        claim.dialing(::letGoOfSocket) {
+            val won = dialled(to)
+            // With no wait in between: a socket the dial won is the connection's, or closed here.
+            if (claim.give(NodeDialled) == SocketClaim.Given.TooLate) {
+                won.destroy()
+                throw closedWhileOpening(SocketOperation.Connect)
+            }
+            netSocket = won
+            isClosed = false
+        }
+        claim.handedOver(SocketOperation.Connect)
+        netSocket?.let(::listenTo)
+    }
+
+    /** The socket the dial won, its TLS handshake over. */
+    private suspend fun dialled(to: Dial): Socket {
         val tls = config.tls
         val useTls = tls != null
         val rejectUnauthorized = tls?.let { it.certificateCheck is CertificateCheck.Required } ?: true
         // A name is resolved here, by the same resolver and in the same RFC 8305 section 4 order as on every platform (Node's
         // `dns.lookup(host, { all: true, verbatim: true })`, see NodeHostResolver), so every attempt below dials one literal address.
-        val endpoints = config.nameResolution.endpointsOf(to).map { NodeEndpoint(it) }
+        val endpoints = config.transport.endpointsOf(to).map { NodeEndpoint(it) }
         // One context for every attempt: the identity and, when the connection checks its server, the trust it checks against.
         val identityContext = tls?.clientIdentity?.let { NodeIdentity.context(it, if (rejectUnauthorized) trust.rootsOrNull() else null) }
         val netSocket =
@@ -659,8 +698,10 @@ internal class NodeTcpConnection internal constructor(
                     throw e
                 }
         }
-        isClosed = false
-        this@NodeTcpConnection.netSocket = netSocket
+        return netSocket
+    }
+
+    private fun listenTo(netSocket: Socket) {
         if (netSocket.resetAtConnect) {
             // Connected, then reset before the `connect` event: the connection's reads end with the reset, as after any reset.
             hadTransmissionError = true

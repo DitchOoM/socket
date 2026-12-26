@@ -67,6 +67,9 @@ private fun bytes(text: String): ReadBuffer =
 
 private class SendFailed : Exception()
 
+/** `IOV_MAX`: a message of more buffers leaves in several gathers. */
+private const val MOST_BUFFERS_IN_A_GATHER = 1024
+
 class EarlySendSinkTests {
     private val platform = ManualPlatform()
     private val sink = EarlySendSink(platform, maxEarlySends = 2, maxEarlyBytes = 8).also { platform.sink = it }
@@ -273,5 +276,49 @@ class EarlySendSinkTests {
             platform.complete(TransportException(ClosedFault.Closed))
             assertTrue(sent.isCompleted)
             assertEquals(0, sink.sendsOutstanding)
+        }
+
+    /** A message longer than one gather, its first gather in the platform. */
+    private fun kotlinx.coroutines.CoroutineScope.messageOfTwoGathers() =
+        async(start = CoroutineStart.UNDISPATCHED) {
+            // swallowed-cause-ok: the test reads the Result
+            runCatching { writer.writeGroup(List(MOST_BUFFERS_IN_A_GATHER + 1) { bytes("m") }) }
+        }
+
+    @Test
+    fun aCloseWaitsForEveryGatherOfItsLastMessage() =
+        runTest {
+            val message = messageOfTwoGathers()
+            val owed = sink.allSent(TransportException(ClosedFault.Closed))
+            platform.complete()
+            assertEquals(2, platform.sent.size)
+            assertFalse(owed.isCompleted, "the message's last gather is still in the platform")
+            platform.complete()
+            assertTrue(owed.isCompleted && !owed.isCancelled, "the message is out whole")
+            assertTrue(message.await().isSuccess)
+        }
+
+    /** An abort beside a close: between its two steps the platform answers the first gather, and the rest never goes. */
+    @Test
+    fun aMessageCutUnderACloseIsNotAllSent() =
+        runTest {
+            val message = messageOfTwoGathers()
+            val owed = sink.allSent(TransportException(ClosedFault.Closed))
+            sink.end(TransportException(ClosedFault.Closed))
+            platform.complete()
+            assertTrue(message.await().isFailure)
+            assertEquals(1, platform.sent.size)
+            assertTrue(owed.isCancelled, "the close may end our direction after a part of a message")
+        }
+
+    @Test
+    fun aMessageWhoseRestThePlatformCouldNotTakeIsNotAllSent() =
+        runTest {
+            val message = messageOfTwoGathers()
+            val owed = sink.allSent(TransportException(ClosedFault.Closed))
+            platform.refuse = true
+            platform.complete()
+            assertTrue(message.await().isFailure)
+            assertTrue(owed.isCancelled, "the close may end our direction after a part of a message")
         }
 }

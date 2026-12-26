@@ -154,6 +154,18 @@ class FullDescriptorTableTests {
             say("END")
         }
     }
+
+    /** A socket whose loop cannot be made is closed, and its opener hears the shortage by its name. */
+    @Test
+    fun aDialAndABindWithNoDescriptorLeftForTheirLoopSaySoAndKeepNone() {
+        Assume.assumeFalse(NO_TABLE_TO_FILL, System.getProperty("os.name").startsWith("Windows"))
+        Child(FullDescriptorTableChild.NONE_FOR_THE_LOOP).use {
+            for (word in listOf("DIAL", "BIND")) {
+                assertContains(next(word), "DescriptorsExhausted", message = "$seen")
+                assertEquals("LEFT 1", next("LEFT"), "the socket was left open: $seen")
+            }
+        }
+    }
 }
 
 /** Why these tests end as skipped on Windows: a handle there has no table of a few thousand places that a child process can be made to fill. */

@@ -14,9 +14,11 @@ import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.ChannelSeat
 import com.ditchoom.io.loop.LoopStopped
 import com.ditchoom.io.loop.LoopTask
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Ops
-import com.ditchoom.io.loop.SeatKey
+import com.ditchoom.io.loop.SeatStanding
 import com.ditchoom.io.loop.resumeOffThisThread
+import com.ditchoom.tcp.ClaimedSocket
 import com.ditchoom.tcp.HandoffAsk
 import com.ditchoom.tcp.HandoffJob
 import com.ditchoom.tcp.HandoffKind
@@ -26,7 +28,6 @@ import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportException
-import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.Volatile
@@ -34,53 +35,6 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
-
-/** A seat's key on its loop. Loop thread only. */
-private sealed interface Key {
-    data object Unregistered : Key
-
-    class Registered(
-        val key: SeatKey,
-    ) : Key
-
-    data object Detached : Key
-}
-
-/** A connect waiting for the loop to see it finish. */
-private sealed interface Connecting {
-    data object None : Connecting
-
-    class Waiting(
-        val caller: CancellableContinuation<Unit>,
-        val dialing: WhileDialing,
-    ) : Connecting
-}
-
-/** Whether a seat was closed, and why. */
-private sealed interface Life {
-    data object Open : Life
-
-    class Closed(
-        val cause: Throwable,
-    ) : Life
-}
-
-/** How far a graceful close is ([TcpSeat.finish]). Loop thread only. */
-private enum class Goodbye {
-    NotAsked,
-
-    /** The message with a part out still goes, and what the peer sends is dropped. */
-    LastMessage,
-
-    /** As [LastMessage], and the peer's own end came: nothing is left to read. */
-    LastMessageAlone,
-
-    /** Our direction ended, and what the peer still sends is dropped until its end. */
-    Said,
-}
-
-/** Whether a graceful close still waits for a write. Loop thread only. */
-private enum class Writes { Going, Over }
 
 /** What a seat task does on the loop. */
 private typealias Job = HandoffJob
@@ -98,7 +52,8 @@ internal class TcpSeat(
     val chunks: ChunkSource,
     /** Who keeps this connection's unsent bytes in the kernel within its limit. */
     val limit: UnsentLimit = UnsentLimit.PlatformKept(NoLimitReason.UnsupportedHost("unspecified")),
-) : ChannelSeat {
+) : ChannelSeat,
+    ClaimedSocket {
     /**
      * Resumes a caller whose write finished. On the loop: hand the caller back through its dispatcher. On a caller's
      * thread: resume as it stands, so a write that completed inline returns without a dispatch.
@@ -130,10 +85,10 @@ internal class TcpSeat(
         if (sink.ask === HandoffAsk.Wanted) sink.told(kind, loop.port.passesBegun(), ThreadMark.ofCurrent().name)
     }
 
-    private var key: Key = Key.Unregistered
+    private var key: SeatPlace = SeatPlace.Unregistered
     private var interest = 0
-    private var connecting: Connecting = Connecting.None
-    private val life = AtomicReference<Life>(Life.Open)
+    private var connecting: SeatConnect = SeatConnect.None
+    private val life = AtomicReference<SeatLife>(SeatLife.Open)
 
     /** 1 once an abort was asked for: read by no operation, only by the command it queued. */
     private val aborts = AtomicInt(0)
@@ -164,10 +119,10 @@ internal class TcpSeat(
     val writer = PackingWriter(gathers, WriteCounting.tally("jvm-seat"), resumeWrite).also { gathers.writer = it }
 
     /** Loop thread: where the graceful close is (see [finish]), and what to tell once it stopped. */
-    private var goodbye = Goodbye.NotAsked
-    private var writes = Writes.Going
+    private var goodbye = SeatGoodbye.NotAsked
+    private var writes = SeatWrites.Going
 
-    private val draining: Boolean get() = goodbye != Goodbye.NotAsked
+    private val draining: Boolean get() = goodbye != SeatGoodbye.NotAsked
 
     @Volatile
     private var drained: Runnable? = null
@@ -195,7 +150,7 @@ internal class TcpSeat(
     ) {
         if (start.start()) return
         suspendCancellableCoroutine { cont ->
-            connecting = Connecting.Waiting(cont, dialing)
+            connecting = SeatConnect.Waiting(cont, dialing)
             submit(Job.ArmConnect)
         }
     }
@@ -245,7 +200,7 @@ internal class TcpSeat(
 
     /** Any thread, once: reads and writes still waiting fail, and the loop lets go of the channel. */
     fun close(cause: Throwable = TransportException(ClosedFault.Closed)) {
-        if (!life.compareAndSet(Life.Open, Life.Closed(cause))) {
+        if (!life.compareAndSet(SeatLife.Open, SeatLife.Closed(cause))) {
             hand(HandoffKind.CloseClaimLost)
             return
         }
@@ -267,7 +222,7 @@ internal class TcpSeat(
      * closed the seat.
      */
     fun finish(ended: Runnable): Boolean {
-        if (!life.compareAndSet(Life.Open, Life.Closed(TransportException(ClosedFault.Closed)))) {
+        if (!life.compareAndSet(SeatLife.Open, SeatLife.Closed(TransportException(ClosedFault.Closed)))) {
             hand(HandoffKind.FinishClaimLost)
             return false
         }
@@ -282,7 +237,7 @@ internal class TcpSeat(
     /** What the writer's finish queues, once: the last message is out. It may come before the drain begins. */
     private inner class LastMessageGone : LoopTask() {
         override fun run(loop: ChannelLoop) {
-            writes = Writes.Over
+            writes = SeatWrites.Over
             try {
                 endOurDirection()
             } catch (e: Exception) {
@@ -321,17 +276,18 @@ internal class TcpSeat(
      * graceful close. The seat reads nothing and writes nothing more on the caller's account: only the command it queues.
      */
     fun abort(cause: Throwable = TransportException(ClosedFault.Closed)) {
-        if (!life.compareAndSet(Life.Open, Life.Closed(cause))) {
+        // Said before the seat is closed: whatever ends the seat from here on resets ([failAll]).
+        val first = aborts.compareAndSet(0, 1)
+        if (!life.compareAndSet(SeatLife.Open, SeatLife.Closed(cause))) {
             // A close already began and the channel may still be closing gracefully: the reset still goes out.
             hand(HandoffKind.AbortClaimLost)
-            if (aborts.compareAndSet(0, 1)) submit(Job.Abort)
+            if (first) submit(Job.Abort)
             return
         }
         hand(HandoffKind.AbortClaimWon)
-        aborts.store(1)
         reader.fail(cause)
         writer.close(cause)
-        submit(Job.Abort)
+        if (first) submit(Job.Abort)
     }
 
     override fun ready(ops: Int) {
@@ -343,9 +299,16 @@ internal class TcpSeat(
         }
         try {
             if (ops and Ops.CONNECT != 0) finishConnect()
-            if (ops and Ops.READ != 0 && !draining && !reader.readable()) drop(Ops.READ)
+            if (ops and Ops.READ != 0 && !draining) {
+                if (reader.readable()) {
+                    pauseReads()
+                } else {
+                    drop(Ops.READ)
+                }
+            }
             if (ops and Ops.WRITE != 0) {
                 drop(Ops.WRITE)
+                channel.roomSeen()
                 gathers.resume()
             }
         } catch (e: Exception) {
@@ -367,7 +330,8 @@ internal class TcpSeat(
             repeat(DRAINS_PER_TURN) {
                 val n = channel.discard()
                 if (n < 0) return peerFinished()
-                if (n == 0) return
+                // Nothing now. A channel that is short of memory is still ready: asked again at once, it would hold the loop.
+                if (n == 0) return pauseReads()
             }
         } catch (e: Exception) {
             endDrained()
@@ -375,43 +339,44 @@ internal class TcpSeat(
     }
 
     private fun peerFinished() {
-        if (goodbye != Goodbye.LastMessage) return endDrained()
-        goodbye = Goodbye.LastMessageAlone
+        if (goodbye != SeatGoodbye.LastMessage) return endDrained()
+        goodbye = SeatGoodbye.LastMessageAlone
         drop(Ops.READ)
     }
 
     /** Loop thread: the drain is over, whichever way: the seat leaves the loop and the channel closes, with a reset when a message is cut. */
     private fun endDrained() {
         val was = goodbye
-        if (was == Goodbye.NotAsked) return
-        goodbye = Goodbye.NotAsked
+        if (was == SeatGoodbye.NotAsked) return
+        goodbye = SeatGoodbye.NotAsked
         gathers.abandon(closedCause())
         detach()
-        if (was == Goodbye.Said) channel.closeNow() else channel.abortNow()
+        if (was == SeatGoodbye.Said) channel.closeNow() else channel.abortNow()
         drained?.run()
     }
 
     private fun startDrain() {
-        goodbye = Goodbye.LastMessage
+        goodbye = SeatGoodbye.LastMessage
         // A write interest stays: the message with a part out waits for the socket. One whose caller gave up, or that never began, is settled now.
         gathers.sweep()
-        want(Ops.READ)
+        // Our end first: it needs no watch, and a close whose bytes are all handed over is no reset when the system refuses to watch it.
         endOurDirection()
+        want(Ops.READ)
         // What arrived already is dropped now: a loop wakes only for bytes that arrive from here on.
         if (draining) drain()
     }
 
     /** Loop thread: the FIN, once the close was asked and no message is part out. */
     private fun endOurDirection() {
-        if (writes != Writes.Over) return
+        if (writes != SeatWrites.Over) return
         when (goodbye) {
-            Goodbye.NotAsked, Goodbye.Said -> Unit
-            Goodbye.LastMessage -> {
-                goodbye = Goodbye.Said
+            SeatGoodbye.NotAsked, SeatGoodbye.Said -> Unit
+            SeatGoodbye.LastMessage -> {
+                goodbye = SeatGoodbye.Said
                 channel.endOutput()
             }
-            Goodbye.LastMessageAlone -> {
-                goodbye = Goodbye.Said
+            SeatGoodbye.LastMessageAlone -> {
+                goodbye = SeatGoodbye.Said
                 channel.endOutput()
                 endDrained()
             }
@@ -419,19 +384,19 @@ internal class TcpSeat(
     }
 
     private fun finishConnect() {
-        val waiting = connecting as? Connecting.Waiting ?: return
+        val waiting = connecting as? SeatConnect.Waiting ?: return
         val done =
             try {
                 channel.finishConnect(waiting.dialing)
             } catch (e: TransportException) {
                 // A failed connect closed the channel, and with it the key: nothing is left to drop interest on.
-                connecting = Connecting.None
+                connecting = SeatConnect.None
                 waiting.caller.resumeOffThisThread(Result.failure(e))
                 detach()
                 return
             }
         if (!done) return
-        connecting = Connecting.None
+        connecting = SeatConnect.None
         drop(Ops.CONNECT)
         waiting.caller.resumeOffThisThread(Result.success(Unit))
     }
@@ -440,18 +405,38 @@ internal class TcpSeat(
     private fun failAll(cause: Throwable) {
         reader.fail(cause)
         val was = goodbye
-        // A FIN after a part of a message would tell the peer that the part is all.
-        val cut = was == Goodbye.LastMessage || was == Goodbye.LastMessageAlone || gathers.owes
+        // A FIN after a part of a message would tell the peer that the part is all. A reset asked for and not run yet is this one.
+        val cut = was == SeatGoodbye.LastMessage || was == SeatGoodbye.LastMessageAlone || gathers.owes || aborts.load() != 0
         gathers.abandon(cause)
         when (val c = connecting) {
-            is Connecting.Waiting -> c.caller.resumeOffThisThread(Result.failure(cause))
-            Connecting.None -> Unit
+            is SeatConnect.Waiting -> c.caller.resumeOffThisThread(Result.failure(cause))
+            SeatConnect.None -> Unit
         }
-        connecting = Connecting.None
+        connecting = SeatConnect.None
         detach()
-        goodbye = Goodbye.NotAsked
+        goodbye = SeatGoodbye.NotAsked
         if (cut) channel.abortNow() else channel.closeNow()
-        if (was != Goodbye.NotAsked) drained?.run()
+        if (was != SeatGoodbye.NotAsked) drained?.run()
+    }
+
+    /** Loop thread, after a read that keeps its interest: the interest waits out the channel's pause, when there is one. */
+    private fun pauseReads() {
+        val pause = channel.pauseBeforeRead
+        if (pause == Duration.ZERO) return
+        drop(Ops.READ)
+        wantAfter(pause, Ops.READ)
+    }
+
+    /** Loop thread: interest in [op] once [pause] is over; at once for none. */
+    private fun wantAfter(
+        pause: Duration,
+        op: Int,
+    ) {
+        if (pause == Duration.ZERO) return want(op)
+        loop.port.arm(
+            Nanos(loop.now().value + pause.inWholeNanoseconds),
+            Runnable { want(op) },
+        )
     }
 
     private fun want(op: Int) {
@@ -466,23 +451,36 @@ internal class TcpSeat(
 
     private fun apply() {
         when (val k = key) {
-            Key.Unregistered -> key = Key.Registered(loop.attach(channel.socket, interest, this))
-            is Key.Registered ->
-                when {
-                    // The channel closed under the loop (its key with it): nothing will be ready again.
-                    !k.key.isValid() -> failAll(closedCause())
-                    k.key.interest != interest -> k.key.interest = interest
-                }
-            Key.Detached -> Unit
+            SeatPlace.Unregistered -> {
+                val made = loop.attach(channel.socket, interest, this)
+                key = SeatPlace.Registered(made)
+                if (made.standing() != SeatStanding.Seated) notWatched(made.standing())
+            }
+            is SeatPlace.Registered -> {
+                if (k.key.standing() == SeatStanding.Seated && k.key.interest != interest) k.key.interest = interest
+                if (k.key.standing() != SeatStanding.Seated) notWatched(k.key.standing())
+            }
+            SeatPlace.Detached -> Unit
+        }
+    }
+
+    /** The loop does not watch the socket as asked: whatever waits for it would wait for ever, so it fails now. */
+    private fun notWatched(standing: SeatStanding) {
+        when (standing) {
+            // The channel closed under the loop (its key with it): nothing will be ready again.
+            SeatStanding.Gone -> failAll(closedCause())
+            is SeatStanding.Refused -> failAll(wrapIo(standing.failure))
+            SeatStanding.Seated -> Unit
         }
     }
 
     private fun detach() {
         when (val k = key) {
-            is Key.Registered -> loop.detach(k.key)
-            Key.Unregistered, Key.Detached -> Unit
+            is SeatPlace.Registered -> channel.offTheLoop(loop.detach(k.key))
+            SeatPlace.Unregistered -> channel.offTheLoop(loop.neverSeated())
+            SeatPlace.Detached -> Unit
         }
-        key = Key.Detached
+        key = SeatPlace.Detached
         limit.release()
     }
 
@@ -493,11 +491,18 @@ internal class TcpSeat(
                 Job.ArmRead -> want(Ops.READ)
                 // A seat that left its loop asks for no write interest: a gather that parked after (its caller was inside its system call
                 // then) fails here, or it would wait for a readiness nothing asks for, and its caller could not leave.
-                Job.ArmWrite -> if (key is Key.Detached) gathers.abandon(closedCause()) else want(Ops.WRITE)
+                Job.ArmWrite ->
+                    if (key is SeatPlace.Detached) {
+                        gathers.abandon(
+                            closedCause(),
+                        )
+                    } else {
+                        wantAfter(channel.pauseBeforeWrite, Ops.WRITE)
+                    }
                 Job.ArmConnect -> want(Ops.CONNECT)
                 Job.StartPush -> if (reader.startPush()) want(Ops.READ)
                 Job.ReturnKept -> reader.returnKept()
-                Job.Gather -> if (key is Key.Detached) gathers.abandon(closedCause()) else gathers.resume()
+                Job.Gather -> if (key is SeatPlace.Detached) gathers.abandon(closedCause()) else gathers.resume()
                 Job.Detach -> {
                     gathers.abandon(closedCause())
                     detach()
@@ -506,7 +511,7 @@ internal class TcpSeat(
                 Job.EndDrain -> endDrained()
                 Job.Abort -> {
                     val wasDraining = draining
-                    goodbye = Goodbye.NotAsked
+                    goodbye = SeatGoodbye.NotAsked
                     gathers.abandon(closedCause())
                     detach()
                     channel.abortNow()
@@ -520,8 +525,8 @@ internal class TcpSeat(
 
     private fun closedCause(): Throwable =
         when (val now = life.load()) {
-            is Life.Closed -> now.cause
-            Life.Open -> TransportException(ClosedFault.Closed)
+            is SeatLife.Closed -> now.cause
+            SeatLife.Open -> TransportException(ClosedFault.Closed)
         }
 
     private fun wrapIo(e: Exception): Throwable = channel.failureOf(e)

@@ -61,19 +61,21 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * TCP on Linux tries the socket on the caller's thread (`send`/`sendmsg`, `recv`) and waits through io_uring only when
- * the socket would. Each test pins one contract that moving the syscall onto the caller's thread must keep.
+ * TCP on Linux tries the socket on the caller's thread (`send`/`sendmsg`, `recv`) and waits through its engine only when
+ * the socket would block. Each test pins one contract that moving the syscall onto the caller's thread must keep.
  */
-class LinuxDirectTcpTests {
-    private suspend fun <T> withPair(
+internal abstract class LinuxDirectTcpContract(
+    private val engine: LinuxEngine,
+) {
+    protected suspend fun <T> withPair(
         config: TransportConfig = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
         block: suspend (client: TcpConnection, peer: TcpConnection) -> T,
     ): T {
-        val server = PlatformTcpListener.allocate()
+        val server = engine.listener()
         val accepted = server.bindLoopback()
         val serverSide = CompletableDeferred<TcpConnection>()
         val collection = CoroutineScope(Dispatchers.Default).launch { accepted.collect { serverSide.complete(it) } }
-        val client = TcpConnection.allocate(config)
+        val client = engine.client(config)
         try {
             client.open(Dial("127.0.0.1", server.port()))
             return block(client, serverSide.await())
@@ -426,7 +428,7 @@ class LinuxDirectTcpTests {
     @Test
     fun aResetPeerEndsTheReadAsAResetOrClose() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = PlatformTcpListener.allocate()
+            val server = engine.listener()
             val accepted = server.bindLoopback()
             val serverSide = CompletableDeferred<TcpConnection>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
@@ -456,64 +458,6 @@ class LinuxDirectTcpTests {
         fairness.waited()
         repeat(63) { assertFalse(fairness.yieldDue(), "a read that waited restarts the count") }
     }
-
-    /**
-     * A reader that always finds data yields, and yields BEFORE its recv: its sibling on the same thread runs at the
-     * yield and cancels it, and the bytes it did not yet take are still in the socket, in order, for the next read.
-     * A yield after the recv would drop the bytes it holds; no yield would let the reader finish first.
-     */
-    @Test
-    fun aReaderCancelledAtItsYieldHasTakenNothingItDoesNotReturn() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            // A read's room starts at 1 KiB and grows to 2 KiB: 256 KiB is at least 128 reads, two yields' worth.
-            val total = 256 * 1024
-            withPair(
-                TransportConfig.Default
-                    .leaked()
-                    .withConnectTimeout(5.seconds)
-                    .withIo(IoTuning.Default.withReadBufferSize(1024.bytes)),
-            ) { client, peer ->
-                val data = BufferFactory.Default.allocate(total.bytes)
-                for (i in 0 until total) data.writeByte((i % 251).toByte())
-                data.resetForRead()
-                peer.writeFully(data, 10.seconds) // all of it is buffered before the first read
-                data.freeIfNeeded()
-                val oneThread = Dispatchers.Default.limitedParallelism(1)
-                var consumed = 0
-                val reader =
-                    launch(oneThread) {
-                        while (consumed < total) {
-                            val b = client.readBuffer(5.seconds)
-                            try {
-                                while (b.remaining() > 0) {
-                                    check(b.readByte() == (consumed % 251).toByte()) { "byte $consumed" }
-                                    consumed++
-                                }
-                            } finally {
-                                b.freeIfNeeded()
-                            }
-                        }
-                    }
-                launch(oneThread) {
-                    // Runs only when the reader gives up the thread; cancels once it has taken some bytes.
-                    while (consumed == 0) yield()
-                    reader.cancel()
-                }
-                reader.join()
-                assertTrue(consumed in 1 until total, "the reader yielded before finishing: it took $consumed of $total")
-                while (consumed < total) {
-                    val b = client.readBuffer(5.seconds)
-                    try {
-                        while (b.remaining() > 0) {
-                            check(b.readByte() == (consumed % 251).toByte()) { "bytes lost at the yield: byte $consumed" }
-                            consumed++
-                        }
-                    } finally {
-                        b.freeIfNeeded()
-                    }
-                }
-            }
-        }
 
     /** The read deadline is the read's own timeout leaf, never the platform's: the ring's cancel is not a kernel `ETIMEDOUT`. */
     @Test
@@ -621,6 +565,68 @@ class LinuxDirectTcpTests {
     private companion object {
         const val BIG = 1024 * 1024
     }
+
+    /**
+     * A reader that always finds data yields, and yields BEFORE its recv: its sibling on the same thread runs at the
+     * yield and cancels it, and the bytes it did not yet take are still in the socket, in order, for the next read.
+     * A yield after the recv would drop the bytes it holds; no yield would let the reader finish first.
+     */
+    @Test
+    fun aReaderCancelledAtItsYieldHasTakenNothingItDoesNotReturn() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            // A read's room is asked for as 1 to 2 KiB, and is 4 where the pool has nothing smaller: 256 reads at least, some yields' worth.
+            val total = 1024 * 1024
+            withPair(
+                TransportConfig.Default
+                    .leaked()
+                    .withConnectTimeout(5.seconds)
+                    .withIo(IoTuning.Default.withReadBufferSize(1024.bytes)),
+            ) { client, peer ->
+                val sending =
+                    launch(Dispatchers.Default) {
+                        val data = BufferFactory.Default.allocate(total.bytes)
+                        for (i in 0 until total) data.writeByte((i % 251).toByte())
+                        data.resetForRead()
+                        peer.writeFully(data, 30.seconds)
+                        data.freeIfNeeded()
+                    }
+                val oneThread = Dispatchers.Default.limitedParallelism(1)
+                var consumed = 0
+                val reader =
+                    launch(oneThread) {
+                        while (consumed < total) {
+                            val b = client.readBuffer(5.seconds)
+                            try {
+                                while (b.remaining() > 0) {
+                                    check(b.readByte() == (consumed % 251).toByte()) { "byte $consumed" }
+                                    consumed++
+                                }
+                            } finally {
+                                b.freeIfNeeded()
+                            }
+                        }
+                    }
+                launch(oneThread) {
+                    // Runs only when the reader gives up the thread; cancels once it has taken some bytes.
+                    while (consumed == 0) yield()
+                    reader.cancel()
+                }
+                reader.join()
+                assertTrue(consumed in 1 until total, "the reader yielded before finishing: it took $consumed of $total")
+                while (consumed < total) {
+                    val b = client.readBuffer(5.seconds)
+                    try {
+                        while (b.remaining() > 0) {
+                            check(b.readByte() == (consumed % 251).toByte()) { "bytes lost at the yield: byte $consumed" }
+                            consumed++
+                        }
+                    } finally {
+                        b.freeIfNeeded()
+                    }
+                }
+                sending.join()
+            }
+        }
 }
 
 /** A write the test observes: counts the sink's reads of its buffer (once its owner armed it) and says when it ended. */
@@ -700,3 +706,7 @@ private class SinkRig(
         platform.posix.close(theirs)
     }
 }
+
+internal class EpollDirectTcpTests : LinuxDirectTcpContract(LinuxEngine.Epoll)
+
+internal class LinuxDirectTcpTests : LinuxDirectTcpContract(LinuxEngine.Ring)

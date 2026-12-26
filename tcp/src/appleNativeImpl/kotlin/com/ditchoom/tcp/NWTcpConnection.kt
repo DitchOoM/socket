@@ -19,7 +19,6 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_protocol
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_version
 import com.ditchoom.tcp.nwhelpers.nw_helper_unsatisfied_reason
 import com.ditchoom.transport.AttemptVerdict
-import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.Dialling
 import com.ditchoom.transport.IoFault
@@ -65,33 +64,32 @@ internal class NWTcpConnection internal constructor(
     // 0=invalid/setup, 1=waiting, 2=preparing, 3=ready, 4=failed, 5=cancelled
     override suspend fun open(to: Dial) {
         val identity = config.tls?.clientIdentity?.toNwIdentity(forServer = false)
-        val ready =
-            try {
-                connectAll(to, identity)
-            } catch (e: Throwable) {
-                // A close during the connect cancelled its connections: that is the close's doing, not a failed connect.
-                if (closedLocally &&
-                    e !is kotlinx.coroutines.CancellationException
-                ) {
-                    throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Connect))
-                }
-                throw e
-            }
-        config.tls?.let { tls ->
-            handshake =
+        claim.dialing(letGo = { withRelease { it.abort() } }) {
+            val ready =
                 try {
-                    nwHandshake(ready.conn, tls).also { shookHands(PeerProof.atHandshakeEnd(it.version, tls.certificateCheck)) }
+                    connectAll(to, identity)
                 } catch (e: Throwable) {
-                    ready.release.abort()
+                    // A close or an abort during the connect cancelled its attempt: that is the close's doing, not a failed connect.
+                    if (closedLocally && e !is kotlinx.coroutines.CancellationException) throw closedWhileOpening(SocketOperation.Connect)
                     throw e
                 }
+            config.tls?.let { tls ->
+                handshake =
+                    try {
+                        nwHandshake(ready.conn, tls).also { shookHands(PeerProof.atHandshakeEnd(it.version, tls.certificateCheck)) }
+                    } catch (e: Throwable) {
+                        ready.release.abort()
+                        throw e
+                    }
+            }
+            adopt(ready.conn, ready.release)
+            // Given once it is adopted: a close after this step finds it, and one before it found nothing to end.
+            if (claim.give(ready.release) == SocketClaim.Given.TooLate) {
+                ready.release.abort()
+                throw closedWhileOpening(SocketOperation.Connect)
+            }
         }
-        adopt(ready.conn, ready.release)
-        // Closed after the connection was ready and before it was adopted: the close found nothing to end.
-        if (closedLocally) {
-            ready.release.abort()
-            throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Connect))
-        }
+        claim.handedOver(SocketOperation.Connect)
         this.connectionReady = true
     }
 
@@ -99,12 +97,12 @@ internal class NWTcpConnection internal constructor(
         to: Dial,
         identity: Any?,
     ): ReadyConnection =
-        when (val resolution = config.nameResolution) {
+        when (config.nameResolution) {
             // Network.framework resolves the name and races the families itself (RFC 8305): endpoints given are dialed as they are.
             // It does not say which address it is about to dial, so with a check to ask the name is resolved here.
             NameResolution.Platform ->
                 when (config.transport.dialling) {
-                    is Dialling.Checked -> raceEndpoints(resolution.endpointsOf(to), to, identity)
+                    is Dialling.Checked -> raceEndpoints(config.transport.endpointsOf(to), to, identity)
                     Dialling.Unchecked ->
                         when (to) {
                             is Dial.HostPort -> connectTo(to.host.nwText(), to.port.number, to.identity, Dialed.Target(to), identity)
@@ -112,7 +110,7 @@ internal class NWTcpConnection internal constructor(
                         }
                 }
             // TLS sends the name, not the literal, and checks the certificate against it.
-            is NameResolution.Via -> raceEndpoints(resolution.endpointsOf(to), to, identity)
+            is NameResolution.Via -> raceEndpoints(config.transport.endpointsOf(to), to, identity)
         }
 
     private suspend fun raceEndpoints(

@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.update
 
 /**
  * Closes of sockets that have begun and not ended, whatever engine carries the sockets: a goodbye still draining counts. It knows nothing
- * of a ring. The sockets reach it through [com.ditchoom.io.loop.uring.IoUringManager] while the ring is the only engine of TCP.
+ * of an engine: the ring's sockets reach one through [com.ditchoom.io.loop.uring.IoUringManager], a loop's through [SeatedDescriptor].
  */
 internal class CloseAccounts {
     private val counted = MutableStateFlow(0)

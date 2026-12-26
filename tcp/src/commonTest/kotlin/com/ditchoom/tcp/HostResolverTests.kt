@@ -87,7 +87,7 @@ class HostResolverTests {
             if (answer is Resolution.Failed) {
                 val expected =
                     if (tcpAvailable()) {
-                        listOf(ResolveFailure.NotFound, ResolveFailure.TimedOut, ResolveFailure.NoNetwork)
+                        listOf(ResolveFailure.Unexplained, ResolveFailure.TimedOut, ResolveFailure.NoNetwork)
                     } else {
                         listOf(ResolveFailure.Unsupported)
                     }

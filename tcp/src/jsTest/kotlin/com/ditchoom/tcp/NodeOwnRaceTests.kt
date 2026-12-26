@@ -129,9 +129,9 @@ class NodeOwnRaceTests {
             if (!isNodeJs) return@runTestNoTimeSkipping
             val why = dialFailure("this.host.does.not.exist.invalid", 80, config)
             val unknown = assertIs<TransportFailure.UnknownHost>(assertIs<Unreachable>(why).why)
-            // ENOTFOUND is the name having no address; EAI_AGAIN (the resolver not answering) is the sandbox's, and is typed too.
+            // ENOTFOUND is no address, and not why; EAI_AGAIN (the resolver not answering) is the sandbox's, and is typed too.
             if (unknown is TransportFailure.UnknownHost.ResolveFailed) {
-                assertTrue(unknown.why == ResolveFailure.NotFound || unknown.why == ResolveFailure.TimedOut, "${unknown.why}")
+                assertTrue(unknown.why == ResolveFailure.Unexplained || unknown.why == ResolveFailure.TimedOut, "${unknown.why}")
             }
         }
 

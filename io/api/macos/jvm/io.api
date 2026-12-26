@@ -139,6 +139,7 @@ public final class com/ditchoom/io/ByteOutVerbsKt {
 }
 
 public abstract interface class com/ditchoom/io/ByteSink {
+	public fun afterMessage (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
 	public abstract fun isOpen ()Z
@@ -149,6 +150,7 @@ public abstract interface class com/ditchoom/io/ByteSink {
 }
 
 public final class com/ditchoom/io/ByteSink$DefaultImpls {
+	public static fun afterMessage (Lcom/ditchoom/io/ByteSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun close (Lcom/ditchoom/io/ByteSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeAvailable (Lcom/ditchoom/io/ByteSink;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/io/ByteSink;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -195,8 +197,10 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	protected final fun getOurSide ()Lcom/ditchoom/io/OurSide;
 	public final fun landed (Ljava/lang/Object;I)Ljava/lang/Object;
 	public final fun leave ()V
+	protected final fun linkOwesTurn ()Z
 	public final fun lookForLoss ()Lcom/ditchoom/io/LinkLoss;
 	public final fun lossSeen ()Lcom/ditchoom/io/LinkLoss;
+	protected final fun passTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readDone ()V
 	public final fun renew ()V
 	public final fun setMostUnused-LRkh7Os (J)V
@@ -218,12 +222,14 @@ public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
 	protected fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun flushed (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public final fun giveTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun owedBytes ()J
 	public final fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public final fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public final fun sendRunsNow-PUpKoNI (JLcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public final fun sendRunsWaiting-LYwIv6U (Ljava/lang/Object;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun turnDue ()Z
 	public final fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
 	public final fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -1001,11 +1007,15 @@ public abstract class com/ditchoom/io/ScopedReads {
 	public abstract fun frameWaiting-bf4m0lg (Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getDecoded ()Ljava/lang/Object;
 	public abstract fun getLent-Qf91F-g ()J
+	public final fun giveTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun isNotNow (Ljava/lang/Object;)Z
 	public fun landed (Ljava/lang/Object;I)Ljava/lang/Object;
+	protected fun linkOwesTurn ()Z
+	protected fun passTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun readDone ()V
 	public abstract fun takeNow (I)Ljava/lang/Object;
 	public abstract fun takeWaiting (Lcom/ditchoom/io/Deadline;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun turnDue ()Z
 	public fun waitThrew (Ljava/lang/Throwable;)Ljava/lang/Object;
 }
 
@@ -1020,6 +1030,7 @@ public abstract class com/ditchoom/io/ScopedSends {
 	public static synthetic fun closeAfterFlush$default (Lcom/ditchoom/io/ScopedSends;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Z
 	public fun flushed (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public abstract fun giveTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun owedBytes ()J
 	public abstract fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public abstract fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
@@ -1027,6 +1038,7 @@ public abstract class com/ditchoom/io/ScopedSends {
 	public fun sendRunsNow-PUpKoNI (JLcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public abstract fun sendRunsWaiting-LYwIv6U (Ljava/lang/Object;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun turnDue ()Z
 	public abstract fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
 	public abstract fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -1307,21 +1319,25 @@ public final class com/ditchoom/io/chunk/CancelledCaller : java/lang/Enum {
 public abstract interface class com/ditchoom/io/chunk/ChunkReads {
 	public fun getPlacesFrames ()Z
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public fun giveTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun handOver-xlL5s7w (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/pool/ByteSegments;
 	public fun late ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun left ()V
 	public abstract fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
+	public fun owesTurn ()Z
 	public fun placing (Lcom/ditchoom/io/decode/LoopFrameAsk;)V
 }
 
 public final class com/ditchoom/io/chunk/ChunkReads$DefaultImpls {
 	public static fun getPlacesFrames (Lcom/ditchoom/io/chunk/ChunkReads;)Z
 	public static fun giveBack (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/buffer/ReadBuffer;)V
+	public static fun giveTurn (Lcom/ditchoom/io/chunk/ChunkReads;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun handOver-xlL5s7w (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/pool/ByteSegments;
 	public static fun late (Lcom/ditchoom/io/chunk/ChunkReads;)Lcom/ditchoom/buffer/ReadBuffer;
 	public static fun left (Lcom/ditchoom/io/chunk/ChunkReads;)V
 	public static fun now (Lcom/ditchoom/io/chunk/ChunkReads;)Ljava/lang/Object;
+	public static fun owesTurn (Lcom/ditchoom/io/chunk/ChunkReads;)Z
 	public static fun placing (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/decode/LoopFrameAsk;)V
 }
 
@@ -1372,6 +1388,19 @@ public final class com/ditchoom/io/chunk/GatherStart : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/chunk/GatherStart;
 	public static fun values ()[Lcom/ditchoom/io/chunk/GatherStart;
+}
+
+public final class com/ditchoom/io/chunk/InlineRun {
+	public static final field Companion Lcom/ditchoom/io/chunk/InlineRun$Companion;
+	public static final field LONGEST I
+	public fun <init> ()V
+	public final fun answered ()V
+	public final fun giveTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun owesTurn ()Z
+	public final fun turnDue ()Z
+}
+
+public final class com/ditchoom/io/chunk/InlineRun$Companion {
 }
 
 public abstract interface class com/ditchoom/io/chunk/LastMessage {
@@ -1447,11 +1476,13 @@ public final class com/ditchoom/io/chunk/OwnedChunks : com/ditchoom/io/chunk/Chu
 	public final fun arrivedIn (Lcom/ditchoom/buffer/ReadBuffer;I)V
 	public fun getPlacesFrames ()Z
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public fun giveTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun handOver-xlL5s7w (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/pool/ByteSegments;
 	public fun late ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun left ()V
 	public fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
+	public fun owesTurn ()Z
 	public fun placing (Lcom/ditchoom/io/decode/LoopFrameAsk;)V
 }
 
@@ -3890,11 +3921,13 @@ public final class com/ditchoom/io/pipe/PieceSource : com/ditchoom/io/chunk/Chun
 	public final fun endRead ()Lcom/ditchoom/io/pipe/PieceInbox$Peer;
 	public fun getPlacesFrames ()Z
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public fun giveTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun handOver-xlL5s7w (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/pool/ByteSegments;
 	public fun late ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun left ()V
 	public fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
+	public fun owesTurn ()Z
 	public fun placing (Lcom/ditchoom/io/decode/LoopFrameAsk;)V
 	public final fun renew ()V
 }
@@ -3966,11 +3999,13 @@ public final class com/ditchoom/io/pipe/TunnelSends : com/ditchoom/io/ScopedSend
 	public fun closeAfterFlush (Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Z
 	public fun flushed (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun giveTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun owedBytes ()J
 	public fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public fun sendRunsWaiting-LYwIv6U (Ljava/lang/Object;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun turnDue ()Z
 	public fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
 	public fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

@@ -9,6 +9,7 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformCode
+import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
@@ -245,9 +246,10 @@ class WrapNodeErrorMappingTests {
     @Test
     fun n10_n11_aNameThatDoesNotResolveIsAnUnknownHostByItsCodeNotItsText() {
         listOf("ENOTFOUND", "EAI_NONAME", "EAI_NODATA").forEach {
-            assertIs<TransportFailure.UnknownHost.NoAddress>(failureOf(it, dialing), it)
+            val failed = assertIs<TransportFailure.UnknownHost.ResolveFailed>(failureOf(it, dialing), it)
+            assertEquals(ResolveFailure.Unexplained, failed.why, it)
         }
-        assertIs<TransportFailure.UnknownHost.ResolveFailed>(failureOf("EAI_AGAIN", dialing))
+        assertEquals(ResolveFailure.TimedOut, assertIs<TransportFailure.UnknownHost.ResolveFailed>(failureOf("EAI_AGAIN", dialing)).why)
     }
 
     /** libuv's name on Windows for WSAECONNABORTED of a queued write: the system ended the connection, and not a close of ours. */

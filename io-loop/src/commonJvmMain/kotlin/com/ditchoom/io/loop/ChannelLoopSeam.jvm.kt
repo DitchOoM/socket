@@ -10,13 +10,15 @@ import java.nio.channels.SelectionKey
 actual class SeatKey internal constructor(
     internal val key: SelectionKey,
 ) {
-    actual fun isValid(): Boolean = key.isValid
+    actual fun standing(): SeatStanding = if (key.isValid) SeatStanding.Seated else SeatStanding.Gone
 
     actual var interest: Int
         get() = key.interestOps()
         set(value) {
             key.interestOps(value)
         }
+
+    actual val reports: Reports get() = Reports.WhileReady
 }
 
 /** NIO's selector: the seat's poller is the JDK stack's, one class, so the loop's calls into it stay direct. */

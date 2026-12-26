@@ -8,6 +8,7 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.PendingRuns
@@ -17,6 +18,7 @@ import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.Failure
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.yield
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -86,6 +88,21 @@ open class ChunkedSends(
     /** The link is over ([close]). */
     @Volatile
     private var over = false
+
+    // The messages sent with no turn for the others of the caller's thread. Several senders may count at once: a count can be lost then, and
+    // the run is longer by it. Not an [InlineRun]: some links make their sends for every message.
+    private var calls = 0
+
+    final override fun turnDue(): Boolean {
+        if (calls >= InlineRun.LONGEST - 1) return true
+        calls++
+        return false
+    }
+
+    final override suspend fun giveTurn() {
+        calls = 0
+        yield()
+    }
 
     final override fun sendNow(
         bytes: ReadBuffer,

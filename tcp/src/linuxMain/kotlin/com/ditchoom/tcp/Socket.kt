@@ -1,11 +1,6 @@
 package com.ditchoom.tcp
 
-/**
- * Linux implementation using io_uring for async I/O with OpenSSL TLS support.
- */
-internal actual fun TcpConnection.Companion.allocate(config: TcpConfig): TcpClientConnection = LinuxTcpConnection(config)
+/** TCP runs on the owned loops, over epoll, TLS too. */
+internal actual fun TcpConnection.Companion.allocate(config: TcpConfig): TcpClientConnection = EpollTcpClientConnection(config)
 
-/**
- * Linux server socket implementation using io_uring for async accept.
- */
-internal actual fun PlatformTcpListener.Companion.allocate(config: TcpConfig): PlatformTcpListener = LinuxTcpListener(config)
+internal actual fun PlatformTcpListener.Companion.allocate(config: TcpConfig): PlatformTcpListener = EpollTcpListener(config)

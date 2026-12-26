@@ -10,7 +10,9 @@ import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -104,5 +106,51 @@ class SeatReaderSharedTest {
             reader.unread(first)
             assertSame(first, reader.read { error("eof") })
             assertTrue(reader.read { error("eof") }.firstByte() == 2)
+        }
+
+    /** The channel always has bytes, so no read ever waits: the reader gives its thread up before every 64th, and takes nothing first. */
+    @Test
+    fun aReaderThatAlwaysFindsBytesLetsTheOthersOfItsThreadRunBeforeEvery64thRead() =
+        runTest {
+            val chunks = Chunks()
+            val reader = SeatReader(Script(chunks = 127), chunks, NoArms())
+            var reads = 0
+            val seen = ArrayList<Int>()
+            val others =
+                launch {
+                    while (true) {
+                        seen += reads
+                        assertEquals(reads, chunks.taken, "a turn given with a buffer in hand")
+                        yield()
+                    }
+                }
+            repeat(127) {
+                assertEquals(it + 1, reader.read { error("eof") }.firstByte())
+                reads++
+            }
+            others.cancel()
+            assertEquals(listOf(63, 126), seen)
+        }
+
+    @Test
+    fun aReaderCancelledAtItsTurnLosesNoBytes() =
+        runTest {
+            val reader = SeatReader(Script(chunks = 100), Chunks(), NoArms())
+            var last = 0
+            val reading = launch { while (true) last = reader.read { error("eof") }.firstByte() }
+            launch { reading.cancel() }
+            reading.join()
+            assertEquals(63, last, "it was cancelled where it gave its thread up")
+            assertEquals(64, reader.read { error("eof") }.firstByte())
+        }
+
+    /** A look at the channel that is no read (a half-close asks whether the link is lost) is answered whatever the run of reads. */
+    @Test
+    fun aLookIsAnsweredWhileAReadOwesTheOthersTheirTurn() =
+        runTest {
+            val reader = SeatReader(Script(chunks = 64), Chunks(), NoArms())
+            repeat(63) { reader.read { error("eof") } }
+            assertTrue(reader.owesTurn())
+            assertEquals(64, (reader.readNow { error("eof") } as PlatformBuffer).firstByte())
         }
 }

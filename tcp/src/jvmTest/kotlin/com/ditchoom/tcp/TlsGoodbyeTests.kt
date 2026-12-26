@@ -17,6 +17,9 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.SendBudget
+import com.ditchoom.io.loop.ChannelLoop
+import com.ditchoom.io.loop.LoopStopped
+import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
@@ -28,6 +31,7 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.tcp.RawTlsPeer.Seen
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
+import com.ditchoom.tcp.internal.seat.SeatTcpConnection
 import com.ditchoom.transport.Buffers
 import com.ditchoom.transport.BuffersEnded
 import com.ditchoom.transport.Ended
@@ -46,6 +50,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CountDownLatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -191,6 +196,37 @@ class TlsGoodbyeTests {
             s.peer.asksWhileItWaits()
             val seen = s.peerSees()
             assertTrue(Seen.CloseNotify !in seen && seen.last() != Seen.Fin, "a cut write ended as a normal end: $seen")
+        }
+
+    /** A close beside the reset of a cut message under TLS: the peer reads the reset, and no close_notify of ours. */
+    @Test
+    fun aCloseThatPassesTheResetSendsNoCloseNotify() =
+        withSession { s ->
+            val seat = (s.client as SeatTcpConnection).linkSeat
+            val held = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            seat.loop.submit(
+                object : LoopTask() {
+                    override fun run(loop: ChannelLoop) {
+                        held.countDown()
+                        release.await()
+                    }
+
+                    override fun gone(end: LoopStopped) = held.countDown()
+                },
+            )
+            held.await()
+            seat.abort()
+            s.client.close()
+            try {
+                // The end is told once the close is through, its part in the background too: only then the loop goes on.
+                s.facts()
+            } finally {
+                release.countDown()
+            }
+            // macOS may drop a reset sent right behind data: the peer asks once more.
+            s.peer.asksWhileItWaits()
+            assertEquals(listOf<Seen>(Seen.Reset), s.peerSees())
         }
 
     /** TLS cannot take a cut record back, so nothing can follow it: the peer hears that at once, and not when the app closes. */

@@ -147,8 +147,13 @@ class SelectorTcpListener(
                     }
                 }
             }
+        val loop =
+            ChannelLoopGroup.shared.next { none ->
+                server.closeQuietly()
+                throw wrapJvmException(none, WhileDialing.Binding(at.port))
+            }
         // A loop that dies under the listener closes it, which ends the flow.
-        val bound = Listener.Bound(server, ReadinessSeat(server, ChannelLoopGroup.shared.next()) { server.closeQuietly() })
+        val bound = Listener.Bound(server, ReadinessSeat(server, loop) { server.closeQuietly() })
         listener.set(bound)
         return when (tls) {
             null -> flow { acceptEach(bound) { channel -> handOverOrRefuse(channel)?.let { handOff(it) } } }
@@ -235,7 +240,7 @@ class SelectorTcpListener(
         when (accepted) {
             Found.NoneQueued ->
                 when (bound.seat.awaitIncoming()) {
-                    Readiness.Ready -> Unit
+                    Readiness.Ready, Readiness.Refused -> Unit
                     Readiness.Closed -> throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Accept))
                 }
             is Found.Connection -> Unit

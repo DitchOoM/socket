@@ -1,0 +1,21 @@
+package = com.ditchoom.io.loop.epoll
+---
+#include <errno.h>
+#include <stddef.h>
+#include <sys/epoll.h>
+#include <time.h>
+#include <unistd.h>
+
+// epoll_pwait2 (Linux 5.11), whose timeout counts nanoseconds: how many events, or the negative errno. By number, since the C library
+// Kotlin links against is older than the call; it has one number on every architecture.
+static inline int ditchoom_epoll_wait_nanos(int epfd, void *events, int room, long long nanos) {
+    struct timespec timeout = {(time_t)(nanos / 1000000000LL), (long)(nanos % 1000000000LL)};
+    long found = syscall(441, epfd, events, room, &timeout, NULL, (size_t)8);
+    return found < 0 ? -errno : (int)found;
+}
+
+// epoll_wait: how many events, or the negative errno. No end to the wait with -1.
+static inline int ditchoom_epoll_wait_millis(int epfd, void *events, int room, int millis) {
+    int found = epoll_wait(epfd, (struct epoll_event *)events, room, millis);
+    return found < 0 ? -errno : found;
+}

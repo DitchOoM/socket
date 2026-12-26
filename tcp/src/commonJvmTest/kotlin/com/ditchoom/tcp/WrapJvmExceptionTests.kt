@@ -121,7 +121,8 @@ class WrapJvmExceptionTests {
     fun unknownHostException_mapsToSocketUnknownHostException() {
         val original = UnknownHostException("bad.host")
         val result = english(original, WhileDialing.To(Dialed.Target(Dial("bad.host", 80))))
-        val unknown = assertIs<TransportFailure.UnknownHost>(result.failure)
+        val unknown = assertIs<TransportFailure.UnknownHost.ResolveFailed>(result.failure)
+        assertEquals(ResolveFailure.Unexplained, unknown.why, "the JDK has one exception for every failure of a lookup")
         assertEquals("bad.host", unknown.name.ascii)
         assertSame(original, result.cause)
     }
@@ -298,12 +299,12 @@ class WrapJvmExceptionTests {
     // ==================== DNS resolution (JvmHostResolver) ====================
 
     @Test
-    fun jvmResolver_unknownHost_isAFailedAnswerNamingNotFound() =
+    fun jvmResolver_unknownHost_isAFailedAnswerThatDoesNotSayWhy() =
         runTestNoTimeSkipping {
             val answer = HostResolver.platform().resolve(Host.Localhost.let { Host("this.host.does.not.exist.invalid") as Host.Name })
             val failed = assertIs<Resolution.Failed>(answer)
             assertEquals("this.host.does.not.exist.invalid", failed.name.ascii)
-            assertEquals(ResolveFailure.NotFound, failed.why)
+            assertEquals(ResolveFailure.Unexplained, failed.why)
         }
 
     // ==================== Integration: read from closed peer ====================

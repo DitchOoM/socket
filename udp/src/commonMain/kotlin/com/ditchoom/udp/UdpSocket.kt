@@ -19,8 +19,8 @@ val MAX_UDP_DATAGRAM_SIZE: ByteCount = 65507.bytes
 /**
  * The default [BufferFactory] each channel allocates its per-datagram receive payload from when a
  * caller does not inject its own. This is the platform's proven native-capable factory — [BufferFactory.Default]
- * on the JVM/Android (a NIO-writable direct buffer), a native deterministic factory on Linux/Apple (io_uring
- * `recvmsg` / `recvfrom` and `NWConnection` all require raw native memory, which `BufferFactory.Default` is
+ * on the JVM/Android (a NIO-writable direct buffer), a native deterministic factory on Linux/Apple (`recvmsg` / `recvfrom`
+ * and `NWConnection` all require raw native memory, which `BufferFactory.Default` is
  * *not* on Linux). Kept per-platform via `expect`/`actual` so the default never changes a platform's existing,
  * validated allocation strategy.
  */
@@ -116,10 +116,10 @@ expect object UdpSocket {
 
     /**
      * Resolve [host] on [port] to a [SocketAddress] that owns its platform representation (zero-alloc reuse
-     * as a send target, RFC §4). Numeric literals resolve without a DNS lookup; hostnames perform real
-     * DNS off the caller's thread, through this platform's own resolver. A name that does not resolve throws
+     * as a send target, RFC §4). Numeric literals resolve without a DNS lookup; a name is looked up off the caller's thread, by the
+     * resolver every connect uses, for as long as the caller waits. A name without an address throws
      * [TransportException][com.ditchoom.transport.TransportException] with
-     * [UnknownHost.ResolveFailed][com.ditchoom.transport.TransportFailure.UnknownHost.ResolveFailed], on every platform.
+     * [UnknownHost][com.ditchoom.transport.TransportFailure.UnknownHost], on every platform.
      */
     suspend fun resolve(
         host: Host,

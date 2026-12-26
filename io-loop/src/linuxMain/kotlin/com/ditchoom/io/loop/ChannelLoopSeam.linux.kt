@@ -13,25 +13,41 @@ import platform.posix.CLOCK_MONOTONIC
 import platform.posix.clock_gettime
 import platform.posix.getenv
 import platform.posix.timespec
+import kotlin.concurrent.Volatile
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.Worker
 
-/** A worker is a platform thread of its own; the loop blocks only in its poller, so nothing else shares it. */
+/** A worker is a platform thread of its own, made at [start]; the loop blocks only in its poller, so nothing else shares it. */
 @InternalIoApi
 actual class LoopThread actual constructor(
-    name: String,
+    private val name: String,
     private val body: Runnable,
 ) {
-    private val worker = Worker.start(name = name)
+    private sealed interface Thread {
+        data object None : Thread
+
+        class Of(
+            val worker: Worker,
+        ) : Thread
+    }
+
+    @Volatile
+    private var thread: Thread = Thread.None
 
     actual fun start() {
+        val worker = Worker.start(name = name)
+        thread = Thread.Of(worker)
         worker.executeAfter(0L) {
             body.run()
             worker.requestTermination(processScheduledJobs = false)
         }
     }
 
-    actual fun isCurrent(): Boolean = Worker.current == worker
+    actual fun isCurrent(): Boolean =
+        when (val now = thread) {
+            Thread.None -> false
+            is Thread.Of -> Worker.current == now.worker
+        }
 }
 
 @InternalIoApi

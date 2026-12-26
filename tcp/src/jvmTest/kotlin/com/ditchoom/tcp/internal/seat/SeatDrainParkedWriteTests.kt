@@ -141,6 +141,21 @@ class SeatDrainParkedWriteTests {
             assertEquals(listOf("reset"), held.ends, "a clean end after a part of the message")
         }
 
+    /** The reset is queued when the seat ends for another reason: what ends it first resets, or an end would go ahead of the reset. */
+    @Test
+    fun aSeatThatFailsBeforeItsResetRunsEndsWithTheReset(): Unit =
+        runBlocking(Dispatchers.Default) {
+            client.configureBlocking(false)
+            val held = HeldWrites(NioSeatChannel(client), EndFinds.TheConnection)
+            val seat = TcpSeat(held, TcpSeat.loops.next { throw it }, CountingChunks())
+            seat.loop.barrier {
+                seat.abort()
+                seat.loopStopped(LoopStopped(IllegalStateException("stopped by the test")))
+            }
+            seat.loop.barrier()
+            assertEquals(listOf("reset"), held.ends.distinct())
+        }
+
     /** The peer reset the connection before our FIN: the seat ends as a failed one, its close is over, and the loop serves on. */
     @Test
     fun anEndThatFindsTheConnectionGoneEndsTheSeatAndNotTheLoop(): Unit =
@@ -161,7 +176,7 @@ class SeatDrainParkedWriteTests {
     ): Triple<TcpSeat, HeldWrites, Deferred<Result<Int>>> {
         client.configureBlocking(false)
         val held = HeldWrites(NioSeatChannel(client), finds)
-        val seat = TcpSeat(held, TcpSeat.loops.next(), CountingChunks())
+        val seat = TcpSeat(held, TcpSeat.loops.next { throw it }, CountingChunks())
         // More than the send and receive buffers hold, with the peer not reading: the write is partial and parks.
         val big =
             BufferFactory.Default

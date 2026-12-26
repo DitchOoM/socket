@@ -9,7 +9,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -22,11 +21,11 @@ import kotlin.test.assertFalse
 class LinuxListenerTlsTests {
     private val at = BindTo.loopback(LocalPort.Ephemeral)
 
-    private fun listener(whenMade: (LinuxTcpListener) -> Unit): Pair<LinuxTcpListener, CompletableDeferred<LinuxServerTls>> {
+    private fun listener(whenMade: (EpollTcpListener) -> Unit): Pair<EpollTcpListener, CompletableDeferred<LinuxServerTls>> {
         val made = CompletableDeferred<LinuxServerTls>()
-        lateinit var listener: LinuxTcpListener
+        lateinit var listener: EpollTcpListener
         listener =
-            LinuxTcpListener(TcpConfig.server(TransportConfig.Default.leaked(), testServerTls()), Dispatchers.Default) { config ->
+            EpollTcpListener(TcpConfig.server(TransportConfig.Default.leaked(), testServerTls())) { config ->
                 LinuxServerTls.of(config).also {
                     made.complete(it)
                     whenMade(listener)

@@ -15,6 +15,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
@@ -118,9 +119,9 @@ class LoopStopAndClockTests {
                 loop
             }
         var slow: ChannelLoop? = null
-        val loser = thread(name = "slow-next") { slow = group.next() }
+        val loser = thread(name = "slow-next") { slow = group.next { throw it } }
         assertTrue(firstMade.await(10, TimeUnit.SECONDS))
-        val fast = group.next()
+        val fast = group.next { throw it }
         otherWon.countDown()
         loser.join(10_000)
         assertSame(fast, slow, "both callers got the loop in the slot")
@@ -128,6 +129,31 @@ class LoopStopAndClockTests {
         assertFailsWith<ClosedSelectorException>("the dropped loop's selector was left open") {
             dropped.attach(pipe().source(), SelectionKey.OP_READ, Silent)
         }
+    }
+
+    /** The system gives no thread: whoever got the loop from the group meanwhile is told that it stopped, and waits for nothing. */
+    @Test
+    fun aLoopTheSystemGivesNoThreadIsStoppedAndItsPlaceIsTriedAgain() {
+        val threads = AtomicInteger()
+        val unstarted = AtomicReference<ChannelLoop>()
+        val group =
+            ChannelLoopGroup(1, "threadless") { name ->
+                ChannelLoop(name, SelectorPoller(selectedKeysOfThisRuntime()), { 0L }, Long.MAX_VALUE) { thread, body ->
+                    // A thread that was started already refuses its start, as one refuses that the system has no room for.
+                    if (threads.getAndIncrement() == 0) LoopThread(thread, {}).also { it.start() } else LoopThread(thread, body)
+                }.also { unstarted.compareAndSet(null, it) }
+            }
+        assertFailsWith<IllegalThreadStateException> { group.next { throw it } }
+        val told = ArrayBlockingQueue<String>(1)
+        unstarted.get().submit(
+            object : LoopTask() {
+                override fun run(loop: ChannelLoop) = told.put("ran")
+
+                override fun gone(end: LoopStopped) = told.put("gone")
+            },
+        )
+        assertEquals("gone", told.poll(10, TimeUnit.SECONDS), "a task handed to a loop without a thread waits for ever")
+        assertTrue(group.next { throw it }.isRunning)
     }
 
     @Test

@@ -33,9 +33,13 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * coroutine, which may run on a different thread.
  */
 @OptIn(ExperimentalAtomicApi::class)
-class ReadBufferSource(
+class ReadBufferSource internal constructor(
     config: TcpConfig,
+    /** For a source of one connection: whether that keeps buffers while its peer says nothing. */
+    whenQuiet: WhenQuiet,
 ) {
+    constructor(config: TcpConfig) : this(config, WhenQuiet.Keeps)
+
     /** Whether the source still keeps buffers for reuse: after [close] it keeps none, so each one given back is freed. */
     private enum class Life { Open, Closed }
 
@@ -45,15 +49,19 @@ class ReadBufferSource(
         when (val factory = config.bufferFactory) {
             // A pool over a pool frees the inner one's buffers instead of giving them back, so an application's own pool is read from directly.
             is BufferPool if factory !== BufferPool.io -> Memory.Applications(factory)
-            else ->
-                Memory.Own(
+            else -> {
+                val pool =
                     BufferPool(
                         threadingMode = ThreadingMode.MultiThreaded,
                         // The pool's own floor (64 KiB) would round every smaller read chunk up to it.
                         defaultBufferSize = config.io.readBufferSize,
                         factory = factory,
-                    ),
-                )
+                    )
+                when (whenQuiet) {
+                    WhenQuiet.Keeps -> Memory.Own(pool)
+                    is WhenQuiet.GivesBack -> Memory.OwnWhileBusy(pool, whenQuiet)
+                }
+            }
         }
 
     private val pool: BufferPool get() = memory.pool
@@ -61,22 +69,47 @@ class ReadBufferSource(
     private sealed interface Memory {
         val pool: BufferPool
 
+        /** A buffer came back to [pool]. */
+        fun cameBack() = Unit
+
+        fun trim()
+
+        /** Nothing is kept from now on. */
+        fun end() = trim()
+
         /** Kept for this source, and trimmed as it ends. */
         class Own(
             override val pool: BufferPool,
-        ) : Memory
+        ) : Memory {
+            override fun trim() = pool.trim()
+        }
+
+        /** Kept for this source while it is used, and trimmed when it is quiet too. */
+        class OwnWhileBusy(
+            override val pool: BufferPool,
+            whenQuiet: WhenQuiet.GivesBack,
+        ) : Memory {
+            private val quiet = QuietTrim(whenQuiet, ::trim)
+
+            override fun cameBack() = quiet.cameBack()
+
+            override fun trim() = pool.trim()
+
+            override fun end() {
+                quiet.close()
+                trim()
+            }
+        }
 
         /** Never trimmed here: what it keeps is the application's to say. */
         class Applications(
             override val pool: BufferPool,
-        ) : Memory
+        ) : Memory {
+            override fun trim() = Unit
+        }
     }
 
-    private fun trim() =
-        when (val from = memory) {
-            is Memory.Own -> from.pool.trim()
-            is Memory.Applications -> Unit
-        }
+    private fun cameBack() = if (life.load() === Life.Closed) memory.trim() else memory.cameBack()
 
     /**
      * Acquire a read buffer of at least [minSize] bytes, reused from the pool when one is available.
@@ -99,7 +132,7 @@ class ReadBufferSource(
     @InternalSocketApi
     fun giveBackRaw(buffer: PlatformBuffer) {
         pool.releaseRaw(buffer)
-        if (life.load() === Life.Closed) trim()
+        cameBack()
     }
 
     /**
@@ -110,7 +143,7 @@ class ReadBufferSource(
     @InternalSocketApi
     fun giveBack(buffer: ReadBuffer) {
         buffer.freeIfNeeded()
-        if (life.load() === Life.Closed) trim()
+        cameBack()
     }
 
     /**
@@ -121,7 +154,7 @@ class ReadBufferSource(
     @InternalSocketApi
     fun close() {
         life.store(Life.Closed)
-        trim()
+        memory.end()
     }
 
     /** Buffers this source has had to allocate: what reusing them saved shows as a count that stops growing. */

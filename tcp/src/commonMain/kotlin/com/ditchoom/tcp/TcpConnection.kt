@@ -25,6 +25,11 @@ import com.ditchoom.transport.tls.Tls
 interface TcpConnection :
     BidiStream,
     ByteSink {
+    @com.ditchoom.io.InternalIoApi
+    override suspend fun afterMessage() {
+        if (scopedSends.turnDue()) scopedSends.giveTurn()
+    }
+
     /** The local port this connection is bound to. */
     suspend fun localPort(): Int
 

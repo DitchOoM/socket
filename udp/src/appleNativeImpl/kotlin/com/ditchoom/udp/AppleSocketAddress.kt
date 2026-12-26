@@ -12,30 +12,20 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Zone
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.ResolveFailure
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.candidatesFor
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.allocPointerTo
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.set
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.value
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
-import platform.posix.AF_UNSPEC
-import platform.posix.AI_NUMERICHOST
-import platform.posix.SOCK_DGRAM
-import platform.posix.addrinfo
-import platform.posix.freeaddrinfo
-import platform.posix.getaddrinfo
 import platform.posix.sockaddr
 import platform.posix.sockaddr_in
 import platform.posix.sockaddr_in6
@@ -212,50 +202,11 @@ internal fun sockaddrToAppleEndpoint(addr: CPointer<sockaddr>): AppleEndpoint? {
 }
 
 /**
- * Resolve [host]:[port] through `getaddrinfo` into an [AppleEndpoint]. [numericOnly] adds
- * `AI_NUMERICHOST` to skip DNS (the literal fast path). Prefers the first IPv4 result for loopback
- * determinism. Returns `null` on failure, and tells [failed] the code.
+ * The Apple resolver behind [UdpSocket.resolve]. A literal needs no lookup; a name is looked up as every connect's is
+ * ([NameResolution.Platform]), and its first IPv4 address taken, else its first. The result owns its resolved address for zero-alloc reuse
+ * as a send target.
  */
-@ExperimentalDatagramApi
-internal fun resolveViaGetaddrinfo(
-    host: String,
-    port: Int,
-    numericOnly: Boolean,
-    failed: (code: Int) -> Unit = {},
-): AppleEndpoint? =
-    memScoped {
-        val hints = alloc<addrinfo>()
-        hints.ai_family = AF_UNSPEC
-        hints.ai_socktype = SOCK_DGRAM
-        if (numericOnly) hints.ai_flags = AI_NUMERICHOST
-        val resultPtr = allocPointerTo<addrinfo>()
-        val rc = getaddrinfo(host, port.toString(), hints.ptr, resultPtr.ptr)
-        if (rc != 0) return@memScoped null.also { failed(rc) }
-        try {
-            var chosen: CPointer<sockaddr>? = null
-            var node: CPointer<addrinfo>? = resultPtr.value
-            while (node != null) {
-                val ai = node.pointed
-                val sa = ai.ai_addr
-                if (sa != null) {
-                    if (chosen == null) chosen = sa
-                    if (ai.ai_family == AF_INET) {
-                        chosen = sa
-                        break
-                    }
-                }
-                node = ai.ai_next
-            }
-            chosen?.let { sockaddrToAppleEndpoint(it) }
-        } finally {
-            freeaddrinfo(resultPtr.value)
-        }
-    }
-
-/**
- * The Apple hostname resolver behind [UdpSocket.resolve]. Numeric literals resolve with no lookup; hostnames perform real
- * DNS via `getaddrinfo` off the caller's dispatcher.
- */
+@OptIn(InternalSocketApi::class)
 @ExperimentalDatagramApi
 internal object AppleSocketAddressResolver {
     suspend fun resolve(
@@ -265,12 +216,8 @@ internal object AppleSocketAddressResolver {
         when (host) {
             is Host.Literal -> AppleSocketAddress(host.address.withIndexedZone(), port)
             is Host.Name -> {
-                var why: ResolveFailure = ResolveFailure.NotFound
-                val endpoint =
-                    withContext(Dispatchers.Default) {
-                        resolveViaGetaddrinfo(host.lookup, port.number, numericOnly = false) { why = lookupFailureOf(it) }
-                    } ?: host.notResolved(why)
-                AppleSocketAddress(endpoint.ip, port)
+                val found = NameResolution.Platform.candidatesFor(host)
+                AppleSocketAddress((found.firstOrNull { it is IpAddress.V4 } ?: found.first()).withIndexedZone(), port)
             }
         }
 }

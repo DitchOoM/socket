@@ -3,7 +3,6 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
@@ -42,7 +41,7 @@ class LinuxCloseWriteAfterGoodbyeTests {
                 try {
                     assertEquals<Any?>(End.PeerFinished, client.read(Deadline.Within(10.seconds)) { }.fold({ "bytes" }, { it }))
                     closed.await()
-                    IoUringManager.awaitClosesEnded()
+                    OpenSockets.awaitClosesEnded()
                     assertEquals<Any?>("done", client.closeWrite().fold({ "done" }, { it }))
                 } finally {
                     client.close()

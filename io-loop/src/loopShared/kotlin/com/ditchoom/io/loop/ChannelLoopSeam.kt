@@ -2,6 +2,7 @@ package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
 import kotlinx.coroutines.Runnable
+import kotlin.jvm.JvmInline
 
 /*
  * What a ChannelLoop asks of its OS, one actual per target: NIO's selector on the JVM and Android (commonJvmMain), epoll on
@@ -19,14 +20,37 @@ object Ops {
     const val ACCEPT = 16
 }
 
+/** Whether a poller watches a seated socket as its key asks. */
+@InternalIoApi
+sealed interface SeatStanding {
+    data object Seated : SeatStanding
+
+    /** The socket was closed or unseated: nothing will be ready again. */
+    data object Gone : SeatStanding
+
+    /** The system did not take the socket, or a change of its interest, for [failure]: what waits for its readiness would wait for ever. */
+    class Refused(
+        val failure: Exception,
+    ) : SeatStanding
+}
+
+/** The proof that no poller watches a descriptor any more, made only where that became true: what may close it asks for one. */
+@InternalIoApi
+@JvmInline
+value class OffThePoller internal constructor(
+    internal val token: Int,
+)
+
 /** A socket's registration with a [SeatPoller]: its interest, and whether the OS still has it. Loop thread only. */
 @InternalIoApi
 expect class SeatKey {
-    /** False once the socket was closed or unseated: nothing will be ready again. */
-    fun isValid(): Boolean
+    /** Read after the seat was made and after each change of [interest]. */
+    fun standing(): SeatStanding
 
     /** The [Ops] the poller watches the socket for. */
     var interest: Int
+
+    val reports: Reports
 }
 
 /**

@@ -2,8 +2,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -28,7 +26,7 @@ class LinuxUdpRingTests {
     fun anIdleReceiveHasNoDeadline() =
         runBlocking {
             IoUringManager.cleanup()
-            val socket = UdpSocket.bind(BindTo.loopback(LocalPort.Ephemeral))
+            val socket = boundLoopbackIoUringChannel().channel
             val receiver = launch(start = CoroutineStart.UNDISPATCHED) { socket.receiveCopied() }
             IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) }
             val held = IoUringManager.diagnosticSnapshot().lines().filter { "op=RECVMSG" in it }
@@ -44,7 +42,7 @@ class LinuxUdpRingTests {
         runBlocking {
             IoUringManager.cleanup()
             assertEquals(0, IoUringManager.activeSockets, "a socket another test opened is still counted")
-            val socket = UdpSocket.bind(BindTo.loopback(LocalPort.Ephemeral))
+            val socket = boundLoopbackIoUringChannel().channel
             val payload =
                 BufferFactory.deterministic().allocate(1.bytes).apply {
                     writeBytes("x".encodeToByteArray())

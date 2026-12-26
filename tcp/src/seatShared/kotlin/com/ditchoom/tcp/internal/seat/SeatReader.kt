@@ -2,6 +2,7 @@ package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.tcp.ChunkUse
@@ -11,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.yield
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -67,6 +69,18 @@ internal class SeatReader(
 
     /** Whether a [readNow] just found the channel empty: the read after it waits at once, and does not ask the channel again. */
     private var looked = Looked.NotYet
+
+    /** Reader only: the reads answered from the channel at once, in a row. A field, not an [InlineRun]: an idle connection pays for every object. */
+    private var inline = 0
+
+    /** Reader only: whether the next [read] lets the others on its thread run before it asks the channel. */
+    fun owesTurn(): Boolean = inline >= InlineRun.LONGEST - 1
+
+    /** Lets the others on the caller's thread run before the next read. */
+    suspend fun giveTurn() {
+        inline = 0
+        yield()
+    }
 
     /** [read] within [timeout]: a wait that outlasts it throws [ReadDeadlineExpired]. */
     suspend fun read(
@@ -125,7 +139,7 @@ internal class SeatReader(
                 }
                 is ReadState.Idle -> {
                     val got = chunks.read()
-                    if (got is PlatformBuffer) return got
+                    if (got is PlatformBuffer) return got.also { inline++ }
                     if (got is ReadState) {
                         end(got)
                     } else {
@@ -141,10 +155,14 @@ internal class SeatReader(
         }
     }
 
-    /** Bytes read now, or null once the state moved (the stream ended, or the reader waited): the caller looks again. */
+    /** Bytes read now, or null once the state may have moved (the stream ended, the reader waited or gave its turn): the caller looks again. */
     private suspend fun readInline(): PlatformBuffer? {
+        if (owesTurn()) {
+            giveTurn()
+            return null
+        }
         val got = chunks.read()
-        if (got is PlatformBuffer) return got
+        if (got is PlatformBuffer) return got.also { inline++ }
         if (got is ReadState) end(got) else awaitLoop()
         return null
     }

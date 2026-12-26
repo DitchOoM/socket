@@ -36,6 +36,15 @@ abstract class ScopedSends protected constructor() {
      */
     open fun chainDone() {}
 
+    /**
+     * One more message was sent: whether the others on the caller's thread run now, for which the verb calls [giveTurn]. Every message counts
+     * ([com.ditchoom.io.chunk.InlineRun]). It was taken whole, so a cancellation met there leaves the link as it is; and it has its place, so
+     * no send of the others passes it. Only a verb calls these two: below it nothing can give a turn, so none falls inside a message.
+     */
+    abstract fun turnDue(): Boolean
+
+    abstract suspend fun giveTurn()
+
     /** Sends [bytes] now: [Unit], the [Failure] why not, or what [sendWaiting] goes on with, which must then be called. */
     abstract fun sendNow(
         bytes: ReadBuffer,

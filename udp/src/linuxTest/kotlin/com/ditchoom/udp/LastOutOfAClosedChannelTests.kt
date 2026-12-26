@@ -20,7 +20,7 @@ class LastOutOfAClosedChannelTests {
     fun aCancelledCallerGetsWhatItsCallMade() =
         runBlocking {
             val bound = boundLoopbackIoUringChannel()
-            val got = ArrayList<IoUringDatagramChannelCore.DescriptorUse<Int>>()
+            val got = ArrayList<LinuxDatagramChannelCore.DescriptorUse<Int>>()
             launch {
                 got +=
                     bound.channel.withDescriptor {
@@ -29,7 +29,7 @@ class LastOutOfAClosedChannelTests {
                         ANSWER
                     }
             }.join()
-            assertEquals(listOf<IoUringDatagramChannelCore.DescriptorUse<Int>>(IoUringDatagramChannelCore.DescriptorUse.Ran(ANSWER)), got)
+            assertEquals(listOf<LinuxDatagramChannelCore.DescriptorUse<Int>>(LinuxDatagramChannelCore.DescriptorUse.Ran(ANSWER)), got)
         }
 
     private companion object {

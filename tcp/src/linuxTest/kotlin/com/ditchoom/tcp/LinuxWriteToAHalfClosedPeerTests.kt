@@ -25,6 +25,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -36,13 +37,15 @@ import kotlin.time.Duration.Companion.seconds
  * A write that waits for a peer which has ended its own direction (a request, its FIN, and then a large answer read slowly) goes on until the
  * peer took all of it: with every byte in order, and ended by a deadline, a cancel, a close and the peer's abort as any other write.
  */
-class LinuxWriteToAHalfClosedPeerTests {
+internal abstract class WriteToAHalfClosedPeerContract(
+    private val engine: LinuxEngine,
+) {
     @Test
     fun aWriteThatWaitsForAPeerThatFinishedArrivesWhole() =
         withPeer { client, peer ->
             peer.closeWrite().orReturn { error("no FIN: $it") }
             val write = async(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
-            awaitParked()
+            awaitParked(client)
             peer.assertReadsTheWholeMessage()
             write.await()
         }
@@ -51,7 +54,7 @@ class LinuxWriteToAHalfClosedPeerTests {
     fun aWriteThatWaitsForAPeerThatDidNotFinishArrivesWhole() =
         withPeer { client, peer ->
             val write = async(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
-            awaitParked()
+            awaitParked(client)
             peer.assertReadsTheWholeMessage()
             write.await()
         }
@@ -60,9 +63,9 @@ class LinuxWriteToAHalfClosedPeerTests {
     fun aPeerThatFinishesWhileTheWriteWaitsStillGetsAllOfIt() =
         withPeer { client, peer ->
             val write = async(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
-            awaitParked()
+            awaitParked(client)
             peer.closeWrite().orReturn { error("no FIN: $it") }
-            awaitParked()
+            awaitParked(client)
             peer.assertReadsTheWholeMessage()
             write.await()
         }
@@ -72,7 +75,7 @@ class LinuxWriteToAHalfClosedPeerTests {
         withPeer { client, peer ->
             peer.closeWrite().orReturn { error("no FIN: $it") }
             val write = async(Dispatchers.Default) { runCatching { client.writeAvailable(message(), Duration.INFINITE) } }
-            awaitParked()
+            awaitParked(client)
             assertTrue(write.isActive, "the write waits until the peer aborts")
             peer.abort()
             val failure = withTimeout(10.seconds) { write.await() }.exceptionOrNull()
@@ -93,7 +96,7 @@ class LinuxWriteToAHalfClosedPeerTests {
         withPeer { client, peer ->
             peer.closeWrite().orReturn { error("no FIN: $it") }
             val write = launch(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
-            awaitParked()
+            awaitParked(client)
             withTimeout(10.seconds) { write.cancelAndJoin() }
             assertTrue(client.isOpen, "a cancel after the message started must not end the connection")
             peer.assertReadsTheWholeMessage()
@@ -104,32 +107,22 @@ class LinuxWriteToAHalfClosedPeerTests {
         withPeer { client, peer ->
             peer.closeWrite().orReturn { error("no FIN: $it") }
             val write = async(Dispatchers.Default) { runCatching { client.writeAvailable(message(), Duration.INFINITE) } }
-            awaitParked()
+            awaitParked(client)
             client.abort()
             val failure = withTimeout(10.seconds) { write.await() }.exceptionOrNull()
             assertFailsWithFailure<TransportFailure.Closed> { throw checkNotNull(failure) { "a write on an aborted connection succeeded" } }
         }
 
     @Test
-    fun aWriteThatWaitsForAPeerThatFinishedSubmitsNothingMeanwhile() =
-        withPeer { client, peer ->
-            peer.closeWrite().orReturn { error("no FIN: $it") }
-            val write = async(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
-            awaitParked("POLL_ADD")
-            assertNothingIsSubmitted()
-            peer.assertReadsTheWholeMessage()
-            write.await()
-        }
+    fun aTlsWriteThatWaitsForAPeerThatFinishedArrivesWhole() = aTlsWriteWaits { }
 
-    /** The same under TLS, whose writes wait on their own. */
-    @Test
-    fun aTlsWriteThatWaitsForAPeerThatFinishedSubmitsNothingMeanwhile() =
+    protected fun aTlsWriteWaits(meanwhile: suspend () -> Unit) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val finished = CompletableDeferred<Unit>()
             val mayRead = CompletableDeferred<Unit>()
             val got = CompletableDeferred<Unit>()
             withTlsServer(
-                LinuxWriteToAHalfClosedPeerTests::class,
+                this@WriteToAHalfClosedPeerContract::class,
                 handler = {
                     closeWrite().orReturn { error("no FIN: $it") }
                     finished.complete(Unit)
@@ -139,12 +132,13 @@ class LinuxWriteToAHalfClosedPeerTests {
                 },
             ) { port ->
                 val config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
-                val client = TcpConnection.connect(Dial("127.0.0.1", port), config, tls = TlsConfig.Insecure).orReturn { error("$it") }
+                val client = engine.client(TcpConfig.client(config, tls = TlsConfig.Insecure))
+                client.open(Dial("127.0.0.1", port))
                 try {
                     withTimeout(10.seconds) { finished.await() }
                     val write = async(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
-                    awaitParked("POLL_ADD")
-                    assertNothingIsSubmitted()
+                    awaitParked(client)
+                    meanwhile()
                     mayRead.complete(Unit)
                     withTimeout(30.seconds) { got.await() }
                     write.await()
@@ -155,9 +149,9 @@ class LinuxWriteToAHalfClosedPeerTests {
         }
 
     /** A client whose writes park, and the accepted end, which reads nothing until it is told to. */
-    private fun withPeer(block: suspend CoroutineScope.(client: LinuxTcpConnection, peer: TcpConnection) -> Unit) =
+    protected fun withPeer(block: suspend CoroutineScope.(client: TcpConnection, peer: TcpConnection) -> Unit) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val server = PlatformTcpListener.allocate()
+            val server = engine.listener()
             val accepted = server.bindLoopback()
             val first = CompletableDeferred<TcpConnection>()
             val accepting =
@@ -167,7 +161,7 @@ class LinuxWriteToAHalfClosedPeerTests {
                         awaitCancellation()
                     }
                 }
-            val client = TcpConnection.allocate() as LinuxTcpConnection
+            val client = engine.client()
             try {
                 client.open(Dial("127.0.0.1", server.port().number))
                 val peer = withTimeout(10.seconds) { first.await() }
@@ -183,11 +177,67 @@ class LinuxWriteToAHalfClosedPeerTests {
             }
         }
 
+    /** Until a write of [client] waits and stays there, which the peer, that reads nothing, does not end. */
+    protected abstract suspend fun awaitParked(client: TcpConnection)
+
+    protected suspend fun TcpConnection.assertReadsTheWholeMessage() =
+        withContext(Dispatchers.Default) {
+            var at = 0
+            while (at < SIZE) {
+                val chunk = readBuffer(10.seconds)
+                while (chunk.hasRemaining()) {
+                    val value = chunk.readByte()
+                    check(value == valueAt(at)) { "byte $at is $value" }
+                    at++
+                }
+                chunk.freeIfNeeded()
+            }
+            assertEquals(SIZE, at)
+        }
+
+    protected fun message(): PlatformBuffer =
+        BufferFactory.deterministic().allocate(SIZE.bytes).also {
+            for (i in 0 until SIZE) it.writeByte(valueAt(i))
+            it.resetForRead()
+        }
+
+    /** A period no power of two shares, so a lost, repeated or moved piece shows. */
+    private fun valueAt(index: Int): Byte = (index % 251).toByte()
+
+    private companion object {
+        /** More than both ends' kernel buffers take while the peer reads nothing. */
+        const val SIZE = 8 * 1024 * 1024
+    }
+}
+
+internal class EpollWriteToAHalfClosedPeerTests : WriteToAHalfClosedPeerContract(LinuxEngine.Epoll) {
+    /** The kernel takes no more of it: the write that has more waits for the loop to say it does, or is about to. */
+    override suspend fun awaitParked(client: TcpConnection) = withTimeout(20.seconds) { while (client.takesMoreNow()) yield() }
+}
+
+internal class LinuxWriteToAHalfClosedPeerTests : WriteToAHalfClosedPeerContract(LinuxEngine.Ring) {
+    override suspend fun awaitParked(client: TcpConnection) = awaitParkedOnTheRing()
+
+    @Test
+    fun aWriteThatWaitsForAPeerThatFinishedSubmitsNothingMeanwhile() =
+        withPeer { client, peer ->
+            peer.closeWrite().orReturn { error("no FIN: $it") }
+            val write = async(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
+            awaitParkedOnTheRing("POLL_ADD")
+            assertNothingIsSubmitted()
+            peer.assertReadsTheWholeMessage()
+            write.await()
+        }
+
+    /** The same under TLS, whose writes wait on their own. */
+    @Test
+    fun aTlsWriteThatWaitsForAPeerThatFinishedSubmitsNothingMeanwhile() = aTlsWriteWaits { assertNothingIsSubmitted() }
+
     /**
      * Until a write waits in the ring and stays there: the ring holds the same operation, one of [kinds], at three looks in a row, with an
      * operation of our own through the ring between them. The peer reads nothing, so only the send's own way to its wait still changes it.
      */
-    private suspend fun awaitParked(vararg kinds: String = arrayOf("SENDMSG", "POLL_ADD")) =
+    private suspend fun awaitParkedOnTheRing(vararg kinds: String = arrayOf("SENDMSG", "POLL_ADD")) =
         withTimeout(20.seconds) {
             var last = ""
             var same = 0
@@ -222,33 +272,7 @@ class LinuxWriteToAHalfClosedPeerTests {
             checkNotNull(Regex("""submissionsIssued=(\d+)""").find(snapshot)) { snapshot }.groupValues[1].toLong()
         }
 
-    private suspend fun TcpConnection.assertReadsTheWholeMessage() =
-        withContext(Dispatchers.Default) {
-            var at = 0
-            while (at < SIZE) {
-                val chunk = readBuffer(10.seconds)
-                while (chunk.hasRemaining()) {
-                    val value = chunk.readByte()
-                    check(value == valueAt(at)) { "byte $at is $value" }
-                    at++
-                }
-                chunk.freeIfNeeded()
-            }
-            assertEquals(SIZE, at)
-        }
-
-    private fun message(): PlatformBuffer =
-        BufferFactory.deterministic().allocate(SIZE.bytes).also {
-            for (i in 0 until SIZE) it.writeByte(valueAt(i))
-            it.resetForRead()
-        }
-
-    /** A period no power of two shares, so a lost, repeated or moved piece shows. */
-    private fun valueAt(index: Int): Byte = (index % 251).toByte()
-
     private companion object {
-        /** More than both ends' kernel buffers take while the peer reads nothing. */
-        const val SIZE = 8 * 1024 * 1024
         const val NOPS = 200
     }
 }

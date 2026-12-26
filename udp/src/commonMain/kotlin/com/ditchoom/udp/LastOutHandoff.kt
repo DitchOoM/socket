@@ -34,7 +34,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  *    touching anything.
  *  - [close] sets the bit **and counts the closer in exactly like a user**, because a closer is one:
  *    it still has to reach the resource to wake the users inside (`PosixUdpDatagramChannel` writes to
- *    its wake pipe; `IoUringDatagramChannelCore` enqueues the cancel that retires the in-flight
+ *    its wake pipe; `LinuxDatagramChannelCore` enqueues the cancel that retires the in-flight
  *    submission) before anyone may release it. It owes exactly one [exit], like any user.
  *  - [exit] uncounts a party; if that leaves the word at closed-and-empty, this party was the last one
  *    out and owns the release.

@@ -11,6 +11,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import kotlinx.coroutines.yield
 import kotlin.time.Duration
 
 /** What a link's scoped reads take their bytes from: one caller at a time. */
@@ -29,6 +30,16 @@ interface ChunkReads {
      * too: something may be there, and [now] is asked again.
      */
     suspend fun next(deadline: Duration): Any
+
+    /**
+     * Whether a read goes to [next] though [now] may have bytes: it answered so many times in a row at once that the others on the reader's
+     * thread come first ([InlineRun]), and [next] lets them. For a source of which one read may take many pieces; the reads themselves are
+     * counted above ([com.ditchoom.io.ScopedReads.turnDue]). A look that is no read asks [now] all the same.
+     */
+    fun owesTurn(): Boolean = false
+
+    /** Lets the others on the caller's thread run. A tail call down to the yield: a read that begins with it allocates nothing for it. */
+    suspend fun giveTurn() = yield()
 
     /** After [next] was cancelled: the bytes it had got by then, once; empty when none. */
     fun late(): ReadBuffer = ReadBuffer.EMPTY_BUFFER

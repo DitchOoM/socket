@@ -76,6 +76,7 @@ class ChannelLoop internal constructor(
     val clock: LoopClock,
     /** A deadline or a pass this long late is reported ([LateLoops]) and told to the seats; a test says a shorter one. */
     private val lateBoundNanos: Long = LateLoops.BOUND_NANOS,
+    threadOf: (String, Runnable) -> LoopThread = ::LoopThread,
 ) : Runnable {
     constructor(name: String) : this(name, newSeatPoller(), LoopClock.System)
 
@@ -96,7 +97,7 @@ class ChannelLoop internal constructor(
     private var free = IntArray(INITIAL_SEATS) { INITIAL_SEATS - 1 - it }
     private var freeCount = INITIAL_SEATS
     private val run = AtomicReference<Run>(Run.Running)
-    private val thread = LoopThread(name, this)
+    private val thread = threadOf(name, this)
 
     /** Any thread: the loop's clock now. */
     fun now(): Nanos = Nanos(clock.nanos())
@@ -123,8 +124,26 @@ class ChannelLoop internal constructor(
 
     val onLoop: Boolean get() = thread.isCurrent()
 
+    /** What [start] came to. */
+    sealed interface Start {
+        data object Started : Start
+
+        /** The system gave no thread, for [why]: the loop is stopped. */
+        class NoThread(
+            val why: Throwable,
+        ) : Start
+    }
+
     /** Starts the thread; called once, by the group that made the loop. */
-    fun start() = thread.start()
+    fun start(): Start =
+        try {
+            thread.start()
+            Start.Started
+        } catch (none: Throwable) {
+            // Others may have the loop from the group already: what they hand to it is answered, as on any stopped loop.
+            stop(LoopStopped(none))
+            Start.NoThread(none)
+        }
 
     /** Any thread. Runs [task] on the loop, or tells it the loop stopped. */
     fun submit(task: LoopTask) = port.submit(task)
@@ -157,7 +176,14 @@ class ChannelLoop internal constructor(
     }
 
     /** Loop thread. Unseats the socket of [key]; its key is cancelled and its token free for the next. */
-    fun detach(key: SeatKey) = vacate(poller.unseat(key))
+    fun detach(key: SeatKey): OffThePoller {
+        val token = poller.unseat(key)
+        vacate(token)
+        return OffThePoller(token)
+    }
+
+    /** For a socket that was never seated here and will not be. */
+    fun neverSeated(): OffThePoller = OffThePoller(NO_TOKEN)
 
     private fun vacate(token: Int) {
         seats[token] = Slot.Vacant
@@ -302,6 +328,7 @@ class ChannelLoop internal constructor(
         const val IMMEDIATE_WAIT_NANOS = 50_000L
         const val INITIAL_SEATS = 64
         const val NO_CALLBACKS = Long.MIN_VALUE
+        const val NO_TOKEN = -1
     }
 }
 

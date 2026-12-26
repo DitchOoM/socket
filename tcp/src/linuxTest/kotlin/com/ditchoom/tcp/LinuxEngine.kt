@@ -1,0 +1,96 @@
+@file:OptIn(ExperimentalForeignApi::class, InternalIoApi::class)
+
+package com.ditchoom.tcp
+
+import com.ditchoom.address.Dial
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.SeatedDescriptor
+import com.ditchoom.io.loop.edge.awaitDescriptorClosesEnded
+import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.transport.TransportConfig
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import platform.posix.POLLOUT
+import platform.posix.poll
+import platform.posix.pollfd
+
+/** An engine that carries TCP on Linux, made directly: a test of one engine, or of a rule both keep, does not depend on the default. */
+internal enum class LinuxEngine {
+    Epoll,
+    Ring,
+    ;
+
+    fun client(config: TcpConfig): TcpClientConnection =
+        when (this) {
+            Epoll -> EpollTcpClientConnection(config)
+            Ring -> LinuxTcpConnection(config)
+        }
+
+    fun client(transport: TransportConfig = TransportConfig.Default): TcpClientConnection = client(TcpConfig.client(transport))
+
+    fun listener(config: TcpConfig = TcpConfig.Default): PlatformTcpListener =
+        when (this) {
+            Epoll -> EpollTcpListener(config)
+            Ring -> LinuxTcpListener(config)
+        }
+
+    suspend fun connected(
+        dial: Dial,
+        config: TransportConfig = TransportConfig.Default,
+    ): TcpClientConnection = client(config).also { it.open(dial) }
+}
+
+/** The answer of [ask] about the connection's own descriptor, whichever engine carries it. */
+internal fun <T> TcpConnection.askDescriptor(ask: (fd: Int) -> T): T =
+    when (this) {
+        is EpollTcpConnection -> withDescriptorOr<Answer<T>>(Answer.Closed) { Answer.Of(ask(it)) }.orThrow()
+        is LinuxSocketWrapper -> withDescriptorNow(ask)
+        is LinuxTcpConnection -> withDescriptorNow(ask)
+        else -> error("not a Linux socket: $this")
+    }
+
+private sealed interface Answer<out T> {
+    class Of<T>(
+        val value: T,
+    ) : Answer<T>
+
+    data object Closed : Answer<Nothing>
+
+    fun orThrow(): T =
+        when (this) {
+            is Of -> value
+            Closed -> error("the descriptor is closed")
+        }
+}
+
+/** Whether the kernel takes more of this connection's bytes now. */
+internal fun TcpConnection.takesMoreNow(): Boolean =
+    askDescriptor { fd ->
+        memScoped {
+            val asked = alloc<pollfd>()
+            asked.fd = fd
+            asked.events = POLLOUT.convert()
+            poll(asked.ptr, 1.convert(), 0) == 1
+        }
+    }
+
+/** Whether a write of this connection waits for the socket. */
+internal fun TcpConnection.hasAWriteWaiting(): Boolean =
+    when (this) {
+        is LinuxTcpConnection -> parkedWriteUserDataForTest() != 0L
+        else -> !takesMoreNow()
+    }
+
+/** The sockets of the library that are open in this process, on either engine. */
+internal object OpenSockets {
+    val now: Int get() = IoUringManager.activeSockets + SeatedDescriptor.heldNow
+
+    /** Suspends until every close that began has ended: told by the library. */
+    suspend fun awaitClosesEnded() {
+        IoUringManager.awaitClosesEnded()
+        awaitDescriptorClosesEnded()
+    }
+}

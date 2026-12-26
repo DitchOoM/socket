@@ -34,6 +34,10 @@ class TunnelSends internal constructor(
 
     override fun chainDone() = slow.chainDone()
 
+    override fun turnDue(): Boolean = slow.turnDue()
+
+    override suspend fun giveTurn() = slow.giveTurn()
+
     override fun sendNow(
         bytes: ReadBuffer,
         policy: Deadline,

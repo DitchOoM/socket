@@ -5,7 +5,10 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.FailureFacts.Retry
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -13,10 +16,12 @@ import com.ditchoom.tcp.linux.ERR_LIB_SSL
 import com.ditchoom.tcp.linux.ERR_clear_error
 import com.ditchoom.tcp.linux.ERR_put_error
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIoPhase
+import com.ditchoom.transport.TlsLoss
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.tls.ClientAuth
@@ -24,13 +29,12 @@ import com.ditchoom.transport.tls.ClientTrust
 import kotlinx.cinterop.convert
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * What OpenSSL says of a peer's alert comes to the same type as over the JVM's engines, on the three paths that read it off the
- * error queue: an open connection's read and write ([openFault]) and the server's handshake ([LinuxTcpConnection.acceptTls]).
+ * error queue: an open connection's read and write ([openFault]) and the server's handshake ([LinuxTlsEnd.Server.refusal]).
  * A fatal alert reaches OpenSSL as the reason 1000 plus its number.
  */
 class LinuxTlsOpenAlertTests {
@@ -69,12 +73,12 @@ class LinuxTlsOpenAlertTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val trust = ClientTrust.Anchors(BufferFactory.Default.wrap(LinuxTestIdentities.CLIENT_CERT_PEM.encodeToByteArray()))
             withTlsServer(LinuxTlsOpenAlertTests::class, testServerTls().withClientAuth(ClientAuth.Required(trust))) { port ->
-                val client = LinuxTcpConnection(TcpConfig.client(TransportConfig.Default.leaked(), tls = TlsConfig.Insecure))
+                val client = EpollTcpClientConnection(TcpConfig.client(TransportConfig.Default.leaked(), tls = TlsConfig.Insecure))
                 client.open(Dial("127.0.0.1", port))
                 try {
-                    val failure = assertFailsWith<TransportException> { client.readRaw(5.seconds) }.failure
-                    assertEquals(TlsAlert.CertificateRequired, assertIs<TlsFault.RefusedByPeer>(failure, failure.description).alert)
-                    assertEquals<Retry>(Retry.NotAsIs, failure.retry)
+                    val ended = client.read(Deadline.Within(5.seconds)) { skip() }.fold({ error("read data") }, { it })
+                    val heard = TlsLoss.alertOf(assertIs<End.Lost>(ended, "$ended").why)
+                    assertEquals(TlsAlert.CertificateRequired, assertIs<HeardAlert.Told>(heard, "$heard").alert)
                 } finally {
                     client.close()
                 }

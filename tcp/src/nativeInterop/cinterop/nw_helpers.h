@@ -245,7 +245,8 @@ nw_listener_t _Nullable nw_helper_create_listener(int32_t port, bool keep_alive,
 // IPv4 half (or, for 0, any IPv6 port) cannot be had. See NWTcpListener.portOwnedForIpv4.
 // [drawn] is the port the probe was working on and [step] the step it ended at, for a refusal's report:
 // 1 the IPv6 draw, 2 the IPv4 wildcard bind, 3 the IPv4 loopback bind, 0 none refused.
-int32_t nw_helper_listen_port_probe(int32_t port, const char * _Nullable host, int32_t * _Nonnull drawn, int32_t * _Nonnull step);
+// [candidate], read only when [port] is 0: the port to try in place of the system's draw, held to the same proofs; 0 lets the system draw.
+int32_t nw_helper_listen_port_probe(int32_t port, int32_t candidate, const char * _Nullable host, int32_t * _Nonnull drawn, int32_t * _Nonnull step);
 
 // Client authentication of a TLS listener.
 static const int32_t ServerClientAuthNone = 0;

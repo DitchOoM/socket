@@ -4,7 +4,6 @@ package com.ditchoom.udp
 
 import com.ditchoom.address.IpAddress
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.linux.socket_bind
 import com.ditchoom.udp.linux.socket_getsockname
@@ -28,7 +27,7 @@ import platform.posix.socket
 internal val loopbackV4 = LinuxEndpoint(IpAddress.V4(0x7F000001), 0)
 
 /**
- * An [AnyPeerIoUringDatagramChannel] on a socket **this test created**, so the test knows the
+ * An [AnyPeerLinuxDatagramChannel] on a socket **this test created**, so the test knows the
  * descriptor number.
  *
  * `UdpSocket.bind` opens the socket itself and keeps the number private, which is exactly right for
@@ -39,12 +38,12 @@ internal val loopbackV4 = LinuxEndpoint(IpAddress.V4(0x7F000001), 0)
 @ExperimentalDatagramApi
 internal class BoundIoUringChannel(
     val fd: Int,
-    val channel: AnyPeerIoUringDatagramChannel,
+    val channel: AnyPeerLinuxDatagramChannel,
 )
 
 /**
  * Bind a fresh IPv4 loopback datagram socket and wrap it exactly as `UdpSocket.bind` does — same
- * channel class, same [IoUringManager.onSocketOpened] seat — plus the [beforeSubmit] seam.
+ * channel class, the ring for its wait — plus the [beforeSubmit] seam.
  */
 @ExperimentalDatagramApi
 internal fun boundLoopbackIoUringChannel(beforeSubmit: suspend () -> Unit = {}): BoundIoUringChannel {
@@ -70,13 +69,12 @@ internal fun boundLoopbackIoUringChannel(beforeSubmit: suspend () -> Unit = {}):
             }
         }
     val channel =
-        AnyPeerIoUringDatagramChannel(
+        AnyPeerLinuxDatagramChannel(
             fd = fd,
             localAddress = boundLocal,
             ipv6 = false,
             clocks = Clocks.System,
-            seat = IoUringManager.onSocketOpened(),
-            beforeSubmit = beforeSubmit,
+            waits = { made, number -> RingDatagramWait(made, number, beforeSubmit) },
         )
     return BoundIoUringChannel(fd, channel)
 }

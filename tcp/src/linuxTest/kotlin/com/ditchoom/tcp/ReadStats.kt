@@ -50,14 +50,14 @@ private suspend fun runNoTimeSkipping(
         FailureDetail.clear()
         withTimeout(timeout) { assertNoSocketsOfEarlierTests() }
         TestStartMarker.record(site)
-        val socketsBefore = IoUringManager.activeSockets
+        val socketsBefore = OpenSockets.now
         try {
             withTimeout(timeout) {
                 withContext(Dispatchers.Default.limitedParallelism(count)) {
                     block()
                 }
                 // Every close this test began ends before it does: told by the library, not waited for by the clock.
-                IoUringManager.awaitClosesEnded()
+                OpenSockets.awaitClosesEnded()
             }
         } catch (e: UnsupportedOperationException) {
             if (networkCapabilities().transports.contains(TransportKind.TCP)) throw e
@@ -113,7 +113,7 @@ internal object FirstLeak {
         site: Throwable,
         leak: AssertionError,
     ) {
-        reportedOpen.value = IoUringManager.activeSockets
+        reportedOpen.value = OpenSockets.now
         val frames =
             site
                 .stackTraceToString()
@@ -132,16 +132,16 @@ internal object FirstLeak {
  * Every socket a test opens it closes, and every close uncounts exactly what an open counted: the ring is released on the last
  * close, so a count that drifts either way means a ring that is never released or one released under live sockets. A graceful
  * close returns before its descriptor is gone, so this first suspends until the library reports every close that began as ended
- * ([IoUringManager.awaitClosesEnded]), then asserts the count. A socket nobody closed does not hold that up: it is a leak, told at once.
+ * ([OpenSockets.awaitClosesEnded]), then asserts the count. A socket nobody closed does not hold that up: it is a leak, told at once.
  */
 internal suspend fun assertSocketCountReturnsTo(before: Int) {
-    IoUringManager.awaitClosesEnded()
+    OpenSockets.awaitClosesEnded()
     assertSocketCountReturns(before)
 }
 
 /** The count, as it is: no wait. */
 private fun assertSocketCountReturns(before: Int) {
-    val after = IoUringManager.activeSockets
+    val after = OpenSockets.now
     if (after == before) return
     val drift =
         if (after > before) {
@@ -149,7 +149,7 @@ private fun assertSocketCountReturns(before: Int) {
         } else {
             "uncounted ${before - after} socket(s) it never counted"
         }
-    throw AssertionError("this test $drift (io_uring active sockets before=$before after=$after)\n${openSocketsReport()}")
+    throw AssertionError("this test $drift (open sockets before=$before after=$after)\n${openSocketsReport()}")
 }
 
 /**
@@ -159,10 +159,10 @@ private fun assertSocketCountReturns(before: Int) {
  */
 internal suspend fun assertNoSocketsOfEarlierTests() {
     // A test that does not run through here (a contract suite's `runTest`) ends with its closes in flight: told by the library, not slept for.
-    IoUringManager.awaitClosesEnded()
+    OpenSockets.awaitClosesEnded()
     // One an earlier test was reported for may have closed since: the baseline follows it down.
-    reportedOpen.value = minOf(reportedOpen.value, IoUringManager.activeSockets)
-    val open = IoUringManager.activeSockets
+    reportedOpen.value = minOf(reportedOpen.value, OpenSockets.now)
+    val open = OpenSockets.now
     val told = reportedOpen.value
     if (open > told) {
         // Told here, once: the next test starts from them, so one leak fails one test.

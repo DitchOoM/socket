@@ -6,7 +6,6 @@ import com.ditchoom.address.Dial
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
-import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
@@ -46,7 +45,7 @@ class LinuxAcceptDescriptorExhaustionTests {
             val config = TcpConfig.client(TransportConfig.Default.observe(Tcp.Info, Observer { events.trySend(it) }))
             val server = PlatformTcpListener.allocate(config)
             val accepted = server.bindLoopback()
-            val bound = IoUringManager.activeSockets
+            val bound = OpenSockets.now
             val ended = CompletableDeferred<Throwable>()
             val firstAccepted = CompletableDeferred<Unit>()
             val taken = Channel<Unit>(Channel.UNLIMITED)

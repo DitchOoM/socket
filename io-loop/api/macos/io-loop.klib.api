@@ -63,6 +63,17 @@ final enum class com.ditchoom.io.loop/AfterPass : kotlin/Enum<com.ditchoom.io.lo
     final fun values(): kotlin/Array<com.ditchoom.io.loop/AfterPass> // com.ditchoom.io.loop/AfterPass.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.io.loop/Reports : kotlin/Enum<com.ditchoom.io.loop/Reports> { // com.ditchoom.io.loop/Reports|null[0]
+    enum entry OnArrival // com.ditchoom.io.loop/Reports.OnArrival|null[0]
+    enum entry WhileReady // com.ditchoom.io.loop/Reports.WhileReady|null[0]
+
+    final val entries // com.ditchoom.io.loop/Reports.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.loop/Reports> // com.ditchoom.io.loop/Reports.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.loop/Reports // com.ditchoom.io.loop/Reports.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.loop/Reports> // com.ditchoom.io.loop/Reports.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.io.loop/SelectedKeys : kotlin/Enum<com.ditchoom.io.loop/SelectedKeys> { // com.ditchoom.io.loop/SelectedKeys|null[0]
     enum entry ByConsumer // com.ditchoom.io.loop/SelectedKeys.ByConsumer|null[0]
     enum entry BySet // com.ditchoom.io.loop/SelectedKeys.BySet|null[0]
@@ -205,10 +216,12 @@ sealed interface com.ditchoom.io.loop/NodeState { // com.ditchoom.io.loop/NodeSt
 
 sealed interface com.ditchoom.io.loop/PollHandle { // com.ditchoom.io.loop/PollHandle|null[0]
     final class Descriptor : com.ditchoom.io.loop/PollHandle { // com.ditchoom.io.loop/PollHandle.Descriptor|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.io.loop/PollHandle.Descriptor.<init>|<init>(kotlin.Int){}[0]
+        constructor <init>(kotlin/Int, com.ditchoom.io.loop/Reports = ...) // com.ditchoom.io.loop/PollHandle.Descriptor.<init>|<init>(kotlin.Int;com.ditchoom.io.loop.Reports){}[0]
 
         final val fd // com.ditchoom.io.loop/PollHandle.Descriptor.fd|{}fd[0]
             final fun <get-fd>(): kotlin/Int // com.ditchoom.io.loop/PollHandle.Descriptor.fd.<get-fd>|<get-fd>(){}[0]
+        final val reports // com.ditchoom.io.loop/PollHandle.Descriptor.reports|{}reports[0]
+            final fun <get-reports>(): com.ditchoom.io.loop/Reports // com.ditchoom.io.loop/PollHandle.Descriptor.reports.<get-reports>|<get-reports>(){}[0]
     }
 
     final object NotPolled : com.ditchoom.io.loop/PollHandle { // com.ditchoom.io.loop/PollHandle.NotPolled|null[0]

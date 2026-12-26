@@ -38,7 +38,7 @@ import com.ditchoom.outcome.Value
  *
  * Five backends send, and three of them share one classifier:
  *
- * - **Linux io_uring** — `IoUringDatagramChannel`, through `sendErrnoToError(-res)`.
+ * - **Linux** — `LinuxDatagramChannel`, through `sendErrnoToError(-res)`.
  * - **Apple POSIX** — `PosixUdpDatagramChannel`, through `sendErrnoToError(errno)`.
  * - **Apple Network.framework** — `NwUdpDatagramChannel`: the POSIX error domain through
  *   `sendErrnoToError`, every other domain as [PlatformError].
@@ -55,8 +55,8 @@ import com.ditchoom.outcome.Value
  *   `strerror` text, which is all the JDK leaves of them.
  * - [PortUnreachable] — `ECONNREFUSED` everywhere; `PortUnreachableException` on JVM/Android.
  * - [NotPermitted] — `EACCES`; `"Permission denied"` on JVM/Android.
- * - [SourceAddressUnavailable] — the backends that read `DatagramSendOptions.source`: **Linux
- *   io_uring** and **Apple POSIX**, and in `:quic` the JVM server's one-socket-per-address
+ * - [SourceAddressUnavailable] — the backends that read `DatagramSendOptions.source`: **Linux**
+ *   and **Apple POSIX**, and in `:quic` the JVM server's one-socket-per-address
  *   composite ([SourceAddressRejection.NotBound]). Some reasons are decided before any syscall (a source
  *   in the wrong address family, an unscoped IPv6 link-local on Linux, an IPv4 source Darwin's kernel
  *   would not check) and the rest after one failed. Unconstructible on JVM/Android NIO, Node and

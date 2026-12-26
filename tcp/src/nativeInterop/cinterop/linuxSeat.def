@@ -1,0 +1,105 @@
+package = com.ditchoom.tcp.seat
+compilerOpts.linux = -D_GNU_SOURCE
+---
+#include <errno.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
+
+// The calls of a TCP connection that waits by readiness. None of them waits, each is made again after a signal, and each answers
+// its count or the negative errno. Plain numbers in and out, so a call from Kotlin makes no object.
+
+// Bytes received at address; 0 is the peer's end.
+static inline int ditchoom_seat_recv(int fd, long long address, int room) {
+    ssize_t got;
+    do got = recv(fd, (void *)(intptr_t)address, (size_t)room, MSG_DONTWAIT); while (got < 0 && errno == EINTR);
+    return got < 0 ? -errno : (int)got;
+}
+
+// Received and thrown away in the kernel (MSG_TRUNC on TCP, tcp(7)): no memory of ours takes part.
+static inline int ditchoom_seat_drop(int fd, int most) {
+    ssize_t got;
+    do got = recv(fd, NULL, (size_t)most, MSG_DONTWAIT | MSG_TRUNC); while (got < 0 && errno == EINTR);
+    return got < 0 ? -errno : (int)got;
+}
+
+static inline int ditchoom_seat_send(int fd, long long address, int length) {
+    ssize_t sent;
+    do sent = send(fd, (const void *)(intptr_t)address, (size_t)length, MSG_DONTWAIT | MSG_NOSIGNAL); while (sent < 0 && errno == EINTR);
+    return sent < 0 ? -errno : (int)sent;
+}
+
+// The parts of one gather, named one after the other and sent by the same thread at once.
+#define DITCHOOM_SEAT_PARTS 64
+static __thread struct iovec ditchoom_seat_parts[DITCHOOM_SEAT_PARTS];
+
+static inline int ditchoom_seat_most_parts(void) { return DITCHOOM_SEAT_PARTS; }
+
+static inline void ditchoom_seat_part(int index, long long address, int length) {
+    ditchoom_seat_parts[index].iov_base = (void *)(intptr_t)address;
+    ditchoom_seat_parts[index].iov_len = (size_t)length;
+}
+
+static inline int ditchoom_seat_send_parts(int fd, int count) {
+    struct msghdr message = {0};
+    message.msg_iov = ditchoom_seat_parts;
+    message.msg_iovlen = (size_t)count;
+    ssize_t sent;
+    do sent = sendmsg(fd, &message, MSG_DONTWAIT | MSG_NOSIGNAL); while (sent < 0 && errno == EINTR);
+    return sent < 0 ? -errno : (int)sent;
+}
+
+// Starts a connect: 0, or the negative errno. One a signal interrupted goes on like one in progress (connect(2)) and is not made again.
+static inline int ditchoom_seat_connect(int fd, const void *address, int length) {
+    if (connect(fd, (const struct sockaddr *)address, (socklen_t)length) == 0) return 0;
+    return errno == EINTR ? -EINPROGRESS : -errno;
+}
+
+// What a connect that did not finish at once came to: 0 connected, the errno it failed with, or -1 while it still runs. SO_ERROR alone says 0
+// for a connect that runs too, so a wake-up that was not for it would pass as a connection: the peer's address is there only for one.
+static inline int ditchoom_seat_connected(int fd) {
+    int failed = 0;
+    socklen_t size = sizeof failed;
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &failed, &size) != 0) return errno;
+    if (failed != 0) return failed;
+    struct sockaddr_storage peer;
+    size = sizeof peer;
+    if (getpeername(fd, (struct sockaddr *)&peer, &size) == 0) return 0;
+    return errno == ENOTCONN ? -1 : errno;
+}
+
+// A connection off the listener's queue, close-on-exec and non-blocking from its first moment, or the negative errno.
+static inline int ditchoom_seat_accept(int fd) {
+    int got;
+    do got = accept4(fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC); while (got < 0 && errno == EINTR);
+    return got < 0 ? -errno : got;
+}
+
+#ifndef TCP_NOTSENT_LOWAT
+#define TCP_NOTSENT_LOWAT 25
+#endif
+#ifndef SIOCOUTQNSD
+#define SIOCOUTQNSD 0x894B
+#endif
+
+// The kernel stops a write at this many unsent bytes and says "writable" below half of it. 0, or the errno.
+static inline int ditchoom_seat_unsent_limit(int fd, int bytes) {
+    return setsockopt(fd, IPPROTO_TCP, TCP_NOTSENT_LOWAT, &bytes, sizeof bytes) == 0 ? 0 : errno;
+}
+
+// The bytes the kernel holds that were never sent, or -1 when it does not say.
+static inline long long ditchoom_seat_unsent(int fd) {
+    int held = 0;
+    return ioctl(fd, SIOCOUTQNSD, &held) == 0 ? held : -1;
+}
+
+// The smoothed round trip in nanoseconds, 0 when it is not known.
+static inline long long ditchoom_seat_round_trip(int fd) {
+    struct tcp_info info;
+    socklen_t size = sizeof info;
+    return getsockopt(fd, IPPROTO_TCP, TCP_INFO, &info, &size) == 0 ? (long long)info.tcpi_rtt * 1000LL : 0;
+}

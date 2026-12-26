@@ -228,10 +228,10 @@ internal fun wrapNodeError(
             reasonFailure(context, TransportFailure.Resource.OutOfMemory(detail)) {
                 TransportException(TransportFailure.Connect.OutOfMemory(it, detail))
             }
-        // N10 (errors.html "DNS failure of either EAI_NODATA or EAI_NONAME"; dns.html ENOTFOUND): the resolver answered, and the name has no address.
+        // N10 (errors.html "DNS failure of either EAI_NODATA or EAI_NONAME"; dns.html ENOTFOUND, also of a lookup that failed): no address, and not why.
         (code == "ENOTFOUND" || code == "EAI_NONAME" || code == "EAI_NODATA") && context is WhileDialing.To ->
             when (val target = context.dialed.dial.identity) {
-                is Host.Name -> TransportException(TransportFailure.UnknownHost.NoAddress(target))
+                is Host.Name -> TransportException(TransportFailure.UnknownHost.ResolveFailed(target, ResolveFailure.Unexplained))
                 is Host.Literal -> TransportException(TransportFailure.Connect.Unclassified(context.dialed, detail))
             }
         // N11 (libuv "temporary failure in name resolution"): the resolver could not answer now.

@@ -118,7 +118,7 @@ open class LinuxSocketWrapper(
     @InternalSocketApi
     override val scopedSends: ScopedSends =
         ScopedSends(
-            OrderedWrites(::writeAvailable, ::writeGathered, ::packerNow),
+            OrderedWrites(::writeAvailable, { buffers, deadline -> gathered(buffers, deadline) }, ::packerNow),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -232,6 +232,16 @@ open class LinuxSocketWrapper(
         deadline: Duration,
     ): Outcome<BytesWritten> {
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
+        val written = gathered(buffers, deadline)
+        afterMessage()
+        return written
+    }
+
+    /** [writeGathered] without the turn that comes after a message: inlined, so that neither it nor a verb's send has a continuation more. */
+    private suspend inline fun gathered(
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ): Outcome<BytesWritten> {
         if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         val written = packer.value.writeGroupWithin(buffers, deadline, config.clocks.monotonic)
         if (written < 0) {

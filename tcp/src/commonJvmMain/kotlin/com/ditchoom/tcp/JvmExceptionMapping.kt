@@ -15,6 +15,7 @@ import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
@@ -459,7 +460,7 @@ private fun unknownHostOf(
     when (context) {
         is WhileDialing.To ->
             when (val target = context.dialed.dial.identity) {
-                is Host.Name -> TransportException(TransportFailure.UnknownHost.NoAddress(target), ex)
+                is Host.Name -> TransportException(TransportFailure.UnknownHost.ResolveFailed(target, ResolveFailure.Unexplained), ex)
                 is Host.Literal ->
                     TransportException(TransportFailure.Connect.Unclassified(context.dialed, PlatformDetail.of(ex.message)), ex)
             }

@@ -13,6 +13,7 @@ import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SeatKey
+import com.ditchoom.io.loop.SeatStanding
 import com.ditchoom.io.loop.SelectorPoller
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
@@ -89,7 +90,7 @@ private class ChannelPoller(
     ): PollerAnswer {
         val key = keys[token] ?: return PollerAnswer.Taken
         // A channel closed under the loop has a key that takes no interest any more; its link says so when it is next used.
-        if (!key.isValid()) return PollerAnswer.Taken
+        if (key.standing() != SeatStanding.Seated) return PollerAnswer.Taken
         val wanted =
             when (write) {
                 WriteInterest.None -> Ops.READ

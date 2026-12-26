@@ -6,7 +6,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.isClosedFailure
 import kotlinx.coroutines.CompletableDeferred
@@ -30,12 +29,20 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LinuxTlsCloseWhileWritingTests {
     @Test
-    fun aCloseEndsAWriteThePeerDoesNotTake() = aWaitingWriteIsEndedBy { close() }
+    fun aCloseEndsAWriteThePeerDoesNotTake() = aWaitingWriteIsEndedBy(LinuxEngine.Epoll) { close() }
+
+    @Test
+    fun aCloseEndsAWriteThePeerDoesNotTakeOnTheRing() = aWaitingWriteIsEndedBy(LinuxEngine.Ring) { close() }
 
     /** The end of our direction comes after every byte written, so it waits for that write; the close ends both, and neither succeeds. */
     @Test
-    fun aCloseEndsAWriteThePeerDoesNotTakeAndTheEndOfOurDirectionBehindIt() =
-        aWaitingWriteIsEndedBy {
+    fun aCloseEndsAWriteThePeerDoesNotTakeAndTheEndOfOurDirectionBehindIt() = theEndBehindAWaitingWriteEndsWithIt(LinuxEngine.Epoll)
+
+    @Test
+    fun aCloseEndsAWriteThePeerDoesNotTakeAndTheEndOfOurDirectionBehindItOnTheRing() = theEndBehindAWaitingWriteEndsWithIt(LinuxEngine.Ring)
+
+    private fun theEndBehindAWaitingWriteEndsWithIt(engine: LinuxEngine) =
+        aWaitingWriteIsEndedBy(engine) {
             // Not dispatched, so it returns here at its first wait.
             val ended = CoroutineScope(Dispatchers.Default).async(start = CoroutineStart.UNDISPATCHED) { closeWrite() }
             assertTrue(!ended.isCompleted, "our direction ended beside a write that still waits")
@@ -47,49 +54,50 @@ class LinuxTlsCloseWhileWritingTests {
             )
         }
 
-    private fun aWaitingWriteIsEndedBy(end: suspend LinuxTcpConnection.() -> Unit) =
-        runTestNoTimeSkipping(timeout = 120.seconds) {
-            val written = CompletableDeferred<Unit>()
-            withTlsServer(
-                LinuxTlsCloseWhileWritingTests::class,
-                handler = {
-                    written.await()
-                    abort()
-                },
-            ) { port ->
-                val client =
-                    TcpConnection
-                        .connect(
-                            Dial("127.0.0.1", port),
-                            TcpConfig.client(
-                                TransportConfig.Default
-                                    .leaked()
-                                    .withConnectTimeout(10.seconds),
-                                tls = TlsConfig.Insecure,
-                            ),
-                        ).orReturn { error("no connection: $it") } as LinuxTcpConnection
-                val message = BufferFactory.deterministic().allocate(SIZE.bytes)
-                message.position(SIZE) // what it holds does not matter
-                message.resetForRead()
-                try {
-                    val write =
-                        CoroutineScope(Dispatchers.Default).async {
-                            // swallowed-cause-ok: what it threw is what the test looks at
-                            runCatching {
-                                while (message.hasRemaining()) client.writeAvailable(message, Duration.INFINITE)
-                            }
+    private fun aWaitingWriteIsEndedBy(
+        engine: LinuxEngine,
+        end: suspend TcpConnection.() -> Unit,
+    ) = runTestNoTimeSkipping(timeout = 120.seconds) {
+        val written = CompletableDeferred<Unit>()
+        withTlsServer(
+            LinuxTlsCloseWhileWritingTests::class,
+            handler = {
+                written.await()
+                abort()
+            },
+        ) { port ->
+            val client =
+                engine.client(
+                    TcpConfig.client(
+                        TransportConfig.Default
+                            .leaked()
+                            .withConnectTimeout(10.seconds),
+                        tls = TlsConfig.Insecure,
+                    ),
+                )
+            client.open(Dial("127.0.0.1", port))
+            val message = BufferFactory.deterministic().allocate(SIZE.bytes)
+            message.position(SIZE) // what it holds does not matter
+            message.resetForRead()
+            try {
+                val write =
+                    CoroutineScope(Dispatchers.Default).async {
+                        // swallowed-cause-ok: what it threw is what the test looks at
+                        runCatching {
+                            while (message.hasRemaining()) client.writeAvailable(message, Duration.INFINITE)
                         }
-                    withTimeout(HANG_GUARD) { while (client.parkedWriteUserDataForTest() == 0L) delay(1.milliseconds) }
-                    client.end()
-                    val ending = withTimeout(HANG_GUARD) { write.await() }.exceptionOrNull()
-                    assertTrue(ending.isClosedFailure(), "the write ended with: $ending")
-                } finally {
-                    written.complete(Unit)
-                    client.abort()
-                }
-                message.freeNativeMemory()
+                    }
+                withTimeout(HANG_GUARD) { while (!client.hasAWriteWaiting()) delay(1.milliseconds) }
+                client.end()
+                val ending = withTimeout(HANG_GUARD) { write.await() }.exceptionOrNull()
+                assertTrue(ending.isClosedFailure(), "the write ended with: $ending")
+            } finally {
+                written.complete(Unit)
+                client.abort()
             }
+            message.freeNativeMemory()
         }
+    }
 
     private companion object {
         val HANG_GUARD = 20.seconds

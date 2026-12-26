@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.transport.TransportException
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -52,6 +53,53 @@ class AppleListenerIpv4PortTests {
 
     @Test
     fun aListenerRefusesAPortAJvmStyleLoopbackListenerHolds() = assertRefusedWhileHeld(::v4MappedLoopbackListener)
+
+    /**
+     * The system hands a listener its ports in sequence, and Network.framework's own connections hold theirs in runs. The next
+     * [HELD_RUN] ports of the sequence are held here, more than a bind draws: one that only ever asks for the next port ends with
+     * `NoEphemeralPort` while thousands are free.
+     */
+    @Test
+    fun anEphemeralListenerFindsAPortPastARunOfHeldOnes() =
+        runTestNoTimeSkipping {
+            val holders = holdTheNextPorts()
+            val server = PlatformTcpListener.allocate()
+            try {
+                server.bind(BindTo.anyAddress(LocalPort.Ephemeral))
+                assertTrue(server.port().number !in holders.keys, "the listener is on ${server.port()}, whose IPv4 half is held")
+            } finally {
+                server.close()
+                holders.values.forEach { close(it) }
+            }
+        }
+
+    /** Holds the IPv4 half of the [HELD_RUN] ports after the one the system draws now: port to descriptor. */
+    private fun holdTheNextPorts(): Map<Int, Int> {
+        val (drawnFd, drawn) = ipv4WildcardListener()
+        close(drawnFd)
+        val held = LinkedHashMap<Int, Int>()
+        for (step in 1..HELD_RUN) {
+            val port = FIRST_EPHEMERAL + (drawn - FIRST_EPHEMERAL + step) % (LAST_EPHEMERAL - FIRST_EPHEMERAL + 1)
+            val fd = socket(AF_INET, SOCK_STREAM, 0)
+            check(fd >= 0) { "socket(AF_INET) failed" }
+            // One that somebody else holds already is part of the run as it is.
+            if (bindIpv4Wildcard(fd, port)) held[port] = fd else close(fd)
+        }
+        return held
+    }
+
+    private fun bindIpv4Wildcard(
+        fd: Int,
+        port: Int,
+    ): Boolean =
+        memScoped {
+            val addr = alloc<sockaddr_in>()
+            addr.sin_len = sizeOf<sockaddr_in>().convert()
+            addr.sin_family = AF_INET.convert()
+            addr.sin_port = hostOrder(port).convert()
+            addr.sin_addr.s_addr = 0u // INADDR_ANY
+            bind(fd, addr.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) == 0
+        }
 
     private fun assertRefusedWhileHeld(holderFactory: () -> Pair<Int, Int>) =
         runTestNoTimeSkipping {
@@ -116,4 +164,12 @@ class AppleListenerIpv4PortTests {
     }
 
     private fun hostOrder(networkOrder: Int) = ((networkOrder and 0xFF) shl 8) or ((networkOrder shr 8) and 0xFF)
+
+    private companion object {
+        const val HELD_RUN = 128
+
+        // net.inet.ip.portrange, as macOS and iOS ship it.
+        const val FIRST_EPHEMERAL = 49152
+        const val LAST_EPHEMERAL = 65535
+    }
 }

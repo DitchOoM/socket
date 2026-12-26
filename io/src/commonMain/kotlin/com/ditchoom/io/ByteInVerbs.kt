@@ -41,6 +41,7 @@ suspend inline fun <R> ByteIn.read(
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val reads = scopedReads
+    if (reads.turnDue()) reads.giveTurn()
     var taken = reads.takeNow(atLeast)
     while (reads.isNotNow(taken)) {
         // The wait is a tail call in the link, so the continuation this read already has serves it; the landing is here.
@@ -105,6 +106,7 @@ suspend inline fun <T, D, R> ByteIn.read(
 ): Outcome<R> where D : Decoder<T>, D : FrameDetector {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val reads = scopedReads
+    if (reads.turnDue()) reads.giveTurn()
     var taken = reads.frameNow(decoder, maxFrameBytes)
     if (reads.isNotNow(taken)) taken = reads.frameWaiting(decoder, maxFrameBytes, policy)
     if (taken is Failure) return Outcome.failed(taken)

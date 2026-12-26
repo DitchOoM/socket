@@ -96,6 +96,11 @@ linkerOpts.linux = -lpthread""",
     }
 }
 
+// epoll's wait with a timeout in nanoseconds, which platform.linux does not carry.
+fun KotlinNativeTarget.configureEpollWaitCinterop() {
+    compilations["main"].cinterops.create("EpollWait") { defFile(file("src/nativeInterop/cinterop/EpollWait.def")) }
+}
+
 // liburing.a is linked into the Linux klibs (configureUringRingCinterop above). A klib has no place for loose files (see
 // GenerateThirdPartyNoticeHolder), so the Linux klibs carry its licence as `ThirdPartyNotices.TEXTS`.
 val thirdPartyNoticeHolderDir = layout.buildDirectory.dir("generated/third-party-notice-holder/linuxMain")
@@ -130,8 +135,14 @@ kotlin {
     }
 
     if (linuxTargets) {
-        linuxX64 { configureUringRingCinterop("x64") }
-        linuxArm64 { configureUringRingCinterop("arm64") }
+        linuxX64 {
+            configureUringRingCinterop("x64")
+            configureEpollWaitCinterop()
+        }
+        linuxArm64 {
+            configureUringRingCinterop("arm64")
+            configureEpollWaitCinterop()
+        }
     }
 
     compilerOptions {

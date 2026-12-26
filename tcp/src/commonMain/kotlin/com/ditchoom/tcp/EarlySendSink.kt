@@ -99,6 +99,17 @@ internal open class EarlySendSink(
 
     private val failed = AtomicReference<Throwable?>(null)
 
+    /** Whether the platform could start every send: past one it could not, the link may stand and be read, but its writes have a part missing. */
+    private sealed interface Starts {
+        data object All : Starts
+
+        class Refused(
+            val cause: Throwable,
+        ) : Starts
+    }
+
+    private val starts = AtomicReference<Starts>(Starts.All)
+
     /** Records that the link was ended on purpose, before the platform's own failure for it: the writers it fails see [cause], not the platform's. */
     fun end(cause: Throwable) {
         failed.compareAndSet(null, cause)
@@ -157,6 +168,32 @@ internal open class EarlySendSink(
         return sent
     }
 
+    /**
+     * For a graceful close: the writes with nothing out fail with [cause], and this completes once the platform answered every send, those of a
+     * message in several gathers that go on after the close included. It fails when a part of that is not out and never will be: then no end
+     * may follow. [progress] runs at every answer.
+     */
+    fun allSent(
+        cause: Throwable,
+        progress: () -> Unit = {},
+    ): CompletableDeferred<Unit> {
+        val owed = CompletableDeferred<Unit>()
+        whenSent(progress)
+        // Asked again once the last gather is a send: the answers until then were not all of them.
+        writer.finish(cause) {
+            whenSent(progress).invokeOnCompletion {
+                val ended = failed.load()
+                val begun = starts.load()
+                when {
+                    ended != null -> owed.completeExceptionally(ended)
+                    begun is Starts.Refused -> owed.completeExceptionally(begun.cause)
+                    else -> owed.complete(Unit)
+                }
+            }
+        }
+        return owed
+    }
+
     /** Sends in the platform now, for tests and counters. */
     val sendsOutstanding: Int get() = outstanding.load()
 
@@ -191,7 +228,9 @@ internal open class EarlySendSink(
                 held.addAndFetch(-total)
                 started.decrementAndFetch()
                 lateSeq.store(0L)
-                writer.gatherFailed(TransportException(IoFault.SendAllocationFailed(total.bytes)))
+                val why = TransportException(IoFault.SendAllocationFailed(total.bytes))
+                starts.store(Starts.Refused(why))
+                writer.gatherFailed(why)
                 return
             }
             // A late gather's writers are answered by its completion, or by the link's failure. A caller of theirs that gave up may leave now.
@@ -219,13 +258,15 @@ internal open class EarlySendSink(
         val number = completions.incrementAndFetch()
         held.addAndFetch(-sizes.loadAt((number and SLOT_MASK).toInt()))
         outstanding.decrementAndFetch()
+        // Before a close is told that all is answered: it asks this whether all of it is out.
+        val firstFailure = cause != null && failed.compareAndSet(null, cause)
         // Read again, not taken from the decrement: a send may have started since, and then its completion is the one that ends the wait.
         val close = closing.load()
         if (close != null) {
             close.progress()
             if (outstanding.load() == 0) close.sent.complete(Unit)
         }
-        if (cause != null && failed.compareAndSet(null, cause)) {
+        if (firstFailure) {
             // No gather's writers wait on an early send: the next write answers it, and queued ones now.
             writer.close(cause)
         }

@@ -64,11 +64,7 @@ class CloseLosesNothingTlsTests {
                 queued.value
             }
         }
-        return when (socket) {
-            is LinuxTcpConnection -> socket.withDescriptorNow(ask)
-            is LinuxSocketWrapper -> socket.withDescriptorNow(ask)
-            else -> error("not a Linux socket: $socket")
-        }
+        return socket.askDescriptor(ask)
     }
 
     @Test
@@ -108,9 +104,12 @@ class CloseLosesNothingTlsTests {
     fun aTlsAcceptedSocketClosedWithUnreadBytesDeliversEverythingThenTheCloseNotify() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             val closed = CompletableDeferred<Unit>()
+            // The server's handshake may read ahead: only what comes after it lies in the kernel.
+            val accepted = CompletableDeferred<Unit>()
             withTlsServer(
                 CloseLosesNothingTlsTests::class,
                 handler = {
+                    accepted.complete(Unit)
                     awaitUnread(this, UNREAD)
                     write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
                     close()
@@ -129,6 +128,7 @@ class CloseLosesNothingTlsTests {
                             ),
                         ).orReturn { error("no connection: $it") }
                 try {
+                    withTimeout(HANG_GUARD) { accepted.await() }
                     peer.write(bytesOf("x".repeat(UNREAD))).fold({ }, { error("not sent: $it") })
                     withTimeout(HANG_GUARD) { closed.await() }
                     assertEquals(Seen(14, End.PeerFinished), withTimeout(HANG_GUARD) { peer.readUntilEnd() })

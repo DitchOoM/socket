@@ -9,12 +9,16 @@ import com.ditchoom.io.within
 import com.ditchoom.tcp.JsseServerName
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.JvmTlsHandler
+import com.ditchoom.tcp.SocketClaim
 import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsSide
 import com.ditchoom.tcp.WhileDialing
+import com.ditchoom.tcp.closedWhileOpening
 import com.ditchoom.tcp.connectTimedOut
+import com.ditchoom.tcp.dialing
+import com.ditchoom.tcp.handedOver
 import com.ditchoom.tcp.internal.nio.util.openSocketChannel
 import com.ditchoom.tcp.nio.AcceptedOptions
 import com.ditchoom.tcp.nio.applyNoDelay
@@ -47,43 +51,49 @@ internal class SeatTcpClientConnection(
         config.tls?.let { JsseServerName.requireTaken(to.identity, it.certificateCheck) }
         val timeout = config.connectTimeout
         val startedAt = config.clocks.monotonic.now()
-        val won =
-            connectRace(
-                candidates = config.nameResolution.endpointsOf(to),
-                dialedOf = { Dialed.Endpoint(it, to) },
-                pacing = config.connectPacing,
-                verdict = AttemptVerdict::of,
-                close = {
-                    it.close()
-                    it.nio.close()
-                    it.channelClosed()
-                },
-            ) { candidate ->
-                config.transport.admitWithin(candidate, to, DialTransport.Stream)
-                val channel = openSocketChannel()
-                channel.configureBlocking(false)
-                val attempt =
-                    TcpSeat(
-                        channel,
-                        TcpSeat.loops.next(),
-                        unsentLimitOf(channel, scopedReads),
-                        if (config.tls == null) plainChunks() else tlsChunks(),
-                    )
-                try {
-                    channel.applyNoDelay()
+        claim.dialing(::letGoOfSeat) {
+            val won =
+                connectRace(
+                    candidates = config.transport.endpointsOf(to),
+                    dialedOf = { Dialed.Endpoint(it, to) },
+                    pacing = config.connectPacing,
+                    verdict = AttemptVerdict::of,
+                    close = TcpSeat::closeNow,
+                ) { candidate ->
+                    config.transport.admitWithin(candidate, to, DialTransport.Stream)
                     val dialed = Dialed.Endpoint(candidate, to)
-                    config.clocks.monotonic.within(timeout, { throw connectTimedOut(timeout, dialed) }) {
-                        attempt.connect(candidate.toInetSocketAddress(), WhileDialing.To(dialed))
+                    val channel = openSocketChannel()
+                    val attempt =
+                        try {
+                            channel.configureBlocking(false)
+                            TcpSeat(
+                                channel,
+                                TcpSeat.loops.next { throw wrapJvmException(it, WhileDialing.To(dialed)) },
+                                unsentLimitOf(channel, scopedReads),
+                                if (config.tls == null) plainChunks() else tlsChunks(),
+                            )
+                        } catch (e: Throwable) {
+                            // No seat has it yet: nobody else would close it.
+                            channel.close()
+                            throw e
+                        }
+                    try {
+                        channel.applyNoDelay()
+                        config.clocks.monotonic.within(timeout, { throw connectTimedOut(timeout, dialed) }) {
+                            attempt.connect(candidate.toInetSocketAddress(), WhileDialing.To(dialed))
+                        }
+                        attempt
+                    } catch (e: Throwable) {
+                        attempt.closeNow()
+                        throw e
                     }
-                    attempt
-                } catch (e: Throwable) {
-                    attempt.close()
-                    channel.close()
-                    attempt.channelClosed()
-                    throw e
                 }
+            // With no wait in between: a socket the dial won is the connection's, or closed here.
+            if (seated(won) == SocketClaim.Given.TooLate) {
+                won.closeNow()
+                throw closedWhileOpening(SocketOperation.Connect)
             }
-        seated(won)
+        }
         try {
             applySocketOptions(config.options)
             config.tls?.let { tls ->
@@ -95,10 +105,9 @@ internal class SeatTcpClientConnection(
                     initTls(to.identity, to.primaryPort, tls, Duration.INFINITE)
                 }
             }
+            claim.handedOver(SocketOperation.Connect)
         } catch (e: Throwable) {
-            won.close()
-            won.nio.close()
-            won.channelClosed()
+            seat.closeNow()
             releaseBuffers()
             // A peer that reset the connection as it was made refuses its options with the system's own words: typed, not raw.
             throw if (e is java.io.IOException) afterConnectFailure(e) else e
@@ -124,7 +133,7 @@ internal class SeatAcceptedTcpConnection(
         seated(
             TcpSeat(
                 channel,
-                TcpSeat.loops.next(),
+                TcpSeat.loops.next { throw wrapJvmException(it, WhileDialing.Not(SocketOperation.Accept)) },
                 unsentLimitOf(channel, scopedReads),
                 if (config.serverTls == null) plainChunks() else tlsChunks(),
             ),
@@ -158,6 +167,13 @@ internal class SeatAcceptedTcpConnection(
             throw e
         }
         tlsHandler = handler
+        // A close beside the handshake's end did not see the handler: it is let go here.
+        try {
+            claim.handedOver(SocketOperation.Accept)
+        } catch (e: Throwable) {
+            handler.release()
+            throw e
+        }
     }
 }
 
@@ -167,3 +183,10 @@ internal class SeatAcceptedTcpConnection(
  * connection the peer reset at once.
  */
 internal fun afterConnectFailure(e: java.io.IOException): TransportException = wrapJvmException(e, WhileDialing.Not(SocketOperation.Open))
+
+/** Closes the seat and its socket at once, unsent bytes and all: what an open that fails does with what it opened. */
+internal fun TcpSeat.closeNow() {
+    close()
+    nio.close()
+    channelClosed()
+}

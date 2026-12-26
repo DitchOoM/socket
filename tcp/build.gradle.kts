@@ -33,7 +33,7 @@ layer(LayerGroup.Engines) {
 }
 
 // :tcp -- TCP and its TLS on every platform: the owned selector loops (JVM, Android), Network.framework (Apple),
-// Node `net` (JS) and io_uring (Linux). The shared transport types QUIC also uses (TransportConfig, the failure types,
+// Node `net` (JS) and epoll (Linux). The shared transport types QUIC also uses (TransportConfig, the failure types,
 // the observer, the byte verbs) stay in the root :socket module, which holds no network code and never depends on this one.
 
 val boringsslBundleVersion = providers.gradleProperty("boringsslBundleVersion").getOrElse("0.0.6")
@@ -161,6 +161,11 @@ fun KotlinNativeTarget.configureLinuxCinterop(arch: String) {
     // BoringSSL owner (duplicate-symbol hazard). BoringSSL symbols now resolve from the single
     // :boringssl-canonical owner klib (added as `api` to linuxMain). liburing.a is embedded by :io-loop's cinterop (the one ring
     // binding), and the pthread/dl floor rides this def's linkerOpts.linux, so both still propagate to the final link.
+}
+
+// The socket calls of a connection on the epoll loop: no library, and nothing of the ring.
+fun KotlinNativeTarget.configureLinuxSeatCinterop() {
+    compilations["main"].cinterops.create("LinuxSeat") { defFile(file("src/nativeInterop/cinterop/linuxSeat.def")) }
 }
 
 /**
@@ -429,10 +434,12 @@ kotlin {
         // x64 target - always available on Linux x64
         linuxX64 {
             configureLinuxCinterop("x64")
+            configureLinuxSeatCinterop()
         }
 
         linuxArm64 {
             configureLinuxCinterop("arm64")
+            configureLinuxSeatCinterop()
         }
     }
 
@@ -491,7 +498,7 @@ kotlin {
         }
         // The TCP seat's loop-side logic (read state, gathers, deadlines, send cost), written once for the targets that run an
         // owned loop: JVM, Android and Linux. Not commonMain: Apple and the JS targets have no such loop. Its OS seam
-        // (ChannelRead, Writev, ThreadMark) has one actual per target: NIO in commonJvmMain, none yet on Linux.
+        // (ChannelRead, Writev, ThreadMark) has one actual per target: NIO in commonJvmMain, the descriptor's own calls in linuxMain.
         val seatShared by creating {
             dependsOn(commonMain.get())
             // The owned loop the seat runs on (JVM and Android: NIO's selector; Linux: epoll).

@@ -128,6 +128,9 @@ enum class Entry {
  * A write still queued when its caller is cancelled is skipped and its bytes are never touched. A write whose bytes
  * are in the gather in flight cannot be taken back: the sink decides (closes the link where the gather reads the
  * caller's memory, as a cancelled write always did; nothing where the bytes were copied at the start).
+ *
+ * What it is given may be a part of a message (a TLS record is), so a write it can make at once never suspends: the turn for the others of
+ * the caller's thread is the verb's to give, after a message ([InlineRun]).
  */
 @OptIn(ExperimentalAtomicApi::class)
 @InternalIoApi

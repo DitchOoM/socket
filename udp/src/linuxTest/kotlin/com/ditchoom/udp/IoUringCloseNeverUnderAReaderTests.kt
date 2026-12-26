@@ -48,7 +48,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * `close()` never closes a descriptor an io_uring submission can still name (#526).
  *
- * This is Apple's #507 with a wider window. `IoUringDatagramChannelCore.receiveCopied()` read a closed flag
+ * This is Apple's #507 with a wider window. `LinuxDatagramChannelCore.receiveCopied()` read a closed flag
  * and then called `IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_recvmsg(sqe, fd, …) }` —
  * and that lambda does **not** run at the call site. It rides a `Channel` to the process-global poller
  * thread, which invokes it in its drain loop. So the descriptor number was read after a channel

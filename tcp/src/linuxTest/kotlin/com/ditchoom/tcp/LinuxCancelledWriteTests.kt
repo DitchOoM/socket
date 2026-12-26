@@ -22,9 +22,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LinuxCancelledWriteTests {
     @Test
-    fun aCancelledWriteLeavesAtOnceAndItsMessageFinishesFromACopy() =
+    fun aCancelledWriteLeavesAtOnceAndItsMessageFinishesFromACopy() = LinuxEngine.entries.forEach { cancelledWriteLeaves(it) }
+
+    private fun cancelledWriteLeaves(engine: LinuxEngine) =
         runTestNoTimeSkipping(timeout = 120.seconds) {
-            val server = PlatformTcpListener.allocate()
+            val server = engine.listener()
             val accepted = server.bindLoopback()
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -38,13 +40,13 @@ class LinuxCancelledWriteTests {
                 }
             try {
                 repeat(ROUNDS) {
-                    val client = TcpConnection.allocate() as LinuxTcpConnection
+                    val client = engine.client()
                     client.open(Dial("localhost", server.port().number))
                     val message = BufferFactory.deterministic().allocate(SIZE.bytes)
                     message.position(SIZE) // what it holds does not matter, and filling it took a debug build minutes
                     message.resetForRead()
                     val write = launch(Dispatchers.Default) { client.writeAvailable(message, Duration.INFINITE) }
-                    withTimeout(20.seconds) { while (client.parkedWriteUserDataForTest() == 0L) delay(2) }
+                    withTimeout(20.seconds) { while (!client.hasAWriteWaiting()) delay(2) }
                     write.cancelAndJoin()
                     // The caller is back although the peer reads nothing, and may free `message` now: the send it was in was ended and
                     // the message goes on from a copy, on a connection that is still up.

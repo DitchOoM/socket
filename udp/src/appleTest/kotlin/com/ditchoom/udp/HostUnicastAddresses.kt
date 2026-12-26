@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.cinterop.UIntVar
@@ -31,8 +32,7 @@ import platform.posix.socket
 internal object HostUnicastAddresses {
     fun firstNonLoopback(family: IpFamily): String? =
         memScoped {
-            val target = resolveViaGetaddrinfo(if (family == IpFamily.V4) "192.0.2.1" else "2001:db8::1", 9, numericOnly = true)
-            if (target == null) return@memScoped null
+            val target = AppleEndpoint(IpAddress(if (family == IpFamily.V4) "192.0.2.1" else "2001:db8::1"), 9)
             val fd = socket(if (family == IpFamily.V4) AF_INET else AF_INET6, SOCK_DGRAM, 0)
             if (fd < 0) return@memScoped null
             try {

@@ -429,3 +429,223 @@ static inline int ssl_peer_certificate_der(const SSL *ssl, int index, unsigned c
     unsigned char *cursor = out;
     return i2d_X509(cert, &cursor);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// TLS over memory. The library is lent what the peer sent for the length of one call, and puts what it has to send where that call says:
+// it never sees a socket. Every call below makes no object in Kotlin (plain numbers in and out) and never waits. Calls on one connection
+// are one at a time, and why one stopped is read before the next (ditchoom_tls_why, then this thread's error queue).
+// ---------------------------------------------------------------------------------------------------------------------
+typedef struct {
+    const unsigned char *in;
+    int in_left;
+    unsigned char *out;
+    int out_room;
+    int out_made;
+    // Sent bytes a call had no room for (an alert made while reading, a flight larger than the room), in order, until taken.
+    unsigned char *owed;
+    int owed_length;
+    int why;
+} ditchoom_tls_memory;
+
+static ditchoom_tls_memory *ditchoom_tls_memory_of(const SSL *ssl) { return (ditchoom_tls_memory *) BIO_get_data(SSL_get_rbio(ssl)); }
+
+static int ditchoom_tls_bio_read(BIO *bio, char *into, int length) {
+    ditchoom_tls_memory *memory = (ditchoom_tls_memory *) BIO_get_data(bio);
+    BIO_clear_retry_flags(bio);
+    int taken = length < memory->in_left ? length : memory->in_left;
+    if (taken <= 0) {
+        BIO_set_retry_read(bio);
+        return -1;
+    }
+    memcpy(into, memory->in, (size_t) taken);
+    memory->in += taken;
+    memory->in_left -= taken;
+    return taken;
+}
+
+// Takes all of it, always: no record is ever half in the library and half out.
+static int ditchoom_tls_bio_write(BIO *bio, const char *from, int length) {
+    ditchoom_tls_memory *memory = (ditchoom_tls_memory *) BIO_get_data(bio);
+    BIO_clear_retry_flags(bio);
+    int fits = 0;
+    if (memory->owed_length == 0) {
+        fits = memory->out_room - memory->out_made;
+        if (fits > length) fits = length;
+    }
+    int rest = length - fits;
+    if (rest > 0) {
+        unsigned char *grown = (unsigned char *) realloc(memory->owed, (size_t) memory->owed_length + (size_t) rest);
+        if (grown == NULL) return -1;
+        memory->owed = grown;
+        memcpy(grown + memory->owed_length, from + fits, (size_t) rest);
+        memory->owed_length += rest;
+    }
+    if (fits > 0) {
+        memcpy(memory->out + memory->out_made, from, (size_t) fits);
+        memory->out_made += fits;
+    }
+    return length;
+}
+
+static long ditchoom_tls_bio_ctrl(BIO *bio, int command, long number, void *pointer) {
+    (void) bio;
+    (void) number;
+    (void) pointer;
+    return command == BIO_CTRL_FLUSH ? 1 : 0;
+}
+
+static int ditchoom_tls_bio_destroy(BIO *bio) {
+    ditchoom_tls_memory *memory = (ditchoom_tls_memory *) BIO_get_data(bio);
+    if (memory != NULL) {
+        free(memory->owed);
+        free(memory);
+    }
+    return 1;
+}
+
+static BIO_METHOD *ditchoom_tls_bio_method;
+
+static void ditchoom_tls_bio_method_init(void) {
+    BIO_METHOD *method = BIO_meth_new(BIO_TYPE_MEM, "memory lent for one call");
+    if (method == NULL) return;
+    if (BIO_meth_set_write(method, ditchoom_tls_bio_write) != 1 || BIO_meth_set_read(method, ditchoom_tls_bio_read) != 1 ||
+        BIO_meth_set_ctrl(method, ditchoom_tls_bio_ctrl) != 1 || BIO_meth_set_destroy(method, ditchoom_tls_bio_destroy) != 1) {
+        BIO_meth_free(method);
+        return;
+    }
+    ditchoom_tls_bio_method = method;
+}
+
+// Gives ssl its memory, which goes with it (SSL_free). What the handshake alone needs is dropped once it is done, which rests on two
+// things: SSL_clear is never called, and a client never renegotiates. 1, or 0 on failure.
+static inline int ditchoom_tls_attach(SSL *ssl, int server) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, ditchoom_tls_bio_method_init);
+    if (ditchoom_tls_bio_method == NULL) return 0;
+    ditchoom_tls_memory *memory = (ditchoom_tls_memory *) calloc(1, sizeof(ditchoom_tls_memory));
+    if (memory == NULL) return 0;
+    BIO *bio = BIO_new(ditchoom_tls_bio_method);
+    if (bio == NULL) {
+        free(memory);
+        return 0;
+    }
+    BIO_set_data(bio, memory);
+    BIO_set_init(bio, 1);
+    SSL_set_bio(ssl, bio, bio);
+    SSL_set_renegotiate_mode(ssl, ssl_renegotiate_never);
+    SSL_set_shed_handshake_config(ssl, 1);
+    if (server) SSL_set_accept_state(ssl); else SSL_set_connect_state(ssl);
+    return 1;
+}
+
+static void ditchoom_tls_lend(ditchoom_tls_memory *memory, long long in, int in_length, long long out, int out_room) {
+    memory->in = (const unsigned char *) (intptr_t) in;
+    memory->in_left = in_length;
+    memory->out = (unsigned char *) (intptr_t) out;
+    memory->out_room = out_room;
+    memory->out_made = 0;
+    memory->why = SSL_ERROR_NONE;
+    int first = memory->owed_length < out_room ? memory->owed_length : out_room;
+    if (first <= 0) return;
+    memcpy(memory->out, memory->owed, (size_t) first);
+    memory->out_made = first;
+    memory->owed_length -= first;
+    if (memory->owed_length > 0) {
+        memmove(memory->owed, memory->owed + first, (size_t) memory->owed_length);
+    } else {
+        free(memory->owed);
+        memory->owed = NULL;
+    }
+}
+
+// The lent memory is the caller's again: nothing here names it any more. What was made and what was left stay to be asked for.
+static void ditchoom_tls_give_back(ditchoom_tls_memory *memory) {
+    memory->in = NULL;
+    memory->out = NULL;
+    memory->out_room = 0;
+}
+
+// Why the last call stopped: an SSL_ERROR_ value.
+static inline int ditchoom_tls_why(const SSL *ssl) { return ditchoom_tls_memory_of(ssl)->why; }
+
+// How much of what the last call was lent it left unread.
+static inline int ditchoom_tls_left(const SSL *ssl) { return ditchoom_tls_memory_of(ssl)->in_left; }
+
+// How many bytes to send the last call put into its room.
+static inline int ditchoom_tls_made(const SSL *ssl) { return ditchoom_tls_memory_of(ssl)->out_made; }
+
+// How many bytes to send wait for a call with room.
+static inline int ditchoom_tls_owed(const SSL *ssl) { return ditchoom_tls_memory_of(ssl)->owed_length; }
+
+// One step of the handshake over what arrived. 1 once it is done.
+static inline int ditchoom_tls_handshake(SSL *ssl, long long in, int in_length, long long out, int out_room) {
+    ditchoom_tls_memory *memory = ditchoom_tls_memory_of(ssl);
+    ditchoom_tls_lend(memory, in, in_length, out, out_room);
+    int done = SSL_do_handshake(ssl);
+    if (done != 1) memory->why = SSL_get_error(ssl, done);
+    ditchoom_tls_give_back(memory);
+    return done == 1;
+}
+
+// Opens the records in what arrived, one after the other, until it is used up, the room is full or a record ends the reads: the plaintext's
+// length, which may be more than 0 also when why says that something ended them. SSL_ERROR_NONE: there may be more without more arriving.
+static inline int ditchoom_tls_open(SSL *ssl, long long in, int in_length, long long into, int room) {
+    ditchoom_tls_memory *memory = ditchoom_tls_memory_of(ssl);
+    ditchoom_tls_lend(memory, in, in_length, 0, 0);
+    char *plain = (char *) (intptr_t) into;
+    int opened = 0;
+    while (opened < room) {
+        int got = SSL_read(ssl, plain + opened, room - opened);
+        if (got <= 0) {
+            memory->why = SSL_get_error(ssl, got);
+            break;
+        }
+        opened += got;
+        if (memory->in_left == 0 && SSL_pending(ssl) == 0) {
+            memory->why = SSL_ERROR_WANT_READ;
+            break;
+        }
+    }
+    ditchoom_tls_give_back(memory);
+    return opened;
+}
+
+#define DITCHOOM_TLS_RECORD 16384
+
+// Seals plaintext into as many whole records as the room takes: how much of it, 0 when the room has no place for one more.
+static inline int ditchoom_tls_seal(SSL *ssl, long long from, int length, long long out, int out_room) {
+    ditchoom_tls_memory *memory = ditchoom_tls_memory_of(ssl);
+    ditchoom_tls_lend(memory, 0, 0, out, out_room);
+    const char *plain = (const char *) (intptr_t) from;
+    int overhead = (int) SSL_max_seal_overhead(ssl);
+    int sealed = 0;
+    while (sealed < length) {
+        int piece = length - sealed < DITCHOOM_TLS_RECORD ? length - sealed : DITCHOOM_TLS_RECORD;
+        if (memory->out_room - memory->out_made < piece + overhead) break;
+        int went = SSL_write(ssl, plain + sealed, piece);
+        if (went <= 0) {
+            memory->why = SSL_get_error(ssl, went);
+            break;
+        }
+        sealed += went;
+    }
+    ditchoom_tls_give_back(memory);
+    return sealed;
+}
+
+// Seals our close_notify. Once: a second SSL_shutdown would read. 1, or 0 when the library refuses.
+static inline int ditchoom_tls_goodbye(SSL *ssl, long long out, int out_room) {
+    ditchoom_tls_memory *memory = ditchoom_tls_memory_of(ssl);
+    ditchoom_tls_lend(memory, 0, 0, out, out_room);
+    int said = SSL_shutdown(ssl);
+    if (said < 0) memory->why = SSL_get_error(ssl, said);
+    ditchoom_tls_give_back(memory);
+    return said >= 0;
+}
+
+// Puts what waits to be sent into the room, and nothing else.
+static inline void ditchoom_tls_take_owed(SSL *ssl, long long out, int out_room) {
+    ditchoom_tls_memory *memory = ditchoom_tls_memory_of(ssl);
+    ditchoom_tls_lend(memory, 0, 0, out, out_room);
+    ditchoom_tls_give_back(memory);
+}

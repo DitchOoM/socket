@@ -6,7 +6,9 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.after
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.GoodbyeOutcome
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +82,7 @@ internal class NwConnectionRelease(
     private val wire: NwWire,
     /** Where a close's limits are waited for: the library's background, or a test's own scope. */
     private val timers: CoroutineScope = background,
-) {
+) : ClaimedSocket {
     constructor(connection: nw_connection_t) : this(if (connection == null) NwWire.None else NwWire.Connection(connection))
 
     private sealed interface Ending {
@@ -201,7 +203,8 @@ internal class NwConnectionRelease(
     }
 
     /**
-     * A graceful close: once [owed] (every send in flight answered; null when nothing was ever sent) completes, our direction
+     * A graceful close: once [owed] (every send in flight answered; null when nothing was ever sent; failed when a message was cut, which
+     * resets the connection) completes, our direction
      * ends, what the peer still sends is dropped until its end, a failure, an [abort] or [Goodbye.limit], and the connection is
      * cancelled. A close of a connection already closing or ended does nothing; of one that failed, only cancels. Returns at once.
      */
@@ -224,7 +227,7 @@ internal class NwConnectionRelease(
                 }
             }
         }
-        if (goodbye.sendFinal && (owed == null || owed.isCompleted)) {
+        if (goodbye.sendFinal && (owed == null || (owed.isCompleted && !owed.isCancelled))) {
             sayGoodbye(owing)
             return
         }
@@ -256,7 +259,15 @@ internal class NwConnectionRelease(
             }
         armed(DisposableHandle { waiting.cancel() })
         val answered = { if (goodbye.sendFinal) sayGoodbye(owing) else recordsLeave(owing) }
-        if (owed == null) answered() else owed.invokeOnCompletion { answered() }
+        if (owed == null) return answered()
+        owed.invokeOnCompletion { cut ->
+            when {
+                cut == null -> answered()
+                // An abort of ours is on its way here, or the link failed: a part of a message is out, and nothing says that it is all.
+                cut is TransportException && cut.failure is ClosedFault -> abort()
+                else -> abort(GoodbyeOutcome.PeerGone)
+            }
+        }
     }
 
     /**

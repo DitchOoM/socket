@@ -6,7 +6,6 @@ import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.tcp.TcpReads
 import com.ditchoom.transport.InternalSocketApi
 import java.nio.channels.SocketChannel
-import kotlin.time.Duration.Companion.nanoseconds
 
 /** What opening a [SocketChannel]'s unsent calls came to: the calls, or the reason there are none. */
 internal sealed interface UnsentOpened {
@@ -46,23 +45,3 @@ internal fun unsentLimitOf(
             }
         }
     }
-
-/** What the limit tells, told to the observer of [reads] when one watches. */
-private class UnsentToldTo(
-    private val reads: TcpReads,
-) : UnsentTold {
-    override val watched: Boolean get() = reads.watched
-
-    override fun moved(
-        limit: Long,
-        rate: Long,
-        absenceNanos: Long,
-    ) = reads.unsentLimitMoved(limit, rate, absenceNanos.nanoseconds)
-
-    override fun waited(
-        unsent: Long,
-        limit: Long,
-    ) = reads.unsentWait(unsent, limit)
-
-    override fun seen(unsent: Long) = reads.unsentSeen(unsent)
-}

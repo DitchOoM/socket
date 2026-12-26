@@ -7,8 +7,10 @@ import com.ditchoom.buffer.managed
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -65,6 +67,28 @@ private class ManualSink : GatherSink {
         first = null
         writer.gatherFailed(cause)
     }
+}
+
+/** A socket with room for everything: each gather is over before [gather] returns. */
+private class RoomySink : GatherSink {
+    lateinit var writer: PackingWriter
+    var gathers = 0
+
+    override fun gather(
+        first: PendingWrite,
+        count: Int,
+    ) {
+        gathers++
+        var all = 0L
+        var w: PendingWrite? = first
+        repeat(count) {
+            all += w!!.unsent
+            w = w!!.nextInBatch
+        }
+        writer.gatherDone(all)
+    }
+
+    override fun takenCancelled() = Unit
 }
 
 private fun ReadBuffer.peek(
@@ -411,5 +435,27 @@ class PackingWriterTests {
             assertTrue(write.await().exceptionOrNull() is Broken)
             assertTrue(failed.await().exceptionOrNull() is Broken)
             writer.endAfterWrites(Finished())
+        }
+
+    /** What the writer is given may be a part of a message (a TLS record is): a turn, where its caller may be cancelled, never falls into one. */
+    @Test
+    fun aWriterThatAlwaysFindsRoomNeverSuspendsItsCaller() =
+        runTest {
+            val sink = RoomySink()
+            val writer = PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
+            var turns = 0
+            val others =
+                launch {
+                    while (true) {
+                        turns++
+                        yield()
+                    }
+                }
+            repeat(200) {
+                writer.write(bytes("a"))
+                writer.writeGroup(listOf(bytes("a"), bytes("b")))
+            }
+            others.cancel()
+            assertEquals(0, turns)
         }
 }

@@ -887,13 +887,14 @@ static int32_t probe_one_address(int32_t port, const char * _Nonnull host, int32
     return candidate;
 }
 
-int32_t nw_helper_listen_port_probe(int32_t port, const char * _Nullable host, int32_t * _Nonnull drawn, int32_t * _Nonnull step)
+int32_t nw_helper_listen_port_probe(int32_t port, int32_t candidate, const char * _Nullable host, int32_t * _Nonnull drawn, int32_t * _Nonnull step)
 {
-    int32_t candidate = port;
-    *drawn = port;
+    bool named = port != 0;
+    if (named) candidate = port;
+    *drawn = candidate;
     *step = 0;
-    if (host != NULL && host[0] != '\0') return probe_one_address(port, host, drawn, step);
-    if (candidate == 0) {
+    if (host != NULL && host[0] != '\0') return probe_one_address(candidate, host, drawn, step);
+    if (!named) {
         // Draw from the IPv6 table, which a dual-stack listener lives in. The IPv4 allocator hands
         // out ports in sequence and does not see IPv6-only holders (a `::1` connection, a V6ONLY
         // socket), so a run of its draws can all collide with a busy stretch of the IPv6 table.
@@ -907,6 +908,8 @@ int32_t nw_helper_listen_port_probe(int32_t port, const char * _Nullable host, i
         addr6.sin6_len = sizeof(addr6);
         addr6.sin6_family = AF_INET6;
         addr6.sin6_addr = in6addr_any;
+        // Without SO_REUSEADDR: a candidate that any IPv6 socket holds is refused, as the system's own draw passes it over.
+        addr6.sin6_port = htons((uint16_t)candidate);
         socklen_t len6 = sizeof(addr6);
         if (bind(fd6, (struct sockaddr *)&addr6, sizeof(addr6)) != 0
             || getsockname(fd6, (struct sockaddr *)&addr6, &len6) != 0) {

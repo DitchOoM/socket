@@ -34,7 +34,6 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DialTransport
-import com.ditchoom.transport.Dialling
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
@@ -227,9 +226,10 @@ suspend fun <R> bindUdp(
  * Opens a connected UDP channel to [to], bound at [from] (the kernel picks the local end for [BindTo.Ephemeral]), as [bindUdp] opens an addressed one:
  * `send(payload)` targets the fixed peer. Answers [UdpNotConnected] when the connect was refused.
  *
- * With a [TransportConfig.dialCheck] the name is resolved by [TransportConfig.nameResolution], and its addresses are tried in order, each
- * only when the check allows it; no such name, or no address allowed, is [com.ditchoom.transport.Unreachable]. Only this connect is
- * asked about: a send of a channel from [bindUdp] names its own peer and is never checked.
+ * The name is resolved by [TransportConfig.nameResolution], within [TransportConfig.connectTimeout], and its addresses are tried in order,
+ * with a [TransportConfig.dialCheck] each only when the check allows it; a name without an address, or no address allowed, is
+ * [com.ditchoom.transport.Unreachable]. Only this connect is asked about: a send of a channel from [bindUdp] names its own peer and is
+ * never checked.
  */
 suspend fun ConnectionScope.connectUdp(
     to: Dial.HostPort,
@@ -241,10 +241,7 @@ suspend fun ConnectionScope.connectUdp(
     refusal()?.let { return Outcome.failed(it) }
     val channel =
         try {
-            when (config.dialling) {
-                Dialling.Unchecked -> UdpSocket.connect(to, from, receiveBufferSize, config.bufferFactory)
-                is Dialling.Checked -> connectAllowed(to, from, receiveBufferSize, config)
-            }
+            connectFirst(to, from, receiveBufferSize, config)
         } catch (e: UdpConnectException) {
             return Outcome.failed(UdpNotConnected(e.error))
         } catch (e: TransportException) {
@@ -253,15 +250,15 @@ suspend fun ConnectionScope.connectUdp(
     return holdingChannel(channel, onThrow, config) { c, o -> OwnedOnePeer(c, o) }
 }
 
-/** A channel to the first address of [to] that [config]'s check allows and the system connects; each address not allowed is told to the observer. */
-private suspend fun connectAllowed(
+/** A channel to the first address of [to] that the system connects and [config]'s check, if it has one, allows; each address not allowed is told to the observer. */
+private suspend fun connectFirst(
     to: Dial.HostPort,
     from: BindTo,
     receiveBufferSize: ByteCount,
     config: TransportConfig,
 ): OnePeerDatagramChannel =
     connectRace(
-        candidates = config.nameResolution.endpointsOf(to),
+        candidates = config.endpointsOf(to),
         dialedOf = { Dialed.Endpoint(it, to) },
         // A UDP connect sends nothing, so it has nothing to race.
         pacing = ConnectPacing.Sequential,

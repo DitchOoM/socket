@@ -1,12 +1,10 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ChainFault
-import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.chainVerdictOf
 import java.io.File
 import java.net.Socket
 import java.security.GeneralSecurityException
@@ -14,8 +12,6 @@ import java.security.KeyStore
 import java.security.cert.CertPathBuilderException
 import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
-import java.security.cert.CertificateExpiredException
-import java.security.cert.CertificateNotYetValidException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.X509ExtendedTrustManager
@@ -98,36 +94,8 @@ internal object JvmChainRejection {
         val presented =
             causes.firstNotNullOfOrNull { it.suppressed.firstNotNullOfOrNull { refused -> (refused as? RefusedChain)?.presented() } }
                 ?: PresentedChain.NotReported
-        return PeerCertificateRejection.ChainNotVerified(serverName, verdictOf(causes), trustStore ?: trustStore(), presented)
+        return PeerCertificateRejection.ChainNotVerified(serverName, chainVerdictOf(failure), trustStore ?: trustStore(), presented)
     }
-
-    private fun verdictOf(causes: List<Throwable>): ChainVerdict {
-        val validator = causes.firstNotNullOfOrNull { it as? CertPathValidatorException }
-        val reason = validator?.reason?.toString()?.takeIf { it != "UNSPECIFIED" }
-        val named = causes.firstOrNull { it is CertPathValidatorException || it is CertPathBuilderException || it is CertificateException }
-        val text = (named?.message ?: causes.first().message).orEmpty()
-        val fault =
-            when {
-                reason == "EXPIRED" || causes.any { it is CertificateExpiredException } -> ChainFault.Expired
-                reason == "NOT_YET_VALID" || causes.any { it is CertificateNotYetValidException } -> ChainFault.NotYetValid
-                causes.any {
-                    it is CertPathBuilderException
-                } ||
-                    causes.any { it.message.mentionsUntrustedIssuer() } -> ChainFault.UntrustedIssuer
-                causes.any { it.message.mentionsNameMismatch() } -> ChainFault.NameMismatch
-                else -> ChainFault.Other
-            }
-        val platformReason = reason ?: (named ?: causes.first()).javaClass.simpleName
-        return ChainVerdict(fault, PlatformVerifyError.CertPath(platformReason, text))
-    }
-
-    // "unable to find valid certification path" (JDK PKIX), "Trust anchor for certification path not found." (Conscrypt).
-    private fun String?.mentionsUntrustedIssuer(): Boolean =
-        this != null && (contains("unable to find valid certification path") || contains("Trust anchor for certification path not found"))
-
-    // The HTTPS endpoint identification's messages: "No subject alternative names matching IP address ...", "No name matching ...".
-    private fun String?.mentionsNameMismatch(): Boolean =
-        this != null && (contains("No subject alternative", ignoreCase = true) || contains("No name matching", ignoreCase = true))
 
     /** The key store JSSE's default trust manager reads: `javax.net.ssl.trustStore`, else the JDK's `jssecacerts` / `cacerts`, else the OS's. */
     private fun trustStore(): TrustStoreUsed {

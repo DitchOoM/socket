@@ -13,13 +13,10 @@ import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import kotlinx.coroutines.test.runTest
-import platform.posix.POLLIN
-import platform.posix.poll
-import platform.posix.pollfd
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.async
 import kotlin.reflect.KClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -49,7 +46,7 @@ class LinuxTlsAlertOutcomeTests {
 
     @Test
     fun aServersAlertInTheHandshakeSaysWhatItsNumberSays() =
-        runTest {
+        runTestNoTimeSkipping {
             for (row in rows) {
                 val failure: TransportFailure = answeredWith(byteArrayOf(0x15, 0x03, 0x03, 0x00, 0x02, 2, row.alert.toByte()))
                 assertIs<TlsFault>(failure, row.name)
@@ -61,21 +58,8 @@ class LinuxTlsAlertOutcomeTests {
 
     private suspend fun answeredWith(record: ByteArray): TransportFailure {
         val peer = RawTcpListener.open()
-        var answered = false
+        val answer = CoroutineScope(Dispatchers.IO).async { peer.acceptAndSend(record) }
         try {
-            HandshakeSeam.wait = { fd, _, _ ->
-                // The client's first wait for the server: it goes on once the answer has arrived.
-                if (!answered) peer.acceptAndSend(record)
-                answered = true
-                memScoped {
-                    val readable = alloc<pollfd>()
-                    readable.fd = fd
-                    readable.events = POLLIN.toShort()
-                    // A hang guard, not a measured wait: loopback delivers inside the send.
-                    check(poll(readable.ptr, 1u, 5_000) == 1) { "the answer never arrived" }
-                }
-                false
-            }
             val config = TcpConfig.client(TransportConfig.Default.leaked(), tls = TlsConfig.Insecure)
             val refused =
                 TcpConnection.connect(Dial("127.0.0.1", peer.port), config).fold<Failure>({
@@ -85,7 +69,7 @@ class LinuxTlsAlertOutcomeTests {
             // What the dial says of trying again is what the fault says.
             return assertIs<Unreachable>(refused, "the dial's answer: $refused").also { assertEquals(it.why.retry, it.retry) }.why
         } finally {
-            HandshakeSeam.wait = null
+            answer.await()
             peer.close()
         }
     }
@@ -93,7 +77,7 @@ class LinuxTlsAlertOutcomeTests {
     /** Every byte is an alert: BoringSSL has a reason for each, and each comes out as the refusal of the peer with that number. */
     @Test
     fun everyAlertByteComesOutAsTheSameRefusal() =
-        runTest {
+        runTestNoTimeSkipping {
             for (number in 1..255) {
                 if (number == 120) continue
                 val failure: TransportFailure = answeredWith(byteArrayOf(0x15, 0x03, 0x03, 0x00, 0x02, 2, number.toByte()))

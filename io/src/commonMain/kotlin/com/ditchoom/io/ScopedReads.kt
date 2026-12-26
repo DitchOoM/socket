@@ -3,8 +3,10 @@ package com.ditchoom.io
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.Failure
+import kotlinx.coroutines.yield
 
 /**
  * A link's scoped reads: what the [ByteIn] verbs are inlined over. One read at a time has the turn, is lent the link's
@@ -22,6 +24,31 @@ abstract class ScopedReads
 
         /** What the receive that has the turn decoded. */
         abstract val decoded: Any?
+
+        // The reads made with no turn for the others of the reader's thread. One read at a time, so a plain field; in the reads themselves, not
+        // an [InlineRun] beside them: there is one of these for every stream.
+        private var calls = 0
+
+        /**
+         * One more read begins: whether the others on the caller's thread run before it, for which the verb calls [giveTurn] first. Every read
+         * counts, also one whose bytes were held already ([InlineRun]). It holds nothing yet, so a cancellation met there loses nothing.
+         */
+        fun turnDue(): Boolean {
+            if (calls >= InlineRun.LONGEST - 1 || linkOwesTurn()) return true
+            calls++
+            return false
+        }
+
+        suspend fun giveTurn() {
+            calls = 0
+            passTurn()
+        }
+
+        /** Whether the link counts work of its own below a read, and it is time for the others' turn. */
+        protected open fun linkOwesTurn(): Boolean = false
+
+        /** The turn itself; a link that counts begins anew with it. */
+        protected open suspend fun passTurn() = yield()
 
         /** Takes the turn and at least [atLeast] bytes: this, with them [lent]; the [Failure] why not; or [isNotNow]. */
         abstract fun takeNow(atLeast: Int): Any

@@ -22,15 +22,15 @@ import platform.posix.strerror
 
 /**
  * Linux/K-N [MulticastDatagramChannel]. Data plane (`receive`/`send`/`close`/`localAddress`) delegates to
- * an [AnyPeerIoUringDatagramChannel] over the same [fd] (`by base` — a group send is an ordinary
+ * an [AnyPeerLinuxDatagramChannel] over the same [fd] (`by base` — a group send is an ordinary
  * addressed `send(groupAddress, payload)`); this class adds the POSIX multicast control plane via
  * the struct-free `socket_mc_*` cinterop shims (see `UdpSockets.def`). Every control op maps a failing
  * `setsockopt` to a typed [MulticastException] carrying `errno`.
  */
 @ExperimentalDatagramApi
-internal class MulticastIoUringDatagramChannel(
+internal class MulticastLinuxDatagramChannel(
     private val ipv6: Boolean,
-    private val base: AnyPeerIoUringDatagramChannel,
+    private val base: AnyPeerLinuxDatagramChannel,
     /**
      * Test seam: runs on entry to every control op, *before* this caller is admitted to [base]'s
      * descriptor. Lets a test park a caller in the window `close()` races. Production passes
@@ -122,8 +122,8 @@ internal class MulticastIoUringDatagramChannel(
             }
         val outcome =
             when (use) {
-                IoUringDatagramChannelCore.DescriptorUse.Refused -> Control.Refused
-                is IoUringDatagramChannelCore.DescriptorUse.Ran -> use.value
+                LinuxDatagramChannelCore.DescriptorUse.Refused -> Control.Refused
+                is LinuxDatagramChannelCore.DescriptorUse.Ran -> use.value
             }
         when (outcome) {
             Control.Applied -> Unit

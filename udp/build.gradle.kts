@@ -147,6 +147,7 @@ kotlin {
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpConformanceTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpSendBufferKindsTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.ReceiveCancellationTests")
+                filter.excludeTestsMatching("com.ditchoom.udp.OthersTurnTests")
                 // The send-visibility, pooled-send and native-memory suites send over a real socket too.
                 filter.excludeTestsMatching("com.ditchoom.udp.SendVisibilityTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.PooledSendLifetimeTests")
@@ -154,6 +155,7 @@ kotlin {
                 // The owner suite binds and connects real UDP channels.
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpOwnerTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.DialCheckUdpTests")
+                filter.excludeTestsMatching("com.ditchoom.udp.UdpNameTests")
                 // The datagram contract over real sockets.
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpOnePeerDatagramsContractTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpAnyPeerDatagramsContractTests")

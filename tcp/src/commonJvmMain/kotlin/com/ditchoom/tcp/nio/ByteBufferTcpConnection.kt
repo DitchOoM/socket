@@ -62,7 +62,6 @@ import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
 import java.nio.channels.NetworkChannel
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
@@ -321,8 +320,12 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     /** Whether this side ended its own direction ([closeWrite]). */
     private val ourDirection = OurDirection()
 
-    /** Whether our goodbye is decided: said by [sayGoodbye], or given up by [abort]. Once. */
-    private val goodbyeDecided = AtomicBoolean(false)
+    /**
+     * What one caller alone takes. The goodbye: said by [sayGoodbye], or given up by [abort]. The channel's end, by the first close: a later
+     * one is only another ask, and the first one's goodbye and drain go on. A channel closed under them with bytes unread would reset the
+     * connection and cost the peer what it had not read.
+     */
+    private val steps = EndingSteps()
 
     /** Completed when the goodbye is over and told: a second close waits for it, so it never closes the channel under the first's goodbye. */
     private val goodbyeOver = CompletableDeferred<Unit>()
@@ -342,7 +345,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
         gaveUp: () -> Unit,
     ) {
         val handler = tlsHandler ?: return
-        if (!goodbyeDecided.compareAndSet(false, true)) return withContext(NonCancellable) { goodbyeOver.await() }
+        if (!steps.decideGoodbye()) return withContext(NonCancellable) { goodbyeOver.await() }
         val clock = config.clocks.monotonic
         val outcome =
             withContext(NonCancellable) {
@@ -375,12 +378,6 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
         }
     }
 
-    /**
-     * Whether a close already took the channel's end. A later close is only another ask: the first one's goodbye and drain go
-     * on, and a channel closed under them with bytes unread would reset the connection and cost the peer what it had not read.
-     */
-    private val channelEnding = AtomicBoolean(false)
-
     override suspend fun close() {
         scopedReads.askedClose(CloseWaits.Nothing)
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
@@ -391,7 +388,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
             }
         }
         try {
-            if (isSocketInitialized && channelEnding.compareAndSet(false, true)) closeChannel()
+            if (isSocketInitialized && steps.endChannel()) closeChannel()
         } finally {
             releaseBuffers()
             // The end is told last: after the connection's pools gave their memory back, so what it tells is still held is what is out.
@@ -411,7 +408,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
 
     /** The reset, with what became of our TLS goodbye when none was decided. */
     private fun resetWith(goodbye: GoodbyeOutcome) {
-        if (tlsHandler != null && goodbyeDecided.compareAndSet(false, true)) {
+        if (tlsHandler != null && steps.decideGoodbye()) {
             (scopedReads as? TcpReads)?.goodbye(goodbye)
             goodbyeOver.complete(Unit)
         }

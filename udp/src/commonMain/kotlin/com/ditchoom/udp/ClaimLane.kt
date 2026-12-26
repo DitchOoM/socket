@@ -10,6 +10,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -158,6 +159,9 @@ internal class Lane(
     private val receiving = AtomicInt(0)
     private val waiter = AtomicReference<Waiter>(Waiter.Nobody)
     private val lender = DatagramLender()
+
+    /** The datagrams taken in a row that were in the ring already. */
+    private val inline = InlineRun()
     private val closed = DatagramReceipt.Closed()
 
     val phase = AtomicReference(LanePhase.Unopened)
@@ -207,9 +211,11 @@ internal class Lane(
             if (!core.enter()) return closed
             try {
                 while (true) {
+                    if (inline.owesTurn()) inline.giveTurn()
                     if (phase.load() != LanePhase.Open) return closed
                     val h = head.load()
                     if (h < tail.load()) {
+                        inline.answered()
                         val index = (h % slotCount).toInt()
                         try {
                             return lender.lend(slots[index], peers[index], ecns[index], localOf(index), hopLimitOf(index), handler)

@@ -71,18 +71,8 @@ class ConnectionNativeMemoryTest {
         val server =
             java.nio.channels.ServerSocketChannel
                 .open()
-                // A queue the dials cannot outrun while the acceptor thread is starved: Windows refuses past the JDK's default 50.
-                .bind(java.net.InetSocketAddress("127.0.0.1", 0), 1024)
+                .bind(java.net.InetSocketAddress("127.0.0.1", 0))
         val accepted = ArrayList<java.nio.channels.SocketChannel>()
-        val acceptor =
-            Thread {
-                while (true) {
-                    accepted += server.accept() ?: break
-                }
-            }.also {
-                it.isDaemon = true
-                it.start()
-            }
         val selector =
             java.nio.channels.Selector
                 .open()
@@ -94,6 +84,8 @@ class ConnectionNativeMemoryTest {
                     java.nio.channels.SocketChannel
                         .open()
                 channel.connect(server.localAddress)
+                // Taken here, before the next dial: an acceptor of its own can be outrun, and Windows refuses a dial past the queue.
+                accepted += server.accept()
                 channel.configureBlocking(false)
                 val key = channel.register(selector, java.nio.channels.SelectionKey.OP_READ)
                 selector.selectNow()
@@ -105,8 +97,8 @@ class ConnectionNativeMemoryTest {
             counts += direct.count
         }
         println("JDK alone: direct bytes after each batch: $used, buffers: $counts")
+        accepted.forEach { it.close() }
         server.close()
-        acceptor.interrupt()
     }
 
     private companion object {

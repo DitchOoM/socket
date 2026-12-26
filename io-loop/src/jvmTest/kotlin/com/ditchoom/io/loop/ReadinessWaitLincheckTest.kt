@@ -40,6 +40,9 @@ abstract class ReadinessWaitModel {
 
     protected abstract fun armsEveryWait(): Boolean
 
+    /** Whether the channel is reported once for what arrives, so the interest stays after a waiter was told. */
+    protected open fun toldOfArrivals(): Boolean = false
+
     /** The cell under check: [ReadinessWait], or a control's broken copy. */
     internal open fun side(wake: (Int, Readiness) -> Unit): Side = Real(ReadinessWait(wake))
 
@@ -75,9 +78,25 @@ abstract class ReadinessWaitModel {
             queued.decrementAndGet()
             interest = true
         } else if (interest) {
-            interest = false
-            side.ready()
+            if (toldOfArrivals()) {
+                if (side.arrived() == Interest.Drop) interest = false
+            } else {
+                interest = false
+                side.ready()
+            }
         }
+    }
+
+    /** The system refuses the watch at this turn: whoever waits is told, and nothing is armed. */
+    @Operation(nonParallelGroup = LOOP)
+    fun loopRefused() {
+        if (queued.get() > 0) {
+            queued.decrementAndGet()
+        } else if (!interest) {
+            return
+        }
+        interest = false
+        side.refused()
     }
 
     @Operation(nonParallelGroup = CLOSER)
@@ -117,6 +136,12 @@ class ReadinessWaitHonestModel : ReadinessWaitModel() {
     override fun armsEveryWait() = false
 }
 
+class ReadinessWaitArrivalsModel : ReadinessWaitModel() {
+    override fun armsEveryWait() = false
+
+    override fun toldOfArrivals() = true
+}
+
 class ArmsEveryWait : ReadinessWaitModel() {
     override fun armsEveryWait() = true
 }
@@ -143,6 +168,10 @@ internal interface Side {
 
     fun ready()
 
+    fun arrived(): Interest
+
+    fun refused()
+
     fun shut()
 }
 
@@ -156,6 +185,10 @@ private class Real(
     override fun abandon(waiter: Int) = wait.abandon(waiter)
 
     override fun ready() = wait.ready()
+
+    override fun arrived() = wait.arrived()
+
+    override fun refused() = wait.refused()
 
     override fun shut() = wait.shut()
 }
@@ -176,7 +209,7 @@ private class Broken(
         while (true) {
             when (val seen = state.get()) {
                 WaitState.Idle -> if (state.compareAndSet(seen, waiting)) return Began.MustArm
-                WaitState.Abandoned -> if (state.compareAndSet(seen, waiting)) return Began.Armed
+                WaitState.Armed -> if (state.compareAndSet(seen, waiting)) return Began.Armed
                 WaitState.Shut -> return Began.Shut
                 is WaitState.Waiting -> return Began.Busy
             }
@@ -185,8 +218,12 @@ private class Broken(
 
     override fun abandon(waiter: Int) {
         val seen = state.get()
-        if (seen is WaitState.Waiting && seen.waiter == waiter) state.compareAndSet(seen, WaitState.Abandoned)
+        if (seen is WaitState.Waiting && seen.waiter == waiter) state.compareAndSet(seen, WaitState.Armed)
     }
+
+    override fun arrived() = error("no control is told of arrivals")
+
+    override fun refused() = error("no control is refused")
 
     override fun ready() {
         while (true) {
@@ -196,7 +233,7 @@ private class Broken(
                         wake(seen.waiter, Readiness.Ready)
                         return
                     }
-                WaitState.Abandoned ->
+                WaitState.Armed ->
                     when (mutation) {
                         Mutation.ReadyLeavesAbandoned -> return
                         Mutation.ShutReadsThenSets -> if (state.compareAndSet(seen, WaitState.Idle)) return
@@ -262,7 +299,30 @@ private fun options(): ModelCheckingOptions =
             post { actor(ReadinessWaitModel::finish) }
         }
 
+private fun refusals(): ModelCheckingOptions =
+    options().addCustomScenario {
+        parallel {
+            thread {
+                actor(ReadinessWaitModel::waitForReady)
+                actor(ReadinessWaitModel::waitThenGiveUp)
+                actor(ReadinessWaitModel::waitForReady)
+            }
+            thread {
+                actor(ReadinessWaitModel::loopTurn)
+                actor(ReadinessWaitModel::loopRefused)
+                actor(ReadinessWaitModel::loopTurn)
+            }
+        }
+        post { actor(ReadinessWaitModel::finish) }
+    }
+
 class ReadinessWaitLincheckTest {
+    @Test
+    fun aRefusedWatchStrandsNoWaiter() = refusals().check(ReadinessWaitHonestModel::class.java)
+
+    @Test
+    fun interestThatStaysAfterAnArrivalQueuesNothingTwiceAndStrandsNoWaiter() = refusals().check(ReadinessWaitArrivalsModel::class.java)
+
     @Test
     fun waitsGiveUpsReadinessAndCloseQueueNothingTwiceAndStrandNoWaiter() {
         options().check(ReadinessWaitHonestModel::class.java)

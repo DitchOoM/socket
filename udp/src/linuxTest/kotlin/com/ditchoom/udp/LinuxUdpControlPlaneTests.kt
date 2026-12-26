@@ -146,7 +146,7 @@ class LinuxUdpControlPlaneTests {
     /** `IPV6_V6ONLY` as the kernel holds it for [channel]. */
     private suspend fun ipv6AloneOf(channel: AnyPeerDatagramChannel): Int {
         val used =
-            assertIs<AnyPeerIoUringDatagramChannel>(channel).withDescriptor { fd ->
+            assertIs<AnyPeerLinuxDatagramChannel>(channel).withDescriptor { fd ->
                 memScoped {
                     val value = alloc<IntVar>()
                     val length = alloc<UIntVar>().apply { this.value = sizeOf<IntVar>().convert() }
@@ -154,7 +154,7 @@ class LinuxUdpControlPlaneTests {
                     value.value
                 }
             }
-        return assertIs<IoUringDatagramChannelCore.DescriptorUse.Ran<Int>>(used).value
+        return assertIs<LinuxDatagramChannelCore.DescriptorUse.Ran<Int>>(used).value
     }
 
     @Test
@@ -181,7 +181,7 @@ class LinuxUdpControlPlaneTests {
             // Send-side IP_PKTINFO too, since #556 step 2 — and the assertion is only worth making
             // because [fromLocalPinsTheSourceTheReceiverSees] proves the flag is not just a claim.
             assertTrue((caps[DatagramCapability.SourceAddressSelect] == Support.Present))
-            // Multicast is the one absent capability; MulticastIoUringDatagramChannel flips it on.
+            // Multicast is the one absent capability; MulticastLinuxDatagramChannel flips it on.
             assertFalse((caps[DatagramCapability.Multicast] == Support.Present))
         }
 

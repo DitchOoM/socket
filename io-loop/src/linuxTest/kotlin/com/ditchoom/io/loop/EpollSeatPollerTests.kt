@@ -8,17 +8,20 @@ import kotlinx.cinterop.usePinned
 import platform.posix.AF_UNIX
 import platform.posix.EAGAIN
 import platform.posix.EBADF
+import platform.posix.EPERM
+import platform.posix.O_RDONLY
 import platform.posix.SOCK_NONBLOCK
 import platform.posix.SOCK_STREAM
 import platform.posix.close
+import platform.posix.dup
 import platform.posix.errno
+import platform.posix.open
 import platform.posix.read
 import platform.posix.socketpair
 import platform.posix.write
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -152,9 +155,9 @@ class EpollSeatPollerTests {
     fun anUnseatedTokenIsNotReportedAndItsKeyReadsInvalid() {
         val p = pair()
         val key = poller.seat(refOf(p[0]), Ops.READ, 6)
-        assertTrue(key.isValid())
+        assertSame(SeatStanding.Seated, key.standing())
         assertEquals(6, poller.unseat(key))
-        assertFalse(key.isValid())
+        assertSame(SeatStanding.Gone, key.standing())
         put(p[1])
         assertSame(WakeCause.Deadline, poller.await(NextDue.at(now().value), ready, now()))
         assertEquals(0, ready.count)
@@ -167,13 +170,13 @@ class EpollSeatPollerTests {
         close(p[0])
         p[0] = -1
         key.interest = Ops.READ or Ops.WRITE
-        assertFalse(key.isValid())
+        assertEquals(EBADF, assertIs<EpollFailure>(assertIs<SeatStanding.Refused>(key.standing()).failure).errno)
     }
 
     @Test
     fun aSocketNoPollerWatchesIsSeatedAsAClosedOne() {
         val key = poller.seat(notPolledRef(), Ops.READ, 2)
-        assertFalse(key.isValid())
+        assertSame(SeatStanding.Gone, key.standing())
     }
 
     @Test
@@ -223,7 +226,7 @@ class EpollSeatPollerTests {
         val b = closeAndReuse(a)
         poller.seat(refOf(b[0]), Ops.READ, 2)
         stale.interest = Ops.READ or Ops.WRITE
-        assertFalse(stale.isValid())
+        assertSame(SeatStanding.Gone, stale.standing())
         put(b[1])
         assertSame(WakeCause.Readable, poller.await(NextDue.at(now().value), ready, now()))
         assertEquals(1, ready.count)
@@ -270,5 +273,56 @@ class EpollSeatPollerTests {
         put(b[1])
         assertSame(WakeCause.Readable, poller.await(NextDue.at(now().value), ready, now()))
         assertEquals(1, ready.tokenAt(0))
+    }
+
+    @Test
+    fun everyWakeEndsOneWaitThoughNobodyReadsTheCount() {
+        repeat(3) {
+            poller.wake()
+            assertSame(WakeCause.Woken, poller.await(NextDue.None, ready, now()))
+        }
+        // None is owed any more: the wait ends at its deadline.
+        assertSame(WakeCause.Deadline, poller.await(NextDue.at(now().value), ready, now()))
+    }
+
+    @Test
+    fun aKindOfDescriptorThatCannotBeWaitedForIsRefusedWithTheKernelsWord() {
+        val file = open("/proc/self/exe", O_RDONLY)
+        val key = poller.seat(refOf(file), Ops.READ, 1)
+        close(file)
+        assertEquals(EPERM, assertIs<EpollFailure>(assertIs<SeatStanding.Refused>(key.standing()).failure).errno)
+        assertEquals(1, poller.unseat(key), "a refused seat ends like any other")
+    }
+
+    @Test
+    fun aSocketThatLeftIsNotReportedThoughACopyOfItLives() {
+        val p = pair()
+        val descriptor = SeatedDescriptor(dup(p[0]))
+        val copy = dup(p[0])
+        val key = poller.seat(descriptor.ref, Ops.READ, 1)
+        put(p[1])
+        assertEquals(1, poller.unseat(key))
+        descriptor.shut(LastWord.End)
+        descriptor.leave(OffThePoller(1))
+        assertSame(WakeCause.Deadline, poller.await(NextDue.at(now().value), ready, now()))
+        close(copy)
+    }
+
+    @Test
+    fun aDescriptorThatWasShutIsNotSeatedAnyMore() {
+        val descriptor = SeatedDescriptor(dup(pair()[0]))
+        descriptor.shut(LastWord.End)
+        assertSame(SeatStanding.Gone, poller.seat(descriptor.ref, Ops.READ, 1).standing())
+        descriptor.leave(OffThePoller(1))
+    }
+
+    @Test
+    fun aWaitCountedInMillisecondsIsNeverShorterThanAsked() {
+        assertEquals(-1, wholeMillis(NO_END))
+        assertEquals(0, wholeMillis(0))
+        assertEquals(1, wholeMillis(1))
+        assertEquals(1, wholeMillis(1_000_000))
+        assertEquals(2, wholeMillis(1_000_001))
+        assertEquals(Int.MAX_VALUE, wholeMillis(Long.MAX_VALUE))
     }
 }

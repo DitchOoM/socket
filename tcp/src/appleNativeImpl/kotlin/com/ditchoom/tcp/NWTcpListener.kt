@@ -8,6 +8,8 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.Stack
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.InternalSansIoApi
+import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_listener
 import com.ditchoom.tcp.nwhelpers.nw_helper_listen_port_probe
@@ -128,12 +130,15 @@ internal class NWTcpListener(
         try {
             // Why the last draw was refused, for the fault that reports all of them refused.
             var last: IoFault = IoFault.PortUnavailable(Port(Port.MIN), PlatformDetail.of("no port was drawn"))
+            val range = systemEphemeralRange()
+            // The first draw is the system's, every one after a refusal is ours: see [elsewhere].
+            var candidate = SYSTEM_DRAW
             repeat(MAX_EPHEMERAL_LISTEN_ATTEMPTS) {
                 val (probed, drawn, step) =
                     memScoped {
                         val drawnVar = alloc<IntVar>()
                         val stepVar = alloc<IntVar>()
-                        val result = nw_helper_listen_port_probe(if (ephemeral) 0 else port, on.host, drawnVar.ptr, stepVar.ptr)
+                        val result = nw_helper_listen_port_probe(if (ephemeral) 0 else port, candidate, on.host, drawnVar.ptr, stepVar.ptr)
                         Triple(result, drawnVar.value, stepVar.value)
                     }
                 trace.mark(
@@ -150,6 +155,7 @@ internal class NWTcpListener(
                     if (!ephemeral || -probed != EADDRINUSE || drawn <= 0) throw probeRefused(binding, -probed)
                     last =
                         IoFault.PortUnavailable(Port(drawn), PlatformDetail.of("${probeStepOf(step)}: ${strerror(-probed)?.toKString()}"))
+                    candidate = elsewhere(range)
                     return@repeat
                 }
                 when (val start = listen(probed, channel, binding, on)) {
@@ -163,10 +169,11 @@ internal class NWTcpListener(
                         if (!ephemeral || !start.addressInUse) throw start.error
                         last =
                             IoFault.PortUnavailable(Port(probed), PlatformDetail.of("listener start: ${strerror(EADDRINUSE)?.toKString()}"))
+                        candidate = elsewhere(range)
                     }
                 }
             }
-            throw TransportException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_LISTEN_ATTEMPTS, systemEphemeralRange(), last))
+            throw TransportException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_LISTEN_ATTEMPTS, rangeDetail(range), last))
         } catch (e: Throwable) {
             channel.close()
             throw e
@@ -198,8 +205,24 @@ internal class NWTcpListener(
             else -> "IPv4 loopback bind"
         }
 
-    /** The range the system draws ephemeral ports from (`net.inet.ip.portrange`), or none when it cannot be read. */
-    private fun systemEphemeralRange(): PlatformDetail =
+    /**
+     * The port to try after a refused one: anywhere in [range], whatever the last one was.
+     *
+     * The system draws a listener's port in sequence, and Network.framework gives its own connections theirs in another sequence that the
+     * first does not see: a burst of connections holds a run of neighbouring IPv4 ports, for seconds after they were closed too (measured,
+     * macOS 27: 12 of 12). Drawn from the system again, each next port is the neighbour of the refused one, so a run of
+     * [MAX_EPHEMERAL_LISTEN_ATTEMPTS] refused every draw on a machine with thousands of free ports. Draws that do not depend on each
+     * other all fail only when the range is as good as full.
+     */
+    @OptIn(InternalSansIoApi::class)
+    private fun elsewhere(range: IntRange): Int =
+        if (range.isEmpty()) SYSTEM_DRAW else range.first + SystemEntropy.shared.nextInt().mod(range.last - range.first + 1)
+
+    private fun rangeDetail(range: IntRange): PlatformDetail =
+        if (range.isEmpty()) PlatformDetail.None else PlatformDetail.of("from ${range.first} to ${range.last}")
+
+    /** The range the system draws ephemeral ports from (`net.inet.ip.portrange`), empty when it cannot be read. */
+    private fun systemEphemeralRange(): IntRange =
         memScoped {
             val first = alloc<IntVar>()
             val last = alloc<IntVar>()
@@ -208,7 +231,7 @@ internal class NWTcpListener(
             val readFirst = sysctlbyname("net.inet.ip.portrange.first", first.ptr, size.ptr, null, 0.convert()) == 0
             size.value = 4.convert()
             val readLast = sysctlbyname("net.inet.ip.portrange.last", last.ptr, size.ptr, null, 0.convert()) == 0
-            if (readFirst && readLast) PlatformDetail.of(" from ${first.value} to ${last.value}".trim()) else PlatformDetail.None
+            if (readFirst && readLast) first.value..last.value else IntRange.EMPTY
         }
 
     /** How one listener start ended. A failed listener has already been cancelled. */
@@ -323,6 +346,9 @@ internal class NWTcpListener(
     private companion object {
         /** Ports an ephemeral listen draws before giving up; a collision is rare. */
         const val MAX_EPHEMERAL_LISTEN_ATTEMPTS = 8
+
+        /** The probe's candidate that leaves the draw to the system. */
+        const val SYSTEM_DRAW = 0
     }
 }
 

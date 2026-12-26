@@ -123,7 +123,7 @@ class ApplePeerResetTests {
     @Test
     fun aConnectionThatFailsBeforeItIsReadyIsToldAsAFailedAccept() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val nobodyListens = memScoped { nw_helper_listen_port_probe(0, "127.0.0.1", alloc<IntVar>().ptr, alloc<IntVar>().ptr) }
+            val nobodyListens = memScoped { nw_helper_listen_port_probe(0, 0, "127.0.0.1", alloc<IntVar>().ptr, alloc<IntVar>().ptr) }
             val conn =
                 nw_helper_create_tcp_connection(
                     host = "127.0.0.1",

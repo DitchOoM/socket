@@ -7,12 +7,9 @@ import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.tls.TlsVersion
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import platform.posix.POLLIN
-import platform.posix.poll
-import platform.posix.pollfd
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.async
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -45,24 +42,12 @@ class LinuxTlsVerdictOfThisHandshakeTests {
                 server.close()
             }
             val peer = RawTcpListener.open(server.port)
-            var answered = false
-            HandshakeSeam.wait = { fd, _, _ ->
-                if (!answered) peer.acceptAndSend(byteArrayOf(0x15, 0x03, 0x03, 0x00, 0x02, 2, 40))
-                answered = true
-                memScoped {
-                    val readable = alloc<pollfd>()
-                    readable.fd = fd
-                    readable.events = POLLIN.toShort()
-                    // A hang guard, not a measured wait: loopback delivers inside the send.
-                    check(poll(readable.ptr, 1u, 5_000) == 1) { "the answer never arrived" }
-                }
-                false
-            }
+            val answer = async(Dispatchers.IO) { peer.acceptAndSend(byteArrayOf(0x15, 0x03, 0x03, 0x00, 0x02, 2, 40)) }
             try {
                 val failure = assertFailsWith<TransportException> { trust.handshakeWith(peer.port, tls = TlsConfig.Insecure) }.failure
                 assertEquals(TlsAlert.HandshakeFailure, assertIs<TlsFault.RefusedByPeer>(failure, failure.description).alert)
             } finally {
-                HandshakeSeam.wait = null
+                answer.await()
                 peer.close()
                 trust.close()
             }

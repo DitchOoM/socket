@@ -36,7 +36,7 @@ class ReadinessSeatTests {
         val w = Wakes()
         assertEquals(Began.MustArm, w.side.begin(1))
         w.side.abandon(1)
-        assertSame(WaitState.Abandoned, w.side.now)
+        assertSame(WaitState.Armed, w.side.now)
         // The arm task from the first wait is still queued or ran: asking again would queue it twice.
         assertEquals(Began.Armed, w.side.begin(2))
         w.side.ready()
@@ -54,6 +54,48 @@ class ReadinessSeatTests {
         assertSame(WaitState.Idle, w.side.now)
         assertEquals(Began.MustArm, w.side.begin(2))
         assertEquals(emptyList(), w.seen)
+    }
+
+    @Test
+    fun aWaitAfterAnArrivalReusesItsInterestUntilAnArrivalNobodyWaitsFor() {
+        val w = Wakes()
+        assertEquals(Began.MustArm, w.side.begin(1))
+        assertEquals(Interest.Stays, w.side.arrived())
+        assertEquals(Began.Armed, w.side.begin(2), "the interest stayed")
+        assertEquals(Interest.Stays, w.side.arrived())
+        assertEquals(Interest.Drop, w.side.arrived(), "nobody waits: the next arrivals must not wake the loop")
+        assertEquals(Interest.Drop, w.side.arrived())
+        assertEquals(Began.MustArm, w.side.begin(3))
+        assertEquals(listOf(1 to Readiness.Ready, 2 to Readiness.Ready), w.seen)
+    }
+
+    @Test
+    fun aRefusedWaitIsToldAndTheNextOneAsksAgain() {
+        val w = Wakes()
+        w.side.begin(1)
+        w.side.refused()
+        assertEquals(listOf(1 to Readiness.Refused), w.seen)
+        assertEquals(Began.MustArm, w.side.begin(2))
+        w.side.abandon(2)
+        w.side.refused()
+        assertEquals(Began.MustArm, w.side.begin(3), "a wait given up holds no interest the system refused")
+    }
+
+    /** A stopped loop hands a seat's tasks back on every thread that brings one: the second of them arrives inside the first's callback here. */
+    @Test
+    fun aStoppedLoopLetsGoOfASeatOnce() {
+        val end = LoopStopped(IllegalStateException("the loop died"))
+        val loop = ChannelLoop("never started")
+        var told = 0
+        lateinit var seat: ReadinessSeat
+        seat =
+            ReadinessSeat(SocketRef.NotPolled, Ops.READ, loop, offTheLoop = {
+                told++
+                if (told == 1) seat.loopStopped(end)
+            }) { }
+        seat.loopStopped(end)
+        assertEquals(1, told, "whoever is told closes the descriptor's last hold")
+        loop.discard()
     }
 
     @Test

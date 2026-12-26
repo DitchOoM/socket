@@ -18,7 +18,7 @@ import com.ditchoom.outcome.Value
  * reduces the errno to a type or a phrase before this library sees it, the member is still the
  * contract and [errno][ERRNO_NOT_SURFACED] is what the number carries:
  *
- * - **Linux (io_uring)**: `socket(2)` / `bind(2)` / `connect(2)` each set `errno`; it is classified
+ * - **Linux**: `socket(2)` / `bind(2)` / `connect(2)` each set `errno`; it is classified
  *   at the call, never discarded.
  * - **JVM / Android**: `BindException` (`EADDRINUSE` from either the bind or the connect — the JDK
  *   raises the same type for both, which is why [AddressInUse] does not say which), the JDK's typed

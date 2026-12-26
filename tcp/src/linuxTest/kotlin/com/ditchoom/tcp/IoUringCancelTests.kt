@@ -24,7 +24,7 @@ class IoUringCancelTests {
     @Test
     fun cancelCompletesQuickly() =
         runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
+            val server = LinuxEngine.Ring.listener()
             val acceptedClientFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
@@ -40,7 +40,7 @@ class IoUringCancelTests {
                     }
                 }
 
-            val client = TcpConnection.allocate()
+            val client = LinuxEngine.Ring.client()
             client.open(Dial("localhost", server.port().number))
             clientConnected.lockWithTimeout()
 
@@ -76,7 +76,7 @@ class IoUringCancelTests {
     fun multipleCancelCyclesNoLeaks() =
         runTestNoTimeSkipping {
             repeat(5) { cycle ->
-                val server = PlatformTcpListener.allocate()
+                val server = LinuxEngine.Ring.listener()
                 val acceptedClientFlow = server.bindLoopback()
                 val clientConnected = Mutex(locked = true)
 
@@ -92,7 +92,7 @@ class IoUringCancelTests {
                         }
                     }
 
-                val client = TcpConnection.allocate()
+                val client = LinuxEngine.Ring.client()
                 client.open(Dial("localhost", server.port().number))
                 clientConnected.lockWithTimeout()
 

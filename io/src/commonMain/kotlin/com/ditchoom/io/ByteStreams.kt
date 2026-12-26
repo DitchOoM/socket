@@ -16,6 +16,13 @@ interface ByteSink {
     val writePolicy: Deadline
 
     /**
+     * A message was sent: lets the others on the caller's thread run when it is time ([ScopedSends.turnDue]). By what writes a message whole
+     * ([writeFully], [writeGathered]), never by [writeAvailable], which may be given a part of one.
+     */
+    @InternalIoApi
+    suspend fun afterMessage() {}
+
+    /**
      * Writes what the sink takes of [buffer] now, waiting at most [deadline] for room: the transports' and packers' partial
      * write, never the public verb (`write` always writes all of it). The sink borrows [buffer] for the call and never frees it, so a sink
      * that queues instead of transmitting copies. The cursor moves past the bytes taken: that is where a partial write's
@@ -42,10 +49,11 @@ interface ByteSink {
     ): Outcome<BytesWritten> {
         var total = 0
         for (buf in buffers) {
-            val taken = buf.remaining() // writeFully drains the buffer
-            val result = writeFully(buf, deadline)
+            val taken = buf.remaining() // drained takes all of it
+            val result = drained(buf, deadline)
             result.fold({ total += taken }, { return Outcome.failed(it) })
         }
+        afterMessage()
         return Outcome.ok(BytesWritten(total))
     }
 

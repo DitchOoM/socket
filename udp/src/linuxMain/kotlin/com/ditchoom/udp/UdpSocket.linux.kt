@@ -17,8 +17,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.datagram.LocalAddress
-import com.ditchoom.io.loop.uring.IoUringManager
-import com.ditchoom.io.loop.uring.SocketSeat
+import com.ditchoom.io.loop.EpollFailure
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.linux.socket_bind
@@ -51,7 +50,7 @@ import platform.posix.socket
 import platform.posix.socklen_tVar
 
 /**
- * The Linux/K-N default: a native deterministic factory (`malloc`/`free` `NativeBuffer`). io_uring
+ * The Linux/K-N default: a native deterministic factory (`malloc`/`free` `NativeBuffer`).
  * `recvmsg` writes into the payload's raw native memory, so — unlike the JVM — `BufferFactory.Default`
  * (a GC `ByteArrayBuffer` with no native address) is *not* usable here.
  */
@@ -64,7 +63,7 @@ internal actual val defaultDatagramBufferFactory: BufferFactory = BufferPool.io
 private val datagramClocks: Clocks = Clocks.System
 
 /**
- * Linux/K-N [UdpSocket] over io_uring (see [IoUringDatagramChannelCore]). Sockets match the family of
+ * Linux/K-N [UdpSocket] on the shared loops, over epoll (see [LinuxDatagramChannelCore]). Sockets match the family of
  * the bind/connect address (an IPv4 literal → `AF_INET`, matching the JVM actual's family-follows-address
  * behavior), so the conformance suite's `127.0.0.1` binds report an IPv4 local address. The addressing
  * mode is fixed here: [bind]/[bindMulticast] construct the addressed channel (non-null `localAddress`,
@@ -90,24 +89,23 @@ actual object UdpSocket {
 
     /**
      * The addressed channel over [fd], bound to [local]. Its localAddress is non-null by construction, so an unreportable
-     * getsockname fails fast here, before the channel exists and before [IoUringManager] counts the socket.
+     * getsockname fails fast here, before the channel exists.
      */
     private fun addressed(
         fd: Int,
         local: LinuxEndpoint,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): AnyPeerIoUringDatagramChannel {
+    ): AnyPeerLinuxDatagramChannel {
         val bound = localAddressOf(fd) ?: throw UdpBindException(local.asBindTo(), UdpBindError.SocketUnavailable(errno))
-        return seated { seat ->
-            AnyPeerIoUringDatagramChannel(
+        return orNoLoop({ none -> UdpBindException(local.asBindTo(), bindErrnoToError(none)) }) {
+            AnyPeerLinuxDatagramChannel(
                 fd = fd,
                 localAddress = bound,
                 ipv6 = local.family == IpFamily.V6,
                 clocks = datagramClocks,
                 receiveBufferSize = receiveBufferSize,
                 bufferFactory = bufferFactory,
-                seat = seat,
             )
         }
     }
@@ -127,16 +125,16 @@ actual object UdpSocket {
             throw thrown
         }
 
-    /** Makes a [channel] with its place in the ring's open-socket count: one that cannot be made leaves the place again. */
-    private inline fun <T> seated(channel: (SocketSeat) -> T): T {
-        val seat = IoUringManager.onSocketOpened()
-        return try {
-            channel(seat)
-        } catch (thrown: Throwable) {
-            seat.close()
-            throw thrown
+    /** [make], which takes a loop: one the kernel cannot give (no descriptor left, no memory) is told as [refused] tells that errno. */
+    private inline fun <T> orNoLoop(
+        refused: (errno: Int) -> Throwable,
+        make: () -> T,
+    ): T =
+        try {
+            make()
+        } catch (none: EpollFailure) {
+            throw refused(none.errno)
         }
-    }
 
     @InternalSocketApi
     actual suspend fun connect(
@@ -178,8 +176,8 @@ actual object UdpSocket {
         // Connected contract: localAddress is the typed maybe-known state — a failing getsockname
         // degrades to LocalAddress.Unknown rather than aborting a perfectly usable connected socket.
         val local = localAddressOf(fd)?.let { LocalAddress.of(it) } ?: LocalAddress.Unknown
-        return seated { seat ->
-            OnePeerIoUringDatagramChannel(
+        return orNoLoop({ none -> UdpConnectException(connectErrnoToError(none)) }) {
+            OnePeerLinuxDatagramChannel(
                 fd = fd,
                 peer = peer,
                 localAddress = local,
@@ -187,7 +185,6 @@ actual object UdpSocket {
                 clocks = datagramClocks,
                 receiveBufferSize = receiveBufferSize,
                 bufferFactory = bufferFactory,
-                seat = seat,
             )
         }
     }
@@ -216,7 +213,7 @@ actual object UdpSocket {
                 )
                 addressed(fd, local, receiveBufferSize, bufferFactory)
             }
-        return MulticastIoUringDatagramChannel(ipv6 = v6, base = base)
+        return MulticastLinuxDatagramChannel(ipv6 = v6, base = base)
     }
 
     private fun LocalPort.number(): Int =

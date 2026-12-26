@@ -10,7 +10,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runTest
 import platform.posix.FD_CLOEXEC
 import platform.posix.F_GETFD
 import platform.posix.fcntl
@@ -38,7 +37,7 @@ class LinuxDescriptorsStayHereTests {
     @OptIn(ExperimentalDatagramApi::class)
     @Test
     fun noDescriptorGoesToAProgramThisProcessStarts() =
-        runTest {
+        runTestNoTimeSkipping {
             val before = inheritedDescriptors()
             val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()

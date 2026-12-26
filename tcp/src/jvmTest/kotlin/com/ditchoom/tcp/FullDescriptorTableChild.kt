@@ -2,9 +2,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.sansio.Observer
 import com.ditchoom.transport.AcceptFailed
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +16,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.io.FileInputStream
+import java.nio.channels.ServerSocketChannel
+import java.nio.channels.SocketChannel
 import kotlin.system.exitProcess
 
 /**
@@ -45,6 +49,9 @@ object FullDescriptorTableChild {
     /** The second argument: the table is full before the process opened any socket. */
     const val FULL_FIRST = "full-first"
 
+    /** The third row: one descriptor is left, which the socket takes, and none for the first loop of the process. */
+    const val NONE_FOR_THE_LOOP = "none-for-the-loop"
+
     @JvmStatic
     fun main(args: Array<String>) {
         val watchdog = java.util.Timer(true)
@@ -68,6 +75,7 @@ object FullDescriptorTableChild {
         runBlocking {
             when (args.getOrElse(1) { BOUND_FIRST }) {
                 BOUND_FIRST -> boundThenFull(input)
+                NONE_FOR_THE_LOOP -> noneForTheLoop()
                 else -> fullThenBound(input)
             }
         }
@@ -145,6 +153,36 @@ object FullDescriptorTableChild {
         check(input.readLine() == "END")
         server.close()
         serving.cancelAndJoin()
+    }
+
+    /** Says for a dial and for a bind what each came to and how many descriptors are free after it: `DIAL f`, `LEFT 1`, `BIND f`, `LEFT 1`. */
+    private suspend fun noneForTheLoop() {
+        // A process's first open needs more descriptors than its socket. With that done, the one free is the socket's and the loop finds none.
+        preparedToOpen(WhileDialing.Not(SocketOperation.Connect))
+        SocketChannel.open().close()
+        ServerSocketChannel.open().close()
+        val held = ArrayList(fill())
+        held.removeAt(held.size - 1).close()
+
+        suspend fun attempt(
+            word: String,
+            open: suspend () -> Unit,
+        ) {
+            val why =
+                try {
+                    open()
+                    "none"
+                } catch (refused: Exception) {
+                    "${(refused as? com.ditchoom.transport.TransportException)?.failure} $refused"
+                }
+            println("$word $why".lineSequence().first())
+            val free = fill()
+            println("LEFT ${free.size}")
+            free.forEach { it.close() }
+        }
+        attempt("DIAL") { TcpConnection.allocate(TransportConfig.Default).open(Dial("127.0.0.1", 9)) }
+        attempt("BIND") { allocate().bindLoopback() }
+        held.forEach { it.close() }
     }
 
     /** The table is full before this process opened any socket: the first open is refused, and a later one works. */

@@ -116,6 +116,9 @@ internal open class NWSocketWrapper(
         peer.value = proof
     }
 
+    /** Whose a dialled connection is: a close or a reset ends it, whether the dial is still waiting or not. */
+    internal val claim = SocketClaim<NwConnectionRelease>()
+
     /** Takes over [conn], released through [release], which the connection's state handler also reports its failure to. */
     internal fun adopt(
         conn: nw_connection_t,
@@ -235,7 +238,7 @@ internal open class NWSocketWrapper(
     @InternalSocketApi
     override val scopedSends: ScopedSends =
         ScopedSends(
-            OrderedWrites(::writeAvailable, ::writeGathered, ::packerNow),
+            OrderedWrites(::writeAvailable, { buffers, deadline -> gathered(buffers, deadline) }, ::packerNow),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -474,6 +477,16 @@ internal open class NWSocketWrapper(
         deadline: Duration,
     ): Outcome<BytesWritten> {
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
+        val written = gathered(buffers, deadline)
+        afterMessage()
+        return written
+    }
+
+    /** [writeGathered] without the turn that comes after a message: inlined, so that neither it nor a verb's send has a continuation more. */
+    private suspend inline fun gathered(
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ): Outcome<BytesWritten> {
         if (closedLocally) throw TransportException(ClosedFault.Closed)
         ourDirection.refuseWrite()
         val conn = connection ?: throw TransportException(ClosedFault.Closed)
@@ -524,6 +537,7 @@ internal open class NWSocketWrapper(
     }
 
     internal fun closeInternal() {
+        claim.end()
         if (closedLocally) return
         closedLocally = true
         connectionReady = false
@@ -551,6 +565,7 @@ internal open class NWSocketWrapper(
     }
 
     private suspend fun closeNow() {
+        claim.end()
         // Under TLS the link is over when its records left or were cut, not before: its end, and what its owner reports, wait for that.
         val endsLater = underTls && holding is Holding.Connection && !closedLocally
         if (!endsLater) scopedReads.close()
@@ -567,7 +582,7 @@ internal open class NWSocketWrapper(
         // The connection stays up for the goodbye, so nothing cancels the receive a parked read waits on: this side's close ends it.
         inFlightRead?.completeExceptionally(TransportException(ClosedFault.ClosedDuring(SocketOperation.Read)))
         held.release.closeGracefully(
-            owed = sending?.let { allSent(it, held.release::progressed) },
+            owed = sending?.sink?.allSent(TransportException(ClosedFault.Closed), held.release::progressed),
             goodbye =
                 Goodbye(
                     sendFinal = !underTls,
@@ -577,23 +592,6 @@ internal open class NWSocketWrapper(
                     told = if (endsLater) ::tlsEnded else { _ -> },
                 ),
         )
-    }
-
-    /**
-     * Completes once Network.framework answered every send, those of a message in several gathers that go on after this close included; the
-     * writes with nothing out fail now. [progress] runs at every answer.
-     */
-    private fun allSent(
-        sending: Sending,
-        progress: () -> Unit,
-    ): CompletableDeferred<Unit> {
-        val owed = CompletableDeferred<Unit>()
-        sending.sink.whenSent(progress)
-        // Asked again once the last gather is a send: the answers until then were not all of them.
-        sending.writer.finish(TransportException(ClosedFault.Closed)) {
-            sending.sink.whenSent(progress).invokeOnCompletion { owed.complete(Unit) }
-        }
-        return owed
     }
 
     /** The close under TLS is over: how it went is told, then the link's end. */
@@ -608,6 +606,7 @@ internal open class NWSocketWrapper(
      * a drain that [close] left running (it cancels through the same release). The writer fails what is parked on it.
      */
     override fun abort() {
+        claim.end()
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         scopedSends.close()

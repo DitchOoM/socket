@@ -3,9 +3,10 @@
 package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.epoll.ditchoom_epoll_wait_millis
+import com.ditchoom.io.loop.epoll.ditchoom_epoll_wait_nanos
+import kotlinx.cinterop.CArrayPointer
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.ULongVar
-import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.free
@@ -13,10 +14,10 @@ import kotlinx.cinterop.get
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.set
-import kotlinx.cinterop.value
 import platform.linux.EFD_CLOEXEC
 import platform.linux.EFD_NONBLOCK
 import platform.linux.EPOLLERR
+import platform.linux.EPOLLET
 import platform.linux.EPOLLHUP
 import platform.linux.EPOLLIN
 import platform.linux.EPOLLOUT
@@ -27,20 +28,20 @@ import platform.linux.EPOLL_CTL_MOD
 import platform.linux.epoll_create1
 import platform.linux.epoll_ctl
 import platform.linux.epoll_event
-import platform.linux.epoll_wait
 import platform.linux.eventfd
 import platform.posix.EBADF
 import platform.posix.EINTR
+import platform.posix.ENOSYS
+import platform.posix.EPERM
 import platform.posix.close
 import platform.posix.errno
-import platform.posix.read
-import platform.posix.write
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 
 /** What the kernel refused, to make the poller or to watch a descriptor: [errno] says what. */
-internal class EpollFailure(
+@InternalIoApi
+class EpollFailure(
     val errno: Int,
     message: String,
 ) : RuntimeException(message)
@@ -48,64 +49,75 @@ internal class EpollFailure(
 /** An epoll descriptor's registration on a [SeatPoller]. Loop thread only. */
 @InternalIoApi
 actual class SeatKey internal constructor(
-    private val seating: Seating,
+    private val on: Seating,
     internal val token: Int,
     internal val fd: Int,
+    private var wanted: Int,
+    actual val reports: Reports,
 ) {
     /** Whether the descriptor is on a poller: a key made for a socket that was not seated is not. */
     internal sealed interface Seating {
-        data object Unseated : Seating
+        class Unseated(
+            val why: SeatStanding,
+        ) : Seating
 
         class On(
             val poller: SeatPoller,
         ) : Seating
     }
 
-    internal var live = seating is Seating.On
-    private var wanted = 0
+    private var stands: SeatStanding =
+        when (on) {
+            is Seating.On -> SeatStanding.Seated
+            is Seating.Unseated -> on.why
+        }
 
-    internal constructor(poller: SeatPoller, token: Int, fd: Int, interest: Int) : this(Seating.On(poller), token, fd) {
-        wanted = interest
-    }
-
-    /** False once the socket was unseated, or the kernel no longer has it (it was closed). */
-    actual fun isValid(): Boolean = live
+    actual fun standing(): SeatStanding = stands
 
     actual var interest: Int
         get() = wanted
         set(value) {
-            if (!live || value == wanted) return
-            val on = seating
-            if (on !is Seating.On) return
-            if (on.poller.rearm(this, wanted, value)) wanted = value else live = false
+            if (stands != SeatStanding.Seated || value == wanted || on !is Seating.On) return
+            stands = on.poller.rearm(this, value)
+            if (stands == SeatStanding.Seated) wanted = value
         }
 
     internal fun end() {
-        live = false
+        stands = SeatStanding.Gone
     }
 }
 
 /**
- * The Linux seat poller: one epoll instance, level-triggered like the JDK's selector, and an eventfd another thread writes to
- * end a wait. A socket is a descriptor ([PollHandle.Descriptor]); its token rides in the event, so a ready event names its
- * seat with no lookup and no allocation. The ready events land in one array made when the poller is.
+ * The Linux seat poller: one epoll instance and a [WakeDescriptor] another thread writes to end a wait. A socket is a descriptor
+ * ([PollHandle.Descriptor]); its token rides in the event, so a ready event names its seat with no lookup and no allocation. The
+ * ready events land in one array made when the poller is.
+ *
+ * Sockets are level-triggered ([Reports.WhileReady]) unless they ask for [Reports.OnArrival], like the JDK's selector: a seat stops after a bounded number of calls a turn and is told again at the
+ * next, so one seat logic serves both, and bytes that came between a read that found nothing and the interest asked for after it are
+ * reported when that interest is set. The wake alone is edge-triggered: it is never read.
  *
  * [Ops] map as the JDK's do: `READ` and `ACCEPT` are `EPOLLIN`, `WRITE` and `CONNECT` are `EPOLLOUT`; an error or hang-up is
  * reported as every op the socket asked for, so the owner's next read or write meets it. An interest of none takes the
  * descriptor out of the epoll set (epoll reports an error or hang-up whatever the mask says, which a selector does not).
  *
- * A socket the OS no longer has (closed under the loop) is dropped by the kernel itself; its seat's next interest change
- * finds that and the key reads invalid.
+ * The kernel drops a descriptor from the set by itself only when every copy of the open socket is closed (epoll(7)), and a program that
+ * was started may hold a copy. So a seat's descriptor is closed after it left the set, never before: [SeatedDescriptor] asks for the
+ * [OffThePoller] that [ChannelLoop.detach] gives. One closed under the poller all the same reads [SeatStanding.Gone] once its number is
+ * another seat's, or [SeatStanding.Refused] at its next change.
+ *
+ * What the kernel refuses is an answer ([SeatStanding.Refused]): no memory, the user's limit of watches (`max_user_watches`), a kind of
+ * descriptor that cannot be waited for. A refused change leaves the kernel's old mask, and [unseat] still takes the descriptor out.
  */
 @LoopOnly
 internal actual class SeatPoller : Poller {
     private val epfd: Int
-    private val wakefd: Int
-    private val events = nativeHeap.allocArray<epoll_event>(EVENTS + 1)
+    private val wakes: WakeDescriptor
 
-    // Read by the loop to drain the eventfd; and the constant one that every waker writes, which nothing ever changes.
-    private val drained = nativeHeap.alloc<ULongVar>()
-    private val one = nativeHeap.alloc<ULongVar>().also { it.value = 1uL }
+    /** Made once the descriptors are there, so that a refusal of one leaves no memory behind. */
+    private val events: CArrayPointer<epoll_event>
+
+    /** Which call waits: the one that counts nanoseconds until a kernel (or a sandbox) says that it has none. */
+    private var waits = WaitCall.Nanos
 
     // Per token: the descriptor and the Ops the socket asked for; fd -1 is a vacant token.
     private var fds = IntArray(INITIAL_TOKENS) { VACANT }
@@ -122,19 +134,19 @@ internal actual class SeatPoller : Poller {
         val created = epoll_create1(EPOLL_CLOEXEC)
         if (created < 0) throw EpollFailure(errno, "epoll_create1 failed: errno=$errno")
         epfd = created
-        val wake = eventfd(0.convert(), EFD_NONBLOCK or EFD_CLOEXEC)
-        if (wake < 0) {
+        wakes =
+            try {
+                openWakeDescriptor()
+            } catch (refused: EpollFailure) {
+                close(epfd)
+                throw refused
+            }
+        events = nativeHeap.allocArray(EVENTS + 1)
+        if (ctl(EPOLL_CTL_ADD, wakes.fd, EPOLLIN or EPOLLET, WAKE_TOKEN) < 0) {
             val failed = errno
+            wakes.close()
             close(epfd)
-            throw EpollFailure(failed, "eventfd failed: errno=$failed")
-        }
-        wakefd = wake
-        val registered =
-            ctl(EPOLL_CTL_ADD, wakefd, EPOLLIN, WAKE_TOKEN)
-        if (registered < 0) {
-            val failed = errno
-            close(wakefd)
-            close(epfd)
+            nativeHeap.free(events)
             throw EpollFailure(failed, "epoll_ctl on the wake descriptor failed: errno=$failed")
         }
     }
@@ -151,8 +163,11 @@ internal actual class SeatPoller : Poller {
         return epoll_ctl(epfd, op, fd, event.ptr)
     }
 
-    private fun maskOf(interest: Int): UInt {
-        var mask = 0u
+    private fun maskOf(
+        interest: Int,
+        reports: Reports = Reports.WhileReady,
+    ): UInt {
+        var mask = if (reports == Reports.OnArrival) EPOLLET else 0u
         if (interest and (Ops.READ or Ops.ACCEPT) != 0) mask = mask or EPOLLIN
         if (interest and (Ops.WRITE or Ops.CONNECT) != 0) mask = mask or EPOLLOUT
         return mask
@@ -176,50 +191,58 @@ internal actual class SeatPoller : Poller {
         holders.hold(fd, token)
     }
 
-    /** Seats [socket] for [ops], reported as [token]; a socket the OS refuses (closed, or not a descriptor) takes no token. */
+    /** Seats [socket] for [ops], reported as [token]; one the OS refuses (closed, or not a descriptor) says so in its key's standing. */
     actual fun seat(
         socket: SocketRef,
         ops: Int,
         token: Int,
     ): SeatKey {
-        val fd =
+        val watched =
             when (val handle = socket.pollHandle()) {
-                is PollHandle.Descriptor -> handle.fd
-                PollHandle.NotPolled -> return SeatKey(SeatKey.Seating.Unseated, token, VACANT)
+                is PollHandle.Descriptor -> handle
+                PollHandle.NotPolled -> return SeatKey(SeatKey.Seating.Unseated(SeatStanding.Gone), token, VACANT, ops, Reports.WhileReady)
             }
-        if (ops != 0 && ctl(EPOLL_CTL_ADD, fd, maskOf(ops), token.toULong()) < 0) return SeatKey(SeatKey.Seating.Unseated, token, VACANT)
+        val fd = watched.fd
+        if (ops != 0 && ctl(EPOLL_CTL_ADD, fd, maskOf(ops, watched.reports), token.toULong()) < 0) {
+            return SeatKey(SeatKey.Seating.Unseated(SeatStanding.Refused(refusal("watch"))), token, VACANT, ops, watched.reports)
+        }
         store(token, fd, ops)
-        return SeatKey(this, token, fd, ops)
+        return SeatKey(SeatKey.Seating.On(this), token, fd, ops, watched.reports)
     }
 
-    /** Ends [key]'s seat and returns the token it was reported as. */
+    /** Ends [key]'s seat and returns the token it was reported as. An interest of none is out of the kernel's set already: no call for it. */
     actual fun unseat(key: SeatKey): Int {
-        if (key.live) {
+        if (key.fd != VACANT) {
             if (interests[key.token] != 0 && holders.holds(key.fd, key.token)) ctl(EPOLL_CTL_DEL, key.fd, 0u, 0uL)
             holders.release(key.fd, key.token)
-            key.end()
+            fds[key.token] = VACANT
         }
-        if (key.token < fds.size) fds[key.token] = VACANT
+        key.end()
         return key.token
     }
 
-    /** Moves [key] from the ops [from] to [to]; false when the kernel no longer has the descriptor. */
+    /** Moves [key] from the ops the kernel watches it for to [to]. */
     internal fun rearm(
         key: SeatKey,
-        from: Int,
         to: Int,
-    ): Boolean {
+    ): SeatStanding {
         // The number was closed and given to another seat: this key's socket is gone, whatever the kernel would answer for the number.
-        if (!holders.holds(key.fd, key.token)) return false
+        if (!holders.holds(key.fd, key.token)) return SeatStanding.Gone
+        val from = interests[key.token]
         val done =
             when {
                 to == 0 -> ctl(EPOLL_CTL_DEL, key.fd, 0u, 0uL)
-                from == 0 -> ctl(EPOLL_CTL_ADD, key.fd, maskOf(to), key.token.toULong())
-                else -> ctl(EPOLL_CTL_MOD, key.fd, maskOf(to), key.token.toULong())
+                from == 0 -> ctl(EPOLL_CTL_ADD, key.fd, maskOf(to, key.reports), key.token.toULong())
+                else -> ctl(EPOLL_CTL_MOD, key.fd, maskOf(to, key.reports), key.token.toULong())
             }
-        if (done < 0 && to != 0) return false
+        if (done < 0 && to != 0) return SeatStanding.Refused(refusal("change"))
         interests[key.token] = to
-        return true
+        return SeatStanding.Seated
+    }
+
+    private fun refusal(change: String): EpollFailure {
+        val failed = errno
+        return EpollFailure(failed, "epoll_ctl refused to $change a descriptor: errno=$failed")
     }
 
     actual override fun add(
@@ -236,10 +259,7 @@ internal actual class SeatPoller : Poller {
         return PollerAnswer.Taken
     }
 
-    private fun refused(change: String): PollerAnswer.Refused {
-        val failed = errno
-        return PollerAnswer.Refused(EpollFailure(failed, "epoll_ctl refused to $change a descriptor: errno=$failed"))
-    }
+    private fun refused(change: String) = PollerAnswer.Refused(refusal(change))
 
     actual override fun remove(token: Int) {
         if (token >= fds.size || fds[token] == VACANT) return
@@ -283,28 +303,17 @@ internal actual class SeatPoller : Poller {
         now: Nanos,
     ): WakeCause {
         ready.clear()
-        val timeout =
-            until.fold(
-                none = { -1 },
-                due = { due ->
-                    val nanos = due - now.value
-                    // Whole milliseconds, rounded up: a deadline is never early.
-                    if (nanos <= 0) 0 else minOf((nanos + NANOS_PER_MILLI - 1) / NANOS_PER_MILLI, MAX_WAIT_MILLIS).toInt()
-                },
-            )
-        val found = epoll_wait(epfd, events, EVENTS, timeout)
+        val found = waitFor(until.fold(none = { NO_END }, due = { due -> maxOf(due - now.value, 0L) }))
         var seen = 0
         var woken = false
         if (found < 0) {
             // A signal ended the wait: nothing is ready, and the loop looks again. Anything else is the kernel refusing the poller.
-            val failed = errno
-            if (failed != EINTR) throw EpollFailure(failed, "epoll_wait failed: errno=$failed")
+            if (found != -EINTR) throw EpollFailure(-found, "epoll_wait failed: errno=${-found}")
         } else {
             for (i in 0 until found) {
                 val event = events[i]
                 val token = event.data.u64
                 if (token == WAKE_TOKEN) {
-                    drainWake()
                     woken = true
                     continue
                 }
@@ -334,8 +343,19 @@ internal actual class SeatPoller : Poller {
         }
     }
 
-    private fun drainWake() {
-        read(wakefd, drained.ptr, 8.convert())
+    /**
+     * Waits [nanos] ([NO_END] without end): how many events, or the negative errno. A deadline has no timer of its own: the first one of the
+     * loop is the wait's timeout. Where only the call that counts milliseconds is there, the time is rounded up, so a deadline is never early
+     * and a wait before one never spins.
+     */
+    private fun waitFor(nanos: Long): Int {
+        if (nanos > 0 && waits == WaitCall.Nanos) {
+            val found = ditchoom_epoll_wait_nanos(epfd, events, EVENTS, nanos)
+            // An old kernel has no such call, and a sandbox that does not know it answers EPERM: neither is an answer of the wait itself.
+            if (found != -ENOSYS && found != -EPERM) return found
+            waits = WaitCall.Millis
+        }
+        return ditchoom_epoll_wait_millis(epfd, events, EVENTS, wholeMillis(nanos))
     }
 
     private fun enter() {
@@ -351,7 +371,7 @@ internal actual class SeatPoller : Poller {
         enter()
         try {
             if (closed.load() != 0) return
-            write(wakefd, one.ptr, 8.convert())
+            wakes.wake()
         } finally {
             leave()
         }
@@ -362,21 +382,40 @@ internal actual class SeatPoller : Poller {
         if (!closed.compareAndSet(0, 1)) return
         // A thread inside wake() holds the descriptor open until it is out; one that comes after sees the poller closed.
         while (waking.load() != 0) Unit
-        close(wakefd)
+        wakes.close()
         close(epfd)
         nativeHeap.free(events)
-        nativeHeap.free(drained)
-        nativeHeap.free(one)
     }
 
     private companion object {
         const val EVENTS = 1024
         const val INITIAL_TOKENS = 64
         const val VACANT = -1
-        const val NANOS_PER_MILLI = 1_000_000L
-        const val MAX_WAIT_MILLIS = 0x7fffffffL
         val WAKE_TOKEN = ULong.MAX_VALUE
     }
 }
 
 internal actual fun newSeatPoller(): SeatPoller = SeatPoller()
+
+private enum class WaitCall { Nanos, Millis }
+
+/** A wait that only a ready descriptor or a wake ends. */
+internal const val NO_END = -1L
+
+/** [nanos] for the wait that counts whole milliseconds: rounded up, at most what it can hold; -1, its own word for no end, for [NO_END]. */
+internal fun wholeMillis(nanos: Long): Int =
+    if (nanos < 0) {
+        -1
+    } else {
+        val whole = nanos / NANOS_PER_MILLI + if (nanos % NANOS_PER_MILLI == 0L) 0L else 1L
+        minOf(whole, Int.MAX_VALUE.toLong()).toInt()
+    }
+
+private const val NANOS_PER_MILLI = 1_000_000L
+
+/** The eventfd of one poller. */
+internal fun openWakeDescriptor(): WakeDescriptor {
+    val fd = eventfd(0.convert(), EFD_NONBLOCK or EFD_CLOEXEC)
+    if (fd < 0) throw EpollFailure(errno, "eventfd failed: errno=$errno")
+    return WakeDescriptor(fd)
+}

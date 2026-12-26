@@ -329,7 +329,8 @@ private class BareSeatLink(
 
             override fun giveBack(buffer: PlatformBuffer) = Unit
         }
-    private val seat = TcpSeat(channel, TcpSeat.loops.next(), unsentLimitOf(channel, TcpReads(NoReads)), if (direct) lent else pooled)
+    private val loop = TcpSeat.loops.next { throw it }
+    private val seat = TcpSeat(channel, loop, unsentLimitOf(channel, TcpReads(NoReads)), if (direct) lent else pooled)
 
     override val info: LinkInfo get() = LinkInfo.ByteStream
 

@@ -169,15 +169,3 @@ internal fun nodeInterfaceText(
         else -> "::%$name"
     }
 }
-
-/** Node DNS lookup (numeric result, off the event loop) through nodeModule, loaded on first use. */
-internal fun dnsLookup(
-    host: String,
-    callback: (
-        error: Any?,
-        address: String?,
-        family: Int,
-    ) -> Unit,
-) {
-    nodeModule("dns").lookup(host, callback)
-}

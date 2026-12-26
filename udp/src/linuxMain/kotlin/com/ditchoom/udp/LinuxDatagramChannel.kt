@@ -18,6 +18,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -29,10 +30,6 @@ import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
-import com.ditchoom.io.loop.uring.IoUringManager
-import com.ditchoom.io.loop.uring.SocketSeat
-import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
-import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -101,7 +98,7 @@ import platform.posix.setsockopt
 import platform.posix.sockaddr
 import platform.posix.sockaddr_storage
 import platform.posix.socket
-import kotlin.concurrent.AtomicLong
+import kotlin.concurrent.AtomicReference
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */
 private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
@@ -149,17 +146,8 @@ private const val IN6_PKTINFO_IFINDEX_OFFSET = 16
 private const val V4_MAPPED_UNSPECIFIED_LO = 0x0000FFFF00000000L
 
 /**
- * "This channel has no submission in flight." `IoUringManager.nextUserData()` counts up from 1 and 0 is
- * reserved for the eventfd wake, so 0 can never be a live `user_data` and needs no separate flag.
- */
-private const val NO_OP_IN_FLIGHT = 0L
-
-/** How many datagrams in a row a receiver takes without waiting before it waits once. */
-private const val RECEIVE_BURST = 64
-
-/**
- * Shared core of the Linux io_uring datagram channels — the `recvmsg`/`sendmsg` machinery behind
- * [OnePeerIoUringDatagramChannel] and [AnyPeerIoUringDatagramChannel]. The real-socket lift of the
+ * Shared core of the Linux datagram channels, whichever engine they wait on ([DatagramWait]): the `recvmsg`/`sendmsg` machinery behind
+ * [OnePeerLinuxDatagramChannel] and [AnyPeerLinuxDatagramChannel]. The real-socket lift of the
  * quiche `IoUringUdpChannel`/`IoUringUdpServerChannel`, reshaped to the public datagram trichotomy
  * (RFC §7) with the **full Linux control plane** (§7.1's richest platform):
  *
@@ -173,7 +161,7 @@ private const val RECEIVE_BURST = 64
  * - **`PathKey`/migration dropped** — the send target's sockaddr is materialized from [SocketAddress]
  *   primitives into a `memScoped` scratch (RFC §4), zero-alloc.
  * - **UAF-safe teardown without a join** — recv/send scratch lives in a per-call `memScoped` arena and
- *   [IoUringManager.submitAndWait] drains the kernel before returning even on cancel/close, so no
+ *   the ring's wait drains the kernel before returning even on cancel/close, and epoll's leaves nothing with the kernel, so no
  *   teardown races a shared buffer. The *descriptor* is owned by [LastOutHandoff] rather than by
  *   [close]: every read, write and control op is admitted, and whoever is last out closes the fd, so a
  *   submission prepared on the poller thread can never name a number the process has recycled.
@@ -187,7 +175,7 @@ private const val RECEIVE_BURST = 64
  * at a time, as the socket-wide send options are set before each one.
  */
 @ExperimentalDatagramApi
-internal abstract class IoUringDatagramChannelCore(
+internal abstract class LinuxDatagramChannelCore(
     private val fd: Int,
     /** The fixed peer of a connected channel; `null` = addressed mode (per-packet sources). */
     protected val connectedPeer: LinuxSocketAddress?,
@@ -198,42 +186,20 @@ internal abstract class IoUringDatagramChannelCore(
     private val clocks: Clocks,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-    /** This socket's place in the ring's open-socket count: left once, when the descriptor is released. */
-    private val seat: SocketSeat,
-    /**
-     * Test seam: runs inside [receive]'s admission, *after* this receiver is counted in and before its
-     * submission is handed to the poller. That is the window in which a descriptor number read on
-     * another thread could name a descriptor `close()` had freed, and it cannot be reached from
-     * outside, so a test that cannot park here cannot drive the defect at all. Production passes
-     * nothing and pays an empty suspend call per receive.
-     */
-    private val beforeSubmit: suspend () -> Unit = {},
+    /** How this channel waits for a datagram: made once, as the last thing its constructor does. */
+    waits: DatagramWaits,
 ) : TellsWhenGone,
     DropsWhatIsCut {
     override val cut = CutDatagrams(receiveBufferSize)
 
     /**
-     * Who releases the descriptor — the last party out — in one CAS; see [LastOutHandoff].
-     *
-     * A `closedFlag` cannot do this job here. `receive()` would read the flag and then call
-     * `IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_recvmsg(sqe, fd, …) }`, and that lambda
-     * does not run at the call site: it rides a channel to the process-global poller thread, which
-     * invokes it in its drain loop. So the descriptor number would be read after a channel hand-off
-     * *and* a poller iteration, after a `close()` had run `close(fd)` — and any `socket()`/`open()`/
-     * `accept()` in the process that recycled the number in between would make the submission read,
-     * or `sendmsg` write, **another socket**.
+     * Who releases the descriptor: the last party out, in one CAS; see [LastOutHandoff]. A flag cannot do it: a receiver that read "open"
+     * names the number later, on the ring's thread even after a queue, and a close in between frees it for another socket. On epoll the
+     * loop that watches the number is a party too ([enterForGood]), out once it proved that it does not any more.
      */
     private val handoff = LastOutHandoff()
 
     override val gone = SocketGone()
-
-    /**
-     * The `user_data` of this channel's in-flight receive submission, or [NO_OP_IN_FLIGHT].
-     *
-     * Written by the receive `prepareOp` and read by the target of [close]'s cancel — **both on the
-     * poller thread**, which is what makes the pair race-free without a lock. See [close].
-     */
-    private val inFlightReceive = AtomicLong(NO_OP_IN_FLIGHT)
 
     /** What a receive heard of a peer that cannot be reached, for the next send to tell. */
     private val absentPeer = AbsentPeer()
@@ -255,7 +221,7 @@ internal abstract class IoUringDatagramChannelCore(
 
     // Linux is §7.1's richest platform: the full send + receive control plane is implemented,
     // send-side source selection included, so multicast is the only absent capability
-    // left here, and [MulticastIoUringDatagramChannel] flips that one on for a channel that has joined.
+    // left here, and [MulticastLinuxDatagramChannel] flips that one on for a channel that has joined.
     val capabilities: DatagramCapabilities =
         DatagramCapabilities {
             present(DatagramCapability.EcnSend)
@@ -402,7 +368,27 @@ internal abstract class IoUringDatagramChannelCore(
     private val scratch = ScratchCell(bufferFactory.stagedIfManaged(), receiveBufferSize)
     private val lender = DatagramLender()
     private val failedReads = FailedReads(clocks)
-    private val closedResult = DatagramReceipt.Closed()
+
+    /** Why the channel is closed, which every receive after that answers. */
+    private val closedAs = AtomicReference(DatagramReceipt.Closed())
+    private val closedResult: DatagramReceipt.Closed get() = closedAs.value
+
+    /**
+     * Counts in a party that names the descriptor until it calls [leaveWithoutWaiting]: the loop that watches it. Called while the channel is
+     * made, when nobody can have closed it, so it is always admitted.
+     */
+    internal fun enterForGood() {
+        handoff.enter()
+    }
+
+    /** Whether [close] was called. */
+    internal val isClosed: Boolean get() = handoff.closed
+
+    /** The loop this channel waited on ended with [cause], and the channel with it. */
+    internal fun endedBy(cause: Throwable) {
+        closedAs.value = DatagramReceipt.Closed(LoopFailed(cause))
+        close()
+    }
 
     suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         when (scratch.acquire()) {
@@ -414,6 +400,8 @@ internal abstract class IoUringDatagramChannelCore(
         val basePtr = payload.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
         try {
             while (true) {
+                // Outside of the admission: a close does not wait for the others' work.
+                if (inline.owesTurn()) inline.giveTurn()
                 // Admission, not a flag read: the CAS that observes "open" also counts this receiver in,
                 // so nothing can release the descriptor between here and the poller thread preparing the
                 // submission that names it. Taken per iteration: a receive that comes round again leaves in
@@ -425,7 +413,6 @@ internal abstract class IoUringDatagramChannelCore(
                 var next: NextRead = NextRead.AtOnce
                 val outcome: ReceiveStep? =
                     try {
-                        beforeSubmit()
                         memScoped {
                             val addr = alloc<sockaddr_storage>()
                             val iov = alloc<iovec>()
@@ -443,23 +430,11 @@ internal abstract class IoUringDatagramChannelCore(
 
                             val landed =
                                 when (val queued = receiveNow(msg.ptr)) {
-                                    -EAGAIN ->
-                                        submitOnRing { sqe, userData ->
-                                            // Runs on the poller thread — see [close] for why that is what makes
-                                            // this safe. Naming the descriptor is conditional on the close not
-                                            // having happened yet; a nop wakes this receiver at once instead.
-                                            if (handoff.closed) {
-                                                io_uring_prep_nop(sqe)
-                                            } else {
-                                                inFlightReceive.value = userData
-                                                io_uring_prep_recvmsg(sqe, fd, msg.ptr, 0u)
-                                            }
-                                        }
+                                    -EAGAIN -> wait.receive(msg.ptr)
                                     else -> queued
                                 }
-                            inFlightReceive.value = NO_OP_IN_FLIGHT
-                            // Before the result arms on purpose: a nop completes with 0, which would otherwise read as a valid
-                            // empty datagram.
+                            // Before the result arms on purpose: a wait that a close ended may answer 0, which would otherwise read as a
+                            // valid empty datagram.
                             if (handoff.closed) {
                                 closedResult
                             } else {
@@ -523,24 +498,16 @@ internal abstract class IoUringDatagramChannelCore(
 
     /**
      * Takes a datagram the socket already holds, on the caller's thread and without waiting: its length, or
-     * -errno. `-EAGAIN` sends the caller to the ring, which waits for one; so does every [RECEIVE_BURST]th
-     * call in a row that found one queued, because the wait is where a receiver that shares a thread with
-     * whoever consumes its datagrams lets them run. The caller's admission keeps the descriptor open across
+     * -errno. `-EAGAIN` alone sends the caller to its [DatagramWait]. The caller's admission keeps the descriptor open across
      * the call; a closed channel reads nothing and reports 0, which the caller's closed check answers first.
      */
     private fun receiveNow(msg: CPointer<msghdr>): Int {
         if (handoff.closed) return 0
-        if (receivedWithoutWaiting == RECEIVE_BURST) {
-            receivedWithoutWaiting = 0
-            return -EAGAIN
-        }
-        val n = socket_recvmsg_now(fd, msg)
-        receivedWithoutWaiting = if (n == -EAGAIN) 0 else receivedWithoutWaiting + 1
-        return n
+        return socket_recvmsg_now(fd, msg).also { if (it != -EAGAIN) inline.answered() }
     }
 
-    /** Receives in a row that [receiveNow] answered. One receiver at a time by this channel's contract. */
-    private var receivedWithoutWaiting = 0
+    /** One receiver at a time by this channel's contract: it lets the others of its thread run between receives that find datagrams queued. */
+    private val inline = InlineRun()
 
     /**
      * Shared `sendmsg` path. [target] carries the any-peer wrapper's REQUIRED per-send destination; the one-peer wrapper passes
@@ -628,8 +595,8 @@ internal abstract class IoUringDatagramChannelCore(
     /**
      * Hands [msg] to the kernel on the caller's thread without waiting: the bytes sent, or -errno. A UDP socket
      * takes a datagram whenever its send buffer has room, so this is the whole send almost every time and costs
-     * one system call and no thread hand-off. `-EAGAIN` (no room right now) is the one answer the caller takes
-     * to the ring, which waits for room. The caller's admission keeps the descriptor open across the call; a
+     * one system call and no thread hand-off. `-EAGAIN` (no room right now) is told as a drop. The caller's admission keeps the
+     * descriptor open across the call; a
      * closed channel sends nothing and reports 0, which the caller's own closed check turns into its failure.
      */
     private fun sendNow(msg: CPointer<msghdr>): Int = if (handoff.closed) 0 else socket_sendmsg_now(fd, msg)
@@ -885,7 +852,7 @@ internal abstract class IoUringDatagramChannelCore(
     /**
      * Borrow the descriptor for [block] under the same admission every read and write passes — a
      * **scoped** borrow rather than an `enter()`/`exit()` pair a caller could forget half of.
-     * [MulticastIoUringDatagramChannel] takes its whole control plane through this: it delegates its
+     * [MulticastLinuxDatagramChannel] takes its whole control plane through this: it delegates its
      * data plane to this channel already, and the descriptor it `setsockopt`s is this channel's, so it
      * must be admitted like a `send` rather than reading the number out of a field.
      *
@@ -936,7 +903,7 @@ internal abstract class IoUringDatagramChannelCore(
     }
 
     /** [leave] for a party that cannot wait (a send): the last one out releases the descriptor off this thread. */
-    private fun leaveWithoutWaiting() {
+    internal fun leaveWithoutWaiting() {
         when (handoff.exit()) {
             LastOutHandoff.Departure.NotLast -> Unit
             LastOutHandoff.Departure.LastOut -> GlobalScope.launch(Dispatchers.Default + NonCancellable) { releaseDescriptor() }
@@ -947,10 +914,9 @@ internal abstract class IoUringDatagramChannelCore(
     private fun releaseDescriptor() {
         try {
             close(fd)
-            seat.close()
         } finally {
             gone.tell()
-            IoUringManager.onCloseEnded()
+            wait.closeEnded()
         }
     }
 
@@ -964,23 +930,7 @@ internal abstract class IoUringDatagramChannelCore(
      * Closing the descriptor is therefore the last party's job, and this
      * closer is counted in like a user because it is one until it has finished waking the others.
      *
-     * **Why the wake is a cancel by `user_data` and not by fd.** `io_uring_prep_cancel_fd` exists, but
-     * it would put the descriptor number back in a submission prepared later on the poller thread —
-     * the very hazard being removed. Cancelling by `user_data` names no descriptor at all.
-     *
-     * **Why the poller reading [inFlightReceive] closes the window rather than shrinking
-     * it.** Both this cancel and a receiver's prepare are taken in the poller's single drain loop,
-     * so they are ordered against each other, and either order is correct:
-     *
-     *  - the receiver prepared first → it stored its `user_data`, which this cancel then reads and
-     *    retires;
-     *  - this cancel prepared first → it finds nothing to cancel, and the receiver's prepare, running
-     *    afterwards, sees `handoff.closed` (set before this request was ever enqueued) and prepares a
-     *    nop instead of naming the descriptor.
-     *
-     * Read at the call site instead, the first case would race and the receiver would stay parked: its
-     * receive has no deadline, so this cancel is what ends it. The loop sees it through: it asks again
-     * when the receive was running, and also while the ring takes no entries.
+     * How the wait ends is its engine's: see [RingDatagramWait] and [EpollDatagramWait].
      *
      * So the port may still be taken when this returns, for as long as the receiver takes to leave; [gone] tells when it is free.
      */
@@ -991,13 +941,11 @@ internal abstract class IoUringDatagramChannelCore(
             LastOutHandoff.Closing.AlreadyClosed -> Unit
             LastOutHandoff.Closing.Admitted -> {
                 // Before this party leaves, so before anybody can release: a test's end, and whoever else asks, waits for that.
-                IoUringManager.onCloseBegun()
-                IoUringManager.cancelOperation { inFlightReceive.value }
+                wait.closeBegins()
                 when (handoff.exit()) {
                     LastOutHandoff.Departure.NotLast -> Unit
-                    // Nobody else was inside, so this is the ordinary close: release inline. Unlike
-                    // [leave] this is not running on a coroutine the poller resumed, so the join in
-                    // cleanup() cannot be a self-join.
+                    // Nobody else was inside: release inline. Unlike [leave] this is not running on a coroutine an engine's thread
+                    // resumed, so the ring's join in cleanup() cannot be a self-join.
                     LastOutHandoff.Departure.LastOut -> releaseDescriptor()
                 }
             }
@@ -1035,6 +983,9 @@ internal abstract class IoUringDatagramChannelCore(
         val zone = if (scopeId == 0) Zone.None else Zone.Index(InterfaceIndex(scopeId.toLong()))
         return LinuxSocketAddress(IpAddress.V6(hi, lo, zone), Port(port))
     }
+
+    // The last property on purpose: nothing of the constructor can fail once the engine counts the socket.
+    private val wait: DatagramWait = waits.of(this, fd)
 }
 
 /**
@@ -1043,7 +994,7 @@ internal abstract class IoUringDatagramChannelCore(
  * failing does not invalidate an otherwise usable connected socket.
  */
 @ExperimentalDatagramApi
-internal class OnePeerIoUringDatagramChannel(
+internal class OnePeerLinuxDatagramChannel(
     fd: Int,
     peer: LinuxSocketAddress,
     override val localAddress: LocalAddress,
@@ -1051,8 +1002,8 @@ internal class OnePeerIoUringDatagramChannel(
     clocks: Clocks,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-    seat: SocketSeat,
-) : IoUringDatagramChannelCore(
+    waits: DatagramWaits = DatagramWaits.OnTheLoops,
+) : LinuxDatagramChannelCore(
         fd,
         peer,
         localAddress.fold(known = {
@@ -1062,7 +1013,7 @@ internal class OnePeerIoUringDatagramChannel(
         clocks,
         receiveBufferSize,
         bufferFactory,
-        seat,
+        waits,
     ),
     OnePeerDatagramChannel {
     override val peer: SocketAddress = peer
@@ -1079,16 +1030,15 @@ internal class OnePeerIoUringDatagramChannel(
  * getsockname cannot report the bound endpoint.
  */
 @ExperimentalDatagramApi
-internal class AnyPeerIoUringDatagramChannel(
+internal class AnyPeerLinuxDatagramChannel(
     fd: Int,
     override val localAddress: SocketAddress,
     ipv6: Boolean,
     clocks: Clocks,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-    seat: SocketSeat,
-    beforeSubmit: suspend () -> Unit = {},
-) : IoUringDatagramChannelCore(
+    waits: DatagramWaits = DatagramWaits.OnTheLoops,
+) : LinuxDatagramChannelCore(
         fd,
         null,
         localAddress.port.number,
@@ -1096,8 +1046,7 @@ internal class AnyPeerIoUringDatagramChannel(
         clocks,
         receiveBufferSize,
         bufferFactory,
-        seat,
-        beforeSubmit,
+        waits,
     ),
     AnyPeerDatagramChannel {
     override fun send(

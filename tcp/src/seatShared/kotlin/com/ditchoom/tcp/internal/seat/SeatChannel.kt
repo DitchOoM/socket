@@ -3,8 +3,10 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.OffThePoller
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.tcp.WhileDialing
+import kotlin.time.Duration
 
 /**
  * What a [TcpSeat] asks of its socket, at the level of the operations: try a read, try a gather write, finish a connect,
@@ -23,6 +25,23 @@ internal interface SeatChannel :
 
     /** Any thread: the socket is closed now, its input and output shut first. Never throws. */
     fun closeNow()
+
+    /**
+     * Told once, when the seat's loop does not watch the socket any more or never did: a socket that is only a number is closed no
+     * earlier than this, whoever asked. A channel that keeps its number until it left the loop itself does nothing. Never throws.
+     */
+    fun offTheLoop(proof: OffThePoller) = Unit
+
+    /** Loop thread, before a write that waited for room goes on: the loop saw the socket writable. */
+    fun roomSeen() = Unit
+
+    /**
+     * Loop thread: how long to wait before the loop is asked for room (or for bytes) again. [Duration.ZERO] but after a call that moved
+     * nothing on a socket that said it is ready, or that the kernel had no memory for: nothing tells when that is over, and a loop that asked
+     * at once would find the socket ready and spin.
+     */
+    val pauseBeforeWrite: Duration get() = Duration.ZERO
+    val pauseBeforeRead: Duration get() = Duration.ZERO
 
     /** Loop thread: our direction ends with a FIN after what was written; reads go on. Never throws. */
     fun endOutput()

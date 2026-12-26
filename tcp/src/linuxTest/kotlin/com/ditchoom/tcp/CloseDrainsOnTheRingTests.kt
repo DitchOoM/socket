@@ -5,10 +5,8 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.expiryAfter
 import com.ditchoom.io.write
-import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
@@ -75,21 +73,21 @@ class CloseDrainsOnTheRingTests {
 
     /** The library says when every close that began has ended (its descriptor closed and uncounted); the guard only bounds a hang. */
     private suspend fun awaitCount(expected: Int) {
-        withTimeout(HANG_GUARD) { IoUringManager.awaitClosesEnded() }
-        assertEquals(expected, IoUringManager.activeSockets, "a close ended with its socket still counted open")
+        withTimeout(HANG_GUARD) { OpenSockets.awaitClosesEnded() }
+        assertEquals(expected, OpenSockets.now, "a close ended with its socket still counted open")
     }
 
     @Test
-    fun anAbortDuringTheDrainResetsAtOnce() =
+    fun anAbortDuringTheDrainResetsAtOnce() = LinuxEngine.entries.forEach { abortDuringTheDrain(it) }
+
+    private fun abortDuringTheDrain(engine: LinuxEngine) =
         runTestNoTimeSkipping(timeout = 120.seconds) {
-            val before = IoUringManager.activeSockets
+            val before = OpenSockets.now
             val listener = RawListener.open()
             try {
                 val accepting = async { listener.accept() }
                 val client =
-                    TcpConnection
-                        .connect(Dial("127.0.0.1", listener.port), TransportConfig.Default)
-                        .orReturn { error("no connection: $it") }
+                    engine.connected(Dial("127.0.0.1", listener.port), TransportConfig.Default)
                 val peer = withTimeout(HANG_GUARD) { accepting.await() }
                 try {
                     peer.send(UNREAD)
@@ -98,7 +96,7 @@ class CloseDrainsOnTheRingTests {
                     client.close()
                     // The peer holds its end open and reads until our FIN: the drain is running, the descriptor still ours, no reset on the wire.
                     assertEquals(RawSeen(14, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
-                    assertEquals(before + 1, IoUringManager.activeSockets, "the descriptor closed before the peer's end")
+                    assertEquals(before + 1, OpenSockets.now, "the descriptor closed before the peer's end")
                     assertFalse(peer.tornDown(), "the connection was reset before any abort")
                     client.abort()
                     // The reset reaches the peer (an error or a hang-up is reported with no events asked): waited for, not slept for.
@@ -238,24 +236,24 @@ class CloseDrainsOnTheRingTests {
         }
 
     @Test
-    fun aPeerThatNeverEndsLosesItsConnectionAtTheLimitOnTheConfigsClock() =
+    fun aPeerThatNeverEndsLosesItsConnectionAtTheLimitOnTheConfigsClock() = LinuxEngine.entries.forEach { peerThatNeverEnds(it) }
+
+    private fun peerThatNeverEnds(engine: LinuxEngine) =
         runTestNoTimeSkipping(timeout = 120.seconds) {
-            val before = IoUringManager.activeSockets
+            val before = OpenSockets.now
             val clock = SteppedClock()
             val listener = RawListener.open()
             try {
                 val accepting = async { listener.accept() }
                 val client =
-                    TcpConnection
-                        .connect(Dial("127.0.0.1", listener.port), steppedConfig(clock))
-                        .orReturn { error("no connection: $it") }
+                    engine.connected(Dial("127.0.0.1", listener.port), steppedConfig(clock))
                 val peer = withTimeout(HANG_GUARD) { accepting.await() }
                 try {
                     client.close()
                     assertEquals(RawSeen(0, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
                     // A second later by the wall is nothing: the limit is on the config's clock, which has not moved.
                     delay(1.seconds)
-                    assertEquals(before + 1, IoUringManager.activeSockets, "the descriptor closed before the limit")
+                    assertEquals(before + 1, OpenSockets.now, "the descriptor closed before the limit")
                     // What the peer still sends is read and dropped, and acknowledged.
                     peer.send(100)
                     peer.awaitArrived()
@@ -272,25 +270,25 @@ class CloseDrainsOnTheRingTests {
         }
 
     @Test
-    fun manyClosesAtOnceReturnAtOnceAndEveryDescriptorGoesAtTheLimit() =
+    fun manyClosesAtOnceReturnAtOnceAndEveryDescriptorGoesAtTheLimit() = LinuxEngine.entries.forEach { manyCloses(it) }
+
+    private fun manyCloses(engine: LinuxEngine) =
         runTestNoTimeSkipping(timeout = 120.seconds) {
-            val before = IoUringManager.activeSockets
+            val before = OpenSockets.now
             val clock = SteppedClock()
             val listener = RawListener.open(backlog = CONNECTIONS)
             try {
                 // The backlog holds the connections, so every client is connected before any peer accepts.
                 val clients =
                     List(CONNECTIONS) {
-                        TcpConnection
-                            .connect(Dial("127.0.0.1", listener.port), steppedConfig(clock))
-                            .orReturn { error("no connection: $it") }
+                        engine.connected(Dial("127.0.0.1", listener.port), steppedConfig(clock))
                     }
                 val peers = List(CONNECTIONS) { listener.accept() }
                 try {
                     clients.forEach { it.close() }
                     // Each peer sees the FIN and then holds its end open: every connection is draining.
                     peers.map { async { it.readUntilEnd() } }.awaitAll().forEach { assertEquals(RawSeen(0, RawEnd.Fin), it) }
-                    assertEquals(before + CONNECTIONS, IoUringManager.activeSockets, "a descriptor closed before the limit")
+                    assertEquals(before + CONNECTIONS, OpenSockets.now, "a descriptor closed before the limit")
                     clock.advance(GOODBYE_LIMIT)
                     awaitCount(before)
                 } finally {

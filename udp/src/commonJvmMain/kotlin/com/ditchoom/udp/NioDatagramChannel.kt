@@ -11,6 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
@@ -40,14 +41,6 @@ import java.nio.channels.DatagramChannel as NioChannel
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */
 private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
-
-/** The loop the channel was seated on stopped: [cause] is why. Reported as a receive's close reason. */
-@ExperimentalDatagramApi
-internal class LoopFailed(
-    val cause: Throwable,
-) : DatagramCloseReason {
-    override fun toString(): String = "LoopFailed($cause)"
-}
 
 /**
  * JVM/Android [DatagramChannel] machinery backed by a NIO [NioChannel] — the real-socket
@@ -103,8 +96,8 @@ internal abstract class NioDatagramChannelCore(
             seat.channelClosed(gone::tell)
         }
 
-    /** Where a receive or a send waits for readiness. */
-    private val loop = ChannelLoopGroup.shared.next()
+    /** Where a receive or a send waits for readiness. A process that can have no loop has no channel: its opener closes the socket and types why. */
+    private val loop = ChannelLoopGroup.shared.next { throw it }
     private val seat = ReadinessSeat(channel, loop) { stopped -> end(LoopFailed(stopped.cause)) }
 
     val isOpen: Boolean get() = !closed && channel.isOpen
@@ -181,6 +174,9 @@ internal abstract class NioDatagramChannelCore(
     private val lender = DatagramLender()
     private val failedReads = FailedReads()
 
+    /** The datagrams taken in a row that were queued already. */
+    private val inline = InlineRun()
+
     /** What a receive heard of a peer that cannot be reached, for the next send to tell. */
     private val absentPeer = AbsentPeer()
 
@@ -199,6 +195,8 @@ internal abstract class NioDatagramChannelCore(
             // The read below may not suspend at all, so it is not the cancellation point the wait always was: check here, as
             // entering the wait did.
             currentCoroutineContext().ensureActive()
+            // Before the scratch and the read: a cancellation met here holds neither.
+            if (inline.owesTurn()) inline.giveTurn()
             when (scratch.acquire()) {
                 ScratchCell.Acquired.Held -> Unit
                 ScratchCell.Acquired.Retired -> return closedResult()
@@ -243,6 +241,7 @@ internal abstract class NioDatagramChannelCore(
                     seat.awaitIncoming()
                     continue // re-check closed, then read what woke us
                 }
+                inline.answered()
                 // Port 0 is no address a caller could answer: passed over, as on the other platforms.
                 if (sender.port == 0) continue
                 failedReads.took()

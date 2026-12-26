@@ -25,7 +25,7 @@ import kotlin.coroutines.coroutineContext
  *
  * The failure is the [com.ditchoom.outcome.End] the link came to, or [com.ditchoom.outcome.DeadlinePassed] once [policy]'s
  * bound passed. A bound that passes before any byte of [bytes] left leaves the link as it was (nothing of the message is out);
- * one that passes with part of them out ends the link.
+ * one that passes with part of them out ends the link. A write that ends as cancelled may have been sent whole.
  *
  * On a TCP socket each awaited write goes out at once (no-delay is always on, the system never holds a small one back to join
  * it to the next), so a flood of tiny writes, each awaited, sends a segment each. Many small messages belong in [write] with a
@@ -39,6 +39,7 @@ suspend inline fun ByteOut.write(
     val sends = scopedSends
     var sent = sends.sendNow(bytes, policy)
     if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, bytes, policy)
+    if (sends.turnDue()) sends.giveTurn()
     return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
 }
 
@@ -55,21 +56,22 @@ suspend inline fun ByteOut.write(
     policy: Deadline = writePolicy,
 ): Outcome<Unit> {
     val sends = scopedSends
+    var sent: Any = Unit
     try {
         if (segmentsRunTotal(handleOf(segments)) > 1) {
-            var sent = sends.sendRunsNow(segments, policy)
+            sent = sends.sendRunsNow(segments, policy)
             if (sent !== Unit && sent !is Failure) sent = sends.sendRunsWaiting(sent, segments, policy)
-            return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
+        } else {
+            segments.forEachRunInPlace { run ->
+                sent = sends.sendRunNow(segments, 0, run, policy)
+                if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, run, policy)
+            }
         }
-        segments.forEachRunInPlace { run ->
-            var sent = sends.sendRunNow(segments, 0, run, policy)
-            if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, run, policy)
-            if (sent is Failure) return Outcome.failed(sent)
-        }
-        return Outcome.Ok
     } finally {
         segments.close()
     }
+    if (sends.turnDue()) sends.giveTurn()
+    return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
 }
 
 /**
@@ -150,26 +152,23 @@ suspend inline fun <T> ByteOut.write(
             if (e is CancellationException) throw e
             return Outcome.failed(NotEncoded(e))
         }
+    var sent: Any = bytes
     if (bytes is PlatformBuffer) {
         try {
-            var sent = sends.sendNow(bytes, policy)
+            sent = sends.sendNow(bytes, policy)
             if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, bytes, policy)
-            return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
         } finally {
             sends.sendDone(bytes)
         }
-    }
-    val sent =
-        if (bytes === Unit || bytes is Failure) {
-            bytes
-        } else {
-            try {
-                sends.valueWaiting(value, encoder, policy)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                return Outcome.failed(NotEncoded(e))
-            }
+    } else if (bytes !== Unit && bytes !is Failure) {
+        try {
+            sent = sends.valueWaiting(value, encoder, policy)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            return Outcome.failed(NotEncoded(e))
         }
+    }
+    if (sends.turnDue()) sends.giveTurn()
     return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
 }
 

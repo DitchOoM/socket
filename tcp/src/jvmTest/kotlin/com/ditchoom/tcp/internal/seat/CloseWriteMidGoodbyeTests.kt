@@ -56,7 +56,7 @@ class CloseWriteMidGoodbyeTests {
             to: Dial,
         ) {
             channel.configureBlocking(false)
-            seated(TcpSeat(channel, TcpSeat.loops.next(), unsentLimitOf(channel, scopedReads), tlsChunks()))
+            seated(TcpSeat(channel, TcpSeat.loops.next { throw it }, unsentLimitOf(channel, scopedReads), tlsChunks()))
             initTls(to.identity, to.primaryPort, TlsConfig.Insecure, 10.seconds)
         }
 

@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TransportConfig
@@ -38,7 +37,7 @@ class LinuxAcceptHandOffTests {
     @Test
     fun aSocketAcceptedAsTheServerClosesIsClosedWhenItsCollectionIsCancelledBeforeTheHandOff() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val baseline = IoUringManager.activeSockets
+            val baseline = OpenSockets.now
             val releases = SteppedDispatcher()
             val server = LinuxTcpListener(TcpConfig.client(TransportConfig.Default.leaked()), releaseContext = releases)
             val accepted = server.bindLoopback()
@@ -85,7 +84,7 @@ class LinuxAcceptHandOffTests {
     @Test
     fun aSocketAcceptedAsTheServerClosesReachesTheCollectorWhenTheListenersReleaseFinishesFirst() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val baseline = IoUringManager.activeSockets
+            val baseline = OpenSockets.now
             val server = LinuxTcpListener(TcpConfig.client(TransportConfig.Default.leaked()), releaseContext = RunsAtOnce)
             val accepted = server.bindLoopback()
             val stepped = SteppedDispatcher()
@@ -126,7 +125,7 @@ class LinuxAcceptHandOffTests {
     @Test
     fun aDescriptorAcceptedForACancelledCollectionIsClosed() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = PlatformTcpListener.allocate()
+            val server = LinuxEngine.Ring.listener()
             val accepted = server.bindLoopback()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)

@@ -11,10 +11,24 @@ expect class SocketRef
 sealed interface PollHandle {
     class Descriptor(
         val fd: Int,
+        val reports: Reports = Reports.WhileReady,
     ) : PollHandle
 
     /** Readiness that arrives by completion (Network.framework) or through the JDK stack's selector. */
     data object NotPolled : PollHandle
+}
+
+/** When a seated socket is reported ready. */
+@InternalIoApi
+enum class Reports {
+    /** At every wait of the poller, for as long as it is ready: whoever is told and does not take it asks for less, or the poller never waits. */
+    WhileReady,
+
+    /**
+     * Once when something arrives, and once when interest in it begins. Interest may stay while nobody takes what is there; so a wait may
+     * begin only after a call that found nothing.
+     */
+    OnArrival,
 }
 
 @InternalIoApi

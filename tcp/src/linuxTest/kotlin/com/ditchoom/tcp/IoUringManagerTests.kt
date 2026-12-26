@@ -70,12 +70,12 @@ class IoUringManagerTests {
             val before = IoUringManager.pollerDispatchersCreated.value
 
             repeat(TEARDOWN_CYCLES) {
-                val server = PlatformTcpListener.allocate()
+                val server = LinuxEngine.Ring.listener()
                 val serverFlow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 val serverJob = launch { runCatching { serverFlow.collect { it.close() } } }
                 // The poller only starts on a submission, so a cycle that opened nothing testifies to
                 // nothing. Connecting is what makes this cycle own a worker.
-                val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                val client = LinuxEngine.Ring.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                 client.open(Dial("127.0.0.1", server.port()))
                 client.close()
                 server.close()
@@ -102,7 +102,7 @@ class IoUringManagerTests {
     fun shutdownCompletesQuickly() =
         runTestNoTimeSkipping {
             // Start the poller by creating a socket and doing an operation
-            val server = PlatformTcpListener.allocate()
+            val server = LinuxEngine.Ring.listener()
             val serverFlow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
 
             // Collect one connection or timeout - this ensures poller is started
@@ -136,7 +136,7 @@ class IoUringManagerTests {
     @Test
     fun concurrentOperationsDispatchCorrectly() =
         runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
+            val server = LinuxEngine.Ring.listener()
             val connections = mutableListOf<TcpConnection>()
 
             val serverJob =
@@ -173,7 +173,7 @@ class IoUringManagerTests {
                     (1..clientCount)
                         .map { i ->
                             async {
-                                val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                                val client = LinuxEngine.Ring.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                                 try {
                                     client.open(Dial("127.0.0.1", port))
                                     val message = "Hello from client $i"
@@ -210,7 +210,7 @@ class IoUringManagerTests {
     @Test
     fun rapidOpenCloseCycles() =
         runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
+            val server = LinuxEngine.Ring.listener()
             val serverJob =
                 launch {
                     try {
@@ -231,7 +231,7 @@ class IoUringManagerTests {
 
             for (i in 1..cycleCount) {
                 try {
-                    val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                    val client = LinuxEngine.Ring.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                     // Generous connect timeout absorbs scheduler jitter; this loop
                     // is sequential so a healthy server accepts every connection.
                     client.open(Dial("127.0.0.1", port))
@@ -264,7 +264,7 @@ class IoUringManagerTests {
         runTestNoTimeSkipping {
             // First cycle: use sockets, then cleanup
             repeat(3) { cycle ->
-                val server = PlatformTcpListener.allocate()
+                val server = LinuxEngine.Ring.listener()
                 val serverJob =
                     launch {
                         try {
@@ -281,7 +281,7 @@ class IoUringManagerTests {
                 val port = server.port().number
 
                 // Do a successful operation
-                val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                val client = LinuxEngine.Ring.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                 client.open(Dial("127.0.0.1", port))
                 val testMessage = "Cycle $cycle test"
                 client.write { writeText(testMessage) }.orThrow()
@@ -310,7 +310,7 @@ class IoUringManagerTests {
     @Test
     fun cleanupCancelsPendingOperations() =
         runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
+            val server = LinuxEngine.Ring.listener()
 
             val serverJob =
                 launch {
@@ -331,7 +331,7 @@ class IoUringManagerTests {
             delay(100.milliseconds)
             val port = server.port().number
 
-            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = LinuxEngine.Ring.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(Dial("127.0.0.1", port))
 
             // Start a read that will block (no data coming)
@@ -380,7 +380,7 @@ class IoUringManagerTests {
     @Test
     fun timedOutReadCancelsKernelOpAndStillReportsTimeout() =
         runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
+            val server = LinuxEngine.Ring.listener()
             val serverJob =
                 launch {
                     try {
@@ -401,7 +401,7 @@ class IoUringManagerTests {
             delay(100.milliseconds)
             val port = server.port().number
 
-            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = LinuxEngine.Ring.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(Dial("127.0.0.1", port))
 
             val before = IoUringManager.timeoutCancelSubmitCount.value
@@ -467,7 +467,7 @@ class IoUringManagerTests {
         val cleanupCtx = newSingleThreadContext("issue307-cleanup")
 
         runBlocking {
-            val server = PlatformTcpListener.allocate()
+            val server = LinuxEngine.Ring.listener()
             val serverJob =
                 bg.launch(acceptCtx) {
                     try {
@@ -488,7 +488,7 @@ class IoUringManagerTests {
                 bg.launch(trafficCtx) {
                     while (trafficRunning.value == 1) {
                         try {
-                            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
+                            val client = LinuxEngine.Ring.client(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
                             client.open(Dial("127.0.0.1", port))
                             client.close()
                         } catch (e: Exception) {
@@ -545,7 +545,7 @@ class IoUringManagerTests {
         runTestNoTimeSkipping {
             repeat(10) {
                 // Quick operation to initialize poller
-                val server = PlatformTcpListener.allocate()
+                val server = LinuxEngine.Ring.listener()
                 val serverJob =
                     launch {
                         try {
@@ -560,7 +560,7 @@ class IoUringManagerTests {
 
                 // Quick connect/disconnect
                 try {
-                    val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
+                    val client = LinuxEngine.Ring.client(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
                     client.open(Dial("127.0.0.1", port))
                     client.close()
                 } catch (e: Exception) {

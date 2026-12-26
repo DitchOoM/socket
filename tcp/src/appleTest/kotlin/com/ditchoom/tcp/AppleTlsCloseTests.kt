@@ -114,6 +114,24 @@ class AppleTlsCloseTests {
         assertEquals(listOf("nothing", "force"), aborted.asked, "a late answer ends nothing twice")
     }
 
+    /** What was owed did not all go: neither a FIN nor the cancel that sends the close_notify may follow a part of a message. */
+    @Test
+    fun aCloseWhoseMessageWasCutOnlyResets() {
+        for (plain in listOf(true, false)) {
+            for (cutBeforeTheClose in listOf(true, false)) {
+                val wire = ScriptedWire()
+                val owed = CompletableDeferred<Unit>()
+                val heard = ArrayList<GoodbyeOutcome>()
+                val goodbye = Goodbye(plain, 5.seconds, HandClock(), owedBoundOf(Deadline.UntilClosed), heard::add)
+                if (cutBeforeTheClose) owed.completeExceptionally(LINK_FAILURE)
+                NwConnectionRelease(wire).closeGracefully(owed, goodbye)
+                owed.completeExceptionally(LINK_FAILURE)
+                assertEquals(listOf("force"), wire.asked, "plain $plain, cut before the close $cutBeforeTheClose")
+                assertEquals(1, heard.size)
+            }
+        }
+    }
+
     /** A close's limits waited for in the test: [HandClock.advance] has run what became due when it returns. */
     private fun TestScope.releaseOf(wire: NwWire) =
         NwConnectionRelease(wire, CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)))

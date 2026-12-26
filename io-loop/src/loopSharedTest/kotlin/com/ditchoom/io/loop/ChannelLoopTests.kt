@@ -3,6 +3,7 @@ package com.ditchoom.io.loop
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -156,8 +157,8 @@ class ChannelLoopTests {
     @Test
     fun aGroupReplacesALoopThatStopped() {
         val group = ChannelLoopGroup(1, "group-test")
-        val first = group.next()
-        assertSame(first, group.next())
+        val first = group.next { throw it }
+        assertSame(first, group.next { throw it })
         val p = pipe()
         val stopped = Mailbox<Unit>()
         first.submit(
@@ -180,8 +181,46 @@ class ChannelLoopTests {
         p.write()
         assertEquals(Unit, stopped.next())
         while (first.isRunning) Unit
-        val replacement = group.next()
+        val replacement = group.next { throw it }
         assertNotSame(first, replacement)
         assertTrue(replacement.isRunning)
+    }
+
+    private class NoneLeft : RuntimeException("no descriptor is left")
+
+    @Test
+    fun aPlaceWhoseLoopCannotBeMadeGivesTheLoopOfAnotherAndIsTriedAgain() {
+        var left = 1
+        val group = ChannelLoopGroup(3, "short") { name -> if (left-- > 0) ChannelLoop(name) else throw NoneLeft() }
+        val first = group.next { throw it }
+        repeat(5) { assertSame(first, group.next { throw it }) }
+        left = 2
+        // Places 0, 1 and 2 again: the two that had none have one now.
+        assertEquals(3, List(3) { group.next { throw it } }.toSet().size)
+    }
+
+    @Test
+    fun connectionsOpenedInAShortageAreSpreadOverTheLoopsThereAre() {
+        var left = 2
+        val group = ChannelLoopGroup(4, "spread") { name -> if (left-- > 0) ChannelLoop(name) else throw NoneLeft() }
+        val given = List(16) { group.next { throw it } }.groupingBy { it }.eachCount()
+        // Places 0 and 1 have a loop and give 4 each; the 8 that places 2 and 3 cannot serve are shared out evenly.
+        assertEquals(listOf(8, 8), given.values.toList())
+    }
+
+    @Test
+    fun aGroupWithNoLoopTellsItsCallerWhyAndHasOneOnceTheSystemGivesIt() {
+        var left = 0
+        val group = ChannelLoopGroup(2, "none") { name -> if (left-- > 0) ChannelLoop(name) else throw NoneLeft() }
+        var told = 0
+        assertFailsWith<NoneLeft> {
+            group.next {
+                told++
+                throw it
+            }
+        }
+        assertEquals(1, told)
+        left = 1
+        assertTrue(group.next { throw it }.isRunning)
     }
 }

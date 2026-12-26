@@ -15,7 +15,6 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.io.Begins
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.ScopedSends
@@ -23,21 +22,18 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
-import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.decode.LoopFrameAsk
-import com.ditchoom.io.startOwed
 import com.ditchoom.io.write
-import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.sansio.after
+import com.ditchoom.sansio.Clock
 import com.ditchoom.tcp.AdaptiveReadSize
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.FeedPort
 import com.ditchoom.tcp.FrameFeed
 import com.ditchoom.tcp.LoopReceivable
-import com.ditchoom.tcp.ReadBufferSource
+import com.ditchoom.tcp.SocketClaim
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TcpReceiving
@@ -58,19 +54,18 @@ import com.ditchoom.tcp.writeStagedWithin
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.closeGracefully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import java.net.InetSocketAddress
 import java.nio.channels.SocketChannel
 import kotlin.time.Duration
@@ -86,7 +81,8 @@ internal abstract class SeatTcpConnection(
     /** False reads in the configured room always (for a test that counts what one read of a known size allocates). */
     private val adaptiveReads: Boolean = true,
 ) : ByteBufferTcpConnection<SocketChannel>(config),
-    LoopReceivable {
+    LoopReceivable,
+    SeatedLink {
     /** The seat, made once the channel exists: by the connect that won, or at accept. */
     protected lateinit var seat: TcpSeat
 
@@ -120,11 +116,21 @@ internal abstract class SeatTcpConnection(
 
     private fun seatReads() = if (config.bufferFactory === TcpConfig.Default.bufferFactory) sharedSeatReads else readBufferSource
 
-    protected fun seated(seat: TcpSeat) {
+    /** Which seat is this connection's to end: a dial that finds it closed already keeps its own. */
+    protected val claim = SocketClaim<TcpSeat>()
+
+    /** [seat] is this connection's from now on, unless the connection was closed meanwhile: it is still the caller's to close then. */
+    protected fun seated(seat: TcpSeat): SocketClaim.Given {
         this.socket = seat.nio
         this.seat = seat
         seat.lateTell = scopedReads
         seat.handoffs = scopedReads
+        return claim.give(seat)
+    }
+
+    /** What an open cancelled as its dial ends had won by then: nobody else has it. */
+    protected fun letGoOfSeat() {
+        if (::seat.isInitialized) seat.closeNow().also { releaseBuffers() }
     }
 
     /** The connection's channel, for a test that must know what the kernel holds for it. */
@@ -136,7 +142,7 @@ internal abstract class SeatTcpConnection(
 
     final override val scopedSends = ScopedSends(SeatWrites(), scopedReads, { config.sendBudget }) { config.bufferFactory }
 
-    private val endOfStream: () -> Throwable = { eof() }
+    private val endOfStream: () -> Throwable = { endOfStream() }
 
     /** Scoped reads' bytes: the seat's own buffers, with no handle, or what TLS decrypted. */
     private inner class SeatChunks : ChunkReads {
@@ -149,6 +155,10 @@ internal abstract class SeatTcpConnection(
                 readMutex.unlock()
             }
         }
+
+        override fun owesTurn(): Boolean = ::seat.isInitialized && seat.reader.owesTurn()
+
+        override suspend fun giveTurn() = if (::seat.isInitialized) seat.reader.giveTurn() else yield()
 
         // The loop decodes for a receive only on a plain link: TLS reads in the caller's own turn.
         override val placesFrames: Boolean get() = tlsHandler == null
@@ -200,13 +210,13 @@ internal abstract class SeatTcpConnection(
 
         override fun nowGroup(buffers: List<ReadBuffer>): Any {
             if (!isOpen || tlsHandler != null || onAndroidMainThread() || !::seat.isInitialized) return NotNow
-            return if (areDirect(buffers)) seat.writer.writeGroupNow(unwrapped(buffers)) else NotNow
+            return if (takesAllInPlace(buffers)) seat.writer.writeGroupNow(unwrappedAll(buffers)) else NotNow
         }
 
         override suspend fun writeGroup(
             buffers: List<ReadBuffer>,
             deadline: Duration,
-        ) = writeGroupInOrder(deadline) { writeGathered(buffers, deadline) }
+        ) = writeGroupInOrder(deadline) { gathered(buffers, deadline) }
 
         override suspend fun write(
             bytes: ReadBuffer,
@@ -229,125 +239,16 @@ internal abstract class SeatTcpConnection(
 
     // ---- receiveFrames, run on the loop ----
 
-    /** The feed's side on the loop: a pass's replies leave in one write at the end of the pass, with no hop. */
-    final override val port: FeedPort =
-        object : FeedPort {
-            override fun resumeReading() = seat.resumePush()
-
-            override fun giveBack(chunk: PlatformBuffer) = seat.giveBackKept(chunk)
-
-            override fun onLoopThread(): Boolean = seat.onLoopThread()
-
-            override fun runOnLoop(block: Runnable) = seat.runOnLoop(block)
-
-            override fun sendNow(
-                bytes: PlatformBuffer,
-                done: Runnable,
-            ): Boolean {
-                val jvm = bytes.unwrapFully() as? BaseJvmBuffer
-                if (jvm == null || !isOpen) {
-                    done.run()
-                    return true
-                }
-                when (val now = seat.writer.writeNow(jvm)) {
-                    Unit -> return true
-                    is Throwable -> {
-                        abort()
-                        return true
-                    }
-                    else -> {
-                        // The socket took part of it, or the link is busy: the rest goes out from a worker, and the queue waits for it.
-                        CoroutineScope(Dispatchers.IO).startOwed(begins = Begins.WhileActive, work = {
-                            try {
-                                if (now is NowWrite) now.await() else seat.writer.write(jvm)
-                            } catch (e: Throwable) {
-                                abort()
-                            }
-                        }) { done.run() }
-                        return false
-                    }
-                }
-            }
-
-            override suspend fun write(
-                queued: PlatformBuffer?,
-                bytes: ReadBuffer,
-            ) {
-                if (!isOpen) throw TransportException(ClosedFault.Closed)
-                val first = queued?.unwrapFully()
-                val second = bytes.unwrapFully()
-                if (second !is BaseJvmBuffer || (first != null && first !is BaseJvmBuffer)) {
-                    // Memory the channel cannot take as it is: written one after the other, in order.
-                    if (queued != null) this@SeatTcpConnection.write(queued)
-                    this@SeatTcpConnection.write(bytes)
-                    return
-                }
-                if (first == null) return writeAlone(second)
-                val group = listOf<ReadBuffer>(first, second)
-                when (val now = seat.writer.writeGroupNow(group)) {
-                    Unit -> return
-                    is Throwable -> throw now
-                    is NowWrite -> now.await()
-                    else -> seat.writer.writeGroupWithin(group, Duration.INFINITE, config.clocks.monotonic)
-                }
-            }
-
-            private suspend fun writeAlone(jvm: BaseJvmBuffer) {
-                when (val now = seat.writer.writeNow(jvm)) {
-                    Unit -> return
-                    is Throwable -> throw now
-                    is NowWrite -> now.await()
-                    else -> seat.writer.write(jvm)
-                }
-            }
-        }
+    final override val port: FeedPort = SeatFeedPort(this)
 
     override fun installOnLoop(receiver: FrameFeed<*>): TcpReceiving {
-        if (!isOpen) return TcpReceiving.NotReceiving.Ended(End.WeClosed(com.ditchoom.outcome.EndCode.None))
+        if (!isOpen) return closedBeforeReceiving()
         // TLS decrypts in the reader's own turn: no loop to hand it to. A worker runs the same callback.
         if (tlsHandler != null || !::seat.isInitialized || onAndroidMainThread()) return receiver.runOnWorkers(this)
-        if (!readMutex.tryLock()) return TcpReceiving.NotReceiving.AlreadyReading
-        receiver.attach(port)
-        return when (val installed = seat.push(receiver, PushEnds { state -> receiver.onEnd(endOf(state)) })) {
-            PushInstall.Installed -> {
-                receiving = true
-                TcpReceiving.Receiving
-            }
-            PushInstall.Busy -> {
-                readMutex.unlock()
-                TcpReceiving.NotReceiving.AlreadyReading
-            }
-            is PushInstall.Over -> {
-                readMutex.unlock()
-                TcpReceiving.NotReceiving.Ended(endOf(installed.state))
-            }
-        }
+        return installOnSeat(receiver, port, readMutex).also { if (it === TcpReceiving.Receiving) receiving = true }
     }
 
-    private fun endOf(state: ReadState): End =
-        when (state) {
-            is ReadState.Failed ->
-                (
-                    try {
-                        scopedReads.failure(state.cause)
-                    } catch (_: Throwable) {
-                        null
-                    }
-                ) as? End
-                    ?: End.Threw(state.cause)
-            else -> End.PeerFinished
-        }
-
-    /** A deadline abandons only the wait: what the loop reads meanwhile is the next read's. */
-    private suspend fun awaitBytes(deadline: Duration): PlatformBuffer {
-        try {
-            return seat.read(deadline, endOfStream)
-        } catch (expired: ReadDeadlineExpired) {
-            throw TransportException(TransportFailure.Timeout.Read(deadline, expired.stall))
-        }
-    }
-
-    private fun eof(): Throwable = endOfStream()
+    private suspend fun awaitBytes(deadline: Duration): PlatformBuffer = seat.awaitBytes(deadline, endOfStream)
 
     /** TLS's raw read: copies what the seat read into [buffer] (TLS decrypts out of it anyway); the rest stays the seat's. */
     override suspend fun read(
@@ -418,11 +319,11 @@ internal abstract class SeatTcpConnection(
             tls.wrapAll(deadline) { seal -> for (buffer in buffers) sealed += writeAny(buffer, seal).count }
             return sealed
         }
-        val direct = areDirect(buffers)
+        val direct = takesAllInPlace(buffers)
         val clock = config.clocks.monotonic
         val written =
             if (direct) {
-                seat.writer.writeGroupWithin(unwrapped(buffers), deadline, clock)
+                seat.writer.writeGroupWithin(unwrappedAll(buffers), deadline, clock)
             } else {
                 val pieces = Staging(buffers.maxOf { it.remaining() })
                 try {
@@ -452,6 +353,16 @@ internal abstract class SeatTcpConnection(
         deadline: Duration,
     ): Outcome<BytesWritten> {
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
+        val written = gathered(buffers, deadline)
+        afterMessage()
+        return written
+    }
+
+    /** [writeGathered] without the turn that comes after a message: inlined, so that neither it nor a verb's send has a continuation more. */
+    private suspend inline fun gathered(
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ): Outcome<BytesWritten> {
         val written =
             offTheAndroidMainThread {
                 if (!isOpen) throw TransportException(ClosedFault.Closed)
@@ -461,17 +372,11 @@ internal abstract class SeatTcpConnection(
         return Outcome.ok(BytesWritten(written))
     }
 
-    /** Whether the channel takes all of [buffers] as they are: each has a JVM buffer under it. */
-    private fun areDirect(buffers: List<ReadBuffer>): Boolean {
-        for (i in 0 until buffers.size) if (buffers[i].unwrapFully() !is BaseJvmBuffer) return false
-        return true
-    }
+    final override fun takesInPlace(buffer: ReadBuffer): Boolean = buffer.unwrapFully() is BaseJvmBuffer
 
-    /** The JVM buffers under [buffers]; [buffers] itself when they already are. */
-    private fun unwrapped(buffers: List<ReadBuffer>): List<ReadBuffer> {
-        for (i in 0 until buffers.size) if (buffers[i].unwrapFully() !== buffers[i]) return buffers.map { it.unwrapFully() }
-        return buffers
-    }
+    final override val linkSeat: TcpSeat get() = seat
+
+    final override val linkClock: Clock get() = config.clocks.monotonic
 
     internal override suspend fun endPlainWrites() {
         if (tlsHandler == null && ::seat.isInitialized) seat.writer.endWrites()
@@ -503,9 +408,12 @@ internal abstract class SeatTcpConnection(
     }
 
     override fun resetNow() {
-        if (::seat.isInitialized) {
-            reset = true
-            seat.abort()
+        when (val end = claim.end()) {
+            is SocketClaim.End.OfSocket -> {
+                reset = true
+                end.socket.abort()
+            }
+            SocketClaim.End.NoSocket -> Unit
         }
     }
 
@@ -519,6 +427,7 @@ internal abstract class SeatTcpConnection(
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
         scopedSends.closeGracefully(scopedReads, writePolicy) {
             markClosing()
+            claim.end()
             if (tlsHandler == null || reset) {
                 closeNow(limit)
             } else {
@@ -558,40 +467,8 @@ internal abstract class SeatTcpConnection(
         }
     }
 
-    /** The seat's own close, which seats the channel's last turn on its loop: the channel is closed there, within [drainLimit]. */
+    /** The seat's own end, on its loop: the channel is closed there, within [drainLimit], and never from here. */
     internal override suspend fun closeChannel() {
-        // The reset command owns the channel (see [closeNow]).
-        if (reset) return
-        if (::seat.isInitialized) {
-            val clock = config.clocks.monotonic
-            lateinit var timer: Job
-            val ended = Runnable { timer.cancel() }
-            // The limit counts from this close, read here: read in the coroutine it would be read whenever a worker got to it.
-            val until = clock.now().after(drainLimit)
-            timer =
-                CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.LAZY) {
-                    clock.sleepUntil(until)
-                    seat.endDrain()
-                }
-            if (seat.finish(ended)) {
-                timer.start()
-                return
-            }
-            timer.cancel()
-        }
-        super.closeChannel()
-        // This thread closed the channel, after the seat's close (or abort) asked the loop to cancel its key: tell the loop (see TcpSeat.channelClosed).
-        if (::seat.isInitialized) seat.channelClosed()
+        if (::seat.isInitialized) seat.endWithin(drainLimit, config.clocks.monotonic) else super.closeChannel()
     }
-}
-
-/** The read buffers of every seat on the default factory: what one connection's read gave back, the next one's takes. */
-internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TcpConfig.Default) }
-
-/**
- * The part of a TLS record that has not all arrived, shared by the process's connections: its smallest buffer is 4 KiB, so
- * the part of a record a connection waits with is about that part's size, not a read's (64 KiB).
- */
-internal val sharedPartialRecords: ReadBufferSource by lazy {
-    ReadBufferSource(TcpConfig.client(TransportConfig.Default.withIo(TransportConfig.Default.io.withReadBufferSize(4_096.bytes))))
 }

@@ -22,15 +22,17 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LinuxAcceptedDescriptorModeTests {
     @Test
-    fun aPlainAcceptedConnectionsDescriptorIsNonBlocking() =
+    fun aPlainAcceptedConnectionsDescriptorIsNonBlocking() = LinuxEngine.entries.forEach { isNonBlocking(it) }
+
+    private fun isNonBlocking(engine: LinuxEngine) =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = LinuxTcpListener(TcpConfig.client(TransportConfig.Default.leaked()))
+            val server = engine.listener(TcpConfig.client(TransportConfig.Default.leaked()))
             val accepted = server.bindLoopback()
             val seen = CompletableDeferred<Boolean>()
             val collecting =
                 CoroutineScope(Dispatchers.Default).launch {
                     accepted.collect { socket ->
-                        val flags = (socket as LinuxSocketWrapper).withDescriptorNow { fd -> fcntl(fd, F_GETFL, 0) }
+                        val flags = socket.askDescriptor { fd -> fcntl(fd, F_GETFL, 0) }
                         seen.complete(flags >= 0 && (flags and O_NONBLOCK) != 0)
                         socket.close()
                     }

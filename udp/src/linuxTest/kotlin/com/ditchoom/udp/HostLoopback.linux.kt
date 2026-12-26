@@ -38,7 +38,7 @@ import platform.posix.socklen_tVar
 
 /**
  * The Linux [HostLoopback]: a bare POSIX socket pair driven with blocking `sendto`/`recvfrom`,
- * deliberately *not* the io_uring path `IoUringDatagramChannel` uses — a probe sharing its subject's
+ * deliberately *not* the io_uring path `LinuxDatagramChannel` uses — a probe sharing its subject's
  * submission machinery would fail alongside it and misreport a library bug as a host limit.
  *
  * `bind`/`getsockname` go through the module's cinterop wrappers because glibc declares them with the

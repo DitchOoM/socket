@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.net.InetSocketAddress
+import java.net.SocketException
 import java.nio.ByteBuffer
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
@@ -62,7 +63,7 @@ class SeatCloseTests {
     ) : SeatTcpConnection(TcpConfig.client(TransportConfig.Default.leaked())) {
         init {
             channel.configureBlocking(false)
-            seated(TcpSeat(channel, TcpSeat.loops.next(), chunks = chunks))
+            seated(TcpSeat(channel, TcpSeat.loops.next { throw it }, chunks = chunks))
         }
 
         val tcp: TcpSeat get() = seat
@@ -126,6 +127,20 @@ class SeatCloseTests {
             socket.close()
             val kept = chunks.given.filter { it.filled }.single()
             assertEquals(1, kept.freeCount, "the bytes TLS kept outlived the socket")
+        }
+
+    /** A close beside the reset of a cut message: the peer reads the reset. */
+    @Test
+    fun aCloseThatPassesTheResetOfACutMessageSendsNoEnd(): Unit =
+        runBlocking(Dispatchers.Default) {
+            val socket = Probe(client, CountingChunks())
+            val release = socket.tcp.loop.hold()
+            socket.tcp.abort()
+            socket.close()
+            release.countDown()
+            peer.socket().soTimeout = 10_000
+            val told = runCatching { peer.socket().getInputStream().read() }
+            assertIs<SocketException>(told.exceptionOrNull(), "the peer of a cut message read an end: $told")
         }
 
     /** Holds the loop in a task until the returned latch opens; returns once the loop is held. */

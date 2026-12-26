@@ -28,6 +28,10 @@ class CloseGracefullyBoundTests {
     private class Recording : ScopedSends() {
         var bound: Deadline? = null
 
+        override fun turnDue(): Boolean = false
+
+        override suspend fun giveTurn() = Unit
+
         override fun closeAfterFlush(
             policy: Deadline,
             owed: () -> Unit,

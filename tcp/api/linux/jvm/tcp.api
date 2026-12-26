@@ -704,6 +704,7 @@ public abstract interface class com/ditchoom/tcp/TcpClientConnection : com/ditch
 }
 
 public final class com/ditchoom/tcp/TcpClientConnection$DefaultImpls {
+	public static fun afterMessage (Lcom/ditchoom/tcp/TcpClientConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun close (Lcom/ditchoom/tcp/TcpClientConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/tcp/TcpClientConnection;)J
 	public static fun getMemory (Lcom/ditchoom/tcp/TcpClientConnection;)Lcom/ditchoom/buffer/BufferFactory;
@@ -758,6 +759,7 @@ public final class com/ditchoom/tcp/TcpConfigKt {
 public abstract interface class com/ditchoom/tcp/TcpConnection : com/ditchoom/io/BidiStream, com/ditchoom/io/ByteSink {
 	public static final field Companion Lcom/ditchoom/tcp/TcpConnection$Companion;
 	public abstract fun abort ()V
+	public fun afterMessage (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getTls ()Lcom/ditchoom/transport/tls/Tls;
 	public abstract fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun remotePort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -768,6 +770,7 @@ public final class com/ditchoom/tcp/TcpConnection$Companion {
 }
 
 public final class com/ditchoom/tcp/TcpConnection$DefaultImpls {
+	public static fun afterMessage (Lcom/ditchoom/tcp/TcpConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun close (Lcom/ditchoom/tcp/TcpConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/tcp/TcpConnection;)J
 	public static fun getMemory (Lcom/ditchoom/tcp/TcpConnection;)Lcom/ditchoom/buffer/BufferFactory;
@@ -1162,6 +1165,7 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferTcpConnection : com/ditchoo
 	public fun <init> (Lcom/ditchoom/tcp/TcpConfig;)V
 	public synthetic fun <init> (Lcom/ditchoom/tcp/TcpConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun abort ()V
+	public fun afterMessage (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun applySocketOptions (Lcom/ditchoom/tcp/TcpOptions;)V
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
