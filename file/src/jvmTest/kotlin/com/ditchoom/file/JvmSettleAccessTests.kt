@@ -25,6 +25,7 @@ class JvmSettleAccessTests {
 
     @Test
     fun aLinkPutAtTheNewFilesNameBeforeTheChangeIsNeverFollowed() {
+        assumeNotWindows("POSIX permissions to keep from a link")
         val d = Files.createTempDirectory("settle")
         val victim = Files.createTempDirectory("settle-victim").resolve("private-key")
         Files.write(victim, "secret".toByteArray())
@@ -42,6 +43,7 @@ class JvmSettleAccessTests {
 
     @Test
     fun aRegularFileSwappedInAfterTheFirstReadIsNotAcceptedAsTheNewFile() {
+        assumeNotWindows("POSIX permissions to settle")
         val d = Files.createTempDirectory("settle")
         val p = d.resolve("f.replacing")
         Files.newByteChannel(p, java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE).close()
@@ -57,7 +59,7 @@ class JvmSettleAccessTests {
     @Test
     fun theOwnerAndGroupOfAFileAreReadAsNumbersWhereTheJdkHasTheUnixView() {
         val f = Files.createTempFile("settle", "")
-        if (!f.fileSystem.supportedFileAttributeViews().contains("unix")) return
+        assumeNotWindows("numbers of an owner and a group (the JDK's unix view)")
         val ids = assertIs<Who.Numbers>(whoOwns(f, follow = true), "numbers, not names: a name is looked up in the system's databases")
         assertEquals(Files.getAttribute(f, "unix:uid") as Int, ids.uid)
         assertEquals(Files.getAttribute(f, "unix:gid") as Int, ids.gid)

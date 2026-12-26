@@ -3,6 +3,7 @@ package com.ditchoom.file
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.testkit.DirectorySyncSupport
 import com.ditchoom.io.testkit.FileContract
 import com.ditchoom.io.testkit.FileRig
 import com.ditchoom.outcome.Outcome
@@ -21,6 +22,9 @@ import kotlin.test.assertTrue
  * is read to its last byte and the end is told by a read that waits, never by the cache's 0.
  */
 class ScriptedCachedReadContractTests : FileContract() {
+    override val directorySync: DirectorySyncSupport
+        get() = if (File.separatorChar == '\\') DirectorySyncSupport.Refused else DirectorySyncSupport.Supported
+
     /** A kernel that answers one call in five with 0, one with 3 bytes, one with "not now", the rest with what it holds. */
     private class FlakyKernel(
         private val channel: FileChannel,

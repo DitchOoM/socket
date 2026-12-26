@@ -136,7 +136,14 @@ class FileSystem
             missing: Missing = Missing.Fail,
         ): Outcome<Unit> = engine.delete(path, missing)
 
-        /** Renames [from] to [to], replacing a file already there, atomically within one volume; [FileFailure.CrossDevice] otherwise. */
+        /**
+         * Renames [from] to [to], atomically within one volume; [FileFailure.CrossDevice] otherwise. A file already at [to] is replaced by a
+         * file, never by a directory: that is [FileFailure.WrongKind], and [FileFailure.NotEmpty] is a directory there with entries in it.
+         *
+         * **Node.js on Windows** has no rename that leaves a file alone when a directory is moved onto it. There this looks at [to] first and
+         * refuses, and a file that another program makes at [to] between that look and the rename is lost. Every other platform, the JVM on
+         * Windows included (JDK 17 and later), refuses in the rename itself.
+         */
         suspend fun move(
             from: FilePath,
             to: FilePath,
@@ -324,8 +331,7 @@ suspend inline fun <R> FileSystem.append(
  * one before [block] runs, and [FileFailure.AccessDenied] says that the list could not be read or set, or that the group could not be kept
  * (the list holds the group's entry). **It cannot on JDK 17 to 20 and on Node.js**, which have no call for it: there a list on the old file is
  * neither noticed nor copied, only the nine bits are, and the new file is open to whom they open it. Where the JVM's file system has an
- * access list and no POSIX bits (Windows) the list is copied (a list that cannot be read or set is [FileFailure.AccessDenied]); that path has
- * no test on a Windows machine.
+ * access list and no POSIX bits (Windows) the list is copied (a list that cannot be read or set is [FileFailure.AccessDenied]).
  * A change is asked of the system only where the new file differs from the old one, and a volume that keeps no owners or bits (vfat,
  * SMB, shared storage) is no failure: when the system refuses or ignores it, the replace goes on as long as the new file is no
  * wider than the old one was.

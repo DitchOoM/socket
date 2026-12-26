@@ -317,6 +317,9 @@ abstract class FileContract {
                     .failure<FileFailure.WrongKind>()
                     .found,
             )
+            // Asked to make the file, the name is taken, whatever has it.
+            rig.fs.write(dir, Create.New) { Outcome.Ok }.failure<FileFailure.AlreadyExists>()
+            rig.fs.append(dir, Create.New) { Outcome.Ok }.failure<FileFailure.AlreadyExists>()
             val file = rig.seed("f", "x")
             assertEquals(
                 FileKind.File,

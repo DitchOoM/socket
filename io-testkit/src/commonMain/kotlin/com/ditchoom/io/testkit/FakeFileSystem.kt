@@ -455,9 +455,9 @@ class FakeFileSystem(
         val existing = parent.children[parts.last()]
         val file =
             when {
+                existing != null && create == Create.New -> return Outcome.failed(FileFailure.AlreadyExists(path))
                 existing is Node.Dir -> return Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                existing is Node.Data ->
-                    if (create == Create.New) return Outcome.failed(FileFailure.AlreadyExists(path)) else existing
+                existing is Node.Data -> existing
                 create == Create.Existing -> return Outcome.failed(FileFailure.NotFound(path))
                 else -> Node.Data(now()).also { parent.children[parts.last()] = it }
             }

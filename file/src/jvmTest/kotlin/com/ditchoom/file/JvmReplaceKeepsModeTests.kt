@@ -6,6 +6,9 @@ import java.nio.file.Paths
 
 /** `replace` keeps the old file's permissions on the JVM, where the file store has POSIX ones. */
 class JvmReplaceKeepsModeTests : ReplaceKeepsModeContract() {
+    @org.junit.Before
+    fun onlyWhereThereAreModes() = assumeNotWindows("mode bits, owners or groups (the contract reads unix:mode and runs chmod)")
+
     override fun newDir(): String {
         val dir = Files.createTempDirectory("replace-mode")
         Runtime.getRuntime().addShutdownHook(Thread { dir.toFile().deleteRecursively() })

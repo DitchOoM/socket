@@ -65,7 +65,7 @@ class H2SpecFixtureHolderTest {
                     .filter { it.isFile }
                     .map {
                         "fixtures/h2spec/" +
-                            it.relativeTo(java.io.File(dir.toURI())).path
+                            it.relativeTo(java.io.File(dir.toURI())).invariantSeparatorsPath
                     }.toList()
             "jar" -> {
                 val jar = dir.path.substringAfter("file:").substringBefore("!")

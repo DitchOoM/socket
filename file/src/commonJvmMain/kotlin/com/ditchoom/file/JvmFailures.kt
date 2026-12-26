@@ -12,12 +12,16 @@ import com.ditchoom.outcome.Outcome
 import java.io.IOException
 import java.nio.channels.AsynchronousCloseException
 import java.nio.channels.ClosedChannelException
+import java.nio.file.AccessDeniedException
 import java.nio.file.DirectoryIteratorException
 import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileSystemException
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.NotDirectoryException
+import java.nio.file.Path
 import java.nio.file.ReadOnlyFileSystemException
 
 /** Runs [body], answering what it answers, or the typed failure of the exception it threw. */
@@ -31,12 +35,34 @@ internal inline fun <T> guard(
         Outcome.failed(e.toFailure(at))
     }
 
+/**
+ * Runs [open], which makes the file [p] and must find nothing there. Windows denies it where a directory has the name, and does not say that
+ * something does: a denial with something at [p] is a name that is taken, as on every other system.
+ */
+internal inline fun <T> madeNew(
+    p: Path,
+    open: () -> T,
+): T =
+    try {
+        open()
+    } catch (e: AccessDeniedException) {
+        if (!Files.exists(p, LinkOption.NOFOLLOW_LINKS)) throw e
+        throw FileAlreadyExistsException("$p").apply { initCause(e) }
+    }
+
+/** Runs [open], which opens [p] and makes it as [create] says: [madeNew] where nothing may be there. */
+internal inline fun <T> madeAs(
+    create: Create,
+    p: Path,
+    open: () -> T,
+): T = if (create == Create.New) madeNew(p, open) else open()
+
 /** The typed failure of a JDK file exception. See [JvmFileEngine] for where the reason texts come from. */
 internal fun Exception.toFailure(at: FilePath): Failure =
     when (this) {
         is NoSuchFileException -> FileFailure.NotFound(at)
         is FileAlreadyExistsException -> FileFailure.AlreadyExists(at)
-        is java.nio.file.AccessDeniedException -> FileFailure.AccessDenied(at)
+        is AccessDeniedException -> FileFailure.AccessDenied(at)
         is DirectoryNotEmptyException -> FileFailure.NotEmpty(at)
         is NotDirectoryException -> FileFailure.WrongKind(at, FileKind.File)
         is ReadOnlyFileSystemException -> FileFailure.ReadOnlyVolume

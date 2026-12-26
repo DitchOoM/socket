@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import org.junit.Assume
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -98,7 +99,7 @@ class FullDescriptorTableTests {
 
     @Test
     fun aListenerWhoseProcessRanOutOfDescriptorsServesTheNextClientOnceOneIsFree() {
-        if (System.getProperty("os.name").startsWith("Windows")) return
+        Assume.assumeFalse(NO_TABLE_TO_FILL, System.getProperty("os.name").startsWith("Windows"))
         Child(FullDescriptorTableChild.BOUND_FIRST).use {
             val refused = if (system.startsWith("Mac")) RefusedConnection.ClosedBySystem else RefusedConnection.StaysQueued
             val port = port()
@@ -132,7 +133,7 @@ class FullDescriptorTableTests {
 
     @Test
     fun aProcessWhoseTableWasFullBeforeItsFirstSocketOpensOneOnceDescriptorsAreFree() {
-        if (System.getProperty("os.name").startsWith("Windows")) return
+        Assume.assumeFalse(NO_TABLE_TO_FILL, System.getProperty("os.name").startsWith("Windows"))
         Child(FullDescriptorTableChild.FULL_FIRST).use {
             next("FULL")
             // The first open of this process meets the full table: it is refused, and nothing was loaded for it.
@@ -154,3 +155,6 @@ class FullDescriptorTableTests {
         }
     }
 }
+
+/** Why these tests end as skipped on Windows: a handle there has no table of a few thousand places that a child process can be made to fill. */
+private const val NO_TABLE_TO_FILL = "Windows has no limit of descriptors a test can fill (a process holds handles by the million)"

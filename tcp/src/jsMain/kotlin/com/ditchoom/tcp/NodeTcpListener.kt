@@ -147,7 +147,7 @@ internal class NodeTcpListener(
             config.watch.tell {
                 AcceptFailed(
                     NO_REMOTE_PORT,
-                    acceptEnd(wrapNodeError(error, WhileDialing.Not(SocketOperation.Accept), NodeHost.running)),
+                    acceptEnd(wrapNodeError(error, WhileDialing.Not(SocketOperation.Accept))),
                     Where.Server(port().number),
                 )
             }
@@ -212,7 +212,7 @@ internal class NodeTcpListener(
             clientSocket.removeAllListeners()
             clientSocket.on("error") { _ -> }
             nodeSocket.hadTransmissionError = true
-            nodeSocket.endIncoming(wrapNodeError(e, WhileDialing.Not(SocketOperation.Read), NodeHost.running))
+            nodeSocket.endIncoming(wrapNodeError(e, WhileDialing.Not(SocketOperation.Read)))
             nodeSocket.isClosed = true
         }
         // A flow already ending takes no more: this connection is closed alone, not thrown from Node's event loop.
@@ -314,7 +314,7 @@ internal suspend fun Server.listenSuspend(
         // Handle errors (e.g., port already in use): by Node's error code, at a listen
         on<Any>("error") { error ->
             if (!cont.isCompleted) {
-                cont.resumeWithException(wrapNodeError(error, binding, NodeHost.running))
+                cont.resumeWithException(wrapNodeError(error, binding))
             }
         }
 

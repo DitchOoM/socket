@@ -179,6 +179,13 @@ afterEvaluate {
         filter {
             excludeTestsMatching("*Lincheck*")
             isFailOnNoMatchingTests = false
+            // The guard's red test makes a loop read a named pipe, which `mkfifo` makes: Windows has no such tool, nor a pipe a read can sit on this way.
+            if (org.gradle.internal.os.OperatingSystem
+                    .current()
+                    .isWindows
+            ) {
+                excludeTestsMatching("com.ditchoom.testkit.flight.LoopGuardTests.aLoopReadingAPipeFailsTheTest")
+            }
         }
         // settledRounds needs the JIT to compile on the calling thread, as the allocation gates' JVMs do.
         jvmArgs("-Xbatch")

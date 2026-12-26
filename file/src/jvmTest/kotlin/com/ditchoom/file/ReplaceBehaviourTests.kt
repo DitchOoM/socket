@@ -68,7 +68,8 @@ object ReplaceChild {
 
 /** What FileSystem.replace promises on the JVM engine, in forced orders only. */
 class ReplaceBehaviourTests {
-    private fun fp(text: String): FilePath = FilePath.of(text).fold({ it }, { error("$it") })
+    // A path is `/` separated whatever the system: a Windows path text is turned the way a caller of the contract turns it.
+    private fun fp(text: String): FilePath = FilePath.of(text.replace('\\', '/')).fold({ it }, { error("$it") })
 
     private fun dir(prefix: String = "review-replace"): Path = Files.createTempDirectory(prefix)
 
@@ -80,8 +81,25 @@ class ReplaceBehaviourTests {
 
     private fun gid(p: Path): Int = Files.getAttribute(p, "unix:gid", LinkOption.NOFOLLOW_LINKS) as Int
 
+    /** Windows has no count of open descriptors to ask: the descriptor lines of a test say nothing there, the others are held. */
     private fun openDescriptors(): Long =
-        (ManagementFactory.getOperatingSystemMXBean() as UnixOperatingSystemMXBean).openFileDescriptorCount
+        if (onWindows) 0L else (ManagementFactory.getOperatingSystemMXBean() as UnixOperatingSystemMXBean).openFileDescriptorCount
+
+    /** Gives [p] the [permissions] where files have POSIX ones. */
+    private fun permit(
+        p: Path,
+        permissions: String,
+    ) {
+        if (!onWindows) Files.setPosixFilePermissions(p, PosixFilePermissions.fromString(permissions))
+    }
+
+    /** Holds [p] against the [permissions] where files have POSIX ones. */
+    private fun assertPermits(
+        permissions: String,
+        p: Path,
+    ) {
+        if (!onWindows) assertEquals(permissions, mode(p))
+    }
 
     private fun isMac(): Boolean = System.getProperty("os.name").startsWith("Mac")
 
@@ -192,7 +210,7 @@ class ReplaceBehaviourTests {
             Files.write(f, "old".toByteArray())
             val victim = dir("review-victim").resolve("secret")
             Files.write(victim, "secret".toByteArray())
-            Files.setPosixFilePermissions(victim, PosixFilePermissions.fromString("rw-------"))
+            permit(victim, "rw-------")
             Files.createSymbolicLink(d.resolve("f.replacing"), victim)
             Files.createSymbolicLink(d.resolve("f.replacing-1"), d.resolve("nowhere"))
             Files.createDirectory(d.resolve("f.replacing-2"))
@@ -203,13 +221,50 @@ class ReplaceBehaviourTests {
                     used = this.path.name
                     write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
                 }.fold({ }, { error("$it") })
-            println("PROBE C used=$used names=${names(d)} f=${text(f)} victim=${text(victim)} ${mode(victim)}")
+            println("PROBE C used=$used names=${names(d)} f=${text(f)} victim=${text(victim)}")
             assertEquals("f.replacing-4", used)
             assertEquals("new", text(f))
             assertEquals("secret", text(victim))
-            assertEquals("rw-------", mode(victim))
+            assertPermits("rw-------", victim)
             assertEquals(listOf("f", "f.replacing", "f.replacing-1", "f.replacing-2", "f.replacing-3"), names(d))
             assertEquals("another", text(d.resolve("f.replacing-3")))
+        }
+
+    /** Windows denies making a file where a directory has the name, and does not say that the name is taken. */
+    @Test
+    fun aDirectoryAtTheNewFilesNameIsSkipped() =
+        runTest {
+            val d = dir()
+            val f = d.resolve("f")
+            Files.write(f, "old".toByteArray())
+            Files.createDirectory(d.resolve("f.replacing"))
+            FileSystem.System
+                .replace(fp("$f"), Durability.None) {
+                    assertEquals("f.replacing-1", this.path.name)
+                    write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
+                }.fold({ }, { error("$it") })
+            assertEquals("new", text(f))
+            assertEquals(listOf("f", "f.replacing"), names(d))
+        }
+
+    /** What a link leads to is not the file that is replaced, on a host with modes and on one without ([JvmReplaceKeepsModeTests] has the modes). */
+    @Test
+    fun aLinkAtThePathIsReplacedItself() =
+        runTest {
+            val d = dir()
+            val target = d.resolve("target")
+            Files.write(target, "target".toByteArray())
+            for ((name, leadsTo) in listOf("link" to target, "dangling" to d.resolve("nowhere"))) {
+                val link = Files.createSymbolicLink(d.resolve(name), leadsTo)
+                FileSystem.System
+                    .replace(fp("$link"), Durability.None) {
+                        write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
+                    }.fold({ }, { error("$it") })
+                assertEquals(false, Files.isSymbolicLink(link), name)
+                assertEquals("new", text(link), name)
+            }
+            assertEquals("target", text(target))
+            assertEquals(listOf("dangling", "link", "target"), names(d))
         }
 
     // ---- D: two replaces of one path at once, in one process and in two ----------------------------------------------
@@ -262,7 +317,7 @@ class ReplaceBehaviourTests {
     ): Child {
         val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
         val process =
-            ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), ReplaceChild::class.java.name, "$target", content)
+            ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), ReplaceChild::class.java.name, fp("$target").text, content)
                 .redirectError(ProcessBuilder.Redirect.INHERIT)
                 .start()
         val lines = process.inputStream.bufferedReader()
@@ -275,11 +330,11 @@ class ReplaceBehaviourTests {
         val d = dir()
         val f = d.resolve("f")
         Files.write(f, "old".toByteArray())
-        Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-r-----"))
+        permit(f, "rw-r-----")
         val one = child(f, "ONE-ONE")
         val two = child(f, "TWO")
         val during = names(d)
-        val modes = during.associateWith { mode(d.resolve(it)) }
+        for (name in during) assertPermits("rw-r-----", d.resolve(name))
         two.process.outputStream.use { it.write('\n'.code) }
         val twoSaid = two.lines.readLine()
         two.process.waitFor()
@@ -288,13 +343,13 @@ class ReplaceBehaviourTests {
         val oneSaid = one.lines.readLine()
         one.process.waitFor()
         println(
-            "PROBE D2 newFiles=${listOf(one.newFile, two.newFile).map { Paths.get(it).fileName }} during=$modes " +
-                "two=$twoSaid afterTwo=$afterTwo one=$oneSaid end=${text(f)} ${mode(f)} names=${names(d)}",
+            "PROBE D2 newFiles=${listOf(one.newFile, two.newFile).map { Paths.get(it).fileName }} during=$during " +
+                "two=$twoSaid afterTwo=$afterTwo one=$oneSaid end=${text(f)} names=${names(d)}",
         )
         assertEquals(listOf("f", "f.replacing", "f.replacing-1"), during)
         assertEquals("TWO", afterTwo)
         assertEquals("ONE-ONE", text(f))
-        assertEquals("rw-r-----", mode(f))
+        assertPermits("rw-r-----", f)
         assertEquals(listOf("f"), names(d))
     }
 
@@ -407,6 +462,7 @@ class ReplaceBehaviourTests {
     @Test
     fun anAccessListOfTheOldFileIsKeptOrTheReplaceRefused() =
         runTest {
+            assumeNotWindows("POSIX permissions to give the old file before the replace")
             if (Runtime.version().feature() < 21) {
                 // The jar's base classes cannot ask for a list (the foreign calls are the JDK 21 tier): the run says so and goes on.
                 println("SKIPPED anAccessListOfTheOldFileIsKeptOrTheReplaceRefused: this JDK is older than 21, whose tier asks for lists")

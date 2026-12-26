@@ -118,7 +118,7 @@ internal suspend fun connect(
                         if (errorCode(e) == NO_APPLICATION_PROTOCOL_ALERT) {
                             TransportException(TransportFailure.Tls.NoApplicationProtocol(offered))
                         } else {
-                            wrapNodeError(e, WhileDialing.To(dialed), NodeHost.running)
+                            wrapNodeError(e, WhileDialing.To(dialed))
                         },
                     )
                 }
@@ -164,9 +164,9 @@ internal suspend fun Socket.write(buffer: Uint8Array) {
 internal fun wrapNodeError(
     e: dynamic,
     context: WhileDialing,
-    host: NodeHost,
     /** What is known of the peer of an open connection. */
     peer: PeerProof = PeerProof.None,
+    host: NodeHost = NodeHost.running,
 ): TransportException {
     val errorStr = e.toString() as String
     val code = errorCode(e)
@@ -185,11 +185,14 @@ internal fun wrapNodeError(
         // N6 (win/error.c:100-101,131-132): on a read or write these are L8 / X5, the ICMP errno the kernel kept when its timer gave up.
         (code == "ENETUNREACH" || code == "EHOSTUNREACH" || code == "EHOSTDOWN") && context is WhileDialing.Not ->
             TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, detail))
-        // N22 (linux tcp_diag.c:642-653, android netd NetlinkHandler.cpp:124-155): the system destroyed the socket. On Windows the Win32 meaning was not read, so it stays unmapped.
-        code == "ECONNABORTED" && context is WhileDialing.Not && host is NodeHost.Other ->
+        // N22 (linux tcp_diag.c:642-653, android netd NetlinkHandler.cpp:124-155): the system destroyed the socket. On Windows this is WSAECONNABORTED,
+        // which the JVM there words "Software caused connection abort" and JvmExceptionMapping files the same way. libuv (win/tcp.c, Node 20 to 24) passes
+        // it on from a connect and from a write that Windows answered at once (uv__tcp_try_write). A read tells it as ECONNRESET, which nothing
+        // here can tell from the peer's reset, and a queued write as ECANCELED: see N14.
+        code == "ECONNABORTED" && context is WhileDialing.Not ->
             TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, detail))
-        // N22 at connect (linux af_inet.c:733-736; libuv unix/tcp.c passes the connect errno through): destroyed while connecting. Not on Windows, as above.
-        code == "ECONNABORTED" && context is WhileDialing.To && host is NodeHost.Other ->
+        // N22 at connect (linux af_inet.c:733-736; libuv unix/tcp.c passes the connect errno through): destroyed while connecting. Windows too, as above.
+        code == "ECONNABORTED" && context is WhileDialing.To ->
             TransportException(TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, detail))
         // N5 (L9 / X4): the kernel's SYN retransmissions went unanswered. Not our deadline, which is Timeout.Connect.
         code == "ETIMEDOUT" ->
@@ -252,6 +255,11 @@ internal fun wrapNodeError(
             TransportException(
                 TransportFailure.Connect.NoLocalPort(context.dialed, detail),
             )
+        // On Windows libuv renames WSAECONNABORTED of a queued write to this (win/tcp.c, uv__process_tcp_write_req), and it is that whenever it gets here:
+        // our own close also cancels the queued writes, but closes the stream first, and Node tells an error of a closed stream to nobody (destroy.js,
+        // errorOrDestroy).
+        code == "ECANCELED" && context is WhileDialing.Not && host == NodeHost.Windows ->
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, detail))
         // N14 (libuv "operation canceled"): our own close of the handle with a pending connect or write.
         code == "ECANCELED" -> TransportException(ClosedFault.ClosedDuring(context.site))
         // N15 (net.js:1006,1015; errors.html): a write on a socket that is destroyed or ended, both ours.

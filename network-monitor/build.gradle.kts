@@ -327,6 +327,14 @@ afterEvaluate {
                 "**/RouteMissIsNoChangeTest*",
             )
         }
+        // These three drive the C library's socketpair, fcntl and socket through FFM (descriptors and the routing socket of a BSD or Linux
+        // kernel); Windows has none of them in its default lookup, and its monitor is the polling one, which the other tests of this module cover.
+        if (org.gradle.internal.os.OperatingSystem
+                .current()
+                .isWindows
+        ) {
+            exclude("**/RouteMissIsNoChangeTest*", "**/RoutingDescriptorsStayHereTest*", "**/RoutingMonitorGoesOnTest*")
+        }
         classpath +=
             kotlin
                 .jvm()

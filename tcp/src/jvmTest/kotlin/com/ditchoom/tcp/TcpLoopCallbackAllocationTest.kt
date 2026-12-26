@@ -61,7 +61,6 @@ class TcpLoopCallbackAllocationTest {
                 AllocationWindows.assertLoopBytes(
                     0L,
                     smallest,
-                    ROUNDS,
                     "bytes the loop thread allocated over $ROUNDS echoes (smallest window)",
                 )
             } finally {

@@ -13,6 +13,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
@@ -68,7 +69,7 @@ class JvmFileEngineTests {
         runBlocking {
             val d = dir()
             // Windows has no equivalent in the JDK, so the leak is checked on the Unix hosts.
-            if (openUnder(d) == null) return@runBlocking
+            assumeTrue("this system has no way to ask which files a process has open", openUnder(d) != null)
             val file = path(d.resolve("f"))
             fs.write(file) { write(FilePosition.Start, "x".toReadBuffer()) }.fold({ }, { error("$it") })
             repeat(5_000) {

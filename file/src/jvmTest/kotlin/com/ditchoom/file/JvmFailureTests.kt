@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /** The JDK tells most errors by their text alone, in the language of the system. */
 class JvmFailureTests {
@@ -61,7 +62,7 @@ class JvmFailureTests {
     /** The words come from the same library the JDK takes them from: what it says of a missing file is what the table has for that number. */
     @Test
     fun theSystemsWordsAreTheOnesTheJdkUses() {
-        if (Runtime.version().feature() < 21 || System.getProperty("os.name").startsWith("Windows")) return
+        if (Runtime.version().feature() < 21 || System.getProperty("os.name").startsWith("Windows")) return // Windows: the next test
         val dir = Files.createTempDirectory("words")
         val said =
             try {
@@ -71,6 +72,26 @@ class JvmFailureTests {
                 e.reason
             }
         assertEquals(said, SystemWords.of(21))
+    }
+
+    /**
+     * The same on every system, Windows included, where a directory opened to write is refused without words: the JDK puts the
+     * words of error 2 (no such file) in the message of the exception for a file that is not there.
+     */
+    @Test
+    fun theSystemsWordsOfAMissingFileAreTheOnesTheJdkPutsInItsMessage() {
+        if (Runtime.version().feature() < 21) return
+        val missing = Files.createTempDirectory("words").resolve("not-there").toFile()
+        val message =
+            try {
+                java.io.FileInputStream(missing).close()
+                error("a file that is not there was opened")
+            } catch (e: java.io.FileNotFoundException) {
+                e.message.orEmpty()
+            }
+        val words = SystemWords.of(2)
+        assertTrue(words.isNotEmpty(), "the system has words for error 2")
+        assertTrue(message.endsWith("($words)"), "the JDK's message `$message` ends with the words `$words`")
     }
 
     @Test

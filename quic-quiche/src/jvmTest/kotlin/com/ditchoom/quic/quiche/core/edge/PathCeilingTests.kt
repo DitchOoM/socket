@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.core.udp.InterfaceReach
 import com.ditchoom.quic.quiche.core.udp.scanInterfaceMtus
 import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.transport.tls.ApplicationProtocol
+import org.junit.Assume
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import kotlin.test.Test
@@ -121,7 +122,8 @@ class PathCeilingTests {
 
     @Test
     fun theJdkTableHasTheLoopbackInterface() {
-        if (System.getProperty("os.name").startsWith("Windows")) return // Windows reports no MTU for its loopback
+        val windows = System.getProperty("os.name").startsWith("Windows")
+        Assume.assumeFalse("Windows reports no MTU for its loopback (the JDK answers -1)", windows)
         val loopback = scanInterfaceMtus().filter { it.reach == InterfaceReach.Loopback }
         assertTrue(loopback.isNotEmpty() && loopback.all { it.mtu >= 1280 }, "loopback MTUs ${loopback.map { it.mtu }}")
     }

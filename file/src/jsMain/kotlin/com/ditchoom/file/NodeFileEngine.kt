@@ -286,10 +286,46 @@ internal class NodeFileEngine(
     override suspend fun move(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> =
-        call(from) { cb -> fs.rename(from.text, to.text, cb) }.fold({ Outcome.Ok }, {
-            Outcome.failed(if (it is FileFailure.CrossDevice) FileFailure.CrossDevice(from, to) else it.ofMoveTo(to))
+    ): Outcome<Unit> {
+        if (platformName() == "win32") mayBeMovedOnWindows(from, to).fold({ }, { return Outcome.failed(it) })
+        return call(from) { cb -> fs.rename(from.text, to.text, cb) }.fold({ Outcome.Ok }, {
+            val why = if (platformName() == "win32") obstacleOnWindows(it, atEnd(from), atEnd(to), to) { hasEntries(to) } else it
+            Outcome.failed(if (why is FileFailure.CrossDevice) FileFailure.CrossDevice(from, to) else why.ofMoveTo(to))
         })
+    }
+
+    /**
+     * Refuses the move of a directory [from] to a path [to] that has something else, which Windows does not: libuv renames with `MoveFileEx`'s
+     * replace flag (`fs__rename`, libuv 1.x in Node 20 to 24), and that puts a directory over a file, which is gone. Node has no rename without the
+     * flag and no other call that moves a directory and refuses by itself, so this looks first, and a file that another program makes at [to]
+     * between the look and the rename is lost ([FileSystem.move] says so). What cannot be looked at is not moved.
+     */
+    private suspend fun mayBeMovedOnWindows(
+        from: FilePath,
+        to: FilePath,
+    ): Outcome<Unit> {
+        when (val what = lookedAt(from)) {
+            FileKind.Directory -> Unit
+            is Failure -> return Outcome.failed(what)
+            else -> return Outcome.Ok
+        }
+        return when (val there = lookedAt(to)) {
+            FileKind.Directory, is FileFailure.NotFound -> Outcome.Ok
+            is Failure -> Outcome.failed(there)
+            else -> Outcome.failed(FileFailure.WrongKind(to, FileKind.File))
+        }
+    }
+
+    private suspend fun atEnd(path: FilePath): AtEnd =
+        when (lookedAt(path)) {
+            FileKind.Directory -> AtEnd.Directory
+            is FileKind -> AtEnd.Other
+            is FileFailure.NotFound -> AtEnd.Nothing
+            else -> AtEnd.Unreadable
+        }
+
+    private suspend fun hasEntries(directory: FilePath): Boolean =
+        call(directory) { cb -> fs.readdir(directory.text, cb) }.fold({ (it.length as Int) > 0 }, { false })
 
     override suspend fun listEach(
         dir: FilePath,

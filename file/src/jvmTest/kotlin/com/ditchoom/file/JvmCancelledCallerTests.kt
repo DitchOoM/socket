@@ -22,7 +22,7 @@ class JvmCancelledCallerTests {
     private fun path(text: String): FilePath = FilePath.of(text).fold({ it }, { error("$it") })
 
     private fun openDescriptors(): Long =
-        (ManagementFactory.getOperatingSystemMXBean() as? UnixOperatingSystemMXBean)?.openFileDescriptorCount ?: 0L
+        (ManagementFactory.getOperatingSystemMXBean() as UnixOperatingSystemMXBean).openFileDescriptorCount
 
     private suspend fun CoroutineScope.cancelledWhile(call: suspend () -> Unit) {
         val caller = launch(start = CoroutineStart.UNDISPATCHED) { call() }
@@ -34,6 +34,7 @@ class JvmCancelledCallerTests {
     @Test
     fun anOpenNobodyWaitsForLeavesNoDescriptor() =
         runTest {
+            assumeNotWindows("count of open descriptors, which is all this test reads")
             val file = path(Files.createTempFile("cancelled", ".bin").toString())
             // The classes an open loads are loaded before the count.
             launch(start = CoroutineStart.UNDISPATCHED) { fs.append(file) { Outcome.Ok }.fold({ }, { }) }.also { threads.finish(it) }

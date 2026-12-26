@@ -27,7 +27,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.DirectoryStream
 import java.nio.file.FileSystemException
 import java.nio.file.Files
@@ -35,7 +34,6 @@ import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.Paths
-import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.AclFileAttributeView
 import java.nio.file.attribute.BasicFileAttributes
@@ -93,8 +91,10 @@ internal class JvmFileEngine private constructor(
         lane.make({ it.close() }) {
             guard(path) {
                 val p = path(path)
-                if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                opens.open(path, Opening.ReadWrite(create), lane).fold({
+                if (create != Create.New && Files.isDirectory(p)) {
+                    return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
+                }
+                madeAs(create, p) { opens.open(path, Opening.ReadWrite(create), lane) }.fold({
                     Outcome.ok(JvmWriteScope(path, it.channel, lane, memory, it.cache) as WriteScope)
                 }, { Outcome.failed(it) })
             }
@@ -113,7 +113,9 @@ internal class JvmFileEngine private constructor(
                         Outcome.ok(
                             JvmWriteScope(
                                 path,
-                                FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE, *Create.New.options()),
+                                madeNew(p) {
+                                    FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE, *Create.New.options())
+                                },
                                 lane,
                                 memory,
                             ) as WriteScope,
@@ -136,14 +138,16 @@ internal class JvmFileEngine private constructor(
     ): Outcome<WriteScope> {
         val made = setOf(StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW)
         val channel =
-            when (access) {
-                is Access.Posix ->
-                    FileChannel.open(
-                        p,
-                        made,
-                        PosixFilePermissions.asFileAttribute(access.permissions.filterTo(HashSet()) { it.isOwnerBit() }),
-                    )
-                is Access.Acl -> FileChannel.open(p, made)
+            madeNew(p) {
+                when (access) {
+                    is Access.Posix ->
+                        FileChannel.open(
+                            p,
+                            made,
+                            PosixFilePermissions.asFileAttribute(access.permissions.filterTo(HashSet()) { it.isOwnerBit() }),
+                        )
+                    is Access.Acl -> FileChannel.open(p, made)
+                }
             }
         try {
             when (access) {
@@ -202,10 +206,12 @@ internal class JvmFileEngine private constructor(
         lane.make({ it.close() }) {
             guard(path) {
                 val p = path(path)
-                if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
+                if (create != Create.New && Files.isDirectory(p)) {
+                    return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
+                }
                 // This open makes the file as it was asked to, and its failures are typed; the one kept is the stream's, whose cursor
                 // can be read. Both must have opened the same file: a file taken away in between is one that is not there.
-                FileChannel.open(p, StandardOpenOption.WRITE, *create.options()).use {
+                madeAs(create, p) { FileChannel.open(p, StandardOpenOption.WRITE, *create.options()) }.use {
                     val made = keyOf(p)
                     val stream = FileOutputStream(p.toFile(), true)
                     try {
@@ -269,25 +275,12 @@ internal class JvmFileEngine private constructor(
     override suspend fun move(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> = lane.run { moved(from, to) }
-
-    private fun moved(
-        from: FilePath,
-        to: FilePath,
-    ): Outcome<Unit> =
-        try {
-            Files.move(path(from), path(to), StandardCopyOption.ATOMIC_MOVE)
-            Outcome.Ok
-        } catch (_: AtomicMoveNotSupportedException) {
-            Outcome.failed(FileFailure.CrossDevice(from, to))
-        } catch (e: Exception) {
-            Outcome.failed(e.toFailure(from).ofMoveTo(to))
-        }
+    ): Outcome<Unit> = lane.run { guard(from) { moved(path(from), path(to), from, to) } }
 
     override suspend fun moveReplacement(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> = lane.always { moved(from, to) }
+    ): Outcome<Unit> = lane.always { guard(from) { moved(path(from), path(to), from, to) } }
 
     override suspend fun listEach(
         dir: FilePath,
@@ -379,8 +372,12 @@ internal class JvmFileEngine private constructor(
             guard(dir) {
                 val p = path(dir)
                 if (Files.exists(p) && !Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
-                // Windows opens no directory as a file, and has no other call that syncs one.
-                if (File.separatorChar == '\\') return@guard Outcome.failed(FileFailure.Unsupported(FileFeature.DirectorySync))
+                // Windows opens no directory as a file, and has no other call that syncs one. A directory that is not there is still told as
+                // not found, as on every system: the read of its attributes throws the missing name to the `guard`.
+                if (File.separatorChar == '\\') {
+                    Files.readAttributes(p, BasicFileAttributes::class.java)
+                    return@guard Outcome.failed(FileFailure.Unsupported(FileFeature.DirectorySync))
+                }
                 FileChannel.open(p, StandardOpenOption.READ).use { channel ->
                     try {
                         // Always with the metadata: a directory is nothing else, and fdatasync may leave it out.

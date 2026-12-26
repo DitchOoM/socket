@@ -400,6 +400,16 @@ afterEvaluate {
                 .outputs.files.singleFile.absolutePath,
         )
         jvmArgs("--enable-native-access=ALL-UNNAMED")
+        // qnet is built for Linux and macOS (QnetHost): on Windows there is no library to ask, and these four tests ask it ("qnet is not built for
+        // Windows"); that a Windows host has none is QnetHostTests' to assert, and it passes there.
+        if (org.gradle.internal.os.OperatingSystem
+                .current()
+                .isWindows
+        ) {
+            filter.excludeTestsMatching("com.ditchoom.udp.natives.QnetCodesTests.theLibraryOfThisHostAnswersThroughTheBindingOfThisRuntime")
+            filter.excludeTestsMatching("com.ditchoom.udp.natives.QnetLoadCheckTests.anExportTheLibraryLacksFailsTheFfmLoadAndIsNamed")
+            filter.excludeTestsMatching("com.ditchoom.udp.natives.QnetStrerrorTests")
+        }
         // The FFM binding's classes are JDK 21 bytecode: on a launcher older than that the tests that need them stand aside.
         providers.gradleProperty("jvmTestLauncher").orNull?.let { version ->
             javaLauncher.set(

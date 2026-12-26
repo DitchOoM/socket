@@ -176,7 +176,7 @@ class TcpSuspendHandlerAllocationTest {
             val perEcho = smallest.toDouble() / ROUNDS
             println("ALLOC\t$shape\t${"%.1f".format(perEcho)}\tB/echo\tsmallest=$smallest over $ROUNDS")
             if (expected != null) {
-                AllocationWindows.assertLoopBytes(expected, smallest, ROUNDS, "$shape: bytes the loop thread allocated over $ROUNDS echoes")
+                AllocationWindows.assertLoopBytes(expected, smallest, "$shape: bytes the loop thread allocated over $ROUNDS echoes")
             }
         } finally {
             wire.close()
