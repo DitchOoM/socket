@@ -181,6 +181,11 @@ abstract class BidiStreamContract(
 
     @Test
     @JupiterTest
+    fun aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish() =
+        wholeMessage { nothingFollowsAPartWhenTheBoundHadPassedAtTheCall(it) }
+
+    @Test
+    @JupiterTest
     fun twoLongWritesDoNotMixAndTheFinishComesAfterBoth() = wholeMessage { twoWritesStayWhole(it) }
 
     @Test

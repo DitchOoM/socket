@@ -1614,6 +1614,9 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt|aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish|aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun afterTheEndEveryReadSaysSoAgain(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.afterTheEndEveryReadSaysSoAgain|afterTheEndEveryReadSaysSoAgain(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1672,6 +1675,9 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
 
     // Targets: [linux]
     final fun aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt() // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt|aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt(){}[0]
+
+    // Targets: [linux]
+    final fun aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish() // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish|aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish(){}[0]
 
     // Targets: [linux]
     final fun afterTheEndEveryReadSaysSoAgain() // com.ditchoom.io.testkit.contract/BidiStreamContract.afterTheEndEveryReadSaysSoAgain|afterTheEndEveryReadSaysSoAgain(){}[0]
@@ -2425,6 +2431,7 @@ final class com.ditchoom.io.testkit.contract/WholeMessages { // com.ditchoom.io.
     final suspend fun noFinishAfterAPartWhenBothAreCancelled(com.ditchoom.io.testkit.contract/MessageShape) // com.ditchoom.io.testkit.contract/WholeMessages.noFinishAfterAPartWhenBothAreCancelled|noFinishAfterAPartWhenBothAreCancelled(com.ditchoom.io.testkit.contract.MessageShape){}[0]
     final suspend fun noFinishAfterAPassedBound(com.ditchoom.io.testkit.contract/MessageShape) // com.ditchoom.io.testkit.contract/WholeMessages.noFinishAfterAPassedBound|noFinishAfterAPassedBound(com.ditchoom.io.testkit.contract.MessageShape){}[0]
     final suspend fun noWriteAfterAPart(com.ditchoom.io.testkit.contract/MessageShape) // com.ditchoom.io.testkit.contract/WholeMessages.noWriteAfterAPart|noWriteAfterAPart(com.ditchoom.io.testkit.contract.MessageShape){}[0]
+    final suspend fun nothingFollowsAPartWhenTheBoundHadPassedAtTheCall(com.ditchoom.io.testkit.contract/MessageShape) // com.ditchoom.io.testkit.contract/WholeMessages.nothingFollowsAPartWhenTheBoundHadPassedAtTheCall|nothingFollowsAPartWhenTheBoundHadPassedAtTheCall(com.ditchoom.io.testkit.contract.MessageShape){}[0]
     final suspend fun theFinishWaitsForTheWriteBeforeIt(com.ditchoom.io.testkit.contract/MessageShape) // com.ditchoom.io.testkit.contract/WholeMessages.theFinishWaitsForTheWriteBeforeIt|theFinishWaitsForTheWriteBeforeIt(com.ditchoom.io.testkit.contract.MessageShape){}[0]
     final suspend fun twoWritesStayWhole(com.ditchoom.io.testkit.contract/MessageShape) // com.ditchoom.io.testkit.contract/WholeMessages.twoWritesStayWhole|twoWritesStayWhole(com.ditchoom.io.testkit.contract.MessageShape){}[0]
 }

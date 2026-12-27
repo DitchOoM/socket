@@ -353,6 +353,7 @@ public abstract class com/ditchoom/io/testkit/contract/BidiStreamContract {
 	public final fun aFinishCancelledWhileItWaitsLeavesTheWriteAlone ()V
 	public final fun aWriteAfterACancelledOneNeverFollowsAPartOfIt ()V
 	public final fun aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt ()V
+	public final fun aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish ()V
 	public final fun afterTheEndEveryReadSaysSoAgain ()V
 	public final fun anEndAtOnceAfterACancelledWriteNeverEndsAPartOfAMessage ()V
 	public final fun anEndAtOnceUnderAWriteNeverEndsAPartOfAMessage ()V
@@ -657,6 +658,7 @@ public final class com/ditchoom/io/testkit/contract/WholeMessages {
 	public final fun noFinishAfterAPartWhenBothAreCancelled (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun noFinishAfterAPassedBound (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun noWriteAfterAPart (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun nothingFollowsAPartWhenTheBoundHadPassedAtTheCall (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun theFinishWaitsForTheWriteBeforeIt (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun twoWritesStayWhole (Lcom/ditchoom/io/testkit/contract/MessageShape;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

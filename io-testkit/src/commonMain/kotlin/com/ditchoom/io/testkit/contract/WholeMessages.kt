@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /** How a message is handed to its one write. */
@@ -46,7 +47,10 @@ enum class MessageShape {
     ManyPieces,
 }
 
-/** One write call of [size] bytes, all of them [letter], handed over as [shape] says. */
+/**
+ * One write call of [size] bytes, all of them [letter], handed over as [shape] says. However it ends, the memory is written over with [NOT_SENT]
+ * before this returns: it is the caller's again.
+ */
 suspend fun ByteOut.writeMessage(
     letter: Char,
     size: ByteCount,
@@ -66,14 +70,19 @@ suspend fun ByteOut.writeMessage(
     return BufferFactory.Default.allocate(size).use { bytes ->
         bytes.fill(letter.code.toByte())
         bytes.resetForRead()
-        when (shape) {
-            MessageShape.ForeignBuffer -> write(OpaqueBuffer(bytes), policy)
-            MessageShape.ManyBuffers -> {
-                val each = bytes.remaining() / MANY_BUFFERS
-                val buffers = List(MANY_BUFFERS) { bytes.slice(it * each, each, bytes.byteOrder) }
-                write(foreignByteSegments(buffers) { }, policy)
+        try {
+            when (shape) {
+                MessageShape.ForeignBuffer -> write(OpaqueBuffer(bytes), policy)
+                MessageShape.ManyBuffers -> {
+                    val each = bytes.remaining() / MANY_BUFFERS
+                    val buffers = List(MANY_BUFFERS) { bytes.slice(it * each, each, bytes.byteOrder) }
+                    write(foreignByteSegments(buffers) { }, policy)
+                }
+                else -> write(bytes, policy)
             }
-            else -> write(bytes, policy)
+        } finally {
+            bytes.resetForWrite()
+            bytes.fill(NOT_SENT.code.toByte())
         }
     }
 }
@@ -87,6 +96,9 @@ private fun runOf(letter: Char): PlatformBuffer =
 
 private val RUN = 16.KiB
 
+/** What a caller's memory holds once its write returned or threw. */
+private const val NOT_SENT = '!'
+
 private const val MANY_BUFFERS = 2048
 
 /** More than the 200 ms in which macOS sends one reset of a connection and drops the next ones: a peer that asks more often is never answered. */
@@ -99,6 +111,7 @@ internal val LONG_MESSAGE: ByteCount = 4.MiB
  * The rule of every byte writer's end ([SendStream.closeWrite]): a peer that reads a clean end has every message whole. [out] is the writer
  * under test, [into] what its peer reads; a message is [size] bytes, which must be more than the carrier holds, so its write waits for the
  * reader part way. An end that is not clean (a reset, a loss) says itself that something is missing, so it may follow a part.
+ * Whatever the end, the peer reads nothing but the messages' own bytes.
  */
 class WholeMessages(
     private val scope: CoroutineScope,
@@ -160,9 +173,31 @@ class WholeMessages(
 
     suspend fun noFinishAfterAPassedBound(shape: MessageShape) {
         val hearing = Hearing()
-        // Nobody reads yet, so the write waits part way and its bound passes, however slow or fast the machine is.
-        out.message('a', shape, Deadline.Within(20.milliseconds)).fold({ }, { })
-        hearing.restAfter { out.closeWrite() }.isWholeOrNotClean()
+        // Nobody reads yet, so the write cannot end and its bound passes, however slow or fast the machine is.
+        val failed = out.message('a', shape, Deadline.Within(20.milliseconds)).fold({ false }, { true })
+        val heard = hearing.restAfter { out.closeWrite() }
+        // A message goes whole or not at all: the bound may pass before its first byte goes, and a clean end after nothing is right then.
+        if (failed && heard.runs.isEmpty()) return
+        heard.isWholeOrNotClean()
+    }
+
+    /**
+     * The bound had passed at the call: the stream takes what it can take at once, or nothing. With nothing out the stream is as it was, so the
+     * next message and the finish go on; after a part it ends, and says so.
+     */
+    suspend fun nothingFollowsAPartWhenTheBoundHadPassedAtTheCall(shape: MessageShape) {
+        val hearing = Hearing()
+        out.message('a', shape, Deadline.Within(Duration.ZERO)).fold({ }, { })
+        val heard =
+            hearing.restAfter {
+                out.message('b', shape).fold({ }, { })
+                out.closeWrite()
+            }
+        val whole = listOf('a', 'b').map { it to size.inWholeBytes }
+        if (heard.runs.size > 1) assertEquals(whole[0], heard.runs[0], "a message came after a part of the one before it")
+        if (heard.end == End.PeerFinished) {
+            assertTrue(heard.runs == whole || heard.runs == whole.drop(1), "a clean end came after ${heard.runs}")
+        }
     }
 
     suspend fun twoWritesStayWhole(shape: MessageShape) {
@@ -329,6 +364,7 @@ class WholeMessages(
         }
 
         private fun endRun() {
+            assertTrue(count == 0L || letter != NOT_SENT, "the peer read $count bytes of no message")
             if (count > 0L) runs += letter to count
             count = 0L
         }
