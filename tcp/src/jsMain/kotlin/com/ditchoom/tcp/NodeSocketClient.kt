@@ -330,6 +330,12 @@ internal open class NodeSocket(
         }
     }
 
+    /**
+     * Whether a write within [deadline] is over before it begins: Node never says at the call how much the system took, so one whose bound has passed
+     * could only be cut. Nothing of it goes, and the link stays as it was.
+     */
+    private fun beginsNothing(deadline: Duration): Boolean = !deadline.isPositive()
+
     /** The buffers are corked together and flushed by one `uncork`, which Node writes as one `writev`. */
     override suspend fun writeGathered(
         buffers: List<ReadBuffer>,
@@ -351,8 +357,14 @@ internal open class NodeSocket(
             throw TransportException(nodeClosure(hadTransmissionError))
         }
         ourDirection.refuseWrite()
-        val written = packerFor(socket).writeGroupWithin(buffers, deadline, config.clocks.monotonic)
+        val written =
+            if (beginsNothing(deadline)) {
+                WRITE_EXPIRED_UNSENT
+            } else {
+                packerFor(socket).writeGroupWithin(buffers, deadline, config.clocks.monotonic)
+            }
         if (written < 0) {
+            // Nothing of it left (WRITE_EXPIRED_UNSENT): the link goes on.
             if (written == WRITE_EXPIRED) {
                 cutSocket(socket)
                 netSocket = null
@@ -375,20 +387,27 @@ internal open class NodeSocket(
         val packer = packerFor(socket)
         // Back-pressure (RFC_WRITE_TIMEOUT_CONTRACT §1): a write returns once Node flushed its bytes to the OS, which
         // a peer that isn't draining delays, so the writer suspends on back-pressure rather than letting bytes pile
-        // up in Node's unbounded queue. An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (§4).
+        // up in Node's unbounded queue. An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (§4) once Node
+        // has its bytes; one that still waited behind another write is taken back whole, and the link goes on.
         val written =
             if (deadline.isInfinite()) {
                 packer.write(buffer)
+            } else if (beginsNothing(deadline)) {
+                WRITE_EXPIRED_UNSENT
             } else {
+                val before = packer.giveUpsWithBytesOut
                 when (val waited = withinDeadline(config.clocks.monotonic, deadline) { packer.write(buffer) }) {
                     is WithinDeadline.Completed -> waited.value
-                    WithinDeadline.Expired -> {
-                        cutSocket(socket)
-                        netSocket = null
-                        throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
-                    }
+                    WithinDeadline.Expired -> packer.expiredSince(before)
                 }
             }
+        if (written < 0) {
+            if (written == WRITE_EXPIRED) {
+                cutSocket(socket)
+                netSocket = null
+            }
+            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
+        }
         // Moved by the caller that owns the buffer again, only once Node flushed its bytes.
         buffer.position(buffer.position() + written)
         return WriteResult.Wrote.of(written, buffer.remaining())

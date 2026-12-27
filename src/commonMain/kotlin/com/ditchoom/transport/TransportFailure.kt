@@ -88,7 +88,7 @@ sealed interface TransportFailure : Failure {
          * with this (`End.Lost` with `LossKind.EndUnconfirmed` from the scoped reads and sessions).
          *
          * JVM, Android and Linux tell. Apple's Network.framework and Node do not: there it reads as a clean end, so over TLS too,
-         * data that only a close ends cannot be known whole.
+         * data that only a close ends cannot be known whole. On Node on Linux a reset right after the handshake can read as one as well.
          */
         data object EndUnconfirmed : Closed {
             override val description: String get() = "The connection ended without TLS close_notify"
