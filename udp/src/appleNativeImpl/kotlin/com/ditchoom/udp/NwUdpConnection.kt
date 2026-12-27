@@ -45,7 +45,9 @@ internal fun interface NwStateHandler {
  * the new one's.
  *
  * The local port is free a moment after the old connection says `cancelled`, so the new one may be told that it is in use: it tries
- * again after a pause that doubles, [PORT_TRIES] times, and then takes any port, which a peer sees as it sees a NAT that forgot its mapping.
+ * again after a pause that doubles, [PORT_TRIES] times, and then takes any port, which a peer sees as it sees a NAT that forgot its mapping:
+ * another socket can hold the port on another address of the host. What was given to be sent meanwhile is lost with the connection that asked
+ * for the port, as UDP may lose it. When any port is refused as in use too, that is the end of the connection (`failed`).
  * The iOS simulator gives no connection the port it asks for, so there it is another port each time.
  *
  * One receive at a time, as its two owners have it. A replacement starts only from a receive, so there is one at a time of those too.
@@ -204,18 +206,24 @@ internal class NwUdpConnection(
         if (standing.load() is Standing.Cancelled) changing.wire.cancel()
     }
 
-    /** Tells of [wire]'s state and path for as long as it carries; [portTry] counts how often its port was still in use. */
+    /** Tells of [wire]'s state and path for as long as it carries; [portTry] counts how often its port was still in use, until it has one. */
     private fun watch(
         wire: NwUdpWire,
         portTry: Int,
     ) {
         val tries = AtomicInt(portTry)
+        val afterThem = AtomicReference(if (portTry > PORT_TRIES) AfterTheTries.TheEnd else AfterTheTries.AnyPort)
         wire.onState { code, domain, errorCode, pathStatus, unsatisfiedReason ->
             if (standing.load().wire !== wire) return@onState
             val inUse = code == NW_STATE_WAITING && domain == NW_ERROR_DOMAIN_POSIX && errorCode == EADDRINUSE
-            if (inUse && tries.load() <= PORT_TRIES) {
-                portStillInUse(wire, tries.fetchAndAdd(1))
+            if (inUse) {
+                portStillInUse(wire, tries.fetchAndAdd(1), afterThem.load())
             } else {
+                // It has a port: one refused later, as when the route moves, is a new wait with all its tries.
+                if (code == NW_STATE_READY) {
+                    afterThem.store(AfterTheTries.AnyPort)
+                    tries.store(0)
+                }
                 state.changed(code, domain, errorCode, pathStatus, unsatisfiedReason)
             }
         }
@@ -225,13 +233,31 @@ internal class NwUdpConnection(
     private fun portStillInUse(
         wire: NwUdpWire,
         portTry: Int,
+        afterThem: AfterTheTries,
     ) {
         if (portTry < PORT_TRIES) {
             wire.after(FIRST_PAUSE_NANOS shl portTry, wire::tryAgain)
-        } else if (!replaced(wire, portTry + 1) && carries(wire)) {
-            // No connection can be made for any port, and this one will not get its own.
+            return
+        }
+        val over =
+            when (afterThem) {
+                AfterTheTries.TheEnd -> true
+                // Told once more than the tries: whoever heard the one before is replacing it.
+                AfterTheTries.AnyPort -> portTry == PORT_TRIES && !replaced(wire, portTry + 1)
+            }
+        if (over && carries(wire)) {
+            // This one asked for any port and got none, or no connection can be made that does: nothing would ever have it try again.
             state.changed(NW_STATE_FAILED, NW_ERROR_DOMAIN_POSIX, EADDRINUSE, NW_PATH_SATISFIED, NW_UNSATISFIED_NO_REASON)
         }
+    }
+
+    /** What a port that is still in use after [PORT_TRIES] tries comes to. */
+    private enum class AfterTheTries {
+        /** Another connection takes any port. */
+        AnyPort,
+
+        /** This one took any port and has carried nothing yet. */
+        TheEnd,
     }
 
     private companion object {

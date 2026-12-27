@@ -1,0 +1,112 @@
+Patch:  late-answer-counts
+For:    The answer to a client's PATH_CHALLENGE that arrives after quiche gave the validation up still proves the path (RFC 9000 section 8.2.3): a
+        client on an uplink that takes longer than the validation lasts moves when the first answer comes, not at a later question's.
+Proof:  PathQuestionPaceTests.anAnswerThatComesAfterTheValidationWasGivenUpStillCounts;
+        cargo test -p quiche --lib: a_late_answer_proves_a_path_its_client_gave_up, a_late_answer_does_not_prove_a_path_its_server_gave_up,
+        the_answers_a_path_waits_for_have_a_limit
+Kind:   fix of our own 0092-unanswered-challenge-is-asked-again.patch
+Order:  Applied after 0092-unanswered-challenge-is-asked-again.patch and 0128-lost-challenges-are-paced.patch, whose text it edits beside.
+
+Details:
+
+  0092 keeps what the last eight challenges carried until the validation ends, by an answer or by a failure. A failure forgot them, so on an
+  uplink of 4 s and more the answer to the first question met nobody who had asked, and the path was taken at the answer to a question of the
+  next validation: 8.1 s after the move for answers that take 4 s, 12.1 s for 8 s.
+
+  A client now keeps them past the failure, and up to 32 of them: with eight, the questions that followed drove out the first ones, whose
+  answers were on their way, and each such answer led to another question. A server does not: a path it gave up is released for its client's next address.
+
+---
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -57,7 +57,9 @@ const SOCKET_ACK_DELAY: Duration = Duration::from_millis(25);
+ 
+ /// socket-unanswered-challenge-asked-again: the most challenges whose answer is still taken. A validation asks at most
+ /// five times by itself; the rest is for the caller's own and for those loss detection asks again.
+-const SOCKET_MOST_QUESTIONS: usize = 8;
++/// socket-late-answer-counts: a client's questions of several validations, one for each 16 of its first waits in the end: enough for the
++/// first answer of an uplink that takes some minutes. 16 bytes each.
++const SOCKET_MOST_QUESTIONS: usize = 32;
+ 
+ /// The different states of the path validation.
+ #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+@@ -687,7 +689,7 @@ impl Path {
+         if self.socket_starved(is_server) {
+             self.socket_wait_for_allowance(elsewhere);
+         } else if self.socket_unanswered_for_good(carrying_pto, now) {
+-            self.on_failed_validation();
++            self.socket_unanswered(is_server);
+         } else {
+             self.request_validation();
+         }
+@@ -813,6 +815,16 @@ impl Path {
+         self.socket_no_longer_active();
+     }
+ 
++    // socket-late-answer-counts: a client gives up waiting, but an answer that is only late still proves the path
++    // (RFC 9000 section 8.2.3), so what it asked is not forgotten.
++    fn socket_unanswered(&mut self, is_server: bool) {
++        let asked = std::mem::take(&mut self.socket_questions);
++        self.on_failed_validation();
++        if !is_server {
++            self.socket_questions = asked;
++        }
++    }
++
+     /// socket-moved-path-probes-its-size: the path stops carrying the connection. That interrupts its size search, and
+     /// recovery goes back from the size of the probe asked for to what the path carries.
+     fn socket_no_longer_active(&mut self) {
+@@ -880,7 +892,7 @@ impl Path {
+                 // socket-spent-allowance-waits
+                 self.socket_wait_for_allowance(elsewhere);
+             } else if self.socket_unanswered_for_good(carrying_pto, now) {
+-                self.on_failed_validation();
++                self.socket_unanswered(is_server);
+             } else if self.active_dcid_seq.is_some() {
+                 // socket-retire-dcid-no-relink v2: cannot probe without a dcid
+                 // (DitchOoM/socket#459). Re-arming validation on a path whose DCID has been
+@@ -1685,6 +1697,43 @@ mod tests {
+         assert!(path.validation_requested());
+     }
+ 
++    #[test]
++    fn a_late_answer_proves_a_path_its_client_gave_up() {
++        let now = Instant::now();
++        let mut path = socket_asking_path();
++        socket_ask(&mut path, 1, now);
++        path.socket_unanswered(false);
++        assert_eq!(path.state, PathState::Failed);
++        assert!(!path.has_pending_challenge([2; 8]), "nobody asked this");
++        assert!(path.has_pending_challenge([1; 8]));
++        assert!(path.on_response_received([1; 8]));
++        assert!(path.validated());
++        assert!(!path.has_pending_challenge([1; 8]), "an answer counts once");
++    }
++
++    #[test]
++    fn a_late_answer_does_not_prove_a_path_its_server_gave_up() {
++        let mut path = socket_asking_path();
++        socket_ask(&mut path, 1, Instant::now());
++        path.in_flight_challenges.clear(); // as the timer that gives it up does
++        path.socket_unanswered(true);
++        assert!(!path.has_pending_challenge([1; 8]));
++    }
++
++    #[test]
++    fn the_answers_a_path_waits_for_have_a_limit() {
++        let now = Instant::now();
++        let mut path = socket_asking_path();
++        for question in 0..=SOCKET_MOST_QUESTIONS as u8 {
++            socket_ask(&mut path, question, now);
++            path.in_flight_challenges.clear();
++            path.socket_unanswered(false);
++        }
++        assert_eq!(path.socket_questions.len(), SOCKET_MOST_QUESTIONS);
++        assert!(!path.has_pending_challenge([0; 8]));
++        assert!(path.has_pending_challenge([1; 8]));
++    }
++
+     #[test]
+     fn pmtud_probe_respects_cwnd_during_pto() {
+         let local = "127.0.0.1:1234".parse().unwrap();

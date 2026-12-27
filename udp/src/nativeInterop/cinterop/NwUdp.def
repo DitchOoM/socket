@@ -113,21 +113,23 @@ nw_connection_t _Nullable nw_udp_create_in_place_of(nw_connection_t _Nonnull con
 {
     nw_parameters_t params = nw_connection_copy_parameters(conn);
     nw_parameters_set_local_endpoint(params, NULL);
-    if (keep_port) {
-        nw_path_t path = nw_connection_copy_current_path(conn);
-        nw_endpoint_t local = path == NULL ? NULL : nw_path_copy_effective_local_endpoint(path);
-        const struct sockaddr *address = local == NULL ? NULL : nw_endpoint_get_address(local);
-        if (address != NULL) {
-            // The port alone: with the address named, the connection could not follow the route to another interface.
-            char port[8];
-            snprintf(port, sizeof(port), "%u", (unsigned)nw_endpoint_get_port(local));
-            nw_parameters_set_local_endpoint(params, nw_endpoint_create_host(address->sa_family == AF_INET6 ? "::" : "0.0.0.0", port));
-            if (@available(macOS 11.0, iOS 14.0, watchOS 7.0, tvOS 14.0, *)) {
-                nw_parameters_set_privacy_context(params, nw_udp_takeover_context());
-            }
+    // Both live to the end of the call: an address is read out of them.
+    __attribute__((objc_precise_lifetime)) nw_endpoint_t peer = nw_udp_peer_to_reach(conn);
+    nw_path_t path = nw_connection_copy_current_path(conn);
+    __attribute__((objc_precise_lifetime)) nw_endpoint_t local = path == NULL ? NULL : nw_path_copy_effective_local_endpoint(path);
+    const struct sockaddr *address = local == NULL ? NULL : nw_endpoint_get_address(local);
+    if (address == NULL && !keep_port) address = nw_endpoint_get_address(peer); // for its family
+    if (address != NULL) {
+        // The port alone: with the address named, the connection could not follow the route to another interface. Any port is named as well, by
+        // 0: with nothing named, Network.framework takes the port the last connection to that peer had, in use or not.
+        char port[8];
+        snprintf(port, sizeof(port), "%u", keep_port ? (unsigned)nw_endpoint_get_port(local) : 0u);
+        nw_parameters_set_local_endpoint(params, nw_endpoint_create_host(address->sa_family == AF_INET6 ? "::" : "0.0.0.0", port));
+        if (@available(macOS 11.0, iOS 14.0, watchOS 7.0, tvOS 14.0, *)) {
+            nw_parameters_set_privacy_context(params, nw_udp_takeover_context());
         }
     }
-    nw_connection_t next = nw_connection_create(nw_udp_peer_to_reach(conn), params);
+    nw_connection_t next = nw_connection_create(peer, params);
     if (next != NULL) nw_connection_set_queue(next, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
     return next;
 }

@@ -23,6 +23,7 @@ import com.ditchoom.quic.quiche.core.observe.DriverActions
 import com.ditchoom.quic.quiche.core.observe.DriverCall
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.FlightRing
+import com.ditchoom.quic.quiche.core.observe.GateState
 import com.ditchoom.quic.quiche.core.observe.OpRecord
 import com.ditchoom.quic.quiche.core.observe.OpTrail
 import com.ditchoom.quic.quiche.core.observe.debug
@@ -150,6 +151,9 @@ internal class ConnFlight(
             is TraceCapture.On -> ClockReads.EachWrite
         }
 
+    /** Whether its socket had room at the last look, as recorded. */
+    private var room = GateState.Open
+
     /** The datagrams out since the last pass was recorded. */
     private var passOut = 0
 
@@ -262,6 +266,26 @@ internal class ConnFlight(
     private fun pass(wrote: Wrote) {
         ring.put(FlightKind.PassEnded, ring.nanosAt(maxOf(ring.size - 1, 0)), wrote.ordinal, 0, 0, minOf(passOut, MAX_LENGTH), 0L, 0L)
         passOut = 0
+    }
+
+    /**
+     * The loop sent the connection's output at [now] and left its socket standing at [state]: a move since the last look is
+     * recorded, with the [held] datagrams of the send that found it. The loop's own ring has it too, but a trace of this
+     * connection alone would show a full socket only as silence.
+     */
+    fun room(
+        now: Nanos,
+        state: GateState,
+        held: Int,
+    ) {
+        if (state == room) return
+        room = state
+        ring.sendGate(now.value, state, held)
+    }
+
+    /** A caller inside sent in place and its send recorded any move itself ([sends]): the socket stands at [state]. */
+    fun roomRecorded(state: GateState) {
+        room = state
     }
 
     /** The connection's path changed as [mark] says. */

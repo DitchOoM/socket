@@ -64,7 +64,7 @@ internal fun ConnParts.feed(
 /** Quiche read the datagram [recvFrom] was asked for. */
 private fun Paths.fed(): Followed =
     when (this) {
-        is Paths.Client -> Followed.Yes
+        is Paths.Client -> Followed.Yes.also { paths.fed() }
         is Paths.Server -> paths.fed()
     }
 
@@ -186,6 +186,18 @@ internal fun ConnParts.networkUsable(now: Nanos) {
     probeNow()
     when (val paths = slots.paths) {
         is Paths.Client -> paths.paths.networkChanged(now).also { paths.paths.renewed(now, Rebind.Same) }
+        is Paths.Server -> Unit
+    }
+}
+
+/**
+ * Inside: the OS said something of the network that names no other for the socket. It may be the sign that a silent path carries again, or a
+ * stale one: the path that carries is probed at once, and so is the one a client's move is testing. A pinned connection has none of these.
+ */
+internal fun ConnParts.networkSpoke(now: Nanos) {
+    probeNow()
+    when (val paths = slots.paths) {
+        is Paths.Client -> paths.paths.networkSpoke(now)
         is Paths.Server -> Unit
     }
 }

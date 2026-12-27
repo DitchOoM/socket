@@ -88,8 +88,10 @@ private fun waitingVerdict(
     if (errorDomain == NW_ERROR_DOMAIN_POSIX) {
         val error = connectErrnoToError(errorCode)
         if (error is UdpConnectError.Unreachable) return NwConnectVerdict.Failed(error)
+        // Another socket holds the port the system took for the connection: it asks for no other, and would wait until that socket is closed.
+        if (error is UdpConnectError.AddressInUse) return NwConnectVerdict.Failed(error)
         // No descriptor left for the socket under the connection: nothing the connection does frees one, so it would wait for ever.
-        if (errorCode == EMFILE || errorCode == ENFILE) return NwConnectVerdict.Failed(error)
+        if (noDescriptorLeft(errorDomain, errorCode)) return NwConnectVerdict.Failed(error)
     }
     return if (pathStatus == NW_PATH_UNSATISFIED) {
         NwConnectVerdict.Failed(UdpConnectError.Unreachable(ERRNO_NOT_SURFACED))
@@ -97,6 +99,15 @@ private fun waitingVerdict(
         NwConnectVerdict.Pending
     }
 }
+
+/**
+ * A `waiting` connection whose socket could not be made for want of a descriptor: nothing the connection does frees one, so it waits for ever.
+ * The one rule for a connect (above) and for a channel that is open already (it ends, as a path that is only gone for a while does not).
+ */
+internal fun noDescriptorLeft(
+    errorDomain: Int,
+    errorCode: Int,
+): Boolean = errorDomain == NW_ERROR_DOMAIN_POSIX && (errorCode == EMFILE || errorCode == ENFILE)
 
 private fun denied(access: DeniedAccess): NwConnectVerdict = NwConnectVerdict.Failed(UdpConnectError.Denied(access))
 
@@ -108,7 +119,7 @@ internal const val NW_UNSATISFIED_LOCAL_NETWORK_DENIED = 3
 
 // nw_connection_state_t values (nw_udp_helpers.h): 1=waiting, 3=ready, 4=failed, 5=cancelled.
 internal const val NW_STATE_WAITING = 1
-private const val NW_STATE_READY = 3
+internal const val NW_STATE_READY = 3
 internal const val NW_STATE_FAILED = 4
 internal const val NW_STATE_CANCELLED = 5
 internal const val NW_ERROR_DOMAIN_POSIX = 1

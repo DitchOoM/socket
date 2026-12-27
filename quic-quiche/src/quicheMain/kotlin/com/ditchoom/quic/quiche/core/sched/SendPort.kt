@@ -64,6 +64,9 @@ internal class SendPort(
 
     fun health(): SocketHealth = health.view()
 
+    /** Any thread: whether its sends wait for room, as the last send found it. */
+    fun room(): GateState = room.now()
+
     /**
      * A lane for a thread that is not the loop to send from, or [LaneTake.None]: then the loop does the sending. A
      * shut socket lends none.

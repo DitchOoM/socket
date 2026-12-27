@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.RetiredId
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
+import com.ditchoom.quic.quiche.core.observe.GateState
 import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.observe.OpThread
 import com.ditchoom.quic.quiche.core.observe.markThread
@@ -174,6 +175,23 @@ internal class Conn(
     /** Loop thread, inside: the reading its last [turn] began at. */
     fun turnedAt(): Nanos = clock.heldAt()
 
+    /** Loop thread, after [turn]'s batch of [held] datagrams was handed to the socket, which left [refused] of them: a move of its room is recorded. */
+    fun handedOver(
+        held: Int,
+        refused: Int,
+    ) {
+        if (hold == LoopHold.Out) return
+        val room = socket.room()
+        turn.flight().room(
+            clock.heldAt(),
+            room,
+            when (room) {
+                GateState.Full -> refused
+                GateState.Open -> held
+            },
+        )
+    }
+
     /** Loop thread, with [turn]'s batch sent or dropped: the loop leaves, so no caller sent ahead of it; [Collected.MoreWaiting] to stay, a close out to end. */
     fun sent(): Collected {
         if (hold == LoopHold.SendingClose) return Collected.MoreWaiting.also { hold = LoopHold.In }
@@ -311,7 +329,10 @@ internal class Conn(
                     is CallerSend -> {
                         val wrote = turn.serveAsCaller(now, held.batch, onTimer)
                         serverClose.collected(turn.life())
-                        if (held.batch.pending > 0 && socket.sendInPlace(held, sends, now) == LaneSent.Deferred) lane = LaneTake.None
+                        if (held.batch.pending > 0) {
+                            if (socket.sendInPlace(held, sends, now) == LaneSent.Deferred) lane = LaneTake.None
+                            turn.flight().roomRecorded(socket.room())
+                        }
                         wrote
                     }
                     is LaneTake.None -> turn.drainAsCaller(now)

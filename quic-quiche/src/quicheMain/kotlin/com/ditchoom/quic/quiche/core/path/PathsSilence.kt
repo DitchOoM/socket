@@ -128,6 +128,7 @@ internal class PathSilence(
     private var quietSince = 0L
     private var interval = threshold.floor.nanos
     private var news: PathNews = PathNews.Answering
+    private var proven = Proven.Yes
     private var recorded: PathNews = PathNews.Answering
 
     /** The handshake completed, so the path is known good: the baseline is read. */
@@ -160,6 +161,13 @@ internal class PathSilence(
         progress = Progress.Unread
         ActiveProbes(q.api.connActivePathProbes(q.handle)).fold(none = { Unit }, read = { index, probes -> rebase(index, probes) })
         if (news !is PathNews.Answering) tell(PathNews.Answering)
+        proves(Proven.NotYet)
+    }
+
+    private fun proves(now: Proven) {
+        if (now == proven) return
+        proven = now
+        cell.tell(now)
     }
 
     /**
@@ -187,6 +195,7 @@ internal class PathSilence(
     fun answered(now: Nanos) {
         quietSince = now.value
         owed = Owed.None
+        proves(Proven.Yes)
         if (run is Run.SocketGone) return
         run = Run.None
         if (news !is PathNews.Answering) tell(PathNews.Answering)

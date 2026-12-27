@@ -19,6 +19,9 @@ internal enum class GateMove { Moved, Stood }
 internal class SendGateCell {
     private val state = AtomicReference(GateState.Open)
 
+    /** Any thread: where it stands. */
+    fun now(): GateState = state.load()
+
     /** A refusal for want of room. */
     fun close(): GateMove = if (state.compareAndSet(GateState.Open, GateState.Full)) GateMove.Moved else GateMove.Stood
 

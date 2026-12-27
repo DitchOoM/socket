@@ -1,5 +1,7 @@
 @file:OptIn(
     InternalIoApi::class,
+    ExperimentalForeignApi::class,
+    ExperimentalNativeApi::class,
     InternalSocketApi::class,
     InternalDatagramLoopApi::class,
     ExperimentalDatagramApi::class,
@@ -20,7 +22,9 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramReceiver
 import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.PathEpoch
+import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -29,8 +33,18 @@ import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.udp.nw.nw_udp_create
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import platform.Network.nw_connection_copy_endpoint
+import platform.Network.nw_connection_copy_parameters
+import platform.Network.nw_connection_create
+import platform.Network.nw_connection_t
+import platform.Network.nw_endpoint_create_host
+import platform.Network.nw_parameters_set_local_endpoint
+import kotlin.experimental.ExperimentalNativeApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -66,22 +80,24 @@ internal fun aLinkGoesOn(family: IpFamily): List<Int> =
     withPeer(family) { peer ->
         val at = peer.localAddress
         val to = if (family == IpFamily.V6) loopback6(at.port.number) else loopback4(at.port.number)
-        val here = if (family == IpFamily.V6) loopback6() else loopback4()
-        val rig = LinkRig(openOn(DarwinDatagramEngine(BufferFactory.deterministic()), specOf(here, Peering.OnePeer(to))))
+        val rig = LinkRig(linkTo(to))
         try {
             val ports = mutableListOf(rig.local.port)
-            repeat(ROUNDS) {
+            repeat(ROUNDS) { round ->
                 rig.queue(PeerKey.Unknown, bytesOf(1))
                 assertEquals(listOf<RecordOutcome>(RecordOutcome.Sent), rig.flush())
-                val asked = peer.next()
+                val asked = waitFor("round $round, last port ${ports.last()}: the peer hears what the link sent") { peer.nextDatagram() }
                 ports += asked.peer.port.number
-                peer.answer(asked.peer, payload())
-                assertEquals(emptyList(), rig.receive(1).single().second)
+                peer.answer(asked.peer, datagramWith())
+                val empty = waitFor("round $round, port ${ports.last()}: the link hears the empty answer") { rig.receive(1) }
+                assertEquals(emptyList(), empty.single().second)
             }
             rig.queue(PeerKey.Unknown, bytesOf(1))
             rig.flush()
-            peer.answer(peer.next().peer, payload(7, 8))
-            assertEquals(listOf<Byte>(7, 8), rig.receive(1).single().second)
+            val last = waitFor("after the last round, last port ${ports.last()}: the peer hears what the link sent") { peer.nextDatagram() }
+            peer.answer(last.peer, datagramWith(7, 8))
+            val content = waitFor("after the last round, port ${last.peer.port.number}: the link hears the answer") { rig.receive(1) }
+            assertEquals(listOf<Byte>(7, 8), content.single().second)
             assertEquals(PathEpoch.First, rig.link.pathEpoch, "the route is the one it was")
             ports
         } finally {
@@ -92,25 +108,92 @@ internal fun aLinkGoesOn(family: IpFamily): List<Int> =
 /** The same to a connected channel: the port the peer heard each time. */
 internal fun aSocketGoesOn(): List<Int> =
     withPeer(IpFamily.V4) { peer ->
-        val at = peer.localAddress
-        val client = UdpSocket.connect(Dial("127.0.0.1", at.port.number))
+        val client = channelTo(peer.localAddress.port.number)
         try {
             val ports = ArrayList<Int>()
-            repeat(ROUNDS) {
-                assertSame(DatagramSend.Sent, client.send(payload(1)))
-                val asked = peer.next()
+            repeat(ROUNDS) { round ->
+                assertSame(DatagramSend.Sent, client.send(datagramWith(1)))
+                val asked = waitFor("round $round, ports $ports: the peer hears what the channel sent") { peer.nextDatagram() }
                 ports += asked.peer.port.number
-                peer.answer(asked.peer, payload())
-                assertEquals(0, client.next().payload.remaining())
+                peer.answer(asked.peer, datagramWith())
+                val empty = waitFor("round $round, port ${ports.last()}: the channel hears the empty answer") { client.nextDatagram() }
+                assertEquals(0, empty.payload.remaining())
             }
             assertTrue(client.isOpen)
-            client.send(payload(1))
-            peer.answer(peer.next().peer, payload(7, 8))
-            assertEquals(2, client.next().payload.remaining())
+            client.send(datagramWith(1))
+            val last = waitFor("after the last round, ports $ports: the peer hears what the channel sent") { peer.nextDatagram() }
+            peer.answer(last.peer, datagramWith(7, 8))
+            val content =
+                waitFor("after the last round, port ${last.peer.port.number}: the channel hears the answer") { client.nextDatagram() }
+            assertEquals(2, content.payload.remaining())
             ports
         } finally {
             client.close()
         }
+    }
+
+/**
+ * A link to [peer]. Between a connection and its replacement the port belongs to nobody, and a port of the system's choice is one the system may
+ * hand to another process in that moment (NwPortTakenTests): on macOS the link has one that no system hands out. The iOS simulator gives nobody
+ * the port they ask for, so there it is the engine's own.
+ */
+private fun linkTo(peer: PeerKey): Opened.Link {
+    if (!portsAreKept) {
+        val here = if (peer.family == PeerFamily.V6) loopback6() else loopback4()
+        return openOn(DarwinDatagramEngine(BufferFactory.deterministic()), specOf(here, Peering.OnePeer(peer)))
+    }
+    val host = if (peer.family == PeerFamily.V6) "::1" else "127.0.0.1"
+    return onAPortNoSystemHandsOut { port ->
+        val link = NwDatagramLink(connectionFrom(host, port, peer.port), peer, Fragmentation.Allowed)
+        val standing = link.standingAt(link.start(NwDatagramEngine.OPEN_BOUND_NANOS), peer)
+        val opened = assertIs<Opened.Link>(assertIs<NwStanding.Done>(standing).opened)
+        if (opened.local.port == port) {
+            opened
+        } else {
+            link.close()
+            null
+        }
+    }
+}
+
+/** A channel to [peerPort] on the IPv4 loopback, from a port as [linkTo] has it. */
+private suspend fun channelTo(peerPort: Int): OnePeerDatagramChannel {
+    val to = Dial("127.0.0.1", peerPort)
+    if (!portsAreKept) return UdpSocket.connect(to)
+    return onAPortNoSystemHandsOut { port ->
+        try {
+            UdpSocket.connectNw(to, 1500.bytes, defaultDatagramBufferFactory) { connectionFrom("127.0.0.1", port, peerPort) }
+        } catch (e: UdpConnectException) {
+            if (e.error is UdpConnectError.AddressInUse) null else throw e
+        }
+    }
+}
+
+private val portsAreKept = Platform.osFamily == OsFamily.MACOSX
+
+/** What the engine makes for a peer, but from [port]. */
+private fun connectionFrom(
+    host: String,
+    port: Int,
+    peerPort: Int,
+): nw_connection_t {
+    val anyPort = nw_udp_create(host, peerPort.toString())
+    val parameters = nw_connection_copy_parameters(anyPort)
+    nw_parameters_set_local_endpoint(parameters, nw_endpoint_create_host(host, port.toString()))
+    return nw_connection_create(nw_connection_copy_endpoint(anyPort), parameters)
+}
+
+/** Runs [wait], and says which wait it was when it does not end: the test's bound, or the link waiter's own. */
+private suspend fun <T> waitFor(
+    what: String,
+    wait: suspend () -> T,
+): T =
+    try {
+        wait()
+    } catch (e: TimeoutCancellationException) {
+        throw AssertionError("nothing came: $what", e)
+    } catch (e: AssertionError) {
+        throw AssertionError("nothing came: $what", e)
     }
 
 private fun <T> withPeer(
@@ -128,14 +211,14 @@ private fun <T> withPeer(
         }
     }
 
-private suspend fun DatagramReceiver.next(): CopiedDatagram = assertIs<CopiedReceive.Received>(receiveCopied()).datagram
+internal suspend fun DatagramReceiver.nextDatagram(): CopiedDatagram = assertIs<CopiedReceive.Received>(receiveCopied()).datagram
 
-private fun AnyPeerDatagramChannel.answer(
+internal fun AnyPeerDatagramChannel.answer(
     to: SocketAddress,
     payload: PlatformBuffer,
 ) = assertSame(DatagramSend.Sent, send(to, payload))
 
-private fun payload(vararg values: Int): PlatformBuffer {
+internal fun datagramWith(vararg values: Int): PlatformBuffer {
     val buffer = BufferFactory.deterministic().allocate(maxOf(values.size, 1).bytes)
     for (value in values) buffer.writeByte(value.toByte())
     buffer.resetForRead()

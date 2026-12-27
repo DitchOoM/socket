@@ -68,15 +68,15 @@ internal class MoveValidation(
     private enum class Hurry { No, Yes }
 
     /**
-     * Whether a move whose path failed validation [failed] times is given up. With a carrying socket, once that path answered through the
-     * last of [ABANDON_AFTER_FAILURES]; without one at the first failure, if an id is left to make another attempt with.
+     * Whether a move whose path is to be tried again as [retry] says is given up. With a carrying socket, once that path answered through the
+     * last validation and the new one was shown to be dead ([Retry.shown]); without one at the first failure, if an id is left to make another attempt with.
      */
-    private fun after(failed: Int): Attempt =
+    private fun after(retry: Retry): Attempt =
         when (socket()) {
             is CarryingSocket.Open ->
-                if (failed >= ABANDON_AFTER_FAILURES && state.carryingHeard == Answered.Yes) Attempt.GivenUp else Attempt.Stands
+                if (retry.shown() == Shown.Dead && state.carryingHeard == Answered.Yes) Attempt.GivenUp else Attempt.Stands
             is CarryingSocket.Gone ->
-                if (failed == 0) {
+                if (retry.failed == 0) {
                     Attempt.Stands
                 } else {
                     when (another()) {
@@ -86,11 +86,19 @@ internal class MoveValidation(
                 }
         }
 
-    /** When a path whose validation failed [failed] times is probed again. */
+    /** When a path whose validation, timed by [cadence], failed as the [failed]th is probed again: the pace of its questions goes on. */
     private fun retryAt(
         now: Nanos,
         failed: Int,
-    ): Retry = retryAt(now, failed) { validationRetryAt(now, failed) }
+        cadence: Cadence,
+    ): Retry {
+        val questions = q.questions()
+        val pace = if (cadence.pace.askedByQuiche(questions)) cadence.pace.asked(now, questions) else cadence.pace
+        return when (socket()) {
+            is CarryingSocket.Open -> Retry(later(now, pace.next), failed, pace, now)
+            is CarryingSocket.Gone -> Retry(standingRetryAt(now, failed), failed, pace, now)
+        }
+    }
 
     /**
      * When an endpoint whose [failed]th try found no path is tried again: as [carried] says while a socket carries, and without one ever more
@@ -99,11 +107,12 @@ internal class MoveValidation(
     private inline fun retryAt(
         now: Nanos,
         failed: Int,
+        pace: Pace,
         carried: () -> Retry,
     ): Retry =
         when (socket()) {
             is CarryingSocket.Open -> carried()
-            is CarryingSocket.Gone -> validationRetryAt(now, failed, STANDING_DOUBLINGS)
+            is CarryingSocket.Gone -> Retry(standingRetryAt(now, failed), failed, pace, now)
         }
 
     fun step(now: Nanos): PathStep =
@@ -141,19 +150,8 @@ internal class MoveValidation(
                     now.value >= validating.cadence.abandonAt.value -> fallBack(now, landing, validating)
                     now.value < validating.cadence.challengeDue.value -> PathStep.Steady
                     else ->
-                        when (peer.probe(landing.to)) {
-                            is ProbeOutcome.Probed -> {
-                                state.stands(
-                                    Move.Landing(
-                                        landing.from,
-                                        landing.to,
-                                        landing.toward,
-                                        Promotion.Validating(validating.failed, validating.cadence.challenged(now)),
-                                    ),
-                                )
-                                PathStep.Challenged
-                            }
-                            is ProbeOutcome.Rejected -> fallBack(now, landing, validating)
+                        askAgain(now, landing.to, validating.cadence, { fallBack(now, landing, validating) }) {
+                            Move.Landing(landing.from, landing.to, landing.toward, Promotion.Validating(validating.failed, it))
                         }
                 }
             }
@@ -162,7 +160,7 @@ internal class MoveValidation(
 
     /**
      * The new path did not validate: quiche goes back to the old path (what the new one had in flight is resent there),
-     * and the endpoint is probed again later; the [ABANDON_AFTER_FAILURES]th time with the old path answering it is given up.
+     * and the endpoint is probed again later; once it is shown to be dead ([Retry.shown]) and the old path answers it is given up.
      * Where quiche will not go back, the move stays and is challenged anew.
      */
     private fun fallBack(
@@ -174,9 +172,9 @@ internal class MoveValidation(
             is MigrateOutcome.Migrated -> {
                 peer.requeue(landing.to)
                 silence.newPath(now)
-                val retry = retryAt(now, validating.failed + 1)
+                val retry = retryAt(now, validating.failed + 1, validating.cadence)
                 val stranded = Move.Stranded(landing.from, landing.to, Unprobed.ValidationFailed, retry, landing.toward)
-                if (after(retry.failed) == Attempt.GivenUp) {
+                if (after(retry) == Attempt.GivenUp) {
                     state.stands(Move.Settled(costs.abandon(stranded)))
                     PathStep.Abandoned
                 } else {
@@ -185,9 +183,8 @@ internal class MoveValidation(
                 }
             }
             is MigrateOutcome.Rejected -> {
-                state.stands(
-                    Move.Landing(landing.from, landing.to, landing.toward, Promotion.Validating(validating.failed, q.cadenceFrom(now))),
-                )
+                val anew = Promotion.Validating(validating.failed, q.cadenceFrom(now, validating.cadence.pace))
+                state.stands(Move.Landing(landing.from, landing.to, landing.toward, anew))
                 PathStep.Steady
             }
         }
@@ -215,9 +212,16 @@ internal class MoveValidation(
             return migrate(now, stranded.from, stranded.at, stranded.retry.failed, stranded.toward)
         }
         if (now.value < stranded.retry.due.value) return PathStep.Steady
-        if (after(stranded.retry.failed) == Attempt.GivenUp) {
+        if (after(stranded.retry) == Attempt.GivenUp) {
             state.stands(Move.Settled(costs.abandon(stranded)))
             return PathStep.Abandoned
+        }
+        if (stranded.why == Unprobed.ValidationFailed) {
+            val questions = q.questions()
+            // quiche went on by itself: its question is this one, and what begins is only the wait for the answer.
+            if (stranded.retry.pace.askedByQuiche(questions)) {
+                return begin(now, stranded) { it.at(stranded.retry.askedByQuiche(questions)) }
+            }
         }
         costs.topUp(PushTurn.Held)
         val hearing = ears.judge(now)
@@ -225,25 +229,16 @@ internal class MoveValidation(
             Unprobed.MigrationRefused -> migrate(now, stranded.from, stranded.at, stranded.retry.failed, stranded.toward)
             Unprobed.NoSpareId, Unprobed.ValidationFailed -> {
                 when (val probed = peer.probe(stranded.at)) {
-                    is ProbeOutcome.Probed -> {
-                        state.validating()
-                        state.stands(
-                            Move.Probing(
-                                stranded.from,
-                                stranded.at,
-                                stranded.retry.failed,
-                                cadenceToward(now, stranded.toward),
-                                stranded.toward,
-                            ),
-                        )
-                    }
+                    is ProbeOutcome.Probed -> begin(now, stranded) { it }
                     is ProbeOutcome.Rejected -> {
                         val final = probed.endsMove(hearing) && stranded.toward.need == Need.Required && socket() is CarryingSocket.Open
                         if (stranded.why == Unprobed.NoSpareId && final) {
                             return PathStep.NoUsablePath
                         }
                         val failed = stranded.retry.failed + 1
-                        state.stands(stranded.again(retryAt(now, failed) { q.retryAt(now, failed) }))
+                        state.stands(
+                            stranded.again(retryAt(now, failed, stranded.retry.pace) { q.retryAt(now, failed, stranded.retry.pace) }),
+                        )
                     }
                 }
                 PathStep.Reprobed
@@ -251,17 +246,30 @@ internal class MoveValidation(
         }
     }
 
+    /** Another validation of [stranded]'s path begins at [now], with the timers [timed] makes of the usual ones. */
+    private inline fun begin(
+        now: Nanos,
+        stranded: Move.Stranded,
+        timed: (Cadence) -> Cadence,
+    ): PathStep {
+        state.validating()
+        val cadence = timed(cadenceToward(now, stranded.toward, stranded.retry.pace))
+        state.stands(Move.Probing(stranded.from, stranded.at, stranded.retry.failed, cadence, stranded.toward))
+        return PathStep.Reprobed
+    }
+
     /**
-     * The timers of a validation starting at [now] of the path [toward] wants: a [Need.Prompt] one ends when an answer would be late,
+     * The timers of a validation starting at [now] of the path [toward] wants, asked at [pace] before: a [Need.Prompt] one ends when an answer would be late,
      * unless no socket carries, when a slow path is better than none.
      */
     fun cadenceToward(
         now: Nanos,
         toward: MoveWanted,
+        pace: Pace,
     ): Cadence =
         when (hurry(toward)) {
-            Hurry.No -> q.cadenceFrom(now)
-            Hurry.Yes -> q.cadenceFrom(now).within(now, silence.lateAfter())
+            Hurry.No -> q.cadenceFrom(now, pace)
+            Hurry.Yes -> q.cadenceFrom(now, pace).within(now, silence.lateAfter())
         }
 
     /** Whether the path [toward] wants is given up as soon as its answer is late. */
@@ -294,29 +302,50 @@ internal class MoveValidation(
     ): PathStep {
         if (now.value >= probing.cadence.abandonAt.value) return giveUp(now, probing)
         if (now.value < probing.cadence.challengeDue.value) return PathStep.Steady
-        return when (peer.probe(probing.to)) {
+        return askAgain(now, probing.to, probing.cadence, { giveUp(now, probing) }) {
+            Move.Probing(probing.from, probing.to, probing.failed, it, probing.toward)
+        }
+    }
+
+    /**
+     * The path to [to] is due a question at [now]: one is asked, unless quiche asked since the last. Either way it counts
+     * for the wait for the next, and the move stands as [next] makes it with the timers from here; [refused] where quiche will not ask.
+     */
+    private inline fun askAgain(
+        now: Nanos,
+        to: LocalAddr,
+        cadence: Cadence,
+        refused: () -> PathStep,
+        next: (Cadence) -> Move,
+    ): PathStep {
+        val questions = q.questions()
+        if (cadence.pace.askedByQuiche(questions)) {
+            state.stands(next(cadence.at(cadence.pace.asked(now, questions))))
+            return PathStep.Steady
+        }
+        return when (peer.probe(to)) {
             is ProbeOutcome.Probed -> {
-                state.stands(Move.Probing(probing.from, probing.to, probing.failed, probing.cadence.challenged(now), probing.toward))
+                state.stands(next(cadence.at(cadence.pace.asked(now, questions.withOneMore()))))
                 PathStep.Challenged
             }
-            is ProbeOutcome.Rejected -> giveUp(now, probing)
+            is ProbeOutcome.Rejected -> refused()
         }
     }
 
     /**
      * The validation of [probing]'s path ended unanswered: the endpoint keeps the path's id and is probed again later, or,
-     * the [ABANDON_AFTER_FAILURES]th time with the carrying path answering through it, the move is given up ([MoveCosts.dropSecond]);
+     * once it is shown to be dead ([Retry.shown]) and the carrying path answers through it, the move is given up ([MoveCosts.dropSecond]);
      * a [Need.Prompt] one at once while a socket carries, as its answer came too late.
      */
     private fun giveUp(
         now: Nanos,
         probing: Move.Probing,
     ): PathStep {
-        if (hurry(probing.toward) == Hurry.Yes || after(probing.failed + 1) == Attempt.GivenUp) {
+        val retry = retryAt(now, probing.failed + 1, probing.cadence)
+        if (hurry(probing.toward) == Hurry.Yes || after(retry) == Attempt.GivenUp) {
             state.stands(Move.Settled(costs.abandon(probing)))
             return PathStep.Abandoned
         }
-        val retry = retryAt(now, probing.failed + 1)
         state.stands(Move.Stranded(probing.from, probing.to, Unprobed.ValidationFailed, retry, probing.toward))
         return PathStep.ProbeFailed
     }
@@ -338,7 +367,7 @@ internal class MoveValidation(
             }
             is MigrateOutcome.Rejected -> {
                 peer.retire(to)
-                val retry = retryAt(now, failed + 1) { q.retryAt(now, failed + 1) }
+                val retry = Pace.begins(now).let { pace -> retryAt(now, failed + 1, pace) { q.retryAt(now, failed + 1, pace) } }
                 state.stands(Move.Stranded(from, to, Unprobed.MigrationRefused, retry, toward))
                 PathStep.Steady
             }

@@ -57,3 +57,17 @@ tests::a_client_is_followed_through_random_address_changes	0123-shared-id-leaves
 flowcontrol::tests::should_update_max_data_at	0124-connection-credit-follows-reads.patch
 tests::a_stream_that_is_read_goes_on_beside_unread_ones	0124-connection-credit-follows-reads.patch
 tests::room_is_left_while_a_stream_waits_for_a_gap	0125-receive-room-ffi.patch
+stream::recv_buf::tests::small_neighbours_are_joined	0127-received-pieces-are-bounded.patch
+stream::recv_buf::tests::full_size_frames_are_not_copied	0127-received-pieces-are-bounded.patch
+stream::recv_buf::tests::pieces_with_gaps_have_a_limit	0127-received-pieces-are-bounded.patch
+stream::recv_buf::tests::pieces_that_were_read_leave_no_room_for_more	0127-received-pieces-are-bounded.patch
+stream::recv_buf::tests::waiting_pieces_are_visited_a_few_times	0127-received-pieces-are-bounded.patch
+stream::recv_buf::tests::a_repeated_frame_is_not_kept_for_its_last_octet	0127-received-pieces-are-bounded.patch
+stream::recv_buf::tests::joined_pieces_read_as_sent	0127-received-pieces-are-bounded.patch
+tests::too_many_gaps_in_a_stream_close_the_connection	0127-received-pieces-are-bounded.patch
+tests::many_small_frames_without_gaps_are_read	0127-received-pieces-are-bounded.patch
+tests::too_many_gaps_in_crypto_data_close_the_connection	0127-received-pieces-are-bounded.patch
+path::tests::lost_challenges_are_asked_again_ever_more_rarely	0128-lost-challenges-are-paced.patch
+path::tests::a_late_answer_proves_a_path_its_client_gave_up	0129-late-answer-counts.patch
+path::tests::a_late_answer_does_not_prove_a_path_its_server_gave_up	0129-late-answer-counts.patch
+path::tests::the_answers_a_path_waits_for_have_a_limit	0129-late-answer-counts.patch

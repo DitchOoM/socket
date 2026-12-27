@@ -32,6 +32,9 @@ internal sealed interface CarryingSocket {
     ) : CarryingSocket
 }
 
+/** Whether a datagram that came on the path under test is with quiche, which has not said yet whether it is the peer's. */
+private enum class Tested { Quiet, Fed }
+
 /** What a client does without its carrying socket. */
 internal enum class SocketLoss {
     /** It asks for another and lives on, bounded by its idle timeout. */
@@ -67,6 +70,7 @@ internal class ClientPaths(
         get() = state.move
         set(value) = state.stands(value)
     private var socket: CarryingSocket = CarryingSocket.Open
+    private var tested = Tested.Quiet
     private val events = PathEvents(q, factory)
     private val peer = TowardPeer(q, opened)
     private val ears = PeerHearing(q)
@@ -104,11 +108,32 @@ internal class ClientPaths(
         now: Nanos,
     ): RecvFrom {
         ears.arrived()
-        if (move.readOn(on) == ReadOn.Second) return move.second().info
+        if (move.readOn(on) ==
+            ReadOn.Second
+        ) {
+            return move.second().info.also { if (move is Move.Probing || move is Move.Stranded) tested = Tested.Fed }
+        }
         if (move.carrying().socket != on) return costs.leftOr(on, move.carrying()).info
         state.heard()
         silence.answered(now)
+        if (move is Move.Landing) tested = Tested.Fed
         return move.carrying().info
+    }
+
+    /**
+     * Quiche read the datagram [recvFrom] was asked for: a packet of the peer's on the path under test shows that it carries, and it is
+     * asked at the first pace again. Quiche's count is asked, as anybody can send a datagram there.
+     */
+    fun fed() {
+        if (tested == Tested.Quiet) return
+        tested = Tested.Quiet
+        move =
+            move.paced {
+                when (it.hopes()) {
+                    Hopes.High -> it
+                    Hopes.Lower -> it.heard(q.questions())
+                }
+            }
     }
 
     fun window(full: Window): Window = move.window(full)
@@ -196,12 +221,12 @@ internal class ClientPaths(
                     // The old path is dark: nothing waits for the new one's validation; quiche carries on it from this pass (RFC 9000 §9.2).
                     true -> switchAtOnce(now, from, at, asked.toward)
                     false -> {
-                        move = Move.Probing(from, at, 0, validation.cadenceToward(now, asked.toward), asked.toward)
+                        move = Move.Probing(from, at, 0, validation.cadenceToward(now, asked.toward, Pace.begins(now)), asked.toward)
                         MoveAnswer.Following
                     }
                 }
             is ProbeOutcome.Rejected -> {
-                move = Move.Stranded(from, at, Unprobed.NoSpareId, q.retryAt(now, 0), asked.toward)
+                move = Move.Stranded(from, at, Unprobed.NoSpareId, q.retryAt(now, 0, Pace.begins(now)), asked.toward)
                 val final = probed.endsMove(hearing) && asked.toward.need == Need.Required && socket is CarryingSocket.Open
                 if (final) MoveAnswer.NoUsablePath else MoveAnswer.Following
             }
@@ -263,6 +288,12 @@ internal class ClientPaths(
 
     /** The OS reports another usable network under the socket: the move is followed afresh ([Move.onNewNetwork]). */
     fun networkChanged(now: Nanos) = run { move = move.onNewNetwork(now) }
+
+    /**
+     * The OS said something at [now] that names no other network for the socket: the path under test is asked at once, at the first pace again.
+     * The validations that failed still count, as nothing says that they were of another network.
+     */
+    fun networkSpoke(now: Nanos) = run { move = move.paced { it.reported(now) } }
 
     /** The loop refused the socket [ticket] names: the move that asked for it ends, and the connection stays where it is. */
     fun refused(ticket: SocketTicket): SecondHeld =
@@ -352,7 +383,7 @@ internal class ClientPaths(
                                 open.from,
                                 open.to,
                                 open.failed,
-                                validation.cadenceToward(now, open.toward),
+                                validation.cadenceToward(now, open.toward, open.cadence.pace),
                                 open.toward,
                             )
                     }
@@ -362,9 +393,12 @@ internal class ClientPaths(
                         return SocketLoss.Replacing
                     }
                     when (peer.probe(open.at)) {
-                        is ProbeOutcome.Probed -> Move.Probing(open.from, open.at, open.retry.failed, q.cadenceFrom(now), open.toward)
+                        is ProbeOutcome.Probed -> {
+                            val failed = open.retry.failed
+                            Move.Probing(open.from, open.at, failed, q.cadenceFrom(now, open.retry.pace), open.toward)
+                        }
                         is ProbeOutcome.Rejected -> {
-                            move = open.again(Retry(now, open.retry.failed))
+                            move = open.again(Retry(now, open.retry.failed, open.retry.pace, now))
                             return SocketLoss.Replacing
                         }
                     }
@@ -375,7 +409,8 @@ internal class ClientPaths(
         return when (peer.migrate(probing.to)) {
             is MigrateOutcome.Migrated -> {
                 peer.requeue(probing.from)
-                move = Move.Landing(probing.from, probing.to, probing.toward, Promotion.Validating(probing.failed, probing.cadence))
+                val validating = Promotion.Validating(probing.failed, probing.cadence.at(probing.cadence.pace.counting(q.questions())))
+                move = Move.Landing(probing.from, probing.to, probing.toward, validating)
                 SocketLoss.CarriedOn
             }
             is MigrateOutcome.Rejected -> SocketLoss.Replacing
@@ -405,7 +440,14 @@ internal class ClientPaths(
         return when (peer.migrate(landing.from)) {
             is MigrateOutcome.Migrated -> {
                 peer.requeue(landing.to)
-                val left = Move.Stranded(landing.from, landing.to, Unprobed.ValidationFailed, Retry(now, 0), landing.toward)
+                val left =
+                    Move.Stranded(
+                        landing.from,
+                        landing.to,
+                        Unprobed.ValidationFailed,
+                        Retry(now, 0, Pace.begins(now), now),
+                        landing.toward,
+                    )
                 ask(now, costs.abandon(left), wanted.leaving(socket))
             }
             is MigrateOutcome.Rejected -> Opening.AfterLanding
@@ -456,11 +498,11 @@ internal class ClientPaths(
                 // What the dark path had in flight is resent on the new one in this pass, not at the next timer (the same as a landing's).
                 peer.requeue(from)
                 silence.newPath(now)
-                move = Move.Landing(from, at, toward, Promotion.Validating(0, q.cadenceFrom(now)))
+                move = Move.Landing(from, at, toward, Promotion.Validating(0, q.cadenceFrom(now, Pace.begins(now))))
                 MoveAnswer.FollowingAtOnce
             }
             is MigrateOutcome.Rejected -> {
-                move = Move.Probing(from, at, 0, q.cadenceFrom(now), toward)
+                move = Move.Probing(from, at, 0, q.cadenceFrom(now, Pace.begins(now)), toward)
                 MoveAnswer.Following
             }
         }

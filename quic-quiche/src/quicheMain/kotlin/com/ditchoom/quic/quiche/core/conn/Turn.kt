@@ -158,7 +158,7 @@ internal class Turn(
         when (c.network.changed(change)) {
             NetworkStep.Nudge -> c.networkUsable(now)
             NetworkStep.Wait -> Unit
-            NetworkStep.Probe -> c.probeNow()
+            NetworkStep.Probe -> c.networkSpoke(now)
         }
     }
 

@@ -51,7 +51,7 @@ internal enum class NetworkStep {
     Nudge,
 
     /**
-     * Probe the socket it has, at once: a peer that answers shows the report was stale, and a socket that cannot send fails
+     * Probe the socket it has, and the path a move is testing, at once: a peer that answers shows the report was stale, and a socket that cannot send fails
      * on its own, and is replaced or ends the connection ([OnSocketLoss][com.ditchoom.quic.quiche.core.udp.OnSocketLoss]). Nothing moves and no other network is used.
      */
     Probe,

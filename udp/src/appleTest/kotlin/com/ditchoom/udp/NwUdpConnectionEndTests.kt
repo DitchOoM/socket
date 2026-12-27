@@ -7,6 +7,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
@@ -23,6 +24,8 @@ import kotlinx.coroutines.yield
 import platform.Foundation.NSData
 import platform.Network.nw_connection_t
 import platform.posix.EADDRINUSE
+import platform.posix.EMFILE
+import platform.posix.ENFILE
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -81,6 +84,47 @@ class NwUdpConnectionEndTests {
         }
 
     @Test
+    fun aPathThatHasNoNetworkEndsNothing() =
+        played {
+            val waiting = receiving()
+            first.says(NW_STATE_WAITING, pathStatus = NW_PATH_UNSATISFIED)
+            yield()
+            assertFalse(waiting.isCompleted)
+            assertTrue(channel.isOpen)
+            channel.close()
+            assertClosed(waiting)
+        }
+
+    /** The replacement waits for a socket the process has no descriptor for: nothing frees one, so the channel ends, with the errno as its reason. */
+    @Test
+    fun aReplacementThatWaitsForNoDescriptorIsTheEndWithItsErrno() =
+        played {
+            replaceNow()
+            val waiting = receiving()
+            first.says(NW_STATE_CANCELLED)
+            first.next.says(NW_STATE_WAITING, NW_ERROR_DOMAIN_POSIX, EMFILE)
+            yield()
+            assertTrue(waiting.isCompleted, "the receive still waits")
+            assertEquals(DatagramCloseReason.OsError(EMFILE), assertIs<CopiedReceive.Closed>(waiting.await()).reason)
+            assertFalse(channel.isOpen)
+            assertEquals(1, first.next.cancels)
+            val after = receiving()
+            yield()
+            assertTrue(after.isCompleted)
+            assertEquals(DatagramCloseReason.OsError(EMFILE), assertIs<CopiedReceive.Closed>(after.await()).reason)
+        }
+
+    @Test
+    fun aFileTableThatIsFullEndsTheChannelToo() =
+        played {
+            val waiting = receiving()
+            first.says(NW_STATE_WAITING, NW_ERROR_DOMAIN_POSIX, ENFILE)
+            yield()
+            assertTrue(waiting.isCompleted, "the receive still waits")
+            assertEquals(DatagramCloseReason.OsError(ENFILE), assertIs<CopiedReceive.Closed>(waiting.await()).reason)
+        }
+
+    @Test
     fun aCloseBeforeTheReplacementIsStartedEndsAtTheOldOnesCancel() =
         played {
             replaceNow()
@@ -126,6 +170,60 @@ class NwUdpConnectionEndTests {
             repeat(6) { next.says(NW_STATE_WAITING, NW_ERROR_DOMAIN_POSIX, EADDRINUSE) }
             assertClosed(waiting)
             assertEquals(1, next.cancels)
+        }
+
+    /** The one that takes any port is refused for its port as well: Network.framework leaves it waiting, and it is not asked to try again. */
+    @Test
+    fun anyPortThatIsInUseTooIsTheEnd() =
+        played {
+            replaceNow()
+            val waiting = receiving()
+            first.says(NW_STATE_CANCELLED)
+            val samePort = first.next
+            repeat(6) { samePort.says(NW_STATE_WAITING, NW_ERROR_DOMAIN_POSIX, EADDRINUSE) }
+            samePort.says(NW_STATE_CANCELLED)
+            val anyPort = samePort.next
+            assertEquals(listOf(true, false), listOf(samePort, anyPort).map { it.askedForThePort })
+            anyPort.says(NW_STATE_WAITING, NW_ERROR_DOMAIN_POSIX, EADDRINUSE)
+            assertClosed(waiting)
+            assertFalse(channel.isOpen)
+            assertEquals(1, anyPort.cancels)
+        }
+
+    /** Two states can be told at once: the port refused once more while its connection is being replaced is no end, any port may be free. */
+    @Test
+    fun aPortRefusedAgainWhileAnyPortIsBeingAskedForIsNotTheEnd() =
+        played {
+            replaceNow()
+            val waiting = receiving()
+            first.says(NW_STATE_CANCELLED)
+            val samePort = first.next
+            samePort.whenReplaced = { samePort.says(NW_STATE_WAITING, NW_ERROR_DOMAIN_POSIX, EADDRINUSE) }
+            repeat(6) { samePort.says(NW_STATE_WAITING, NW_ERROR_DOMAIN_POSIX, EADDRINUSE) }
+            assertTrue(channel.isOpen)
+            samePort.says(NW_STATE_CANCELLED)
+            assertEquals(1, samePort.next.starts)
+            channel.close()
+            assertClosed(waiting)
+        }
+
+    /** It got its port and carried: a port refused later, as when the route moves, is asked for again, like the first one's. */
+    @Test
+    fun aConnectionThatCarriedFromAnyPortAsksAgainWhenThatPortIsRefusedLater() =
+        played {
+            replaceNow()
+            val waiting = receiving()
+            first.says(NW_STATE_CANCELLED)
+            val samePort = first.next
+            repeat(6) { samePort.says(NW_STATE_WAITING, NW_ERROR_DOMAIN_POSIX, EADDRINUSE) }
+            samePort.says(NW_STATE_CANCELLED)
+            val anyPort = samePort.next
+            anyPort.says(NW_STATE_READY)
+            anyPort.says(NW_STATE_WAITING, NW_ERROR_DOMAIN_POSIX, EADDRINUSE)
+            assertTrue(channel.isOpen)
+            assertEquals(listOf(1_000_000L), anyPort.timers.map { it.nanos })
+            channel.close()
+            assertClosed(waiting)
         }
 
     /** A connection that was never started tells nobody that it is over, so nothing of ours may hang on it. */
@@ -277,7 +375,14 @@ private class Wire : NwUdpWire {
     var cancels = 0
         private set
     var replacements = true
+
+    /** Whether it was made to have the port of the one before it. */
+    var askedForThePort = false
+        private set
     var whenStarted: () -> Unit = {}
+
+    /** Runs while its replacement is made, before that takes over. */
+    var whenReplaced: () -> Unit = {}
     val asked = ArrayList<Asked>()
     val timers = ArrayList<Timer>()
     var handlers = 0
@@ -288,7 +393,8 @@ private class Wire : NwUdpWire {
         code: Int,
         domain: Int = 0,
         errorCode: Int = 0,
-    ) = state.changed(code, domain, errorCode, NW_PATH_SATISFIED, NW_UNSATISFIED_NO_REASON)
+        pathStatus: Int = NW_PATH_SATISFIED,
+    ) = state.changed(code, domain, errorCode, pathStatus, NW_UNSATISFIED_NO_REASON)
 
     override fun onState(handler: NwStateHandler) {
         handlers++
@@ -319,7 +425,8 @@ private class Wire : NwUdpWire {
 
     override fun inPlaceOf(keepPort: Boolean): NwReplacement {
         if (!replacements) return NwReplacement.None
-        next = Wire()
+        next = Wire().also { it.askedForThePort = keepPort }
+        whenReplaced()
         return NwReplacement.Made(next)
     }
 

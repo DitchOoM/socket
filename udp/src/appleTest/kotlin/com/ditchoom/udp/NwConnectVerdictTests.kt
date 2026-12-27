@@ -1,9 +1,15 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.udp
 
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramRefusal
+import platform.posix.EADDRINUSE
 import platform.posix.ENETUNREACH
 import platform.posix.ETIMEDOUT
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 /**
  * NW parks a connection with no viable path in `waiting` — an IPv6 peer over IPv4-only Wi-Fi — and a
@@ -33,6 +39,24 @@ class NwConnectVerdictTests {
             NwConnectVerdict.Failed(UdpConnectError.Unreachable(ENETUNREACH)),
             nwConnectVerdict(NW_STATE_WAITING, posix, ENETUNREACH, NW_PATH_SATISFIABLE, NW_UNSATISFIED_NO_REASON),
         )
+    }
+
+    /** Network.framework waits for the socket that holds the port to be closed, however long that is. */
+    @Test
+    fun aWaitForAPortAnotherSocketHoldsFails() {
+        assertEquals(
+            NwConnectVerdict.Failed(UdpConnectError.AddressInUse(EADDRINUSE)),
+            nwConnectVerdict(NW_STATE_WAITING, posix, EADDRINUSE, NW_PATH_SATISFIED, NW_UNSATISFIED_NO_REASON),
+        )
+    }
+
+    /** What ends a link whose any-port replacement was refused: a QUIC client that asks for another socket when its network is gone does so here. */
+    @Test
+    fun aConnectionThatEndedForWantOfAPortReadsAsAGoneNetwork() {
+        val ended = nwConnectVerdict(NW_STATE_FAILED, posix, EADDRINUSE, NW_PATH_SATISFIED, NW_UNSATISFIED_NO_REASON)
+        val refusal = refusalOfConnect(assertIs<NwConnectVerdict.Failed>(ended).error)
+        assertEquals(DatagramRefusal.Address.InUse, refusal)
+        assertEquals(DatagramRefusal.LinkRefusal.NetworkGone, refusal.forPass())
     }
 
     @Test

@@ -14,9 +14,9 @@ import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.loop.Telling
+import com.ditchoom.quic.quiche.core.path.HopesForNews
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
-import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
 import com.ditchoom.quic.quiche.core.path.Told
 import com.ditchoom.quic.quiche.core.time.RttPrior
@@ -185,7 +185,7 @@ internal class ClientFeed(
  * bounded by the idle timeout. Each time the connection declares its path silent it asks for a fresh port on the route's
  * address ([FeedTarget.rebind]), however many declarations came while the feed was busy, and the connection takes it
  * only if the path is still silent when the ask arrives. Whatever else the platform says while the path is silent has the
- * connection probe it once ([NewsProbe]).
+ * connection probe it once ([NewsProbe]); a path moved to and not heard yet counts as silent there.
  * Where the socket is, the feed reads at each input from what its loop publishes ([FeedTarget.carried]), which wakes it
  * at each change. While the caller asks for a standby link, or once an answer is late, ([FeedTarget.standby]) the feed holds it ([StandbyWatch]):
  * a silence moves onto it through the same rebind, its socket pinned to it, and while it carries the default route is
@@ -243,10 +243,10 @@ internal fun CoroutineScope.feedNetwork(
                     emit(FeedInput.Woken(RouteQuestion()))
                 }
             }
-        // What the platform says without another reading only matters to a silent path, and the feed is not woken for it otherwise.
+        // What the platform says without another reading only matters to a path that does not answer, and the feed is not woken for it otherwise.
         val said =
             monitor.observationCount
-                .filter { target.news.read() is PathNews.Silent }
+                .filter { target.news.told().hopes == HopesForNews.Yes }
                 .map(FeedInput::Said)
         try {
             standby.take(defaultRouteOf(judged.state), this, target, poke)
@@ -293,7 +293,7 @@ internal fun CoroutineScope.feedNetwork(
                         }
                     is FeedInput.ProbeDue -> target.probeOwed(monitor.state.value, probe, input.armed)
                     is FeedInput.Woken -> {
-                        if (target.news.read() !is PathNews.Silent) probe.answered()
+                        if (target.news.told().hopes == HopesForNews.No) probe.answered()
                         val state = judged.state
                         if (state is NetworkState.Up && watch.unjudged(target.carried.read())) {
                             // The socket that landed is news, and the route is not: what the platform said last was asked about.

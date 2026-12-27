@@ -196,6 +196,15 @@ internal fun Route.turnedAt(): Nanos =
         is Route.Demux -> demux.turnedAt()
     }
 
+/** The [held] datagrams [turn] wrote were handed to the socket, which left [refused] of them: a client's connection records whether it has room. */
+internal fun Route.handedOver(
+    held: Int,
+    refused: Int,
+) = when (this) {
+    is Route.Fixed -> conn.handedOver(held, refused)
+    is Route.Demux -> Unit
+}
+
 /** What [turn] wrote was sent: the loop leaves the route's connections; [Collected.MoreWaiting] when one has work again. */
 internal fun Route.sent(): Collected =
     when (this) {
@@ -223,7 +232,9 @@ internal inline fun Route.serveAndSend(
         // The readings the serves made: a second serve is common (an ACK that waited for the pass's reply), and costs no reading more.
         val at = turnedAt()
         if (served++ == 0) began = at
-        if (send.pending > 0) flush()
+        val held = send.pending
+        if (held > 0) flush()
+        handedOver(held, send.pending)
         if (send.pending > 0) return
         // Only now may a caller enter and send: what the loop wrote is on the wire ahead of it.
         val left = sent()

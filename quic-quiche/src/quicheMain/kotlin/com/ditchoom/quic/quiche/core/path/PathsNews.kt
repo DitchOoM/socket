@@ -35,6 +35,9 @@ internal sealed interface PathNews {
  */
 internal enum class Leave { Impossible, Possible }
 
+/** Whether the peer was heard on the active path since quiche took it. One it was not heard on yet reads [PathNews.Answering], as nothing is overdue there. */
+internal enum class Proven { Yes, NotYet }
+
 /**
  * How the connection wakes its network feed: one wake pending at most, sent without waiting and without a lock. The
  * feed reads the cells it is woken for, so a wake that finds one already pending loses nothing.
@@ -68,6 +71,18 @@ internal value class Told(
 
     val silences: Long get() = bits ushr NEWS_BITS
 
+    val proven: Proven get() = if ((bits and UNPROVEN) == 0L) Proven.Yes else Proven.NotYet
+
+    /** Whether what the platform says of its network may be the sign that the path carries again: it is silent, or was never heard. */
+    val hopes: HopesForNews get() = if (news is PathNews.Silent || proven == Proven.NotYet) HopesForNews.Yes else HopesForNews.No
+
+    /** This, of an active path [proven] or not. */
+    fun provenAs(proven: Proven): Told =
+        when (proven) {
+            Proven.Yes -> Told(bits and UNPROVEN.inv())
+            Proven.NotYet -> Told(bits or UNPROVEN)
+        }
+
     val leave: Leave get() = if ((bits and LEAVE) == 0L) Leave.Impossible else Leave.Possible
 
     /** This, told [now], and whether the path could be [leave]t. */
@@ -75,7 +90,7 @@ internal value class Told(
         now: PathNews,
         leave: Leave,
     ): Told {
-        val could = if (leave == Leave.Possible) LEAVE else 0L
+        val could = (if (leave == Leave.Possible) LEAVE else 0L) or (bits and UNPROVEN)
         return when (now) {
             is PathNews.Silent -> Told((stopped() shl NEWS_BITS) or could or SILENT)
             is PathNews.Late -> Told((stopped() shl NEWS_BITS) or could or LATE)
@@ -91,9 +106,13 @@ internal value class Told(
         const val LATE = 2L
         const val NEWS_MASK = 3L
         const val LEAVE = 4L
-        const val NEWS_BITS = 3
+        const val UNPROVEN = 8L
+        const val NEWS_BITS = 4
     }
 }
+
+/** Whether a word of the platform's is worth a probe of the active path. */
+internal enum class HopesForNews { No, Yes }
 
 /**
  * The edge's reading of a connection's [PathNews]: written inside the connection on each change, read on any thread,
@@ -116,6 +135,9 @@ internal class PathNewsCell(
         told.store(told().then(now, leave).bits)
         wake.poke()
     }
+
+    /** The active path is [proven] or not yet: read with the platform's next word, and no reason to wake the feed. */
+    fun tell(proven: Proven) = told.store(told().provenAs(proven).bits)
 }
 
 /**

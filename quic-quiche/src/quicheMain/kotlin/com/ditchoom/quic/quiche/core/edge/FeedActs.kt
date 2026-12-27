@@ -9,17 +9,17 @@ import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.loop.Telling
+import com.ditchoom.quic.quiche.core.path.HopesForNews
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
-import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.hostLiteral
 
 // What the network feed asks of its connection for each step it judges: a move, a rehome, a rebind, or the way back.
 
-/** The platform, whose network is [state], said something: a silent path is probed for it, as often as [probe] lets it. */
+/** The platform, whose network is [state], said something: a path that is silent, or was not heard yet, is probed for it, as often as [probe] lets it. */
 internal fun FeedTarget.newsProbed(
     state: NetworkState,
     probe: NewsProbe,
@@ -36,8 +36,8 @@ internal fun FeedTarget.probeOwed(
     if (probe.due(armed) == NewsAsks.Probe && probed(state)) network(NetworkChange.News)
 }
 
-/** Only a silent path is probed for news, and only over a network there is. */
-private fun FeedTarget.probed(state: NetworkState): Boolean = state is NetworkState.Up && news.read() is PathNews.Silent
+/** Only a path that does not answer is probed for news, and only over a network there is. */
+private fun FeedTarget.probed(state: NetworkState): Boolean = state is NetworkState.Up && news.told().hopes == HopesForNews.Yes
 
 /** The return schedule fell due: the default route the platform names is asked, from a second socket. */
 internal suspend fun FeedTarget.returnAsked(

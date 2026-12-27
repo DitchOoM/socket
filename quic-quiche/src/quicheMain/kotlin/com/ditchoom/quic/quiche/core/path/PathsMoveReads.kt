@@ -10,13 +10,39 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
 /**
  * This move on another usable network: what failed on the network before says nothing of this one, so a stranded
- * endpoint is probed again at [now] and the move backs off afresh.
+ * endpoint is probed again at [now], one being validated is asked at the first pace again, and the move backs off afresh.
  */
 internal fun Move.onNewNetwork(now: Nanos): Move =
     when (this) {
-        is Move.Stranded -> Move.Stranded(from, at, why, Retry(now, 0), toward)
-        is Move.Probing -> Move.Probing(from, to, 0, cadence, toward)
-        is Move.Settled, is Move.Asked, is Move.Landing -> this
+        is Move.Stranded -> retry.pace.reported(now).let { Move.Stranded(from, at, why, Retry(later(now, it.next), 0, it, now), toward) }
+        is Move.Probing -> Move.Probing(from, to, 0, cadence.at(cadence.pace.reported(now)), toward)
+        is Move.Landing -> paced { it.reported(now) }
+        is Move.Settled, is Move.Asked -> this
+    }
+
+/** This move with the questions about the path it tests at the pace [next] makes of theirs; a stranded one is probed no later than that asks. */
+internal inline fun Move.paced(next: (Pace) -> Pace): Move =
+    when (this) {
+        is Move.Probing ->
+            when (val pace = next(cadence.pace)) {
+                cadence.pace -> this
+                else -> Move.Probing(from, to, failed, cadence.at(pace), toward)
+            }
+        is Move.Landing ->
+            when (val on = promotion) {
+                is Promotion.Validating ->
+                    when (val pace = next(on.cadence.pace)) {
+                        on.cadence.pace -> this
+                        else -> Move.Landing(from, to, toward, Promotion.Validating(on.failed, on.cadence.at(pace)))
+                    }
+                is Promotion.Asked -> this
+            }
+        is Move.Stranded ->
+            when (val pace = next(retry.pace)) {
+                retry.pace -> this
+                else -> again(retry.at(pace))
+            }
+        is Move.Settled, is Move.Asked -> this
     }
 
 /** Hands [each] every endpoint this move holds. */

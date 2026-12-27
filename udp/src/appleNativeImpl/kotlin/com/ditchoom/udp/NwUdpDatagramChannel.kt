@@ -9,6 +9,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -103,6 +104,13 @@ internal class NwUdpDatagramChannel(
         pathStatus: Int,
         unsatisfiedReason: Int,
     ) {
+        // The one wait that nothing ends: no descriptor left for the connection's socket (the connect's rule, [noDescriptorLeft]).
+        // The end carries the errno, the one typed word [DatagramCloseReason] has for it; a dedicated reason would be a public API change.
+        if (code == NW_STATE_WAITING && noDescriptorLeft(domain, errorCode)) {
+            endReason.compareAndSet(DatagramCloseReason.Normal, DatagramCloseReason.OsError(errorCode))
+            terminal.complete(Unit)
+            return
+        }
         if (code != NW_STATE_FAILED && code != NW_STATE_CANCELLED) return
         terminal.complete(Unit)
         if (code == NW_STATE_CANCELLED) gone.tell()
@@ -137,7 +145,12 @@ internal class NwUdpDatagramChannel(
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
     private val scratch = ScratchCell(bufferFactory.stagedIfManaged(), receiveBufferSize)
     private val lender = DatagramLender()
-    private val closedResult = DatagramReceipt.Closed()
+    private val endReason = AtomicReference<DatagramCloseReason>(DatagramCloseReason.Normal)
+    private val closedNormally = DatagramReceipt.Closed()
+
+    /** What every receive after the end answers: the reason the end was told with, [DatagramCloseReason.Normal] when it came with none. */
+    private val closedResult: DatagramReceipt.Closed
+        get() = endReason.value.let { if (it === DatagramCloseReason.Normal) closedNormally else DatagramReceipt.Closed(it) }
 
     private sealed interface Armed {
         data object None : Armed

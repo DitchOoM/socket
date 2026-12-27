@@ -9,26 +9,18 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * A client whose socket moved validates the new path over an 80 ms one-way link that loses the first answers the server
- * sends there, on virtual time. Quiche resends a PATH_CHALLENGE only when the packet carrying it is declared lost and
- * gives up after three such losses; the connection asks for a fresh challenge every 999 ms (the PTO of a path with no
- * RTT sample, RFC 9000 §8.2.1) until the path validates or the validation is abandoned (RFC 9000 §8.2.4), so each lost
- * answer costs about one interval.
+ * sends there, on virtual time. It asks again at the pace a new connection sends Initials (RFC 9000 §8.2.1), two for each wait,
+ * which is twice the one before, quiche's loss timer and the connection's own questions counted together, from one validation of the
+ * path to the next. So the first lost answers cost little, and each one after them more. An answer that is lost and a question of the
+ * server's that arrives show that the path carries, and it is asked at the first pace again: hence no longer for four lost than for three.
  */
 class PathChallengeCadenceTests {
     @Test
-    fun eachLostPathResponseCostsAboutOneChallengeInterval() {
-        for (lost in LOST_ANSWERS) {
+    fun eachLostPathResponseCostsNoMoreThanTheNextWaitOfAnInitial() {
+        for ((lost, bound) in MIGRATED_BY) {
             val replayed = ConditionReplay(move(flowingAfterMove()), 1L, lost).run()
             val took = replayed.moveToMigrated() ?: throw AssertionError("$lost answers lost: never migrated, ${replayed.pathMarks}")
-            val bound = INTERVAL * (lost + 1) + ROUND_TRIP
             assertTrue(took <= bound, "$lost answers lost: migrated $took after the move, over $bound: ${replayed.pathMarks}")
-            val challenged = replayed.pathMarks.filter { it.phase == "Challenged" }.map { it.at }
-            if (lost < QUICHE_RESENDS) continue
-            assertTrue(challenged.isNotEmpty(), "$lost answers lost: no fresh challenge was asked: ${replayed.pathMarks}")
-            for ((a, b) in challenged.zipWithNext()) {
-                if (b - a > INTERVAL * 2) continue // a new validation started between the two
-                assertTrue(b - a in INTERVAL - SLACK..INTERVAL + SLACK, "fresh challenges $a and $b are not one interval apart")
-            }
         }
     }
 
@@ -95,23 +87,25 @@ class PathChallengeCadenceTests {
         val IDLE = 30.seconds
         val RUN_FOR = MOVE_AT + IDLE + 5.seconds
         val ONE_WAY = DelayRange(80.milliseconds, 80.milliseconds)
-        val ROUND_TRIP = 160.milliseconds
         val NONE = PerMille(0)
 
-        /** Quiche's own three resends answer up to the third lost answer; past it only fresh challenges do. */
-        val LOST_ANSWERS = listOf(1, 3, 4, 5, 6, 8)
-        const val QUICHE_RESENDS = 3
-
-        /** RFC 9002's PTO of a path with no RTT sample in the Initial space: 333 ms + 4 × 166.5 ms. */
-        val INTERVAL = 999.milliseconds
-        val SLACK = 5.milliseconds
+        /** How many answers in a row are lost, and by when the client has migrated: at the next question's answer, and a pass. */
+        val MIGRATED_BY =
+            listOf(
+                1 to 640.milliseconds,
+                3 to 3_540.milliseconds,
+                4 to 3_540.milliseconds,
+                5 to 5_750.milliseconds,
+                6 to 5_790.milliseconds,
+                8 to 11_840.milliseconds,
+            )
 
         /** Three of the new path's PTO, 1,024 ms, and a pass. */
         val FIRST_ABANDON = 3_100.milliseconds
         const val PATH_PROBE = 1200
 
-        /** About one probe per two seconds over the idle timeout: the cadence of a validation, then backed-off retries. */
-        const val MOST_PROBES = 20
+        /** Over the idle timeout: the waits double within a validation and between them. */
+        const val MOST_PROBES = 10
 
         /** RFC 9002's kInitialRtt: the round trip of a path with no sample. */
         val INITIAL_RTT = 333.milliseconds

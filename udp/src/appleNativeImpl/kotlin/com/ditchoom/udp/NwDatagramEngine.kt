@@ -132,7 +132,7 @@ private class NwLinkInTheMaking(
 }
 
 /** What a started connection's state makes of its open. */
-private sealed interface NwStanding {
+internal sealed interface NwStanding {
     data object Starting : NwStanding
 
     class Done(
@@ -141,7 +141,7 @@ private sealed interface NwStanding {
 }
 
 /** What [state] makes of this link's open: a ready one is armed and carries, an ended one is let go. */
-private fun NwDatagramLink.standingAt(
+internal fun NwDatagramLink.standingAt(
     state: NwLinkState,
     peer: PeerKey,
 ): NwStanding =

@@ -1,0 +1,211 @@
+Patch:  lost-challenges-are-paced
+For:    A path under validation whose challenges are lost while another path of the connection carries traffic is asked again at the pace of
+        an Initial (RFC 9000 section 8.2.1), not once for each round trip of the other path.
+Proof:  PathQuestionPaceTests.aDeadPathBesideOneThatCarriesIsAskedAFewTimes; ServerPathChallengeRetryTests;
+        cargo test -p quiche --lib: lost_challenges_are_asked_again_ever_more_rarely
+Kind:   fix of our own 0019-lost-challenge-is-asked-again.patch
+Order:  Applied after 0092-unanswered-challenge-is-asked-again.patch, whose text it edits beside.
+
+Details:
+
+  The Application Data packet number space is one for all paths, so an acknowledgement of packets sent on the path that carries makes loss
+  detection declare the challenge on the other one lost. `lost-challenge-is-asked-again` asked again at once, each time: a path that carries
+  nothing was asked 33 times in 9 s, 1,200 bytes each, beside a path of 60 ms with one request at a time.
+
+  - The first challenge declared lost is asked again at once, as before: one lost datagram costs no more than it did.
+  - From the second on the wait is two, four, eight, sixteen probe timeouts of the path after the lost one was sent, and no less than 1,024 ms.
+    `Path::socket_ask_after_loss_timer` counts in `timeout`, `Path::socket_ask_after_loss` runs in `on_timeout`.
+  - As before these losses are not counted towards the failure of the path.
+  - An answer, a failure, the end of the validation, or a server's wait for allowance begins the count anew.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -7927,6 +7927,13 @@ impl<F: BufFactory> Connection<F> {
+                 .filter_map(|(_, p)| p.socket_ask_again_timer(self.is_server))
+                 .min();
+ 
++            // socket-lost-challenges-are-paced
++            let ask_after_loss_timer = self
++                .paths
++                .iter()
++                .filter_map(|(_, p)| p.socket_ask_after_loss_timer(self.is_server))
++                .min();
++
+             let key_update_timer = self.crypto_ctx[packet::Epoch::Application]
+                 .key_update
+                 .as_ref()
+@@ -7945,6 +7952,7 @@ impl<F: BufFactory> Connection<F> {
+                 path_timer,
+                 left_path_timer,
+                 ask_again_timer,
++                ask_after_loss_timer,
+                 key_update_timer,
+                 size_search_timer,
+             ];
+@@ -8117,6 +8125,7 @@ impl<F: BufFactory> Connection<F> {
+         for (_, p) in self.paths.iter_mut() {
+             let elsewhere = usable_paths > p.usable() as usize; // socket-spent-allowance-waits
+             p.socket_ask_again(self.is_server, elsewhere, carrying_pto, now);
++            p.socket_ask_after_loss(self.is_server, now); // socket-lost-challenges-are-paced
+         }
+ 
+         // Notify timeout events to the application.
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -276,6 +276,11 @@ pub struct Path {
+     /// socket-unanswered-challenge-asked-again: when the answer to a challenge the peer acknowledged is overdue.
+     socket_answer_missing: Option<Instant>,
+ 
++    // socket-lost-challenges-are-paced: how many challenges of this validation loss
++    // detection declared lost, and when the next one is due after the second of them.
++    socket_challenges_lost: u32,
++    socket_ask_after_loss: Option<Instant>,
++
+     /// Whether the connection tries to migrate to this path, but it still needs
+     /// to be validated.
+     migrating: bool,
+@@ -355,6 +360,8 @@ impl Path {
+             socket_left_size: None, // socket-size-search-for-datagrams
+             socket_let_go: false,   // socket-client-releases-left-paths
+             socket_answer_missing: None, // socket-unanswered-challenge-asked-again
++            socket_challenges_lost: 0, // socket-lost-challenges-are-paced
++            socket_ask_after_loss: None, // socket-lost-challenges-are-paced
+             migrating: false,
+             needs_ack_eliciting: false,
+         }
+@@ -582,6 +589,7 @@ impl Path {
+         self.promote_to(PathState::Validating);
+         self.challenge_requested = false;
+         self.socket_answer_missing = None; // socket-unanswered-challenge-asked-again
++        self.socket_ask_after_loss = None; // socket-lost-challenges-are-paced
+     }
+ 
+     /// Handles the sending of PATH_CHALLENGE.
+@@ -602,12 +610,39 @@ impl Path {
+     // socket-lost-challenge-asked-again: a challenge loss detection declared lost is forgotten and asked
+     // again, as a loss timer's branch does; it is not counted as a silent path.
+     pub fn socket_challenge_lost(&mut self, data: [u8; 8]) {
+-        let before = self.in_flight_challenges.len();
+-        self.in_flight_challenges.retain(|(d, ..)| *d != data);
+-        if self.in_flight_challenges.len() == before {
++        let Some(at) = self.in_flight_challenges.iter().position(|(d, ..)| *d == data) else {
+             return;
+-        }
++        };
++        let Some((_, _, sent)) = self.in_flight_challenges.remove(at) else {
++            return;
++        };
+         if !self.validated() && !self.validation_failed() && self.active_dcid_seq.is_some() {
++            // socket-lost-challenges-are-paced: acknowledgements of another path's packets declare a challenge lost once
++            // for each round trip there, so only the first is asked again at once.
++            self.socket_challenges_lost += 1;
++            if self.socket_challenges_lost == 1 {
++                self.request_validation();
++            } else {
++                let wait = self.recovery.pto() * (1 << (self.socket_challenges_lost - 1).min(4));
++                self.socket_ask_after_loss = Some(sent + wait.max(SOCKET_NEW_PATH_PTO));
++            }
++        }
++    }
++
++    // socket-lost-challenges-are-paced: none for a path that wants no answer or can ask for none.
++    pub fn socket_ask_after_loss_timer(&self, is_server: bool) -> Option<Instant> {
++        self.socket_ask_after_loss.filter(|_| {
++            self.under_validation() &&
++                !self.challenge_requested &&
++                self.active_dcid_seq.is_some() &&
++                !(is_server && self.socket_left_unvalidated())
++        })
++    }
++
++    // socket-lost-challenges-are-paced: not counted as a silent path, as before.
++    pub fn socket_ask_after_loss(&mut self, is_server: bool, now: Instant) {
++        if self.socket_ask_after_loss_timer(is_server).is_some_and(|at| at <= now) {
++            self.socket_ask_after_loss = None;
+             self.request_validation();
+         }
+     }
+@@ -675,6 +710,7 @@ impl Path {
+             self.probing_lost = 0;
+             self.last_probe_lost_time = None;
+             self.socket_asked_since = None;
++            self.socket_challenges_lost = 0; // socket-lost-challenges-are-paced
+         } else if self.active {
+             self.socket_no_longer_active();
+         }
+@@ -704,6 +740,9 @@ impl Path {
+         self.socket_questions.clear();
+         self.socket_asked_since = None;
+         self.socket_answer_missing = None;
++        // socket-lost-challenges-are-paced
++        self.socket_challenges_lost = 0;
++        self.socket_ask_after_loss = None;
+     }
+ 
+     pub fn on_challenge_received(&mut self, data: [u8; 8]) {
+@@ -1590,6 +1629,62 @@ mod tests {
+ 
+     use super::*;
+ 
++    // socket-lost-challenges-are-paced: a path that asks and has no RTT sample.
++    fn socket_asking_path() -> Path {
++        let config = Config::new(crate::PROTOCOL_VERSION).unwrap();
++        let mut path = Path::new(
++            "127.0.0.1:1234".parse().unwrap(),
++            "127.0.0.1:4321".parse().unwrap(),
++            &RecoveryConfig::from_config(&config),
++            config.path_challenge_recv_max_queue_len,
++            false,
++            None,
++        );
++        path.active_dcid_seq = Some(1);
++        path.active_scid_seq = Some(1);
++        path
++    }
++
++    fn socket_ask(path: &mut Path, question: u8, now: Instant) {
++        path.request_validation();
++        path.add_challenge_sent([question; 8], MIN_CLIENT_INITIAL_LEN, now);
++    }
++
++    #[test]
++    fn lost_challenges_are_asked_again_ever_more_rarely() {
++        let mut path = socket_asking_path();
++        let now = Instant::now();
++        socket_ask(&mut path, 1, now);
++        path.socket_challenge_lost([1; 8]);
++        assert!(path.validation_requested(), "the first lost one is asked again at once");
++
++        let mut waits = Vec::new();
++        for question in 2..8 {
++            socket_ask(&mut path, question, now);
++            path.socket_challenge_lost([question; 8]);
++            assert!(!path.validation_requested());
++            let due = path.socket_ask_after_loss_timer(false).unwrap();
++            path.socket_ask_after_loss(false, due - Duration::from_millis(1));
++            assert!(!path.validation_requested());
++            path.socket_ask_after_loss(false, due);
++            assert!(path.validation_requested());
++            assert_eq!(path.socket_ask_after_loss_timer(false), None);
++            waits.push((due - now).as_nanos() / path.recovery.pto().as_nanos());
++        }
++        assert_eq!(waits, [2, 4, 8, 16, 16, 16]);
++
++        // A challenge that was not lost, or not asked, changes nothing.
++        path.challenge_requested = false;
++        path.socket_challenge_lost([99; 8]);
++        assert!(!path.validation_requested());
++
++        // A server's path that waited for allowance is asked as one that was never asked.
++        path.socket_wait_for_allowance(false);
++        socket_ask(&mut path, 9, now);
++        path.socket_challenge_lost([9; 8]);
++        assert!(path.validation_requested());
++    }
++
+     #[test]
+     fn pmtud_probe_respects_cwnd_during_pto() {
+         let local = "127.0.0.1:1234".parse().unwrap();

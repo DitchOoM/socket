@@ -108,3 +108,6 @@ sim/0089-told-skips.patch  sim
 0124-connection-credit-follows-reads.patch
 0125-receive-room-ffi.patch
 0126-roots-are-the-configs-own.patch
+0127-received-pieces-are-bounded.patch
+0128-lost-challenges-are-paced.patch
+0129-late-answer-counts.patch
