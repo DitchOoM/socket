@@ -161,10 +161,9 @@ abstract class InPlaceReads<A : Any> protected constructor(
     ): Any {
         val scope = scoped()
         val need = maxOf(atLeast, scope.needed)
-        if (need.bytes > mostUnused) {
-            if (scope.needed.bytes > mostUnused) return over(End.Overrun(Limit.HeldBytes, mostUnused.inWholeBytes))
-            if (need.bytes > mostBytes) return LimitExceeded(Limit.HeldBytes, atLeast.toLong(), mostBytes.inWholeBytes)
-        }
+        if (scope.needed.bytes > mostUnused) return over(End.Overrun(Limit.HeldBytes, mostUnused.inWholeBytes))
+        // Asked for more than it can hold in one piece, the link could only answer with less: never asked, whatever [mostUnused] is.
+        if (need.bytes > mostBytes) return LimitExceeded(Limit.HeldBytes, need.toLong(), mostBytes.inWholeBytes)
         // A wait at the end was cancelled part way: the rest is still to come.
         if (scope.rest.hasRemaining()) return restOf(atLeast)
         scope.began = beganOf(policy.toDuration())
