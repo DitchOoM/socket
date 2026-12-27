@@ -26,12 +26,9 @@ Put http-core,sans-io whether a whole unit was taken (:sans-io value), and the H
 Queued sans-io,udp what stands in a transfer board's list (:sans-io), and what queueing on a datagram link handle did (:udp)
 Recording sans-io,trace what a recorder kept at one moment (:sans-io), and a recording the hand-off report reads (:trace)
 Replay http-core,sans-io,sans-io-testkit the replay layer (:sans-io), the replay annotation of the HTTP client API (:http-core), and a conformance row's rerun line (:sans-io-testkit)
-RequestBody http,http3 a double the HTTP/3 work is removing: :http's is the stream a request is written into, :http3's the content itself; the line goes when :http3 takes HttpContent
-SessionState http3,sans-io a double the WebTransport work is removing: the HTTP/3 session model's life cases, against the machine session's six cases (:sans-io); the line goes with the old model
 Step sans-io-call,sans-io-testkit the call interceptor that edits an outgoing head (:sans-io-call), and one step of a conformance script (:sans-io-testkit)
 UdpBatching quic,udp the same idea twice, how many datagrams one system call may carry: :quic.tuning's is the public one and :udp's is the one the sockets read; one of the two goes
 Unclaimed io,udp a holder for what nobody ever takes (:io), and what a shared port does with a datagram no claim covers (:udp)
 WaitEnd quic,testkit when a QUIC read's wait ends (:quic), and how a walk of a test ends (:testkit)
 Wanted io-loop,sans-io what a lane's cell wants re-armed (:io-loop), and what a machine answered an offer of bytes with (:sans-io replay inputs)
 WebTransport http3,webtransport a double the WebTransport work is removing: the HTTP/3 module's own WebTransport model, against the neutral one in :webtransport
-WebTransportCloseInfo http3,webtransport a double the WebTransport work is removing: the HTTP/3 module's own model of a session's end, against the neutral one in :webtransport
