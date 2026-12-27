@@ -2,6 +2,8 @@ iosArm64ApiElements outcome
 iosSimulatorArm64ApiElements outcome
 jsRuntimeElements outcome
 jvmRuntimeElements outcome
+linuxArm64ApiElements outcome
+linuxX64ApiElements outcome
 macosArm64ApiElements outcome
 metadataApiElements outcome
 tvosArm64ApiElements outcome

@@ -6,6 +6,10 @@ jsRuntimeElements http
 jsRuntimeElements http3
 jvmRuntimeElements http
 jvmRuntimeElements http3
+linuxArm64ApiElements http
+linuxArm64ApiElements http3
+linuxX64ApiElements http
+linuxX64ApiElements http3
 macosArm64ApiElements http
 macosArm64ApiElements http3
 metadataApiElements http
