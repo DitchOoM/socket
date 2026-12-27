@@ -220,3 +220,14 @@ tasks.register("distributeBaselineProfile") {
         }
     }
 }
+
+// Every class a committed profile names is in its module's release AAR (scripts/BaselineProfileClassesCheck.java; CI runs it on the
+// published AARs). Red after a rename or a deletion until the profiles are regenerated.
+tasks.register<Exec>("verifyBaselineProfileClasses") {
+    group = "verification"
+    description = "Fails when a baseline profile names a class its module's release AAR does not hold."
+    notCompatibleWithConfigurationCache("reads other projects' outputs; run by hand")
+    dependsOn(libraryModules.map { "$it:bundleReleaseAar" })
+    workingDir = rootProject.projectDir
+    commandLine("java", "scripts/BaselineProfileClassesCheck.java", "--root", rootProject.projectDir.path)
+}

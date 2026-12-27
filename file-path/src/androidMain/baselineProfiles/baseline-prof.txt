@@ -9,7 +9,7 @@ HSPLcom/ditchoom/file/path/FilePath;->access$constructor-impl(Ljava/lang/String;
 HSPLcom/ditchoom/file/path/FilePath;->box-impl(Ljava/lang/String;)Lcom/ditchoom/file/path/FilePath;
 HSPLcom/ditchoom/file/path/FilePath;->constructor-impl(Ljava/lang/String;)Ljava/lang/String;
 HSPLcom/ditchoom/file/path/FilePath;->getName-impl(Ljava/lang/String;)Ljava/lang/String;
-HSPLcom/ditchoom/file/path/FilePath;->getParent-InZN2x4(Ljava/lang/String;)Ljava/lang/String;
+HSPLcom/ditchoom/file/path/FilePath;->getParent-HUAj30o(Ljava/lang/String;)Ljava/lang/String;
 HSPLcom/ditchoom/file/path/FilePath;->getSegments-impl(Ljava/lang/String;)Ljava/util/List;
 HSPLcom/ditchoom/file/path/FilePath;->isAbsolute-impl(Ljava/lang/String;)Z
 HSPLcom/ditchoom/file/path/FilePath;->resolve-ijl6eEc(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;

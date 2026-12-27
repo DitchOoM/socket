@@ -566,6 +566,11 @@ jobs:
       - name: Every AAR with a native library carries the rule that keeps its native methods
         if: ${{ !cancelled() && env.RESOLVED_VERSION != '' }}
         run: java scripts/AarJniRulesCheck.java --repo /tmp/maven-local-merged
+      # A baseline profile names classes by the rules a generated run recorded. A class renamed or deleted since leaves a rule that ART
+      # ignores without a word: every class a module's profile names is in that module's AAR.
+      - name: Every class a baseline profile names is in its module's AAR
+        if: ${{ !cancelled() && env.RESOLVED_VERSION != '' }}
+        run: java scripts/BaselineProfileClassesCheck.java --root . --repo /tmp/maven-local-merged
       # The repo's wrapper with -p: the standalone build gets the same Gradle the library build uses,
       # and its AGP version comes from gradle/libs.versions.toml (see its settings.gradle.kts). The app compiles with exactly that
       # compileSdk, shrinks with R8 and lints.
