@@ -448,10 +448,11 @@ class QuicOptions
          * client authentication yet, see [QuicPeerLeaf]. A server that names none asks for no certificate.
          *
          * Empty (the default) makes a client verify against the default roots: the JVM trust store (`cacerts`), the
-         * system CA bundle on Linux and `/etc/ssl/cert.pem` on macOS (both with what the environment's `SSL_CERT_FILE` and
-         * `SSL_CERT_DIR` name; where there is no certificate at all a connect fails with [NoTrustAnchorsException]), and on iOS/tvOS/watchOS the device's own
-         * trust store through Security.framework (MDM and user roots, OS revocation) — or the bundled Mozilla
-         * roots, if [appleTrustSource] asks for them. On Android the platform's trust manager decides.
+         * system CA bundle on Linux (with what the environment's `SSL_CERT_FILE` and `SSL_CERT_DIR` name; where the JVM or Linux
+         * has no certificate at all a connect fails with [NoTrustAnchorsException]), and with Kotlin/Native on macOS, iOS, tvOS and watchOS the system's own
+         * trust through Security.framework (keychain, MDM and user roots, OS revocation) — or the bundled Mozilla
+         * roots, if [appleTrustSource] asks for them. On Android the platform's trust manager decides, with the app's network
+         * security configuration.
          */
         val trustedCaCertificatesPem: List<String>,
         /**
@@ -548,8 +549,8 @@ class QuicOptions
          */
         val serverCertVerifiers: List<ServerCertVerifier>,
         /**
-         * **Client-side, iOS/tvOS/watchOS**: where the trust anchors come from when [peerVerification] is on and
-         * [trustedCaCertificatesPem] pins none. Defaults to the device's own trust store
+         * **Client-side, Kotlin/Native on macOS/iOS/tvOS/watchOS**: where the trust anchors come from when [peerVerification] is on and
+         * [trustedCaCertificatesPem] pins none. Defaults to the system's own trust
          * ([AppleTrustSource.SystemTrustStore], via Security.framework). Ignored on every other platform.
          */
         val appleTrustSource: AppleTrustSource,

@@ -1,0 +1,135 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
+package com.ditchoom.quic.quiche
+
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.fromHexString
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.CertificateHashVerification
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.trust.AppleTrustSource
+import com.ditchoom.quic.trust.CertificateHash
+import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.connectionScope
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.toKString
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import platform.posix.getenv
+import platform.posix.setenv
+import platform.posix.unsetenv
+import kotlin.test.Test
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Who judges a server's chain, on macOS as on iOS, tvOS and watchOS: the system's trust, unless the options name roots or
+ * a certificate of their own. No keychain and no trust setting is touched.
+ *
+ * What no test here shows, because it takes a real keychain, by hand on a Mac of your own:
+ *  1. make a root and a server certificate it signs, for `localhost`, valid for at most 398 days; serve QUIC with it;
+ *  2. a client with the default options is refused (`UntrustedBySystem`);
+ *  3. in Keychain Access add the root to the login keychain and set "When using this certificate" to "Always Trust":
+ *     a new client connects;
+ *  4. set it to "Never Trust": a new client is refused. Delete the root again.
+ */
+class AppleAsksTheSystemsTrustTests {
+    private val hash = CertificateHash(BufferFactory.deterministic().fromHexString("00".repeat(32)))
+
+    private fun assertAsksTheSystem(options: QuicOptions): Unit = assertSame(appleSystemChainTrust, platformChainTrust(options))
+
+    private fun assertCheckedInTheHandshake(options: QuicOptions): Unit =
+        assertSame(PlatformChainTrust.InHandshake, platformChainTrust(options))
+
+    @Test
+    fun theDefaultOptionsAskTheSystem() = assertAsksTheSystem(QuicOptions.Default)
+
+    @Test
+    fun rootsOfTheCallersOwnAreCheckedInTheHandshake() =
+        assertCheckedInTheHandshake(QuicOptions.Default.withTrustedCaCertificatesPem(listOf("PEM")))
+
+    @Test
+    fun theBundledRootsAreCheckedInTheHandshake() =
+        assertCheckedInTheHandshake(QuicOptions.Default.withAppleTrustSource(AppleTrustSource.BundledMozillaRoots))
+
+    @Test
+    fun aPinnedCertificateIsNoQuestionForTheSystem() {
+        val pinned = QuicOptions.Default.withServerCertificateHashes(listOf(hash))
+        assertCheckedInTheHandshake(pinned)
+        assertCheckedInTheHandshake(pinned.withCertificateHashVerification(CertificateHashVerification.RequireBoth))
+    }
+
+    @Test
+    fun noCheckAskedForIsNoQuestionForTheSystem() =
+        assertCheckedInTheHandshake(QuicOptions.Default.withPeerVerification(PeerVerification.Skipped))
+
+    /**
+     * A server whose certificate a list of roots vouches for and the system does not: `SSL_CERT_FILE` names the file
+     * TLS libraries read in place of `/etc/ssl/cert.pem`, and here it holds the server's own certificate. The connect is refused, by the system.
+     */
+    @Test
+    fun aServerOnlyTheFileOfRootsVouchesForIsRefusedByTheSystem() =
+        recordedTest(timeout = 120.seconds) {
+            AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleAsksTheSystemsTrustTests::class) {
+                AppleSecTrustProbe.runningOnlyWhenSecTrustWorks(AppleAsksTheSystemsTrustTests::class) {
+                    val certificate = AppleTestCerts.requireGenerated("localhost.crt")
+                    val tls = QuicTlsConfig.of(certificate, AppleTestCerts.requireGenerated("localhost.key"))
+                    val refused = withRootsFile(certificate) { withContext(Dispatchers.Default) { connectTo(tls) } }
+                    val chain = assertIs<TrustFailure.Chain>(assertIs<Untrusted>(refused, "the system does not know this server").why)
+                    assertIs<PeerCertificateRejection.UntrustedBySystem>(chain.rejection)
+                }
+            }
+        }
+
+    /** Why a connect to a server with [tls] had no connection; null when it had one. */
+    private suspend fun connectTo(tls: QuicTlsConfig): Failure? =
+        connectionScope {
+            val listener = bindQuic(Quiche, BindTo.Ephemeral, ALPN, tls).getOrElse { throw AssertionError("nothing served: $it") }
+            withContext(Dispatchers.Default) {
+                val serving = launch { listener.serve { } }
+                try {
+                    connectQuic(
+                        Quiche,
+                        Dial("localhost", listener.port),
+                        ALPN,
+                        config = TransportConfig.Default.withConnectTimeout(60.seconds),
+                    ) { }.fold({ null }, { it })
+                } finally {
+                    serving.cancel()
+                }
+            }
+        }
+
+    private inline fun <R> withRootsFile(
+        path: String,
+        block: () -> R,
+    ): R {
+        val before = getenv(ROOTS_FILE)?.toKString()
+        setenv(ROOTS_FILE, path, 1)
+        return try {
+            block()
+        } finally {
+            if (before == null) unsetenv(ROOTS_FILE) else setenv(ROOTS_FILE, before, 1)
+        }
+    }
+
+    private companion object {
+        val ALPN = Alpn("test")
+        const val ROOTS_FILE = "SSL_CERT_FILE"
+    }
+}

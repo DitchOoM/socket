@@ -3072,13 +3072,12 @@ afterEvaluate {
     }
 }
 
-// --- Mozilla CA roots codegen (iOS verifyPeer=true system trust) ---
-// iOS (unlike macOS) ships no filesystem CA store, and quiche/BoringSSL's compiled-in default verify
-// paths resolve nothing there, so verifyPeer=true fails every public-CA handshake. Embed the
+// --- Mozilla CA roots codegen (AppleTrustSource.BundledMozillaRoots) ---
+// On Apple the system's trust judges a server's chain by default and hands out no list of roots. Where BoringSSL checks
+// the chain instead and the caller names no anchors, it needs a list. Embed the
 // curl.se-maintained Mozilla NSS root bundle (vendored at mozilla-ca/cacert.pem, integrity-checked
 // against its published sha256) into the Apple klib as a generated Kotlin constant;
-// WithQuicConnection.apple loads it as the anchor set on the iOS family. macOS keeps using its system
-// store (BoringSSL defaults). Refresh: replace mozilla-ca/cacert.pem (+ .sha256) and rebuild — the
+// DefaultTrustAnchors.apple.kt loads it. Refresh: replace mozilla-ca/cacert.pem (+ .sha256) and rebuild — the
 // task fails if the bundle has fewer than 100 certs (a truncated/garbage download). DO NOT EDIT the
 // generated MozillaCaRoots.kt; it lives in build/ and is regenerated from the vendored PEM.
 val mozillaCaPemFile = projectDir.resolve("mozilla-ca/cacert.pem")

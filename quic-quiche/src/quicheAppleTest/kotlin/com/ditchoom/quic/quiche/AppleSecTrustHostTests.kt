@@ -12,10 +12,9 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * What the SecTrust check (the iOS family's check of a QUIC server, after the handshake) matches a certificate on, by
+ * What the SecTrust check (Apple's check of a QUIC server, after the handshake) matches a certificate on, by
  * the host the client connected to. The certificate under test is its own only anchor, so the verdict is the SSL
- * policy's name check alone: no keychain or trust store is touched, and nothing else can refuse it. Run on macOS
- * too, where the same evaluation is callable though the connect path leaves the check to BoringSSL.
+ * policy's name check alone: no keychain or trust store is touched, and nothing else can refuse it.
  *
  * `ip-san` holds the two loopback addresses and no name, `dns-only` holds `localhost` and no address, `localhost` holds
  * both (`generateLocalhostCert`).

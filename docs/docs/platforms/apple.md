@@ -84,12 +84,12 @@ from a wildcard socket.
 
 ### Certificate verification
 
-QUIC certificates are verified by quiche's BoringSSL, as on every other platform — not by
-`SecTrust`, and not against the keychain. Anchors passed as `QuicOptions.trustedCaCertificatesPem`
-are loaded into BoringSSL and must carry `CA:TRUE`; a missing flag surfaces as an opaque handshake
-failure. With no anchors, macOS verifies against `/etc/ssl/cert.pem` and iOS against a bundled
-Mozilla root set, so MDM-installed roots are not trusted for QUIC. (TCP TLS, by contrast, goes
-through `NWProtocolTLS` and the keychain — see [above](#tcp-and-tls).)
+By default the system judges a QUIC server's certificate chain (`SecTrust`, the keychain), on macOS as on
+iOS, tvOS and watchOS and as it does for [TCP TLS](#tcp-and-tls): a company certificate installed by MDM or by hand is trusted, and one marked
+"Never Trust" is refused. See [QUIC on Apple](../core-concepts/tls-support-matrix.md#quic-on-apple).
+
+Anchors passed as `QuicOptions.trustedCaCertificatesPem` are loaded into quiche's BoringSSL, which then checks the chain in
+the handshake; they must carry `CA:TRUE`, and a missing flag surfaces as an opaque handshake failure.
 
 ## Building
 

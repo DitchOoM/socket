@@ -1,5 +1,3 @@
-@file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
-
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
@@ -8,10 +6,8 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.X509PinFields
 import com.ditchoom.quic.trust.AppleTrustSource
-import kotlin.native.OsFamily
-import kotlin.native.Platform
 
-/** SecTrust after the handshake where the 4.x engine uses it (the iOS family's system store); BoringSSL otherwise. */
+/** SecTrust after the handshake where the system's trust decides ([usesSecTrust]); BoringSSL in the handshake otherwise. */
 internal actual fun platformChainTrust(options: QuicOptions): PlatformChainTrust =
     if (usesSecTrust(options)) appleSystemChainTrust else PlatformChainTrust.InHandshake
 
@@ -31,12 +27,11 @@ internal fun effectiveVerifyPeer(o: QuicOptions): Boolean =
     }
 
 /**
- * Whether SecTrust ([appleSystemChainTrust]) rather than BoringSSL validates the server chain: the iOS
- * family, peer verification on, no pinned anchors or leaf hashes, and [AppleTrustSource.SystemTrustStore].
+ * Whether SecTrust ([appleSystemChainTrust]) rather than BoringSSL validates the server chain, on
+ * every Apple system alike: peer verification on, no pinned anchors or leaf hashes, and [AppleTrustSource.SystemTrustStore].
  */
 internal fun usesSecTrust(o: QuicOptions): Boolean =
-    Platform.osFamily != OsFamily.MACOSX &&
-        o.appleTrustSource == AppleTrustSource.SystemTrustStore &&
+    o.appleTrustSource == AppleTrustSource.SystemTrustStore &&
         o.trustedCaCertificatesPem.isEmpty() &&
         o.serverCertificateHashes.isEmpty() &&
         effectiveVerifyPeer(o)

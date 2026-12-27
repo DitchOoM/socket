@@ -221,7 +221,7 @@ abstract class ServerCertVerifierTestSuite {
     /**
      * The post-handshake chain check is part of the handshake, so it spends the handshake's budget: a verifier that
      * never answers ends the connect as an unanswered handshake does, [com.ditchoom.transport.Unreachable] with a timeout, rather than
-     * leaving a connect waiting on it forever. The platform trust store (iOS SecTrust) is consulted from the same place,
+     * leaving a connect waiting on it forever. The platform trust store (Apple SecTrust) is consulted from the same place,
      * so it is bound the same way.
      */
     @Test

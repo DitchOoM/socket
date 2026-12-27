@@ -4,8 +4,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * The default trust of a system that keeps its CA certificates in files, macOS and Linux: its own, and what the process's
- * environment names. A member of each system runs it; the iOS family asks the system's trust instead.
+ * The default trust of a system that keeps its CA certificates in files, Linux: its own, and what the process's
+ * environment names. Apple's systems ask the system's trust instead.
  */
 abstract class DefaultRootsTestSuite : NativeNamedAnchorsTestSuite() {
     private fun defaultClientOfTheOther() = handshake(options, options, serverIs = other).client

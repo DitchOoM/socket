@@ -50,13 +50,14 @@ sealed interface ServerCertVerdict {
 }
 
 /**
- * Where an iOS, tvOS or watchOS client gets its trust anchors when [QuicOptions.peerVerification] is on and
+ * Where a Kotlin/Native client on macOS, iOS, tvOS or watchOS gets its trust anchors when [QuicOptions.peerVerification] is on and
  * [QuicOptions.trustedCaCertificatesPem] pins none. Other platforms ignore it.
  */
 sealed interface AppleTrustSource {
     /**
-     * The device's trust store via `SecTrustEvaluateWithError` with an SSL policy for the server name:
-     * MDM and user roots, OS revocation and certificate transparency apply. The default.
+     * The system's trust, asked through Security.framework with an SSL policy for the server name: roots an
+     * administrator or the user added (on macOS in the keychain, with their trust settings), OS revocation and
+     * certificate transparency apply. The default.
      */
     data object SystemTrustStore : AppleTrustSource
 

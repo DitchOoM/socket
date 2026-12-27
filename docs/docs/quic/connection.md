@@ -287,12 +287,16 @@ allocates a managed `ByteArray`, and `BufferFactory.managed()` is heap everywher
 ## Server Certificate Trust
 
 With `peerVerification = PeerVerification.Required` (the default) a client validates the server's chain against the platform's
-anchors: the JVM trust store (`cacerts`), the system CA bundle on Linux, `/etc/ssl/cert.pem` on macOS (Linux and macOS with
-Kotlin/Native also load what `SSL_CERT_FILE` and `SSL_CERT_DIR` name; the JVM does not read them).
-On **Android** the platform's own trust manager decides, with the server's name; a refusal is
-`PeerCertificateRejection.ChainNotVerified`. On **iOS, tvOS and watchOS** the device's own trust store decides,
-through Security.framework (`SecTrustEvaluateWithError` with an SSL policy for the server name), so
-roots installed by MDM or the user, OS revocation and certificate-transparency policy all apply.
+anchors: the JVM trust store (`cacerts`), the system CA bundle on Linux (which also loads what `SSL_CERT_FILE` and `SSL_CERT_DIR`
+name; the JVM and macOS do not read them).
+On **Android** the platform's own trust manager decides, with the server's name, so the app's network security configuration
+(`<trust-anchors>` and `<pin-set>`, also per domain) applies as it does over TCP; a refusal is `PeerCertificateRejection.ChainNotVerified`.
+The certificate must also name the server. `trustedCaCertificatesPem` and `serverCertificateHashes` replace the platform's trust, its pins
+included, and a `ServerCertVerifier` is asked after it and can only refuse. With Kotlin/Native on **macOS, iOS, tvOS and watchOS** the system's own trust decides,
+through Security.framework (an SSL policy for the server name), so
+roots installed by MDM or the user, on macOS the keychain with its trust settings, OS revocation and certificate-transparency policy all apply;
+a refusal is `PeerCertificateRejection.UntrustedBySystem`. The [TLS page](../core-concepts/tls-support-matrix.md#quic-on-apple) says what this means for
+time, network use and programs without a login session.
 `QuicOptions.appleTrustSource = AppleTrustSource.BundledMozillaRoots` swaps that for the Mozilla root
 set compiled into the library. `trustedCaCertificatesPem` pins private anchors on every platform: a server has to lead to one of them, and
 nothing the system trusts counts beside them. A host whose default store has no certificate in it fails the connect with `NoTrustAnchorsException`.
