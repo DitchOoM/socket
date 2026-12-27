@@ -703,6 +703,7 @@ tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCloseDrainTests.kt|RT|6|real integrat
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCloseDrainTests.kt|TC|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeEarlyClientsTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeOwnRaceTests.kt|RT|11|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodePassedBoundTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeResetAtConnectTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerCloseTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerTlsTests.kt|RT|16|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
