@@ -63,8 +63,11 @@ private class Lending(
     override suspend fun assertHome() {
         // A close may give the last ones back from the transport's own thread: they come, or the test says how many did not.
         val began = TimeSource.Monotonic.markNow()
-        while (out() != 0L && began.elapsedNow() < BOUND) yield()
-        val left = out()
+        var left = out()
+        while (left != 0L && began.elapsedNow() < BOUND) {
+            yield()
+            left = out()
+        }
         pool.trim(ByteCount.ZERO)
         if (left != 0L) throw AssertionError("$left buffers of the pool never came back")
     }
