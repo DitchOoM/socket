@@ -183,6 +183,7 @@ public class CoreDefaultsCheck {
                 try (Stream<Path> walk = Files.walk(moduleSrc)) {
                     for (Path file : walk.filter(p -> p.toString().endsWith(".kt")).sorted().toList()) {
                         findings.addAll(ruleIdleEquality(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+                        findings.addAll(ruleDetailWithoutElse(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
                     }
                 }
             }
@@ -3205,7 +3206,7 @@ public class CoreDefaultsCheck {
             System.err.println("SELFTEST: the Linux engine is not held as an edge, or the loop around it is");
             failures++;
         }
-        if (failures == 0) System.out.println("  rule L (owned loop and TCP seat): planted 3/3, clean 3/3; Linux engine edge: 3/3");
+        if (failures == 0) System.out.println("  rule L (owned loop and TCP seat): planted 3/3, clean 4/4; Linux engine edge: 3/3");
         return failures;
     }
 
@@ -3444,6 +3445,75 @@ public class CoreDefaultsCheck {
             }
         }
         if (failures == 0) System.out.println("  rule Z (TimedOut.Idle equality): planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
+    /**
+     * The sealed answers of :quic whose groups are closed for good and whose details may grow in any version: a detail of each. A name of a
+     * group inside a group (`Network.Gone`) is no detail.
+     */
+    static final String GROWING_DETAIL =
+        "(?:QuicConnectionEnd\\.(?:Closed\\.(?:ByUs|ByPeer)\\.[A-Z]\\w*|Network\\.Gone\\.[A-Z]\\w*|Network\\.(?!Gone\\b)[A-Z]\\w*"
+            + "|Refused\\.(?:Certificate|BySystem)\\.[A-Z]\\w*|Refused\\.(?!(?:Certificate|BySystem)\\b)[A-Z]\\w*|TimedOut\\.[A-Z]\\w*)"
+            + "|QuicRefusal\\.Option\\.(?:Trust|ClientAuth)\\.[A-Z]\\w*|QuicRefusal\\.Option\\.(?!(?:Trust|ClientAuth)\\b)[A-Z]\\w*"
+            + "|QuicRefusal\\.(?!Option\\b)[A-Z]\\w*\\.[A-Z]\\w*|QuicError\\.[A-Z]\\w*)";
+    static final Pattern DETAIL_BRANCH = Pattern.compile("(?:(?<![!\\w])is\\s+" + GROWING_DETAIL + "\\b|(?:^|[\\n,])\\s*" + GROWING_DETAIL + "\\s*(?=,|->))");
+    static final Pattern WHEN_BODY = Pattern.compile("\\bwhen\\s*(?:\\([^{}]*\\)\\s*)?\\{");
+    static final Pattern ELSE_BRANCH = Pattern.compile("\\belse\\s*->");
+
+    /**
+     * Z: a published module other than :quic that names a detail of a growing answer in a `when` without `else`. A module is not compiled
+     * again with the app that uses it, so a detail added later would reach a `when` that has no branch for it. Match groups, or keep an `else`.
+     */
+    static List<Finding> ruleDetailWithoutElse(String path, String text) {
+        List<Finding> out = new ArrayList<>();
+        if (path.startsWith("quic/") || !path.matches("(?:[^/]+/)?src/\\w*[mM]ain/.*") || !text.contains("Quic")) return out;
+        String code = strip(text);
+        Matcher when = WHEN_BODY.matcher(code);
+        while (when.find()) {
+            StringBuilder own = new StringBuilder();
+            int depth = 1;
+            for (int i = when.end(); i < code.length() && depth > 0; i++) {
+                char c = code.charAt(i);
+                if (c == '{' || c == '(') depth++;
+                if (depth == 1) own.append(c);
+                if (c == '}' || c == ')') depth--;
+            }
+            if (!DETAIL_BRANCH.matcher(own).find() || ELSE_BRANCH.matcher(own).find()) continue;
+            int line = 1 + (int) code.substring(0, when.start()).chars().filter(c -> c == '\n').count();
+            out.add(new Finding(path, line, "Z", "a `when` over details that may grow, without `else`: match the groups or keep an `else`"));
+        }
+        return out;
+    }
+
+    static int selfTestDetailWithoutElse() {
+        int failures = 0;
+        List<String> planted = List.of(
+            "val a = when (end) {\n    is QuicConnectionEnd.TimedOut.Idle -> 1\n    is QuicConnectionEnd.Network -> 2\n}",
+            "val a = when (end) {\n    QuicConnectionEnd.Network.Gone.NoNetwork, QuicConnectionEnd.Network.Gone.NoPathLeft -> 1\n    is QuicConnectionEnd.Closed -> 2\n}",
+            "val a = when (why) {\n    is QuicRefusal.InUse.Channel -> when (x) {\n        else -> 1\n    }\n    is QuicRefusal.Option -> 2\n}");
+        List<String> clean = List.of(
+            "val a = when (end) {\n    is QuicConnectionEnd.TimedOut.Idle -> 1\n    else -> 2\n}",
+            "val a = when (end) {\n    is QuicConnectionEnd.Network.Gone -> 1\n    is QuicConnectionEnd.Refused.Certificate -> 2\n    is QuicConnectionEnd.Crashed -> 3\n}",
+            "val a = when (why) {\n    is Cause.Lost -> QuicConnectionEnd.Network.Gone.NoNetwork\n    is Cause.Idle -> f(QuicConnectionEnd.TimedOut.Idle(x))\n}",
+            "val a = when (end) {\n    is Cause.Close -> error !is QuicError.NoError\n    is Cause.Idle -> true\n}");
+        for (String text : planted) {
+            if (ruleDetailWithoutElse("http3/src/commonMain/kotlin/A.kt", text + "\n").size() != 1) {
+                System.err.println("SELFTEST: rule Z (detail without else) missed " + text);
+                failures++;
+            }
+        }
+        for (String text : clean) {
+            if (!ruleDetailWithoutElse("http3/src/commonMain/kotlin/A.kt", text + "\n").isEmpty()) {
+                System.err.println("SELFTEST: rule Z (detail without else) flagged " + text);
+                failures++;
+            }
+        }
+        if (!ruleDetailWithoutElse("http3/src/commonTest/kotlin/A.kt", planted.get(0)).isEmpty() || !ruleDetailWithoutElse("quic/src/commonMain/kotlin/A.kt", planted.get(0)).isEmpty()) {
+            System.err.println("SELFTEST: rule Z (detail without else) read a test or :quic itself");
+            failures++;
+        }
+        if (failures == 0) System.out.println("  rule Z (a growing detail without else): planted 3/3, clean 4/4");
         return failures;
     }
 
@@ -5428,6 +5498,7 @@ public class CoreDefaultsCheck {
         failures += selfTestSansIo();
         failures += selfTestLoopSize();
         failures += selfTestIdleEquality();
+        failures += selfTestDetailWithoutElse();
         failures += selfTestPackage();
         failures += selfTestTwin();
         failures += selfTestFacts();

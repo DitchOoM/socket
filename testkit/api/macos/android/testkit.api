@@ -146,14 +146,14 @@ public final class com/ditchoom/testkit/app/AppFileRefused : java/lang/IllegalSt
 }
 
 public abstract interface class com/ditchoom/testkit/app/AppFiles {
-	public abstract fun getRawDirectory ()Ljava/lang/String;
-	public abstract fun write (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)Z
+	public abstract fun getRawDirectory-4gSFs_A ()Ljava/lang/String;
+	public abstract fun write-fikcclw (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)Z
 }
 
 public final class com/ditchoom/testkit/app/AppFiles$Disk : com/ditchoom/testkit/app/AppFiles {
 	public static final field INSTANCE Lcom/ditchoom/testkit/app/AppFiles$Disk;
-	public fun getRawDirectory ()Ljava/lang/String;
-	public fun write (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)Z
+	public fun getRawDirectory-4gSFs_A ()Ljava/lang/String;
+	public fun write-fikcclw (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)Z
 }
 
 public abstract interface class com/ditchoom/testkit/app/AppPeer {
@@ -240,9 +240,9 @@ public final class com/ditchoom/testkit/app/AppRecorded$RefusedOnCi : com/ditcho
 }
 
 public final class com/ditchoom/testkit/app/AppRecorded$Saved : com/ditchoom/testkit/app/AppRecorded {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPath ()Ljava/lang/String;
+	public final fun getPath-4gSFs_A ()Ljava/lang/String;
 	public final fun getReport ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -401,9 +401,9 @@ public final class com/ditchoom/testkit/app/HeldBack$Unclaimed : com/ditchoom/te
 }
 
 public final class com/ditchoom/testkit/app/HeldBack$Unwritable : com/ditchoom/testkit/app/HeldBack {
-	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPath ()Ljava/lang/String;
+	public final fun getPath-4gSFs_A ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -459,9 +459,9 @@ public abstract interface class com/ditchoom/testkit/app/RawFile {
 }
 
 public final class com/ditchoom/testkit/app/RawFile$At : com/ditchoom/testkit/app/RawFile {
-	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPath ()Ljava/lang/String;
+	public final fun getPath-4gSFs_A ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -521,10 +521,10 @@ public final class com/ditchoom/testkit/app/RealBytesRefused : java/lang/Illegal
 }
 
 public final class com/ditchoom/testkit/app/RecordAppKt {
-	public static final fun recordApp (Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun recordApp$default (Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun recordAppOn (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun recordAppOn$default (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun recordApp-czwInoM (Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun recordApp-czwInoM$default (Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun recordAppOn-isGJHqU (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun recordAppOn-isGJHqU$default (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/testkit/app/TcpPeer : com/ditchoom/testkit/app/AppPeer {
@@ -773,6 +773,14 @@ public final class com/ditchoom/testkit/fault/UnitSelector$Range : com/ditchoom/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/testkit/fixtures/EmptyIdentityKt {
+	public static final fun emptyIdentity ()Lcom/ditchoom/transport/tls/TlsIdentity;
+}
+
+public final class com/ditchoom/testkit/fixtures/PemIdentityKt {
+	public static final fun pemIdentity-HuyBa8c (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/transport/tls/TlsIdentity;
+}
+
 public final class com/ditchoom/testkit/flight/BlockedOnLoop {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/testkit/flight/BlockingCall;Ljava/util/List;Lcom/ditchoom/testkit/flight/MonitorEvidence;)V
 	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/testkit/flight/BlockingCall;Ljava/util/List;Lcom/ditchoom/testkit/flight/MonitorEvidence;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -882,7 +890,7 @@ public final class com/ditchoom/testkit/flight/EvidenceWritten$NoConnections : c
 
 public final class com/ditchoom/testkit/flight/EvidenceWritten$Unwritable : com/ditchoom/testkit/flight/EvidenceWritten {
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getDirectory ()Ljava/lang/String;
+	public final fun getDirectory-4gSFs_A ()Ljava/lang/String;
 	public fun getNote ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -948,8 +956,8 @@ public final class com/ditchoom/testkit/flight/RecordedFailure : java/lang/Asser
 }
 
 public final class com/ditchoom/testkit/flight/RecordingFileUnreadable : java/lang/IllegalStateException {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun getPath ()Ljava/lang/String;
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getPath-4gSFs_A ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -960,8 +968,8 @@ public final class com/ditchoom/testkit/flight/ReplayEvidence {
 }
 
 public final class com/ditchoom/testkit/flight/ReplayEvidenceKt {
-	public static final fun recordingFile (Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/sansio/testkit/RecordingSource;
-	public static synthetic fun recordingFile$default (Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/RecordingSource;
+	public static final fun recordingFile-fikcclw (Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/sansio/testkit/RecordingSource;
+	public static synthetic fun recordingFile-fikcclw$default (Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/RecordingSource;
 }
 
 public final class com/ditchoom/testkit/flight/ReplayRecorded : java/lang/AssertionError {
@@ -996,14 +1004,14 @@ public final class com/ditchoom/testkit/flight/ReplaySaved$Saved : com/ditchoom/
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLine ()Ljava/lang/String;
 	public fun getNote ()Ljava/lang/String;
-	public final fun getPath ()Ljava/lang/String;
+	public final fun getPath-4gSFs_A ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/testkit/flight/ReplaySaved$Unwritable : com/ditchoom/testkit/flight/ReplaySaved {
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getDirectory ()Ljava/lang/String;
+	public final fun getDirectory-4gSFs_A ()Ljava/lang/String;
 	public fun getNote ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

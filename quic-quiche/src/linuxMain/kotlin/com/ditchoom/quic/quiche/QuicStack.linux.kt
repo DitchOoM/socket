@@ -42,7 +42,7 @@ internal actual suspend fun coreServe(
     tls: QuicTlsConfig,
     options: QuicOptions,
     transport: TransportConfig,
-): QuicServe<QuicListener> = serveQuicOnCore(at, tls, options, transport.quicBufferFactory())
+): QuicServe<QuicListener> = serveQuicOnCore(at, tls, options, transport)
 
 internal actual suspend fun <R> coreServe(
     at: BindTo,
@@ -50,7 +50,7 @@ internal actual suspend fun <R> coreServe(
     options: QuicOptions,
     transport: TransportConfig,
     block: suspend (QuicListener) -> R,
-): QuicServe<R> = serveQuicOnCore(at, tls, options, transport.quicBufferFactory(), block)
+): QuicServe<R> = serveQuicOnCore(at, tls, options, transport, block = block)
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreConnectOver(
@@ -61,7 +61,7 @@ internal actual suspend fun coreConnectOver(
     transport: TransportConfig,
     timeout: Duration,
 ): QuicConnect<QuicConnection> =
-    connectQuicOnCore(channel, peer, identity, options, timeout, clocks = Clocks.System, memory = transport.quicBufferFactory())
+    connectQuicOnCore(channel, peer, identity, options, timeout, clocks = Clocks.System, transport = transport)
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreServeOver(
@@ -69,7 +69,7 @@ internal actual suspend fun coreServeOver(
     tls: QuicTlsConfig,
     options: QuicOptions,
     transport: TransportConfig,
-): QuicServe<QuicListener> = serveQuicOnCore(channel, tls, options, transport.quicBufferFactory())
+): QuicServe<QuicListener> = serveQuicOnCore(channel, tls, options, transport)
 
 internal actual suspend fun coreMemoryBack(writes: RecordingWrites.Gathered) = LiveTraces.memoryBack(writes)
 

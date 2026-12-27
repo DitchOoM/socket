@@ -2,6 +2,7 @@
 
 package com.ditchoom.file
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.testkit.FileContract
 import com.ditchoom.io.testkit.FileRig
 import kotlinx.cinterop.cstr

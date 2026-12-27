@@ -15,7 +15,6 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
@@ -48,6 +47,7 @@ import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -73,7 +73,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
         bidirectional: Long = 100,
     ) = QuicOptions.Default
         .withApplicationProtocols(alpn)
-        .withPeerVerification(PeerVerification.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
         .withEarlyData(ServerEarlyData.Accepted)

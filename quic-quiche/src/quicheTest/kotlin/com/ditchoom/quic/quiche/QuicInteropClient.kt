@@ -16,7 +16,6 @@ import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
@@ -45,6 +44,7 @@ import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -180,14 +180,11 @@ internal class InteropUrl(
 internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit.Standard) =
     QuicOptions.Default
         .withApplicationProtocols(listOf(HQ))
-        .withPeerVerification(PeerVerification.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
         // The runner's loss and corruption tests stretch a handshake over many PTOs: only the idle timeout ends one on the
         // server, as the runner's own endpoints do; the client bounds its own ([interopClientOptions]).
         .withHandshakePolicy(HandshakePolicy.UntilClosed)
-        // A stream read waits as long as the connection lives: the connection's idle timeout, not a
-        // per-read bound, decides when a peer has gone quiet, so a slow but live transfer is not failed.
-        .withStreamReadPolicy(Deadline.UntilClosed)
         // The interop transfers are up to 10 MB per file and thousands of streams per connection; the
         // stream limit is raised as streams finish (`multiplexing` requires the initial one to be at most
         // 1000). A client that writes each request in one stream_send and ignores a partial write (quiche's

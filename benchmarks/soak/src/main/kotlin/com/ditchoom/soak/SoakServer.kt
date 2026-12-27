@@ -12,7 +12,6 @@ import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
@@ -34,6 +33,7 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -80,7 +80,7 @@ class QuicStreamEnder(
 
 fun quicOptions(): QuicOptions =
     QuicOptions.Default
-        .withPeerVerification(PeerVerification.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(8.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withMigration(MigrationPolicy.Forbidden)
         .withFlowControl(
@@ -129,7 +129,7 @@ object SoakServer {
                 BufferFactory.Default.wrap(File(certDir, "cert.crt").readBytes()),
                 BufferFactory.Default.wrap(File(certDir, "cert.key").readBytes()),
             )
-        val quicTls = QuicTlsConfig.of(File(certDir, "cert.crt").path, File(certDir, "cert.key").path)
+        val quicTls = QuicTlsConfig.of(identity)
         runBlocking {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             // The owner of the QUIC listeners for the life of the process: each is closed by name (the bounce), and what is left ends with it.

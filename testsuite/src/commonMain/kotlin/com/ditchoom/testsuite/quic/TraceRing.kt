@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.testsuite.quic
 
@@ -7,6 +7,7 @@ import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TracePath
 import com.ditchoom.trace.TraceSink

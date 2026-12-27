@@ -1,6 +1,7 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 import kotlin.time.Instant
@@ -151,8 +152,8 @@ sealed interface TrustStoreUsed {
     /** A CA [file], loaded at once ([roots] certificates), and the hashed [directory] beside it, read on demand. */
     @Value
     class CaFile(
-        val file: String,
-        val directory: String,
+        val file: FilePath,
+        val directory: FilePath,
         val roots: Int,
     ) : TrustStoreUsed {
         override val description get() = "$file ($roots roots) and $directory"
@@ -161,7 +162,7 @@ sealed interface TrustStoreUsed {
     /** A Java key store [file] (`javax.net.ssl.trustStore`, or the JDK's `cacerts`), read at once: [roots] trusted certificates. */
     @Value
     class KeyStoreFile(
-        val file: String,
+        val file: FilePath,
         val roots: Int,
     ) : TrustStoreUsed {
         override val description get() = "$file ($roots roots)"
@@ -170,7 +171,7 @@ sealed interface TrustStoreUsed {
     /** A Java key store [file] that could not be read, so its roots were not counted. */
     @Value
     class UnreadableKeyStoreFile(
-        val file: String,
+        val file: FilePath,
     ) : TrustStoreUsed {
         override val description get() = "$file (unreadable)"
     }

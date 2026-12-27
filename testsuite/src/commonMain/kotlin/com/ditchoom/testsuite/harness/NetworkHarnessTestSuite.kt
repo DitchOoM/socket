@@ -13,7 +13,6 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connectQuic
@@ -36,6 +35,7 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.asWriteException
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -194,7 +194,7 @@ abstract class NetworkHarnessTestSuite {
 
     /**
      * The [NetworkHarnessScope.quicEcho] accessor resolves the QUIC/UDP echo server and a stream round-trips.
-     * `peerVerification = PeerVerification.Skipped` accepts the harness's self-signed peer cert directly — this exercises the QUIC client API
+     * `certificateCheck = CertificateCheck.Skipped` accepts the harness's self-signed peer cert directly — this exercises the QUIC client API
      * surface, not cert validation.
      *
      * Skip-safe: no `quic-echo` scenario (e.g. a fixture without the UDP server) → the block no-ops. Where the harness
@@ -224,8 +224,8 @@ abstract class NetworkHarnessTestSuite {
                             Dial(ep.host, ep.port),
                             TEST_ALPN,
                             QuicOptions.Default
-                                .withPeerVerification(
-                                    PeerVerification.Skipped,
+                                .withCertificateCheck(
+                                    CertificateCheck.Skipped,
                                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout),
                             within(10.seconds.scaled),
                         ) {

@@ -2,6 +2,7 @@
 
 package com.ditchoom.trace
 
+import com.ditchoom.file.path.FilePath
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -87,7 +88,7 @@ internal class FlightLedger(
     /** The test passed: the files written are deleted, and what was kept is let go. */
     fun discard() {
         val spill = spillAt.load()
-        val files = ArrayList<String>()
+        val files = ArrayList<FilePath>()
         locked {
             for (entry in ordinary) entry.file?.let { files += it.path }
             for (entry in errors) entry.file?.let { files += it.path }

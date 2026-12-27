@@ -1,4 +1,5 @@
 :address:linkDebugTestLinuxArm64 SKIPPED
+:file-path:linkDebugTestLinuxArm64 SKIPPED
 :file:linkDebugTestLinuxArm64 SKIPPED
 :http:linkDebugTestLinuxArm64 SKIPPED
 :http-core:linkDebugTestLinuxArm64 SKIPPED

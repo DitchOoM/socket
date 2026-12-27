@@ -11,6 +11,7 @@ import com.ditchoom.outcome.FailureException
  * exception answers alike. It carries the typed [end] the connection reached and the [circumstance] the local endpoint was
  * in, so a caller never parses the message.
  */
+@InternalQuicApi
 class QuicCloseException private constructor(
     /** How the connection ended, exhaustively. */
     val end: QuicConnectionEnd,
@@ -46,8 +47,8 @@ class QuicCloseException private constructor(
         /** A side's close with no error, or a server's stop that sent its close: nothing went wrong. */
         fun QuicConnectionEnd.closedCleanly(): Boolean =
             when (this) {
-                is QuicConnectionEnd.ByASide -> quicError is QuicError.NoError
-                QuicConnectionEnd.Lifecycle.ServerClosed -> true
+                is QuicConnectionEnd.Closed.ByUs.App, is QuicConnectionEnd.Closed.ByPeer -> quicError is QuicError.NoError
+                is QuicConnectionEnd.Closed.ByUs.ServerStopped -> notice == QuicCloseNotice.Sent
                 else -> false
             }
     }
@@ -56,16 +57,15 @@ class QuicCloseException private constructor(
 /** The message of a close that ended with [this] while the endpoint was in [circumstance]: a denial names its remedy. */
 private fun QuicConnectionEnd.summaryDuring(circumstance: QuicCloseCircumstance): String =
     when (this) {
-        is QuicConnectionEnd.Refused.AccessDenied -> "${circumstance.summary()}: ${denial.access.description}; ${denial.remedy.summary()}"
+        is QuicConnectionEnd.Refused.BySystem.NoPermission ->
+            "${circumstance.summary()}: ${denial.access.description}; ${denial.remedy.summary()}"
         else -> circumstance.summary()
     }
 
 /** The thrown object [this] end carries, kept as an exception's cause for stack traces only. */
 private fun QuicConnectionEnd.thrownForTrace(): Throwable? =
     when (this) {
-        is QuicConnectionEnd.OurFailure.Processing -> thrown
-        is QuicConnectionEnd.OurFailure.Caller -> thrown
-        is QuicConnectionEnd.OurFailure.Loop -> thrown
+        is QuicConnectionEnd.Crashed -> cause
         is QuicConnectionEnd.Network.SocketFailed ->
             when (val fault = fault) {
                 is QuicSocketFault.Unnamed -> fault.thrown
@@ -74,8 +74,7 @@ private fun QuicConnectionEnd.thrownForTrace(): Throwable? =
                 is QuicSocketFault.OpenRefused -> fault.thrown
                 is QuicSocketFault.Closed, is QuicSocketFault.DescriptorsExhausted -> null
             }
-        is QuicConnectionEnd.ByASide, is QuicConnectionEnd.TimedOut, is QuicConnectionEnd.Refused, is QuicConnectionEnd.Lifecycle,
-        is QuicConnectionEnd.OurFailure.LoopStopped, is QuicConnectionEnd.Network.Lost, is QuicConnectionEnd.Network.LocalAddressGone,
-        is QuicConnectionEnd.Network.NoWayBack, is QuicConnectionEnd.Network.NoUsablePath, is QuicConnectionEnd.Network.NoErrorRecorded,
+        is QuicConnectionEnd.Closed, is QuicConnectionEnd.TimedOut, is QuicConnectionEnd.Refused, is QuicConnectionEnd.Network.Gone,
+        is QuicConnectionEnd.Network.Unexplained,
         -> null
     }

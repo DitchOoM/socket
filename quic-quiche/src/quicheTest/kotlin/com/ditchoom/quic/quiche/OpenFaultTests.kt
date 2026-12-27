@@ -43,7 +43,7 @@ class OpenFaultTests {
     @Test
     fun aProbeWithNoRouteIsNoUsablePath() {
         val probe = UdpConnectException(UdpConnectError.Unreachable(101))
-        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoUsablePath, unroutedEnd(RouteProbeFailure.ProbeRefused(probe)))
+        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.Gone.NoPathLeft, unroutedEnd(RouteProbeFailure.ProbeRefused(probe)))
     }
 
     private fun exhausted(fault: QuicSocketFault) = assertIs<QuicSocketFault.DescriptorsExhausted>(fault, "$fault").exhaustion

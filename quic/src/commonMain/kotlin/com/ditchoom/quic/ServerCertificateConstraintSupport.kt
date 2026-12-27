@@ -17,6 +17,7 @@ package com.ditchoom.quic
  *    DER walk in `quicheMain`, held to a differential test against `java.security`).
  *  - [NoQuicEngine] — tvOS/watchOS and JS/wasmJs, which route to a platform with no QUIC.
  */
+@InternalQuicApi
 sealed interface ServerCertificateConstraintSupport {
     /**
      * The leaf-hash pin **and** the full W3C certificate constraints (validity ≤ 14 days, currently valid,
@@ -47,4 +48,5 @@ sealed interface ServerCertificateConstraintSupport {
  * [ServerCertificateConstraintSupport.Enforced] platform). It reflects the platform's capability, not any
  * particular connection's configuration.
  */
+@InternalQuicApi
 expect val serverCertificateConstraintSupport: ServerCertificateConstraintSupport

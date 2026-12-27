@@ -49,7 +49,7 @@ class CoreRefusedServerTicketTests {
             val cache = RecordingCache()
             val connect = connectWith(cache, ServerCertVerdict.Rejected("not our server"))
             val failed = assertIs<QuicConnect.Failed>(connect, "a refused server does not connect")
-            assertIs<TrustFailure.Chain>(assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end).refusal)
+            assertIs<TrustFailure.Chain>(assertIs<QuicConnectionEnd.Refused.Certificate.Theirs>(failed.end).refusal)
             assertNull(withTimeoutOrNull(SETTLE) { cache.kept.receive() }, "a refused server's ticket was kept")
         }
 

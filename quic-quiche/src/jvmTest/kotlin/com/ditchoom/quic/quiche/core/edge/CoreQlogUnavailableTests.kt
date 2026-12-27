@@ -16,6 +16,7 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -52,7 +53,7 @@ class CoreQlogUnavailableTests {
                     QuicTraceCapture.minting({
                         QuicConnectionCapture(
                             sink = TraceSink { events += it },
-                            qlog = QlogTarget.File(qlog.absolutePath),
+                            qlog = QlogTarget.File(pathOf(qlog.absolutePath)),
                         )
                     }, QlogDeclaration.NotBudgeted)
                 withCoreEchoServer(realClock) { server ->
@@ -77,7 +78,7 @@ class CoreQlogUnavailableTests {
                     }
                 }
                 val unavailable = events.filterIsInstance<TraceEvent.QlogUnavailable>()
-                assertEquals(listOf(qlog.absolutePath), unavailable.map { it.path }, "one typed outcome, naming the path asked for")
+                assertEquals(listOf(qlog.absolutePath), unavailable.map { it.path.text }, "one typed outcome, naming the path asked for")
                 assertTrue(events.none { it is TraceEvent.QlogRefused }, "an engine with no qlog does not refuse a path: $events")
                 assertTrue(!qlog.exists(), "the shipped engine wrote $qlog")
             }

@@ -9,7 +9,6 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
@@ -31,6 +30,7 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
@@ -143,7 +143,7 @@ class CoreConnectSetupFailureTests {
                         .minting({
                             QuicConnectionCapture(
                                 sink = TraceSink { },
-                                qlog = QlogTarget.File(File(qlogDir, "client.sqlog").path),
+                                qlog = QlogTarget.File(pathOf(File(qlogDir, "client.sqlog").path)),
                             )
                         }, QlogDeclaration.NotBudgeted)
                         .withNetworkObservations(NetworkObservations.Recorded)
@@ -157,8 +157,7 @@ class CoreConnectSetupFailureTests {
                                 identity = Host("localhost"),
                                 options =
                                     coreTestOptions
-                                        .withTrace(Tracing.Captured(capture))
-                                        .withNetworkMonitor(NetworkMonitorSource.Supplied(monitor)),
+                                        .withTrace(Tracing.Captured(capture)),
                                 factory = factory,
                                 api = api,
                                 deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
@@ -167,6 +166,7 @@ class CoreConnectSetupFailureTests {
                                 wrapIo = wrapIo,
                                 loops = loops,
                                 flight = TEST_FLIGHT,
+                                network = { monitor },
                             )
                         }
                     }.exceptionOrNull()

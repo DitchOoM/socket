@@ -2,23 +2,26 @@
 
 package com.ditchoom.benchmark.native
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.bytes
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramNegotiation
+import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.io.datagram.DatagramNegotiation
-import com.ditchoom.io.datagram.Datagrams
-import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicListener
@@ -36,8 +39,10 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.write
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,9 +54,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
 
 /** `--udp-batching Newest|PublicCallsOnly|WithoutSegments|OneDatagramPerCall`: the setting both ends of a diagnosis run with; read when [QuicLoopback.OPTIONS] is first used. */
 internal var udpBatchingOverride: com.ditchoom.quic.tuning.UdpBatching = com.ditchoom.quic.tuning.UdpBatching.Newest
@@ -60,6 +62,12 @@ internal var udpBatchingOverride: com.ditchoom.quic.tuning.UdpBatching = com.dit
 internal const val ECHO_MARKER: Byte = 'E'.code.toByte()
 
 internal val IO_TIMEOUT: Duration = 30.seconds
+
+/** The file [name] of the certificates in [certDir]. */
+internal fun certFile(
+    certDir: String,
+    name: String,
+): FilePath = FilePath.of("$certDir/$name").getOrElse { error("$it") }
 
 /**
  * One in-process QUIC server on 127.0.0.1 and one client connection to it, both held open for the life of a benchmark so it
@@ -75,7 +83,7 @@ internal class QuicLoopback(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val ready = CompletableDeferred<QuicConnection>()
     private val stop = CompletableDeferred<Unit>()
-    private val tls = QuicTlsConfig.of("$certDir/cert.crt", "$certDir/cert.key")
+    private val tls = QuicTlsConfig.of(pemIdentity(certFile(certDir, "cert.crt"), certFile(certDir, "cert.key")))
     private val options = if (withDatagrams) OPTIONS.withDatagrams(DatagramSupport.Enabled()) else OPTIONS
 
     private val runner =
@@ -125,7 +133,7 @@ internal class QuicLoopback(
 
         val OPTIONS =
             QuicOptions.Default
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(MigrationPolicy.Forbidden)
                 .withUdpBatching(udpBatchingOverride)

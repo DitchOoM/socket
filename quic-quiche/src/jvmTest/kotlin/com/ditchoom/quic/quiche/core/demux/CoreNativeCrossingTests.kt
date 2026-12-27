@@ -14,7 +14,6 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.QuicByteStream
@@ -102,8 +101,8 @@ class CoreNativeCrossingTests {
                         options =
                             coreTestOptions
                                 .withIdleTimeout((IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout)
-                                .withMigration(MigrationPolicy.Automatic)
-                                .withNetworkMonitor(NetworkMonitorSource.Supplied(ChangeableNetwork())),
+                                .withMigration(MigrationPolicy.Automatic),
+                        network = { ChangeableNetwork() },
                     )
                 val stream = client.connection.openStream()
                 // The echo has the handshake established, so the watch's baseline read lands before counting starts.

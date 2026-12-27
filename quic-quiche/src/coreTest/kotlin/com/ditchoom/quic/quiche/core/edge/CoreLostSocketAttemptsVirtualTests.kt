@@ -5,7 +5,6 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
@@ -25,6 +24,7 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,7 +45,7 @@ class CoreLostSocketAttemptsVirtualTests {
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 

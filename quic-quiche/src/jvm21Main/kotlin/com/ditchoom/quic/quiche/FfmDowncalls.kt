@@ -574,6 +574,22 @@ internal object ConfigCalls {
         )
 
     @JvmField
+    val hUsePemIdentity: MethodHandle =
+        // int quiche_config_use_pem_identity(config, const uint8_t *chain, size_t, const uint8_t *key, size_t): a patched-in export
+        FfmLibrary.downcall(
+            "quiche_config_use_pem_identity",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG),
+        )
+
+    @JvmField
+    val hUsePkcs12Identity: MethodHandle =
+        // int quiche_config_use_pkcs12_identity(config, const uint8_t *store, size_t, const char *password): a patched-in export
+        FfmLibrary.downcall(
+            "quiche_config_use_pkcs12_identity",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG),
+        )
+
+    @JvmField
     val hLoadVerify: MethodHandle =
         FfmLibrary.downcall(
             "quiche_config_load_verify_locations_from_file",

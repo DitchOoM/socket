@@ -8,7 +8,6 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -20,6 +19,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeerLeaf
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.serveQuicOnCore
@@ -29,6 +29,7 @@ import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -52,9 +53,9 @@ class CoreServerClosesAfterHandshakeTests {
                 closingAtOnce(served) { listener ->
                     val pinned = options.withServerCertificateHashes(listOf(served.hash))
                     val client = connected(connect(listener.port.number, pinned))
-                    val end = withTimeout(WAIT) { client.awaitEnd() }
+                    val end = withTimeout(WAIT) { client.awaitConnectionEnd() }
                     assertEquals<QuicConnectionEnd>(
-                        QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError),
+                        QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError),
                         end,
                         "the handler's return closed it gracefully",
                     )
@@ -98,8 +99,13 @@ class CoreServerClosesAfterHandshakeTests {
         body: suspend (QuicListener) -> Unit,
     ) {
         val outcome =
-            served.withPemFiles { tls ->
-                serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), tls, options, memory = leakedMemory()) { listener ->
+            served.withIdentity { identity ->
+                serveQuicOnCore(
+                    BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                    QuicTlsConfig.of(identity),
+                    options,
+                    memory = leakedMemory(),
+                ) { listener ->
                     coroutineScope {
                         val serving = launch { listener.serve { } }
                         try {
@@ -133,7 +139,7 @@ class CoreServerClosesAfterHandshakeTests {
         val options =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

@@ -61,8 +61,8 @@ class QuicInteropShutdownTests {
                         ).value
                     withTimeout(30.seconds) { connected.await() }
                     serving.cancelAndJoin()
-                    val end = withTimeout(30.seconds) { client.awaitEnd() }
-                    assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(end, "the client's connection ended: $end")
+                    val end = withTimeout(30.seconds) { client.awaitConnectionEnd() }
+                    assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(end, "the client's connection ended: $end")
                 }
             assertIs<QuicServe.Serving<Unit>>(served)
             www.deleteRecursively()

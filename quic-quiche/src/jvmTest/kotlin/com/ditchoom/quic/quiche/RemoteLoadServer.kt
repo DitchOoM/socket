@@ -8,7 +8,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
@@ -27,9 +26,12 @@ import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
 import com.ditchoom.quic.tuning.FlowControl
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -46,11 +48,11 @@ import kotlin.time.Duration.Companion.seconds
  * `conn-NNNNN.sqlog` and `conn-NNNNN.keys` (TLS secrets) there.
  */
 fun main(args: Array<String>) {
-    val tls = QuicTlsConfig.of(args[0], args[1])
+    val tls = QuicTlsConfig.of(pemIdentity(pathOf(args[0]), pathOf(args[1])))
     val base =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
             .withFlowControl(
                 FlowControl.Default
@@ -77,8 +79,8 @@ private fun perConnectionCapture(dir: File): QuicTraceCapture {
         QuicConnectionCapture(
             // Delivery is one event at a time, so appending per event is safe and holds no descriptor open.
             sink = TraceSink { event -> trace.appendText("$event\n") },
-            qlog = QlogTarget.File(File(dir, "$name.sqlog").absolutePath),
-            trafficSecrets = TrafficSecretsLog.File(File(dir, "$name.keys").absolutePath),
+            qlog = QlogTarget.File(pathOf(File(dir, "$name.sqlog").absolutePath)),
+            trafficSecrets = TrafficSecretsLog.File(pathOf(File(dir, "$name.keys").absolutePath)),
         )
     }, QlogDeclaration.NotBudgeted)
 }

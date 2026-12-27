@@ -10,7 +10,6 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheRecvInfo
@@ -91,7 +90,6 @@ class CoreManyMovesTests {
                                 identity = Host("localhost"),
                                 options =
                                     coreTestOptions
-                                        .withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
                                         .withMigration(MigrationPolicy.Automatic),
                                 factory = BufferFactory.Default,
                                 api = api,
@@ -102,6 +100,7 @@ class CoreManyMovesTests {
                                 // The loopback server stands for one over the monitor's networks.
                                 reach = { PeerReach.OverANetwork },
                                 loops = realClock.loops,
+                                network = { monitor },
                             )
                         }
                     val warm = Random(0).nextBytes(500)

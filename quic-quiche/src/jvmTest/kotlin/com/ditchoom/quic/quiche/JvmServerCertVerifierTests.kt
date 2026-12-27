@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.ServerCertVerifierTestSuite
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import java.io.File
@@ -12,7 +14,8 @@ class JvmServerCertVerifierTests : ServerCertVerifierTestSuite() {
         return File(url.toURI()).absolutePath
     }
 
-    override fun twoCertificateChainTlsConfig() = QuicTlsConfig.of(certPath("two-cert-chain.crt"), certPath("cert.key"))
+    override fun twoCertificateChainTlsConfig() =
+        QuicTlsConfig.of(pemIdentity(pathOf(certPath("two-cert-chain.crt")), pathOf(certPath("cert.key"))))
 
     override fun twoCertificateChainPem(): String = File(certPath("two-cert-chain.crt")).readText()
 

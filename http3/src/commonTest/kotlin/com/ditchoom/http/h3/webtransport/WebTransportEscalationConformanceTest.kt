@@ -43,7 +43,7 @@ internal data class EscalationVerdict(
     val bystander: String,
 )
 
-private val CONNECTION_GONE = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
+private val CONNECTION_GONE = QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError)
 
 private fun frame(
     type: Long,

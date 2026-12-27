@@ -2,6 +2,7 @@
 
 package com.ditchoom.testkit.flight
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.RecordsRealBytes
@@ -71,7 +72,7 @@ sealed interface EvidenceWritten {
         internal val files: List<WrittenFile>,
     ) : EvidenceWritten {
         /** Where each file was written. */
-        val paths: List<String> get() = files.map { it.path }
+        val paths: List<FilePath> get() = files.map { filePathOf(it.path) }
 
         override val note: String
             get() {
@@ -97,7 +98,7 @@ sealed interface EvidenceWritten {
     /** [directory] could not be written. */
     @Value
     class Unwritable internal constructor(
-        val directory: String,
+        val directory: FilePath,
     ) : EvidenceWritten {
         override val note: String get() = "flight recordings: could not write under $directory"
     }
@@ -781,7 +782,7 @@ object TestFlights {
                 if (makeDirectories(directory) && writeTextFile(path, moment.header + threads.text)) {
                     EvidenceWritten.Files(listOf(WrittenFile.Threads(path)))
                 } else {
-                    EvidenceWritten.Unwritable(directory)
+                    EvidenceWritten.Unwritable(filePathOf(directory))
                 }
             }
         }
@@ -810,7 +811,7 @@ object TestFlights {
         return if (makeDirectories(directory) && writeTextFile(path, header + notes)) {
             EvidenceWritten.Files(listOf(WrittenFile.State(path)))
         } else {
-            EvidenceWritten.Unwritable(directory)
+            EvidenceWritten.Unwritable(filePathOf(directory))
         }
     }
 
@@ -828,7 +829,7 @@ object TestFlights {
                 if (makeDirectories(directory) && writeTextFile(path, coroutines.text)) {
                     EvidenceWritten.Files(listOf(WrittenFile.Coroutines(path)))
                 } else {
-                    EvidenceWritten.Unwritable(directory)
+                    EvidenceWritten.Unwritable(filePathOf(directory))
                 }
             }
         }
@@ -847,7 +848,7 @@ object TestFlights {
                 if (makeDirectories(directory) && writeTextFile(path, jobs.text)) {
                     EvidenceWritten.Files(listOf(WrittenFile.Jobs(path)))
                 } else {
-                    EvidenceWritten.Unwritable(directory)
+                    EvidenceWritten.Unwritable(filePathOf(directory))
                 }
             }
         }
@@ -866,7 +867,7 @@ object TestFlights {
                 if (makeDirectories(directory) && writeTextFile(path, resumes.text)) {
                     EvidenceWritten.Files(listOf(WrittenFile.Resumes(path)))
                 } else {
-                    EvidenceWritten.Unwritable(directory)
+                    EvidenceWritten.Unwritable(filePathOf(directory))
                 }
             }
         }
@@ -877,7 +878,7 @@ object TestFlights {
         stem: String = test.method,
     ): EvidenceWritten {
         val directory = flightDirectory() + "/" + test.testClass
-        if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
+        if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(filePathOf(directory))
         return when (val heap = dumpHeap(stem, directory)) {
             is HeapDump.Written -> EvidenceWritten.Files(listOf(WrittenFile.Heap(heap.path)))
             is HeapDump.NotTaken -> EvidenceWritten.NoConnections
@@ -897,11 +898,11 @@ object TestFlights {
         stem: String = test.method,
     ): EvidenceWritten {
         val directory = flightDirectory() + "/" + test.testClass
-        if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
+        if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(filePathOf(directory))
         val files = ArrayList<WrittenFile>(loops.size + live.size + 1)
         for (loop in loops) {
             val path = "$directory/$stem.${loop.name}.loop"
-            if (!writeTextFile(path, loopFileOf(loop))) return EvidenceWritten.Unwritable(directory)
+            if (!writeTextFile(path, loopFileOf(loop))) return EvidenceWritten.Unwritable(filePathOf(directory))
             files += WrittenFile.Loop(path, loop.name, loop.end)
         }
         val ended = loops.mapTo(HashSet()) { it.name }
@@ -911,7 +912,7 @@ object TestFlights {
                 is LiveFile.EndKept -> Unit
                 is LiveFile.Written -> {
                     val path = "$directory/$stem.${asked.name}.loop"
-                    if (!writeTextFile(path, file.text)) return EvidenceWritten.Unwritable(directory)
+                    if (!writeTextFile(path, file.text)) return EvidenceWritten.Unwritable(filePathOf(directory))
                     files += WrittenFile.LiveLoop(path, file.holds)
                 }
             }
@@ -924,7 +925,7 @@ object TestFlights {
         val recordings = loops.map { Recording(it.name, it.events) } + running + traces.map { Recording(it.label, it.events) }
         if (recordings.any { r -> r.events.any { it is TraceEvent.HandOff } }) {
             val path = "$directory/$stem.handoffs.txt"
-            if (!writeTextFile(path, HandOffReport.of(recordings))) return EvidenceWritten.Unwritable(directory)
+            if (!writeTextFile(path, HandOffReport.of(recordings))) return EvidenceWritten.Unwritable(filePathOf(directory))
             files += WrittenFile.HandOffs(path)
         }
         return EvidenceWritten.Files(files)
@@ -953,12 +954,12 @@ object TestFlights {
         val sockets = kept.filterIsInstance<OpenedSocket>()
         if (sockets.isEmpty()) return EvidenceWritten.NoConnections
         val directory = flightDirectory() + "/" + test.testClass
-        if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
+        if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(filePathOf(directory))
         val socketsPath = "$directory/$stem.sockets.txt"
-        if (!writeTextFile(socketsPath, socketsFileOf(sockets))) return EvidenceWritten.Unwritable(directory)
+        if (!writeTextFile(socketsPath, socketsFileOf(sockets))) return EvidenceWritten.Unwritable(filePathOf(directory))
         val kernelPath = "$directory/$stem.kernel-udp.txt"
         val kernel = kernelCountersFileNow(concurrentContext())
-        if (!writeTextFile(kernelPath, kernel)) return EvidenceWritten.Unwritable(directory)
+        if (!writeTextFile(kernelPath, kernel)) return EvidenceWritten.Unwritable(filePathOf(directory))
         return EvidenceWritten.Files(listOf(WrittenFile.Sockets(socketsPath), WrittenFile.Kernel(kernelPath)))
     }
 
@@ -972,17 +973,17 @@ object TestFlights {
         stem: String = test.method,
     ): EvidenceWritten {
         val files = ArrayList<WrittenFile>()
-        for (flight in kept.filterIsInstance<SpilledFlight>()) files += WrittenFile.Trace(flight.path, flight.label, flight.end)
+        for (flight in kept.filterIsInstance<SpilledFlight>()) files += WrittenFile.Trace(flight.path.text, flight.label, flight.end)
         val dropped = kept.filterIsInstance<FlightsDropped>().firstOrNull()
         if (dropped != null) {
             val directory = flightDirectory() + "/" + test.testClass
-            if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
+            if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(filePathOf(directory))
             val path = "$directory/$stem.flights-dropped.txt"
             val text =
                 "${dropped.count} recording(s) of ended connections dropped, the oldest of the ordinary ends first, because the ones " +
                     "kept passed ${dropped.limitBytes} bytes; the newest and every one that ended in an error were kept.\n" +
                     "${dropped.refused} more were not written because the writer's queue was full.\n"
-            if (!writeTextFile(path, text)) return EvidenceWritten.Unwritable(directory)
+            if (!writeTextFile(path, text)) return EvidenceWritten.Unwritable(filePathOf(directory))
             files += WrittenFile.Dropped(path, dropped.count + dropped.refused)
         }
         return if (files.isEmpty()) EvidenceWritten.NoConnections else EvidenceWritten.Files(files)
@@ -1013,7 +1014,7 @@ object TestFlights {
     ) {
         val files =
             when (evidence) {
-                is EvidenceWritten.Files -> evidence.paths.map(::repoRelative)
+                is EvidenceWritten.Files -> evidence.paths.map { repoRelative(it.text) }
                 is EvidenceWritten.NoConnections, is EvidenceWritten.Unwritable -> emptyList()
             }
         val line =
@@ -1046,11 +1047,11 @@ object TestFlights {
         stem: String,
     ): EvidenceWritten {
         val directory = flightDirectory() + "/" + test.testClass
-        if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
+        if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(filePathOf(directory))
         val files = ArrayList<WrittenFile>(traces.size)
         for (trace in traces) {
             val path = "$directory/$stem.${trace.label}.trace"
-            if (!writeTextFile(path, linesOf(trace.events))) return EvidenceWritten.Unwritable(directory)
+            if (!writeTextFile(path, linesOf(trace.events))) return EvidenceWritten.Unwritable(filePathOf(directory))
             files += WrittenFile.Trace(path, trace.label, trace.holds)
         }
         when (captureOf(test)) {
@@ -1059,7 +1060,7 @@ object TestFlights {
                 for (trace in traces) {
                     val dump = packetDumpOf(trace.label, trace.events) ?: continue
                     val path = "$directory/$stem.${trace.label}.packets.txt"
-                    if (!writeTextFile(path, dump)) return EvidenceWritten.Unwritable(directory)
+                    if (!writeTextFile(path, dump)) return EvidenceWritten.Unwritable(filePathOf(directory))
                     files += WrittenFile.Packets(path)
                 }
         }

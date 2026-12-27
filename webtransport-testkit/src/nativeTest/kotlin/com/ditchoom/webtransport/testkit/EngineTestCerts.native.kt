@@ -3,6 +3,8 @@
 package com.ditchoom.webtransport.testkit
 
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import platform.posix.F_OK
 import platform.posix.access
 import kotlin.test.fail
@@ -17,5 +19,5 @@ internal fun engineTestTlsConfig(): QuicTlsConfig {
     val root =
         roots.firstOrNull { access("$it/cert.crt", F_OK) == 0 && access("$it/cert.key", F_OK) == 0 }
             ?: fail("no cert.crt and cert.key pair in any of $roots, relative to the working directory")
-    return QuicTlsConfig.of("$root/cert.crt", "$root/cert.key")
+    return QuicTlsConfig.of(pemIdentity(pathOf("$root/cert.crt"), pathOf("$root/cert.key")))
 }

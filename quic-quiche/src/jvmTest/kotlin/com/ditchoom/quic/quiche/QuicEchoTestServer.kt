@@ -8,13 +8,15 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.walk.BuildRevision
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
@@ -56,7 +58,7 @@ fun main(args: Array<String>) {
     val quicOptions =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             // Advertise RFC 9221 DATAGRAM support so datagram-enabled clients (incl.
             // the Apple group path, issue #109) can round-trip. Stream-only clients
@@ -64,7 +66,7 @@ fun main(args: Array<String>) {
             .withDatagrams(DatagramSupport.Enabled())
             // The process is stopped with a signal.
             .withQlogWrittenThrough()
-    val tlsConfig = QuicTlsConfig.of(certPath, keyPath)
+    val tlsConfig = QuicTlsConfig.of(pemIdentity(pathOf(certPath), pathOf(keyPath)))
 
     println(startLine(requestedPort))
     System.out.flush()
@@ -115,10 +117,10 @@ internal fun startLine(requestedPort: Int): String {
     return when (val dir = qlogDir()) {
         null -> "START ${revision.line} port=$requestedPort qlog=off"
         else -> {
-            val directory = QlogEnvironment.directory(dir, Clocks.System.wall)
+            val directory = QlogEnvironment.directory(pathOf(dir), Clocks.System.wall)
             "START ${revision.line} port=$requestedPort qlog=${directory.path} ${directory.budget.line}".also {
                 QlogEnvironment.appendNote(
-                    dir,
+                    pathOf(dir),
                     it,
                     Clocks.System.wall,
                 )

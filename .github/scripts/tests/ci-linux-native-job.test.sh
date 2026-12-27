@@ -15,7 +15,7 @@ expected = """:linuxX64Test :tcp:linuxX64Test :network-monitor:linuxX64Test :tra
 :io-loop:linuxX64Test :udp:linuxX64Test :outcome:linuxX64Test :sans-io:linuxX64Test :sans-io-testkit:linuxX64Test :sans-io-call:linuxX64Test
 :http-core:linuxX64Test :http1:linuxX64Test :http:linuxX64Test :http-json:linuxX64Test :http2:linuxX64Test""".split()
 # Never run by any job before this move (found by comparing `linuxX64Test -m` with the workflow); they pass on alien.
-added = """:address:linuxX64Test :file:linuxX64Test :quic:linuxX64Test :io-testkit:linuxX64Test :io-loop-testkit:linuxX64Test :tcp-testkit:linuxX64Test
+added = """:address:linuxX64Test :file-path:linuxX64Test :file:linuxX64Test :quic:linuxX64Test :io-testkit:linuxX64Test :io-loop-testkit:linuxX64Test :tcp-testkit:linuxX64Test
 :webtransport-testkit:linuxX64Test :http2-testkit:linuxX64Test :benchmark-native:linuxX64Test""".split()
 def job(name):
     m = re.search(r'\n  ' + re.escape(name) + r':\n(.*?)(?=\n  [a-z0-9-]+:\n|\Z)', t, re.S)

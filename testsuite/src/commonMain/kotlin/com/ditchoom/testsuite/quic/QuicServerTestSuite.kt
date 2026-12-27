@@ -18,6 +18,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.ReceiveStep
@@ -26,7 +27,6 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -63,6 +63,8 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
@@ -119,7 +121,7 @@ abstract class QuicServerTestSuite {
 
     val testQuicOptions =
         QuicOptions.Default
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withTraceRing("server-suite")
 
@@ -228,8 +230,8 @@ abstract class QuicServerTestSuite {
             wrapTestBody {
                 val serverOptions =
                     QuicOptions.Default
-                        .withPeerVerification(
-                            PeerVerification.Skipped,
+                        .withCertificateCheck(
+                            CertificateCheck.Skipped,
                         ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 withListener(testTlsConfig(), serverOptions, alpn = Alpn(PROTO_A, listOf(PROTO_B))) { listener ->
                     val serving =
@@ -271,8 +273,8 @@ abstract class QuicServerTestSuite {
     ): Pair<String, ApplicationProtocol> {
         val clientOptions =
             QuicOptions.Default
-                .withPeerVerification(
-                    PeerVerification.Skipped,
+                .withCertificateCheck(
+                    CertificateCheck.Skipped,
                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
         return withConnection(host, port, clientOptions, timeout = 10.seconds, alpn = Alpn(alpn)) { connection ->
             pingOn(connection) to connection.handshake.applicationProtocol
@@ -324,8 +326,8 @@ abstract class QuicServerTestSuite {
 
                 val serverOptions =
                     QuicOptions.Default
-                        .withPeerVerification(
-                            PeerVerification.Skipped,
+                        .withCertificateCheck(
+                            CertificateCheck.Skipped,
                         ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 val ownerEnd = CompletableDeferred<Unit>()
                 val listenerHeld = CompletableDeferred<Unit>()
@@ -394,8 +396,8 @@ abstract class QuicServerTestSuite {
             wrapTestBody {
                 val options =
                     QuicOptions.Default
-                        .withPeerVerification(
-                            PeerVerification.Skipped,
+                        .withCertificateCheck(
+                            CertificateCheck.Skipped,
                         ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 withListener(testTlsConfig(), options, host = "127.0.0.1", alpn = Alpn("client-shared")) { listener ->
                     val serving = launch { listener.serve { handleStreams { replyTagged(this, "quic") } } }
@@ -771,12 +773,12 @@ abstract class QuicServerTestSuite {
 
     /**
      * How a peer's connection ended when the remote closed the whole CONNECTION with an application error code (RFC
-     * 9000 §19.19, CONNECTION_CLOSE frame type 0x1d): [QuicConnectionEnd.ByASide.ByPeerApplication] with that code. Which side closed is
+     * 9000 §19.19, CONNECTION_CLOSE frame type 0x1d): [QuicConnectionEnd.Closed.ByPeer.App] with that code. Which side closed is
      * half the contract: a connection the remote ended must not read as one this side ended.
      */
     protected open fun assertConnectionCloseErrorObservedByPeer(observed: QuicConnectionEnd) {
         assertEquals<QuicConnectionEnd>(
-            QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(CONNECTION_CLOSE_APP_CODE)),
+            QuicConnectionEnd.Closed.ByPeer.App(QuicAppErrorCode(CONNECTION_CLOSE_APP_CODE)),
             observed,
             "the peer's CONNECTION_CLOSE must round-trip as a typed QuicError attributed to the peer",
         )
@@ -817,7 +819,7 @@ abstract class QuicServerTestSuite {
                         withConnection("localhost", listener.port.number, testQuicOptions, timeout = 10.seconds) { connection ->
                             val (send, _) = connection.open().orFail()
                             assertIs<StreamWrite.Written>(send.writeText("hello"))
-                            val end = withTimeout(10.seconds) { connection.awaitEnd() }
+                            val end = withTimeout(10.seconds) { connection.awaitConnectionEnd() }
                             assertConnectionCloseErrorObservedByPeer(end)
                             val write = assertIs<Gone.ConnectionEnded>(send.writeText("ping"))
                             assertEquals(end, write.end, "a write after the peer's close answers the connection's end")
@@ -830,7 +832,7 @@ abstract class QuicServerTestSuite {
         }
 
     // --- Pinned CA trust ---
-    // QuicOptions.trustedCaCertificatesPem must drive real chain validation on every quiche target. The positive test
+    // QuicOptions.trust's anchors must drive real chain validation on every quiche target. The positive test
     // pins the server's own anchor (with verifyPeer left at its default of true), which only succeeds if the anchor is
     // actually loaded — otherwise verification against an empty trust store rejects the self-signed peer.
 
@@ -845,7 +847,7 @@ abstract class QuicServerTestSuite {
                         QuicOptions.Default
                             .withIdleTimeout(
                                 (IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout,
-                            ).withTrustedCaCertificatesPem(listOf(localhostCertPem()))
+                            ).withTrust(ClientTrust.Anchors(localhostCertPem().toReadBuffer()))
                     val echoed =
                         withConnection("localhost", port, clientOptions, timeout = 10.seconds) { connection ->
                             connection
@@ -871,7 +873,7 @@ abstract class QuicServerTestSuite {
                         QuicOptions.Default
                             .withIdleTimeout(
                                 (IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout,
-                            ).withTrustedCaCertificatesPem(listOf(unrelatedCaPem()))
+                            ).withTrust(ClientTrust.Anchors(unrelatedCaPem().toReadBuffer()))
                     try {
                         var blockRan = false
                         val connect =
@@ -962,8 +964,8 @@ abstract class QuicServerTestSuite {
                             connection
                                 .openStream {
                                     assertIs<StreamWrite.Written>(send.writeText("ping", Finish.Yes))
-                                    val end = withTimeout(15.seconds) { connection.awaitEnd() }
-                                    assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(end, "the server closed the connection")
+                                    val end = withTimeout(15.seconds) { connection.awaitConnectionEnd() }
+                                    assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(end, "the server closed the connection")
                                     val (reply, why) = receive.readToEnd(BOUNDED_READ)
                                     assertEquals("ping", reply, "the reply read after the peer's close (it ended: $why)")
                                 }.orFail()

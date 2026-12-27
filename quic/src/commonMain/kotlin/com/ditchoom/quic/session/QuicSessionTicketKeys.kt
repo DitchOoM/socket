@@ -27,7 +27,7 @@ sealed interface QuicSessionTicketKeys {
      * Build one with `Shared(material)`: the material is exactly [KEY_BYTES] bytes of secret key material, copied
      * without consuming it. Two keys are equal when their material is.
      *
-     * @throws InvalidSessionTicketKeyException when the material is any other length.
+     * @throws IllegalArgumentException when the material is any other length.
      */
     @Value
     class Shared private constructor(

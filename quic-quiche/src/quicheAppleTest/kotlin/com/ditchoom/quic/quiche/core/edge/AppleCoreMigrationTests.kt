@@ -9,7 +9,6 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -69,7 +68,6 @@ class AppleCoreMigrationTests {
                         identity = Host("localhost"),
                         options =
                             coreTestOptions
-                                .withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
                                 .withMigration(MigrationPolicy.Automatic),
                         factory = leakedMemory(),
                         api = platformQuicheApi(),
@@ -80,6 +78,7 @@ class AppleCoreMigrationTests {
                         routeSource = { source },
                         // The loopback server stands for one over the monitor's networks.
                         reach = { PeerReach.OverANetwork },
+                        network = { monitor },
                     )
                 try {
                     assertIs<Granted.NotReported>(client.socket.granted, "the client's datagrams ride Network.framework")

@@ -4,7 +4,6 @@ package com.ditchoom.quic.quiche.core.patch
 
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicOptions
@@ -25,6 +24,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -41,7 +41,7 @@ class QuichePatchTrackedPacketsTests {
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 

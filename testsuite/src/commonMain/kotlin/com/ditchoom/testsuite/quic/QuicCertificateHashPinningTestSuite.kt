@@ -8,20 +8,20 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServerCertificateConstraintSupport
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.serverCertificateConstraintSupport
-import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.quic.trust.PeerCertificateValidity
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.CertificateHash
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -94,8 +94,8 @@ abstract class QuicCertificateHashPinningTestSuite {
 
     private fun options() =
         QuicOptions.Default
-            .withPeerVerification(
-                PeerVerification.Skipped,
+            .withCertificateCheck(
+                CertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     /** A pin that does NOT match the server's leaf (32 zero bytes) — must be rejected. */
@@ -179,8 +179,8 @@ abstract class QuicCertificateHashPinningTestSuite {
                 requireEnforced("generated peer certificate")
                 generatedPeerCertificates().mint().use { cert ->
                     val opts = options()
-                    cert.withPemFiles { tls ->
-                        withListener(tls, opts) { listener ->
+                    cert.withIdentity { identity ->
+                        withListener(QuicTlsConfig.of(identity), opts) { listener ->
                             val handlerRan = CompletableDeferred<Unit>()
                             val serving = launch { listener.serve { handlerRan.complete(Unit) } }
                             try {
@@ -217,8 +217,8 @@ abstract class QuicCertificateHashPinningTestSuite {
                 val expiredStart = Clock.System.now() - PeerCertificateValidity.Maximum.duration - 1.days
                 generatedPeerCertificates().mint(notBefore = expiredStart).use { cert ->
                     val opts = options()
-                    cert.withPemFiles { tls ->
-                        withListener(tls, opts) { listener ->
+                    cert.withIdentity { identity ->
+                        withListener(QuicTlsConfig.of(identity), opts) { listener ->
                             val serving = launch { listener.serve { } }
                             try {
                                 assertRefused(

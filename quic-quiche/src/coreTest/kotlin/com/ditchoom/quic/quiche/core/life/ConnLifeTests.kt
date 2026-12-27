@@ -74,9 +74,9 @@ class ConnLifeTests {
                 val end = publicEndOf(life.quicheEnd())
                 val where = "alert $number, $known"
                 if (checked && number in setOf(42, 43, 44, 45, 46, 48, 49, 116)) {
-                    assertEquals(TlsAlert(number), assertIs<QuicConnectionEnd.Refused.ClientCertificate>(end, where).alert, where)
+                    assertEquals(TlsAlert(number), assertIs<QuicConnectionEnd.Refused.Certificate.Ours>(end, where).alert, where)
                 } else {
-                    assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(end, where)
+                    assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(end, where)
                 }
             }
         }
@@ -91,7 +91,7 @@ class ConnLifeTests {
             api.peerCloseReason = REFUSED_LIMIT
             val end = assertIs<ConnEnd.ByPeerTransport>(life.quicheEnd())
             assertEquals(
-                QuicConnectionEnd.ByASide.ByPeerTransport(
+                QuicConnectionEnd.Closed.ByPeer.Protocol(
                     QuicError.ProtocolViolation,
                     QuicCloseFrameType.Named(CRYPTO_FRAME),
                     REFUSED_LIMIT,

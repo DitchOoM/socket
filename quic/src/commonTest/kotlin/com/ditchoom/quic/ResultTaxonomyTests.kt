@@ -2,6 +2,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.LocalStall
+import com.ditchoom.transport.TlsIdentityFault
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -38,12 +39,11 @@ class ResultTaxonomyTests {
 
     private fun who(end: QuicConnectionEnd): String =
         when (end) {
-            is QuicConnectionEnd.ByASide -> "side"
+            is QuicConnectionEnd.Closed -> "closed"
             is QuicConnectionEnd.TimedOut -> "time"
             is QuicConnectionEnd.Network -> "network"
             is QuicConnectionEnd.Refused -> "refused"
-            is QuicConnectionEnd.OurFailure -> "ours"
-            is QuicConnectionEnd.Lifecycle -> "lifecycle"
+            is QuicConnectionEnd.Crashed -> "crashed"
         }
 
     private fun subject(refusal: QuicRefusal): String =
@@ -85,15 +85,16 @@ class ResultTaxonomyTests {
 
     @Test
     fun endsAndRefusalsAreGroupedByWhoOrWhat() {
-        assertEquals("side", who(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError)))
+        assertEquals("closed", who(QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError)))
         assertEquals("time", who(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)))
-        assertEquals("network", who(QuicConnectionEnd.Network.NoErrorRecorded))
-        assertEquals("ours", who(QuicConnectionEnd.OurFailure.LoopStopped))
-        assertEquals("lifecycle", who(QuicConnectionEnd.Lifecycle.Released))
+        assertEquals("network", who(QuicConnectionEnd.Network.Unexplained))
+        assertEquals("closed", who(QuicConnectionEnd.Closed.ByUs.LoopStopped))
+        assertEquals("crashed", who(QuicConnectionEnd.Crashed(IllegalStateException())))
+        assertEquals("closed", who(QuicConnectionEnd.Closed.ByUs.Released))
         assertEquals("option", subject(QuicRefusal.Option.MaxUdpPayload.TooSmall(requested = 1000.bytes, smallest = 1200.bytes)))
         assertEquals("platform", subject(QuicRefusal.Platform.NoQuic))
         assertEquals("in use", subject(QuicRefusal.InUse.Channel))
-        assertEquals("identity", subject(QuicRefusal.Identity.NotFound(IdentityFile.CertificateChain, "chain.pem")))
+        assertEquals("identity", subject(QuicRefusal.Identity(TlsIdentityFault.Incomplete)))
     }
 
     private companion object {

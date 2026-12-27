@@ -173,8 +173,10 @@ fun theAppMovesToCellular(file: com.ditchoom.sansio.testkit.RecordingSource) =
 thing comes in from outside the app, as in a replay: its HTTP client (`httpClient`). Write the app's story as one function of `AppRun` and use it twice:
 
 ```kotlin top
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.http.testkit.HttpPeer
 import com.ditchoom.http.testkit.httpClient
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.Secrets
 import com.ditchoom.testkit.app.AppRecorded
 import com.ditchoom.testkit.app.AppRun
@@ -189,7 +191,8 @@ suspend fun AppRun.buyTea() {
 
 @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.sansio.RecordsRealBytes::class)
 suspend fun recordOnce(token: String) {
-    val made = recordApp("src/test/recordings/orders.rec", HttpPeer.Default, secrets = Secrets.of(token)) { buyTea() }
+    val orders = FilePath.of("src/test/recordings/orders.rec").getOrElse { error("$it") }
+    val made = recordApp(orders, HttpPeer.Default, secrets = Secrets.of(token)) { buyTea() }
     when (made) {
         is AppRecorded.Saved -> println(made.report)
         is AppRecorded.Held -> println("nothing written to the project: ${made.why}; the raw file is ${made.raw}")

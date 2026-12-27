@@ -1,0 +1,61 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, macosArm64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosDeviceArm64, watchosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:file-path>
+final enum class com.ditchoom.file.path/PathProblem : kotlin/Enum<com.ditchoom.file.path/PathProblem> { // com.ditchoom.file.path/PathProblem|null[0]
+    enum entry ContainsNul // com.ditchoom.file.path/PathProblem.ContainsNul|null[0]
+    enum entry Empty // com.ditchoom.file.path/PathProblem.Empty|null[0]
+    enum entry EscapesDirectory // com.ditchoom.file.path/PathProblem.EscapesDirectory|null[0]
+    enum entry NotUnicode // com.ditchoom.file.path/PathProblem.NotUnicode|null[0]
+
+    final val entries // com.ditchoom.file.path/PathProblem.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.file.path/PathProblem> // com.ditchoom.file.path/PathProblem.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.file.path/PathProblem // com.ditchoom.file.path/PathProblem.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.file.path/PathProblem> // com.ditchoom.file.path/PathProblem.values|values#static(){}[0]
+}
+
+final class com.ditchoom.file.path/InvalidPath : com.ditchoom.outcome/Failure { // com.ditchoom.file.path/InvalidPath|null[0]
+    constructor <init>(com.ditchoom.file.path/PathProblem) // com.ditchoom.file.path/InvalidPath.<init>|<init>(com.ditchoom.file.path.PathProblem){}[0]
+
+    final val kind // com.ditchoom.file.path/InvalidPath.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file.path/InvalidPath.kind.<get-kind>|<get-kind>(){}[0]
+    final val why // com.ditchoom.file.path/InvalidPath.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.file.path/PathProblem // com.ditchoom.file.path/InvalidPath.why.<get-why>|<get-why>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file.path/InvalidPath.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.file.path/InvalidPath.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.file.path/InvalidPath.toString|toString(){}[0]
+}
+
+final value class com.ditchoom.file.path/FilePath { // com.ditchoom.file.path/FilePath|null[0]
+    final val isAbsolute // com.ditchoom.file.path/FilePath.isAbsolute|{}isAbsolute[0]
+        final fun <get-isAbsolute>(): kotlin/Boolean // com.ditchoom.file.path/FilePath.isAbsolute.<get-isAbsolute>|<get-isAbsolute>(){}[0]
+    final val name // com.ditchoom.file.path/FilePath.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.ditchoom.file.path/FilePath.name.<get-name>|<get-name>(){}[0]
+    final val parent // com.ditchoom.file.path/FilePath.parent|{}parent[0]
+        final fun <get-parent>(): com.ditchoom.file.path/FilePath? // com.ditchoom.file.path/FilePath.parent.<get-parent>|<get-parent>(){}[0]
+    final val segments // com.ditchoom.file.path/FilePath.segments|{}segments[0]
+        final fun <get-segments>(): kotlin.collections/List<kotlin/String> // com.ditchoom.file.path/FilePath.segments.<get-segments>|<get-segments>(){}[0]
+    final val text // com.ditchoom.file.path/FilePath.text|{}text[0]
+        final fun <get-text>(): kotlin/String // com.ditchoom.file.path/FilePath.text.<get-text>|<get-text>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file.path/FilePath.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.file.path/FilePath.hashCode|hashCode(){}[0]
+    final fun resolve(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.file.path/FilePath> // com.ditchoom.file.path/FilePath.resolve|resolve(kotlin.String){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.file.path/FilePath.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.file.path/FilePath.Companion|null[0]
+        final const val SEPARATOR // com.ditchoom.file.path/FilePath.Companion.SEPARATOR|{}SEPARATOR[0]
+            final fun <get-SEPARATOR>(): kotlin/String // com.ditchoom.file.path/FilePath.Companion.SEPARATOR.<get-SEPARATOR>|<get-SEPARATOR>(){}[0]
+
+        final val Root // com.ditchoom.file.path/FilePath.Companion.Root|{}Root[0]
+            final fun <get-Root>(): com.ditchoom.file.path/FilePath // com.ditchoom.file.path/FilePath.Companion.Root.<get-Root>|<get-Root>(){}[0]
+
+        final fun of(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.file.path/FilePath> // com.ditchoom.file.path/FilePath.Companion.of|of(kotlin.String){}[0]
+    }
+}

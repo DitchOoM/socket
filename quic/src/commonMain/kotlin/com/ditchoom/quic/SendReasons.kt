@@ -10,6 +10,7 @@ import com.ditchoom.outcome.Value
 // (`is Gone`) or on a case (`Gone.Finished`). Objects stay singletons, and a group allocates nothing.
 
 /** Stop sending: nothing more goes this way, ever. */
+@InternalQuicApi
 sealed interface Gone {
     /** The direction is over: every later send on it answers the same, and [NotNow.WindowFull.awaitRoom] wakes to it. */
     sealed interface Over :
@@ -61,6 +62,7 @@ sealed interface Gone {
 }
 
 /** Wait or retry: nothing was taken, and the direction goes on. */
+@InternalQuicApi
 sealed interface NotNow {
     /**
      * Another call sends on this stream: a stream has one sender at a time. Nothing was taken, the bytes did not move,
@@ -88,6 +90,7 @@ sealed interface NotNow {
 }
 
 /** Never this value as it is: change it (split it), then send again. The direction goes on. */
+@InternalQuicApi
 sealed interface NeverThis {
     /**
      * The value can never go as one: its encoding needs [neededBytes], more than the [maxBytes] one value (a stream's

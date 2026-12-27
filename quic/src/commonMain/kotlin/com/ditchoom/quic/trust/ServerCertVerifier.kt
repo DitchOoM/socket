@@ -11,10 +11,10 @@ import kotlin.time.Instant
  * A client's own check of the server's certificate chain, run once the handshake completes and before the
  * connection is handed to the caller. Set through [QuicOptions.serverCertVerifiers].
  *
- * Additive: with [QuicOptions.peerVerification] on, the platform validates the chain first and a verifier only
+ * Additive: with [QuicOptions.certificateCheck] required, the platform validates the chain first and a verifier only
  * sees a chain it accepted, so a verifier can narrow trust but never widen it. A pin compares the key of
  * [PeerCertificateChain.leaf]: the other certificates are what the server sent, and need not be on the path
- * that was validated. To require a CA, use [QuicOptions.trustedCaCertificatesPem]. With [QuicOptions.peerVerification] off, the verifiers are the only check.
+ * that was validated. To require a CA, use [QuicOptions.trust]. With the check skipped, the verifiers are the only check.
  *
  * A rejection throws [ServerCertificateRejectedException]. A resumed connection presents no certificate,
  * so verifiers are not consulted for it.
@@ -50,8 +50,8 @@ sealed interface ServerCertVerdict {
 }
 
 /**
- * Where a Kotlin/Native client on macOS, iOS, tvOS or watchOS gets its trust anchors when [QuicOptions.peerVerification] is on and
- * [QuicOptions.trustedCaCertificatesPem] pins none. Other platforms ignore it.
+ * What [com.ditchoom.transport.tls.ClientTrust.System] is for a Kotlin/Native client on macOS and iOS ([QuicOptions.trust]). Another
+ * platform refuses [BundledMozillaRoots] ([com.ditchoom.quic.QuicRefusal.Option.Trust.BundledRootsNotUsed]).
  */
 sealed interface AppleTrustSource {
     /**

@@ -129,7 +129,7 @@ internal interface PeerSees {
  * [ScopedRead.End.ConnectionEnded] with [end], as the core does.
  */
 internal class PeerConnectionGone(
-    val end: QuicConnectionEnd = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError),
+    val end: QuicConnectionEnd = QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError),
 ) : Exception("connection closed with the stream unfinished")
 
 /**
@@ -600,7 +600,7 @@ internal class FakeQuicConnection(
         if (opens is Opens.Ended) ended.complete(opens.end)
     }
 
-    override suspend fun awaitEnd(): QuicConnectionEnd = ended.await()
+    override suspend fun awaitConnectionEnd(): QuicConnectionEnd = ended.await()
 
     override fun onEnded(action: () -> Unit) {
         ended.invokeOnCompletion { action() }.let { }
@@ -730,7 +730,7 @@ internal class FakeQuicConnection(
     override suspend fun handleStreamsBlock(
         onThrow: StreamOnThrow,
         handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
-    ): QuicConnectionEnd {
+    ): End {
         coroutineScope {
             incoming.collect { stream ->
                 launch {
@@ -748,7 +748,7 @@ internal class FakeQuicConnection(
             }
             ended.complete(ENDED)
         }
-        return ENDED
+        return ENDED.asEnd()
     }
 
     /** How many times [close] was called: a second one is harmless to the connection and shows two owners that each thought it theirs. */
@@ -759,7 +759,7 @@ internal class FakeQuicConnection(
         closes++
         closeErrorCode.complete(0L)
         // A closed connection is an ended one: whoever waits for its end hears it.
-        ended.complete(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError))
+        ended.complete(QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError))
         return ShutdownReport.Clean
     }
 
@@ -770,7 +770,7 @@ internal class FakeQuicConnection(
     override suspend fun stats(): QuicStatsRead = QuicStatsRead.Ended
 
     private companion object {
-        val ENDED: QuicConnectionEnd = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
+        val ENDED: QuicConnectionEnd = QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError)
     }
 }
 

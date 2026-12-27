@@ -27,22 +27,23 @@ internal fun platformTlsConfig(): QuicTlsConfig = nativeCoreTls()
 internal expect fun nativeSockAddrCodec(): SocketAddressCodec
 
 /** What a hand-driven client/server pair takes from the platform: the linked binding, the test certificate, this OS's `sockaddr` layout. */
-internal fun platformMigrationSimEnv(): MigrationSimEnv {
-    val tls = nativeCoreTls()
-    return MigrationSimEnv(
+internal fun platformMigrationSimEnv(): MigrationSimEnv =
+    MigrationSimEnv(
         api = CinteropQuicheApi,
-        certChainPath = tls.certChainPath,
-        privKeyPath = tls.privKeyPath,
+        certChainPath = nativeCertPath("cert.crt"),
+        privKeyPath = nativeCertPath("cert.key"),
         codec = nativeSockAddrCodec(),
         draws = SimDraws.Unseedable,
     )
-}
 
 /** The certificates this platform can mint: Apple and Linux have different backends. */
 internal expect fun platformPeerCertificates(): PeerCertificateSupport
 
 /** The server certificate the shared core suites serve: Apple and Linux find their test files differently. */
 internal expect fun nativeCoreTls(): QuicTlsConfig
+
+/** The path of a committed test certificate or key. */
+internal expect fun nativeCertPath(name: String): String
 
 /** A pin handle: Network.framework's cellular interface, which only Apple's connections honour. */
 internal fun testPinHandle(): PinHandle = PinHandle.CellularInterface

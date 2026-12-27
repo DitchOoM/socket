@@ -33,7 +33,7 @@ env:
   ORG_GRADLE_PROJECT_linuxTargets: "false"
   # The browser tasks of the modules we publish for browsers; the guard step reads the same list.
   BROWSER_TASKS: >-
-    :address:jsBrowserTest :address:wasmJsBrowserTest :file:jsBrowserTest :file:wasmJsBrowserTest :io:jsBrowserTest :io:wasmJsBrowserTest :io-testkit:jsBrowserTest :io-testkit:wasmJsBrowserTest :outcome:jsBrowserTest :outcome:wasmJsBrowserTest :sans-io:jsBrowserTest :sans-io:wasmJsBrowserTest :sans-io-call:jsBrowserTest :sans-io-call:wasmJsBrowserTest :sans-io-testkit:jsBrowserTest :sans-io-testkit:wasmJsBrowserTest :trace:jsBrowserTest :trace:wasmJsBrowserTest :http-core:jsBrowserTest :http-core:wasmJsBrowserTest :http-json:jsBrowserTest :http-json:wasmJsBrowserTest :http1:jsBrowserTest :http1:wasmJsBrowserTest :http2:jsBrowserTest :http2:wasmJsBrowserTest
+    :address:jsBrowserTest :address:wasmJsBrowserTest :file-path:jsBrowserTest :file:jsBrowserTest :file-path:wasmJsBrowserTest :file:wasmJsBrowserTest :io:jsBrowserTest :io:wasmJsBrowserTest :io-testkit:jsBrowserTest :io-testkit:wasmJsBrowserTest :outcome:jsBrowserTest :outcome:wasmJsBrowserTest :sans-io:jsBrowserTest :sans-io:wasmJsBrowserTest :sans-io-call:jsBrowserTest :sans-io-call:wasmJsBrowserTest :sans-io-testkit:jsBrowserTest :sans-io-testkit:wasmJsBrowserTest :trace:jsBrowserTest :trace:wasmJsBrowserTest :http-core:jsBrowserTest :http-core:wasmJsBrowserTest :http-json:jsBrowserTest :http-json:wasmJsBrowserTest :http1:jsBrowserTest :http1:wasmJsBrowserTest :http2:jsBrowserTest :http2:wasmJsBrowserTest
 
 concurrency:
   group: browser-tests-${{ github.ref }}

@@ -105,7 +105,7 @@ public final class com/ditchoom/trace/FlightSide : java/lang/Enum {
 }
 
 public abstract interface class com/ditchoom/trace/FlightSpill {
-	public abstract fun delete (Ljava/lang/String;)V
+	public abstract fun delete-au9Ove0 (Ljava/lang/String;)V
 	public abstract fun flush ()V
 	public abstract fun write (JLcom/ditchoom/trace/FlightSide;Ljava/lang/String;Z)Lcom/ditchoom/trace/SpillWrite;
 }
@@ -398,10 +398,10 @@ public abstract interface class com/ditchoom/trace/SpillWrite {
 }
 
 public final class com/ditchoom/trace/SpillWrite$Queued : com/ditchoom/trace/SpillWrite {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLabel ()Ljava/lang/String;
-	public final fun getPath ()Ljava/lang/String;
+	public final fun getPath-4gSFs_A ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -414,13 +414,13 @@ public final class com/ditchoom/trace/SpillWrite$Refused : com/ditchoom/trace/Sp
 }
 
 public final class com/ditchoom/trace/SpilledFlight : com/ditchoom/trace/KeptRecord {
-	public fun <init> (Lcom/ditchoom/trace/FlightSide;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;J)V
+	public synthetic fun <init> (Lcom/ditchoom/trace/FlightSide;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBytes ()J
 	public final fun getEnd ()Ljava/lang/String;
 	public final fun getErrored ()Z
 	public final fun getLabel ()Ljava/lang/String;
-	public final fun getPath ()Ljava/lang/String;
+	public final fun getPath-4gSFs_A ()Ljava/lang/String;
 	public final fun getSide ()Lcom/ditchoom/trace/FlightSide;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -683,7 +683,7 @@ public final class com/ditchoom/trace/TraceEvent$QlogRefused : com/ditchoom/trac
 	public synthetic fun <init> (JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-UwyO8pc ()J
-	public final fun getPath ()Ljava/lang/String;
+	public final fun getPath-4gSFs_A ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;
@@ -693,7 +693,7 @@ public final class com/ditchoom/trace/TraceEvent$QlogUnavailable : com/ditchoom/
 	public synthetic fun <init> (JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-UwyO8pc ()J
-	public final fun getPath ()Ljava/lang/String;
+	public final fun getPath-4gSFs_A ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;
@@ -795,7 +795,7 @@ public final class com/ditchoom/trace/TraceEvent$TrafficSecretsRefused : com/dit
 	public synthetic fun <init> (JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-UwyO8pc ()J
-	public final fun getPath ()Ljava/lang/String;
+	public final fun getPath-4gSFs_A ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;

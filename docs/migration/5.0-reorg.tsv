@@ -243,7 +243,7 @@ facade	com.ditchoom.socket.quic.PlatformActualsKt	com.ditchoom.testsuite.quic.Pl
 facade	com.ditchoom.socket.quic.StallDumpKt	com.ditchoom.testsuite.quic.StallDumpKt
 facade	com.ditchoom.socket.quic.TestHelpersKt	com.ditchoom.testsuite.quic.TestHelpersKt
 type	com.ditchoom.socket.quic.AppleTrustSource	com.ditchoom.quic.trust.AppleTrustSource
-type	com.ditchoom.socket.quic.CertificateHash	com.ditchoom.quic.trust.CertificateHash
+type	com.ditchoom.socket.quic.CertificateHash	com.ditchoom.transport.tls.CertificateHash (alpha17)
 type	com.ditchoom.socket.quic.CongestionControl	com.ditchoom.quic.tuning.CongestionControl
 type	com.ditchoom.socket.quic.FlowControl	com.ditchoom.quic.tuning.FlowControl
 type	com.ditchoom.socket.quic.HandshakePacing	com.ditchoom.quic.tuning.HandshakePacing
@@ -832,7 +832,7 @@ type	com.ditchoom.socket.quic.KeyMaterialPart	com.ditchoom.quic.KeyMaterialPart
 type	com.ditchoom.socket.quic.LinkClass	com.ditchoom.quic.LinkClass
 type	com.ditchoom.socket.quic.MigrationPolicy	com.ditchoom.quic.MigrationPolicy
 type	com.ditchoom.socket.quic.NetworkAtClose	com.ditchoom.quic.NetworkAtClose
-type	com.ditchoom.socket.quic.NetworkMonitorSource	com.ditchoom.quic.NetworkMonitorSource
+type	com.ditchoom.socket.quic.NetworkMonitorSource	com.ditchoom.transport.TransportConfig.withNetworkMonitor (alpha17: the monitor is the transport config's)
 type	com.ditchoom.socket.quic.NeverThis	com.ditchoom.quic.NeverThis
 type	com.ditchoom.socket.quic.NextFrame	com.ditchoom.quic.NextFrame
 type	com.ditchoom.socket.quic.NoTrustAnchorsException	com.ditchoom.quic.NoTrustAnchorsException
@@ -841,7 +841,7 @@ type	com.ditchoom.socket.quic.PathChange	com.ditchoom.quic.PathChange
 type	com.ditchoom.socket.quic.PathChanged	com.ditchoom.quic.PathChanged
 type	com.ditchoom.socket.quic.PathFailed	com.ditchoom.quic.PathFailed
 type	com.ditchoom.socket.quic.PathFailure	com.ditchoom.quic.PathFailure
-type	com.ditchoom.socket.quic.PeerVerification	com.ditchoom.quic.PeerVerification
+type	com.ditchoom.socket.quic.PeerVerification	com.ditchoom.transport.tls.CertificateCheck (alpha17)
 type	com.ditchoom.socket.quic.PinnedRadioRefusal	com.ditchoom.quic.PinnedRadioRefusal
 type	com.ditchoom.socket.quic.PinnedRadioUnavailable	com.ditchoom.quic.PinnedRadioUnavailable
 type	com.ditchoom.socket.quic.PinnedRadioUnavailableException	com.ditchoom.quic.PinnedRadioUnavailableException
@@ -983,7 +983,7 @@ type	com.ditchoom.socket.quic.trace.QuicTraceCapture	com.ditchoom.quic.trace.Qui
 type	com.ditchoom.socket.quic.trace.TrafficSecretsLog	com.ditchoom.quic.trace.TrafficSecretsLog
 type	com.ditchoom.socket.quic.trace.tools.TraceDeobfuscator	com.ditchoom.quic.trace.tools.TraceDeobfuscator
 type	com.ditchoom.socket.quic.trust.AppleTrustSource	com.ditchoom.quic.trust.AppleTrustSource
-type	com.ditchoom.socket.quic.trust.CertificateHash	com.ditchoom.quic.trust.CertificateHash
+type	com.ditchoom.socket.quic.trust.CertificateHash	com.ditchoom.transport.tls.CertificateHash (alpha17)
 type	com.ditchoom.socket.quic.trust.PeerCertificate	com.ditchoom.quic.trust.PeerCertificate
 type	com.ditchoom.socket.quic.trust.PeerCertificateChain	com.ditchoom.quic.trust.PeerCertificateChain
 type	com.ditchoom.socket.quic.trust.PeerCertificateException	com.ditchoom.quic.trust.PeerCertificateException
@@ -1230,7 +1230,6 @@ type	com.ditchoom.socket.udp.InternalDatagramLoopApi	com.ditchoom.udp.InternalDa
 type	com.ditchoom.socket.udp.IoUringUnavailableException	com.ditchoom.transport.IoUringUnavailableException
 type	com.ditchoom.socket.udp.LocalAddress	com.ditchoom.transport.LocalAddress
 type	com.ditchoom.socket.udp.MulticastDatagramChannel	com.ditchoom.udp.MulticastDatagramChannel
-type	com.ditchoom.socket.udp.MulticastException	com.ditchoom.udp.MulticastException
 type	com.ditchoom.socket.udp.MulticastInterface	com.ditchoom.udp.MulticastInterface
 type	com.ditchoom.socket.udp.MulticastMembership	com.ditchoom.udp.MulticastMembership
 type	com.ditchoom.socket.udp.MultiplexedDatagram	(deleted in alpha10 O9: a handle receives datagrams as `ReceivedDatagram`s lent to a `receive { }` / `receiveEach { }` block)
@@ -1263,7 +1262,7 @@ type	com.ditchoom.socket.webtransport.TransportKind	internal
 type	com.ditchoom.socket.webtransport.WebTransport	com.ditchoom.webtransport.WebTransport
 type	com.ditchoom.socket.webtransport.WebTransportBidirectionalStreamJs	com.ditchoom.webtransport.WebTransportBidirectionalStreamJs
 type	com.ditchoom.socket.webtransport.WebTransportByteStreamMux	(deleted in alpha09 with ByteStreamMux: WebTransportSession.openBidiStream, openUniStream, incomingBidiStreams and incomingUniStreams, read in place)
-type	com.ditchoom.socket.webtransport.WebTransportCertificateHash	com.ditchoom.webtransport.WebTransportCertificateHash
+type	com.ditchoom.socket.webtransport.WebTransportCertificateHash	com.ditchoom.transport.tls.CertificateHash (alpha17)
 type	com.ditchoom.socket.webtransport.WebTransportCloseInfo	(deleted in alpha17: End.PeerClosed(code, reason) or End.WeClosed(code) from WebTransportSession.awaitEnd() and close(code, reason))
 type	com.ditchoom.socket.webtransport.WebTransportCloseInfoJs	com.ditchoom.webtransport.WebTransportCloseInfoJs
 type	com.ditchoom.socket.webtransport.WebTransportDatagramDuplexStream	com.ditchoom.webtransport.WebTransportDatagramDuplexStream
@@ -2422,6 +2421,87 @@ type	com.ditchoom.http.h3.webtransport.WebTransportDatagramReceiver	(deleted in 
 type	com.ditchoom.http.h3.webtransport.WebTransportViolation	(deleted in alpha17: com.ditchoom.outcome.End.Violated)
 type	com.ditchoom.http.h3.webtransport.WebTransportAbort	(deleted in alpha17: com.ditchoom.outcome.End.WeReset or End.Threw)
 type	com.ditchoom.http.h3.webtransport.WebTransportRequest	(deleted in alpha17: connectWebTransport(engine, url, options) with Http3WebTransportOptions)
+type	com.ditchoom.quic.NetworkMonitorSource	com.ditchoom.transport.TransportConfig.withNetworkMonitor (alpha17: the monitor is the transport config's)
+type	com.ditchoom.quic.PeerVerification	com.ditchoom.transport.tls.CertificateCheck (alpha17)
+type	com.ditchoom.quic.trust.CertificateHash	com.ditchoom.transport.tls.CertificateHash (alpha17)
+type	com.ditchoom.quic.IdentityFile	(deleted in alpha17: an identity is in memory; a wrong one is QuicRefusal.Identity(TlsIdentityFault))
+type	com.ditchoom.quic.trust.PeerCertificateFailure.PemFilesFailed	(deleted in alpha17: no file is written)
+member	com.ditchoom.quic.trust.PeerCertificate.withPemFiles	com.ditchoom.quic.trust.PeerCertificate.withIdentity (alpha17)
+member	com.ditchoom.quic.QuicTlsConfig.certChainPath	com.ditchoom.quic.QuicTlsConfig.identity (alpha17: a TlsIdentity)
+member	com.ditchoom.quic.QuicTlsConfig.privKeyPath	com.ditchoom.quic.QuicTlsConfig.identity (alpha17: a TlsIdentity)
+member	com.ditchoom.quic.QuicOptions.withPeerVerification	com.ditchoom.quic.QuicOptions.withCertificateCheck (alpha17)
+member	com.ditchoom.quic.QuicOptions.withTrustedCaCertificatesPem	com.ditchoom.quic.QuicOptions.withTrust(ClientTrust.Anchors(pem)) (alpha17); on a server QuicTlsConfig.withClientAuth
+member	com.ditchoom.quic.QuicOptions.withNetworkMonitor	com.ditchoom.transport.TransportConfig.withNetworkMonitor (alpha17)
+member	com.ditchoom.quic.QuicOptions.withStreamReadPolicy	com.ditchoom.transport.TransportConfig.withReadPolicy (alpha17)
+type	com.ditchoom.quic.trace.QlogEvent.QuicheRefused	com.ditchoom.quic.trace.QlogEvent.NotCreated (alpha17)
+member	com.ditchoom.quic.QuicFullHandshakeReason.TicketUnusable.quicheError	com.ditchoom.quic.QuicFullHandshakeReason.TicketUnusable.engineError (alpha17)
+type	com.ditchoom.webtransport.WebTransportCertificateHash	com.ditchoom.transport.tls.CertificateHash (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.ByASide.ByLocal	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs.App (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Lifecycle.ServerClosed	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs.ServerStopped(QuicCloseNotice.Sent) (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Lifecycle.ServerClosedUnsettled	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs.ServerStopped(QuicCloseNotice.NotSent) (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.OurFailure.LoopStopped	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs.LoopStopped (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Lifecycle.Released	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs.Released (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.ByASide.ByPeerApplication	com.ditchoom.quic.QuicConnectionEnd.Closed.ByPeer.App (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.ByASide.ByPeerTransport	com.ditchoom.quic.QuicConnectionEnd.Closed.ByPeer.Protocol (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Lifecycle.NeverSent	com.ditchoom.quic.QuicConnectionEnd.TimedOut.NeverSent (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Network.Lost	com.ditchoom.quic.QuicConnectionEnd.Network.Gone.NoNetwork (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Network.LocalAddressGone	com.ditchoom.quic.QuicConnectionEnd.Network.Gone.AddressGone(QuicEndedAfter.IdleTime) (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Network.NoWayBack	com.ditchoom.quic.QuicConnectionEnd.Network.Gone.AddressGone(QuicEndedAfter.NoWayBack) (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Network.NoUsablePath	com.ditchoom.quic.QuicConnectionEnd.Network.Gone.NoPathLeft (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Network.NoErrorRecorded	com.ditchoom.quic.QuicConnectionEnd.Network.Unexplained (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Refused.ServerCertificate	com.ditchoom.quic.QuicConnectionEnd.Refused.Certificate.Theirs (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Refused.ClientCertificate	com.ditchoom.quic.QuicConnectionEnd.Refused.Certificate.Ours (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Refused.AccessDenied	com.ditchoom.quic.QuicConnectionEnd.Refused.BySystem.NoPermission (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.Refused.HandshakeSend	com.ditchoom.quic.QuicConnectionEnd.Refused.BySystem.NothingSent (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.OurFailure.Loop	com.ditchoom.quic.QuicConnectionEnd.Crashed (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.OurFailure.Caller	com.ditchoom.quic.QuicConnectionEnd.Crashed (alpha17)
+type	com.ditchoom.quic.QuicConnectionEnd.OurFailure.Processing	com.ditchoom.quic.QuicConnectionEnd.Crashed (alpha17)
+type	com.ditchoom.quic.QuicError.IdleTimeout	com.ditchoom.quic.QuicConnectionEnd.TimedOut.Idle (alpha17: an end, no protocol error)
+type	com.ditchoom.quic.QuicError.HandshakeTimeout	com.ditchoom.quic.QuicConnectionEnd.TimedOut.Handshake (alpha17: an end, no protocol error)
+type	com.ditchoom.quic.QuicError.NeverSent	com.ditchoom.quic.QuicConnectionEnd.TimedOut.NeverSent (alpha17: an end, no protocol error)
+type	com.ditchoom.quic.QuicError.ServerStoppedBeforeCloseSent	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs.ServerStopped(QuicCloseNotice.NotSent) (alpha17: an end, no protocol error)
+type	com.ditchoom.file.FilePath	com.ditchoom.file.path.FilePath (alpha17, artifact com.ditchoom:file-path, which :file brings)
+type	com.ditchoom.file.PathProblem	com.ditchoom.file.path.PathProblem (alpha17)
+type	com.ditchoom.file.FileFailure.InvalidPath	com.ditchoom.file.path.InvalidPath (alpha17)
+type	com.ditchoom.socket.quic.PeerCertificateFailure.PemFilesFailed	(deleted in alpha17: no file is written)
+type	com.ditchoom.socket.quic.trace.QlogEvent.QuicheRefused	com.ditchoom.quic.trace.QlogEvent.NotCreated (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.ByASide.ByLocal	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs.App (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.Lifecycle.ServerClosed	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs.ServerStopped(QuicCloseNotice.Sent) (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.Lifecycle.ServerClosedUnsettled	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs.ServerStopped(QuicCloseNotice.NotSent) (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.OurFailure.LoopStopped	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs.LoopStopped (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.Lifecycle.Released	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs.Released (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.ByASide.ByPeerApplication	com.ditchoom.quic.QuicConnectionEnd.Closed.ByPeer.App (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.ByASide.ByPeerTransport	com.ditchoom.quic.QuicConnectionEnd.Closed.ByPeer.Protocol (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.Lifecycle.NeverSent	com.ditchoom.quic.QuicConnectionEnd.TimedOut.NeverSent (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.Network.NoUsablePath	com.ditchoom.quic.QuicConnectionEnd.Network.Gone.NoPathLeft (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.Network.NoErrorRecorded	com.ditchoom.quic.QuicConnectionEnd.Network.Unexplained (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.Refused.ServerCertificate	com.ditchoom.quic.QuicConnectionEnd.Refused.Certificate.Theirs (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.Refused.AccessDenied	com.ditchoom.quic.QuicConnectionEnd.Refused.BySystem.NoPermission (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.Refused.HandshakeSend	com.ditchoom.quic.QuicConnectionEnd.Refused.BySystem.NothingSent (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.OurFailure.Loop	com.ditchoom.quic.QuicConnectionEnd.Crashed (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.OurFailure.Caller	com.ditchoom.quic.QuicConnectionEnd.Crashed (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.OurFailure.Processing	com.ditchoom.quic.QuicConnectionEnd.Crashed (alpha17)
+type	com.ditchoom.socket.quic.QuicError.IdleTimeout	com.ditchoom.quic.QuicConnectionEnd.TimedOut.Idle (alpha17: an end, no protocol error)
+type	com.ditchoom.socket.quic.QuicError.HandshakeTimeout	com.ditchoom.quic.QuicConnectionEnd.TimedOut.Handshake (alpha17: an end, no protocol error)
+type	com.ditchoom.socket.quic.QuicError.NeverSent	com.ditchoom.quic.QuicConnectionEnd.TimedOut.NeverSent (alpha17: an end, no protocol error)
+type	com.ditchoom.socket.quic.QuicError.ServerStoppedBeforeCloseSent	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs.ServerStopped(QuicCloseNotice.NotSent) (alpha17: an end, no protocol error)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.ByASide	com.ditchoom.quic.QuicConnectionEnd.Closed: ByUs or ByPeer (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.Lifecycle	com.ditchoom.quic.QuicConnectionEnd.Closed.ByUs or TimedOut.NeverSent (alpha17)
+type	com.ditchoom.socket.quic.QuicConnectionEnd.OurFailure	com.ditchoom.quic.QuicConnectionEnd.Crashed, or Closed.ByUs.LoopStopped (alpha17)
+type	com.ditchoom.socket.udp.MulticastException	com.ditchoom.udp.MulticastRefused, in an Outcome: nothing is thrown (alpha17)
+type	com.ditchoom.socket.udp.MulticastException.ChannelClosed	com.ditchoom.udp.MulticastRefused.ChannelClosed (alpha17)
+type	com.ditchoom.socket.udp.MulticastException.JoinFailed	com.ditchoom.udp.MulticastRefused.Membership (alpha17)
+type	com.ditchoom.socket.udp.MulticastException.LeaveFailed	com.ditchoom.udp.MulticastRefused.Membership (alpha17)
+type	com.ditchoom.socket.udp.MulticastException.NoSuchInterface	com.ditchoom.udp.MulticastRefused.Interface.NotFound (alpha17)
+type	com.ditchoom.socket.udp.MulticastException.OptionFailed	com.ditchoom.udp.MulticastRefused.OptionFailed (alpha17)
+type	com.ditchoom.socket.udp.MulticastException.UnsupportedInterface	com.ditchoom.udp.MulticastRefused.Interface.NotSelectable (alpha17)
+type	com.ditchoom.udp.MulticastException	com.ditchoom.udp.MulticastRefused, in an Outcome: nothing is thrown (alpha17)
+type	com.ditchoom.udp.MulticastException.ChannelClosed	com.ditchoom.udp.MulticastRefused.ChannelClosed (alpha17)
+type	com.ditchoom.udp.MulticastException.JoinFailed	com.ditchoom.udp.MulticastRefused.Membership (alpha17)
+type	com.ditchoom.udp.MulticastException.LeaveFailed	com.ditchoom.udp.MulticastRefused.Membership (alpha17)
+type	com.ditchoom.udp.MulticastException.NoSuchInterface	com.ditchoom.udp.MulticastRefused.Interface.NotFound (alpha17)
+type	com.ditchoom.udp.MulticastException.OptionFailed	com.ditchoom.udp.MulticastRefused.OptionFailed (alpha17)
+type	com.ditchoom.udp.MulticastException.UnsupportedInterface	com.ditchoom.udp.MulticastRefused.Interface.NotSelectable (alpha17)
 type	com.ditchoom.io.ByteSink	(deleted in alpha17: a TcpConnection is written with ByteOut's write { } and write(buffer), which answer Outcome<Unit>; isOpen and close() are its own)
 type	com.ditchoom.io.WriteResult	(deleted in alpha17: write { } and write(buffer) send everything or answer the Failure)
 type	com.ditchoom.io.BytesWritten	(deleted in alpha17: write { } and write(buffer) send everything or answer the Failure)

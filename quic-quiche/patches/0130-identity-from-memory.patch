@@ -1,0 +1,462 @@
+Patch:  identity-from-memory
+For:    A server's certificate chain and private key are given to a config from memory, as PEM or as a PKCS#12 store, with the reason when
+        they cannot be used. Nothing is written to a file for it and nothing keeps the caller's bytes: BoringSSL reads them in place, and
+        wipes what it parsed them into when it frees it (OPENSSL_free cleanses). A chain with a damaged certificate is refused whole.
+Proof:  cargo test -p quiche --lib: identity_from_memory, unusable_identity_from_memory; CoreServerIdentityTests, Pkcs12IdentityTests;
+        VendoredQuicheHeaderSyncTest (names both exports)
+Kind:   our need: quiche's C API loads an identity only from files
+Order:  after 0126, whose edit of tls/mod.rs is beside this one
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -175,6 +175,46 @@ pub extern "C" fn quiche_config_load_priv_key_from_pem_file(
+     }
+ }
+ 
++/// The caller's bytes; none where it has no address for them.
++unsafe fn given<'a>(at: *const u8, len: size_t) -> &'a [u8] {
++    if at.is_null() || len == 0 {
++        return &[];
++    }
++    slice::from_raw_parts(at, len)
++}
++
++// socket-identity-from-memory: the server's certificate chain and key from PEM in memory: 0, or the number of an IdentityFault.
++#[no_mangle]
++pub extern "C" fn quiche_config_use_pem_identity(
++    config: &mut Config, chain: *const u8, chain_len: size_t, key: *const u8,
++    key_len: size_t,
++) -> c_int {
++    let chain = unsafe { given(chain, chain_len) };
++    let key = unsafe { given(key, key_len) };
++
++    match config.use_pem_identity(chain, key) {
++        Ok(_) => 0,
++
++        Err(fault) => fault as c_int,
++    }
++}
++
++// socket-identity-from-memory: the same from a PKCS#12 store, opened with the NUL-terminated `password`.
++#[no_mangle]
++pub extern "C" fn quiche_config_use_pkcs12_identity(
++    config: &mut Config, store: *const u8, store_len: size_t,
++    password: *const c_char,
++) -> c_int {
++    let store = unsafe { given(store, store_len) };
++    let password = unsafe { ffi::CStr::from_ptr(password) };
++
++    match config.use_pkcs12_identity(store, password) {
++        Ok(_) => 0,
++
++        Err(fault) => fault as c_int,
++    }
++}
++
+ #[no_mangle]
+ pub extern "C" fn quiche_config_load_verify_locations_from_file(
+     config: &mut Config, path: *const c_char,
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -752,6 +752,22 @@ impl Config {
+         self.tls_ctx.use_privkey_file(file)
+     }
+ 
++    /// Configures the certificate chain (leaf first) and the private key from
++    /// PEM held in memory. Neither is kept or written anywhere.
++    pub fn use_pem_identity(
++        &mut self, chain: &[u8], key: &[u8],
++    ) -> std::result::Result<(), tls::IdentityFault> {
++        self.tls_ctx.use_pem_identity(chain, key)
++    }
++
++    /// Configures the certificate chain and the private key from a PKCS#12
++    /// store held in memory, opened with `password`.
++    pub fn use_pkcs12_identity(
++        &mut self, store: &[u8], password: &std::ffi::CStr,
++    ) -> std::result::Result<(), tls::IdentityFault> {
++        self.tls_ctx.use_pkcs12_identity(store, password)
++    }
++
+     /// Specifies a file where trusted CA certificates are stored for the
+     /// purposes of certificate verification.
+     ///
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -16448,3 +16448,70 @@ fn too_many_gaps_in_crypto_data_close_the_connection(
+     assert_eq!(end, Err(Error::CryptoBufferExceeded));
+     assert!(next >= 11_000);
+ }
++
++/// A handshake with a server whose identity came from memory.
++fn handshake_with(chain: &[u8], key: &[u8]) -> test_utils::Pipe {
++    let mut server = Config::new(PROTOCOL_VERSION).unwrap();
++    server.use_pem_identity(chain, key).unwrap();
++    server.set_application_protos(&[b"proto1"]).unwrap();
++    let mut client = Config::new(PROTOCOL_VERSION).unwrap();
++    client.set_application_protos(&[b"proto1"]).unwrap();
++    client
++        .load_verify_locations_from_file("examples/rootca.crt")
++        .unwrap();
++    client.verify_peer(true);
++    let mut pipe = test_utils::Pipe::with_client_and_server_config(
++        &mut client,
++        &mut server,
++    )
++    .unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    pipe
++}
++
++#[test]
++/// The certificate and key of a server need no file: a client that checks the
++/// chain accepts it, and gets every certificate that was given.
++fn identity_from_memory() {
++    let chain = std::fs::read("examples/cert.crt").unwrap();
++    let root = std::fs::read("examples/rootca.crt").unwrap();
++    let key = std::fs::read("examples/cert.key").unwrap();
++    let pipe = handshake_with(&chain, &key);
++    let alone = pipe.client.peer_cert_chain().unwrap().len();
++    let pipe = handshake_with(&[&chain[..], &root[..]].concat(), &key);
++    assert_eq!(pipe.client.peer_cert_chain().unwrap().len(), alone + 1);
++}
++
++#[test]
++/// An identity that cannot be used says why, and a chain with a damaged
++/// certificate is not used up to there.
++fn unusable_identity_from_memory() {
++    use crate::tls::IdentityFault::*;
++
++    let chain = std::fs::read("examples/cert.crt").unwrap();
++    let key = std::fs::read("examples/cert.key").unwrap();
++    let damaged = [
++        &chain[..],
++        b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
++    ]
++    .concat();
++    let other = b"-----BEGIN PRIVATE KEY-----\n\
++        MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgeDahNW2lnNifVgyc\n\
++        W7vIa0AWK29h5lqOplzjb27plq2hRANCAATs/UczP0CDl1W43UunmPEgv14/24kN\n\
++        C/I8cOTys+koCFCSM8ZRbeSnbjtOdUDTd7nN1u8x17LgZT0Yu9QwjLFr\n\
++        -----END PRIVATE KEY-----\n";
++    let tried = |chain: &[u8], key: &[u8]| {
++        Config::new(PROTOCOL_VERSION)
++            .unwrap()
++            .use_pem_identity(chain, key)
++    };
++    assert_eq!(tried(&chain, &key), Ok(()));
++    assert_eq!(tried(b"", &key), Err(Incomplete));
++    assert_eq!(tried(b"no certificate", &key), Err(Incomplete));
++    assert_eq!(tried(&chain, b""), Err(Incomplete));
++    assert_eq!(tried(&chain, &chain), Err(Incomplete));
++    assert_eq!(tried(&damaged, &key), Err(Unreadable));
++    assert_eq!(tried(&chain, other), Err(KeyDoesNotMatch));
++    // Nothing is left behind for the next call to stumble over.
++    assert_eq!(tried(&chain, &key), Ok(()));
++}
+diff --git a/quiche/src/tls/mod.rs b/quiche/src/tls/mod.rs
+--- a/quiche/src/tls/mod.rs
++++ b/quiche/src/tls/mod.rs
+@@ -94,6 +94,27 @@ struct X509_STORE_CTX {
+     _unused: c_void,
+ }
+ 
++#[repr(transparent)]
++struct X509 {
++    _unused: c_void,
++}
++
++#[allow(non_camel_case_types)]
++#[repr(transparent)]
++struct EVP_PKEY {
++    _unused: c_void,
++}
++
++#[repr(transparent)]
++struct PKCS12 {
++    _unused: c_void,
++}
++
++#[repr(transparent)]
++struct BIO {
++    _unused: c_void,
++}
++
+ #[allow(non_camel_case_types)]
+ #[repr(transparent)]
+ struct STACK_OF {
+@@ -115,6 +136,88 @@ pub static QUICHE_EX_DATA_INDEX: LazyLock<c_int> = LazyLock::new(|| unsafe {
+     SSL_get_ex_new_index(0, ptr::null(), ptr::null(), ptr::null(), ptr::null())
+ });
+ 
++/// Why an identity given in memory cannot be used; the numbers are the C API's.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum IdentityFault {
++    /// A certificate, the key or the store could not be read.
++    Unreadable              = 1,
++    /// There is no certificate or no private key.
++    Incomplete              = 2,
++    /// The store does not open with the password.
++    WrongPassword           = 3,
++    /// TLS cannot use a key of this kind.
++    UnsupportedKeyAlgorithm = 4,
++    /// The key is not the one of the first certificate.
++    KeyDoesNotMatch         = 5,
++}
++
++/// `fault`, with what the TLS library noted about it taken off its error queue.
++fn cleared(fault: IdentityFault) -> IdentityFault {
++    unsafe { ERR_clear_error() };
++    fault
++}
++
++/// Whether the last PEM read failed only because no further block begins.
++/// Empties the error queue.
++fn pem_ran_out() -> bool {
++    const LIB_PEM: c_uint = 9;
++    const NO_START_LINE: c_uint = 110;
++    let error = unsafe { ERR_peek_last_error() };
++    unsafe { ERR_clear_error() };
++    (error >> 24) & 0xff == LIB_PEM && error & 0xfff == NO_START_LINE
++}
++
++/// A reader over bytes that stay the caller's.
++struct Bio<'a>(NonNull<BIO>, std::marker::PhantomData<&'a [u8]>);
++
++impl<'a> Bio<'a> {
++    fn over(bytes: &'a [u8]) -> std::result::Result<Self, IdentityFault> {
++        if bytes.is_empty() {
++            return Err(IdentityFault::Incomplete);
++        }
++        let len = isize::try_from(bytes.len())
++            .map_err(|_| IdentityFault::Unreadable)?;
++        let bio =
++            unsafe { BIO_new_mem_buf(bytes.as_ptr() as *const c_void, len) };
++        NonNull::new(bio)
++            .map(|bio| Bio(bio, std::marker::PhantomData))
++            .ok_or_else(|| cleared(IdentityFault::Unreadable))
++    }
++}
++
++impl Drop for Bio<'_> {
++    fn drop(&mut self) {
++        unsafe { BIO_free(self.0.as_ptr()) };
++    }
++}
++
++struct Certificates(Vec<NonNull<X509>>);
++
++impl Drop for Certificates {
++    fn drop(&mut self) {
++        for cert in &self.0 {
++            unsafe { X509_free(cert.as_ptr()) };
++        }
++    }
++}
++
++/// Freeing the last reference wipes the key: BoringSSL cleanses all it frees.
++struct PrivateKey(NonNull<EVP_PKEY>);
++
++impl Drop for PrivateKey {
++    fn drop(&mut self) {
++        unsafe { EVP_PKEY_free(self.0.as_ptr()) };
++    }
++}
++
++struct Pkcs12(NonNull<PKCS12>);
++
++impl Drop for Pkcs12 {
++    fn drop(&mut self) {
++        unsafe { PKCS12_free(self.0.as_ptr()) };
++    }
++}
++
+ pub struct Context(NonNull<SSL_CTX>);
+ 
+ impl Context {
+@@ -197,6 +300,141 @@ impl Context {
+         })
+     }
+ 
++    /// socket-identity-from-memory: the leaf, its chain and its key from PEM
++    /// in memory. Nothing of `chain` or `key` is kept: BoringSSL reads them in
++    /// place, and wipes what it parsed them into when it frees it.
++    pub fn use_pem_identity(
++        &mut self, chain: &[u8], key: &[u8],
++    ) -> std::result::Result<(), IdentityFault> {
++        let mut certs = Certificates(Vec::new());
++        let bio = Bio::over(chain)?;
++        loop {
++            let cert = unsafe {
++                PEM_read_bio_X509(
++                    bio.0.as_ptr(),
++                    ptr::null_mut(),
++                    ptr::null(),
++                    ptr::null_mut(),
++                )
++            };
++            if let Some(cert) = NonNull::new(cert) {
++                certs.0.push(cert);
++                continue;
++            }
++            // The text ran out of certificates, or one of them is damaged: a
++            // chain is never cut short silently.
++            if !pem_ran_out() {
++                return Err(IdentityFault::Unreadable);
++            }
++            break;
++        }
++
++        let bio = Bio::over(key)?;
++        let pkey = unsafe {
++            PEM_read_bio_PrivateKey(
++                bio.0.as_ptr(),
++                ptr::null_mut(),
++                ptr::null(),
++                ptr::null_mut(),
++            )
++        };
++        let pkey = match NonNull::new(pkey) {
++            Some(v) => PrivateKey(v),
++            None if pem_ran_out() => return Err(IdentityFault::Incomplete),
++            None => return Err(IdentityFault::Unreadable),
++        };
++        self.use_identity(certs, pkey)
++    }
++
++    /// socket-identity-from-memory: the same from a PKCS#12 store.
++    pub fn use_pkcs12_identity(
++        &mut self, store: &[u8], password: &ffi::CStr,
++    ) -> std::result::Result<(), IdentityFault> {
++        // The library looks inside only later; anything but a DER SEQUENCE is
++        // refused here.
++        match store.first() {
++            None => return Err(IdentityFault::Incomplete),
++            Some(0x30) => (),
++            Some(_) => return Err(IdentityFault::Unreadable),
++        }
++        let mut at = store.as_ptr();
++        let p12 = unsafe { d2i_PKCS12(ptr::null_mut(), &mut at, store.len()) };
++        let p12 = Pkcs12(
++            NonNull::new(p12).ok_or_else(|| cleared(IdentityFault::Unreadable))?,
++        );
++        let opens = unsafe {
++            PKCS12_verify_mac(
++                p12.0.as_ptr(),
++                password.as_ptr(),
++                password.to_bytes().len() as c_int,
++            )
++        };
++        if opens != 1 {
++            return Err(cleared(IdentityFault::WrongPassword));
++        }
++
++        let mut pkey = ptr::null_mut();
++        let mut leaf = ptr::null_mut();
++        let mut rest = ptr::null_mut();
++        let parsed = unsafe {
++            PKCS12_parse(
++                p12.0.as_ptr(),
++                password.as_ptr(),
++                &mut pkey,
++                &mut leaf,
++                &mut rest,
++            )
++        };
++        if parsed != 1 {
++            return Err(cleared(IdentityFault::Unreadable));
++        }
++        let pkey = NonNull::new(pkey).map(PrivateKey);
++        let leaf = NonNull::new(leaf);
++        let mut certs = Certificates(leaf.into_iter().collect());
++        if !rest.is_null() {
++            // Every certificate of the stack is owned here; only the stack
++            // itself is freed.
++            unsafe {
++                for i in 0..sk_num(rest) {
++                    certs.0.extend(NonNull::new(sk_value(rest, i) as *mut X509));
++                }
++                sk_free(rest);
++            }
++        }
++        match (leaf, pkey) {
++            (Some(_), Some(pkey)) => self.use_identity(certs, pkey),
++            _ => Err(cleared(IdentityFault::Incomplete)),
++        }
++    }
++
++    /// Gives the context the first of `certs` as its certificate, the others as
++    /// its chain, and `pkey`. The context takes its own references.
++    fn use_identity(
++        &mut self, certs: Certificates, pkey: PrivateKey,
++    ) -> std::result::Result<(), IdentityFault> {
++        let ctx = self.as_mut_ptr();
++        let (leaf, rest) =
++            certs.0.split_first().ok_or(IdentityFault::Incomplete)?;
++        unsafe {
++            // All that is asked of a parsed certificate here is that TLS can
++            // use its key.
++            if SSL_CTX_use_certificate(ctx, leaf.as_ptr()) != 1 {
++                return Err(cleared(IdentityFault::UnsupportedKeyAlgorithm));
++            }
++            if SSL_CTX_use_PrivateKey(ctx, pkey.0.as_ptr()) != 1 ||
++                SSL_CTX_check_private_key(ctx) != 1
++            {
++                return Err(cleared(IdentityFault::KeyDoesNotMatch));
++            }
++            for cert in rest {
++                if SSL_CTX_add1_chain_cert(ctx, cert.as_ptr()) != 1 {
++                    return Err(cleared(IdentityFault::Unreadable));
++                }
++            }
++        }
++        Ok(())
++    }
++
+     fn set_session_callback(&mut self) {
+         unsafe {
+             // This is needed to enable the session callback on the client. On
+@@ -1060,6 +1298,39 @@ extern "C" {
+         ctx: *mut SSL_CTX, file: *const c_char, ty: c_int,
+     ) -> c_int;
+ 
++    // socket-identity-from-memory
++    fn SSL_CTX_use_certificate(ctx: *mut SSL_CTX, x509: *mut X509) -> c_int;
++    fn SSL_CTX_use_PrivateKey(ctx: *mut SSL_CTX, pkey: *mut EVP_PKEY) -> c_int;
++    fn SSL_CTX_check_private_key(ctx: *const SSL_CTX) -> c_int;
++    fn SSL_CTX_add1_chain_cert(ctx: *mut SSL_CTX, x509: *mut X509) -> c_int;
++    fn BIO_new_mem_buf(buf: *const c_void, len: isize) -> *mut BIO;
++    fn BIO_free(bio: *mut BIO) -> c_int;
++    fn PEM_read_bio_X509(
++        bio: *mut BIO, out: *mut *mut X509, cb: *const c_void, u: *mut c_void,
++    ) -> *mut X509;
++    fn PEM_read_bio_PrivateKey(
++        bio: *mut BIO, out: *mut *mut EVP_PKEY, cb: *const c_void,
++        u: *mut c_void,
++    ) -> *mut EVP_PKEY;
++    fn X509_free(x: *mut X509);
++    fn EVP_PKEY_free(pkey: *mut EVP_PKEY);
++    fn d2i_PKCS12(
++        out: *mut *mut PKCS12, ber: *mut *const u8, len: usize,
++    ) -> *mut PKCS12;
++    fn PKCS12_verify_mac(
++        p12: *const PKCS12, password: *const c_char, len: c_int,
++    ) -> c_int;
++    fn PKCS12_parse(
++        p12: *const PKCS12, password: *const c_char, pkey: *mut *mut EVP_PKEY,
++        cert: *mut *mut X509, rest: *mut *mut STACK_OF,
++    ) -> c_int;
++    fn PKCS12_free(p12: *mut PKCS12);
++    fn sk_num(stack: *const STACK_OF) -> usize;
++    fn sk_value(stack: *const STACK_OF, idx: usize) -> *mut c_void;
++    fn sk_free(stack: *mut STACK_OF);
++    fn ERR_peek_last_error() -> c_uint;
++    fn ERR_clear_error();
++
+     fn SSL_CTX_load_verify_locations(
+         ctx: *mut SSL_CTX, file: *const c_char, path: *const c_char,
+     ) -> c_int;

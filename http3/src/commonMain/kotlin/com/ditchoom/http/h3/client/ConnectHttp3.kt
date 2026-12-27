@@ -14,6 +14,7 @@ import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.underHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportTransport
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.routing
@@ -144,7 +145,7 @@ public suspend fun ConnectionScope.connectHttp3(
     onThrow: OnThrow = this.onThrow,
     webTransport: WebTransportUse = WebTransportUse.Off,
 ): Outcome<Http3Connection> =
-    connectQuic(engine, origin.dial, H3, quicOptions.forHttp3Client(webTransport.transport()), config, onThrow)
+    connectQuic(engine, origin.dial, H3, quicOptions.forHttp3Client(webTransport.transport()), config.underHttp3(), onThrow)
         .fold(
             { connection -> bootstrapped(connection, config, webTransport, Dialed.Target(origin.dial)) },
             { Outcome.failed(it) },

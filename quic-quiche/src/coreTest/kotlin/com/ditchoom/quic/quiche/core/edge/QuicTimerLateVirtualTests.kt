@@ -6,7 +6,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoopFact
 import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTimerLate
@@ -18,6 +17,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -33,7 +33,7 @@ class QuicTimerLateVirtualTests {
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(2.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 

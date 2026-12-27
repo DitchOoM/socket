@@ -78,7 +78,7 @@ class LossEvidenceTests {
                     }
                 }
             }
-        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
+        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text }
         val prefix = "${directory.path}/LossEvidenceTests/$method"
         for (name in listOf("$STOPPED.loop", "$RUNNING.loop", "sockets.txt", "kernel-udp.txt")) {
             assertTrue(File("$prefix.$name").path in paths.map { File(it).path }, "$name is in the bundle: $paths")

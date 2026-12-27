@@ -199,10 +199,10 @@ public final class com/ditchoom/udp/natives/QnetLibrary {
 	public static final field INSTANCE Lcom/ditchoom/udp/natives/QnetLibrary;
 	public static final field NAME Ljava/lang/String;
 	public final fun checkAbi (I)V
-	public final fun extractedPath ()Ljava/lang/String;
+	public final fun extractedPath ()Ljava/nio/file/Path;
 	public final fun getEXPORTS ()Ljava/util/List;
 	public final fun jni ()Lcom/ditchoom/udp/natives/JniQnet;
-	public final fun jniFrom (Ljava/lang/String;)Lcom/ditchoom/udp/natives/JniQnet;
+	public final fun jniFrom (Ljava/nio/file/Path;)Lcom/ditchoom/udp/natives/JniQnet;
 }
 
 public abstract class com/ditchoom/udp/natives/QnetLoadRefusal : java/lang/IllegalStateException {

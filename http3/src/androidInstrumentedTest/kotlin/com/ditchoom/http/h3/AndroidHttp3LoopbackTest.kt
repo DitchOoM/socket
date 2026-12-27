@@ -4,6 +4,8 @@ import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import java.io.File
 
 /**
@@ -40,7 +42,7 @@ class AndroidHttp3LoopbackTest : Http3LoopbackTestSuite() {
         return out.absolutePath
     }
 
-    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
 
     /**
      * Route the failure report to **logcat** — the trace transport on Android. An instrumented test

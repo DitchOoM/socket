@@ -145,7 +145,7 @@ class QuicConnectRaceTests {
                     delay(answer.after)
                     throw QuicCloseException(
                         // The attempt that failed, as the application code: the race reports the last failure, and the test says which one that was.
-                        QuicConnectionEnd.ByASide.ByLocal(QuicError.ApplicationError(dialled.size.toLong())),
+                        QuicConnectionEnd.Closed.ByUs.App(QuicError.ApplicationError(dialled.size.toLong())),
                         QuicCloseCircumstance.HandshakeFailed,
                     )
                 }
@@ -162,7 +162,7 @@ class QuicConnectRaceTests {
                     delay(answer.after)
                     // unknown_ca (48), exactly as quiche reports a TLS alert through a CRYPTO_ERROR.
                     throw QuicCloseException(
-                        QuicConnectionEnd.ByASide.ByLocal(QuicError.CryptoError(48)),
+                        QuicConnectionEnd.Closed.ByUs.App(QuicError.CryptoError(48)),
                         QuicCloseCircumstance.HandshakeFailed,
                     )
                 }

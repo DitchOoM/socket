@@ -1,10 +1,10 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.address.Dial
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -17,7 +17,7 @@ class ConnectAnswersOnThisRuntimeTests {
     @Test
     fun aConnectToAPortNothingServesAnswersAValue() =
         runQuicTest(timeout = 30.seconds) {
-            val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
+            val options = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
             // Port 9 (discard) answers no QUIC: the connect ends typed, as a refusal or a failure, never by throwing.
             connectQuic(Quiche, Dial("127.0.0.1", DISCARD_PORT), TEST_ALPN, options, within(BOUND)) { }
         }

@@ -4,8 +4,10 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.testkit.fixtures.TESTCERTS_DIR_ENV
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
+import com.ditchoom.testshared.pathOf
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
@@ -111,7 +113,7 @@ internal object AppleTestCerts {
 
     /** The committed `cert.crt` + `cert.key` identity every Apple quiche suite here uses. */
     val tlsConfig: QuicTlsConfig
-        get() = QuicTlsConfig.of(path("cert.crt"), path("cert.key"))
+        get() = QuicTlsConfig.of(pemIdentity(pathOf(path("cert.crt")), pathOf(path("cert.key"))))
 
     // --- build-GENERATED fixtures (localhost.*, pinned*) -------------------------------------------
     //

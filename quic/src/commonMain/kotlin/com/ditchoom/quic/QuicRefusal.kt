@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicResumption
+import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.time.Duration
 
@@ -42,6 +43,49 @@ sealed interface QuicRefusal {
                 val requested: ByteCount,
                 val largest: ByteCount,
             ) : MaxUdpPayload
+        }
+
+        /** [QuicOptions.certificateCheck], [QuicOptions.trust] or [QuicOptions.appleTrustSource] that cannot be honoured. */
+        sealed interface Trust : Option {
+            /**
+             * [com.ditchoom.transport.tls.HostnameCheck.Skipped]: QUIC checks the certificate's name whenever it checks the chain. For a
+             * server whose certificate has another name, pin its [QuicOptions.serverCertificateHashes].
+             */
+            data object NameAlwaysChecked : Trust
+
+            /**
+             * [com.ditchoom.transport.tls.ClientTrust.Anchors] whose PEM has no `BEGIN CERTIFICATE` block, or one that is no certificate:
+             * nothing could be trusted.
+             */
+            data object NoCertificate : Trust
+
+            /**
+             * [com.ditchoom.transport.tls.ClientTrust.Anchors] beside [QuicOptions.serverCertificateHashes] with
+             * [com.ditchoom.quic.CertificateHashVerification.HashOnly]: the hash alone would be checked and the anchors never read. Ask for both
+             * ([com.ditchoom.quic.CertificateHashVerification.RequireBoth]), or name one.
+             */
+            data object AnchorsNotUsed : Trust
+
+            /**
+             * [com.ditchoom.quic.trust.AppleTrustSource.BundledMozillaRoots] on a platform that has no bundled roots, or beside anchors
+             * that are all that is trusted, or a pinned hash that is all that is checked.
+             */
+            data object BundledRootsNotUsed : Trust
+
+            /** Anchors in a server's options: the authorities of a server's clients are [QuicTlsConfig.clientAuth]. */
+            data object SetOnAServer : Trust
+        }
+
+        /** A [QuicTlsConfig.clientAuth] a QUIC server cannot do. */
+        sealed interface ClientAuth : Option {
+            /**
+             * [com.ditchoom.transport.tls.ClientAuth.Required]: the engine cannot refuse a client that sends no certificate. Ask with
+             * [com.ditchoom.transport.tls.ClientAuth.Optional] and read [QuicHandshakeFacts.peerLeaf].
+             */
+            data object RequiredNotEnforced : ClientAuth
+
+            /** [com.ditchoom.transport.tls.ClientTrust.System]: a client's certificate is checked against named anchors only. */
+            data object SystemTrustNotUsed : ClientAuth
         }
 
         /** [QuicOptions.keepAlive] and [QuicOptions.idleTimeout] that cannot work together. */
@@ -129,6 +173,16 @@ sealed interface QuicRefusal {
             val flag: String,
         ) : Platform
 
+        /**
+         * A client checks its server against the system's roots ([com.ditchoom.transport.tls.ClientTrust.System]) and this host has none: no
+         * place of [searched] exists, can be read and holds a certificate. Install the host's CA certificates, or name the roots
+         * ([QuicOptions.withTrust]).
+         */
+        @Value
+        class NoSystemRoots(
+            val searched: List<String>,
+        ) : Platform
+
         /** A [MigrationPolicy.Pinned] connection cannot be pinned to [radio], for [reason]. */
         @Value
         class RadioNotPinnable(
@@ -141,38 +195,13 @@ sealed interface QuicRefusal {
     }
 
     /**
-     * A serve's certificate chain or private key cannot be used, found when the listener is bound and never later: the files are
-     * named by [QuicTlsConfig.certChainPath] and [QuicTlsConfig.privKeyPath], and each leaf says which path and why.
+     * The certificate chain and private key of a serve ([QuicTlsConfig.identity]) cannot be used, for [fault]: the reasons a TCP server's
+     * have. Found when the listener is bound and never later.
      */
-    sealed interface Identity : QuicRefusal {
-        /** There is no file at [path], the [file] of the identity. */
-        @Value
-        class NotFound(
-            val file: IdentityFile,
-            val path: String,
-        ) : Identity
-
-        /** The file at [path], the [file] of the identity, exists and cannot be read (permissions, or it is not a regular file). */
-        @Value
-        class Unreadable(
-            val file: IdentityFile,
-            val path: String,
-        ) : Identity
-
-        /** The file at [path], the [file] of the identity, holds no PEM this server's TLS library parses. */
-        @Value
-        class NotPem(
-            val file: IdentityFile,
-            val path: String,
-        ) : Identity
-
-        /** Both files parse, and the private key at [privKeyPath] is not the key of the leaf certificate in [certChainPath]. */
-        @Value
-        class KeyDoesNotMatch(
-            val certChainPath: String,
-            val privKeyPath: String,
-        ) : Identity
-    }
+    @Value
+    class Identity(
+        val fault: TlsIdentityFault,
+    ) : QuicRefusal
 
     /**
      * The memory of the connect's or serve's [com.ditchoom.quic.trace.QuicTraceCapture] could not be made: its
@@ -206,16 +235,8 @@ sealed interface QuicRefusal {
     }
 }
 
-/** Which file of a server's identity a refusal names. */
-enum class IdentityFile {
-    /** The PEM certificate chain: [QuicTlsConfig.certChainPath]. */
-    CertificateChain,
-
-    /** The PEM private key: [QuicTlsConfig.privKeyPath]. */
-    PrivateKey,
-}
-
 /** A connect or a serve refused for [refusal], raised before any socket opens. Its cause is what the refusal says was thrown. */
+@InternalQuicApi
 class QuicRefusedException(
     val refusal: QuicRefusal,
 ) : UnsupportedOperationException(

@@ -136,7 +136,7 @@ class StatelessResetEndedInPlaceTests {
                             .filterIsInstance<ConnectionPhase.Closed>()
                             .first()
                     }
-                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoErrorRecorded, closed.end, "the reset ended the client")
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.Unexplained, closed.end, "the reset ended the client")
                 write.cancel()
                 // The caller's thread is still inside its send, or just past it, when the state turns Closed: what it did after
                 // (the hold's result, its ask to the loop) is read only once it has left the connection.

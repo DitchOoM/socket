@@ -1,5 +1,6 @@
 package com.ditchoom.file
 
+import com.ditchoom.file.path.FilePath
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes

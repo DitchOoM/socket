@@ -35,3 +35,5 @@ internal sealed interface SystemTrust {
 internal expect val systemTrust: SystemTrust
 
 internal actual fun parsePinnedLeafFieldsHere(der: ReadBuffer): X509PinFields? = parsePinnedLeafFieldsJvm(der)
+
+internal actual val rootsHere: RootsHere get() = RootsHere.SystemOnly

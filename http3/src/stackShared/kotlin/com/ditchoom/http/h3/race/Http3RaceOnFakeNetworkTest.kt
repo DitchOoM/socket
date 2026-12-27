@@ -109,7 +109,7 @@ class Http3RaceOnFakeNetworkTest {
             timeout: Duration,
         ): QuicConnect<QuicConnection> {
             began.fetchAndAdd(1)
-            if (failAtOnce) return QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath)
+            if (failAtOnce) return QuicConnect.Failed(QuicConnectionEnd.Network.Gone.NoPathLeft)
             val socket = net.udp("client.test")
             socketsOpen.fetchAndAdd(1)
             try {

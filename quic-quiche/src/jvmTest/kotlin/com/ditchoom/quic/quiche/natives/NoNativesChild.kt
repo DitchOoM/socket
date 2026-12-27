@@ -7,6 +7,7 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.quiche.serveQuic
+import com.ditchoom.testkit.fixtures.emptyIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
 
@@ -21,7 +22,7 @@ internal object NoNativesChild {
     fun main(args: Array<String>) {
         val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         // Never read: a serve without natives is refused before it looks at its certificate.
-        val tls = QuicTlsConfig.of("no-such.crt", "no-such.key")
+        val tls = QuicTlsConfig.of(emptyIdentity())
         recordedBlocking {
             repeat(2) {
                 report {

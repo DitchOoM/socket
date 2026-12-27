@@ -7,6 +7,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.shared
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
@@ -79,6 +81,7 @@ internal suspend fun pinnedConnect(
     options: QuicOptions,
     radios: RadioSource,
     loops: LoopSet,
+    network: suspend () -> NetworkMonitor = { NetworkMonitor.shared() },
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
 ): CoreClient =
     onIo {
@@ -98,6 +101,7 @@ internal suspend fun pinnedConnect(
             access = AccessGuard.Unguarded,
             radios = radios,
             wrapIo = wrapIo,
+            network = network,
         )
     }
 

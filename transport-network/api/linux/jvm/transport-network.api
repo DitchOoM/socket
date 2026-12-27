@@ -95,6 +95,7 @@ public final class com/ditchoom/transport/network/TracedNetworkConversionsKt {
 }
 
 public final class com/ditchoom/transport/network/WithNetworkMonitorKt {
+	public static final fun networkMonitor (Lcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun withNetworkMonitor (Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/transport/TransportConfig;
 	public static synthetic fun withNetworkMonitor$default (Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/transport/TransportConfig;
 }

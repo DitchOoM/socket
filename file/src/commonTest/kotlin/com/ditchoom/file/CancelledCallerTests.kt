@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.Outcome

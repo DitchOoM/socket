@@ -91,6 +91,7 @@ for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64", "win
 include(":trace")
 include(":address")
 include(":outcome")
+include(":file-path")
 include(":sans-io")
 include(":sans-io-testkit")
 include(":sans-io-call")

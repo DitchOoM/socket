@@ -83,7 +83,7 @@ response.close() // the response's reader holds buffers until you close it
 receives an `Http3ServerExchange` (the shared `ServerExchange` every HTTP version's server hands out, plus this request's `scheme`; the host it is for is `request.authority`) and
 returns the `Responded` its answer gave. Only `respond` and `reset` create one, so a handler that answers nothing does not compile, and there is no implicit `500`:
 
-```kotlin
+```kotlin given="identity: TlsIdentity"
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
@@ -101,7 +101,7 @@ val notFound = ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)
 bindHttp3(
     Quiche,
     at = BindTo.Ephemeral, // ephemeral; read it back from `port`
-    tls = QuicTlsConfig.of("cert.pem", "key.pem"),
+    tls = QuicTlsConfig.of(identity),
     onRequest = {
         when (request.head.target.text) {
             "/hello" -> {

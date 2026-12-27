@@ -81,11 +81,11 @@ class TestFlightsTests {
                 "${directory.path}/TestFlightsTests/aFailedBodyWritesEachEndedConnectionAndItsFailureNamesTheFiles.client-0.trace",
                 "${directory.path}/TestFlightsTests/aFailedBodyWritesEachEndedConnectionAndItsFailureNamesTheFiles.server-1.trace",
             ),
-            files.paths,
+            files.paths.map { it.text },
         )
-        for (path in files.paths) assertTrue(path in failure.message.orEmpty(), "the failure names $path")
-        assertTrue(File(files.paths[2]).readText().contains("client-closed"))
-        assertTrue(File(files.paths[3]).readText().contains("server-closed"))
+        for (path in files.paths.map { it.text }) assertTrue(path in failure.message.orEmpty(), "the failure names $path")
+        assertTrue(File(files.paths[2].text).readText().contains("client-closed"))
+        assertTrue(File(files.paths[3].text).readText().contains("server-closed"))
     }
 
     /**
@@ -141,7 +141,15 @@ class TestFlightsTests {
             }
         val dump = File("${directory.path}/TestFlightsTests/$method.client-0.packets.txt")
         // The paths are joined with a slash; File.path spells the separators the host's way.
-        assertTrue(dump.path in assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { File(it).path }, "${failure.evidence}")
+        assertTrue(
+            dump.path in
+                assertIs<EvidenceWritten.Files>(failure.evidence)
+                    .paths
+                    .map {
+                        it.text
+                    }.map { File(it).path },
+            "${failure.evidence}",
+        )
         assertEquals(
             listOf(
                 "O 00:00:00.001000",
@@ -170,7 +178,7 @@ class TestFlightsTests {
                     throw IllegalStateException("planted")
                 }
             }
-        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
+        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text }
         assertTrue(paths.none { it.endsWith(".packets.txt") }, "$paths")
         assertTrue("heavy capture" !in failure.message.orEmpty(), failure.message)
     }
@@ -191,7 +199,7 @@ class TestFlightsTests {
         val jobs = "${directory.path}/TestFlightsTests/$method.jobs.txt"
         val loop = "${directory.path}/TestFlightsTests/$method.quic-loop-0.loop"
         val trace = "${directory.path}/TestFlightsTests/$method.client-0.trace"
-        assertEquals(listOf(thrownFile, jobs, loop, trace), assertIs<EvidenceWritten.Files>(failure.evidence).paths)
+        assertEquals(listOf(thrownFile, jobs, loop, trace), assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text })
         val text = File(loop).readText()
         assertTrue(text.startsWith("pass failed\n"), text)
         assertTrue("thrown by a pass" in text && "TestFlightsTests" in text, "the file holds the stack: $text")
@@ -285,7 +293,7 @@ class TestFlightsTests {
         val state = File(directory, "TestFlightsTests/$method.state.txt").readText()
         assertTrue("== the gate ==\nwaiting for room" in state && "unreadable" in state, state)
         val next = assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("the next test") } }
-        val paths = assertIs<EvidenceWritten.Files>(next.evidence).paths
+        val paths = assertIs<EvidenceWritten.Files>(next.evidence).paths.map { it.text }
         assertTrue(paths.none { it.endsWith(".state.txt") }, "the notes ended with the body that added them: $paths")
     }
 
@@ -294,7 +302,7 @@ class TestFlightsTests {
         val failure = assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("planted") } }
         assertEquals(
             listOf("failure.txt", "jobs.txt").map { "${directory.path}/TestFlightsTests/aFailureWithNoEndedConnectionSaysSo.$it" },
-            assertIs<EvidenceWritten.Files>(failure.evidence).paths,
+            assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text },
         )
     }
 
@@ -311,7 +319,7 @@ class TestFlightsTests {
         assertIs<TimeoutCancellationException>(failure.cause)
         val method = "aHungBodysFailureListsEveryCoroutineItLeftAndWhereEachIsSuspended"
         val path = "${directory.path}/TestFlightsTests/$method.coroutines.txt"
-        assertTrue(path in assertIs<EvidenceWritten.Files>(failure.evidence).paths)
+        assertTrue(path in assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text })
         assertTrue(path in failure.message.orEmpty(), "the failure names the dump: ${failure.message}")
         val text = File(path).readText()
         assertTrue("stuck-reader" in text && "neverArrives" in text, "the dump names the suspended coroutine and its frame: $text")
@@ -338,7 +346,13 @@ class TestFlightsTests {
             }
         val method = "aHungBodysFailureListsItsJobTreeWithEachNamedChildActive"
         val path = "${directory.path}/TestFlightsTests/$method.jobs.txt"
-        assertTrue(path in assertIs<EvidenceWritten.Files>(failure.evidence).paths, "the jobs file is listed: ${failure.evidence.note}")
+        assertTrue(
+            path in
+                assertIs<EvidenceWritten.Files>(failure.evidence).paths.map {
+                    it.text
+                },
+            "the jobs file is listed: ${failure.evidence.note}",
+        )
         assertTrue(path in failure.message.orEmpty(), "the failure names the jobs file: ${failure.message}")
         val lines = File(path).readLines()
         for (name in listOf("reader", "writer")) {
@@ -372,7 +386,10 @@ class TestFlightsTests {
             }
         val method = "aHungBodysFailureListsEachCoroutinesResumesWithTheStuckOneLastSuspendedAndNeverResumed"
         val path = "${directory.path}/TestFlightsTests/$method.resumes.txt"
-        assertTrue(path in assertIs<EvidenceWritten.Files>(failure.evidence).paths, "the trail is listed: ${failure.evidence.note}")
+        assertTrue(
+            path in assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text },
+            "the trail is listed: ${failure.evidence.note}",
+        )
         assertTrue(path in failure.message.orEmpty(), "the failure names the trail: ${failure.message}")
         assertTrue(File(directory, "manifest.jsonl").readText().contains("\"TestFlightsTests/$method.resumes.txt\""))
         val text = File(path).readText()
@@ -402,7 +419,10 @@ class TestFlightsTests {
             }
         val method = "aBodyThatEndedMoreCoroutinesThanTheTrailNamesListsTheNewestEndedOnesNotTheFirst"
         val path = "${directory.path}/TestFlightsTests/$method.resumes.txt"
-        assertTrue(path in assertIs<EvidenceWritten.Files>(failure.evidence).paths, "the trail is listed: ${failure.evidence.note}")
+        assertTrue(
+            path in assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text },
+            "the trail is listed: ${failure.evidence.note}",
+        )
         val named = File(path).readLines().filter { it.startsWith("#") }.map { it.split(' ')[1] }
         val rounds = named.filter { it.startsWith("round-") }
         assertEquals("round-2099", rounds.first(), "the last to end is named first: ${rounds.take(3)}")
@@ -421,7 +441,7 @@ class TestFlightsTests {
                         withTimeout(50.milliseconds) { awaitCancellation() }
                     }
                 }
-            val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
+            val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text }
             assertTrue(paths.none { it.endsWith(".resumes.txt") }, "no trail without the switch: $paths")
         } finally {
             if (before != null) System.setProperty("core.coroutines.dump", before)
@@ -448,7 +468,7 @@ class TestFlightsTests {
                 }
             }
         val dir = "${directory.path}/TestFlightsTests/$method"
-        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
+        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text }
         for (name in listOf("detected.coroutines.txt", "detected.jobs.txt", "detected.resumes.txt", "detected.threads.txt")) {
             assertTrue("$dir.$name" in paths, "the detection wrote $name: $paths")
             assertTrue("$dir.$name" in failure.message.orEmpty(), "the failure names $name: ${failure.message}")
@@ -495,7 +515,7 @@ class TestFlightsTests {
                     withTimeout(50.milliseconds) { awaitCancellation() }
                 }
             }
-        val path = assertIs<EvidenceWritten.Files>(failure.evidence).paths.single { it.endsWith(".resumes.txt") }
+        val path = assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text }.single { it.endsWith(".resumes.txt") }
         val first = File(path).readLines().first()
         assertTrue(first.startsWith("resume trail: a ring of 65536 events"), first)
     }
@@ -534,7 +554,11 @@ class TestFlightsTests {
                     throw IllegalStateException("outer")
                 }
             }
-        assertEquals(3, assertIs<EvidenceWritten.Files>(failure.evidence).paths.size, "the failure, the job tree and the trace")
+        assertEquals(
+            3,
+            assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text }.size,
+            "the failure, the job tree and the trace",
+        )
     }
 
     @Test
@@ -553,7 +577,11 @@ class TestFlightsTests {
         TestFlights.begin()
         ended(FlightSide.Server, "before the body")
         val failure = assertFailsWith<RecordedFailure> { recordedBlocking { throw IllegalStateException("planted") } }
-        assertEquals(3, assertIs<EvidenceWritten.Files>(failure.evidence).paths.size, "the failure, the job tree and the trace")
+        assertEquals(
+            3,
+            assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text }.size,
+            "the failure, the job tree and the trace",
+        )
         assertSame(EvidenceWritten.NoConnections, TestFlights.failed(TestName("TestFlightsTests", "runner")))
         assertEquals(1, File(directory, "manifest.jsonl").readLines().size, "the runner adds no second line")
     }
@@ -568,7 +596,7 @@ class TestFlightsTests {
                 }
             }
         // runTest's own timeout watchdog is a suspended coroutine, so its dump is listed beside the trace.
-        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
+        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text }
         val prefix = "${directory.path}/TestFlightsTests/aRecordedTestFailureNamesItsFiles"
         assertEquals(listOf("$prefix.failure.txt", "$prefix.coroutines.txt", "$prefix.jobs.txt", "$prefix.client-0.trace"), paths)
         for (path in paths) assertTrue(File(path).isFile)

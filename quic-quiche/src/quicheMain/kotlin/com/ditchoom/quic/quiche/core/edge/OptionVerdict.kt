@@ -11,13 +11,16 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
+import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.quiche.RootsHere
 import com.ditchoom.quic.quiche.core.conn.MIN_SEND_DEPTH
+import com.ditchoom.quic.quiche.resolveVerifyPeer
+import com.ditchoom.quic.quiche.rootsHere
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.trace.QlogDeclaration
@@ -27,6 +30,10 @@ import com.ditchoom.quic.tuning.HandshakePacing
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.HostnameCheck
 
 /** What the core does with a connect's or serve's options: honours all of them, or refuses the first it cannot honour. */
 internal sealed interface OptionVerdict {
@@ -53,8 +60,69 @@ internal fun verdictOn(
         migrationVerdict(options.migration, radios),
         standbyVerdict(options.standbyLink, options.migration, standby),
         earlyDataVerdict(options.resumption, options.applicationProtocols),
+        trustVerdict(options),
         transportVerdict(options),
     )
+
+/** [verdictOn] for a serve: the authorities of its clients are in [tls], never in the options. */
+internal fun serverVerdictOn(
+    options: QuicOptions,
+    tls: QuicTlsConfig,
+): OptionVerdict {
+    val placed = if (options.trust == ClientTrust.System) OptionVerdict.Honoured else refused(QuicRefusal.Option.Trust.SetOnAServer)
+    return firstRefused(placed, clientAuthVerdict(tls.clientAuth), verdictOn(options, radios = RadioSource.None))
+}
+
+/** A server asks for a certificate it can check against named anchors, or for none; what it could not enforce is refused. */
+internal fun clientAuthVerdict(auth: ClientAuth): OptionVerdict =
+    when (auth) {
+        ClientAuth.None -> OptionVerdict.Honoured
+        is ClientAuth.Required -> refused(QuicRefusal.Option.ClientAuth.RequiredNotEnforced)
+        is ClientAuth.Optional ->
+            when (val trust = auth.trust) {
+                is ClientTrust.System -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
+                is ClientTrust.Anchors -> anchorsVerdict(QuicOptions.Default.withTrust(trust))
+            }
+    }
+
+/** The chain and the name are checked together, against roots there are; a source of roots this platform has not is refused. */
+private fun trustVerdict(options: QuicOptions): OptionVerdict {
+    val name =
+        when (val check = options.certificateCheck) {
+            CertificateCheck.Skipped -> OptionVerdict.Honoured
+            is CertificateCheck.Required ->
+                when (check.hostname) {
+                    HostnameCheck.Required -> OptionVerdict.Honoured
+                    HostnameCheck.Skipped -> refused(QuicRefusal.Option.Trust.NameAlwaysChecked)
+                }
+        }
+    val source =
+        when (options.appleTrustSource) {
+            is AppleTrustSource.SystemTrustStore -> OptionVerdict.Honoured
+            is AppleTrustSource.BundledMozillaRoots ->
+                if (rootsHere == RootsHere.SystemOrBundled && options.trust == ClientTrust.System && !options.pinsAlone()) {
+                    OptionVerdict.Honoured
+                } else {
+                    refused(QuicRefusal.Option.Trust.BundledRootsNotUsed)
+                }
+        }
+    return firstRefused(name, anchorsVerdict(options), source)
+}
+
+/** Whether a pinned hash is all that is checked, so that no root is asked for. */
+private fun QuicOptions.pinsAlone(): Boolean = serverCertificateHashes.isNotEmpty() && !resolveVerifyPeer(this)
+
+/** Anchors with no certificate among them would leave the system's roots in their place, and beside a pinned hash alone nothing reads them. */
+private fun anchorsVerdict(options: QuicOptions): OptionVerdict =
+    when (options.trust) {
+        is ClientTrust.System -> OptionVerdict.Honoured
+        is ClientTrust.Anchors ->
+            when {
+                options.trustedCaCertificatesPem.isEmpty() -> refused(QuicRefusal.Option.Trust.NoCertificate)
+                resolveVerifyPeer(options) -> OptionVerdict.Honoured
+                else -> refused(QuicRefusal.Option.Trust.AnchorsNotUsed)
+            }
+    }
 
 /**
  * [verdictOn] for a client connect: a handshake it starts offers at least one application protocol (the connect sets it from its
@@ -141,9 +209,6 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
                 is QlogDeclaration.NotBudgeted, is QlogDeclaration.Budgeted -> Unit
             }
     }
-    when (options.networkMonitor) {
-        is NetworkMonitorSource.ProcessDefault, is NetworkMonitorSource.Supplied -> Unit
-    }
     when (options.sessionStore) {
         is QuicSessionStore.NotKept, is QuicSessionStore.InMemory, is QuicSessionStore.Supplied -> Unit
     }
@@ -155,9 +220,6 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
     }
     when (options.udpBatching) {
         UdpBatching.Newest, UdpBatching.PublicCallsOnly, UdpBatching.WithoutSegments, UdpBatching.OneDatagramPerCall -> Unit
-    }
-    when (options.appleTrustSource) {
-        is AppleTrustSource.SystemTrustStore, is AppleTrustSource.BundledMozillaRoots -> Unit
     }
     when (options.incomingStreams) {
         is IncomingStreams.ByRole, is IncomingStreams.Refuse, is IncomingStreams.Accept -> Unit

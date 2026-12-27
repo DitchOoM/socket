@@ -1,0 +1,12 @@
+# What PathTypesCheck finds and is no file of an app: source file|Type.name|reason (`*` stands for any text).
+http-core/src/commonMain/kotlin/com/ditchoom/http/api/Annotations.kt|*.path|the path template of an HTTP request (@Get("/orders/{id}"))
+http-testkit/src/commonMain/kotlin/com/ditchoom/http/testkit/*|*.path|the path of an HTTP request's target
+webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportOffer.kt|WebTransportOffer.path|the `:path` of a CONNECT request
+outcome/src/commonMain/kotlin/com/ditchoom/outcome/End.kt|End.Violated.path|where a violation stands in its protocol's tree (`Http3/Settings/Duplicate`)
+http1/src/commonMain/kotlin/com/ditchoom/http/h1/H1Violation.kt|H1Violation.*.path|as End.Violated.path
+http2/src/commonMain/kotlin/com/ditchoom/http/h2/Codes.kt|H2Violation.*.path|as End.Violated.path
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3Violation.kt|Http3Violation.*.path|as End.Violated.path
+http2-testkit/src/commonMain/kotlin/com/ditchoom/http/h2/testkit/H2Fixture.kt|FixtureUnreadable.file|the name of a case in the public conformance suite, whose text the caller read
+sans-io-testkit/src/commonMain/kotlin/com/ditchoom/sansio/testkit/conformance/CaseId.kt|CaseId.*.file|the name of a case in the public conformance suite, part of its id
+tcp-natives/src/jvmMain/kotlin/com/ditchoom/tcp/natives/TcpNatHost.kt|TcpNatHost.directory|the folder of a resource inside the jar, a constant
+udp-natives/src/commonJvmMain/kotlin/com/ditchoom/udp/natives/QnetHost.kt|QnetHost.directory|the folder of a resource inside the jar, a constant

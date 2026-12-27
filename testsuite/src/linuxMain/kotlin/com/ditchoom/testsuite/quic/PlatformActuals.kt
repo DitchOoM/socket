@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.file.path.FilePath
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
@@ -16,9 +17,9 @@ import kotlin.time.Duration
 
 actual fun isAppleKNative(): Boolean = false
 
-actual fun readHarnessCaCertPem(path: String): String? =
+actual fun readHarnessCaCertPem(path: FilePath): String? =
     memScoped {
-        val file = fopen(path, "r") ?: return@memScoped null
+        val file = fopen(path.text, "r") ?: return@memScoped null
         try {
             val chunkSize = 65536
             val chunk = allocArray<ByteVar>(chunkSize)

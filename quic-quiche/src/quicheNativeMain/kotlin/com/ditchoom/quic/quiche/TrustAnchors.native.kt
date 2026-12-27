@@ -5,7 +5,9 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.quiche.core.edge.nullTerminated
+import com.ditchoom.quic.quiche.core.edge.refuse
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
@@ -23,9 +25,9 @@ import platform.posix.unlink
 
 /**
  * The caller's pinned CAs, through a temporary file (quiche loads anchors only from one); with none pinned and quiche
- * checking the chain in the handshake, this platform's default anchors ([loadDefaultTrustAnchors]). A bundle quiche
- * refuses leaves the store empty (a config starts with no anchors), and the handshake then fails verification: that is the
- * failure the caller sees.
+ * checking the chain in the handshake, this platform's default anchors ([loadDefaultTrustAnchors]). A bundle quiche cannot
+ * read is refused, as one with no certificate in it is. One that could not be written to a file leaves the store empty (a config starts
+ * with no anchors), and the handshake then fails verification.
  */
 internal actual fun loadTrustAnchors(
     api: QuicheApi,
@@ -35,8 +37,10 @@ internal actual fun loadTrustAnchors(
 ) {
     val pems = quicOptions.trustedCaCertificatesPem
     if (pems.isNotEmpty()) {
-        loadPemBundle(api, config, pems.joinToString("\n"), bufferFactory)
-        return
+        when (loadPemBundle(api, config, pems.joinToString("\n"), bufferFactory)) {
+            0, NOT_READ -> return
+            else -> refuse(QuicRefusal.Option.Trust.NoCertificate)
+        }
     }
     if (!resolveVerifyPeer(quicOptions)) return
     when (platformChainTrust(quicOptions)) {
@@ -53,21 +57,17 @@ internal expect fun loadDefaultTrustAnchors(
     bufferFactory: BufferFactory,
 )
 
-/** Loads [bundle] (PEM) as anchors through a temporary file, removed again once quiche read it. */
+/** Loads [bundle] (PEM) as anchors through a temporary file, removed again once quiche read it; quiche's return code, 0 on success. */
 internal fun loadPemBundle(
     api: QuicheApi,
     config: QuicheConfig,
     bundle: String,
     bufferFactory: BufferFactory,
-) {
+): Int =
     when (val written = writePemBundle(bundle)) {
-        is PemBundle.Written -> {
-            loadAnchorFile(api, config, written.path, bufferFactory)
-            unlink(written.path)
-        }
-        is PemBundle.NotWritten -> Unit
+        is PemBundle.Written -> loadAnchorFile(api, config, written.path, bufferFactory).also { unlink(written.path) }
+        is PemBundle.NotWritten -> NOT_READ
     }
-}
 
 /** Loads the PEM file at [path] as anchors; quiche's return code, 0 on success. */
 internal fun loadAnchorFile(
@@ -75,7 +75,7 @@ internal fun loadAnchorFile(
     config: QuicheConfig,
     path: String,
     bufferFactory: BufferFactory,
-): Int = withNativePath(path, bufferFactory) { api.configLoadVerifyLocationsFromFile(config, it) } ?: NO_NATIVE_MEMORY
+): Int = withNativePath(path, bufferFactory) { api.configLoadVerifyLocationsFromFile(config, it) } ?: NOT_READ
 
 /** Loads the hashed certificate directory at [path] as anchors; quiche's return code, 0 on success. */
 internal fun loadAnchorDirectory(
@@ -83,7 +83,7 @@ internal fun loadAnchorDirectory(
     config: QuicheConfig,
     path: String,
     bufferFactory: BufferFactory,
-): Int = withNativePath(path, bufferFactory) { api.configLoadVerifyLocationsFromDirectory(config, it) } ?: NO_NATIVE_MEMORY
+): Int = withNativePath(path, bufferFactory) { api.configLoadVerifyLocationsFromDirectory(config, it) } ?: NOT_READ
 
 /** Hands [use] the native address of [path] as a NUL-terminated string; null when [bufferFactory] has no native memory. */
 private inline fun withNativePath(
@@ -101,7 +101,8 @@ private inline fun withNativePath(
     return result
 }
 
-private const val NO_NATIVE_MEMORY = -1
+/** quiche was never asked: the file was not written, or its name has no native memory. quiche has no such code. */
+private const val NOT_READ = 1
 
 private sealed interface PemBundle {
     class Written(

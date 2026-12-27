@@ -14,7 +14,6 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicConnect
@@ -51,6 +50,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
@@ -135,7 +135,7 @@ class CoreDialCheckTests {
         recordedBlocking {
             val config = checking(DialCheck.PublicAddressesOnly).withEndWork(StuckWorker)
             val answer = connectQuicOnCore(Dial("127.0.0.1", 443), options, config, 200.milliseconds)
-            val end = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(assertIs<QuicConnect.Failed>(answer).end)
+            val end = assertIs<QuicConnectionEnd.TimedOut.NeverSent>(assertIs<QuicConnect.Failed>(answer).end)
             assertEquals(QuicPreSendHold.CheckingAddress, end.held)
         }
 
@@ -197,7 +197,7 @@ class CoreDialCheckTests {
         val options =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(MigrationPolicy.Manual)
     }

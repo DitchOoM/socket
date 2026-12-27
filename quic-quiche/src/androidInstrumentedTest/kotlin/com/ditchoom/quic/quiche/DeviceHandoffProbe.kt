@@ -56,7 +56,6 @@ import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
@@ -100,10 +99,12 @@ import com.ditchoom.testkit.walk.WalkLane
 import com.ditchoom.testkit.walk.WalkPath
 import com.ditchoom.testkit.walk.WalkTargets
 import com.ditchoom.testkit.walk.WalkTargetsParse
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -260,7 +261,7 @@ class DeviceHandoffProbe {
                     qlogDir,
                     targets.lanes.associate { lane ->
                         val laneEmit = lane.log(::write)
-                        lane.label to QlogDirectory(qlogDir.absolutePath, laneBudget) { event -> laneEmit(event.line) }
+                        lane.label to QlogDirectory(pathOf(qlogDir.absolutePath), laneBudget) { event -> laneEmit(event.line) }
                     },
                 )
             } else {
@@ -391,7 +392,7 @@ class DeviceHandoffProbe {
             val options =
                 QuicOptions.Default
                     .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                    .withPeerVerification(PeerVerification.Skipped)
+                    .withCertificateCheck(CertificateCheck.Skipped)
                     .withTrace(
                         Tracing.Captured(
                             QuicTraceCapture.minting({
@@ -1115,7 +1116,7 @@ private fun connectFailure(connect: QuicConnect.NotConnected): ConnectFailure =
     when (connect) {
         is QuicConnect.Failed ->
             when (connect.end) {
-                QuicConnectionEnd.Network.NoUsablePath -> ConnectFailure.UnresolvedRoute
+                QuicConnectionEnd.Network.Gone.NoPathLeft -> ConnectFailure.UnresolvedRoute
                 else -> ConnectFailure.Threw(connect.end::class.simpleName ?: "QuicConnectionEnd")
             }
         is QuicConnect.NameNotResolved -> ConnectFailure.UnresolvedRoute
@@ -1332,7 +1333,7 @@ private class WalkTraceFiles(
         val secrets =
             when (keyLog) {
                 WalkKeyLog.Off -> TrafficSecretsLog.Off
-                is WalkKeyLog.Into -> TrafficSecretsLog.File(File(keyLog.dir, "$name.keys").absolutePath)
+                is WalkKeyLog.Into -> TrafficSecretsLog.File(pathOf(File(keyLog.dir, "$name.keys").absolutePath))
             }
         return QuicConnectionCapture(sink, target, secrets)
     }

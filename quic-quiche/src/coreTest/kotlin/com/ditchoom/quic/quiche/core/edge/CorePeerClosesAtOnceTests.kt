@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -30,6 +29,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
@@ -70,7 +70,7 @@ class CorePeerClosesAtOnceTests {
                     val connection = connectCore(realClock, port, loops = loops, options = pinned).connection
                     withTimeout(10.seconds) { connection.state.first { it is ConnectionPhase.Closed } }
                     val opened = assertFailsWith<QuicCloseException> { connection.openStream() }
-                    assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(APP_CODE)), opened.end)
+                    assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Closed.ByPeer.App(QuicAppErrorCode(APP_CODE)), opened.end)
                     val accepted = assertFailsWith<QuicCloseException> { connection.acceptStream() }
                     assertEquals(opened.end, accepted.end)
                     assertEquals(ApplicationProtocol("test"), connection.applicationProtocol)
@@ -135,7 +135,7 @@ class CorePeerClosesAtOnceTests {
                                 assertIs<EdgeEnd.Ended>(connection.end(), "the close landed while the server was being checked")
                                 val opened = assertFailsWith<QuicCloseException> { connection.openStream() }
                                 assertEquals<QuicConnectionEnd>(
-                                    QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(APP_CODE)),
+                                    QuicConnectionEnd.Closed.ByPeer.App(QuicAppErrorCode(APP_CODE)),
                                     opened.end,
                                 )
                             }
@@ -189,7 +189,7 @@ class CorePeerClosesAtOnceTests {
     @Test
     fun aServerThePlatformStoreRefusesAfterTheHandshakeFailsTheConnectWhenItClosedAtOnce() =
         recordedBlocking {
-            val storeChecks = coreTestOptions.withPeerVerification(PeerVerification.Required)
+            val storeChecks = coreTestOptions.withCertificateCheck(CertificateCheck.Required())
             val store =
                 when (val trust = platformChainTrust(storeChecks)) {
                     // Only where the platform's store checks after the handshake (Apple's SecTrust, Android's trust manager).

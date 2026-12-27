@@ -6,7 +6,6 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketFault
@@ -15,6 +14,7 @@ import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import java.net.InetSocketAddress
 import java.net.StandardProtocolFamily
 import java.nio.channels.DatagramChannel
@@ -57,7 +57,7 @@ class DualStackWildcardBindTests {
         val OPTIONS =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

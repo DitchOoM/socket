@@ -458,7 +458,7 @@ internal fun unexpectedOnConnect(type: Long): Http3Violation =
     }
 
 private fun connectionEnded(): ConnectVerdict {
-    val end = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
+    val end = QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError)
     return ConnectVerdict(SessionState.Ended(SessionOver.connectionEnded(end)).toString(), emptyList(), 0)
 }
 
@@ -510,7 +510,7 @@ internal class WebTransportConnectStreamConformanceTest : ConformanceTable<Conne
             when (step) {
                 is Step.Peer -> running.peer.send(step.bytes.drain())
                 Step.PeerFinishes -> running.peer.fin()
-                Step.LinkLost -> running.peer.connectionGone(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError))
+                Step.LinkLost -> running.peer.connectionGone(QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError))
                 is Step.Advance -> error("a CONNECT stream's rows run in no time")
             }
             scope.runCurrent()

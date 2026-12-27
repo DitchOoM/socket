@@ -8,9 +8,11 @@ import com.ditchoom.quic.ServerCertificateConstraintSupport
 import com.ditchoom.quic.serverCertificateConstraintSupport
 import com.ditchoom.testkit.fixtures.TestCerts
 import com.ditchoom.testkit.fixtures.locateTestCerts
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
+import com.ditchoom.testshared.pathOf
 
 /**
  * Apple subclass of [Http3LoopbackTestSuite] — a comprehensive HTTP/3 exercise on the Apple **quiche**
@@ -31,13 +33,13 @@ import com.ditchoom.testkit.skip.recordSkip
  * [Http3LoopbackTestSuite.webTransport_datagramRoundTrip] runs unmodified.
  */
 class AppleHttp3LoopbackTest : Http3LoopbackTestSuite() {
-    private val certs = locateTestCerts(moduleDir = "http3")
+    private val certs = locateTestCerts(moduleDir = pathOf("http3"))
 
     override fun testTlsConfig(): QuicTlsConfig {
         val available =
             certs as? TestCerts.Available
                 ?: error("testTlsConfig() reached with no fixtures; wrapTestBody should have skipped first")
-        return QuicTlsConfig.of(available.certChainPath, available.privKeyPath)
+        return QuicTlsConfig.of(pemIdentity(available.certChainPath, available.privKeyPath))
     }
 
     /**

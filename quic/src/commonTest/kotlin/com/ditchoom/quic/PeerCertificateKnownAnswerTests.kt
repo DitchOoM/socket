@@ -12,6 +12,7 @@ import com.ditchoom.quic.trust.PeerCertificateFailure
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.quic.trust.PeerCertificateValidity
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -44,14 +45,19 @@ class PeerCertificateKnownAnswerTests {
         }
 
     @Test
-    fun pemFilesCarryTheCertificateAndPkcs8Key() =
+    fun theIdentityIsTheCertificateAndItsPkcs8KeyInMemory() =
         recordedTest {
-            val backend = FixedBackend()
-            val certificate = PeerCertificateSupport.Available(backend, Clocks.System).mint(PeerCertificateValidity.Maximum, notBefore)
-            val paths = certificate.withPemFiles { it }
-            assertEquals(QuicTlsConfig.of("cert.pem", "key.pem"), paths)
-            assertEquals(CERTIFICATE_PEM, backend.presentedCertificatePem)
-            assertEquals(PRIVATE_KEY_PEM, backend.presentedPrivateKeyPem)
+            val certificate =
+                PeerCertificateSupport
+                    .Available(
+                        FixedBackend(),
+                        Clocks.System,
+                    ).mint(PeerCertificateValidity.Maximum, notBefore)
+            certificate.withIdentity { identity ->
+                val pem = assertIs<TlsIdentity.Pem>(identity)
+                assertEquals(CERTIFICATE_PEM, pem.chain.ascii())
+                assertEquals(PRIVATE_KEY_PEM, pem.privateKey.ascii())
+            }
         }
 
     @Test
@@ -65,7 +71,7 @@ class PeerCertificateKnownAnswerTests {
                     ).mint(PeerCertificateValidity.Maximum, notBefore)
             certificate.close()
             certificate.close()
-            val failure = assertFailsWith<PeerCertificateException> { certificate.withPemFiles { it } }.failure
+            val failure = assertFailsWith<PeerCertificateException> { certificate.withIdentity { it } }.failure
             assertIs<PeerCertificateFailure.Closed>(failure)
             // The public half outlives the key.
             assertEquals(CERTIFICATE_DER, certificate.der().toHexString())
@@ -75,12 +81,18 @@ class PeerCertificateKnownAnswerTests {
     @Test
     fun closeDuringABindWipesOnlyAfterTheBindReturns() =
         recordedTest {
-            val backend = FixedBackend()
-            val certificate = PeerCertificateSupport.Available(backend, Clocks.System).mint(PeerCertificateValidity.Maximum, notBefore)
-            certificate.withPemFiles { certificate.close() }
-            // The backend read the key after close() was called inside its bind: still intact.
-            assertEquals(PRIVATE_KEY_PEM, backend.presentedPrivateKeyPem)
-            assertIs<PeerCertificateFailure.Closed>(assertFailsWith<PeerCertificateException> { certificate.withPemFiles { it } }.failure)
+            val certificate =
+                PeerCertificateSupport
+                    .Available(
+                        FixedBackend(),
+                        Clocks.System,
+                    ).mint(PeerCertificateValidity.Maximum, notBefore)
+            certificate.withIdentity { identity ->
+                certificate.close()
+                // The bind reads the key after close() was called inside it: still intact.
+                assertEquals(PRIVATE_KEY_PEM, assertIs<TlsIdentity.Pem>(identity).privateKey.ascii())
+            }
+            assertIs<PeerCertificateFailure.Closed>(assertFailsWith<PeerCertificateException> { certificate.withIdentity { it } }.failure)
         }
 
     @Test
@@ -99,13 +111,12 @@ class PeerCertificateKnownAnswerTests {
             assertEquals(64.bytes, malformed.actualBytes)
         }
 
+    private fun ReadBuffer.ascii(): String = buildString { for (i in position() until limit()) append(this@ascii[i].toInt().toChar()) }
+
     /** Deterministic stand-in for platform crypto: a fixed real P-256 key pair, a fixed DER "signature", a fixed "digest". */
     internal class FixedBackend(
         private val publicKeyBytes: Int = 65,
     ) : PeerCertificateBackend {
-        var presentedCertificatePem = ""
-        var presentedPrivateKeyPem = ""
-
         override fun generateKeyPair(): P256KeyPair =
             object : P256KeyPair {
                 override fun writePublicKey(dest: WriteBuffer) = writeHex(PUBLIC_POINT_HEX.take(2 * publicKeyBytes), dest)
@@ -136,26 +147,12 @@ class PeerCertificateKnownAnswerTests {
             for (i in 0 until 32) dest.writeByte((0xF0 - i).toByte())
         }
 
-        override suspend fun <R> withPemFiles(
-            certificatePem: ReadBuffer,
-            privateKeyPem: ReadBuffer,
-            block: suspend (QuicTlsConfig) -> R,
-        ): R {
-            val result = block(QuicTlsConfig.of("cert.pem", "key.pem"))
-            // Read after the block, the way a TLS stack loading the files mid-bind would see them.
-            presentedCertificatePem = certificatePem.ascii()
-            presentedPrivateKeyPem = privateKeyPem.ascii()
-            return result
-        }
-
         private fun writeHex(
             hex: String,
             dest: WriteBuffer,
         ) {
             for (i in hex.indices step 2) dest.writeByte(hex.substring(i, i + 2).toInt(16).toByte())
         }
-
-        private fun ReadBuffer.ascii(): String = buildString { for (i in position() until limit()) append(this@ascii[i].toInt().toChar()) }
     }
 
     private companion object {

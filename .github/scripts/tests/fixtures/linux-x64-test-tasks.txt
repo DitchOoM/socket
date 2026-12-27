@@ -1,5 +1,6 @@
 :address:linuxX64Test SKIPPED
 :benchmark-native:linuxX64Test SKIPPED
+:file-path:linuxX64Test SKIPPED
 :file:linuxX64Test SKIPPED
 :http-core:linuxX64Test SKIPPED
 :http-json:linuxX64Test SKIPPED

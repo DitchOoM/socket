@@ -15,7 +15,6 @@ import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
-import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.UnfinishedWhy
@@ -25,6 +24,7 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.StreamOnThrow
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateHash
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
@@ -63,8 +63,15 @@ interface QuicConnection :
     /** Whether the connection is open, or how it ended. */
     fun life(): QuicConnectionLife
 
-    /** Suspends until the connection has ended, and returns how. */
-    suspend fun awaitEnd(): QuicConnectionEnd
+    /**
+     * Suspends until the connection has ended, and answers how, in the words every transport uses. What only QUIC knows of it (which of the
+     * peer's transport errors, what the network was doing) is in [life] from then on: [QuicConnectionLife.Ended].
+     */
+    suspend fun awaitEnd(): End = awaitConnectionEnd().asEnd()
+
+    /** [awaitEnd] in QUIC's own detail, for the protocols over this one. */
+    @InternalQuicApi
+    suspend fun awaitConnectionEnd(): QuicConnectionEnd
 
     /**
      * Opens a bidirectional stream, waiting at the peer's stream limit as [wait] allows, and answers the stream or why none was
@@ -142,7 +149,7 @@ interface QuicConnection :
     suspend fun handleStreamsBlock(
         onThrow: StreamOnThrow,
         handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
-    ): QuicConnectionEnd
+    ): End
 
     /**
      * Ends the connection [how] and answers what it left undelivered, once the connection has ended and quiche freed it:
@@ -262,11 +269,12 @@ suspend fun <R> QuicConnection.openSendStream(
 }
 
 /** [handleStreams] where a throw out of [handler] is what the connection's owner says; the form that takes a function reference. */
-suspend fun QuicConnection.handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd =
+suspend fun QuicConnection.handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): End =
     handleStreams(StreamOnThrow.Inherit, handler)
 
 /**
- * Runs [handler] once for every stream the peer opens, with the stream as its receiver, and answers how the connection ended
+ * The block form of [QuicConnection.acceptEach] and [QuicConnection.acceptUniEach] together: runs [handler] once for every stream the
+ * peer opens, of either kind, with the stream as its receiver (reads of one that came in 0-RTT data wait for the handshake), and answers how the connection ended
  * once it has and every handler has returned: see [QuicConnection.handleStreamsBlock] for how the streams are placed and
  * completed. The contract is [InvocationKind.UNKNOWN] (a handler runs once per stream, on the stream's own coroutine, and
  * never after this returns): the compiler cannot count the runs, so a handler cannot assign a `val`, but it knows they are in
@@ -276,7 +284,7 @@ suspend fun QuicConnection.handleStreams(handler: @IoDsl suspend QuicIncomingStr
 suspend fun QuicConnection.handleStreams(
     onThrow: StreamOnThrow = StreamOnThrow.Inherit,
     handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
-): QuicConnectionEnd {
+): End {
     contract { callsInPlace(handler, InvocationKind.UNKNOWN) }
     return handleStreamsBlock(onThrow, handler)
 }
@@ -345,7 +353,7 @@ class QuicHandshakeFacts
  * The leaf certificate a connection's peer presented in its handshake.
  *
  * **On a server this is the only sign of client authentication, and your code has to read it.** A server that names authorities in
- * [QuicOptions.trustedCaCertificatesPem] refuses a certificate that does not lead to one of them, but serves a client that sends no
+ * [QuicTlsConfig.clientAuth] refuses a certificate that does not lead to one of them, but serves a client that sends no
  * certificate: that connection is [NotPresented]. If only known clients may be served, close the connection unless this is [Presented].
  * [Presented] says that one of the named authorities vouches for the client, not which client it is: compare
  * [sha256][Presented.sha256] with the certificates you know for that. A server that names no authority asks for no certificate and always
@@ -377,6 +385,7 @@ sealed interface QuicConnectionLife {
 }
 
 /** A second [QuicConnection.handleStreams] while a first is still handling the connection's streams. */
+@InternalQuicApi
 class QuicStreamsAlreadyHandledException : IllegalStateException("this connection's streams are already handled")
 
 /**

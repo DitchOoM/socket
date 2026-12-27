@@ -59,7 +59,7 @@ sealed interface QuicConnect<out T> {
 
     /**
      * No candidate's handshake completed: [end] is how the last one attempted ended. A server certificate the check
-     * refused ends as the CONNECTION_CLOSE sent for it; no route to any address as [QuicConnectionEnd.Network.NoUsablePath]; a 0-RTT the server rejected and could not be replayed, as
+     * refused ends as the CONNECTION_CLOSE sent for it; no route to any address as [QuicConnectionEnd.Network.Gone.NoPathLeft]; a 0-RTT the server rejected and could not be replayed, as
      * [QuicConnectionEnd.Refused.EarlyData]. A handshake its own side refused as it completed (a peer transport
      * parameter, say) did not complete. [network] is what the device says of its network where the peer had no way: an engine over the
      * system's sockets asks it, one over a fake network does not.

@@ -1,6 +1,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.OsCode
@@ -87,16 +88,6 @@ sealed interface FileFailure : Failure {
         override val kind: FailureKind get() = FailureKind.declined
 
         override fun toString(): String = "Failure/FileFailure.ReadOnlyVolume"
-    }
-
-    /** Text that is not a path, for [why]. */
-    @Value
-    class InvalidPath(
-        val why: PathProblem,
-    ) : FileFailure {
-        override val kind: FailureKind get() = FailureKind.wrongCall
-
-        override fun toString(): String = "Failure/FileFailure.InvalidPath(why=$why)"
     }
 
     /**

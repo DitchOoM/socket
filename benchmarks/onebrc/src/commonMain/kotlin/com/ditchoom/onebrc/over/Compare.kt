@@ -3,10 +3,10 @@ package com.ditchoom.onebrc.over
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
-import com.ditchoom.file.FilePath
 import com.ditchoom.file.FileSystem
 import com.ditchoom.file.Missing
 import com.ditchoom.file.System
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.onebrc.OneBrc
 import com.ditchoom.onebrc.defaultParallelism
 import com.ditchoom.onebrc.generateDataset

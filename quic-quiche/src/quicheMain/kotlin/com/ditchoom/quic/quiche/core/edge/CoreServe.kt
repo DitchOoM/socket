@@ -263,7 +263,7 @@ private suspend fun coreServe(
     links: (NetStack) -> NativeLinks = NetStack::platformLinks,
 ): CoreServer {
     // Before the setup lane, a socket or a file: a serve whose option values cannot be honoured opens nothing.
-    verdictOn(options, radios = RadioSource.None).orRefuse()
+    serverVerdictOn(options, tls).orRefuse()
     // The listener's own tallies: the caller's when it made them, else new ones with this serve.
     val ledgers = endpointLedgers()
     return heldUntilReturned<CoreServer, CoreServer>({ it.close() }) { hold ->

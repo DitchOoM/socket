@@ -60,7 +60,7 @@ internal fun descriptorsOf(thrown: Throwable): DescriptorErrno =
 
 /**
  * The end of a connect whose route probe failed for [reason]. A probe refused for want of a descriptor names that; one
- * with no route to the peer is [QuicConnectionEnd.Network.NoUsablePath]; any other refusal keeps its cause.
+ * with no route to the peer is [QuicConnectionEnd.Network.Gone.NoPathLeft]; any other refusal keeps its cause.
  */
 @OptIn(InternalQuicApi::class)
 internal fun unroutedEnd(reason: RouteProbeFailure): QuicConnectionEnd =
@@ -68,11 +68,11 @@ internal fun unroutedEnd(reason: RouteProbeFailure): QuicConnectionEnd =
         is RouteProbeFailure.ProbeRefused -> {
             val cause = reason.cause
             when {
-                cause is UdpConnectException && cause.error is UdpConnectError.Unreachable -> QuicConnectionEnd.Network.NoUsablePath
+                cause is UdpConnectException && cause.error is UdpConnectError.Unreachable -> QuicConnectionEnd.Network.Gone.NoPathLeft
                 else -> QuicConnectionEnd.Network.SocketFailed(openFaultOf(cause))
             }
         }
-        is RouteProbeFailure.SourceAddressUnknown, is RouteProbeFailure.SourceAddressUnnamed -> QuicConnectionEnd.Network.NoUsablePath
+        is RouteProbeFailure.SourceAddressUnknown, is RouteProbeFailure.SourceAddressUnnamed -> QuicConnectionEnd.Network.Gone.NoPathLeft
     }
 
 /** Whether [thrown] is the platform's own socket refusal, beyond qnet's. */

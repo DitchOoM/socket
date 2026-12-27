@@ -4,7 +4,6 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -13,6 +12,7 @@ import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assume.assumeTrue
@@ -34,7 +34,7 @@ class CoreActiveMoveEchoTests {
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test

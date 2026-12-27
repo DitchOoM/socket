@@ -13,7 +13,6 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
@@ -31,6 +30,7 @@ import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import org.junit.After
@@ -64,7 +64,7 @@ class AndroidQuicMigrationTests {
     private val testQuicOptions =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     private var networkControl: NetworkControl? = null

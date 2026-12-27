@@ -2,21 +2,25 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trust.AppleTrustSource
-import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.quic.trust.ServerCertVerifier
+import com.ditchoom.quic.trust.managedCopy
+import com.ditchoom.quic.trust.pemCertificates
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.HandshakePacing
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.ClientTrust
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -313,8 +317,10 @@ sealed interface Tracing {
 }
 
 /**
- * QUIC transport configuration: [Default], changed by the `with` functions, each answering a new value. The application
- * protocols are not here: a connect or a bind takes its [Alpn].
+ * What only QUIC has to set: [Default], changed by the `with` functions, each answering a new value. The application
+ * protocols are not here: a connect or a bind takes its [Alpn]. What every transport has is in
+ * [com.ditchoom.transport.TransportConfig] alone: the memory, how long a stream's read and write wait, the time a connect has, the network
+ * monitor.
  */
 class QuicOptions
     private constructor(
@@ -339,14 +345,6 @@ class QuicOptions
          * [QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout].
          */
         val keepAlive: KeepAlivePolicy,
-        /**
-         * How long a read on any stream of this connection waits (the stream's `readPolicy`, which a read that names no
-         * policy uses): [Deadline.UntilClosed] by default. A stream waits for its peer without a limit; the protocol above sets
-         * what silence it accepts, and a peer that has gone without a word is the connection's [idleTimeout] / [keepAlive] to find.
-         * A read that must end sets [Deadline.Within] here or on the call. Stream writes follow the same rule: no limit unless
-         * the call sets one.
-         */
-        val streamReadPolicy: Deadline,
         /**
          * When a connection may send its CONNECTION_CLOSE after a close with [QuicError.NoError] — see
          * [QuicCloseLinger]. Defaults to [QuicCloseLinger.Default] (linger until the peer has acknowledged
@@ -384,18 +382,6 @@ class QuicOptions
          */
         val migration: MigrationPolicy,
         /**
-         * Which [com.ditchoom.network.NetworkMonitor] this connection observes — for
-         * [MigrationPolicy.Automatic], for [NetworkAtClose], and for the trace's NET/NET_CAP
-         * lines when [trace] asks for them. Resolved **once per connection** and shared by all three, so the
-         * observation sequence they report indexes one stream rather than three unrelated ones.
-         *
-         * Defaults to [NetworkMonitorSource.ProcessDefault]. Supply [NetworkMonitorSource.Supplied] to
-         * override per connection (a test double, or a pre-built Android monitor) — an injected monitor is
-         * **owned by you**, nothing here closes it. To observe nothing, supply
-         * [com.ditchoom.network.NetworkMonitor.AlwaysAvailable].
-         */
-        val networkMonitor: NetworkMonitorSource,
-        /**
          * Number of connection IDs the endpoint is willing to maintain (RFC 9000 §5.1.1,
          * `active_connection_id_limit`). Must be >= 2 for active migration: the peer issues up to this
          * many NEW_CONNECTION_ID frames, and migrating to a new path consumes one spare destination CID.
@@ -425,43 +411,41 @@ class QuicOptions
          */
         val activeConnectionIdLimit: Long,
         /**
-         * Whether a client verifies its server's certificate chain: [PeerVerification.Required] by default. On a server it changes
-         * nothing: a server checks its clients' certificates when [trustedCaCertificatesPem] names authorities, and only then.
+         * How a client checks its server's certificate: [CertificateCheck.Required] by default. The certificate's name is always
+         * checked with the chain, so [com.ditchoom.transport.tls.HostnameCheck.Skipped] is refused
+         * ([QuicRefusal.Option.Trust.NameAlwaysChecked]). With [CertificateCheck.Skipped] a [pinned hash][serverCertificateHashes],
+         * a [verifier][serverCertVerifiers] and [trust] in named anchors still check. On a server it changes nothing: whether a server
+         * asks its clients for a certificate is [QuicTlsConfig.clientAuth].
          */
-        val peerVerification: PeerVerification,
+        val certificateCheck: CertificateCheck,
         /**
-         * Trusted CA certificates (PEM, one `-----BEGIN CERTIFICATE-----` block per entry)
-         * to pin as the accepted trust anchors instead of the default roots.
+         * The roots a client's server has to lead to: [ClientTrust.System] by default.
          *
-         * Use this to talk to a server whose chain roots in a private CA (e.g. a local
-         * test harness) without installing that CA into a system trust store.
+         * [ClientTrust.Anchors] is for a server whose chain roots in a private authority, without installing that authority in a system's
+         * store. Each anchor must be a CA certificate (`basicConstraints` `CA:TRUE`). They are all that is trusted: no file, folder or store of
+         * the system counts beside them. They turn the check on, whatever [certificateCheck] says. PEM without a certificate in it is
+         * refused ([QuicRefusal.Option.Trust.NoCertificate]), and so are anchors beside a pinned hash that alone decides
+         * ([QuicRefusal.Option.Trust.AnchorsNotUsed]). The PEM is copied by [withTrust], so its buffer may be freed then.
          *
-         * **Platform support:** every platform with a QUIC engine, Apple included, verifies the chain in
-         * quiche's BoringSSL, and the anchors are loaded into it via
-         * `quiche_config_load_verify_locations_from_file`. Each anchor must be a CA certificate
-         * (`basicConstraints` `CA:TRUE`). Supplying anchors forces peer verification on (overriding
-         * [PeerVerification.Skipped]), so validation is real chain evaluation against the pinned anchors —
-         * not a bypass. They are all that is trusted: no file, folder or store of the system counts beside them.
+         * [ClientTrust.System] is the JVM trust store (`cacerts`), the system CA bundle on Linux (with what the environment's
+         * `SSL_CERT_FILE` and `SSL_CERT_DIR` name; where the JVM or Linux has no certificate at all a connect is refused:
+         * [QuicRefusal.Platform.NoSystemRoots]), with Kotlin/Native on macOS and iOS the system's own trust through Security.framework
+         * (keychain, MDM and user roots, OS revocation) or the bundled Mozilla roots if [appleTrustSource] asks for them, and on Android
+         * the platform's trust manager with the app's network security configuration.
          *
-         * **On a server** they are the authorities a client's certificate has to lead to. A server that names some asks every client
-         * for a certificate and refuses one of another authority, but **a client that sends none is served all the same**: that is no
-         * client authentication yet, see [QuicPeerLeaf]. A server that names none asks for no certificate.
-         *
-         * Empty (the default) makes a client verify against the default roots: the JVM trust store (`cacerts`), the
-         * system CA bundle on Linux (with what the environment's `SSL_CERT_FILE` and `SSL_CERT_DIR` name; where the JVM or Linux
-         * has no certificate at all a connect fails with [NoTrustAnchorsException]), and with Kotlin/Native on macOS, iOS, tvOS and watchOS the system's own
-         * trust through Security.framework (keychain, MDM and user roots, OS revocation) — or the bundled Mozilla
-         * roots, if [appleTrustSource] asks for them. On Android the platform's trust manager decides, with the app's network
-         * security configuration.
+         * A server's options name none: the authorities a server's clients have to lead to are [QuicTlsConfig.clientAuth], and a serve whose
+         * options name anchors is refused ([QuicRefusal.Option.Trust.SetOnAServer]).
          */
-        val trustedCaCertificatesPem: List<String>,
+        val trust: ClientTrust,
+        /** The certificates of [trust], a PEM block each: what the engine loads. */
+        @InternalQuicApi val trustedCaCertificatesPem: List<String>,
         /**
          * Pinned server **leaf**-certificate hashes (W3C WebTransport `serverCertificateHashes`). When
          * non-empty, the peer's TLS leaf certificate is accepted iff the hash of its DER encoding matches one
          * of these. Empty (the default) disables leaf-hash pinning. See [certificateHashVerification] for how
          * this combines with chain validation.
          *
-         * Unlike [trustedCaCertificatesPem] (CA-anchor pinning), this pins the leaf itself, so it can
+         * Unlike [ClientTrust.Anchors] (CA-anchor pinning), this pins the leaf itself, so it can
          * authenticate a self-signed or short-lived certificate with no CA — the canonical WebTransport use.
          * By default ([certificateHashVerification] = [CertificateHashVerification.HashOnly]) the hash match
          * is the sole trust check, matching the browser.
@@ -473,8 +457,7 @@ class QuicOptions
          * iOS 18 — above K/N's deployment floor — and the older `SecCertificateCopyValues` is macOS-only, so
          * neither can back a shared Apple implementation).
          * tvOS/watchOS and JS/wasmJs ship no QUIC engine, so nothing here is enforced on them:
-         * `connect()` throws before a certificate exists. Branch on [serverCertificateConstraintSupport]
-         * rather than on the platform to see what actually runs.
+         * every connect is refused ([QuicRefusal.Platform.NoQuic]) before a certificate exists.
          *
          * **Every platform with a QUIC engine parses the pinned leaf's fields and enforces the
          * constraints**, so a pinned leaf whose hash matches can still be rejected with a
@@ -506,7 +489,7 @@ class QuicOptions
          * as 0-RTT reaches no receive until the handshake completed, and none of a handshake that never does.
          * The handler itself starts once 0-RTT is accepted, so work it does before reading can run for a
          * replayed handshake too. It starts with the client's certificate the resumed session carries, the
-         * one [peerVerification] checked when the session's ticket was issued.
+         * one [QuicTlsConfig.clientAuth] had checked when the session's ticket was issued.
          *
          * Ignored for the client role, which asks for 0-RTT per connection through [resumption].
          */
@@ -518,7 +501,7 @@ class QuicOptions
         /**
          * Deterministic-replay trace capture (RFC_DETERMINISTIC_SIMULATION.md §5). [Tracing.Off] by default. With
          * [Tracing.Captured] each connection's QUIC traffic — and, with [QuicTraceCapture.networkObservations], the
-         * connectivity stream [networkMonitor] resolves — is recorded onto the sink its capture mints, for replay through the
+         * stream of the config's network monitor — is recorded onto the sink its capture mints, for replay through the
          * sim harness.
          */
         val trace: Tracing,
@@ -549,14 +532,18 @@ class QuicOptions
          */
         val serverCertVerifiers: List<ServerCertVerifier>,
         /**
-         * **Client-side, Kotlin/Native on macOS/iOS/tvOS/watchOS**: where the trust anchors come from when [peerVerification] is on and
-         * [trustedCaCertificatesPem] pins none. Defaults to the system's own trust
-         * ([AppleTrustSource.SystemTrustStore], via Security.framework). Ignored on every other platform.
+         * **Client-side, Kotlin/Native on macOS/iOS/tvOS/watchOS**: what [ClientTrust.System] is. Defaults to the system's own trust
+         * ([AppleTrustSource.SystemTrustStore], via Security.framework). [AppleTrustSource.BundledMozillaRoots] is refused on every other
+         * platform and beside [ClientTrust.Anchors] ([QuicRefusal.Option.Trust.BundledRootsNotUsed]).
          */
         val appleTrustSource: AppleTrustSource,
         /** How the run-to-completion core retransmits the handshake before it is confirmed. */
         val handshakePacing: HandshakePacing,
-        /** How long the run-to-completion core lets a handshake take before the connection ends. */
+        /**
+         * How long one connection's handshake may take before that connection ends, on a client and on a server.
+         * [com.ditchoom.transport.TransportConfig.connectTimeout] is the other limit, a client's only: the whole connect, from the name's
+         * lookup through every address tried until one of them completed its handshake. A connect ends at the first of the two that passes.
+         */
         val handshakePolicy: HandshakePolicy,
         /** How many datagrams one system call of the run-to-completion core's sockets may carry. */
         val udpBatching: UdpBatching,
@@ -591,14 +578,13 @@ class QuicOptions
             pacing: Pacing = this.pacing,
             idleTimeout: IdleTimeout = this.idleTimeout,
             keepAlive: KeepAlivePolicy = this.keepAlive,
-            streamReadPolicy: Deadline = this.streamReadPolicy,
             closeLinger: QuicCloseLinger = this.closeLinger,
             maxUdpPayloadSize: ByteCount = this.maxUdpPayloadSize,
             initialCongestionWindow: InitialCongestionWindow = this.initialCongestionWindow,
             migration: MigrationPolicy = this.migration,
-            networkMonitor: NetworkMonitorSource = this.networkMonitor,
             activeConnectionIdLimit: Long = this.activeConnectionIdLimit,
-            peerVerification: PeerVerification = this.peerVerification,
+            certificateCheck: CertificateCheck = this.certificateCheck,
+            trust: ClientTrust = this.trust,
             trustedCaCertificatesPem: List<String> = this.trustedCaCertificatesPem,
             serverCertificateHashes: List<CertificateHash> = this.serverCertificateHashes,
             certificateHashVerification: CertificateHashVerification = this.certificateHashVerification,
@@ -626,14 +612,13 @@ class QuicOptions
                 pacing = pacing,
                 idleTimeout = idleTimeout,
                 keepAlive = keepAlive,
-                streamReadPolicy = streamReadPolicy,
                 closeLinger = closeLinger,
                 maxUdpPayloadSize = maxUdpPayloadSize,
                 initialCongestionWindow = initialCongestionWindow,
                 migration = migration,
-                networkMonitor = networkMonitor,
                 activeConnectionIdLimit = activeConnectionIdLimit,
-                peerVerification = peerVerification,
+                certificateCheck = certificateCheck,
+                trust = trust,
                 trustedCaCertificatesPem = trustedCaCertificatesPem,
                 serverCertificateHashes = serverCertificateHashes,
                 certificateHashVerification = certificateHashVerification,
@@ -675,9 +660,6 @@ class QuicOptions
         /** This value with [keepAlive]. */
         fun withKeepAlive(keepAlive: KeepAlivePolicy): QuicOptions = copy(keepAlive = keepAlive)
 
-        /** This value with [streamReadPolicy]. */
-        fun withStreamReadPolicy(streamReadPolicy: Deadline): QuicOptions = copy(streamReadPolicy = streamReadPolicy)
-
         /** This value with [closeLinger]. */
         fun withCloseLinger(closeLinger: QuicCloseLinger): QuicOptions = copy(closeLinger = closeLinger)
 
@@ -691,19 +673,20 @@ class QuicOptions
         /** This value with [migration]. */
         fun withMigration(migration: MigrationPolicy): QuicOptions = copy(migration = migration)
 
-        /** This value with [networkMonitor]. */
-        fun withNetworkMonitor(networkMonitor: NetworkMonitorSource): QuicOptions = copy(networkMonitor = networkMonitor)
-
         /** This value with [activeConnectionIdLimit]. */
         fun withActiveConnectionIdLimit(activeConnectionIdLimit: Long): QuicOptions =
             copy(activeConnectionIdLimit = activeConnectionIdLimit)
 
-        /** This value with [peerVerification]. */
-        fun withPeerVerification(peerVerification: PeerVerification): QuicOptions = copy(peerVerification = peerVerification)
+        /** This value checking the server's certificate as [certificateCheck] says. */
+        fun withCertificateCheck(certificateCheck: CertificateCheck): QuicOptions = copy(certificateCheck = certificateCheck)
 
-        /** This value with [trustedCaCertificatesPem]. */
-        fun withTrustedCaCertificatesPem(trustedCaCertificatesPem: List<String>): QuicOptions =
-            copy(trustedCaCertificatesPem = trustedCaCertificatesPem)
+        /** This value trusting the roots of [trust], whose PEM is copied here. */
+        fun withTrust(trust: ClientTrust): QuicOptions =
+            when (trust) {
+                ClientTrust.System -> copy(trust = trust, trustedCaCertificatesPem = emptyList())
+                is ClientTrust.Anchors ->
+                    copy(trust = ClientTrust.Anchors(trust.pem.managedCopy()), trustedCaCertificatesPem = pemCertificates(trust.pem))
+            }
 
         /** This value with [serverCertificateHashes]. */
         fun withServerCertificateHashes(serverCertificateHashes: List<CertificateHash>): QuicOptions =
@@ -728,7 +711,8 @@ class QuicOptions
         /** This value with [datagrams]. */
         fun withDatagrams(datagrams: DatagramSupport): QuicOptions = copy(datagrams = datagrams)
 
-        /** This value with [trace]. */
+        /** This value with [trace]. Until 5.x freezes how a connection is recorded, this may change in any release. */
+        @ExperimentalSansIoApi
         fun withTrace(trace: Tracing): QuicOptions = copy(trace = trace)
 
         /** This value with [resumption]. */
@@ -770,15 +754,13 @@ class QuicOptions
                 pacing == other.pacing &&
                 idleTimeout == other.idleTimeout &&
                 keepAlive == other.keepAlive &&
-                streamReadPolicy == other.streamReadPolicy &&
                 closeLinger == other.closeLinger &&
                 maxUdpPayloadSize == other.maxUdpPayloadSize &&
                 initialCongestionWindow == other.initialCongestionWindow &&
                 migration == other.migration &&
-                networkMonitor == other.networkMonitor &&
                 activeConnectionIdLimit == other.activeConnectionIdLimit &&
-                peerVerification == other.peerVerification &&
-                trustedCaCertificatesPem == other.trustedCaCertificatesPem &&
+                certificateCheck == other.certificateCheck &&
+                trust == other.trust &&
                 serverCertificateHashes == other.serverCertificateHashes &&
                 certificateHashVerification == other.certificateHashVerification &&
                 pmtuDiscovery == other.pmtuDiscovery &&
@@ -806,15 +788,13 @@ class QuicOptions
             h = 31 * h + pacing.hashCode()
             h = 31 * h + idleTimeout.hashCode()
             h = 31 * h + keepAlive.hashCode()
-            h = 31 * h + streamReadPolicy.hashCode()
             h = 31 * h + closeLinger.hashCode()
             h = 31 * h + maxUdpPayloadSize.hashCode()
             h = 31 * h + initialCongestionWindow.hashCode()
             h = 31 * h + migration.hashCode()
-            h = 31 * h + networkMonitor.hashCode()
             h = 31 * h + activeConnectionIdLimit.hashCode()
-            h = 31 * h + peerVerification.hashCode()
-            h = 31 * h + trustedCaCertificatesPem.hashCode()
+            h = 31 * h + certificateCheck.hashCode()
+            h = 31 * h + trust.hashCode()
             h = 31 * h + serverCertificateHashes.hashCode()
             h = 31 * h + certificateHashVerification.hashCode()
             h = 31 * h + pmtuDiscovery.hashCode()
@@ -844,15 +824,13 @@ class QuicOptions
                 "pacing=$pacing, " +
                 "idleTimeout=$idleTimeout, " +
                 "keepAlive=$keepAlive, " +
-                "streamReadPolicy=$streamReadPolicy, " +
                 "closeLinger=$closeLinger, " +
                 "maxUdpPayloadSize=$maxUdpPayloadSize, " +
                 "initialCongestionWindow=$initialCongestionWindow, " +
                 "migration=$migration, " +
-                "networkMonitor=$networkMonitor, " +
                 "activeConnectionIdLimit=$activeConnectionIdLimit, " +
-                "peerVerification=$peerVerification, " +
-                "trustedCaCertificatesPem=$trustedCaCertificatesPem, " +
+                "certificateCheck=$certificateCheck, " +
+                "trust=$trust, " +
                 "serverCertificateHashes=$serverCertificateHashes, " +
                 "certificateHashVerification=$certificateHashVerification, " +
                 "pmtuDiscovery=$pmtuDiscovery, " +
@@ -882,14 +860,13 @@ class QuicOptions
                     pacing = Pacing.Unlimited,
                     idleTimeout = IdleTimeout.After.fixed(30.seconds),
                     keepAlive = KeepAlivePolicy.Off,
-                    streamReadPolicy = Deadline.UntilClosed,
                     closeLinger = QuicCloseLinger.Default,
                     maxUdpPayloadSize = 1452.bytes,
                     initialCongestionWindow = InitialCongestionWindow.EngineDefault,
                     migration = MigrationPolicy.Automatic,
-                    networkMonitor = NetworkMonitorSource.ProcessDefault,
                     activeConnectionIdLimit = 8,
-                    peerVerification = PeerVerification.Required,
+                    certificateCheck = CertificateCheck.Required(),
+                    trust = ClientTrust.System,
                     trustedCaCertificatesPem = emptyList(),
                     serverCertificateHashes = emptyList(),
                     certificateHashVerification = CertificateHashVerification.HashOnly,

@@ -20,9 +20,10 @@ import com.ditchoom.quic.MAX_PINNED_CERTIFICATE_VALIDITY
 import com.ditchoom.quic.P256KeyPair
 import com.ditchoom.quic.P256_MAX_SIGNATURE_BYTES
 import com.ditchoom.quic.PeerCertificateBackend
-import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.buildOffTheCallersThread
 import com.ditchoom.quic.pem
+import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -122,18 +123,17 @@ sealed interface PeerCertificateSupport {
  * A self-signed certificate meeting the W3C WebTransport `serverCertificateHashes` constraints — X.509 v3,
  * ECDSA P-256, validity at most 14 days — together with its private key, for a QUIC server that browsers
  * reach by hash instead of by CA. Minted by [PeerCertificateSupport.Available.mint]; served by
- * [com.ditchoom.quic.QuicListener.Companion.bind] through [withPemFiles] (and the `bindHttp3` overloads that take one).
+ * [com.ditchoom.quic.QuicListener.Companion.bind] through [withIdentity] (and the `bindHttp3` overloads that take one).
  *
  * Hand [hash] to the browser (`serverCertificateHashes: [{ algorithm: "sha-256", value }]`) through your
  * signalling channel. The certificate never renews itself: mint a successor before [renewAt] and publish
  * its hash alongside this one while both are valid.
  *
- * The private key lives in native memory from generation until [close], which wipes it. It reaches the TLS
- * stack only during a bind, as owner-only PEM files deleted as soon as the bind returns. [hash], [der],
+ * The private key lives in native memory from generation until [close], which wipes it. A bind reads it there; it is
+ * never written to a file. [hash], [der],
  * [notBefore] and [notAfter] stay readable after [close].
  */
 class PeerCertificate internal constructor(
-    private val backend: PeerCertificateBackend,
     private val certificateDer: ReadBuffer,
     private val certificatePem: PlatformBuffer,
     private val privateKeyPem: PlatformBuffer,
@@ -155,14 +155,18 @@ class PeerCertificate internal constructor(
     fun renewAt(lead: Duration): Instant = notAfter - lead
 
     /**
-     * Write the certificate and key as owner-only PEM files, run [block] with their paths, and delete them
-     * when it returns: a server's bind reads them there. Throws [PeerCertificateException] with
+     * Runs [block], which binds a server, with the certificate and its key as a [TlsIdentity]: views of this certificate's own memory, so
+     * use the identity in [block] only. Nothing is written to a file. Throws [PeerCertificateException] with
      * [PeerCertificateFailure.Closed] after [close].
+     *
+     * ```
+     * certificate.withIdentity { identity -> bindQuic(Quiche, at, alpn, QuicTlsConfig.of(identity)) }
+     * ```
      */
-    suspend fun <R> withPemFiles(block: suspend (QuicTlsConfig) -> R): R {
+    suspend fun <R> withIdentity(block: suspend (TlsIdentity) -> R): R {
         borrow()
         try {
-            return backend.withPemFiles(certificatePem, privateKeyPem, block)
+            return block(TlsIdentity.pem(certificatePem, privateKeyPem))
         } finally {
             release()
         }
@@ -334,7 +338,6 @@ private fun generatePeerCertificate(
                             throw t
                         }
                     return PeerCertificate(
-                        backend = backend,
                         certificateDer = certificate.managedCopy(),
                         certificatePem = certificatePem,
                         privateKeyPem = privateKeyPem,
@@ -400,7 +403,7 @@ private fun privateKeyPem(
 }
 
 /** A GC-managed copy of the readable bytes, so it survives the native original being freed. */
-private fun ReadBuffer.managedCopy(): ReadBuffer {
+internal fun ReadBuffer.managedCopy(): ReadBuffer {
     val copy = BufferFactory.Default.allocate(remaining().bytes)
     copyRemainingTo(copy)
     copy.resetForRead()

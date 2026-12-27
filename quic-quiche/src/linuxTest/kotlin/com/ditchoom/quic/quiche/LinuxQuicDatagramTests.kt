@@ -3,6 +3,8 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.QuicDatagramTestSuite
 import platform.posix.F_OK
 import platform.posix.access
@@ -19,5 +21,5 @@ class LinuxQuicDatagramTests : QuicDatagramTestSuite() {
             ?: error("Test cert not found: $name (tried $candidates)")
     }
 
-    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
 }

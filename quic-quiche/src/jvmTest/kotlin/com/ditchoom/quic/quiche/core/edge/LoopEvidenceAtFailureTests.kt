@@ -63,7 +63,7 @@ class LoopEvidenceAtFailureTests {
                     }
                 }
             }
-        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
+        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text }
         val clientFiles = paths.filter { Regex("\\.${LoopSet.THREAD_PREFIX}-\\d+\\.loop$").containsMatchIn(it) }
 
         fun idOf(path: String) = Regex("${LoopSet.THREAD_PREFIX}-(\\d+)\\.loop$").find(path)!!.groupValues[1].toInt()

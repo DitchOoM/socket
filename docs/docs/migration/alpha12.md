@@ -84,7 +84,7 @@ A server you verified that refuses your client certificate, or that you have non
 new case `QuicConnectionEnd.Refused.ClientCertificate`, with the `alert` and the server's `reason`. Give it a branch where a `when` over
 `QuicConnectionEnd` or `QuicConnectionEnd.Refused` has no `else`.
 
-```kotlin given="end: QuicConnectionEnd"
+```kotlin skip="the name of alpha12: since alpha17 it is QuicConnectionEnd.Refused.Certificate.Ours"
 when (end) {
     is QuicConnectionEnd.Refused.ClientCertificate -> println("our certificate was refused: ${end.alert}")
     else -> println("ended: $end")
@@ -109,6 +109,7 @@ suspend fun save(fs: FileSystem, path: FilePath, record: ReadBuffer): Outcome<Un
 
 ```kotlin top
 import com.ditchoom.file.*
+import com.ditchoom.file.path.FilePath // since alpha17; in alpha12 it was com.ditchoom.file.FilePath
 
 // alpha12
 @OptIn(ExperimentalIoApi::class)

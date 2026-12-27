@@ -17,12 +17,12 @@ import com.ditchoom.buffer.pool.segmentsRunSlice
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.write
 import com.ditchoom.quic.Gone
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -69,7 +69,7 @@ class ChainMemoryAfterTheEndTests {
         val options =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
         VirtualPair.with(options, clientFactory = memory) { pair ->
             pair.accept()
             val connection = pair.client.connection

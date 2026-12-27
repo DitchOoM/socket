@@ -7,7 +7,6 @@ import com.ditchoom.io.Resettable
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
@@ -16,6 +15,7 @@ import com.ditchoom.quic.quiche.freeIfData
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -34,7 +34,7 @@ class StoppedStreamCreditVirtualTests {
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(LIMIT.toUInt())))

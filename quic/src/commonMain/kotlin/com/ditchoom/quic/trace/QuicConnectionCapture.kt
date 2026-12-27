@@ -1,5 +1,6 @@
 package com.ditchoom.quic.trace
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Value
 import com.ditchoom.trace.TraceSink as NeutralTraceSink
 
@@ -20,7 +21,7 @@ sealed interface QlogTarget {
     /** quiche creates and writes [path], one file for the connection's whole life; the directory must already exist. */
     @Value
     class File(
-        val path: String,
+        val path: FilePath,
     ) : QlogTarget
 
     /**
@@ -47,7 +48,7 @@ sealed interface TrafficSecretsLog {
     /** quiche appends this connection's secrets to [path]; the directory must already exist. */
     @Value
     class File(
-        val path: String,
+        val path: FilePath,
     ) : TrafficSecretsLog
 }
 

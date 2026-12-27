@@ -69,7 +69,7 @@ class CorePublicSurfaceTests {
     @Test
     fun aBlockFormOpenIsEchoedByAHandlerAndBothEndWithValues() =
         recordedBlocking {
-            val serverEnd = CompletableDeferred<QuicConnectionEnd>()
+            val serverEnd = CompletableDeferred<End>()
             withCoreServer(realClock, onConnection = { core -> serverEnd.complete(core.public().handleStreams(::echo)) }) { server ->
                 val client = connect(server.port)
                 assertEquals(ApplicationProtocol("test"), client.handshake.applicationProtocol)
@@ -83,8 +83,8 @@ class CorePublicSurfaceTests {
                 assertContentEquals(payload(), reply)
                 assertIs<QuicConnectionLife.Open>(client.life())
                 assertEquals(ShutdownReport.Clean, client.close())
-                assertIs<QuicConnectionEnd.ByASide.ByLocal>(assertIs<QuicConnectionLife.Ended>(client.life()).end)
-                assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(
+                assertIs<QuicConnectionEnd.Closed.ByUs.App>(assertIs<QuicConnectionLife.Ended>(client.life()).end)
+                assertIs<End.PeerClosed>(
                     withTimeout(WAIT) { serverEnd.await() },
                     "handleStreams returns the end",
                 )
@@ -260,11 +260,11 @@ class CorePublicSurfaceTests {
                 send.seam.writeAndFree(bytes(payload()))
                 val why = withTimeout(WAIT) { receive.seam.readEach { } }
                 val end = assertIs<ScopedRead.End.ConnectionEnded>(why).end
-                assertEquals(QuicAppErrorCode(CLOSE_CODE), assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(end).code)
+                assertEquals(QuicAppErrorCode(CLOSE_CODE), assertIs<QuicConnectionEnd.Closed.ByPeer.App>(end).code)
                 val refused = assertIs<Gone.ConnectionEnded>(send.seam.writeAndFree(bytes(payload())))
-                assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(refused.end)
+                assertIs<QuicConnectionEnd.Closed.ByPeer.App>(refused.end)
                 assertSame<StreamWrite>(refused, send.seam.writeEnd())
-                assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(withTimeout(WAIT) { client.awaitEnd() })
+                assertIs<QuicConnectionEnd.Closed.ByPeer.App>(withTimeout(WAIT) { client.awaitConnectionEnd() })
                 client.close()
                 val notOpened = client.open().fold({ throw AssertionError("opened on an ended connection") }, { it })
                 // The io open names the end as the io vocabulary does: the peer closed it, with its application code.
@@ -283,11 +283,11 @@ class CorePublicSurfaceTests {
         recordedBlocking {
             withCoreServer(realClock, onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
                 val client = connect(server.port)
-                val first = CompletableDeferred<QuicConnectionEnd>()
+                val first = CompletableDeferred<End>()
                 launch(start = CoroutineStart.UNDISPATCHED) { first.complete(client.handleStreams { }) }
                 assertFailsWith<QuicStreamsAlreadyHandledException> { client.handleStreams { } }
                 assertEquals(ShutdownReport.Clean, client.close(Shutdown.Immediate))
-                assertIs<QuicConnectionEnd.ByASide.ByLocal>(withTimeout(WAIT) { first.await() })
+                assertIs<End.WeClosed>(withTimeout(WAIT) { first.await() })
             }
         }
 

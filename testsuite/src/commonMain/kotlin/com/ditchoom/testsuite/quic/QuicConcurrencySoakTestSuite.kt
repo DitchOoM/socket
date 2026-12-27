@@ -3,7 +3,6 @@ package com.ditchoom.testsuite.quic
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
@@ -14,6 +13,7 @@ import com.ditchoom.quic.describe
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.read
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -53,7 +53,7 @@ abstract class QuicConcurrencySoakTestSuite {
 
     private val options =
         QuicOptions.Default
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
 // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner — a soak run that
 // legitimately takes longer under load must not trip an idle timeout mid-transfer.
             .withIdleTimeout(

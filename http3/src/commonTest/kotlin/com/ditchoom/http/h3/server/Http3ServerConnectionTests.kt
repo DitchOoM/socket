@@ -720,7 +720,7 @@ class Http3ServerConnectionTests {
     @Test
     fun aConnectionThatEndsBeforeTheControlStreamOpensIsAnOrdinaryEnd() =
         recordedTest {
-            val end = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
+            val end = QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError)
             val connection = FakeQuicConnection(opens = FakeQuicConnection.Opens.Ended(end))
             val served =
                 coroutineScope {
@@ -1674,7 +1674,7 @@ class Http3ServerConnectionTests {
      */
     @Test
     fun theConnectionEndingUnderTheCriticalStreamsIsNotAViolation(): TestResult {
-        val closedLocally = StreamEnding.ConnectionGone(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError))
+        val closedLocally = StreamEnding.ConnectionGone(QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError))
 
         fun critical(
             id: Long,

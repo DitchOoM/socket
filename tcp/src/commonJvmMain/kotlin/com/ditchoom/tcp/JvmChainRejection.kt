@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
@@ -127,14 +129,15 @@ internal object JvmChainRejection {
     private fun trustStore(): TrustStoreUsed {
         val configured = System.getProperty("javax.net.ssl.trustStore")?.takeIf { it.isNotEmpty() && it != "NONE" }
         val file = configured?.let(::File) ?: jdkTrustFile() ?: return TrustStoreUsed.SystemAnchors
+        val path = FilePath.of(file.path).getOrElse { return TrustStoreUsed.NotReported }
         val password = (System.getProperty("javax.net.ssl.trustStorePassword") ?: "changeit").toCharArray()
         return try {
             // Not KeyStore.getInstance(File, char[]): that is Android API 33, and a NoSuchMethodError is no Exception.
             val store = KeyStore.getInstance(KeyStore.getDefaultType())
             file.inputStream().use { store.load(it, password) }
-            TrustStoreUsed.KeyStoreFile(file.path, store.size())
+            TrustStoreUsed.KeyStoreFile(path, store.size())
         } catch (e: Exception) {
-            TrustStoreUsed.UnreadableKeyStoreFile(file.path)
+            TrustStoreUsed.UnreadableKeyStoreFile(path)
         }
     }
 

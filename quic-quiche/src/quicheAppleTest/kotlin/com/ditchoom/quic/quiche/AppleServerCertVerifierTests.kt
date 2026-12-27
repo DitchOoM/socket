@@ -2,6 +2,8 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trust.AppleTrustSource
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.ServerCertVerifierTestSuite
 
 /**
@@ -11,7 +13,9 @@ import com.ditchoom.testsuite.quic.ServerCertVerifierTestSuite
  */
 class AppleServerCertVerifierTests : ServerCertVerifierTestSuite() {
     override fun twoCertificateChainTlsConfig() =
-        QuicTlsConfig.of(AppleTestCerts.requireGenerated("two-cert-chain.crt"), AppleTestCerts.requireGenerated("cert.key"))
+        QuicTlsConfig.of(
+            pemIdentity(pathOf(AppleTestCerts.requireGenerated("two-cert-chain.crt")), pathOf(AppleTestCerts.requireGenerated("cert.key"))),
+        )
 
     override fun twoCertificateChainPem(): String = AppleTestCerts.readText(AppleTestCerts.requireGenerated("two-cert-chain.crt"))
 

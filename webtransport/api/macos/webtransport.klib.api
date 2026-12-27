@@ -482,29 +482,16 @@ final class com.ditchoom.webtransport/WebTransportAnswer { // com.ditchoom.webtr
     }
 }
 
-final class com.ditchoom.webtransport/WebTransportCertificateHash { // com.ditchoom.webtransport/WebTransportCertificateHash|null[0]
-    constructor <init>(com.ditchoom.buffer/ReadBuffer, kotlin/String = ...) // com.ditchoom.webtransport/WebTransportCertificateHash.<init>|<init>(com.ditchoom.buffer.ReadBuffer;kotlin.String){}[0]
-
-    final val algorithm // com.ditchoom.webtransport/WebTransportCertificateHash.algorithm|{}algorithm[0]
-        final fun <get-algorithm>(): kotlin/String // com.ditchoom.webtransport/WebTransportCertificateHash.algorithm.<get-algorithm>|<get-algorithm>(){}[0]
-    final val value // com.ditchoom.webtransport/WebTransportCertificateHash.value|{}value[0]
-        final fun <get-value>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.webtransport/WebTransportCertificateHash.value.<get-value>|<get-value>(){}[0]
-
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportCertificateHash.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportCertificateHash.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportCertificateHash.toString|toString(){}[0]
-}
-
 final class com.ditchoom.webtransport/WebTransportOptions { // com.ditchoom.webtransport/WebTransportOptions|null[0]
     final val serverCertificateHashes // com.ditchoom.webtransport/WebTransportOptions.serverCertificateHashes|{}serverCertificateHashes[0]
-        final fun <get-serverCertificateHashes>(): kotlin.collections/List<com.ditchoom.webtransport/WebTransportCertificateHash> // com.ditchoom.webtransport/WebTransportOptions.serverCertificateHashes.<get-serverCertificateHashes>|<get-serverCertificateHashes>(){}[0]
+        final fun <get-serverCertificateHashes>(): kotlin.collections/List<com.ditchoom.transport.tls/CertificateHash> // com.ditchoom.webtransport/WebTransportOptions.serverCertificateHashes.<get-serverCertificateHashes>|<get-serverCertificateHashes>(){}[0]
     final val subprotocols // com.ditchoom.webtransport/WebTransportOptions.subprotocols|{}subprotocols[0]
         final fun <get-subprotocols>(): kotlin.collections/List<kotlin/String> // com.ditchoom.webtransport/WebTransportOptions.subprotocols.<get-subprotocols>|<get-subprotocols>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportOptions.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportOptions.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportOptions.toString|toString(){}[0]
-    final fun withServerCertificateHashes(kotlin.collections/List<com.ditchoom.webtransport/WebTransportCertificateHash>): com.ditchoom.webtransport/WebTransportOptions // com.ditchoom.webtransport/WebTransportOptions.withServerCertificateHashes|withServerCertificateHashes(kotlin.collections.List<com.ditchoom.webtransport.WebTransportCertificateHash>){}[0]
+    final fun withServerCertificateHashes(kotlin.collections/List<com.ditchoom.transport.tls/CertificateHash>): com.ditchoom.webtransport/WebTransportOptions // com.ditchoom.webtransport/WebTransportOptions.withServerCertificateHashes|withServerCertificateHashes(kotlin.collections.List<com.ditchoom.transport.tls.CertificateHash>){}[0]
     final fun withSubprotocols(kotlin.collections/List<kotlin/String>): com.ditchoom.webtransport/WebTransportOptions // com.ditchoom.webtransport/WebTransportOptions.withSubprotocols|withSubprotocols(kotlin.collections.List<kotlin.String>){}[0]
 
     final object Companion { // com.ditchoom.webtransport/WebTransportOptions.Companion|null[0]

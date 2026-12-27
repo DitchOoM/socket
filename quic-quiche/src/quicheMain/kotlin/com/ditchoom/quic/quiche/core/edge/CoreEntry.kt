@@ -7,7 +7,6 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.heldUntilReturned
@@ -25,8 +24,6 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
-import com.ditchoom.quic.quiche.resolveStreamReadPolicy
-import com.ditchoom.quic.quiche.resolveStreamWritePolicy
 import com.ditchoom.quic.raceEndpoints
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.Dialling
@@ -34,6 +31,7 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.admit
 import com.ditchoom.transport.endpointsOf
+import com.ditchoom.transport.network.networkMonitor
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -85,7 +83,7 @@ internal suspend fun connectOnTheCore(
                     close = { late: CoreQuicConnection -> late.close(Shutdown.Immediate) },
                     attempt = { endpoint ->
                         admitted(endpoint, to, transport, deadline)
-                        connectOne(endpoint, to.identity, options, api, deadline, factory, radios, loops, transport.maxFrameBytes)
+                        connectOne(endpoint, to.identity, options, api, deadline, factory, radios, loops, transport)
                     },
                 ).also { hold(it.connection) }
             }
@@ -121,7 +119,7 @@ private suspend fun connectOne(
     factory: BufferFactory,
     radios: RadioSource,
     loops: Loops,
-    maxFrameBytes: ByteCount,
+    transport: TransportConfig,
 ): CoreQuicConnection {
     val client =
         coreConnect(
@@ -134,9 +132,10 @@ private suspend fun connectOne(
             factory = factory,
             api = api,
             deadline = deadline,
-            readPolicy = resolveStreamReadPolicy(options),
-            writePolicy = resolveStreamWritePolicy(options),
-            maxFrameBytes = maxFrameBytes,
+            readPolicy = transport.readPolicy,
+            writePolicy = transport.writePolicy,
+            maxFrameBytes = transport.maxFrameBytes,
+            network = { transport.networkMonitor() },
         )
     var handed = Handed.No
     try {
@@ -163,6 +162,7 @@ internal suspend fun connectOverLent(
     deadline: ConnectDeadline,
     factory: BufferFactory,
     loops: Loops,
+    transport: TransportConfig = TransportConfig.Default,
 ): QuicConnect<CoreQuicConnection> {
     // Before the claim and the lane: a connect whose options cannot be honoured touches neither.
     when (val verdict = clientVerdictOn(options, radios = radioSourceOfThisRuntime)) {
@@ -195,10 +195,11 @@ internal suspend fun connectOverLent(
                 factory = factory,
                 api = api,
                 deadline = deadline,
-                readPolicy = resolveStreamReadPolicy(options),
-                writePolicy = resolveStreamWritePolicy(options),
+                readPolicy = transport.readPolicy,
+                writePolicy = transport.writePolicy,
                 loops = loops,
                 ride = ride,
+                network = { transport.networkMonitor() },
             )
         return QuicConnect.Connected(client.connection.public(), QuicCandidateRace.Unopposed(peer)).also { handed = Handed.Yes }
     } finally {
@@ -224,6 +225,7 @@ internal suspend fun serveOverLent(
     tls: QuicTlsConfig,
     options: QuicOptions,
     factory: BufferFactory,
+    transport: TransportConfig = TransportConfig.Default,
 ): QuicServe<CoreListener> {
     val lent =
         when (val claimed = LentChannels.claim(channel)) {
@@ -240,8 +242,8 @@ internal suspend fun serveOverLent(
                 options,
                 factory,
                 api,
-                resolveStreamReadPolicy(options),
-                resolveStreamWritePolicy(options),
+                transport.readPolicy,
+                transport.writePolicy,
                 config = ServerConfig(clocks = Clocks.System),
                 clock = MonotonicClock,
                 stack = stack,
@@ -265,9 +267,10 @@ internal suspend fun serveOnTheCore(
     tls: QuicTlsConfig,
     options: QuicOptions,
     factory: BufferFactory,
+    transport: TransportConfig = TransportConfig.Default,
 ): QuicServe<CoreListener> {
     // A server's socket is pinned to no radio.
-    when (val verdict = verdictOn(options, radios = RadioSource.None)) {
+    when (val verdict = serverVerdictOn(options, tls)) {
         is OptionVerdict.Refused -> return QuicServe.Refused(verdict.refusal)
         is OptionVerdict.Honoured -> Unit
     }
@@ -281,19 +284,11 @@ internal suspend fun serveOnTheCore(
             options = options,
             factory = factory,
             api = api,
-            readPolicy = resolveStreamReadPolicy(options),
-            writePolicy = resolveStreamWritePolicy(options),
+            readPolicy = transport.readPolicy,
+            writePolicy = transport.writePolicy,
             config = ServerConfig(clocks = Clocks.System),
             clock = MonotonicClock,
             stack = stack,
         )
     return QuicServe.Serving(CoreListener(server))
 }
-
-/** Serves at [at] with [pem] held in memory: its files are written for the bind only, and are gone once it returns. */
-internal suspend fun serveOnTheCore(
-    at: BindTo,
-    pem: PemIdentity,
-    options: QuicOptions,
-    factory: BufferFactory,
-): QuicServe<CoreListener> = pem.onFiles { tls -> serveOnTheCore(at, tls, options, factory) }

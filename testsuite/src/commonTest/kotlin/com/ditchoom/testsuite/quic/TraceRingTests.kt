@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.buffer.bytes
@@ -7,6 +9,8 @@ import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import kotlin.test.Test
@@ -57,7 +61,7 @@ class TraceRingTests {
         val seen = mutableListOf<TraceEvent>()
         val own =
             QuicTraceCapture.minting({
-                QuicConnectionCapture(TraceSink { seen += it }, qlog = QlogTarget.File("/tmp/x.sqlog"))
+                QuicConnectionCapture(TraceSink { seen += it }, qlog = QlogTarget.File(pathOf("/tmp/x.sqlog")))
             }, QlogDeclaration.NotBudgeted)
         val traced = options().withTrace(Tracing.Captured(own)).withTraceRing("peer", enabled = true)
         val capture = assertIs<Tracing.Captured>(traced.trace).capture
@@ -66,7 +70,7 @@ class TraceRingTests {
         first.sink.emit(state(1))
         second.sink.emit(state(2))
         assertEquals(2, seen.size, "the test's own sink still receives every event")
-        assertEquals(QlogTarget.File("/tmp/x.sqlog"), first.qlog, "its qlog target is left as it was")
+        assertEquals(QlogTarget.File(pathOf("/tmp/x.sqlog")), first.qlog, "its qlog target is left as it was")
         val report = assertNotNull(TraceRings.report())
         assertTrue(report.contains("peer#0") && report.contains("peer#1"), report)
         assertTrue(report.contains("S1") && report.contains("S2"), report)

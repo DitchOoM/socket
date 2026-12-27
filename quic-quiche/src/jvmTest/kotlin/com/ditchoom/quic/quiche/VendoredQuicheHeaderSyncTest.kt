@@ -187,6 +187,8 @@ private val OURS =
         "quiche_conn_recv_gaps",
         "quiche_conn_skipped_numbers",
         "quiche_conn_recv_room",
+        "quiche_config_use_pem_identity",
+        "quiche_config_use_pkcs12_identity",
         "quiche_refuse",
         "quiche_conn_qlog_bytes",
         "quiche_conn_qlog_write_through",

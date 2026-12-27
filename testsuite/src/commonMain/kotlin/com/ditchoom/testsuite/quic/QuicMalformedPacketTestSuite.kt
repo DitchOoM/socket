@@ -1,12 +1,12 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,8 +39,8 @@ abstract class QuicMalformedPacketTestSuite {
 
     private val options =
         QuicOptions.Default
-            .withPeerVerification(
-                PeerVerification.Skipped,
+            .withCertificateCheck(
+                CertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     // ---- tests -------------------------------------------------------------------------------------

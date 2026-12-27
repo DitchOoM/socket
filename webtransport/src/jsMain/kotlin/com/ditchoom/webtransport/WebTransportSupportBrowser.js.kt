@@ -25,7 +25,7 @@ internal actual suspend fun openBrowserSession(
             options.serverCertificateHashes
                 .map { hash ->
                     val entry: dynamic = js("({})")
-                    entry.algorithm = hash.algorithm
+                    entry.algorithm = "sha-256"
                     entry.value = hash.value.asUint8Array()
                     entry
                 }.toTypedArray()

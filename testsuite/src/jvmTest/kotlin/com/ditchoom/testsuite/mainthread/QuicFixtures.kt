@@ -10,7 +10,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
@@ -21,6 +20,9 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
@@ -31,11 +33,11 @@ internal object QuicFixtures {
 
     val options =
         QuicOptions.Default
-            .withPeerVerification(
-                PeerVerification.Skipped,
+            .withCertificateCheck(
+                CertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
-    fun tlsConfig() = QuicTlsConfig.of(resourcePath("certs/cert.crt"), resourcePath("certs/cert.key"))
+    fun tlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(resourcePath("certs/cert.crt")), pathOf(resourcePath("certs/cert.key"))))
 
     fun resourcePath(name: String): String {
         val url = QuicFixtures::class.java.classLoader.getResource(name) ?: error("missing test resource $name")

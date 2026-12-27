@@ -175,7 +175,7 @@ abstract interface com.ditchoom.trace.osnet/OsNetworkSource { // com.ditchoom.tr
 }
 
 abstract interface com.ditchoom.trace/FlightSpill { // com.ditchoom.trace/FlightSpill|null[0]
-    abstract fun delete(kotlin/String) // com.ditchoom.trace/FlightSpill.delete|delete(kotlin.String){}[0]
+    abstract fun delete(com.ditchoom.file.path/FilePath) // com.ditchoom.trace/FlightSpill.delete|delete(com.ditchoom.file.path.FilePath){}[0]
     abstract fun flush() // com.ditchoom.trace/FlightSpill.flush|flush(){}[0]
     abstract fun write(kotlin/Long, com.ditchoom.trace/FlightSide, kotlin/String, kotlin/Boolean): com.ditchoom.trace/SpillWrite // com.ditchoom.trace/FlightSpill.write|write(kotlin.Long;com.ditchoom.trace.FlightSide;kotlin.String;kotlin.Boolean){}[0]
 }
@@ -767,12 +767,12 @@ sealed interface com.ditchoom.trace/SocketDropsRead { // com.ditchoom.trace/Sock
 
 sealed interface com.ditchoom.trace/SpillWrite { // com.ditchoom.trace/SpillWrite|null[0]
     final class Queued : com.ditchoom.trace/SpillWrite { // com.ditchoom.trace/SpillWrite.Queued|null[0]
-        constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.trace/SpillWrite.Queued.<init>|<init>(kotlin.String;kotlin.String){}[0]
+        constructor <init>(com.ditchoom.file.path/FilePath, kotlin/String) // com.ditchoom.trace/SpillWrite.Queued.<init>|<init>(com.ditchoom.file.path.FilePath;kotlin.String){}[0]
 
         final val label // com.ditchoom.trace/SpillWrite.Queued.label|{}label[0]
             final fun <get-label>(): kotlin/String // com.ditchoom.trace/SpillWrite.Queued.label.<get-label>|<get-label>(){}[0]
         final val path // com.ditchoom.trace/SpillWrite.Queued.path|{}path[0]
-            final fun <get-path>(): kotlin/String // com.ditchoom.trace/SpillWrite.Queued.path.<get-path>|<get-path>(){}[0]
+            final fun <get-path>(): com.ditchoom.file.path/FilePath // com.ditchoom.trace/SpillWrite.Queued.path.<get-path>|<get-path>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/SpillWrite.Queued.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.trace/SpillWrite.Queued.hashCode|hashCode(){}[0]
@@ -1100,12 +1100,12 @@ sealed interface com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEven
     }
 
     final class QlogRefused : com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEvent.QlogRefused|null[0]
-        constructor <init>(kotlin.time/Duration, kotlin/String) // com.ditchoom.trace/TraceEvent.QlogRefused.<init>|<init>(kotlin.time.Duration;kotlin.String){}[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.file.path/FilePath) // com.ditchoom.trace/TraceEvent.QlogRefused.<init>|<init>(kotlin.time.Duration;com.ditchoom.file.path.FilePath){}[0]
 
         final val at // com.ditchoom.trace/TraceEvent.QlogRefused.at|{}at[0]
             final fun <get-at>(): kotlin.time/Duration // com.ditchoom.trace/TraceEvent.QlogRefused.at.<get-at>|<get-at>(){}[0]
         final val path // com.ditchoom.trace/TraceEvent.QlogRefused.path|{}path[0]
-            final fun <get-path>(): kotlin/String // com.ditchoom.trace/TraceEvent.QlogRefused.path.<get-path>|<get-path>(){}[0]
+            final fun <get-path>(): com.ditchoom.file.path/FilePath // com.ditchoom.trace/TraceEvent.QlogRefused.path.<get-path>|<get-path>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/TraceEvent.QlogRefused.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.trace/TraceEvent.QlogRefused.hashCode|hashCode(){}[0]
@@ -1113,12 +1113,12 @@ sealed interface com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEven
     }
 
     final class QlogUnavailable : com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEvent.QlogUnavailable|null[0]
-        constructor <init>(kotlin.time/Duration, kotlin/String) // com.ditchoom.trace/TraceEvent.QlogUnavailable.<init>|<init>(kotlin.time.Duration;kotlin.String){}[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.file.path/FilePath) // com.ditchoom.trace/TraceEvent.QlogUnavailable.<init>|<init>(kotlin.time.Duration;com.ditchoom.file.path.FilePath){}[0]
 
         final val at // com.ditchoom.trace/TraceEvent.QlogUnavailable.at|{}at[0]
             final fun <get-at>(): kotlin.time/Duration // com.ditchoom.trace/TraceEvent.QlogUnavailable.at.<get-at>|<get-at>(){}[0]
         final val path // com.ditchoom.trace/TraceEvent.QlogUnavailable.path|{}path[0]
-            final fun <get-path>(): kotlin/String // com.ditchoom.trace/TraceEvent.QlogUnavailable.path.<get-path>|<get-path>(){}[0]
+            final fun <get-path>(): com.ditchoom.file.path/FilePath // com.ditchoom.trace/TraceEvent.QlogUnavailable.path.<get-path>|<get-path>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/TraceEvent.QlogUnavailable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.trace/TraceEvent.QlogUnavailable.hashCode|hashCode(){}[0]
@@ -1254,12 +1254,12 @@ sealed interface com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEven
     }
 
     final class TrafficSecretsRefused : com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused|null[0]
-        constructor <init>(kotlin.time/Duration, kotlin/String) // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused.<init>|<init>(kotlin.time.Duration;kotlin.String){}[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.file.path/FilePath) // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused.<init>|<init>(kotlin.time.Duration;com.ditchoom.file.path.FilePath){}[0]
 
         final val at // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused.at|{}at[0]
             final fun <get-at>(): kotlin.time/Duration // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused.at.<get-at>|<get-at>(){}[0]
         final val path // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused.path|{}path[0]
-            final fun <get-path>(): kotlin/String // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused.path.<get-path>|<get-path>(){}[0]
+            final fun <get-path>(): com.ditchoom.file.path/FilePath // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused.path.<get-path>|<get-path>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.trace/TraceEvent.TrafficSecretsRefused.hashCode|hashCode(){}[0]
@@ -1531,7 +1531,7 @@ final class com.ditchoom.trace/SocketRead { // com.ditchoom.trace/SocketRead|nul
 }
 
 final class com.ditchoom.trace/SpilledFlight : com.ditchoom.trace/KeptRecord { // com.ditchoom.trace/SpilledFlight|null[0]
-    constructor <init>(com.ditchoom.trace/FlightSide, kotlin/String, kotlin/Boolean, kotlin/String, kotlin/String, kotlin/Long) // com.ditchoom.trace/SpilledFlight.<init>|<init>(com.ditchoom.trace.FlightSide;kotlin.String;kotlin.Boolean;kotlin.String;kotlin.String;kotlin.Long){}[0]
+    constructor <init>(com.ditchoom.trace/FlightSide, kotlin/String, kotlin/Boolean, com.ditchoom.file.path/FilePath, kotlin/String, kotlin/Long) // com.ditchoom.trace/SpilledFlight.<init>|<init>(com.ditchoom.trace.FlightSide;kotlin.String;kotlin.Boolean;com.ditchoom.file.path.FilePath;kotlin.String;kotlin.Long){}[0]
 
     final val bytes // com.ditchoom.trace/SpilledFlight.bytes|{}bytes[0]
         final fun <get-bytes>(): kotlin/Long // com.ditchoom.trace/SpilledFlight.bytes.<get-bytes>|<get-bytes>(){}[0]
@@ -1542,7 +1542,7 @@ final class com.ditchoom.trace/SpilledFlight : com.ditchoom.trace/KeptRecord { /
     final val label // com.ditchoom.trace/SpilledFlight.label|{}label[0]
         final fun <get-label>(): kotlin/String // com.ditchoom.trace/SpilledFlight.label.<get-label>|<get-label>(){}[0]
     final val path // com.ditchoom.trace/SpilledFlight.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.trace/SpilledFlight.path.<get-path>|<get-path>(){}[0]
+        final fun <get-path>(): com.ditchoom.file.path/FilePath // com.ditchoom.trace/SpilledFlight.path.<get-path>|<get-path>(){}[0]
     final val side // com.ditchoom.trace/SpilledFlight.side|{}side[0]
         final fun <get-side>(): com.ditchoom.trace/FlightSide // com.ditchoom.trace/SpilledFlight.side.<get-side>|<get-side>(){}[0]
 

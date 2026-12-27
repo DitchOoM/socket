@@ -152,7 +152,7 @@ abstract class com.ditchoom.testsuite.harness/NetworkHarnessTestSuite { // com.d
 abstract class com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite { // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite|null[0]
     constructor <init>() // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.<init>|<init>(){}[0]
 
-    abstract fun fixtureLeafHash(kotlin/String): com.ditchoom.quic.trust/CertificateHash // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.fixtureLeafHash|fixtureLeafHash(kotlin.String){}[0]
+    abstract fun fixtureLeafHash(kotlin/String): com.ditchoom.transport.tls/CertificateHash // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.fixtureLeafHash|fixtureLeafHash(kotlin.String){}[0]
     abstract fun fixtureTlsConfig(kotlin/String): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.fixtureTlsConfig|fixtureTlsConfig(kotlin.String){}[0]
     final fun acceptsGeneratedPeerCertificate() // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.acceptsGeneratedPeerCertificate|acceptsGeneratedPeerCertificate(){}[0]
     final fun acceptsMatchingLeafHash() // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.acceptsMatchingLeafHash|acceptsMatchingLeafHash(){}[0]
@@ -514,7 +514,7 @@ final fun com.ditchoom.testsuite.quic/armStallDump(kotlin.time/Duration, kotlin/
 final fun com.ditchoom.testsuite.quic/isAppleKNative(): kotlin/Boolean // com.ditchoom.testsuite.quic/isAppleKNative|isAppleKNative(){}[0]
 final fun com.ditchoom.testsuite.quic/isKotlinNative(): kotlin/Boolean // com.ditchoom.testsuite.quic/isKotlinNative|isKotlinNative(){}[0]
 final fun com.ditchoom.testsuite.quic/quicHarnessAvailability(): com.ditchoom.testsuite.quic/QuicHarnessAvailability // com.ditchoom.testsuite.quic/quicHarnessAvailability|quicHarnessAvailability(){}[0]
-final fun com.ditchoom.testsuite.quic/readHarnessCaCertPem(kotlin/String): kotlin/String? // com.ditchoom.testsuite.quic/readHarnessCaCertPem|readHarnessCaCertPem(kotlin.String){}[0]
+final fun com.ditchoom.testsuite.quic/readHarnessCaCertPem(com.ditchoom.file.path/FilePath): kotlin/String? // com.ditchoom.testsuite.quic/readHarnessCaCertPem|readHarnessCaCertPem(com.ditchoom.file.path.FilePath){}[0]
 final fun com.ditchoom.testsuite.quic/runQuicTest(kotlin.time/Duration = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines/CoroutineScope, kotlin/Unit>) // com.ditchoom.testsuite.quic/runQuicTest|runQuicTest(kotlin.time.Duration;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.CoroutineScope,kotlin.Unit>){}[0]
 final fun com.ditchoom.testsuite.quic/testTimeScale(): kotlin/Double // com.ditchoom.testsuite.quic/testTimeScale|testTimeScale(){}[0]
 final suspend fun (com.ditchoom.tcp/TcpConnection).com.ditchoom.testsuite.harness/readText(kotlin.time/Duration): kotlin/String // com.ditchoom.testsuite.harness/readText|readText@com.ditchoom.tcp.TcpConnection(kotlin.time.Duration){}[0]

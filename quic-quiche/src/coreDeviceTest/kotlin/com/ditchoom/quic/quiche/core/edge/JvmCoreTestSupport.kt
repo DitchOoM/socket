@@ -8,6 +8,8 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import kotlinx.coroutines.CoroutineScope
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -51,7 +53,7 @@ internal suspend fun withEchoServer(
  * 2.6 s on an emulator) and minutes of the API 29 lane's budget.
  */
 internal fun coreTlsConfig(certificate: TestCertificate = TestCertificate.EcdsaP256): QuicTlsConfig =
-    QuicTlsConfig.of(coreCertPath(certificate.chain), coreCertPath(certificate.key))
+    QuicTlsConfig.of(pemIdentity(pathOf(coreCertPath(certificate.chain)), pathOf(coreCertPath(certificate.key))))
 
 /** A server certificate the test resources hold. */
 internal enum class TestCertificate(
@@ -68,7 +70,7 @@ internal enum class TestCertificate(
  * A path quiche can open. On a JVM the resource is a file on the classpath; on Android it lives inside
  * the test APK, so it is copied out once per name.
  */
-private fun coreCertPath(name: String): String {
+internal fun coreCertPath(name: String): String {
     val loader = CoreEdgeTests::class.java.classLoader
     val url = loader.getResource("certs/$name") ?: error("missing test resource certs/$name")
     if (url.protocol == "file") return java.io.File(url.toURI()).absolutePath

@@ -8,3 +8,5 @@ import com.ditchoom.quic.X509PinFields
 internal actual fun platformChainTrust(options: QuicOptions): PlatformChainTrust = PlatformChainTrust.InHandshake
 
 internal actual fun parsePinnedLeafFieldsHere(der: ReadBuffer): X509PinFields? = parsePinnedLeafFieldsLinux(der)
+
+internal actual val rootsHere: RootsHere get() = RootsHere.SystemOnly

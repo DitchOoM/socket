@@ -59,9 +59,7 @@ class CoreUnreadAtCloseTests {
                             HANG_GUARD,
                         ) { connection.runUntilEnded(LINGER) { awaitCancellation() } }
                     }
-                assertIs<QuicConnectionEnd.ByASide>(
-                    closed.end,
-                ).also { assertTrue(it !is QuicConnectionEnd.ByASide.ByLocal, "the peer closed: $it") }
+                assertIs<QuicConnectionEnd.Closed.ByPeer>(closed.end, "the peer closed")
                 assertEquals<QuicUnreadAtClose>(QuicUnreadAtClose.AllRead, connection.unreadAtClose.value)
             }
         }

@@ -15,11 +15,11 @@ import com.ditchoom.quic.quiche.core.conn.LeafPart
 import com.ditchoom.quic.quiche.core.conn.PeerChain
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.verifyServerAfterHandshake
-import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateHash
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import kotlin.test.Test
@@ -39,7 +39,10 @@ class PinReadsTheLeafTests {
     @Test
     fun aMatchingPinPassesAChainTooLongThatNoCheckReads() {
         val leaf = pinnedLeaf()
-        val options = pinned.withServerCertificateHashes(listOf(CertificateHash(certificate(sha256(leaf)))))
+        val options =
+            pinned.withServerCertificateHashes(
+                listOf(CertificateHash.sha256(certificate(sha256(leaf))).fold({ it }, { error("$it") })),
+            )
         val chain = kept(PeerChain.Incomplete(ChainGap.TooLong, LeafPart.Copied(certificate(leaf))))
         recordedBlocking {
             check(
@@ -124,10 +127,11 @@ class PinReadsTheLeafTests {
         }
 
     private fun zeroHash(): CertificateHash =
-        CertificateHash(
-            BufferFactory.deterministic().allocate(32.bytes).apply {
-                repeat(32) { writeByte(0) }
-                resetForRead()
-            },
-        )
+        CertificateHash
+            .sha256(
+                BufferFactory.deterministic().allocate(32.bytes).apply {
+                    repeat(32) { writeByte(0) }
+                    resetForRead()
+                },
+            ).fold({ it }, { error("$it") })
 }

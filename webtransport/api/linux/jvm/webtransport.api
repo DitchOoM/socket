@@ -51,16 +51,6 @@ public final class com/ditchoom/webtransport/WebTransportAppErrorCode$Companion 
 	public final fun getNone-fOFfS7Y ()I
 }
 
-public final class com/ditchoom/webtransport/WebTransportCertificateHash {
-	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;Ljava/lang/String;)V
-	public synthetic fun <init> (Lcom/ditchoom/buffer/ReadBuffer;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAlgorithm ()Ljava/lang/String;
-	public final fun getValue ()Lcom/ditchoom/buffer/ReadBuffer;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/webtransport/WebTransportCloseReasonKt {
 	public static final fun closeReasonOf (Ljava/lang/String;)Ljava/lang/String;
 }

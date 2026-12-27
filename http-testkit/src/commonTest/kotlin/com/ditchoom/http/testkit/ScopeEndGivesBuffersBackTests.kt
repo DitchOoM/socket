@@ -9,6 +9,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.http.client.http
 import com.ditchoom.sansio.RunsWhere
 import com.ditchoom.sansio.testkit.recordingOf
@@ -17,6 +18,7 @@ import com.ditchoom.testkit.app.AppRun
 import com.ditchoom.testkit.app.RealBytes
 import com.ditchoom.testkit.app.recordAppOn
 import com.ditchoom.testkit.app.replayApp
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -29,16 +31,16 @@ private fun outstanding(): Int = BufferPool.io.stats().let { it.peakPoolSize - i
 
 private class Files : AppFiles {
     val written = LinkedHashMap<String, PlatformBuffer>()
-    override val rawDirectory: String = "scratch/raw"
+    override val rawDirectory: FilePath = pathOf("scratch/raw")
 
     override fun write(
-        path: String,
+        path: FilePath,
         bytes: ReadBuffer,
     ): Boolean {
         val copy = BufferFactory.managed().allocate(maxOf(1, bytes.remaining()).bytes)
         copy.write(bytes.slice())
         copy.resetForRead()
-        written[path] = copy
+        written[path.text] = copy
         return true
     }
 }
@@ -64,7 +66,8 @@ class ScopeEndGivesBuffersBackTests {
     private suspend fun TestScope.recordLeavesOut(shutdown: Boolean): Int {
         val before = outstanding()
         val files = Files()
-        val _ = recordAppOn(cannedNetwork(orders), "o.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) { app(shutdown) }
+        val _ =
+            recordAppOn(cannedNetwork(orders), pathOf("o.rec"), HttpPeer.Default, files = files, where = RunsWhere.Local) { app(shutdown) }
         files.written.values.forEach { it.freeNativeMemory() }
         return outstanding() - before
     }

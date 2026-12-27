@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.QuicServerTestSuite
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 
@@ -21,9 +23,9 @@ class JvmQuicServerTestSuite : QuicServerTestSuite() {
         return java.io.File(url.toURI()).absolutePath
     }
 
-    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
 
-    override fun localhostTlsConfig() = QuicTlsConfig.of(certPath("localhost.crt"), certPath("localhost.key"))
+    override fun localhostTlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(certPath("localhost.crt")), pathOf(certPath("localhost.key"))))
 
     override fun localhostCertPem() = java.io.File(certPath("localhost.crt")).readText()
 

@@ -2,7 +2,6 @@
 
 package com.ditchoom.udp.natives
 
-import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
 import kotlin.test.Test
@@ -19,12 +18,12 @@ class QnetExtractionTests {
     fun askingForThePathAgainDoesNotWriteTheLoadedFileAgain() {
         // swallowed-cause-ok: the failure is the answer: no native library is built for this host
         if (runCatching { QnetHost.ofThisJvm() }.isFailure) return // no library for this host
-        val first = File(QnetLibrary.extractedPath())
+        val first = QnetLibrary.extractedPath()
         // Stamp the file with a time no write could give it: a second extraction would replace the stamp. No clock, no sleep.
         val stamp = FileTime.fromMillis(0)
-        Files.setLastModifiedTime(first.toPath(), stamp)
-        val second = File(QnetLibrary.extractedPath())
+        Files.setLastModifiedTime(first, stamp)
+        val second = QnetLibrary.extractedPath()
         assertEquals(first, second, "a second ask extracted to another file")
-        assertEquals(stamp, Files.getLastModifiedTime(second.toPath()), "the second ask wrote the file again, under whoever mapped it")
+        assertEquals(stamp, Files.getLastModifiedTime(second), "the second ask wrote the file again, under whoever mapped it")
     }
 }

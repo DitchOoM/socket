@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,7 +17,7 @@ class VirtualPairTwoRunsTests {
             QuicOptions.Default
                 .withApplicationProtocols(
                     listOf(ApplicationProtocol("test")),
-                ).withPeerVerification(PeerVerification.Skipped),
+                ).withCertificateCheck(CertificateCheck.Skipped),
         ) { pair ->
             pair.accept()
             pair.runFor(1.seconds)

@@ -4,9 +4,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.testsuite.quic.QuicCertificateHashPinningTestSuite
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.tls.CertificateHash
 import org.junit.runner.RunWith
 import java.io.File
 import java.security.MessageDigest
@@ -34,7 +34,7 @@ class AndroidQuicCertificateHashPinningTests : QuicCertificateHashPinningTestSui
         val buf = BufferFactory.Default.allocate(digest.size.bytes)
         digest.forEach { buf.writeByte(it) }
         buf.resetForRead()
-        return CertificateHash(buf)
+        return CertificateHash.sha256(buf).fold({ it }, { error("$it") })
     }
 
     override suspend fun wrapTestBody(block: suspend () -> Unit) =

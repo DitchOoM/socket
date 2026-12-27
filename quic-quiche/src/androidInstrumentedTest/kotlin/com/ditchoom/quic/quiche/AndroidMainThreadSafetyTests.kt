@@ -43,7 +43,6 @@ import com.ditchoom.network.shared
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.read
@@ -62,6 +61,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
@@ -113,7 +113,7 @@ class AndroidMainThreadSafetyTests {
     private val h3Options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("h3")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     private val transport = TransportConfig.Default.leaked().withBufferFactory(BufferFactory.deterministic())
     private lateinit var tls: QuicTlsConfig

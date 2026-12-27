@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.network.NetworkMonitor
-import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
@@ -60,7 +59,7 @@ class CoreRouteAnswerTests {
                             realClock,
                             server.port,
                             timeout = HANG_GUARD,
-                            options = still,
+                            network = still,
                             routeSource = holding,
                             loops = realClock.loops,
                         )
@@ -75,7 +74,7 @@ class CoreRouteAnswerTests {
                                     realClock,
                                     server.port,
                                     timeout = HANG_GUARD,
-                                    options = still,
+                                    network = still,
                                     routeSource = probe,
                                     loops = realClock.loops,
                                 )
@@ -101,11 +100,11 @@ class CoreRouteAnswerTests {
                 val first =
                     withTimeout(
                         HANG_GUARD,
-                    ) { connectCore(realClock, server.port, options = still, routeSource = probe, loops = realClock.loops) }
+                    ) { connectCore(realClock, server.port, network = still, routeSource = probe, loops = realClock.loops) }
                 val second =
                     withTimeout(
                         HANG_GUARD,
-                    ) { connectCore(realClock, server.port, options = still, routeSource = probe, loops = realClock.loops) }
+                    ) { connectCore(realClock, server.port, network = still, routeSource = probe, loops = realClock.loops) }
                 first.connection.closeNow(QuicError.NoError)
                 second.connection.closeNow(QuicError.NoError)
                 assertEquals(2, probes.get(), "a connect that asked after the last probe began was answered by it")
@@ -130,7 +129,7 @@ class CoreRouteAnswerTests {
 
     private companion object {
         /** A network that says nothing: these tests are of who shares an answer, not of what this machine's network does meanwhile. */
-        val still = coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable))
+        val still: suspend () -> NetworkMonitor = { NetworkMonitor.AlwaysAvailable }
         const val STORM = 32
         val HANG_GUARD = 60.seconds
     }

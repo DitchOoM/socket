@@ -154,7 +154,7 @@ internal class LinuxServerTls private constructor(
         private fun systemTrust(context: CPointer<SSL_CTX>): TrustStoreUsed {
             for (location in CA_LOCATIONS) {
                 if (SSL_CTX_load_verify_locations(context, location.file, location.directory) == 1) {
-                    return TrustStoreUsed.CaFile(location.file, location.directory, ssl_ctx_root_count(context))
+                    return location.used(ssl_ctx_root_count(context))
                 }
             }
             if (SSL_CTX_set_default_verify_paths(context) == 1) return TrustStoreUsed.DefaultPaths(ssl_ctx_root_count(context))

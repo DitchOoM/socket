@@ -43,6 +43,8 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_max_send_udp_p
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_max_stream_window
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_stateless_reset_token
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_ticket_key
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_use_pem_identity
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_use_pkcs12_identity
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_verify_peer
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_active_scids
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_application_proto
@@ -1289,6 +1291,35 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
         quiche_config_load_priv_key_from_pem_file(
             config.handle.toCPointer()!!,
             pathAddr.toCPointer<ByteVar>()!!.toKString(),
+        )
+
+    override fun configUsePemIdentity(
+        config: QuicheConfig,
+        chainAddr: Long,
+        chainLen: Int,
+        keyAddr: Long,
+        keyLen: Int,
+    ): Int =
+        quiche_config_use_pem_identity(
+            config.handle.toCPointer()!!,
+            chainAddr.toCPointer(),
+            chainLen.convert(),
+            keyAddr.toCPointer(),
+            keyLen.convert(),
+        )
+
+    override fun configUsePkcs12Identity(
+        config: QuicheConfig,
+        storeAddr: Long,
+        storeLen: Int,
+        passwordAddr: Long,
+    ): Int =
+        quiche_config_use_pkcs12_identity(
+            config.handle.toCPointer()!!,
+            storeAddr.toCPointer(),
+            storeLen.convert(),
+            // The pointer itself (Quiche.def names it under noStringConversion): a String of a password could not be wiped.
+            passwordAddr.toCPointer(),
         )
 
     override fun configLoadVerifyLocationsFromFile(

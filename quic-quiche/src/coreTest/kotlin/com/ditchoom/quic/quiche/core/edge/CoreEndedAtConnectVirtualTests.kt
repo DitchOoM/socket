@@ -5,7 +5,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseException
@@ -26,6 +25,7 @@ import com.ditchoom.quic.read
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -48,7 +48,7 @@ class CoreEndedAtConnectVirtualTests {
     private fun options(verifier: ServerCertVerifier) =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withServerCertVerifiers(listOf(verifier))
@@ -75,7 +75,7 @@ class CoreEndedAtConnectVirtualTests {
         val connectFirst = seen(Order.ConnectFirst)
         assertEquals(connectFirst, closeFirst, "the order of the close and the connect's return changes nothing the caller sees")
         assertEquals(RETURNED, closeFirst.connect)
-        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(APP_CODE)), closeFirst.open)
+        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Closed.ByPeer.App(QuicAppErrorCode(APP_CODE)), closeFirst.open)
         assertEquals(ApplicationProtocol("test"), closeFirst.alpn)
         assertEquals(1, closeFirst.verifierCalls, "the server was checked once, before the connect returned")
         assertTrue(closeFirst.leafBytes > 0, "the verifier read the server's leaf, copied when the handshake completed")
@@ -267,4 +267,4 @@ class CoreEndedAtConnectVirtualTests {
 
 /** Whether the peer's CONNECTION_CLOSE ended the connection, transport or application. */
 private fun QuicConnectionEnd.byPeer(): Boolean =
-    this is QuicConnectionEnd.ByASide.ByPeerTransport || this is QuicConnectionEnd.ByASide.ByPeerApplication
+    this is QuicConnectionEnd.Closed.ByPeer.Protocol || this is QuicConnectionEnd.Closed.ByPeer.App

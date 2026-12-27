@@ -162,14 +162,14 @@ def collect(root):
 
 REPRO = re.compile(r"\[REPRO\] (\S+)")
 # What lets a red be explained without running it again: a typed connection end that is not a clean close (quic's
-# QuicConnectionEnd.describe(): a peer's or our close with an error code, a timeout, the network, a refusal, our own
-# failure; a sans-io End that failed or was reset by the peer), a test's own [CAUSE] line, or a crash report. A close
+# QuicConnectionEnd.describe(): a peer's or our close with an error code, a timeout, the network, a refusal, a crash
+# ("our failure" before alpha17); a sans-io End that failed or was reset by the peer), a test's own [CAUSE] line, or a crash report. A close
 # with NoError / 0x0 is how every test ends its connections, so it names nothing.
 TYPED_END = re.compile(
     r"\b(?:peer: transport (?!NoError\b)\S+ \(0x[0-9a-f]+\)"
     r"|peer: application (?!0x0\b)0x[0-9a-f]+"
     r"|local: (?!NoError\b)\S.*?\(0x[0-9a-f]+\)"
-    r"|(?:timed out|network|refused|our failure): \S+)"
+    r"|(?:timed out|network|refused|crashed|our failure): \S+)"
     r"|End\.(?:ByPeer\.Reset|Failed\.\w+)\(|\[CAUSE\] \S")
 HEAVY_MARK = "heavy capture: on"
 

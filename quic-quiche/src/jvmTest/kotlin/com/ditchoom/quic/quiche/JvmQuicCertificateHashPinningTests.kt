@@ -4,9 +4,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.trust.CertificateHash
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.QuicCertificateHashPinningTestSuite
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.tls.CertificateHash
 import java.io.File
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
@@ -24,7 +26,8 @@ class JvmQuicCertificateHashPinningTests : QuicCertificateHashPinningTestSuite()
         return File(url.toURI()).absolutePath
     }
 
-    override fun fixtureTlsConfig(name: String) = QuicTlsConfig.of(certPath("$name.crt"), certPath("$name.key"))
+    override fun fixtureTlsConfig(name: String) =
+        QuicTlsConfig.of(pemIdentity(pathOf(certPath("$name.crt")), pathOf(certPath("$name.key"))))
 
     override fun fixtureLeafHash(name: String): CertificateHash {
         val cf = CertificateFactory.getInstance("X.509")
@@ -33,7 +36,7 @@ class JvmQuicCertificateHashPinningTests : QuicCertificateHashPinningTestSuite()
         val buf = BufferFactory.Default.allocate(digest.size.bytes)
         digest.forEach { buf.writeByte(it) }
         buf.resetForRead()
-        return CertificateHash(buf)
+        return CertificateHash.sha256(buf).fold({ it }, { error("$it") })
     }
 
     override suspend fun wrapTestBody(block: suspend () -> Unit) = skipOnMissingNativeLib(JvmQuicCertificateHashPinningTests::class, block)

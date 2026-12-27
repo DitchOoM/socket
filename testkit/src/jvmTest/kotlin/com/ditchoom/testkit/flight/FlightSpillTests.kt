@@ -125,9 +125,9 @@ class FlightSpillTests {
         assertEquals(listOf("error-first", "error-middle"), files.filter { it.errored }.map { it.end }, "every error stays")
         assertEquals(files.size, filesOf("many").size, "files left are exactly the ones kept: ${filesOf("many").map { it.name }}")
         // File.path spells every separator the host's way; the spill's own path joins with a slash, which Windows keeps as it was given.
-        assertEquals(files.map { File(it.path).path }.sorted(), filesOf("many").map { it.path }.sorted())
+        assertEquals(files.map { File(it.path.text).path }.sorted(), filesOf("many").map { it.path }.sorted())
         assertEquals("client-${files.maxOf { it.label.substringAfter('-').toLong() }}", files.last().label, "the newest end stays")
-        assertTrue(File(files.first().path).readText().contains("xxxx"), "a file holds the recording")
+        assertTrue(File(files.first().path.text).readText().contains("xxxx"), "a file holds the recording")
     }
 
     @Test
@@ -171,13 +171,13 @@ class FlightSpillTests {
                     throw IllegalStateException("planted")
                 }
             }
-        val written = assertIs<EvidenceWritten.Files>(failure.evidence)
-        val traces = written.paths.filter { it.endsWith(".trace") }
-        assertEquals(2, traces.size, written.paths.toString())
+        val written = assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text }
+        val traces = written.filter { it.endsWith(".trace") }
+        assertEquals(2, traces.size, written.toString())
         assertTrue(traces[0].contains("$method.client-"), traces[0])
         assertTrue(traces[1].contains("$method.server-"), traces[1])
         assertTrue(File(traces[0]).readText().contains("xxxx"))
-        for (path in written.paths) assertTrue(File(path).exists(), "$path exists")
+        for (path in written) assertTrue(File(path).exists(), "$path exists")
         assertTrue("client-closed" in failure.message.orEmpty() && "server-closed" in failure.message.orEmpty(), failure.message)
     }
 
@@ -192,10 +192,10 @@ class FlightSpillTests {
                     throw IllegalStateException("planted")
                 }
             }
-        val written = assertIs<EvidenceWritten.Files>(failure.evidence)
-        val dropped = written.paths.single { it.endsWith("$method.flights-dropped.txt") }
+        val written = assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { it.text }
+        val dropped = written.single { it.endsWith("$method.flights-dropped.txt") }
         val count = File(dropped).readText().substringBefore(' ').toInt()
-        val kept = written.paths.count { it.endsWith(".trace") }
+        val kept = written.count { it.endsWith(".trace") }
         assertTrue(kept in 1..5, "kept $kept")
         assertEquals(50, count + kept, File(dropped).readText())
     }

@@ -8,13 +8,15 @@ import com.ditchoom.quic.ServerCertificateConstraintSupport
 import com.ditchoom.quic.serverCertificateConstraintSupport
 import com.ditchoom.testkit.fixtures.TestCerts
 import com.ditchoom.testkit.fixtures.locateTestCerts
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
+import com.ditchoom.testshared.pathOf
 
 /** Apple subclass of [AllLayersStackedSuite]: it skips as [AppleHttp3WebTransportLoopbackTest] does, and its server identity is PKCS#12. */
 class AppleAllLayersStackedTest : AllLayersStackedSuite() {
-    private val certs = locateTestCerts(moduleDir = "http3")
+    private val certs = locateTestCerts(moduleDir = pathOf("http3"))
 
     override val identityIsPkcs12: Boolean get() = true
 
@@ -22,7 +24,7 @@ class AppleAllLayersStackedTest : AllLayersStackedSuite() {
         val available =
             certs as? TestCerts.Available
                 ?: error("testTlsConfig() reached with no fixtures; wrapTestBody should have skipped first")
-        return QuicTlsConfig.of(available.certChainPath, available.privKeyPath)
+        return QuicTlsConfig.of(pemIdentity(available.certChainPath, available.privKeyPath))
     }
 
     override suspend fun wrapTestBody(block: suspend () -> Unit) {

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
@@ -61,7 +62,7 @@ class FileLinkTests {
     fun aLinkOverAReadFileHasNoSendDirection() =
         runTest {
             val fake = FakeFileSystem()
-            fake.put("/a", "data")
+            fake.put(path("/a"), "data")
             val file = fake.openRead(path("/a")).fold({ it }, { error("$it") })
             val link = file.link()
             val sent = Report()
@@ -91,7 +92,7 @@ class FileLinkTests {
             link.finish(Report())
             assertEquals(listOf(Durability.Ordered), fake.syncs.map { it.durability })
             link.close()
-            assertEquals("ab", fake.text("/log"))
+            assertEquals("ab", fake.text(path("/log")))
             assertEquals(1, fake.openHandles, "the link leaves the file to its scope")
             log.close()
             assertEquals(0, fake.openHandles)
@@ -116,7 +117,7 @@ class FileLinkTests {
     fun aFailedReadEndsTheLinkAsLostWithAFileKind() =
         runTest {
             val fake = FakeFileSystem()
-            fake.put("/a", "abc")
+            fake.put(path("/a"), "abc")
             val why = FileFailure.Os(com.ditchoom.io.OsCode(5))
             fake.failNext(FileCall.Read, why)
             val link = fake.openRead(path("/a")).fold({ it }, { error("$it") }).link()
@@ -145,7 +146,7 @@ class FileLinkTests {
     fun aReadLoopOverAFileThatFailsSaysWhyAndNotThatItWaited() =
         runTest {
             val fake = FakeFileSystem()
-            fake.put("/a", "abc")
+            fake.put(path("/a"), "abc")
             val why = FileFailure.Os(com.ditchoom.io.OsCode(5))
             fake.failNext(FileCall.Read, why)
             fake.system
@@ -161,7 +162,7 @@ class FileLinkTests {
     fun theLinkReadsOnlyItsLengthAndFinishesThere() =
         runTest {
             val fake = FakeFileSystem()
-            fake.put("/a", "0123456789")
+            fake.put(path("/a"), "0123456789")
             val link =
                 fake
                     .openRead(path("/a"))
@@ -185,7 +186,7 @@ class FileLinkTests {
         runTest {
             val fake = FakeFileSystem()
             val fs = fake.system
-            fake.put("/a", "0123456789")
+            fake.put(path("/a"), "0123456789")
             var link: ByteLink? = null
             fs.read(path("/a")) { Outcome.ok(link()).also { link = it.fold({ made -> made }, { null }) } }.fold({ }, { error("$it") })
             val kept = link ?: error("the block ran")
@@ -199,7 +200,7 @@ class FileLinkTests {
     fun aFileCutWhileTheLinkReadsItIsNotAPeerThatFinished() =
         runTest {
             val fake = FakeFileSystem()
-            fake.put("/a", "0123456789")
+            fake.put(path("/a"), "0123456789")
             val file = fake.openWrite(path("/a")).fold({ it }, { error("$it") })
             for (size in listOf(10, 6, 2)) {
                 file.truncate(0.bytes).fold({ }, { error("$it") })

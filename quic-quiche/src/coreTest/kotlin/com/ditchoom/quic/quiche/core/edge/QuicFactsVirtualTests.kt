@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.Deadline
@@ -17,7 +18,6 @@ import com.ditchoom.quic.Doer
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionLife
@@ -38,9 +38,6 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
-import com.ditchoom.quic.quiche.core.testing.readTestText
-import com.ditchoom.quic.quiche.core.testing.scratchDirectory
-import com.ditchoom.quic.quiche.core.testing.writeTestText
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.sansio.AllLayers
@@ -53,6 +50,8 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -72,7 +71,7 @@ class QuicFactsVirtualTests {
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
@@ -246,11 +245,11 @@ class QuicFactsVirtualTests {
     @Test
     fun aCloseOfAServerWhoseFirstFlightSpentTheWholeCreditIsToldNotSentWithTheAmplificationLimit() {
         // The platform's own certificate repeated far past 3 x 1200 bytes: the first flight spends the whole credit the client's 1200 bytes gave.
-        val own = platformTlsConfig()
-        val chain = readTestText(own.certChainPath)
-        val path = scratchDirectory("quic-facts-chain") + "/chain.crt"
-        writeTestText(path, chain.repeat(40))
-        val run = unconfirmedServerClosing(QuicTlsConfig.of(path, own.privKeyPath))
+        val own = assertIs<TlsIdentity.Pem>(platformTlsConfig().identity)
+        val long = BufferFactory.Default.allocate((own.chain.remaining() * 40).bytes)
+        repeat(40) { long.write(own.chain.slice()) }
+        long.resetForRead()
+        val run = unconfirmedServerClosing(QuicTlsConfig.of(TlsIdentity.pem(long, own.privateKey)))
         assertTrue(run.asked, "the close was asked: ${run.facts}")
         assertEquals(0, run.leftAfterTheAsk, "nothing could leave once the credit was spent: ${run.facts}")
         val outcome = run.facts.filter { it is CloseNotSent || it is CloseDatagramSent }

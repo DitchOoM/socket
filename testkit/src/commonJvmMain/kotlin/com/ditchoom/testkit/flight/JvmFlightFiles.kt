@@ -48,7 +48,7 @@ internal fun jvmReadBytesFile(
         buffer.resetForRead()
         buffer
     } catch (failed: java.io.IOException) {
-        throw RecordingFileUnreadable(path)
+        throw RecordingFileUnreadable(filePathOf(path))
     }
 
 /** JUnit 4's and the JUnit Platform's skip exceptions, by name: this module does not depend on either. */

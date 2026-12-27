@@ -148,7 +148,7 @@ internal fun onTheLoop(): Boolean = currentThreadName().startsWith(LOOP_THREAD)
 
 /** Once [armed], answers an allocation with a real buffer that throws [planted] the first time it is limited to the bytes that came: inside the connection. */
 internal class ThrowingFactory(
-    private val planted: Exception,
+    private val planted: Throwable,
 ) : BufferFactory by BufferPool.io {
     @Volatile
     var armed = false
@@ -171,7 +171,7 @@ internal class ThrowingFactory(
 
 /** Counts the buffers it gave that are not back, and once [armed] refuses to give any: it throws [planted]. */
 internal class RefusingFactory(
-    private val planted: Exception,
+    private val planted: Throwable,
 ) : BufferFactory by BufferPool.io {
     @Volatile
     var armed = false
@@ -207,7 +207,7 @@ private class CountedOut(
 
 @OptIn(InternalBufferApi::class)
 private class ThrowingBuffer(
-    private val planted: Exception,
+    private val planted: Throwable,
     private val real: PlatformBuffer,
     private val freed: () -> Unit,
 ) : PlatformBuffer by real,
@@ -228,7 +228,7 @@ private class ThrowingBuffer(
 }
 
 internal class ThrowingLoopWork(
-    private val planted: Exception,
+    private val planted: Throwable,
 ) : LoopWork() {
     override fun run(port: LoopPort<LoopWork, ConnEnd>) = throw planted
 
@@ -277,7 +277,7 @@ internal class ThrowingWork(
 
 /** Holds the connection from inside until released, then throws what it is given. */
 internal class HoldThenThrow(
-    private val planted: Exception,
+    private val planted: Throwable,
 ) : ConnWork() {
     val inside = CompletableDeferred<Unit>()
     private val released = AtomicInt(0)

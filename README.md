@@ -77,7 +77,7 @@ dependencies {
 }
 ```
 
-```kotlin given="certChainPath: String, privKeyPath: String"
+```kotlin given="identity: TlsIdentity"
 // Client: the handshake completes before the block runs (this: QuicConnection); the connection closes on block exit.
 val reply = connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {
     openStream {
@@ -89,8 +89,8 @@ val reply = connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {
 }
 reply.fold({ opened -> println(opened) }, { why -> println(why) }) // QuicRejected, Untrusted, NoCommonProtocol, Unreachable
 
-// Server: the UDP socket is bound for the block's lifetime (this: QuicListener).
-bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.of(certChainPath, privKeyPath)) {
+// Server: the UDP socket is bound for the block's lifetime (this: QuicListener). `identity` is the TlsIdentity a TCP server takes.
+bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.of(identity)) {
     serve {                                   // this: QuicConnection, one per connection
         handleStreams {
             if (this is QuicStream) readEach { write(this) } // echo
@@ -109,7 +109,7 @@ Allocate send buffers from the connection's `bufferFactory` (defaults to `Buffer
 
 #### Trace capture & retrace
 
-A connection can record a **deterministic-replay trace** — every datagram, state transition, error, and path-stats snapshot, one clock, one line each — by setting `QuicOptions.trace` to `Tracing.Captured`. It's opt-in and zero-cost when off (the default). The sink is **typed**: it receives a `TraceEvent`, and `event.toString()` is the canonical `v1` line, so persisting is just an append:
+A connection can record a **deterministic-replay trace** — every datagram, state transition, error, and path-stats snapshot, one clock, one line each — by setting `QuicOptions.trace` to `Tracing.Captured` (marked `@ExperimentalSansIoApi`: opt in to use it). It's opt-in and zero-cost when off (the default). The sink is **typed**: it receives a `TraceEvent`, and `event.toString()` is the canonical `v1` line, so persisting is just an append:
 
 ```kotlin
 import com.ditchoom.quic.Tracing

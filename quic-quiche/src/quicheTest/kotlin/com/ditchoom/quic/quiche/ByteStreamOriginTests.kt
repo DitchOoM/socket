@@ -84,7 +84,7 @@ class ByteStreamOriginTests {
     @Test
     fun aHandshakeThatFailsFailsTheWaitingReadWithTheClose() =
         recordedTest {
-            val close = QuicCloseException(QuicConnectionEnd.Network.Lost, QuicCloseCircumstance.HandshakeFailed)
+            val close = QuicCloseException(QuicConnectionEnd.Network.Gone.NoNetwork, QuicCloseCircumstance.HandshakeFailed)
             val (stream, _) = stream { ByteStreamOrigin.Early { throw close } }
             val thrown = assertFailsWith<QuicCloseException> { stream.read(5.seconds) }
             assertEquals(close.end, thrown.end)

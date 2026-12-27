@@ -20,7 +20,6 @@ import com.ditchoom.quic.DatagramOverflow
 import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -32,6 +31,7 @@ import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlin.test.Test
@@ -52,7 +52,7 @@ class CoreDatagramSendTests {
     private fun options(datagrams: DatagramOptions) =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withDatagrams(DatagramSupport.Enabled(datagrams))
@@ -81,7 +81,7 @@ class CoreDatagramSendTests {
             )
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
             val ended = assertIs<DatagramAnswer.ConnectionEnded>(channel.offer(payload))
-            assertIs<QuicConnectionEnd.ByASide.ByLocal>(ended.end)
+            assertIs<QuicConnectionEnd.Closed.ByUs.App>(ended.end)
             assertFailsWith<QuicCloseException>("the exception form of send still raises the close") {
                 channel.sendRaising(payload)
             }

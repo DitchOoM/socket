@@ -1,7 +1,6 @@
 package com.ditchoom.quic
 
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.outcome.Value
 
 /**
@@ -36,7 +35,7 @@ sealed interface MigrationPolicy {
      * Migrate automatically when the observed network path changes — the Wi-Fi↔cellular handoff that is
      * the reason to run QUIC over TCP.
      *
-     * The connection watches [QuicOptions.networkMonitor]'s identity-keyed path changes. Genuine no-op
+     * The connection watches the config's network monitor's (`TransportConfig.withNetworkMonitor`) identity-keyed path changes. Genuine no-op
      * (and free) wherever the monitor cannot identify the link.
      *
      * A socket that fails for good (its network went, or the system took it from a suspended app) does not end the connection: it lives on
@@ -78,42 +77,4 @@ sealed interface MigrationPolicy {
     class Pinned(
         val radio: NetworkKind.Radio,
     ) : MigrationPolicy
-}
-
-/**
- * Which [NetworkMonitor] a connection observes — for [MigrationPolicy.Automatic], for [NetworkAtClose], and (when
- * [com.ditchoom.quic.trace.QuicTraceCapture] asks) for the trace's NET/NET_CAP lines. One monitor per
- * connection, resolved once at connect and shared by all three, so the observation sequence they report indexes the
- * same stream.
- *
- * Replaces `networkMonitor: NetworkMonitor?`, in which `null` meant *use the process default* rather
- * than the "off" every reader assumed — the meaning was documented, not typed, and the two readings
- * differ by an entire background monitor.
- */
-sealed interface NetworkMonitorSource {
-    /**
-     * [NetworkMonitor.shared], resolved **once per connection, at connect**. One process-shared
-     * monitor serves every connection; it is created lazily, so it costs at most a single background
-     * socket/thread for the whole process.
-     *
-     * Functional out of the box on every platform that can identify a link, including Android:
-     * `ConnectivityManager` needs a `Context`, and `NetworkMonitorInitializer` supplies the application
-     * one via androidx.startup before app code runs. An app that strips that initializer from its merged
-     * manifest, and does not call `NetworkMonitor.installAndroidContext(applicationContext)` itself, gets
-     * [NetworkMonitor.AlwaysAvailable] — which never changes identity, so automatic migration is a clean
-     * no-op and [NetworkAtClose.NotObserved] is the honest correlation.
-     */
-    data object ProcessDefault : NetworkMonitorSource
-
-    /**
-     * A caller-owned monitor — a test double, or a pre-built Android one. **Nothing here closes it.**
-     *
-     * To observe nothing at all, supply [NetworkMonitor.AlwaysAvailable]: there is no `None` case
-     * because it would only duplicate a monitor that already exists, and `Automatic` + `None` would be a
-     * fresh cross-field contradiction of exactly the kind this type deletes.
-     */
-    @Value
-    class Supplied(
-        val monitor: NetworkMonitor,
-    ) : NetworkMonitorSource
 }

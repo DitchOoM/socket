@@ -7,6 +7,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.testkit.fixtures.emptyIdentity
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
@@ -45,7 +46,7 @@ class BindUsesTheConfigsMemoryTests {
     fun theBindOfAnOwnerGivesItsEngineTheOwnersConfig() =
         recordedTest {
             val engine = RecordingEngine()
-            connectionScope(mine) { bindQuic(engine, BindTo.Ephemeral, Alpn("t"), QuicTlsConfig.of("cert.pem", "key.pem")) }
+            connectionScope(mine) { bindQuic(engine, BindTo.Ephemeral, Alpn("t"), QuicTlsConfig.of(emptyIdentity())) }
             assertSame(mine.bufferFactory, engine.served?.bufferFactory)
         }
 
@@ -53,7 +54,7 @@ class BindUsesTheConfigsMemoryTests {
     fun theBindWithAConfigOfItsOwnGivesItsEngineThatConfig() =
         recordedTest {
             val engine = RecordingEngine()
-            connectionScope { bindQuic(engine, BindTo.Ephemeral, Alpn("t"), QuicTlsConfig.of("cert.pem", "key.pem"), config = mine) }
+            connectionScope { bindQuic(engine, BindTo.Ephemeral, Alpn("t"), QuicTlsConfig.of(emptyIdentity()), config = mine) }
             assertSame(mine.bufferFactory, engine.served?.bufferFactory)
         }
 }

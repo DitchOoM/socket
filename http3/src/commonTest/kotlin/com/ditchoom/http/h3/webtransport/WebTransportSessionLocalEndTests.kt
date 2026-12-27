@@ -182,7 +182,7 @@ class WebTransportSessionLocalEndTests {
     fun aCloseWhoseCapsuleQuicRefusesEndsTheSessionByLocal() =
         recordedTest {
             val running = runSession()
-            val refusal = Gone.ConnectionEnded(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError))
+            val refusal = Gone.ConnectionEnded(QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError))
             running.stream.send.refuseWith = refusal
 
             assertTells(SessionOver.WeClosedClean.end, running.control.await().close(0u, ""))

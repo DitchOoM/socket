@@ -1781,6 +1781,41 @@ internal class RecordingQuicheApi(
         }
     }
 
+    override fun configUsePemIdentity(config: QuicheConfig, chainAddr: Long, chainLen: Int, keyAddr: Long, keyLen: Int): Int {
+        tape.open(TapeOp.configUsePemIdentity)
+        tape.arg(config.handle)
+        tape.arg(chainAddr)
+        tape.arg(chainLen.toLong())
+        tape.arg(keyAddr)
+        tape.arg(keyLen.toLong())
+        var threw = true
+        try {
+            val r = inner.configUsePemIdentity(config, chainAddr, chainLen, keyAddr, keyLen)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun configUsePkcs12Identity(config: QuicheConfig, storeAddr: Long, storeLen: Int, passwordAddr: Long): Int {
+        tape.open(TapeOp.configUsePkcs12Identity)
+        tape.arg(config.handle)
+        tape.arg(storeAddr)
+        tape.arg(storeLen.toLong())
+        tape.arg(passwordAddr)
+        var threw = true
+        try {
+            val r = inner.configUsePkcs12Identity(config, storeAddr, storeLen, passwordAddr)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
     override fun configLoadVerifyLocationsFromFile(config: QuicheConfig, pathAddr: Long): Int {
         tape.open(TapeOp.configLoadVerifyLocationsFromFile)
         tape.arg(config.handle)

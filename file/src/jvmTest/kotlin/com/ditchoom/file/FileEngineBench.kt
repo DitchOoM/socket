@@ -3,6 +3,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.Dispatchers

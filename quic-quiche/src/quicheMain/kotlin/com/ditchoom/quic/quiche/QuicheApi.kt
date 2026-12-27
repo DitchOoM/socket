@@ -1047,6 +1047,31 @@ internal interface QuicheApi {
     ): Int
 
     /**
+     * Gives the config the certificate chain (PEM, leaf first) at [chainAddr] and the private key (PEM) at [keyAddr]
+     * (`quiche_config_use_pem_identity`, a patched-in export). Both are read in place and not kept; BoringSSL wipes what it parsed them
+     * into as it frees it. 0, or the number of quiche's `IdentityFault`: 1 unreadable, 2 no certificate or no key, 4 a key of a kind TLS
+     * cannot use, 5 the key is not the leaf's.
+     */
+    fun configUsePemIdentity(
+        config: QuicheConfig,
+        chainAddr: Long,
+        chainLen: Int,
+        keyAddr: Long,
+        keyLen: Int,
+    ): Int
+
+    /**
+     * [configUsePemIdentity] from the PKCS#12 store at [storeAddr], opened with the NUL-terminated UTF-8 password at [passwordAddr]
+     * (`quiche_config_use_pkcs12_identity`, a patched-in export). 3 is a wrong password.
+     */
+    fun configUsePkcs12Identity(
+        config: QuicheConfig,
+        storeAddr: Long,
+        storeLen: Int,
+        passwordAddr: Long,
+    ): Int
+
+    /**
      * Load trusted CA certificates from a PEM bundle file as the verification anchors
      * (`quiche_config_load_verify_locations_from_file`). [pathAddr] is the native address
      * of a NUL-terminated path string. Returns 0 on success, negative on error.

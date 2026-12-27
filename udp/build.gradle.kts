@@ -156,6 +156,9 @@ kotlin {
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpOwnerTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.DialCheckUdpTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpNameTests")
+                filter.excludeTestsMatching("com.ditchoom.udp.MulticastRefusalTests")
+                filter.excludeTestsMatching("com.ditchoom.udp.SocketAddressEqualityTests.aRelayWritten*")
+                filter.excludeTestsMatching("com.ditchoom.udp.SocketAddressEqualityTests.theSenderOfADatagram*")
                 // The datagram contract over real sockets.
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpOnePeerDatagramsContractTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpAnyPeerDatagramsContractTests")

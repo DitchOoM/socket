@@ -2,6 +2,7 @@ package com.ditchoom.file
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OsCode
 import com.ditchoom.io.testkit.FakeFileSystem
@@ -9,6 +10,7 @@ import com.ditchoom.io.testkit.FileCall
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.testshared.pathOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -178,7 +180,7 @@ class DurabilityPolicyTests {
                             power = Power.BatteryLow
                             pass(10)
                             assertEquals(1, fake.syncs.size)
-                            assertEquals("", fake.text("/log"))
+                            assertEquals("", fake.text(pathOf("/log")))
                             go.complete(Unit)
                             saving.join()
                         }
@@ -212,7 +214,7 @@ class DurabilityPolicyTests {
     private suspend fun powerOfLinux(vararg files: Pair<String, String>): Power {
         val fake = FakeFileSystem()
         fake.createDirectories(FilePath.of("/sys/class/power_supply").fold({ it }, { error("$it") })).fold({ }, { error("$it") })
-        for ((name, text) in files) fake.put("/sys/class/power_supply/$name", "$text\n")
+        for ((name, text) in files) fake.put(pathOf("/sys/class/power_supply/$name"), "$text\n")
         return SysPower(fake.system).read()
     }
 

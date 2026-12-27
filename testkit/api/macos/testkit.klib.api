@@ -9,15 +9,15 @@
 // Library unique name: <com.ditchoom:testkit>
 abstract interface com.ditchoom.testkit.app/AppFiles { // com.ditchoom.testkit.app/AppFiles|null[0]
     abstract val rawDirectory // com.ditchoom.testkit.app/AppFiles.rawDirectory|{}rawDirectory[0]
-        abstract fun <get-rawDirectory>(): kotlin/String // com.ditchoom.testkit.app/AppFiles.rawDirectory.<get-rawDirectory>|<get-rawDirectory>(){}[0]
+        abstract fun <get-rawDirectory>(): com.ditchoom.file.path/FilePath // com.ditchoom.testkit.app/AppFiles.rawDirectory.<get-rawDirectory>|<get-rawDirectory>(){}[0]
 
-    abstract fun write(kotlin/String, com.ditchoom.buffer/ReadBuffer): kotlin/Boolean // com.ditchoom.testkit.app/AppFiles.write|write(kotlin.String;com.ditchoom.buffer.ReadBuffer){}[0]
+    abstract fun write(com.ditchoom.file.path/FilePath, com.ditchoom.buffer/ReadBuffer): kotlin/Boolean // com.ditchoom.testkit.app/AppFiles.write|write(com.ditchoom.file.path.FilePath;com.ditchoom.buffer.ReadBuffer){}[0]
 
     final object Disk : com.ditchoom.testkit.app/AppFiles { // com.ditchoom.testkit.app/AppFiles.Disk|null[0]
         final val rawDirectory // com.ditchoom.testkit.app/AppFiles.Disk.rawDirectory|{}rawDirectory[0]
-            final fun <get-rawDirectory>(): kotlin/String // com.ditchoom.testkit.app/AppFiles.Disk.rawDirectory.<get-rawDirectory>|<get-rawDirectory>(){}[0]
+            final fun <get-rawDirectory>(): com.ditchoom.file.path/FilePath // com.ditchoom.testkit.app/AppFiles.Disk.rawDirectory.<get-rawDirectory>|<get-rawDirectory>(){}[0]
 
-        final fun write(kotlin/String, com.ditchoom.buffer/ReadBuffer): kotlin/Boolean // com.ditchoom.testkit.app/AppFiles.Disk.write|write(kotlin.String;com.ditchoom.buffer.ReadBuffer){}[0]
+        final fun write(com.ditchoom.file.path/FilePath, com.ditchoom.buffer/ReadBuffer): kotlin/Boolean // com.ditchoom.testkit.app/AppFiles.Disk.write|write(com.ditchoom.file.path.FilePath;com.ditchoom.buffer.ReadBuffer){}[0]
     }
 }
 
@@ -166,10 +166,10 @@ sealed interface com.ditchoom.testkit.app/AppRecorded { // com.ditchoom.testkit.
     }
 
     final class Saved : com.ditchoom.testkit.app/AppRecorded { // com.ditchoom.testkit.app/AppRecorded.Saved|null[0]
-        constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.testkit.app/AppRecorded.Saved.<init>|<init>(kotlin.String;kotlin.String){}[0]
+        constructor <init>(com.ditchoom.file.path/FilePath, kotlin/String) // com.ditchoom.testkit.app/AppRecorded.Saved.<init>|<init>(com.ditchoom.file.path.FilePath;kotlin.String){}[0]
 
         final val path // com.ditchoom.testkit.app/AppRecorded.Saved.path|{}path[0]
-            final fun <get-path>(): kotlin/String // com.ditchoom.testkit.app/AppRecorded.Saved.path.<get-path>|<get-path>(){}[0]
+            final fun <get-path>(): com.ditchoom.file.path/FilePath // com.ditchoom.testkit.app/AppRecorded.Saved.path.<get-path>|<get-path>(){}[0]
         final val report // com.ditchoom.testkit.app/AppRecorded.Saved.report|{}report[0]
             final fun <get-report>(): kotlin/String // com.ditchoom.testkit.app/AppRecorded.Saved.report.<get-report>|<get-report>(){}[0]
 
@@ -269,10 +269,10 @@ sealed interface com.ditchoom.testkit.app/HeldBack { // com.ditchoom.testkit.app
     }
 
     final class Unwritable : com.ditchoom.testkit.app/HeldBack { // com.ditchoom.testkit.app/HeldBack.Unwritable|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.testkit.app/HeldBack.Unwritable.<init>|<init>(kotlin.String){}[0]
+        constructor <init>(com.ditchoom.file.path/FilePath) // com.ditchoom.testkit.app/HeldBack.Unwritable.<init>|<init>(com.ditchoom.file.path.FilePath){}[0]
 
         final val path // com.ditchoom.testkit.app/HeldBack.Unwritable.path|{}path[0]
-            final fun <get-path>(): kotlin/String // com.ditchoom.testkit.app/HeldBack.Unwritable.path.<get-path>|<get-path>(){}[0]
+            final fun <get-path>(): com.ditchoom.file.path/FilePath // com.ditchoom.testkit.app/HeldBack.Unwritable.path.<get-path>|<get-path>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.app/HeldBack.Unwritable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.app/HeldBack.Unwritable.hashCode|hashCode(){}[0]
@@ -332,10 +332,10 @@ sealed interface com.ditchoom.testkit.app/PeerScrub { // com.ditchoom.testkit.ap
 
 sealed interface com.ditchoom.testkit.app/RawFile { // com.ditchoom.testkit.app/RawFile|null[0]
     final class At : com.ditchoom.testkit.app/RawFile { // com.ditchoom.testkit.app/RawFile.At|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.testkit.app/RawFile.At.<init>|<init>(kotlin.String){}[0]
+        constructor <init>(com.ditchoom.file.path/FilePath) // com.ditchoom.testkit.app/RawFile.At.<init>|<init>(com.ditchoom.file.path.FilePath){}[0]
 
         final val path // com.ditchoom.testkit.app/RawFile.At.path|{}path[0]
-            final fun <get-path>(): kotlin/String // com.ditchoom.testkit.app/RawFile.At.path.<get-path>|<get-path>(){}[0]
+            final fun <get-path>(): com.ditchoom.file.path/FilePath // com.ditchoom.testkit.app/RawFile.At.path.<get-path>|<get-path>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.app/RawFile.At.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.app/RawFile.At.hashCode|hashCode(){}[0]
@@ -631,7 +631,7 @@ sealed interface com.ditchoom.testkit.flight/EvidenceWritten { // com.ditchoom.t
         final val note // com.ditchoom.testkit.flight/EvidenceWritten.Files.note|{}note[0]
             final fun <get-note>(): kotlin/String // com.ditchoom.testkit.flight/EvidenceWritten.Files.note.<get-note>|<get-note>(){}[0]
         final val paths // com.ditchoom.testkit.flight/EvidenceWritten.Files.paths|{}paths[0]
-            final fun <get-paths>(): kotlin.collections/List<kotlin/String> // com.ditchoom.testkit.flight/EvidenceWritten.Files.paths.<get-paths>|<get-paths>(){}[0]
+            final fun <get-paths>(): kotlin.collections/List<com.ditchoom.file.path/FilePath> // com.ditchoom.testkit.flight/EvidenceWritten.Files.paths.<get-paths>|<get-paths>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/EvidenceWritten.Files.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/EvidenceWritten.Files.hashCode|hashCode(){}[0]
@@ -640,7 +640,7 @@ sealed interface com.ditchoom.testkit.flight/EvidenceWritten { // com.ditchoom.t
 
     final class Unwritable : com.ditchoom.testkit.flight/EvidenceWritten { // com.ditchoom.testkit.flight/EvidenceWritten.Unwritable|null[0]
         final val directory // com.ditchoom.testkit.flight/EvidenceWritten.Unwritable.directory|{}directory[0]
-            final fun <get-directory>(): kotlin/String // com.ditchoom.testkit.flight/EvidenceWritten.Unwritable.directory.<get-directory>|<get-directory>(){}[0]
+            final fun <get-directory>(): com.ditchoom.file.path/FilePath // com.ditchoom.testkit.flight/EvidenceWritten.Unwritable.directory.<get-directory>|<get-directory>(){}[0]
         final val note // com.ditchoom.testkit.flight/EvidenceWritten.Unwritable.note|{}note[0]
             final fun <get-note>(): kotlin/String // com.ditchoom.testkit.flight/EvidenceWritten.Unwritable.note.<get-note>|<get-note>(){}[0]
 
@@ -690,7 +690,7 @@ sealed interface com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testk
         final val line // com.ditchoom.testkit.flight/ReplaySaved.Saved.line|{}line[0]
             final fun <get-line>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.line.<get-line>|<get-line>(){}[0]
         final val path // com.ditchoom.testkit.flight/ReplaySaved.Saved.path|{}path[0]
-            final fun <get-path>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.path.<get-path>|<get-path>(){}[0]
+            final fun <get-path>(): com.ditchoom.file.path/FilePath // com.ditchoom.testkit.flight/ReplaySaved.Saved.path.<get-path>|<get-path>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.Saved.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.Saved.hashCode|hashCode(){}[0]
@@ -699,7 +699,7 @@ sealed interface com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testk
 
     final class Unwritable : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.Unwritable|null[0]
         final val directory // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.directory|{}directory[0]
-            final fun <get-directory>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.directory.<get-directory>|<get-directory>(){}[0]
+            final fun <get-directory>(): com.ditchoom.file.path/FilePath // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.directory.<get-directory>|<get-directory>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.hashCode|hashCode(){}[0]
@@ -1811,10 +1811,10 @@ final class com.ditchoom.testkit.flight/RecordedFailure : kotlin/AssertionError 
 }
 
 final class com.ditchoom.testkit.flight/RecordingFileUnreadable : kotlin/IllegalStateException { // com.ditchoom.testkit.flight/RecordingFileUnreadable|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.testkit.flight/RecordingFileUnreadable.<init>|<init>(kotlin.String){}[0]
+    constructor <init>(com.ditchoom.file.path/FilePath) // com.ditchoom.testkit.flight/RecordingFileUnreadable.<init>|<init>(com.ditchoom.file.path.FilePath){}[0]
 
     final val path // com.ditchoom.testkit.flight/RecordingFileUnreadable.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.testkit.flight/RecordingFileUnreadable.path.<get-path>|<get-path>(){}[0]
+        final fun <get-path>(): com.ditchoom.file.path/FilePath // com.ditchoom.testkit.flight/RecordingFileUnreadable.path.<get-path>|<get-path>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.testkit.flight/RecordingFileUnreadable.toString|toString(){}[0]
 }
@@ -2460,9 +2460,10 @@ final fun (kotlinx.coroutines.test/TestScope).com.ditchoom.testkit/testConfig(co
 final fun <#A: com.ditchoom.sansio/Violation> (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/violatingServer(kotlin/String, com.ditchoom.address/Port, com.ditchoom.transport/TransportConfig, com.ditchoom.sansio/Conformance<#A>, #A, kotlin.collections/List<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>> = ...) // com.ditchoom.testkit.net/violatingServer|violatingServer@com.ditchoom.testkit.net.FakeNetwork(kotlin.String;com.ditchoom.address.Port;com.ditchoom.transport.TransportConfig;com.ditchoom.sansio.Conformance<0:0>;0:0;kotlin.collections.List<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>>){0§<com.ditchoom.sansio.Violation>}[0]
 final fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/holdingALoopOnPurpose(kotlin/String, kotlin/Function0<#A>): #A // com.ditchoom.testkit.flight/holdingALoopOnPurpose|holdingALoopOnPurpose(kotlin.String;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
 final fun com.ditchoom.testkit.app/describe(com.ditchoom.sansio.testkit/RecordingSource, kotlin/Array<out com.ditchoom.testkit.app/AppPeer>..., com.ditchoom.buffer/BufferFactory = ...): kotlin/String // com.ditchoom.testkit.app/describe|describe(com.ditchoom.sansio.testkit.RecordingSource;kotlin.Array<out|com.ditchoom.testkit.app.AppPeer>...;com.ditchoom.buffer.BufferFactory){}[0]
+final fun com.ditchoom.testkit.fixtures/emptyIdentity(): com.ditchoom.transport.tls/TlsIdentity // com.ditchoom.testkit.fixtures/emptyIdentity|emptyIdentity(){}[0]
 final fun com.ditchoom.testkit.flight/captureNow(kotlin/String): com.ditchoom.testkit.flight/Captured // com.ditchoom.testkit.flight/captureNow|captureNow(kotlin.String){}[0]
 final fun com.ditchoom.testkit.flight/noteCase(com.ditchoom.sansio.testkit.conformance/CaseId, kotlin/Long) // com.ditchoom.testkit.flight/noteCase|noteCase(com.ditchoom.sansio.testkit.conformance.CaseId;kotlin.Long){}[0]
-final fun com.ditchoom.testkit.flight/recordingFile(kotlin/String, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.sansio.testkit/RecordingSource // com.ditchoom.testkit.flight/recordingFile|recordingFile(kotlin.String;com.ditchoom.buffer.BufferFactory){}[0]
+final fun com.ditchoom.testkit.flight/recordingFile(com.ditchoom.file.path/FilePath, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.sansio.testkit/RecordingSource // com.ditchoom.testkit.flight/recordingFile|recordingFile(com.ditchoom.file.path.FilePath;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.testkit.skip/recordSkip(kotlin.reflect/KClass<*>, com.ditchoom.testkit.skip/SkipReason, com.ditchoom.testkit.skip/SkipGate = ...) // com.ditchoom.testkit.skip/recordSkip|recordSkip(kotlin.reflect.KClass<*>;com.ditchoom.testkit.skip.SkipReason;com.ditchoom.testkit.skip.SkipGate){}[0]
 final fun com.ditchoom.testkit.skip/recordSkip(kotlin/String, com.ditchoom.testkit.skip/SkipReason, com.ditchoom.testkit.skip/SkipGate = ...) // com.ditchoom.testkit.skip/recordSkip|recordSkip(kotlin.String;com.ditchoom.testkit.skip.SkipReason;com.ditchoom.testkit.skip.SkipGate){}[0]
 final fun com.ditchoom.testkit/networkMonitorScriptFromTrace(kotlin.collections/List<com.ditchoom.trace/TraceEvent>): com.ditchoom.network/NetworkMonitorScript // com.ditchoom.testkit/networkMonitorScriptFromTrace|networkMonitorScriptFromTrace(kotlin.collections.List<com.ditchoom.trace.TraceEvent>){}[0]
@@ -2473,7 +2474,7 @@ final suspend fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.ne
 final suspend fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/bindTcp(com.ditchoom.transport/ConnectionScope, com.ditchoom.address/BindTo, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.address/Backlog = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.tcp/ServerTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.tcp/TcpListener> // com.ditchoom.testkit.net/bindTcp|bindTcp@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.transport.ConnectionScope;com.ditchoom.address.BindTo;com.ditchoom.transport.TransportConfig;com.ditchoom.address.Backlog;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ServerTls;com.ditchoom.tcp.TcpOptions){}[0]
 final suspend fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/connect(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.tcp/TcpConnection> // com.ditchoom.testkit.net/connect|connect@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]
 final suspend fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/connectTcp(com.ditchoom.transport/ConnectionScope, com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.tcp/TcpConnection> // com.ditchoom.testkit.net/connectTcp|connectTcp@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.transport.ConnectionScope;com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]
-final suspend fun (kotlinx.coroutines.test/TestScope).com.ditchoom.testkit.app/recordAppOn(com.ditchoom.testkit.net/FakeNetwork, kotlin/String, kotlin/Array<out com.ditchoom.testkit.app/AppPeer>..., com.ditchoom.sansio/Secrets = ..., com.ditchoom.testkit.app/AppFiles = ..., com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.sansio/RunsWhere = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.testkit.app/AppRecording, kotlin/Unit>): com.ditchoom.testkit.app/AppRecorded // com.ditchoom.testkit.app/recordAppOn|recordAppOn@kotlinx.coroutines.test.TestScope(com.ditchoom.testkit.net.FakeNetwork;kotlin.String;kotlin.Array<out|com.ditchoom.testkit.app.AppPeer>...;com.ditchoom.sansio.Secrets;com.ditchoom.testkit.app.AppFiles;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.RunsWhere;kotlin.coroutines.SuspendFunction1<com.ditchoom.testkit.app.AppRecording,kotlin.Unit>){}[0]
+final suspend fun (kotlinx.coroutines.test/TestScope).com.ditchoom.testkit.app/recordAppOn(com.ditchoom.testkit.net/FakeNetwork, com.ditchoom.file.path/FilePath, kotlin/Array<out com.ditchoom.testkit.app/AppPeer>..., com.ditchoom.sansio/Secrets = ..., com.ditchoom.testkit.app/AppFiles = ..., com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.sansio/RunsWhere = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.testkit.app/AppRecording, kotlin/Unit>): com.ditchoom.testkit.app/AppRecorded // com.ditchoom.testkit.app/recordAppOn|recordAppOn@kotlinx.coroutines.test.TestScope(com.ditchoom.testkit.net.FakeNetwork;com.ditchoom.file.path.FilePath;kotlin.Array<out|com.ditchoom.testkit.app.AppPeer>...;com.ditchoom.sansio.Secrets;com.ditchoom.testkit.app.AppFiles;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.RunsWhere;kotlin.coroutines.SuspendFunction1<com.ditchoom.testkit.app.AppRecording,kotlin.Unit>){}[0]
 final suspend fun (kotlinx.coroutines.test/TestScope).com.ditchoom.testkit.app/replayApp(com.ditchoom.sansio.testkit/RecordingSource, kotlin/Array<out com.ditchoom.testkit.app/AppPeer>..., com.ditchoom.testkit.app/RealBytes = ..., com.ditchoom.buffer/BufferFactory = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.testkit.app/AppReplay, kotlin/Unit>) // com.ditchoom.testkit.app/replayApp|replayApp@kotlinx.coroutines.test.TestScope(com.ditchoom.sansio.testkit.RecordingSource;kotlin.Array<out|com.ditchoom.testkit.app.AppPeer>...;com.ditchoom.testkit.app.RealBytes;com.ditchoom.buffer.BufferFactory;kotlin.coroutines.SuspendFunction1<com.ditchoom.testkit.app.AppReplay,kotlin.Unit>){}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/bindTcp(com.ditchoom.address/BindTo, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.address/Backlog = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.tcp/ServerTls = ..., com.ditchoom.tcp/TcpOptions = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.tcp/TcpListener, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.testkit.net/bindTcp|bindTcp@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.address.BindTo;com.ditchoom.transport.TransportConfig;com.ditchoom.address.Backlog;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ServerTls;com.ditchoom.tcp.TcpOptions;kotlin.coroutines.SuspendFunction1<com.ditchoom.tcp.TcpListener,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/bindTcp(com.ditchoom.transport/ConnectionScope, com.ditchoom.address/BindTo, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.address/Backlog = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.tcp/ServerTls = ..., com.ditchoom.tcp/TcpOptions = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.tcp/TcpListener, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.testkit.net/bindTcp|bindTcp@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.transport.ConnectionScope;com.ditchoom.address.BindTo;com.ditchoom.transport.TransportConfig;com.ditchoom.address.Backlog;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ServerTls;com.ditchoom.tcp.TcpOptions;kotlin.coroutines.SuspendFunction1<com.ditchoom.tcp.TcpListener,0:0>){0§<kotlin.Any?>}[0]
@@ -2485,17 +2486,17 @@ final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/guardLoops(kotli
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/unguardedLoops(kotlin/String, kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit.flight/unguardedLoops|unguardedLoops(kotlin.String;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit/strictSegments(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit/strictSegments|strictSegments(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit/withDeadlineMeter(kotlin/String, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.testkit/DeadlineMeter = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/TransportConfig, #A>): #A // com.ditchoom.testkit/withDeadlineMeter|withDeadlineMeter(kotlin.String;com.ditchoom.transport.TransportConfig;com.ditchoom.testkit.DeadlineMeter;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.TransportConfig,0:0>){0§<kotlin.Any?>}[0]
-final suspend fun com.ditchoom.testkit.app/recordApp(kotlin/String, kotlin/Array<out com.ditchoom.testkit.app/AppPeer>..., com.ditchoom.sansio/Secrets = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.testkit.app/AppFiles = ..., com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.sansio/RunsWhere = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.testkit.app/AppRecording, kotlin/Unit>): com.ditchoom.testkit.app/AppRecorded // com.ditchoom.testkit.app/recordApp|recordApp(kotlin.String;kotlin.Array<out|com.ditchoom.testkit.app.AppPeer>...;com.ditchoom.sansio.Secrets;com.ditchoom.transport.TransportConfig;com.ditchoom.testkit.app.AppFiles;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.RunsWhere;kotlin.coroutines.SuspendFunction1<com.ditchoom.testkit.app.AppRecording,kotlin.Unit>){}[0]
+final suspend fun com.ditchoom.testkit.app/recordApp(com.ditchoom.file.path/FilePath, kotlin/Array<out com.ditchoom.testkit.app/AppPeer>..., com.ditchoom.sansio/Secrets = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.testkit.app/AppFiles = ..., com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.sansio/RunsWhere = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.testkit.app/AppRecording, kotlin/Unit>): com.ditchoom.testkit.app/AppRecorded // com.ditchoom.testkit.app/recordApp|recordApp(com.ditchoom.file.path.FilePath;kotlin.Array<out|com.ditchoom.testkit.app.AppPeer>...;com.ditchoom.sansio.Secrets;com.ditchoom.transport.TransportConfig;com.ditchoom.testkit.app.AppFiles;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.RunsWhere;kotlin.coroutines.SuspendFunction1<com.ditchoom.testkit.app.AppRecording,kotlin.Unit>){}[0]
 
 // Targets: [apple]
 sealed interface com.ditchoom.testkit.fixtures/TestCerts { // com.ditchoom.testkit.fixtures/TestCerts|null[0]
     final class Available : com.ditchoom.testkit.fixtures/TestCerts { // com.ditchoom.testkit.fixtures/TestCerts.Available|null[0]
-        constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.testkit.fixtures/TestCerts.Available.<init>|<init>(kotlin.String;kotlin.String){}[0]
+        constructor <init>(com.ditchoom.file.path/FilePath, com.ditchoom.file.path/FilePath) // com.ditchoom.testkit.fixtures/TestCerts.Available.<init>|<init>(com.ditchoom.file.path.FilePath;com.ditchoom.file.path.FilePath){}[0]
 
         final val certChainPath // com.ditchoom.testkit.fixtures/TestCerts.Available.certChainPath|{}certChainPath[0]
-            final fun <get-certChainPath>(): kotlin/String // com.ditchoom.testkit.fixtures/TestCerts.Available.certChainPath.<get-certChainPath>|<get-certChainPath>(){}[0]
+            final fun <get-certChainPath>(): com.ditchoom.file.path/FilePath // com.ditchoom.testkit.fixtures/TestCerts.Available.certChainPath.<get-certChainPath>|<get-certChainPath>(){}[0]
         final val privKeyPath // com.ditchoom.testkit.fixtures/TestCerts.Available.privKeyPath|{}privKeyPath[0]
-            final fun <get-privKeyPath>(): kotlin/String // com.ditchoom.testkit.fixtures/TestCerts.Available.privKeyPath.<get-privKeyPath>|<get-privKeyPath>(){}[0]
+            final fun <get-privKeyPath>(): com.ditchoom.file.path/FilePath // com.ditchoom.testkit.fixtures/TestCerts.Available.privKeyPath.<get-privKeyPath>|<get-privKeyPath>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.fixtures/TestCerts.Available.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.fixtures/TestCerts.Available.hashCode|hashCode(){}[0]
@@ -2526,7 +2527,10 @@ final fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/recordedBlocking(kotlin.
 final fun com.ditchoom.testkit.app/appReplayTest(com.ditchoom.sansio.testkit/RecordingSource, kotlin/Array<out com.ditchoom.testkit.app/AppPeer>..., com.ditchoom.testkit.app/RealBytes = ..., com.ditchoom.buffer/BufferFactory = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.testkit.app/AppReplay, kotlin/Unit>) // com.ditchoom.testkit.app/appReplayTest|appReplayTest(com.ditchoom.sansio.testkit.RecordingSource;kotlin.Array<out|com.ditchoom.testkit.app.AppPeer>...;com.ditchoom.testkit.app.RealBytes;com.ditchoom.buffer.BufferFactory;kotlin.coroutines.SuspendFunction1<com.ditchoom.testkit.app.AppReplay,kotlin.Unit>){}[0]
 
 // Targets: [apple]
-final fun com.ditchoom.testkit.fixtures/locateTestCerts(kotlin/String): com.ditchoom.testkit.fixtures/TestCerts // com.ditchoom.testkit.fixtures/locateTestCerts|locateTestCerts(kotlin.String){}[0]
+final fun com.ditchoom.testkit.fixtures/locateTestCerts(com.ditchoom.file.path/FilePath): com.ditchoom.testkit.fixtures/TestCerts // com.ditchoom.testkit.fixtures/locateTestCerts|locateTestCerts(com.ditchoom.file.path.FilePath){}[0]
+
+// Targets: [apple]
+final fun com.ditchoom.testkit.fixtures/pemIdentity(com.ditchoom.file.path/FilePath, com.ditchoom.file.path/FilePath): com.ditchoom.transport.tls/TlsIdentity // com.ditchoom.testkit.fixtures/pemIdentity|pemIdentity(com.ditchoom.file.path.FilePath;com.ditchoom.file.path.FilePath){}[0]
 
 // Targets: [apple]
 final fun com.ditchoom.testkit.flight/recordedTest(com.ditchoom.testkit.flight/ReplayEvidence, kotlin.coroutines/CoroutineContext = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>) // com.ditchoom.testkit.flight/recordedTest|recordedTest(com.ditchoom.testkit.flight.ReplayEvidence;kotlin.coroutines.CoroutineContext;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]

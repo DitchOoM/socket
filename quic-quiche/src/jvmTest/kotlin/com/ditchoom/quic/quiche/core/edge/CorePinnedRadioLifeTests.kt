@@ -27,7 +27,6 @@ import com.ditchoom.network.ObservationSequence
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.NetworkAtClose
-import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.PinnedRadioRefusal
 import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.QuicConnect
@@ -171,7 +170,7 @@ class CorePinnedRadioLifeTests {
                         Silent(io).also { silent = it }
                     }
                 silent?.dead = true
-                val end = withTimeout(RIG_WAIT) { client.connection.public().awaitEnd() }
+                val end = withTimeout(RIG_WAIT) { client.connection.public().awaitConnectionEnd() }
                 assertIs<QuicConnectionEnd.TimedOut.Idle>(end)
                 radios.awaitRelease()
                 assertEquals(1, radios.releases, "an idle connection lets its request go once")
@@ -212,8 +211,7 @@ class CorePinnedRadioLifeTests {
         quiche {
             withCoreEchoServer(realClock) { server ->
                 val defaultRoute = SimNetworkMonitor.on(NetworkId.Link(NetworkKind.Cellular, 99L))
-                val options = pinnedWifi.withNetworkMonitor(NetworkMonitorSource.Supplied(defaultRoute))
-                val client = pinnedConnect(server.port, options, FakeRadios().source, jdkLoops)
+                val client = pinnedConnect(server.port, pinnedWifi, FakeRadios().source, jdkLoops, network = { defaultRoute })
                 val public = client.connection.public()
                 public.close(Shutdown.Graceful(1.seconds))
                 val atEnd = assertIs<NetworkAtClose.Observed>(assertIs<QuicConnectionLife.Ended>(public.life()).network)
@@ -230,8 +228,7 @@ class CorePinnedRadioLifeTests {
         quiche {
             withCoreEchoServer(realClock) { server ->
                 val monitor = RendezvousMonitor(NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, 1L), InternetAccess.Unobserved))
-                val options = coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
-                val client = pinnedConnect(server.port, options, FakeRadios().source, jdkLoops)
+                val client = pinnedConnect(server.port, coreTestOptions, FakeRadios().source, jdkLoops, network = { monitor })
                 withTimeout(RIG_WAIT) { monitor.emitted.subscriptionCount.first { it > 0 } }
                 // Each emit hands its value to the watch; the second returns only once the watch took the first in.
                 monitor.observe(NetworkState.Offline)

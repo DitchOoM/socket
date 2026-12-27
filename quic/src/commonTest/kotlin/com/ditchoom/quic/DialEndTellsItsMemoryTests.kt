@@ -83,7 +83,7 @@ class DialEndTellsItsMemoryTests {
                 val name = Host("example.test") as Host.Name
                 QuicConnect.NameNotResolved(TransportFailure.UnknownHost.ResolveFailed(name, ResolveFailure.TimedOut))
             },
-            "failed" to { QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath) },
+            "failed" to { QuicConnect.Failed(QuicConnectionEnd.Network.Gone.NoPathLeft) },
         )
 
     @Test

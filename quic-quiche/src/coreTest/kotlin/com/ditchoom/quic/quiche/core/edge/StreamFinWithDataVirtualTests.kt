@@ -7,7 +7,6 @@ import com.ditchoom.io.Resettable
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicOptions
@@ -16,6 +15,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.demux.echoStream
 import com.ditchoom.quic.write
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -39,7 +39,7 @@ class StreamFinWithDataVirtualTests {
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 

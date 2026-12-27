@@ -8,6 +8,17 @@ public final class com/ditchoom/io/AfterBlockKt {
 	public static final fun toldItsEnd (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/AppCodeError : java/lang/RuntimeException {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getThrown ()Ljava/lang/Throwable;
+}
+
+public final class com/ditchoom/io/AppCodeKt {
+	public static final fun appThrow (Ljava/lang/Throwable;)Ljava/lang/Exception;
+	public static final fun asTheAppThrewIt (Ljava/lang/Exception;)Ljava/lang/Throwable;
+	public static final fun containedAppThrow (Ljava/lang/Throwable;)Ljava/lang/Exception;
+}
+
 public abstract interface class com/ditchoom/io/Arrival {
 }
 

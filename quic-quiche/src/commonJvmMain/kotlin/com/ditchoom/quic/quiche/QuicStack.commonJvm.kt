@@ -11,7 +11,6 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.quicBufferFactory
 import com.ditchoom.quic.quiche.trace.LiveTraces
 import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trust.PeerCertificateSupport
@@ -42,7 +41,7 @@ internal actual suspend fun coreServe(
     tls: QuicTlsConfig,
     options: QuicOptions,
     transport: TransportConfig,
-): QuicServe<QuicListener> = serveQuicOnCore(at, tls, options, transport.quicBufferFactory())
+): QuicServe<QuicListener> = serveQuicOnCore(at, tls, options, transport)
 
 internal actual suspend fun <R> coreServe(
     at: BindTo,
@@ -50,7 +49,7 @@ internal actual suspend fun <R> coreServe(
     options: QuicOptions,
     transport: TransportConfig,
     block: suspend (QuicListener) -> R,
-): QuicServe<R> = serveQuicOnCore(at, tls, options, transport.quicBufferFactory(), block)
+): QuicServe<R> = serveQuicOnCore(at, tls, options, transport, block = block)
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreConnectOver(
@@ -60,8 +59,7 @@ internal actual suspend fun coreConnectOver(
     options: QuicOptions,
     transport: TransportConfig,
     timeout: Duration,
-): QuicConnect<QuicConnection> =
-    connectQuicOnCore(channel, peer, identity, options, timeout, clocks = Clocks.System, memory = transport.quicBufferFactory())
+): QuicConnect<QuicConnection> = connectQuicOnCore(channel, peer, identity, options, timeout, clocks = Clocks.System, transport = transport)
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreServeOver(
@@ -69,7 +67,7 @@ internal actual suspend fun coreServeOver(
     tls: QuicTlsConfig,
     options: QuicOptions,
     transport: TransportConfig,
-): QuicServe<QuicListener> = serveQuicOnCore(channel, tls, options, transport.quicBufferFactory())
+): QuicServe<QuicListener> = serveQuicOnCore(channel, tls, options, transport)
 
 internal actual suspend fun coreMemoryBack(writes: RecordingWrites.Gathered) = LiveTraces.memoryBack(writes)
 

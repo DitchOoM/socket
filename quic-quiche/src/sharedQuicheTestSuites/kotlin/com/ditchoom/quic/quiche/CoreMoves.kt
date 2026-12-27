@@ -17,6 +17,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.read
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -45,8 +46,8 @@ internal suspend fun connectCoreClient(
         factory = leakedMemory(),
         api = OnSetupLane.run { quicheApi },
         deadline = ConnectDeadline.after(timeout, realClock.clocks),
-        readPolicy = resolveStreamReadPolicy(options),
-        writePolicy = resolveStreamWritePolicy(options),
+        readPolicy = TransportConfig.Default.readPolicy,
+        writePolicy = TransportConfig.Default.writePolicy,
         flight = MOVES_FLIGHT,
         loops = realClock.loops,
     )

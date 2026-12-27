@@ -6,8 +6,10 @@ import com.ditchoom.buffer.fromHexString
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.quic.serverCertificateConstraintSupport
-import com.ditchoom.quic.trust.CertificateHash
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.QuicCertificateHashPinningTestSuite
+import com.ditchoom.transport.tls.CertificateHash
 
 /**
  * Apple K/Native member of [QuicCertificateHashPinningTestSuite] — the Apple counterpart of
@@ -43,11 +45,13 @@ import com.ditchoom.testsuite.quic.QuicCertificateHashPinningTestSuite
  */
 class AppleQuicCertificateHashPinningTests : QuicCertificateHashPinningTestSuite() {
     override fun fixtureTlsConfig(name: String) =
-        QuicTlsConfig.of(AppleTestCerts.requireGenerated("$name.crt"), AppleTestCerts.requireGenerated("$name.key"))
+        QuicTlsConfig.of(
+            pemIdentity(pathOf(AppleTestCerts.requireGenerated("$name.crt")), pathOf(AppleTestCerts.requireGenerated("$name.key"))),
+        )
 
     override fun fixtureLeafHash(name: String): CertificateHash {
         val hex = AppleTestCerts.readText(AppleTestCerts.requireGenerated("$name.sha256")).trim()
-        return CertificateHash(BufferFactory.deterministic().fromHexString(hex))
+        return CertificateHash.sha256(BufferFactory.deterministic().fromHexString(hex)).fold({ it }, { error("$it") })
     }
 
     /**

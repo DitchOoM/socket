@@ -243,7 +243,7 @@ internal class CoreQuicConnection(
         }
 
     /** The end, once a lent channel the connection rode is free again: the next connect on it succeeds at once. */
-    override suspend fun awaitEnd(): QuicConnectionEnd =
+    override suspend fun awaitConnectionEnd(): QuicConnectionEnd =
         publicEndOf(
             core.edge.closed
                 .await()
@@ -321,27 +321,15 @@ internal class CoreQuicConnection(
     override suspend fun handleStreamsBlock(
         onThrow: StreamOnThrow,
         handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
-    ): QuicConnectionEnd {
-        // Made once for the call, not for each stream. An early stream is handed over at once and its reads wait for the
-        // handshake to be confirmed (or end with the connection), so a handler never reads unconfirmed bytes.
-        val confirming: suspend (CoreIncoming) -> Unit = { stream ->
+    ): End =
+        // An early stream is handed over at once and its reads wait for the handshake to be confirmed (or end with the
+        // connection), so a handler never reads unconfirmed bytes.
+        accepting(Handled.Both, onThrow) { stream ->
             when (stream) {
                 is CoreBidiStream -> handler(stream)
                 is CoreReceiveStream -> handler(stream)
             }
         }
-        return when (
-            val handled =
-                core.handleStreams(
-                    Handled.Both,
-                    streams::incoming,
-                    { it.handlerFailed(codes.handlerFailed) },
-                ) { handle(it, onThrow, confirming) }
-        ) {
-            is StreamsHandled.Ended -> publicEndOf(handled.end)
-            is StreamsHandled.AlreadyHandling -> raise(Raised.StreamsHandled, QuicCloseCircumstance.Ended)
-        }
-    }
 
     /** The streams the peer opens of [kinds], each handed to [each] as [handle] says; answers how the connection ended. */
     private suspend fun accepting(

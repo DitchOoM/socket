@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.flight
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.trace.FlightSide
 import com.ditchoom.trace.FlightSpill
 import com.ditchoom.trace.SpillWrite
@@ -36,15 +37,15 @@ internal class JvmFlightSpill(
         if (pending.get() + text.length > PENDING_BYTES) {
             if (!errored) return SpillWrite.Refused
             writeNow(path, text)
-            return SpillWrite.Queued(path, label)
+            return SpillWrite.Queued(filePathOf(path), label)
         }
         pending.addAndGet(text.length.toLong())
         handOver(Task.Write(path, text))
-        return SpillWrite.Queued(path, label)
+        return SpillWrite.Queued(filePathOf(path), label)
     }
 
-    override fun delete(path: String) {
-        handOver(Task.Delete(path))
+    override fun delete(path: FilePath) {
+        handOver(Task.Delete(path.text))
     }
 
     override fun flush() {

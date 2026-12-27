@@ -17,7 +17,6 @@ import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicListener
@@ -43,6 +42,7 @@ import com.ditchoom.testkit.udp.Rfc9443Claims
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.Unclaimed
@@ -248,7 +248,7 @@ class CoreSharedPortTests {
         val options =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
         /** A STUN Binding request (RFC 8489): type 0x0001, no attributes, the magic cookie, a 12-byte transaction id. */

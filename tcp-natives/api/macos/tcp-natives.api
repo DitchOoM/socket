@@ -68,7 +68,7 @@ public final class com/ditchoom/tcp/natives/TcpNatLibrary {
 	public static final field INSTANCE Lcom/ditchoom/tcp/natives/TcpNatLibrary;
 	public static final field NAME Ljava/lang/String;
 	public final fun checkAbi (I)V
-	public final fun extractedPath ()Ljava/lang/String;
+	public final fun extractedPath ()Ljava/nio/file/Path;
 	public final fun getEXPORTS ()Ljava/util/List;
 	public final fun jni ()Lcom/ditchoom/tcp/natives/JniTcpNat;
 	public final fun load (Lcom/ditchoom/io/OffCaller;)Z

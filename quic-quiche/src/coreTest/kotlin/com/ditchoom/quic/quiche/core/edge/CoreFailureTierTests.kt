@@ -45,8 +45,15 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreFailureTierTests {
     @Test
-    fun anOperationThatThrowsFailsItsCallerAndLeavesTheOtherStreamsWorking() {
-        val planted = IllegalStateException("planted in a stream operation")
+    fun anOperationThatThrowsFailsItsCallerAndLeavesTheOtherStreamsWorking() =
+        throwingInAnOperationLeavesTheOthersWorking(IllegalStateException("planted in a stream operation"))
+
+    /** Before, an `Error` of the app's own code (its memory, decoder or link) stopped the loop with every connection on it. */
+    @Test
+    fun anErrorInAnOperationFailsItsCallerAndLeavesTheOtherStreamsWorking() =
+        throwingInAnOperationLeavesTheOthersWorking(NotImplementedError("planted in a stream operation"))
+
+    private fun throwingInAnOperationLeavesTheOthersWorking(planted: Throwable) {
         val factory = ThrowingFactory(planted)
         withFailureRig(factory = factory) { rig ->
             val connection = rig.connection
@@ -58,11 +65,11 @@ class CoreFailureTierTests {
             val failure =
                 try {
                     broken.writeFully(oneByte(), 10.seconds)
-                    assertFailsWith<IllegalStateException> { broken.read(Duration.INFINITE) }
+                    assertFailsWith<Throwable> { broken.read(Duration.INFINITE) }
                 } finally {
                     factory.armed = false
                 }
-            assertTrue(failure === planted || failure.cause === planted, "the caller got the planted exception: $failure")
+            assertTrue(generateSequence(failure) { it.cause }.any { it === planted }, "the caller got the planted exception: $failure")
 
             val payload = Random(1).nextBytes(1024)
             assertContentEquals(payload, echoOver(healthy, payload), "echo on the other stream, same connection")
@@ -106,7 +113,7 @@ class CoreFailureTierTests {
             val read = assertIs<QuicCloseException>(parkedRead.await().exceptionOrNull())
             assertSame(planted, read.cause)
             assertEquals(QuicCloseCircumstance.ProcessingFailed, read.circumstance)
-            assertIs<QuicConnectionEnd.OurFailure.Processing>(read.end)
+            assertIs<QuicConnectionEnd.Crashed>(read.end)
             assertEquals(QuicError.ProcessingFailed, read.quicError)
 
             val first = rig.runOnLoop()

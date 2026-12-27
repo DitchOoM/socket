@@ -2,7 +2,9 @@
 
 package com.ditchoom.testkit.fixtures
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Value
+import com.ditchoom.testkit.flight.filePathOf
 import com.ditchoom.testkit.skip.SkipReason
 import kotlinx.cinterop.toKString
 import platform.posix.F_OK
@@ -55,8 +57,8 @@ sealed interface TestCerts {
     /** Both files resolved. Paths are whatever probe succeeded — absolute or cwd-relative. */
     @Value
     class Available(
-        val certChainPath: String,
-        val privKeyPath: String,
+        val certChainPath: FilePath,
+        val privKeyPath: FilePath,
     ) : TestCerts
 
     /** Neither the exported directory nor any relative fallback held the pair. */
@@ -94,7 +96,7 @@ sealed interface TestCerts {
  * `cert.key` from a stale relative one would hand quiche a mismatched pair, which fails deep inside
  * the TLS handshake with an error that says nothing about fixtures.
  */
-fun locateTestCerts(moduleDir: String): TestCerts {
+fun locateTestCerts(moduleDir: FilePath): TestCerts {
     val roots =
         buildList {
             getenv(TESTCERTS_DIR_ENV)?.toKString()?.takeIf { it.isNotEmpty() }?.let { add(it) }
@@ -105,7 +107,7 @@ fun locateTestCerts(moduleDir: String): TestCerts {
         val cert = "$root/cert.crt"
         val key = "$root/cert.key"
         if (access(cert, F_OK) == 0 && access(key, F_OK) == 0) {
-            return TestCerts.Available(certChainPath = cert, privKeyPath = key)
+            return TestCerts.Available(certChainPath = filePathOf(cert), privKeyPath = filePathOf(key))
         }
     }
     return TestCerts.Unavailable(roots.flatMap { listOf("$it/cert.crt", "$it/cert.key") })

@@ -7,7 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.QuicPeerLeaf
-import com.ditchoom.quic.trust.CertificateHash
+import com.ditchoom.transport.tls.CertificateHash
 
 /**
  * The leaf certificate a completed handshake copied out of quiche, in memory the garbage collector frees, since it

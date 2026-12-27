@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import java.util.concurrent.ScheduledThreadPoolExecutor
@@ -9,9 +10,9 @@ import kotlin.time.Duration
 actual fun isAppleKNative(): Boolean = false
 
 // Android: an instrumented test has no host path, so this is null there, and nothing on Android pins the CA.
-actual fun readHarnessCaCertPem(path: String): String? =
+actual fun readHarnessCaCertPem(path: FilePath): String? =
     java.io
-        .File(path)
+        .File(path.text)
         .takeIf { it.isFile && it.canRead() }
         ?.readText()
         ?.trim()

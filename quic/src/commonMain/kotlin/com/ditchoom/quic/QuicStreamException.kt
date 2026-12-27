@@ -17,6 +17,7 @@ import com.ditchoom.outcome.Value
  * The code is a typed [QuicAppErrorCode] (a 62-bit RFC 9000 §19.4-19.5 varint). Higher layers that
  * speak a narrower space (e.g. WebTransport's 32-bit code) decode its raw value themselves.
  */
+@InternalQuicApi
 sealed interface QuicStreamAbort {
     /** The peer's QUIC application error code (RFC 9000 §19.4-19.5). */
     val applicationErrorCode: QuicAppErrorCode
@@ -56,6 +57,7 @@ sealed interface QuicStreamAbort {
  * [streamId] is the affected stream. [abort] is the typed reason — match on it to distinguish
  * STOP_SENDING from RESET_STREAM and read the peer application error code where available.
  */
+@InternalQuicApi
 class QuicStreamException(
     val streamId: QuicStreamId,
     val abort: QuicStreamAbort,

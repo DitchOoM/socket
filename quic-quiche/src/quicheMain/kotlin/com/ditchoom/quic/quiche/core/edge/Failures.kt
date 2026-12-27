@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.asTheAppThrewIt
 import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
@@ -75,7 +76,7 @@ internal fun refuse(refusal: QuicRefusal): Nothing = throw QuicRefusedException(
 internal fun rethrownUnchanged(failure: Throwable): Nothing = throw failure
 
 /** Resumes a caller whose own code threw [failure], which leaves as it came. */
-internal fun Continuation<*>.resumeThrown(failure: Exception) = resumeWithException(failure)
+internal fun Continuation<*>.resumeThrown(failure: Exception) = resumeWithException(failure.asTheAppThrewIt())
 
 /** Raises, on the caller's thread, the cancellation of the job in [context], which a caller that was cancelled has. */
 @OptIn(InternalCoroutinesApi::class)
@@ -152,7 +153,7 @@ private fun exceptionOf(
         is Raised.RadioUnavailable -> PinnedRadioUnavailableException(failure.radio, failure.reason)
         is Raised.AccessDenied ->
             QuicCloseException(
-                end = QuicConnectionEnd.Refused.AccessDenied(failure.denial),
+                end = QuicConnectionEnd.Refused.BySystem.NoPermission(failure.denial),
                 circumstance = QuicCloseCircumstance.HandshakeFailed,
             )
     }
@@ -193,12 +194,15 @@ internal class CoreLoopsClosed : IllegalStateException {
     }
 }
 
-/** The end a connect answers whose loop stopped: its owner's stop, a thread the platform refused, or the loop's own failure. */
-internal fun CoreLoopsClosed.publicEnd(): QuicConnectionEnd =
-    when (val why = end) {
-        is LoopEnd.Closed -> QuicConnectionEnd.OurFailure.LoopStopped
+/** The end a connect answers whose loop stopped: the one a connection on that loop has. */
+internal fun CoreLoopsClosed.publicEnd(): QuicConnectionEnd = end.publicEnd()
+
+/** How a loop's stop ends what is on it: its owner's stop, a thread the platform refused (nothing crashed), or the loop's own failure. */
+internal fun LoopEnd.publicEnd(): QuicConnectionEnd =
+    when (val why = this) {
+        is LoopEnd.Closed -> QuicConnectionEnd.Closed.ByUs.LoopStopped
         is LoopEnd.ThreadRefused -> QuicConnectionEnd.Network.SocketFailed(QuicSocketFault.OpenRefused(why.failure))
-        is LoopEnd.PassFailed -> QuicConnectionEnd.OurFailure.Loop(why.failure)
+        is LoopEnd.PassFailed -> QuicConnectionEnd.Crashed(why.failure)
     }
 
 /** A linked stream was used by a coroutine that does not run inside the stream's connection: a bug of its caller. */

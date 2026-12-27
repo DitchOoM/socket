@@ -1,16 +1,17 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.readEach
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
@@ -18,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.seconds
@@ -35,8 +37,8 @@ abstract class QuicServerLifecycleTestSuite {
 
     protected val testQuicOptions =
         QuicOptions.Default
-            .withPeerVerification(
-                PeerVerification.Skipped,
+            .withCertificateCheck(
+                CertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test
@@ -87,7 +89,7 @@ abstract class QuicServerLifecycleTestSuite {
             wrapTestBody {
                 val opts =
                     QuicOptions.Default
-                        .withPeerVerification(PeerVerification.Skipped)
+                        .withCertificateCheck(CertificateCheck.Skipped)
                         .withIdleTimeout((IdleTimeout.After.of(3.seconds) as IdleTimeout.After.Made.Ok).timeout)
                         .withIncomingStreams(IncomingStreams.Accept())
                 withListener(testTlsConfig(), opts) { listener ->
@@ -113,7 +115,7 @@ abstract class QuicServerLifecycleTestSuite {
                                 // asserted below.
                                 withTimeout(8.seconds.scaled) { connection.handleStreams { receiveOf(this).seam.readEach { } } }
                             }
-                        assertIs<QuicConnectionEnd.TimedOut.Idle>(end, "handleStreams returns the idle end")
+                        assertEquals(LossKind.IdleTimeout, assertIs<End.Lost>(end, "handleStreams returns the idle end").why)
                     } finally {
                         serving.cancel()
                     }

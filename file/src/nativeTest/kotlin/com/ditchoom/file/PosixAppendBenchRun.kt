@@ -2,6 +2,7 @@
 
 package com.ditchoom.file
 
+import com.ditchoom.file.path.FilePath
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.runBlocking
 import platform.posix.getenv

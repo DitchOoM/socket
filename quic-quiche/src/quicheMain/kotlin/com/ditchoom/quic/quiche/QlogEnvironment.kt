@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trace.QlogBudget
 import com.ditchoom.quic.trace.QlogDirectory
@@ -25,18 +26,18 @@ import kotlin.time.Duration.Companion.milliseconds
 internal object QlogEnvironment {
     const val NOTES = "qlog-budget.log"
 
-    private val directories = AtomicReference<Map<String, QlogDirectory>>(emptyMap())
+    private val directories = AtomicReference<Map<FilePath, QlogDirectory>>(emptyMap())
 
     /** The budgeted target for the connection named [name] in the qlog directory [path]. */
     fun target(
-        path: String,
+        path: FilePath,
         name: String,
         wall: kotlin.time.Clock,
     ): QlogTarget = QlogTarget.Budgeted(directory(path, wall), name)
 
     /** The directory at [path]; its notes are stamped on [wall] of the connection that opened it. */
     fun directory(
-        path: String,
+        path: FilePath,
         wall: kotlin.time.Clock,
     ): QlogDirectory {
         while (true) {
@@ -56,7 +57,7 @@ internal object QlogEnvironment {
 
     /** One line to stdout and to the directory's [NOTES]. */
     fun note(
-        path: String,
+        path: FilePath,
         line: String,
         wall: kotlin.time.Clock,
     ) {
@@ -66,11 +67,11 @@ internal object QlogEnvironment {
 
     /** One line to the directory's [NOTES] only, stamped with the wall clock. */
     fun appendNote(
-        path: String,
+        path: FilePath,
         line: String,
         wall: kotlin.time.Clock,
     ) {
-        appendQlogNote("${path.trimEnd('/')}/$NOTES", "${wall.now()} $line")
+        path.resolve(NOTES).fold({ appendQlogNote(it, "${wall.now()} $line") }, { })
     }
 
     /** The walk a directory's budget is derived for, and every setting that could not be read as one. */

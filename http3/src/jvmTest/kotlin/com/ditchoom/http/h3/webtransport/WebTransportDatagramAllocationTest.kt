@@ -30,7 +30,6 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicTlsConfig
@@ -38,10 +37,13 @@ import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.AllocationWindows
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -133,7 +135,7 @@ class WebTransportDatagramAllocationTest {
             withTimeout(60.seconds) {
                 val options =
                     QuicOptions.Default
-                        .withPeerVerification(PeerVerification.Skipped)
+                        .withCertificateCheck(CertificateCheck.Skipped)
                         .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
                         .withDatagrams(DatagramSupport.Enabled())
                 connectionScope {
@@ -198,7 +200,7 @@ class WebTransportDatagramAllocationTest {
             java.io
                 .File((this::class.java.classLoader.getResource("certs/$name") ?: error("Test cert not found: certs/$name")).toURI())
                 .absolutePath
-        return QuicTlsConfig.of(path("cert.crt"), path("cert.key"))
+        return QuicTlsConfig.of(pemIdentity(pathOf(path("cert.crt")), pathOf(path("cert.key"))))
     }
 
     /** Lends [datagram] [PER_ROUND] times, rewound each time, then answers closed and starts over: the core's one buffer. */

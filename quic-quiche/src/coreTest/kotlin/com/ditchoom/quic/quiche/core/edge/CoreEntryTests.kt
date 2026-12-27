@@ -22,7 +22,6 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAccept
 import com.ditchoom.quic.QuicAppErrorCode
@@ -64,6 +63,7 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -408,7 +408,7 @@ class CoreEntryTests {
         recordedBlocking {
             serving(serverOptions.withApplicationProtocols(listOf(ApplicationProtocol("other")))) { listener ->
                 val failed = assertIs<QuicConnect.Failed>(connect(listener.port.number, clientOptions))
-                val end = assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(failed.end, "the server refused the protocol: ${failed.end}")
+                val end = assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(failed.end, "the server refused the protocol: ${failed.end}")
                 assertEquals<QuicError>(QuicError.CryptoError(ALERT_NO_APPLICATION_PROTOCOL), end.error)
             }
             mint().use { pinned ->
@@ -416,7 +416,7 @@ class CoreEntryTests {
                     withMintedCoreServer(realClock, served, onConnection = { }) { port ->
                         val failed =
                             assertIs<QuicConnect.Failed>(connect(port, clientOptions.withServerCertificateHashes(listOf(pinned.hash))))
-                        val refused = assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "the check refused the server")
+                        val refused = assertIs<QuicConnectionEnd.Refused.Certificate.Theirs>(failed.end, "the check refused the server")
                         assertIs<CertificateHashPinningFailure.HashMismatch>(
                             assertIs<TrustFailure.Pin>(refused.refusal).failure,
                         )
@@ -551,7 +551,7 @@ class CoreEntryTests {
         val clientOptions =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
         val serverOptions = clientOptions
     }

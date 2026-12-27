@@ -8,7 +8,6 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -30,6 +29,7 @@ import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -55,7 +55,7 @@ class CoreEdgeTests {
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test
@@ -99,7 +99,7 @@ class CoreEdgeTests {
     fun closeReportsALocalGracefulClose() =
         withCoreClient(closeAtEnd = false) { connection ->
             connection.close(QuicError.NoError)
-            assertEquals(ConnectionPhase.Closed(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError)), connection.state.value)
+            assertEquals(ConnectionPhase.Closed(QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError)), connection.state.value)
         }
 
     @Test
@@ -140,7 +140,7 @@ class CoreEdgeTests {
                                     host = Host("127.0.0.1"),
                                     port = server.port,
                                     identity = Host("localhost"),
-                                    options = options.withPeerVerification(PeerVerification.Required),
+                                    options = options.withCertificateCheck(CertificateCheck.Required()),
                                     factory = BufferFactory.Default,
                                     api = loadQuicheApi(),
                                     deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
@@ -152,7 +152,7 @@ class CoreEdgeTests {
                         }
                     assertEquals(QuicCloseCircumstance.HandshakeFailed, failure.circumstance)
                     assertTrue(
-                        failure.end !is QuicConnectionEnd.ByASide || failure.quicError !is QuicError.NoError,
+                        failure.end !is QuicConnectionEnd.Closed || failure.quicError !is QuicError.NoError,
                         "the end says why: ${failure.end}",
                     )
                 }

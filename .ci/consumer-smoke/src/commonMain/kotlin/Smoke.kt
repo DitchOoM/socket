@@ -25,11 +25,11 @@ import com.ditchoom.network.open
 import com.ditchoom.network.shared
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -42,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 object Smoke {
     fun apiSurface(): QuicOptions =
-        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+        QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     // A consumer opts in explicitly: the http family is @ExperimentalHttpApi until its 1.0 bar (http-core/build.gradle.kts).
     /** Never asserted on here — its purpose is to make the full QUIC/H3 stack reachable for the K/N linker. */

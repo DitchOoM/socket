@@ -192,13 +192,6 @@ class QuicErrorTests {
     }
 
     @Test
-    fun idleTimeout_hasNoWireCode_andRendersClearly() {
-        // Idle timeout is a local event (no CONNECTION_CLOSE on the wire) → code -1, distinct from NoError.
-        assertEquals(-1L, QuicError.IdleTimeout.code)
-        assertEquals("IdleTimeout (0x-1)", QuicError.IdleTimeout.describe())
-    }
-
-    @Test
     fun platformError_hasNegativeCode() {
         val error = QuicError.PlatformError(RuntimeException("boom"))
         assertEquals(-1L, error.code)
@@ -215,7 +208,7 @@ class QuicErrorTests {
 
     @Test
     fun quicCloseException_isSocketClosedException_andCarriesError() {
-        val ex = QuicCloseException(QuicConnectionEnd.ByASide.ByLocal(QuicError.ProtocolViolation), QuicCloseCircumstance.Ended)
+        val ex = QuicCloseException(QuicConnectionEnd.Closed.ByUs.App(QuicError.ProtocolViolation), QuicCloseCircumstance.Ended)
         // Asked as every module's exception: the end of the connection, which has its kind...
         val failure = assertIs<FactsOf.Ours>(ex.failureFacts()).failure
         assertEquals("${ex.end.asEnd()}", "$failure")
@@ -232,13 +225,13 @@ class QuicErrorTests {
         // opposite fixes.
         val byPeer =
             QuicCloseException(
-                QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.ProtocolViolation, QuicCloseFrameType.NotNamed, ""),
+                QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.ProtocolViolation, QuicCloseFrameType.NotNamed, ""),
                 QuicCloseCircumstance.Ended,
             )
-        val byLocal = QuicCloseException(QuicConnectionEnd.ByASide.ByLocal(QuicError.ProtocolViolation), QuicCloseCircumstance.Ended)
+        val byLocal = QuicCloseException(QuicConnectionEnd.Closed.ByUs.App(QuicError.ProtocolViolation), QuicCloseCircumstance.Ended)
 
-        assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(byPeer.end)
-        assertIs<QuicConnectionEnd.ByASide.ByLocal>(byLocal.end)
+        assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(byPeer.end)
+        assertIs<QuicConnectionEnd.Closed.ByUs.App>(byLocal.end)
         // The error alone cannot tell them apart, which is why it is not the thing to branch on.
         assertEquals(byPeer.quicError, byLocal.quicError)
         // The rendering says the side too, so a device log line is self-sufficient.
@@ -250,14 +243,14 @@ class QuicErrorTests {
     fun quicCloseException_unexplainedTeardown_saysSo() {
         // No CONNECTION_CLOSE and no timeout: it folds to NoError for callers reading the code, and the message names the
         // end, so a log line does not read as a polite goodbye.
-        val ex = QuicCloseException(QuicConnectionEnd.Network.Lost, QuicCloseCircumstance.Ended)
-        assertEquals("connection closed [network: Lost]", ex.message)
+        val ex = QuicCloseException(QuicConnectionEnd.Network.Gone.NoNetwork, QuicCloseCircumstance.Ended)
+        assertEquals("connection closed [network: NoNetwork]", ex.message)
         assertEquals(QuicError.NoError, ex.quicError)
     }
 
     @Test
     fun quicCloseException_closeWithNoError_doesNotAppendNoError() {
-        val ex = QuicCloseException(QuicConnectionEnd.Lifecycle.ServerClosed, QuicCloseCircumstance.Ended)
+        val ex = QuicCloseException(QuicConnectionEnd.Closed.ByUs.ServerStopped(QuicCloseNotice.Sent), QuicCloseCircumstance.Ended)
         assertEquals("connection closed", ex.message)
         assertEquals(QuicError.NoError, ex.quicError)
     }

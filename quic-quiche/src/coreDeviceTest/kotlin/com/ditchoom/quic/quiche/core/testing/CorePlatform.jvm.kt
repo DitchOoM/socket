@@ -7,6 +7,7 @@ import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.SimDraws
 import com.ditchoom.quic.quiche.core.edge.TestCertificate
+import com.ditchoom.quic.quiche.core.edge.coreCertPath
 import com.ditchoom.quic.quiche.core.edge.coreTlsConfig
 import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.loadQuicheApi
@@ -22,16 +23,14 @@ internal fun platformQuicheApi(): QuicheApi = TapeBook.api(loadQuicheApi())
 internal fun platformTlsConfig(): QuicTlsConfig = coreTlsConfig()
 
 /** What a hand-driven client/server pair takes from the platform: the shipped binding, the simulation fixtures' certificate, this OS's `sockaddr` layout. */
-internal fun platformMigrationSimEnv(): MigrationSimEnv {
-    val tls = coreTlsConfig(TestCertificate.Rsa2048)
-    return MigrationSimEnv(
+internal fun platformMigrationSimEnv(): MigrationSimEnv =
+    MigrationSimEnv(
         api = loadQuicheApi(),
-        certChainPath = tls.certChainPath,
-        privKeyPath = tls.privKeyPath,
+        certChainPath = coreCertPath(TestCertificate.Rsa2048.chain),
+        privKeyPath = coreCertPath(TestCertificate.Rsa2048.key),
         codec = SocketAddressCodec(hostOsSockAddrLayout()),
         draws = SimDraws.Unseedable,
     )
-}
 
 /** The certificates this platform can mint. */
 internal fun platformPeerCertificates(): PeerCertificateSupport =

@@ -1,11 +1,13 @@
 package com.ditchoom.quic.quiche.trace
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
+import com.ditchoom.quic.quiche.core.edge.CrashSite
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.trace.TraceDirection
 import com.ditchoom.trace.TraceEvent
@@ -112,7 +114,11 @@ internal class QuicTraceRecorder(
                 is ConnectionPhase.Handshaking -> null
                 is ConnectionPhase.Established -> state.applicationProtocol.name
                 // The end itself, side first: the trace is the artifact someone reads after the fact.
-                is ConnectionPhase.Closed -> state.end.describe()
+                is ConnectionPhase.Closed ->
+                    when (state.crash) {
+                        CrashSite.None -> state.end.describe()
+                        CrashSite.Processing, CrashSite.Caller, CrashSite.Loop -> "${state.end.describe()}, in ${state.crash}"
+                    }
             }
         record(TraceEvent.State(now(), state::class.qualifiedName ?: "Unknown", detail))
     }
@@ -133,7 +139,7 @@ internal class QuicTraceRecorder(
      * connection runs on unaffected, but a refused qlog is otherwise visible only on stdout, so a
      * walk's own replay trace would carry no evidence a connection ran with no frame-level capture.
      */
-    fun qlogRefused(path: String) {
+    fun qlogRefused(path: FilePath) {
         record(TraceEvent.QlogRefused(now(), path))
     }
 
@@ -142,12 +148,12 @@ internal class QuicTraceRecorder(
      * engine is built without qlog, and only the diagnostic library writes one. Distinct from [qlogRefused], where qlog exists
      * and one path could not be opened. The connection runs on unaffected.
      */
-    fun qlogUnavailable(path: String) {
+    fun qlogUnavailable(path: FilePath) {
         record(TraceEvent.QlogUnavailable(now(), path))
     }
 
     /** Record that quiche could not open this connection's TLS key log at [path] (TRAFFIC_SECRETS_REFUSED). */
-    fun trafficSecretsRefused(path: String) {
+    fun trafficSecretsRefused(path: FilePath) {
         record(TraceEvent.TrafficSecretsRefused(now(), path))
     }
 

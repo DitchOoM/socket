@@ -121,7 +121,7 @@ certificate chain, as it does for TCP:
   (`TransportConfig.withConnectTimeout`); past it the connect fails as one that timed out, and a later answer is dropped.
 - **Programs without a login session** (started over ssh, by `launchd`): the system is asked the same way. A root *user's* daemon sees the system
   keychain and the administrator's trust settings, not what a user added for themselves.
-- **Your own roots or pins.** `QuicOptions.withTrustedCaCertificatesPem`, `withServerCertificateHashes` and `AppleTrustSource.BundledMozillaRoots` do not ask the
+- **Your own roots or pins.** `QuicOptions.withTrust(ClientTrust.Anchors(pem))`, `withServerCertificateHashes` and `AppleTrustSource.BundledMozillaRoots` do not ask the
   system: BoringSSL checks the chain in the handshake.
 
 On the JVM on macOS a QUIC client uses the JVM's trust store, not the keychain.

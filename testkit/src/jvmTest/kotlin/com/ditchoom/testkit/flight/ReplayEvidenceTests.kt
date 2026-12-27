@@ -35,6 +35,7 @@ import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.sansio.testkit.replayTest
 import com.ditchoom.sansio.testkit.startOn
+import com.ditchoom.testshared.pathOf
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -142,16 +143,19 @@ class ReplayEvidenceTests {
         val recorded = assertIs<ReplayRecorded>(failure.cause)
         val saved = assertIs<ReplaySaved.Saved>(recorded.saved)
         assertTrue(
-            saved.path.endsWith(
+            saved.path.text.endsWith(
                 "ReplayEvidenceTests/aFailedTestWritesItsRecording_theFailureNamesTheFileAndTheLine_andTheFilePlays.replay.recording",
             ),
-            saved.path,
+            saved.path.text,
         )
-        assertTrue(saved.path in failure.message.orEmpty() && saved.line in failure.message.orEmpty(), failure.message)
-        assertTrue(saved.line.startsWith("replayTest(recordingFile(\"${saved.path}\"), SinkProtocol("), saved.line)
+        assertTrue(saved.path.text in failure.message.orEmpty() && saved.line in failure.message.orEmpty(), failure.message)
+        assertTrue(
+            saved.line.startsWith("replayTest(recordingFile(FilePath.of(\"${saved.path}\").getOrElse { error(\"\$it\") }), SinkProtocol("),
+            saved.line,
+        )
 
         // The line is a test: it plays the file the failure named.
-        replayTest(recordingFile(directory.path + "/" + saved.path), SinkProtocol(), memory) { played ->
+        replayTest(recordingFile(pathOf(directory.path + "/" + saved.path)), SinkProtocol(), memory) { played ->
             assertEquals(ReplayResult.Same, played.result, "$played")
             assertEquals(played.inputs, played.delivered, "every recorded input was delivered")
         }

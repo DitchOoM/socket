@@ -11,6 +11,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
+import com.ditchoom.quic.NoTrustAnchorsException
 import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
@@ -83,18 +84,29 @@ internal suspend fun serveQuicOnCore(
     at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
-    memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
+    transport: TransportConfig = TransportConfig.Default,
+    memory: BufferFactory = transport.quicBufferFactory(),
 ): QuicServe<QuicListener> =
     when (val wanted = at.address) {
         is BindAddress.AnyAddress ->
             when (wanted.stack) {
-                Stack.Dual -> servedOnBothHalves(at, tls, options, memory)
-                Stack.V4Only, Stack.V6Only -> served(at, tls, options, memory)
+                Stack.Dual -> servedOnBothHalves(at, tls, options, transport, memory)
+                Stack.V4Only, Stack.V6Only -> served(at, tls, options, transport, memory)
             }
-        is BindAddress.Loopback -> served(at, tls, options, memory)
+        is BindAddress.Loopback -> served(at, tls, options, transport, memory)
         // `::` and `0.0.0.0` named as an address are the wildcard all the same: a dual-stack socket binds either as `::`.
         is BindAddress.At ->
-            if (wanted.address.isUnspecified()) servedOnBothHalves(at, tls, options, memory) else served(at, tls, options, memory)
+            if (wanted.address.isUnspecified()) {
+                servedOnBothHalves(
+                    at,
+                    tls,
+                    options,
+                    transport,
+                    memory,
+                )
+            } else {
+                served(at, tls, options, transport, memory)
+            }
     }
 
 private fun IpAddress.isUnspecified(): Boolean =
@@ -111,6 +123,7 @@ private suspend fun servedOnBothHalves(
     at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
+    transport: TransportConfig,
     memory: BufferFactory,
 ): QuicServe<QuicListener> {
     val requested =
@@ -132,7 +145,7 @@ private suspend fun servedOnBothHalves(
                 is Ipv4Half.NotProbed -> half.port
                 is Ipv4Half.Held -> return QuicServe.Failed(QuicSocketFault.OpenRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse)))
             }
-        val served = served(BindTo(at.address, LocalPort.At(Port(bindPort))), tls, options, memory)
+        val served = served(BindTo(at.address, LocalPort.At(Port(bindPort))), tls, options, transport, memory)
         draws--
         if (draws == 0 || !inUse(served)) return served
     }
@@ -149,8 +162,9 @@ private suspend fun served(
     at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
+    transport: TransportConfig,
     memory: BufferFactory,
-): QuicServe<QuicListener> = servedOrWhyNot { serveOnTheCore(at, tls, options, memory) }
+): QuicServe<QuicListener> = servedOrWhyNot { serveOnTheCore(at, tls, options, memory, transport) }
 
 /** A serve on the core, its every outcome a value: the listener, the refused option, or the socket that could not be opened. */
 internal suspend fun servedOrWhyNot(serve: suspend () -> QuicServe<QuicListener>): QuicServe<QuicListener> =
@@ -173,10 +187,11 @@ internal suspend fun <R> serveQuicOnCore(
     at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
-    memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
+    transport: TransportConfig = TransportConfig.Default,
+    memory: BufferFactory = transport.quicBufferFactory(),
     block: suspend (QuicListener) -> R,
 ): QuicServe<R> =
-    when (val serving = serveQuicOnCore(at, tls, options, memory)) {
+    when (val serving = serveQuicOnCore(at, tls, options, transport, memory)) {
         is QuicServe.NotServing -> serving
         is QuicServe.Serving -> {
             val listener = serving.value
@@ -228,7 +243,8 @@ internal suspend fun connectQuicOnCore(
     options: QuicOptions,
     timeout: Duration,
     clocks: Clocks,
-    memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
+    transport: TransportConfig = TransportConfig.Default,
+    memory: BufferFactory = transport.quicBufferFactory(),
 ): QuicConnect<QuicConnection> =
     answered {
         connectOverLent(
@@ -239,6 +255,7 @@ internal suspend fun connectQuicOnCore(
             ConnectDeadline.after(timeout, clocks),
             memory.stagedIfManaged(),
             loops = Loops.Shared,
+            transport = transport,
         )
     }
 
@@ -252,8 +269,9 @@ internal suspend fun serveQuicOnCore(
     channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicOptions,
-    memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
-): QuicServe<QuicListener> = servedOrWhyNot { serveOverLent(channel, tls, options, memory.stagedIfManaged()) }
+    transport: TransportConfig = TransportConfig.Default,
+    memory: BufferFactory = transport.quicBufferFactory(),
+): QuicServe<QuicListener> = servedOrWhyNot { serveOverLent(channel, tls, options, memory.stagedIfManaged(), transport) }
 
 /** A connect on the core, its every outcome a value; see [connected]. */
 internal suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnection>): QuicConnect<CoreQuicConnection> =
@@ -265,6 +283,8 @@ internal suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnect
         QuicConnect.Failed(ended.end)
     } catch (refused: QuicRefusedException) {
         QuicConnect.Refused(refused.refusal)
+    } catch (rootless: NoTrustAnchorsException) {
+        QuicConnect.Refused(QuicRefusal.Platform.NoSystemRoots(rootless.searched))
     } catch (unknown: TransportException) {
         when (val failure = unknown.failure) {
             is TransportFailure.UnknownHost -> QuicConnect.NameNotResolved(failure)
@@ -276,7 +296,7 @@ internal suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnect
     } catch (stopped: CoreLoopsClosed) {
         QuicConnect.Failed(stopped.publicEnd())
     } catch (unpinned: PinnedRadioUnavailableException) {
-        QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath, unpinned.reason.network)
+        QuicConnect.Failed(QuicConnectionEnd.Network.Gone.NoPathLeft, unpinned.reason.network)
     } catch (thrown: Exception) {
         when (val refusal = socketOpenRefusalOf(thrown)) {
             is SocketOpenRefusal.Refused -> QuicConnect.Failed(QuicConnectionEnd.Network.SocketFailed(refusal.fault))

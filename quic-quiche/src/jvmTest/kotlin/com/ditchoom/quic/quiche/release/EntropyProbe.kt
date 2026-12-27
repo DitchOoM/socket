@@ -24,6 +24,7 @@ import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeout
@@ -85,8 +86,8 @@ internal object EntropyProbe {
                 QuicTraceCapture.minting({
                     QuicConnectionCapture(
                         sink = TraceSink { },
-                        qlog = QlogTarget.File(qlog.absolutePath),
-                        trafficSecrets = TrafficSecretsLog.File(keys.absolutePath),
+                        qlog = QlogTarget.File(pathOf(qlog.absolutePath)),
+                        trafficSecrets = TrafficSecretsLog.File(pathOf(keys.absolutePath)),
                     )
                 }, QlogDeclaration.NotBudgeted)
             val fromClient = ConcurrentLinkedQueue<ByteArray>()

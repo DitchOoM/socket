@@ -20,6 +20,7 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.delay
@@ -92,7 +93,7 @@ class CoreQlogBudgetDoorTests {
                         directoryBytes = (1024L * SEGMENT_BYTES).bytes,
                         directoryConnections = 4,
                     )
-                val directory = QlogDirectory(dir.absolutePath, budget) { events += it }
+                val directory = QlogDirectory(pathOf(dir.absolutePath), budget) { events += it }
 
                 echoingConnection(captureInto(directory, "conn-0001"), echoes = 5)
                 // A storm: attempts to a peer that never answers, each giving up on the handshake.

@@ -37,7 +37,7 @@ class DialFailureAnswersTests {
 
     @Test
     fun aPeerTransportCloseWithAnInternalErrorIsTheHandshakeClosedByThePeerNotARefusal() {
-        val closed = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.InternalError, reason = "no identity")
+        val closed = QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.InternalError, reason = "no identity")
         assertEquals(TransportFailure.Connect.HandshakeClosedByPeer(dialed, 0x1L, "no identity"), why(closed))
     }
 
@@ -54,7 +54,7 @@ class DialFailureAnswersTests {
                 QuicError.UnknownTransport(0x4242),
             )
         for (error in errors) {
-            val leaf = why(QuicConnectionEnd.ByASide.ByPeerTransport(error, reason = "why"))
+            val leaf = why(QuicConnectionEnd.Closed.ByPeer.Protocol(error, reason = "why"))
             assertEquals(TransportFailure.Connect.HandshakeClosedByPeer(dialed, error.code, "why"), leaf, "$error")
             assertNotEquals(TransportFailure.Connect.Refused(dialed), leaf, "$error is not ECONNREFUSED")
         }
@@ -62,39 +62,39 @@ class DialFailureAnswersTests {
 
     @Test
     fun aPeerApplicationCloseCarriesItsCodeAndReason() {
-        val closed = QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(0x10c), "going away")
+        val closed = QuicConnectionEnd.Closed.ByPeer.App(QuicAppErrorCode(0x10c), "going away")
         assertEquals(TransportFailure.Connect.HandshakeClosedByPeerApplication(dialed, 0x10cL, "going away"), why(closed))
     }
 
     @Test
     fun aPeerAlertOfNoApplicationProtocolIsNoCommonProtocol() {
-        val closed = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.CryptoError(120))
+        val closed = QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.CryptoError(120))
         assertEquals(NoCommonProtocol(offered), answer(closed))
     }
 
     @Test
     fun anotherPeerAlertIsTheRefusalOfThePeerNamingTheAlert() {
-        val leaf = why(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.CryptoError(40)))
+        val leaf = why(QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.CryptoError(40)))
         assertEquals(TlsFault.RefusedByPeer(TlsAlert(40), TlsIoPhase.Handshake), leaf)
     }
 
     @Test
     fun aLocalCloseOverATransportErrorIsNotATlsFailure() {
-        val leaf = why(QuicConnectionEnd.ByASide.ByLocal(QuicError.TransportParameterError))
+        val leaf = why(QuicConnectionEnd.Closed.ByUs.App(QuicError.TransportParameterError))
         assertIs<TransportFailure.Connect.Unclassified>(leaf)
     }
 
     @Test
     fun aLocalCloseOverANonCertificateAlertSaysWhatTheTableSays() {
         // protocol_version fails the same way on every try: the stack's own failure, never retried as a transient one.
-        val leaf = why(QuicConnectionEnd.ByASide.ByLocal(QuicError.CryptoError(70)))
+        val leaf = why(QuicConnectionEnd.Closed.ByUs.App(QuicError.CryptoError(70)))
         assertIs<TlsFault.Platform>(leaf)
         assertEquals<Retry>(Retry.NotAsIs, leaf.kind.retry)
     }
 
     @Test
     fun aStatelessResetIsAPeerThatForgotTheHandshake() {
-        assertEquals(TransportFailure.Connect.ResetWhileConnecting(dialed), why(QuicConnectionEnd.Network.NoErrorRecorded))
+        assertEquals(TransportFailure.Connect.ResetWhileConnecting(dialed), why(QuicConnectionEnd.Network.Unexplained))
     }
 
     /** A system has one word for a device without a network and for one address that no network leads to: the device's own word decides. */
@@ -102,12 +102,12 @@ class DialFailureAnswersTests {
     fun aDialThatHadNoWayIsOfflineOnlyWhereTheDeviceSaysSo() {
         val noWay =
             listOf(
-                QuicConnectionEnd.Network.NoUsablePath,
-                QuicConnectionEnd.Network.NoWayBack,
-                QuicConnectionEnd.Network.LocalAddressGone,
-                QuicConnectionEnd.Network.Lost,
-                QuicConnectionEnd.Refused.HandshakeSend(progress, QuicSendRefusal.NetworkUnreachable),
-                QuicConnectionEnd.Refused.HandshakeSend(progress, QuicSendRefusal.HostUnreachable),
+                QuicConnectionEnd.Network.Gone.NoPathLeft,
+                QuicConnectionEnd.Network.Gone.AddressGone(QuicEndedAfter.NoWayBack),
+                QuicConnectionEnd.Network.Gone.AddressGone(QuicEndedAfter.IdleTime),
+                QuicConnectionEnd.Network.Gone.NoNetwork,
+                QuicConnectionEnd.Refused.BySystem.NothingSent(progress, QuicSendRefusal.NetworkUnreachable),
+                QuicConnectionEnd.Refused.BySystem.NothingSent(progress, QuicSendRefusal.HostUnreachable),
             )
 
         fun kind(
@@ -119,8 +119,8 @@ class DialFailureAnswersTests {
             assertEquals<FailureKind>(FailureKind.offline, kind(end, DeviceNetwork.None), "$end")
             assertEquals<FailureKind>(FailureKind.noConnection, kind(end, DeviceNetwork.Some), "$end")
         }
-        val port = QuicConnectionEnd.Refused.HandshakeSend(progress, QuicSendRefusal.PortUnreachable)
-        for (end in listOf(port, QuicConnectionEnd.Network.NoErrorRecorded, QuicConnectionEnd.TimedOut.Handshake(progress))) {
+        val port = QuicConnectionEnd.Refused.BySystem.NothingSent(progress, QuicSendRefusal.PortUnreachable)
+        for (end in listOf(port, QuicConnectionEnd.Network.Unexplained, QuicConnectionEnd.TimedOut.Handshake(progress))) {
             assertEquals(false, end.hadNoWay, "$end")
             for (network in DeviceNetwork.entries) assertEquals(answer(end), end.dialFailure(offered, dialed, network), "$end")
         }
@@ -129,11 +129,11 @@ class DialFailureAnswersTests {
     /** Offline is what this device says of itself: a way that is gone while it has a network is not. */
     @Test
     fun onlyALostNetworkIsNoNetwork() {
-        assertEquals(TransportFailure.Connect.NetworkUnreachable(dialed), why(QuicConnectionEnd.Network.Lost))
+        assertEquals(TransportFailure.Connect.NetworkUnreachable(dialed), why(QuicConnectionEnd.Network.Gone.NoNetwork))
         for (end in listOf(
-            QuicConnectionEnd.Network.NoUsablePath,
-            QuicConnectionEnd.Network.NoWayBack,
-            QuicConnectionEnd.Network.LocalAddressGone,
+            QuicConnectionEnd.Network.Gone.NoPathLeft,
+            QuicConnectionEnd.Network.Gone.AddressGone(QuicEndedAfter.NoWayBack),
+            QuicConnectionEnd.Network.Gone.AddressGone(QuicEndedAfter.IdleTime),
         )) {
             assertEquals(TransportFailure.Connect.HostUnreachable(dialed), why(end), "$end")
         }
@@ -142,7 +142,7 @@ class DialFailureAnswersTests {
     /** A firewall that refuses the datagrams is something a person changes, as it is where TCP is refused. */
     @Test
     fun datagramsThatThisSystemRefusesNeedTheUser() {
-        val leaf = why(QuicConnectionEnd.Refused.HandshakeSend(progress, QuicSendRefusal.PermissionDenied))
+        val leaf = why(QuicConnectionEnd.Refused.BySystem.NothingSent(progress, QuicSendRefusal.PermissionDenied))
         assertEquals(TransportFailure.Connect.AccessDenied(dialed, NetworkAccess.SystemPolicy), leaf)
         assertEquals<FailureKind>(FailureKind.needsUser(UserAction.ChangeSystemPolicy), leaf.kind)
     }
@@ -150,14 +150,14 @@ class DialFailureAnswersTests {
     /** The loop's owner stopped it: nothing went wrong that anybody must hear of. */
     @Test
     fun aStoppedLoopIsNoFault() {
-        assertEquals<FailureKind>(FailureKind.stopped, answer(QuicConnectionEnd.OurFailure.LoopStopped).kind)
+        assertEquals<FailureKind>(FailureKind.stopped, answer(QuicConnectionEnd.Closed.ByUs.LoopStopped).kind)
     }
 
     @Test
     fun refusedIsOnlyAnIcmpPortUnreachable() {
         assertEquals(
             TransportFailure.Connect.Refused(dialed),
-            why(QuicConnectionEnd.Refused.HandshakeSend(progress, QuicSendRefusal.PortUnreachable)),
+            why(QuicConnectionEnd.Refused.BySystem.NothingSent(progress, QuicSendRefusal.PortUnreachable)),
         )
     }
 

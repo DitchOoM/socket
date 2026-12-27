@@ -2,6 +2,7 @@ package com.ditchoom.file
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.testkit.FileContract
 import com.ditchoom.io.testkit.FileRig
 import com.ditchoom.outcome.Outcome

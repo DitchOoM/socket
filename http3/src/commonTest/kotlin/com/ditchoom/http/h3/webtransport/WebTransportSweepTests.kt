@@ -157,7 +157,7 @@ class WebTransportSweepTests {
         rig: WebTransportRig,
         datagrams: FakeDatagrams,
     ) {
-        datagrams.endWith(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError))
+        datagrams.endWith(QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError))
         rig.end()
     }
 

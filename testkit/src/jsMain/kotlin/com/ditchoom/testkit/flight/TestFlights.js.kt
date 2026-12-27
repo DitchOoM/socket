@@ -76,7 +76,7 @@ internal actual fun writeBytesFile(
 internal actual fun readBytesFile(
     path: String,
     memory: com.ditchoom.buffer.BufferFactory,
-): com.ditchoom.buffer.PlatformBuffer = throw RecordingFileUnreadable(path)
+): com.ditchoom.buffer.PlatformBuffer = throw RecordingFileUnreadable(filePathOf(path))
 
 internal actual fun appendText(
     path: String,

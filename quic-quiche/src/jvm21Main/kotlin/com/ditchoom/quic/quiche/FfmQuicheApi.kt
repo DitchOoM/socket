@@ -1188,6 +1188,21 @@ internal class FfmQuicheApi private constructor(
         pathAddr: Long,
     ): Int = ConfigCalls.hLoadKey.invokeExact(config.handle, pathAddr) as Int
 
+    override fun configUsePemIdentity(
+        config: QuicheConfig,
+        chainAddr: Long,
+        chainLen: Int,
+        keyAddr: Long,
+        keyLen: Int,
+    ): Int = ConfigCalls.hUsePemIdentity.invokeExact(config.handle, chainAddr, chainLen.toLong(), keyAddr, keyLen.toLong()) as Int
+
+    override fun configUsePkcs12Identity(
+        config: QuicheConfig,
+        storeAddr: Long,
+        storeLen: Int,
+        passwordAddr: Long,
+    ): Int = ConfigCalls.hUsePkcs12Identity.invokeExact(config.handle, storeAddr, storeLen.toLong(), passwordAddr) as Int
+
     override fun configLoadVerifyLocationsFromFile(
         config: QuicheConfig,
         pathAddr: Long,

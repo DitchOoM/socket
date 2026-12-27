@@ -12,7 +12,6 @@ import com.ditchoom.network.NetworkInterfaceInfo
 import com.ditchoom.network.listNetworkInterfaces
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.PathKey
@@ -28,6 +27,7 @@ import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,7 +43,7 @@ import kotlin.test.fail
  */
 class ZonedAddressDialTests {
     private val alpn = Alpn("test")
-    private val options = coreTestOptions.withPeerVerification(PeerVerification.Skipped)
+    private val options = coreTestOptions.withCertificateCheck(CertificateCheck.Skipped)
 
     /** A link-local address of this host that it reaches itself on: Darwin's loopback has one; elsewhere an interface's own. */
     private suspend fun linkLocal(): Pair<IpAddress.V6, NetworkInterfaceInfo>? =

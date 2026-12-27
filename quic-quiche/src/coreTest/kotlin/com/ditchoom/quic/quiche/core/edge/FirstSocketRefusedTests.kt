@@ -10,7 +10,6 @@ import com.ditchoom.io.datagram.BatchCall
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PlatformDomain
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicConnect
@@ -45,6 +44,7 @@ import com.ditchoom.transport.DeviceNetwork
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkSpec
@@ -112,7 +112,7 @@ open class FirstSocketRefusedTests {
     @Test
     fun aDialWithoutAWayToThePeerAnswersNoUsablePathWhateverTheEngineCallsIt() =
         recordedBlocking {
-            for (refusal in noWay) assertEquals(QuicConnectionEnd.Network.NoUsablePath, dialled(refusal), "$refusal")
+            for (refusal in noWay) assertEquals(QuicConnectionEnd.Network.Gone.NoPathLeft, dialled(refusal), "$refusal")
         }
 
     @Test
@@ -164,7 +164,7 @@ open class FirstSocketRefusedTests {
                             loops = loops,
                         )
                     }
-                assertEquals(QuicConnectionEnd.Network.NoUsablePath, assertIs<QuicConnect.Failed>(answer, "$answer").end)
+                assertEquals(QuicConnectionEnd.Network.Gone.NoPathLeft, assertIs<QuicConnect.Failed>(answer, "$answer").end)
             } finally {
                 loops.close()
             }
@@ -174,12 +174,12 @@ open class FirstSocketRefusedTests {
     @Test
     fun aDialWithoutAWayAsksTheDeviceForItsNetwork() =
         recordedBlocking<Unit> {
-            val noWay = QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath)
+            val noWay = QuicConnect.Failed(QuicConnectionEnd.Network.Gone.NoPathLeft)
             for (network in DeviceNetwork.entries) {
                 val told = noWay.asThisDeviceSays { network }
                 assertEquals(network, assertIs<QuicConnect.Failed>(told).network)
             }
-            val reset = QuicConnect.Failed(QuicConnectionEnd.Network.NoErrorRecorded)
+            val reset = QuicConnect.Failed(QuicConnectionEnd.Network.Unexplained)
             assertEquals(DeviceNetwork.Unsaid, assertIs<QuicConnect.Failed>(reset.asThisDeviceSays { error("asked") }).network)
             val radioOff = PinnedRadioUnavailableException(NetworkKind.Wifi, PinnedRadioUnavailable.NotAttached(1.seconds))
             val pinned = answered { throw radioOff }.asThisDeviceSays { DeviceNetwork.Some }
@@ -195,8 +195,8 @@ open class FirstSocketRefusedTests {
                 assertIs<QuicConnectionEnd.Network.SocketFailed>(endOf { throw missing }, "$missing")
                 assertIs<QuicServe.Failed>(servedOrWhyNot { throw missing }, "$missing")
             }
-            assertEquals(QuicConnectionEnd.OurFailure.LoopStopped, endOf { throw CoreLoopsClosed(LoopEnd.Closed) })
-            assertEquals(QuicConnectionEnd.OurFailure.Loop(why), endOf { throw CoreLoopsClosed(LoopEnd.PassFailed(why)) })
+            assertEquals(QuicConnectionEnd.Closed.ByUs.LoopStopped, endOf { throw CoreLoopsClosed(LoopEnd.Closed) })
+            assertEquals(QuicConnectionEnd.Crashed(why), endOf { throw CoreLoopsClosed(LoopEnd.PassFailed(why)) })
             assertIs<QuicConnectionEnd.Network.SocketFailed>(endOf { throw CoreLoopsClosed(LoopEnd.ThreadRefused(why)) })
         }
 
@@ -222,6 +222,6 @@ open class FirstSocketRefusedTests {
         val options =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
     }
 }

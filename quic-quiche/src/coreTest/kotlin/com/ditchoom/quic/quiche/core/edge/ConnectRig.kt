@@ -65,7 +65,7 @@ internal fun CoroutineScope.connectOf(
                 RETURNED
             } catch (failed: QuicCloseException) {
                 when (val end = failed.end) {
-                    is QuicConnectionEnd.Refused.ServerCertificate -> "$REFUSED ${end.refusal}"
+                    is QuicConnectionEnd.Refused.Certificate.Theirs -> "$REFUSED ${end.refusal}"
                     else -> "$FAILED ${end.describe()} ${failed.circumstance}"
                 }
             }

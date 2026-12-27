@@ -11,6 +11,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.io.Deadline
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.shared
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPreSendHold.TraceFactory
@@ -28,7 +30,6 @@ import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.Hurry
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
-import com.ditchoom.quic.quiche.resolveNetworkMonitor
 import com.ditchoom.quic.quiche.trace.TraceMemory
 import com.ditchoom.quic.quiche.trace.letGo
 import com.ditchoom.quic.tuning.UdpBatching
@@ -73,6 +74,7 @@ internal suspend fun coreConnect(
     handlers: HandlerChoice = HandlerChoice.Auto,
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     reach: (PathKey) -> PeerReach = ::reachOf,
+    network: suspend () -> NetworkMonitor = { NetworkMonitor.shared() },
 ): CoreClient {
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.
     clientVerdictOn(options, radios = radios).orRefuse()
@@ -103,7 +105,7 @@ internal suspend fun coreConnect(
         // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
         // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
         val radioWait = RadioWait(deadline.clocks.marks)
-        val ask = RouteAsk(resolveNetworkMonitor(sized.networkMonitor), routeSource)
+        val ask = RouteAsk(network(), routeSource)
         val ready =
             when (
                 val answer =

@@ -16,7 +16,6 @@ import com.ditchoom.quic.Doer
 import com.ditchoom.quic.HandshakeMilestone
 import com.ditchoom.quic.HandshakeStepTaken
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.Quic
 import com.ditchoom.quic.QuicConnected
 import com.ditchoom.quic.QuicEnded
@@ -50,6 +49,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketObserved
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -217,8 +217,8 @@ class QuicFactsTests {
         val WAIT = 10.seconds
         val options =
             QuicOptions.Default
-                .withPeerVerification(
-                    PeerVerification.Skipped,
+                .withCertificateCheck(
+                    CertificateCheck.Skipped,
                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

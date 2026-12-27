@@ -4,13 +4,13 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -40,7 +40,7 @@ class ServerHandlersOnTwoThreadsTests {
             val arrivals = AtomicInteger()
             coroutineScope {
                 connectionScope {
-                    val options = coreTestOptions.withPeerVerification(PeerVerification.Skipped)
+                    val options = coreTestOptions.withCertificateCheck(CertificateCheck.Skipped)
                     val listener =
                         bindQuic(
                             Quiche,

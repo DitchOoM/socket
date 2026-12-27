@@ -257,6 +257,6 @@ public sealed interface H3Code : WireCode {
 /** This end, with the code of a close by the peer's HTTP/3 named: it says whether the server is full. */
 internal fun QuicConnectionEnd.asHttp3End(): End =
     when (this) {
-        is QuicConnectionEnd.ByASide.ByPeerApplication -> End.PeerClosed(H3Code.decode(code.value), PeerReason.of(reason))
+        is QuicConnectionEnd.Closed.ByPeer.App -> End.PeerClosed(H3Code.decode(code.value), PeerReason.of(reason))
         else -> asEnd()
     }

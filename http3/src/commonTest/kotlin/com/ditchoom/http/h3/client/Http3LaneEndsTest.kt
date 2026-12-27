@@ -339,7 +339,7 @@ class Http3LaneEndsTest {
     @Test
     fun aRequestTheGoAwayRefusesIsNotProcessedWhateverItsStreamThrows() =
         recordedTest {
-            for (thrown in listOf(CancellationException("unnamed"), PeerConnectionGone(QuicConnectionEnd.Network.Lost))) {
+            for (thrown in listOf(CancellationException("unnamed"), PeerConnectionGone(QuicConnectionEnd.Network.Gone.NoNetwork))) {
                 withPeer { p ->
                     val events = Recorded { p.lane.standing }
                     p.lane.begin(head(), MessageContent.None, events)

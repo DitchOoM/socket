@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.QuicLargePayloadTestSuite
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 
@@ -13,7 +15,7 @@ class QuicLargePayloadTests : QuicLargePayloadTestSuite() {
         return java.io.File(url.toURI()).absolutePath
     }
 
-    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
 
     override suspend fun wrapTestBody(block: suspend () -> Unit) = skipOnMissingNativeLib(QuicLargePayloadTests::class, block)
 }

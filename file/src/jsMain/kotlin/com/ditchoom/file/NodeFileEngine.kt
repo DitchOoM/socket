@@ -10,6 +10,7 @@ import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi

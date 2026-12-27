@@ -32,7 +32,6 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -55,13 +54,16 @@ import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.lendTo
 import com.ditchoom.testkit.udp.receiveCopied
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
@@ -211,7 +213,7 @@ class JvmHttp3EarlyDataTest {
 
     private val clientOptions =
         QuicOptions.Default
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(MigrationPolicy.Manual)
 
@@ -341,7 +343,7 @@ class JvmHttp3EarlyDataTest {
                 .File(
                     (this::class.java.classLoader.getResource("certs/$name") ?: error("Test cert not found: certs/$name")).toURI(),
                 ).absolutePath
-        return QuicTlsConfig.of(path("cert.crt"), path("cert.key"))
+        return QuicTlsConfig.of(pemIdentity(pathOf(path("cert.crt")), pathOf(path("cert.key"))))
     }
 
     private companion object {

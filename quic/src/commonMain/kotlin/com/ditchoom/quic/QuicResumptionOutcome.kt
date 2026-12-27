@@ -29,12 +29,12 @@ sealed interface QuicFullHandshakeReason {
     data object NoTicketOffered : QuicFullHandshakeReason
 
     /**
-     * The client passed a ticket the engine could not load — [quicheError] is its error code — so no
+     * The client passed a ticket the engine could not load — [engineError] is its error code — so no
      * session was offered. Discard the stored ticket. Reported by the client only.
      */
     @Value
     class TicketUnusable(
-        val quicheError: Int,
+        val engineError: Int,
     ) : QuicFullHandshakeReason
 
     /**

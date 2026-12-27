@@ -8,12 +8,12 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.CertificateHashVerification
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.trust.AppleTrustSource
-import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.CertificateHash
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration.Companion.days
 import kotlin.time.TimeMark
@@ -105,7 +105,7 @@ class QuicSessionKey private constructor(
     private val trust: Trust,
 ) {
     private data class Trust(
-        val peerVerification: PeerVerification,
+        val certificateCheck: CertificateCheck,
         val anchors: List<String>,
         val hashes: List<CertificateHash>,
         val hashVerification: CertificateHashVerification,
@@ -136,7 +136,7 @@ class QuicSessionKey private constructor(
                 port.number,
                 options.applicationProtocols,
                 Trust(
-                    options.peerVerification,
+                    options.certificateCheck,
                     options.trustedCaCertificatesPem,
                     options.serverCertificateHashes,
                     options.certificateHashVerification,

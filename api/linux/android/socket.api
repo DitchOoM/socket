@@ -3101,11 +3101,11 @@ public abstract interface class com/ditchoom/transport/TrustStoreUsed {
 }
 
 public final class com/ditchoom/transport/TrustStoreUsed$CaFile : com/ditchoom/transport/TrustStoreUsed {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;I)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
-	public final fun getDirectory ()Ljava/lang/String;
-	public final fun getFile ()Ljava/lang/String;
+	public final fun getDirectory-4gSFs_A ()Ljava/lang/String;
+	public final fun getFile-4gSFs_A ()Ljava/lang/String;
 	public final fun getRoots ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -3121,10 +3121,10 @@ public final class com/ditchoom/transport/TrustStoreUsed$DefaultPaths : com/ditc
 }
 
 public final class com/ditchoom/transport/TrustStoreUsed$KeyStoreFile : com/ditchoom/transport/TrustStoreUsed {
-	public fun <init> (Ljava/lang/String;I)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
-	public final fun getFile ()Ljava/lang/String;
+	public final fun getFile-4gSFs_A ()Ljava/lang/String;
 	public final fun getRoots ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -3155,10 +3155,10 @@ public final class com/ditchoom/transport/TrustStoreUsed$SystemAnchors : com/dit
 }
 
 public final class com/ditchoom/transport/TrustStoreUsed$UnreadableKeyStoreFile : com/ditchoom/transport/TrustStoreUsed {
-	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
-	public final fun getFile ()Ljava/lang/String;
+	public final fun getFile-4gSFs_A ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3238,6 +3238,19 @@ public final class com/ditchoom/transport/tls/CertificateCheck$Skipped : com/dit
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/CertificateHash {
+	public static final field Companion Lcom/ditchoom/transport/tls/CertificateHash$Companion;
+	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/CertificateHash$Companion {
+	public final fun sha256-ijl6eEc (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/transport/tls/ClientAuth {
@@ -3337,6 +3350,15 @@ public final class com/ditchoom/transport/tls/MinimumTlsVersion : java/lang/Enum
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/tls/MinimumTlsVersion;
 	public static fun values ()[Lcom/ditchoom/transport/tls/MinimumTlsVersion;
+}
+
+public final class com/ditchoom/transport/tls/NotACertificateHash : com/ditchoom/outcome/Failure {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getSize-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/transport/tls/PeerCertificates {

@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.asTheAppThrewIt
 import com.ditchoom.io.decode.threadAllocatedBytes
 import com.ditchoom.io.decode.threadAllocationMeasured
 import com.ditchoom.io.loop.Queue
@@ -204,7 +205,7 @@ internal class StreamInbox(
         val measure = threadAllocationMeasured && connection.counts.callbackCalled() % LoopCallbackWatch.sampleEvery() == 0L
         val began = clock.now().raw
         val allocatedBefore = if (measure) threadAllocatedBytes() else 0L
-        userCode(failed = { thrown -> reportOnThisThread(thrown) }) { deliverOnLane() }
+        userCode(failed = { thrown -> reportOnThisThread(thrown.asTheAppThrewIt()) }) { deliverOnLane() }
         val allocated = if (measure) threadAllocatedBytes() - allocatedBefore else 0L
         val took = clock.now().raw - began
         if (measure) allocationOf(allocated)

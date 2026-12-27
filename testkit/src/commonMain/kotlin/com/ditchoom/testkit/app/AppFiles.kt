@@ -1,6 +1,8 @@
 package com.ditchoom.testkit.app
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.file.path.FilePath
+import com.ditchoom.testkit.flight.filePathOf
 import com.ditchoom.testkit.flight.flightDirectory
 import com.ditchoom.testkit.flight.makeDirectories
 import com.ditchoom.testkit.flight.writeBytesFile
@@ -12,25 +14,25 @@ import com.ditchoom.testkit.flight.writeBytesFile
  */
 interface AppFiles {
     /** Where files of real bytes that were not scrubbed are kept: a build directory the repository ignores. */
-    val rawDirectory: String
+    val rawDirectory: FilePath
 
     /** Writes [bytes] (from position to limit, not moved) to [path], and its folders; false when it could not be written. */
     fun write(
-        path: String,
+        path: FilePath,
         bytes: ReadBuffer,
     ): Boolean
 
     /** The files of this platform. */
     object Disk : AppFiles {
-        override val rawDirectory: String get() = flightDirectory() + "/app-recordings"
+        override val rawDirectory: FilePath get() = filePathOf(flightDirectory() + "/app-recordings")
 
         override fun write(
-            path: String,
+            path: FilePath,
             bytes: ReadBuffer,
         ): Boolean {
-            val folder = path.substringBeforeLast('/', "")
+            val folder = path.text.substringBeforeLast('/', "")
             if (folder.isNotEmpty() && !makeDirectories(folder)) return false
-            return writeBytesFile(path, bytes)
+            return writeBytesFile(path.text, bytes)
         }
     }
 }

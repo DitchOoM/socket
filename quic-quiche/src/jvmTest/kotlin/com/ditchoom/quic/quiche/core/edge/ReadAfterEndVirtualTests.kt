@@ -13,7 +13,6 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
@@ -27,6 +26,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.concurrent.Volatile
 import kotlin.test.Test
@@ -48,7 +48,7 @@ class ReadAfterEndVirtualTests {
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 

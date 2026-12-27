@@ -42,7 +42,7 @@ class WebTransportDatagramDemuxTests {
     @AfterTest
     fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
 
-    private val ended = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
+    private val ended = QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError)
     private val table = testSessions(limit = WebTransportSessionLimit(8u))
 
     private fun datagram(vararg bytes: Int): ReadBuffer {

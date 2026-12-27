@@ -5,7 +5,6 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.quic.AcceptQueueLength
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
@@ -13,9 +12,12 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.testkit.evidence.PerfEvidence
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -240,10 +242,10 @@ class QuicRetainedMemoryTest {
         val options =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withAcceptQueue((AcceptQueueLength.of(WARM_UP + many) as AcceptQueueLength.Made.Ok).length)
-        val tls = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
+        val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
         val served = serveQuic(tls, options, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val listener = (served as? QuicServe.Serving)?.value ?: fail("not serving: $served")
         val serving = scope.launch { if (mode != "ends-unread") listener.serve { echoConnection(this) } }

@@ -67,7 +67,7 @@ Check the origin when only your own pages may connect: a browser lets any page d
 `serveWebTransport` serves nothing else. It takes a QUIC listener and not a port, so it also serves a listener that has no
 port of its own, one a relay hands out:
 
-```kotlin
+```kotlin given="identity: TlsIdentity"
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.server.forWebTransportServer
@@ -78,7 +78,7 @@ bindQuic(
     Quiche,
     at = BindTo.Ephemeral,
     alpn = Alpn(Http3Alpn),
-    tls = QuicTlsConfig.of("cert.pem", "key.pem"),
+    tls = QuicTlsConfig.of(identity),
     options = QuicOptions.Default.forWebTransportServer(),
 ) {
     serveWebTransport { offer ->
@@ -99,7 +99,7 @@ bindQuic(
 
 A server that answers HTTP/3 requests on the same port is `bindHttp3` with an `onWebTransport`, which gets the same offers:
 
-```kotlin
+```kotlin given="identity: TlsIdentity"
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
@@ -111,7 +111,7 @@ import com.ditchoom.sansio.Fields
 
 bindHttp3(
     Quiche,
-    tls = QuicTlsConfig.of("cert.pem", "key.pem"),
+    tls = QuicTlsConfig.of(identity),
     at = BindTo.Ephemeral,
     options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))),
     onWebTransport = { offer -> offer.accept { awaitEnd() } },

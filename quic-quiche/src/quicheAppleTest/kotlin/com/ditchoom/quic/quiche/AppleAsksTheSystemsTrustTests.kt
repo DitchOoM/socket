@@ -7,23 +7,27 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.fromHexString
+import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.CertificateHashVerification
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.trust.AppleTrustSource
-import com.ditchoom.quic.trust.CertificateHash
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.ClientTrust
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +53,10 @@ import kotlin.time.Duration.Companion.seconds
  *  4. set it to "Never Trust": a new client is refused. Delete the root again.
  */
 class AppleAsksTheSystemsTrustTests {
-    private val hash = CertificateHash(BufferFactory.deterministic().fromHexString("00".repeat(32)))
+    /** The shape of an anchor: which side judges a chain is decided before its bytes are read. */
+    private val anchor = "-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n"
+
+    private val hash = CertificateHash.sha256(BufferFactory.deterministic().fromHexString("00".repeat(32))).fold({ it }, { error("$it") })
 
     private fun assertAsksTheSystem(options: QuicOptions): Unit = assertSame(appleSystemChainTrust, platformChainTrust(options))
 
@@ -61,7 +68,7 @@ class AppleAsksTheSystemsTrustTests {
 
     @Test
     fun rootsOfTheCallersOwnAreCheckedInTheHandshake() =
-        assertCheckedInTheHandshake(QuicOptions.Default.withTrustedCaCertificatesPem(listOf("PEM")))
+        assertCheckedInTheHandshake(QuicOptions.Default.withTrust(ClientTrust.Anchors(anchor.toReadBuffer())))
 
     @Test
     fun theBundledRootsAreCheckedInTheHandshake() =
@@ -76,7 +83,7 @@ class AppleAsksTheSystemsTrustTests {
 
     @Test
     fun noCheckAskedForIsNoQuestionForTheSystem() =
-        assertCheckedInTheHandshake(QuicOptions.Default.withPeerVerification(PeerVerification.Skipped))
+        assertCheckedInTheHandshake(QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped))
 
     /**
      * A server whose certificate a list of roots vouches for and the system does not: `SSL_CERT_FILE` names the file
@@ -88,7 +95,7 @@ class AppleAsksTheSystemsTrustTests {
             AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleAsksTheSystemsTrustTests::class) {
                 AppleSecTrustProbe.runningOnlyWhenSecTrustWorks(AppleAsksTheSystemsTrustTests::class) {
                     val certificate = AppleTestCerts.requireGenerated("localhost.crt")
-                    val tls = QuicTlsConfig.of(certificate, AppleTestCerts.requireGenerated("localhost.key"))
+                    val tls = QuicTlsConfig.of(pemIdentity(pathOf(certificate), pathOf(AppleTestCerts.requireGenerated("localhost.key"))))
                     val refused = withRootsFile(certificate) { withContext(Dispatchers.Default) { connectTo(tls) } }
                     val chain = assertIs<TrustFailure.Chain>(assertIs<Untrusted>(refused, "the system does not know this server").why)
                     assertIs<PeerCertificateRejection.UntrustedBySystem>(chain.rejection)

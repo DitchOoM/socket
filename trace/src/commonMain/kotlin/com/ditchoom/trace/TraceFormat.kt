@@ -7,6 +7,7 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.trace.net.TracedBlockReason
 import com.ditchoom.trace.net.TracedCapability
@@ -18,6 +19,7 @@ import com.ditchoom.trace.net.TracedNetworkState
 import com.ditchoom.trace.net.TracedResolution
 import com.ditchoom.trace.osnet.decodeOsNetworkFacts
 import com.ditchoom.transport.ExperimentalDatagramApi
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import com.ditchoom.transport.Liveness as TransportLiveness
 
@@ -163,15 +165,15 @@ internal fun encodeTraceLine(event: TraceEvent): String =
             }
             is TraceEvent.QlogUnavailable -> {
                 append("QLOG_UNAVAILABLE ")
-                append(flattenLine(event.path))
+                append(flattenLine(event.path.text))
             }
             is TraceEvent.QlogRefused -> {
                 append("QLOG_REFUSED ")
-                append(flattenLine(event.path))
+                append(flattenLine(event.path.text))
             }
             is TraceEvent.TrafficSecretsRefused -> {
                 append("TRAFFIC_SECRETS_REFUSED ")
-                append(flattenLine(event.path))
+                append(flattenLine(event.path.text))
             }
             is TraceEvent.TimerFired -> append("TIMER_FIRED")
             is TraceEvent.Op -> {
@@ -276,6 +278,14 @@ internal class TracePathFamilyMalformed(
     val family: String,
     val path: String,
 ) : IllegalArgumentException()
+
+/** The event about the file named by [text]. A recording of an older version may hold a name no file can have: its line is kept as it is. */
+private inline fun ofFile(
+    at: Duration,
+    kind: String,
+    text: String,
+    event: (Duration, FilePath) -> TraceEvent,
+): TraceEvent = FilePath.of(text).fold({ event(at, it) }, { TraceEvent.Unrecognized(at, kind, text) })
 
 internal fun decodeTraceLine(line: String): TraceEvent {
     val afterVersion =
@@ -398,9 +408,9 @@ internal fun decodeTraceLine(line: String): TraceEvent {
             TraceEvent.NetCapability(at, TracedCapability(decodeMechanism(mechanism), decodeResolution(resolution)))
         }
         "LIVENESS" -> TraceEvent.Liveness(at, TransportLiveness.Result.valueOf(fields))
-        "QLOG_REFUSED" -> TraceEvent.QlogRefused(at, fields)
-        "QLOG_UNAVAILABLE" -> TraceEvent.QlogUnavailable(at, fields)
-        "TRAFFIC_SECRETS_REFUSED" -> TraceEvent.TrafficSecretsRefused(at, fields)
+        "QLOG_REFUSED" -> ofFile(at, eventName, fields, TraceEvent::QlogRefused)
+        "QLOG_UNAVAILABLE" -> ofFile(at, eventName, fields, TraceEvent::QlogUnavailable)
+        "TRAFFIC_SECRETS_REFUSED" -> ofFile(at, eventName, fields, TraceEvent::TrafficSecretsRefused)
         "TIMER_FIRED" -> TraceEvent.TimerFired(at)
         "OP" -> {
             val f = fields.split(' ')

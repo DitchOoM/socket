@@ -1,6 +1,7 @@
 package com.ditchoom.quic.trace
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.testshared.pathOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -19,7 +20,7 @@ class QlogDirectoryTests {
         connectionSegments: Int = 3,
         directoryBytes: Long = 1_000_000,
         directoryConnections: Int = 100,
-    ) = QlogDirectory("/qlog", QlogBudget.of(segmentBytes.bytes, connectionSegments, directoryBytes.bytes, directoryConnections)) {
+    ) = QlogDirectory(pathOf("/qlog"), QlogBudget.of(segmentBytes.bytes, connectionSegments, directoryBytes.bytes, directoryConnections)) {
         events +=
             it
     }
@@ -53,7 +54,7 @@ class QlogDirectoryTests {
     private fun QlogDirectory.names(): List<String> = retained().map { it.name }
 
     private fun QlogDirectory.files(name: String): List<String> =
-        retained().single { it.name == name }.files.map { it.path.substringAfterLast('/') }
+        retained().single { it.name == name }.files.map { it.path.text.substringAfterLast('/') }
 
     @Test
     fun aConnectionPastItsSegmentsKeepsItsHeadAndItsLatest() {
@@ -70,7 +71,7 @@ class QlogDirectoryTests {
         )
         assertEquals(
             listOf("conn-0001_seg0002.sqlog", "conn-0001_seg0003.sqlog", "conn-0001_seg0004.sqlog"),
-            dropped.map { it.path.substringAfterLast('/') },
+            dropped.map { it.path.text.substringAfterLast('/') },
             "every dropped middle segment is handed back for deletion, oldest first",
         )
         val truncated = events.filterIsInstance<QlogEvent.Truncated>()
@@ -151,7 +152,7 @@ class QlogDirectoryTests {
 
         assertIs<QlogStep.Keep>(conn.observe(50_000.bytes), "a record quiche will not rotate must stop asking")
         assertEquals(listOf("conn-0001.sqlog"), dir.files("conn-0001"))
-        assertEquals(QlogEvent.RotationRefused("conn-0001", "/qlog/conn-0001_seg0002.sqlog"), events.last())
+        assertEquals(QlogEvent.RotationRefused("conn-0001", pathOf("/qlog/conn-0001_seg0002.sqlog")), events.last())
     }
 
     @Test
@@ -159,10 +160,10 @@ class QlogDirectoryTests {
         val dir = directory(segmentBytes = 10_000, connectionSegments = 100, directoryBytes = 50_000)
         dir.adopt(
             listOf(
-                QlogFile("/qlog/quiche-server-aa.sqlog", 10_000.bytes),
-                QlogFile("/qlog/quiche-server-aa_seg0002.sqlog", 10_000.bytes),
-                QlogFile("/qlog/quiche-server-aa_seg0003.sqlog", 10_000.bytes),
-                QlogFile("/qlog/qlog-budget.log", 99_999.bytes),
+                QlogFile(pathOf("/qlog/quiche-server-aa.sqlog"), 10_000.bytes),
+                QlogFile(pathOf("/qlog/quiche-server-aa_seg0002.sqlog"), 10_000.bytes),
+                QlogFile(pathOf("/qlog/quiche-server-aa_seg0003.sqlog"), 10_000.bytes),
+                QlogFile(pathOf("/qlog/qlog-budget.log"), 99_999.bytes),
             ),
         )
         assertEquals(QlogEvent.Inherited(connections = 1, files = 3, bytes = 30_000.bytes), events.single())
@@ -185,9 +186,9 @@ class QlogDirectoryTests {
         val dir = directory(segmentBytes = 10_000, connectionSegments = 100, directoryBytes = 50_000)
         dir.adopt(
             listOf(
-                QlogFile("D:\\qlog\\quiche-server-aa.sqlog", 10_000.bytes),
-                QlogFile("D:\\qlog\\quiche-server-aa_seg0002.sqlog", 10_000.bytes),
-                QlogFile("D:\\qlog\\qlog-budget.log", 99_999.bytes),
+                QlogFile(pathOf("D:\\qlog\\quiche-server-aa.sqlog"), 10_000.bytes),
+                QlogFile(pathOf("D:\\qlog\\quiche-server-aa_seg0002.sqlog"), 10_000.bytes),
+                QlogFile(pathOf("D:\\qlog\\qlog-budget.log"), 99_999.bytes),
             ),
         )
         assertEquals(QlogEvent.Inherited(connections = 1, files = 2, bytes = 20_000.bytes), events.single())
@@ -241,5 +242,17 @@ class QlogDirectoryTests {
         assertEquals(2, budget.connectionSegments)
         assertEquals((2 * QlogBudget.MIN_SEGMENT_BYTES).bytes, budget.directoryBytes)
         assertEquals(1, budget.directoryConnections)
+    }
+
+    /** `..` would put the record outside the directory, whose budget it then escapes. */
+    @Test
+    fun aNameThatMakesNoFileInTheDirectoryIsRefusedAndTakesNoRoom() {
+        val events = mutableListOf<QlogEvent>()
+        val directory = QlogDirectory(pathOf("/qlog"), QlogBudget.of(1000.bytes, 3, 10_000.bytes, 4)) { events += it }
+        for (name in listOf("../conn-0001", "conn\u0000")) {
+            assertEquals(QlogOpening.Refused(QlogRefusal.NoFileName), directory.open(name))
+            assertEquals(QlogEvent.Refused(name, QlogRefusal.NoFileName), events.last())
+        }
+        assertEquals(emptyList(), directory.retained())
     }
 }

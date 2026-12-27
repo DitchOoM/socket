@@ -20,11 +20,13 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportSession
 import kotlinx.coroutines.withTimeout
@@ -42,8 +44,8 @@ class NativeWebTransportResetCodeTest {
         return java.io.File(url.toURI()).absolutePath
     }
 
-    private val tls = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
-    private val client = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
+    private val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
+    private val client = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
     private val sessions = SessionOwner()
 
     @AfterTest
@@ -64,7 +66,7 @@ class NativeWebTransportResetCodeTest {
             Quiche,
             tls = tls,
             at = BindTo.Ephemeral,
-            quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
+            quicOptions = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped),
             options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
             onWebTransport = { offer ->
                 offer.accept {

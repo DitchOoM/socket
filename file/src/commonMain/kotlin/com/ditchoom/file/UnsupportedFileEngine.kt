@@ -1,6 +1,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.Outcome
 

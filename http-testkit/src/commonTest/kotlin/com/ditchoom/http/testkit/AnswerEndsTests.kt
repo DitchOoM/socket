@@ -7,6 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.http
@@ -20,6 +21,7 @@ import com.ditchoom.testkit.app.AppReplay
 import com.ditchoom.testkit.app.RealBytes
 import com.ditchoom.testkit.app.recordAppOn
 import com.ditchoom.testkit.app.replayApp
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -109,7 +111,7 @@ class AnswerEndsTests {
         runTest {
             val files = ScrubbedFiles()
             val saved =
-                recordAppOn(cannedNetwork(Streamed), "streamed.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) {
+                recordAppOn(cannedNetwork(Streamed), pathOf("streamed.rec"), HttpPeer.Default, files = files, where = RunsWhere.Local) {
                     val owner = ConnectionScope(backgroundScope, config)
                     val http = owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = httpSettings)
                     Shop(http).place("{}").text()
@@ -185,16 +187,16 @@ class AnswerEndsTests {
 internal class ScrubbedFiles : AppFiles {
     val written = LinkedHashMap<String, PlatformBuffer>()
 
-    override val rawDirectory: String = "scratch/raw"
+    override val rawDirectory: FilePath = pathOf("scratch/raw")
 
     override fun write(
-        path: String,
+        path: FilePath,
         bytes: ReadBuffer,
     ): Boolean {
         val copy = BufferFactory.managed().allocate(maxOf(1, bytes.remaining()).bytes)
         copy.write(bytes.slice())
         copy.resetForRead()
-        written[path] = copy
+        written[path.text] = copy
         return true
     }
 }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.tcp.linux.SSL
 import com.ditchoom.tcp.linux.SSL_CTX
 import com.ditchoom.tcp.linux.SSL_CTX_free
@@ -49,7 +50,14 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 internal class CaLocation(
     val file: String,
     val directory: String,
-)
+) {
+    /** These roots in use, [roots] of them read from [file]. */
+    fun used(roots: Int): TrustStoreUsed =
+        FilePath.of(file).fold(
+            { file -> FilePath.of(directory).fold({ TrustStoreUsed.CaFile(file, it, roots) }, { TrustStoreUsed.NotReported }) },
+            { TrustStoreUsed.NotReported },
+        )
+}
 
 /** Debian/Ubuntu, RHEL/Fedora/CentOS, OpenSUSE, Alpine/Arch. */
 internal val CA_LOCATIONS =
@@ -180,7 +188,7 @@ internal class LinuxTlsContext(
     private fun loadTrust(locations: List<CaLocation>): TrustStoreUsed {
         for (location in locations) {
             if (SSL_CTX_load_verify_locations(pointer, location.file, location.directory) == 1) {
-                return TrustStoreUsed.CaFile(location.file, location.directory, ssl_ctx_root_count(pointer))
+                return location.used(ssl_ctx_root_count(pointer))
             }
         }
         if (SSL_CTX_set_default_verify_paths(pointer) == 1) return TrustStoreUsed.DefaultPaths(ssl_ctx_root_count(pointer))

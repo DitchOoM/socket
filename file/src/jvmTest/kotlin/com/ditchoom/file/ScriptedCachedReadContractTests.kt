@@ -3,6 +3,7 @@ package com.ditchoom.file
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.testkit.DirectorySyncSupport
 import com.ditchoom.io.testkit.FileContract
 import com.ditchoom.io.testkit.FileRig

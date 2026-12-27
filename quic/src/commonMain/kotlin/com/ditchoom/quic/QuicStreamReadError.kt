@@ -21,6 +21,7 @@ import com.ditchoom.outcome.Value
  * on every read, and those have opposite fixes. So these errors are thrown, as the write path throws
  * ([QuicStreamException]), and only the peer's own end is an `Outcome` failure.
  */
+@InternalQuicApi
 sealed interface QuicStreamReadError {
     /**
      * `QUICHE_ERR_INVALID_STREAM_STATE` (-7): the stream is not in a state quiche can read from.
@@ -57,6 +58,7 @@ sealed interface QuicStreamReadError {
  * Bytes the transport already delivered still outrank it: a read drains anything quiche already handed
  * over before raising this, so buffered data is never lost to a failure that arrives behind it.
  */
+@InternalQuicApi
 class QuicStreamReadException(
     val streamId: QuicStreamId,
     val error: QuicStreamReadError,

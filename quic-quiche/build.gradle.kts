@@ -3199,6 +3199,7 @@ val generateQuicHarnessConfig =
                     append("// Generated from test-harness/harness.env — DO NOT EDIT.\n")
                     append("@file:Suppress(\"ktlint:standard:property-naming\")\n\n")
                     append("package com.ditchoom.quic.quiche.harness\n\n")
+                    append("import com.ditchoom.file.path.FilePath\n")
                     append("import com.ditchoom.testsuite.quic.readHarnessCaCertPem\n\n")
                     append("/**\n")
                     append(" * QUIC echo endpoint exposed by the local docker-compose harness.\n")
@@ -3219,7 +3220,8 @@ val generateQuicHarnessConfig =
                     append("     */\n")
                     append("    val caCertPem: String? get() =\n")
                     append("        (0..4).firstNotNullOfOrNull { up ->\n")
-                    append("            readHarnessCaCertPem(\"../\".repeat(up) + \"test-harness/tls/certs/ca.crt\")\n")
+                    append("            FilePath.of(\"../\".repeat(up) + \"test-harness/tls/certs/ca.crt\")\n")
+                    append("                .fold({ readHarnessCaCertPem(it) }, { null })\n")
                     append("        }\n")
                     append("}\n")
                 },

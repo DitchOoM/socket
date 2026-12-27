@@ -9,7 +9,6 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -54,7 +53,6 @@ class CoreConnectivityTraceTests {
                     val migratedTo = NetworkId.Link(NetworkKind.Wifi, 9L)
                     val options =
                         coreTestOptions
-                            .withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
                             .withMigration(MigrationPolicy.Manual)
                             .withTrace(
                                 Tracing.Captured(
@@ -66,7 +64,14 @@ class CoreConnectivityTraceTests {
                                 ),
                             )
                     val client =
-                        connectCore(realClock, server.port, options = options, factory = BufferFactory.Default, loops = realClock.loops)
+                        connectCore(
+                            realClock,
+                            server.port,
+                            options = options,
+                            factory = BufferFactory.Default,
+                            loops = realClock.loops,
+                            network = { monitor },
+                        )
                     echoOver(client.connection.openStream(), ByteArray(PAYLOAD) { it.toByte() })
 
                     // One change at a time: the monitor's single state flow conflates.

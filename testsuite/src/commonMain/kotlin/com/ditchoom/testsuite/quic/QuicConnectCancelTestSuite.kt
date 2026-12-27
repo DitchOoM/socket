@@ -2,11 +2,11 @@ package com.ditchoom.testsuite.quic
 
 import com.ditchoom.address.Dial
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +56,7 @@ abstract class QuicConnectCancelTestSuite {
 
     private val options =
         QuicOptions.Default
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     /** What one attempt saw of the connect. */

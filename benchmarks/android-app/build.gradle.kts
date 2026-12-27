@@ -144,6 +144,7 @@ val libraryModules =
     listOf(
         ":",
         ":io",
+        ":file-path",
         ":file",
         ":network-monitor",
         ":transport-network",

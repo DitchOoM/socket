@@ -17,7 +17,6 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
@@ -30,6 +29,7 @@ import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheStreamIter
 import com.ditchoom.quic.read
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -296,7 +296,7 @@ class ReadMemoryAtRestVirtualTests {
         val OPTIONS =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withPmtuDiscovery(PmtuDiscovery.Off)
                 .withIncomingStreams(IncomingStreams.Accept())
 

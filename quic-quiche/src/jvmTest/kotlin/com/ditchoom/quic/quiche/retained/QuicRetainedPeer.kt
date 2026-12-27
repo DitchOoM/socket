@@ -9,7 +9,6 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
@@ -24,8 +23,11 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import kotlin.time.Duration.Companion.minutes
@@ -73,11 +75,11 @@ internal object QuicRetainedPeer {
         val options =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
         recordedBlocking {
             serveQuic(
-                QuicTlsConfig.of(certificate, key),
+                QuicTlsConfig.of(pemIdentity(pathOf(certificate), pathOf(key))),
                 options,
                 BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
             ) { listener ->
@@ -120,7 +122,7 @@ internal object QuicRetainedPeer {
 internal val retainedClientOptions =
     QuicOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-        .withPeerVerification(PeerVerification.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
 
 /** Connects to a server on loopback [port], sends one byte on a stream, reads it back and finishes the stream: the connection is then idle. */

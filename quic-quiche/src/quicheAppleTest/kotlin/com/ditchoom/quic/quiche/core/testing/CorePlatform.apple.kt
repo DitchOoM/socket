@@ -11,6 +11,8 @@ import com.ditchoom.udp.appleSockAddrLayout
 /** The committed test identity, materialized into `TMPDIR` where the simulator's working directory has no `testcerts/`. */
 internal actual fun nativeCoreTls(): QuicTlsConfig = AppleTestCerts.tlsConfig
 
+internal actual fun nativeCertPath(name: String): String = AppleTestCerts.path(name)
+
 internal actual fun platformPeerCertificates(): PeerCertificateSupport =
     PeerCertificateSupport.Available(SecurityFrameworkPeerCertificateBackend, clocks = Clocks.System)
 

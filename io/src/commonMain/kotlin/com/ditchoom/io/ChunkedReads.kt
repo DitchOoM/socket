@@ -440,7 +440,7 @@ open class ChunkedReads(
             when (placed) {
                 // The thread that read these bytes decoded the frame in its own pass: the value is taken, not decoded again.
                 LoopFrameAsk.Answer.Decoded -> frames.adopt(ask!!.takeValue())
-                LoopFrameAsk.Answer.Rejected -> throw ask!!.takeFailure()
+                LoopFrameAsk.Answer.Rejected -> throw ask!!.takeFailure().asTheAppThrewIt()
                 LoopFrameAsk.Answer.None -> {
                     decodedByReader++
                     frames.decode(held.bytes, decoder, open.lease)

@@ -13,7 +13,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
@@ -29,6 +28,7 @@ import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -99,8 +99,8 @@ abstract class ServerCertVerifierTestSuite {
 
     private fun options() =
         QuicOptions.Default
-            .withPeerVerification(
-                PeerVerification.Skipped,
+            .withCertificateCheck(
+                CertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test
@@ -193,7 +193,7 @@ abstract class ServerCertVerifierTestSuite {
                         // verifyPeer on, default anchors: the self-signed test chain is not trusted, and a verifier that
                         // would trust anything must not get the chance to say so.
                         val additive =
-                            options().withPeerVerification(PeerVerification.Required).withServerCertVerifiers(
+                            options().withCertificateCheck(CertificateCheck.Required()).withServerCertVerifiers(
                                 listOf(
                                     ServerCertVerifier {
                                         consulted = true

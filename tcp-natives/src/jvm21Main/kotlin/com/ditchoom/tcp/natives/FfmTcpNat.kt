@@ -34,7 +34,7 @@ internal object FfmTcpNat : TcpNat {
         try {
             return SymbolLookup.libraryLookup(path, Arena.global()).also { checkExports(TcpNatLibrary.EXPORTS, it::find) }
         } catch (refused: IllegalArgumentException) {
-            throw TcpNatLoadRefusal.LibraryUnloadable(path, refused)
+            throw TcpNatLoadRefusal.LibraryUnloadable(path.toString(), refused)
         }
     }
 

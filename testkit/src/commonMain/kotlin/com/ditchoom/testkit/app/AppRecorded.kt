@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.app
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 
@@ -9,7 +10,7 @@ sealed interface AppRecorded {
     /** The scrubbed file is written to [path]. [report] says what the session was and what was replaced; a person still looks before it is shared. */
     @Value
     class Saved(
-        val path: String,
+        val path: FilePath,
         val report: String,
     ) : AppRecorded
 
@@ -60,7 +61,7 @@ sealed interface HeldBack {
     /** The scrubbed file could not be written to [path]. */
     @Value
     class Unwritable(
-        val path: String,
+        val path: FilePath,
     ) : HeldBack
 }
 
@@ -70,7 +71,7 @@ sealed interface RawFile {
     /** Kept at [path]. */
     @Value
     class At(
-        val path: String,
+        val path: FilePath,
     ) : RawFile
 
     /** Nowhere: the platform has no files or the write failed. */

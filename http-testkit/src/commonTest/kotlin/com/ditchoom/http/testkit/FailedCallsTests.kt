@@ -16,6 +16,7 @@ import com.ditchoom.testkit.app.AppRecorded
 import com.ditchoom.testkit.app.recordAppOn
 import com.ditchoom.testkit.app.replayApp
 import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -88,7 +89,7 @@ class FailedCallsTests {
             val files = ScrubbedFiles()
             var seen = emptyList<String>()
             val saved =
-                recordAppOn(badDay(), "bad-day.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) {
+                recordAppOn(badDay(), pathOf("bad-day.rec"), HttpPeer.Default, files = files, where = RunsWhere.Local) {
                     seen = test.session(httpClient(ConnectionScope(backgroundScope, config)))
                 }
             assertEquals(expected, seen)
@@ -107,7 +108,7 @@ class FailedCallsTests {
             for (path in listOf("cut", "closed", "silent")) {
                 val files = ScrubbedFiles()
                 val saved =
-                    recordAppOn(badDay(), "one.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) {
+                    recordAppOn(badDay(), pathOf("one.rec"), HttpPeer.Default, files = files, where = RunsWhere.Local) {
                         val http = httpClient(ConnectionScope(backgroundScope, config))
                         test.shown { http.get("$shop/$path", Bodies.Text) }.let { }
                     }

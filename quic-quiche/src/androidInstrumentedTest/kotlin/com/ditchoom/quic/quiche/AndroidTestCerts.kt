@@ -2,19 +2,17 @@ package com.ditchoom.quic.quiche
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import java.io.File
 
 /**
  * Shared support for the in-process Android QUIC server-role tests
  * ([AndroidQuicLoopbackTests], [AndroidQuicPassiveMigrationTests]).
  *
- * quiche loads the TLS cert chain + private key from a **filesystem path**
- * ([QuicTlsConfig.certChainPath] / [QuicTlsConfig.privKeyPath]) — it can't read a
- * classpath URL the way the JVM tests do via `File(url.toURI())`, because on Android
- * the bundled resources live inside the test APK, not on disk. So we extract the
- * bundled `certs/cert.crt` + `certs/cert.key` (from
- * `src/androidInstrumentedTest/resources/certs/`) into the instrumentation cache dir
- * once and hand quiche the real paths.
+ * Some tests hand quiche's own file loading a path, and on Android the bundled resources live inside the test APK, not on
+ * disk. So the bundled `certs/cert.crt` + `certs/cert.key` (from `src/androidInstrumentedTest/resources/certs/`) are copied
+ * into the instrumentation cache dir.
  */
 internal object AndroidTestCerts {
     private val cacheDir: File by lazy {
@@ -34,8 +32,8 @@ internal object AndroidTestCerts {
     }
 
     val tlsConfig: QuicTlsConfig
-        get() = QuicTlsConfig.of(path("cert.crt"), path("cert.key"))
+        get() = QuicTlsConfig.of(pemIdentity(pathOf(path("cert.crt")), pathOf(path("cert.key"))))
 
     /** A TLS identity from a named W3C-constraint fixture (`pinned`, `pinned-expired`, …). */
-    fun tlsConfigFor(name: String): QuicTlsConfig = QuicTlsConfig.of(path("$name.crt"), path("$name.key"))
+    fun tlsConfigFor(name: String): QuicTlsConfig = QuicTlsConfig.of(pemIdentity(pathOf(path("$name.crt")), pathOf(path("$name.key"))))
 }

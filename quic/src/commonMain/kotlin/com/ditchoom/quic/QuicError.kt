@@ -1,7 +1,6 @@
 package com.ditchoom.quic
 
 import com.ditchoom.outcome.Value
-import kotlin.time.Duration
 
 /**
  * All possible QUIC errors modeled as a sealed hierarchy.
@@ -130,61 +129,6 @@ sealed interface QuicError {
     class PlatformError(
         val cause: Throwable,
     ) : QuicError {
-        override val code: Long = -1
-    }
-
-    /**
-     * The connection closed because the idle timeout elapsed (RFC 9000 §10.1). This is a *local* event —
-     * no CONNECTION_CLOSE frame is sent on the wire — so it has no transport [code] (-1). Surfaced as a
-     * distinct reason so an idle close (or a stalled handshake that idle-times-out, e.g. a cross-stack
-     * QUIC interop failure) reports meaningfully instead of masquerading as a clean [NoError] shutdown.
-     */
-    data object IdleTimeout : QuicError {
-        override val code: Long = -1
-    }
-
-    /**
-     * The handshake did not complete within the establishment [bound] the caller gave — the connect
-     * timeout of its [com.ditchoom.transport.TransportConfig] — and this endpoint abandoned it.
-     *
-     * A *local* decision with no transport [code] (-1), exactly like [IdleTimeout], and kept distinct from
-     * it because a different timer fired. [IdleTimeout] is QUIC's own idle timer (RFC 9000 §10.1): quiche
-     * arms it on the first ack-eliciting send, so it governs a stalled handshake too, and when it is the
-     * shorter of the two it is the one that ends the connection. This is the application's deadline, the
-     * one that fires when the caller's bound is shorter than the idle timeout — the production-shaped
-     * case, a 15s bound against the 30s default. Named so that the connection never surfaces as the
-     * caller's bare `TimeoutCancellationException`: that is a `CancellationException`, which a `launch`
-     * completes *cancelled* on rather than failed, so the establishment failure would reach nobody.
-     */
-    @Value
-    class HandshakeTimeout(
-        val bound: Duration,
-    ) : QuicError {
-        override val code: Long = -1
-    }
-
-    /**
-     * The connect's establishment bound passed after [waited] before its handshake sent anything, while [held] still
-     * held it: no packet left for the peer. A *local* decision with no transport [code] (-1), kept distinct from
-     * [HandshakeTimeout], where the handshake was sent and ran out of time.
-     */
-    @Value
-    class NeverSent(
-        val waited: Duration,
-        val held: QuicPreSendHold,
-    ) : QuicError {
-        override val code: Long = -1
-    }
-
-    /**
-     * The server this connection belonged to stopped before the connection's CONNECTION_CLOSE was handed to the
-     * network: a thread inside the connection still held it when the server's shutdown bound passed.
-     *
-     * A *local* decision with no transport [code] (-1), like [IdleTimeout]. The peer may never receive a close, so
-     * it learns of the end only from its own idle timeout; a connection that reports this is the one to look at
-     * when a client sees an idle timeout right after its server stopped.
-     */
-    data object ServerStoppedBeforeCloseSent : QuicError {
         override val code: Long = -1
     }
 

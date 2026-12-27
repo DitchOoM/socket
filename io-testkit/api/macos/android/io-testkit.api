@@ -35,9 +35,9 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public fun <init> ()V
 	public fun <init> (Lkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun createDirectories-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun delete-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Missing;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun discardReplacement-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun createDirectories-_29YXAE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun delete-r3a0o5c (Ljava/lang/String;Lcom/ditchoom/file/Missing;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun discardReplacement-_29YXAE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun failNext (Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileFailure;I)V
 	public static synthetic fun failNext$default (Lcom/ditchoom/io/testkit/FakeFileSystem;Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileFailure;IILjava/lang/Object;)V
 	public final fun files ()Ljava/util/List;
@@ -50,32 +50,32 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public final fun getSlow-UwyO8pc ()J
 	public final fun getSyncs ()Ljava/util/List;
 	public final fun getSystem ()Lcom/ditchoom/file/FileSystem;
-	public fun listEach-OE-M3js (Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun lock-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun metadata-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun move-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun moveReplacement-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun openAppend-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun openRead-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun openReplacement-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun openWrite-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun put (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)V
-	public final fun put (Ljava/lang/String;Ljava/lang/String;)V
+	public fun listEach-r3a0o5c (Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun lock-_29YXAE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun metadata-_29YXAE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun move-Jk6-0dk (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun moveReplacement-Jk6-0dk (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun openAppend-r3a0o5c (Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun openRead-_29YXAE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun openReplacement-Jk6-0dk (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun openWrite-r3a0o5c (Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun put-fikcclw (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun put-fikcclw (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun setCapacity (Lcom/ditchoom/io/Extent;)V
 	public final fun setDescriptorLimit (I)V
 	public final fun setKeeps (Lcom/ditchoom/file/Durability;)V
 	public final fun setReadOnly (Z)V
 	public final fun setShortReads (I)V
 	public final fun setSlow-LRDsOJo (J)V
-	public fun syncDirectory-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Durability;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun text (Ljava/lang/String;)Ljava/lang/String;
+	public fun syncDirectory-r3a0o5c (Ljava/lang/String;Lcom/ditchoom/file/Durability;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun text-au9Ove0 (Ljava/lang/String;)Ljava/lang/String;
 	public fun withBufferFactory (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/file/FileEngine;
 }
 
 public final class com/ditchoom/io/testkit/FakeSync {
 	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/file/Durability;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getDurability ()Lcom/ditchoom/file/Durability;
-	public final fun getPath-5WqABvM ()Ljava/lang/String;
+	public final fun getPath-4gSFs_A ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -150,7 +150,7 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 
 public final class com/ditchoom/io/testkit/FileRig {
 	public synthetic fun <init> (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getDir-5WqABvM ()Ljava/lang/String;
+	public final fun getDir-4gSFs_A ()Ljava/lang/String;
 	public final fun getFs ()Lcom/ditchoom/file/FileSystem;
 }
 

@@ -103,7 +103,7 @@ class QuicTraceCapture private constructor(
 
 /**
  * Whether a [QuicTraceCapture] writes the connection's network observations (NET / NET_CAP) into the trace alongside its QUIC
- * traffic. The monitor recorded is **the connection's own**, the one [com.ditchoom.quic.QuicOptions.networkMonitor] resolves, so
+ * traffic. The monitor recorded is **the connection's own**, the one its `TransportConfig` names, resolved, so
  * a captured trace, an automatic migration, and [com.ditchoom.quic.NetworkAtClose] all describe the same observation stream.
  * Ignored on a server bind: a server has no local client network path to observe.
  */

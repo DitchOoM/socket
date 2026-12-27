@@ -1,5 +1,6 @@
 package com.ditchoom.file
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import java.io.File

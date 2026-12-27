@@ -2,10 +2,10 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.CertificateHashVerification
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.X509PinFields
 import com.ditchoom.quic.trust.AppleTrustSource
+import com.ditchoom.transport.tls.CertificateCheck
 
 /** SecTrust after the handshake where the system's trust decides ([usesSecTrust]); BoringSSL in the handshake otherwise. */
 internal actual fun platformChainTrust(options: QuicOptions): PlatformChainTrust =
@@ -23,7 +23,7 @@ internal fun effectiveVerifyPeer(o: QuicOptions): Boolean =
     if (o.serverCertificateHashes.isNotEmpty()) {
         o.certificateHashVerification == CertificateHashVerification.RequireBoth
     } else {
-        o.peerVerification == PeerVerification.Required || o.trustedCaCertificatesPem.isNotEmpty()
+        o.certificateCheck != CertificateCheck.Skipped || o.trustedCaCertificatesPem.isNotEmpty()
     }
 
 /**
@@ -35,3 +35,5 @@ internal fun usesSecTrust(o: QuicOptions): Boolean =
         o.trustedCaCertificatesPem.isEmpty() &&
         o.serverCertificateHashes.isEmpty() &&
         effectiveVerifyPeer(o)
+
+internal actual val rootsHere: RootsHere get() = RootsHere.SystemOrBundled

@@ -16,6 +16,7 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trace.TrafficSecretsLog
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
@@ -89,7 +90,10 @@ class CoreKeyLogTests {
         recordedBlocking {
             val dir = scratchDirectory("core-keylog")
             val sink = Recording()
-            assertEquals(PAYLOAD, echoOnce(QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File("$dir/conn-0001.keys"))))
+            assertEquals(
+                PAYLOAD,
+                echoOnce(QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File(pathOf("$dir/conn-0001.keys")))),
+            )
             val keyLog = filesByName(dir)["conn-0001.keys"] ?: fail("no key log; the directory holds ${filesByName(dir).keys}")
             val entries = NssKeyLog.parse(keyLog)
             assertTrue(entries.map { it.label }.containsAll(required), "key log carries ${entries.map { it.label }}:\n$keyLog")
@@ -110,7 +114,7 @@ class CoreKeyLogTests {
                 coreTestOptions.withTrace(
                     Tracing.Captured(
                         QuicTraceCapture.minting(
-                            { QuicConnectionCapture(Recording(), trafficSecrets = TrafficSecretsLog.File("$dir/conn-0001.keys")) },
+                            { QuicConnectionCapture(Recording(), trafficSecrets = TrafficSecretsLog.File(pathOf("$dir/conn-0001.keys"))) },
                             QlogDeclaration.NotBudgeted,
                         ),
                     ),
@@ -130,7 +134,7 @@ class CoreKeyLogTests {
     fun noTrafficSecretsAreWrittenUnlessAFileIsNamed() =
         recordedBlocking {
             val dir = scratchDirectory("core-keylog")
-            val capture = QuicConnectionCapture(Recording(), qlog = QlogTarget.File("$dir/conn-0001.sqlog"))
+            val capture = QuicConnectionCapture(Recording(), qlog = QlogTarget.File(pathOf("$dir/conn-0001.sqlog")))
             assertEquals(TrafficSecretsLog.Off, capture.trafficSecrets)
             assertEquals(PAYLOAD, echoOnce(capture))
             val files = filesByName(dir)
@@ -144,9 +148,9 @@ class CoreKeyLogTests {
         recordedBlocking {
             val path = "${scratchDirectory("core-keylog")}/no-such-directory/conn-0001.keys"
             val sink = Recording()
-            val reply = echoOnce(QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File(path)))
+            val reply = echoOnce(QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File(pathOf(path))))
             assertEquals(PAYLOAD, reply, "a key log that cannot be opened must never cost the connection")
-            assertEquals(listOf(path), sink.events.filterIsInstance<TraceEvent.TrafficSecretsRefused>().map { it.path })
+            assertEquals(listOf(path), sink.events.filterIsInstance<TraceEvent.TrafficSecretsRefused>().map { it.path.text })
         }
 
     private companion object {

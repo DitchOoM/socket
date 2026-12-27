@@ -501,6 +501,8 @@ kotlin {
             api(libs.kotlinx.coroutines.core)
             // The byte layer the transports implement and the byte verbs are written on (ByteIn/ByteOut, Deadline, ByteLink).
             api(project(":io"))
+            // What a trust setting and a log name their files with.
+            api(project(":file-path"))
             // The sans-io contract the transports implement: the receive-chunk pool lends its chunks as `Kept`.
             api(project(":sans-io"))
             // The interceptors a config wraps its dials and opens in (`withInterceptor`) and the retry policy they take.
@@ -732,9 +734,9 @@ allprojects {
 
 // Every module's wasmJs tests run under the linear-memory guard (test-shared/wasm-memory-guard): wasm's linear memory is
 // not garbage collected, so a test class that keeps its buffers fails. Test sources only, so nothing of it is published.
-// :outcome, :address and :network-monitor have no buffer on their classpath, which the guard reads the allocator of.
+// :outcome, :address, :file-path and :network-monitor have no buffer on their classpath, which the guard reads the allocator of.
 allprojects {
-    if (name == "outcome" || name == "address" || name == "network-monitor") return@allprojects
+    if (name == "outcome" || name == "address" || name == "file-path" || name == "network-monitor") return@allprojects
     // A module with no tests of its own would be left with the guard as its only test source, and a Gradle test task
     // with sources and no tests fails.
     if (!file("src/commonTest").exists() && !file("src/wasmJsTest").exists()) return@allprojects
@@ -808,6 +810,20 @@ allprojects {
             // Tells the linear-memory guard how many of them are out, so the class that keeps one is the class that fails.
             sourceSets.matching { it.name == "wasmJsTest" }.configureEach {
                 kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/fixture-buffers-wasm/kotlin"))
+            }
+        }
+    }
+}
+
+// A path a test writes itself, as the FilePath the library takes (test-shared/file-paths).
+val testsWithPaths =
+    setOf("trace", "quic", "quic-quiche", "http3", "file", "testkit", "testsuite", "http-testkit", "webtransport-testkit")
+allprojects {
+    if (name !in testsWithPaths) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "commonTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/file-paths/kotlin"))
             }
         }
     }

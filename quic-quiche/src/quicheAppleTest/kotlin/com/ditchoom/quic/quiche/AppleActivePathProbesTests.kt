@@ -8,8 +8,8 @@ class AppleActivePathProbesTests : ActivePathProbesTestSuite() {
     override fun simEnv(): MigrationSimEnv =
         MigrationSimEnv(
             api = CinteropQuicheApi,
-            certChainPath = AppleTestCerts.tlsConfig.certChainPath,
-            privKeyPath = AppleTestCerts.tlsConfig.privKeyPath,
+            certChainPath = AppleTestCerts.path("cert.crt"),
+            privKeyPath = AppleTestCerts.path("cert.key"),
             codec = SocketAddressCodec(appleSockAddrLayout),
             draws = SimDraws.Unseedable,
         )

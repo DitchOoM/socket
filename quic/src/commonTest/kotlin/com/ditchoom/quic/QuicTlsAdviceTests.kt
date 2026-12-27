@@ -35,9 +35,14 @@ class QuicTlsAdviceTests {
     private val mayPass = listOf(20, 80, 90, 115, 200)
 
     private fun peerSent(alert: Int) =
-        QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.fromTransportCode(0x100L + alert)).dialFailure(offered, dialed)
+        QuicConnectionEnd.Closed.ByPeer
+            .Protocol(QuicError.fromTransportCode(0x100L + alert))
+            .dialFailure(offered, dialed)
 
-    private fun weSent(alert: Int) = QuicConnectionEnd.ByASide.ByLocal(QuicError.CryptoError(alert)).dialFailure(offered, dialed)
+    private fun weSent(alert: Int) =
+        QuicConnectionEnd.Closed.ByUs
+            .App(QuicError.CryptoError(alert))
+            .dialFailure(offered, dialed)
 
     @Test
     fun anAlertThePeerSentSaysWhatTheTableSays() {
@@ -90,7 +95,7 @@ class QuicTlsAdviceTests {
     fun aRefusedClientCertificateIsDecidedAlikeInTheDialAndAfterIt() {
         fun decided(end: Failure) = Reconnect.Exponential.decide(end, 1, Nanos(0)).fold({ "gives up" }, { "dials" })
         for (number in listOf(42, 43, 44, 45, 46, 48, 49, 116)) {
-            val refused = QuicConnectionEnd.Refused.ClientCertificate(TlsAlert(number), "")
+            val refused = QuicConnectionEnd.Refused.Certificate.Ours(TlsAlert(number), "")
             val inTheDial = refused.dialFailure(offered, dialed)
             assertEquals("gives up", decided(refused.asEnd()), "alert $number, open")
             assertEquals("gives up", decided(inTheDial), "alert $number, in the dial")
@@ -102,11 +107,21 @@ class QuicTlsAdviceTests {
     @Test
     fun aRefusedClientCertificateEndsAStreamForGoodAsOnTcp() {
         for (number in listOf(42, 43, 44, 45, 46, 48, 49, 116)) {
-            val end = assertIs<End.Lost>(QuicConnectionEnd.Refused.ClientCertificate(TlsAlert(number), "").asEnd(), "alert $number")
+            val end =
+                assertIs<End.Lost>(
+                    QuicConnectionEnd.Refused.Certificate
+                        .Ours(TlsAlert(number), "")
+                        .asEnd(),
+                    "alert $number",
+                )
             assertEquals<Retry>(Retry.NotAsIs, end.kind.retry, "alert $number")
             assertEquals(TlsAlert(number), assertIs<HeardAlert.Told>(TlsLoss.alertOf(end.why)).alert)
         }
         // The peer's close as it came, not known to be the server's word, is the ordinary close.
-        assertIs<End.PeerClosed>(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.fromTransportCode(0x100L + 116)).asEnd())
+        assertIs<End.PeerClosed>(
+            QuicConnectionEnd.Closed.ByPeer
+                .Protocol(QuicError.fromTransportCode(0x100L + 116))
+                .asEnd(),
+        )
     }
 }

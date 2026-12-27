@@ -13,7 +13,6 @@ import com.ditchoom.buffer.secure
 import com.ditchoom.quic.P256KeyPair
 import com.ditchoom.quic.P256_MAX_SIGNATURE_BYTES
 import com.ditchoom.quic.PeerCertificateBackend
-import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.cinterop.boringssl.ditchoom_p256_generate
 import com.ditchoom.quic.quiche.cinterop.boringssl.ditchoom_p256_sign
 import com.ditchoom.quic.trust.PeerCertificateException
@@ -29,7 +28,7 @@ private const val P256_POINT_BYTES = 65
 
 /**
  * Linux [PeerCertificateBackend]: the BoringSSL already linked into this binary (the `ditchoom_p256_*`
- * wrappers in `BoringSslX509.def`), the module's SHA-256, `mkstemp` files. The private scalar lives in a
+ * wrappers in `BoringSslX509.def`), the module's SHA-256. The private scalar lives in a
  * [secure] buffer, wiped when the key pair closes.
  */
 internal object BoringSslPeerCertificateBackend : PeerCertificateBackend {
@@ -48,12 +47,6 @@ internal object BoringSslPeerCertificateBackend : PeerCertificateBackend {
         input: ReadBuffer,
         dest: WriteBuffer,
     ) = sha256Into(input, dest)
-
-    override suspend fun <R> withPemFiles(
-        certificatePem: ReadBuffer,
-        privateKeyPem: ReadBuffer,
-        block: suspend (QuicTlsConfig) -> R,
-    ): R = withPosixPemFiles(certificatePem, privateKeyPem, block)
 }
 
 /** [scalar] and [point] were filled by `ditchoom_p256_generate`; freeing the secure [scalar] zeroes it. */

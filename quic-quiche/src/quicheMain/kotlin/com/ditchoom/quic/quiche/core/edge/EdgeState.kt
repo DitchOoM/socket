@@ -258,7 +258,7 @@ internal class EdgeState(
         unread.value = if (owing.isEmpty()) QuicUnreadAtClose.AllRead else QuicUnreadAtClose.Unread(owing)
         // A caller that took its bytes before the line above found nothing to leave yet: it leaves here.
         inHand.forEachTaken(::returned)
-        publish(ConnectionPhase.Closed(publicEndOf(end)))
+        publish(ConnectionPhase.Closed(publicEndOf(end), crashSiteOf(end)))
         start.compareAndSet(HandlerStart.NotYet, startAtEnd(handshake))
         wake(ended)
         // A caller that gave the connection up before it ended has no read to wait for: its held bytes go back here.

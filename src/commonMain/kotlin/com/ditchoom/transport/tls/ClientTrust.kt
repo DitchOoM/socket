@@ -3,7 +3,10 @@ package com.ditchoom.transport.tls
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.Value
 
-/** The roots a server trusts for the certificates its clients present. */
+/**
+ * The roots a certificate has to lead to: a client's for its server (`QuicOptions.withTrust`), a server's for the certificates its clients
+ * present ([ClientAuth]).
+ */
 sealed interface ClientTrust {
     /** The platform's own trust store. */
     data object System : ClientTrust

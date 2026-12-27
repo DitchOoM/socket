@@ -20,12 +20,12 @@ import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
@@ -35,17 +35,20 @@ import kotlin.time.Duration.Companion.seconds
 class Http3MainThreadSafetyTest {
     private val options =
         QuicOptions.Default
-            .withPeerVerification(
-                PeerVerification.Skipped,
+            .withCertificateCheck(
+                CertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     private val transport = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
+
+    /** Read from its files here, on the test's own thread: only what the app does is under watch. */
+    private val tls = QuicFixtures.tlsConfig()
 
     @Test
     fun serverAndRequest() =
         runOnMainLike {
             bindHttp3(
                 Quiche,
-                tls = QuicFixtures.tlsConfig(),
+                tls = tls,
                 at = BindTo.Ephemeral,
                 quicOptions = options,
                 config = transport,

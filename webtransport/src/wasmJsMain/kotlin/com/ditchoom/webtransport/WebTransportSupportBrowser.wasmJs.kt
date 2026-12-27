@@ -21,7 +21,7 @@ internal actual suspend fun openBrowserSession(
     // Uint8Array at the wasm/JS boundary; toJsUint8Array does not advance the source buffer.
     val certHashes = jsNewArray()
     for (hash in options.serverCertificateHashes) {
-        jsPushCertHash(certHashes, hash.algorithm, hash.value.toJsUint8Array(hash.value.remaining()))
+        jsPushCertHash(certHashes, "sha-256", hash.value.toJsUint8Array(hash.value.remaining()))
     }
     val protocols = jsNewArray()
     for (name in options.subprotocols) jsPushString(protocols, name)

@@ -5,9 +5,9 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.LinkClass
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
@@ -17,6 +17,11 @@ import com.ditchoom.quic.quiche.core.conn.HandshakeRule
 import com.ditchoom.quic.quiche.core.conn.PtoRule
 import com.ditchoom.quic.quiche.core.edge.buildClientConfig
 import com.ditchoom.quic.quiche.core.edge.configureServer
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.udp.encodeToNative
 import kotlin.random.Random
 import kotlin.test.Test
@@ -51,8 +56,11 @@ abstract class NamedAnchorsTestSuite {
         Identity(fileWith("other.crt", TrustTestMaterial.OTHER_CERT), fileWith("other.key", TrustTestMaterial.OTHER_KEY))
     }
 
-    protected val options: QuicOptions = migrationSimOptions().withPeerVerification(PeerVerification.Required)
-    protected val namingOne: QuicOptions = options.withTrustedCaCertificatesPem(listOf(TrustTestMaterial.NAMED_CERT))
+    protected val options: QuicOptions = migrationSimOptions().withCertificateCheck(CertificateCheck.Required())
+    protected val namingOne: QuicOptions = options.withTrust(ClientTrust.Anchors(TrustTestMaterial.NAMED_CERT.toReadBuffer()))
+
+    /** A server that asks its clients for a certificate of the authority the client above names. */
+    private val asks: ClientAuth = ClientAuth.Optional(ClientTrust.Anchors(TrustTestMaterial.NAMED_CERT.toReadBuffer()))
 
     /** What an endpoint's completed handshake says of its peer's certificate, or the alert it ended the handshake with. */
     protected sealed interface Seen {
@@ -70,32 +78,32 @@ abstract class NamedAnchorsTestSuite {
     @Test
     fun aClientRefusesAServerOfAnAuthorityItDoesNotName() =
         whileTheDefaultFileVouchesForTheOther {
-            assertEquals(Seen.Refused(UNKNOWN_CA), handshake(client = namingOne, server = options, serverIs = other).client)
+            assertEquals(Seen.Refused(UNKNOWN_CA), handshake(client = namingOne, serverIs = other).client)
         }
 
     @Test
     fun aClientAcceptsAServerOfTheAuthorityItNames() =
         whileTheDefaultFileVouchesForTheOther {
-            assertEquals(Seen.PeerWithCertificate, handshake(client = namingOne, server = options, serverIs = named).client)
+            assertEquals(Seen.PeerWithCertificate, handshake(client = namingOne, serverIs = named).client)
         }
 
     @Test
     fun aServerAcceptsAClientOfTheAuthorityItNames() =
         whileTheDefaultFileVouchesForTheOther {
-            assertEquals(Seen.PeerWithCertificate, handshake(namingOne, namingOne, named, listOf(named)).server)
+            assertEquals(Seen.PeerWithCertificate, handshake(namingOne, named, asks, listOf(named)).server)
         }
 
     @Test
     fun aServerRefusesAClientOfAnAuthorityItDoesNotName() =
         whileTheDefaultFileVouchesForTheOther {
-            assertEquals(Seen.Refused(UNKNOWN_CA), handshake(namingOne, namingOne, named, listOf(other)).server)
+            assertEquals(Seen.Refused(UNKNOWN_CA), handshake(namingOne, named, asks, listOf(other)).server)
         }
 
     /** Naming authorities asks for a certificate and requires none. */
     @Test
     fun aServerThatNamesAnAuthorityServesAClientWithoutACertificate() =
         whileTheDefaultFileVouchesForTheOther {
-            assertEquals(Seen.PeerWithout, handshake(namingOne, namingOne, named).server)
+            assertEquals(Seen.PeerWithout, handshake(namingOne, named, asks).server)
         }
 
     /** With nothing to check one against a server asks for no certificate, so a client that has one is served as one without. */
@@ -103,7 +111,7 @@ abstract class NamedAnchorsTestSuite {
     fun aServerThatNamesNoAuthorityReportsNoClientCertificate() =
         whileTheDefaultFileVouchesForTheOther {
             for (client in listOf(named, other)) {
-                assertEquals(Seen.PeerWithout, handshake(namingOne, options, named, listOf(client)).server)
+                assertEquals(Seen.PeerWithout, handshake(namingOne, named, ClientAuth.None, listOf(client)).server)
             }
         }
 
@@ -115,8 +123,8 @@ abstract class NamedAnchorsTestSuite {
     /** Carries a handshake to its end between a client with the certificate [clientIs] holds, if any, and a server that is [serverIs]. */
     protected fun handshake(
         client: QuicOptions,
-        server: QuicOptions,
         serverIs: Identity,
+        clientAuth: ClientAuth = ClientAuth.None,
         clientIs: List<Identity> = emptyList(),
     ): Pair {
         val api = env.api
@@ -136,7 +144,14 @@ abstract class NamedAnchorsTestSuite {
             check(cString(identity.key) { api.configLoadPrivKeyFromPemFile(clientConfig, it) } == 0)
         }
         val serverConfig = api.configNew(QUIC_V1)
-        configureServer(api, serverConfig, QuicTlsConfig.of(serverIs.chain, serverIs.key), server, memory, RULE)
+        configureServer(
+            api,
+            serverConfig,
+            QuicTlsConfig.of(pemIdentity(pathOf(serverIs.chain), pathOf(serverIs.key))).withClientAuth(clientAuth),
+            options,
+            memory,
+            RULE,
+        )
 
         val clientAt = env.codec.encodeToNative(CLIENT_AT, memory)
         val serverAt = env.codec.encodeToNative(SERVER_AT, memory)

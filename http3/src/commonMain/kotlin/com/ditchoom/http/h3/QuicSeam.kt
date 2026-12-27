@@ -170,11 +170,11 @@ internal class QuicLink(
                     stream.readingOver()
                 }
             }
-            connection.awaitEnd()
+            connection.awaitConnectionEnd()
         }
 
     /** Suspends until the connection has ended, and returns how. */
-    suspend fun awaitEnd(): QuicConnectionEnd = connection.awaitEnd()
+    suspend fun awaitEnd(): QuicConnectionEnd = connection.awaitConnectionEnd()
 
     /** Closes the connection at once with the HTTP/3 [errorCode] as its application error. */
     suspend fun closeWithError(errorCode: Long) {
@@ -189,7 +189,7 @@ internal class QuicLink(
         openFailed(why, direction)
         return Http3TransportException(
             when (why) {
-                is StreamOpen.NotOpened.ConnectionEnded -> Http3TransportFailure.Gone.ConnectionEnded(connection.awaitEnd())
+                is StreamOpen.NotOpened.ConnectionEnded -> Http3TransportFailure.Gone.ConnectionEnded(connection.awaitConnectionEnd())
                 StreamOpen.NotOpened.DeadlinePassed -> Http3TransportFailure.NotNow.OpenDeadlinePassed
                 is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
             },
@@ -203,7 +203,7 @@ internal class QuicLink(
     ) {
         val told =
             when (why) {
-                is StreamOpen.NotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(connection.awaitEnd())
+                is StreamOpen.NotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(connection.awaitConnectionEnd())
                 StreamOpen.NotOpened.DeadlinePassed -> StreamNotOpened.OpenDeadlinePassed
                 is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
             }
@@ -913,3 +913,9 @@ private fun poolOver(factory: BufferFactory): BufferPool =
         is PoolBackedMemory -> factory.pool
         else -> BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = factory)
     }
+
+/**
+ * This config for the QUIC connection under HTTP/3, whose streams get no limit of the app's: HTTP/3 waits on the reads of control and QPACK
+ * streams for as long as the connection lives, and applies the app's policies to the requests itself.
+ */
+internal fun TransportConfig.underHttp3(): TransportConfig = withReadPolicy(Deadline.UntilClosed).withWritePolicy(Deadline.UntilClosed)

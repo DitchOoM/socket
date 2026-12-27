@@ -1,9 +1,15 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.writeFully
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.failure
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.read
+import com.ditchoom.quic.read
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -12,11 +18,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The `Error` tiers on a core connection, on the JVM: an `Error` is not contained. It ends the connection and is reported
- * on the thread it was thrown on, the loop's or a caller's, through that thread's uncaught-error handler.
+ * The `Error` tiers on a core connection, on the JVM: an `Error` of the library's own processing, and the machine's wherever it is thrown, is not
+ * contained. It ends the connection and is reported on the thread it was thrown on, the loop's or a caller's, through that thread's uncaught-error handler.
  */
 class CoreErrorTierTests {
     @Test
@@ -31,6 +38,34 @@ class CoreErrorTierTests {
                 }
             assertSame(planted, reported, "the Error was reported on the loop's thread, not contained")
         }
+
+    /** The loop stops, and the read it was in the middle of is told: it waited for ever, and no cancellation let it go. */
+    @Test
+    fun aMachineErrorInAnOperationIsToldToItsCallerBeforeItStopsTheLoop() {
+        val planted = object : VirtualMachineError("planted in a stream operation") {}
+        val factory = ThrowingFactory(planted)
+        // Under this rule no caller enters the connection: the attempt is always the loop's.
+        withFailureRig(sends = listOf(SendRule.ByLoop), factory = factory) { rig ->
+            val stream = rig.connection.openStream()
+            val reported =
+                reportedOnTheLoop {
+                    factory.armed = true
+                    val failure =
+                        try {
+                            stream.writeFully(oneByte(), 10.seconds)
+                            runCatching { stream.read(Duration.INFINITE) }.exceptionOrNull()
+                        } finally {
+                            factory.armed = false
+                        }
+                    assertTrue(generateSequence(failure) { it.cause }.any { it === planted }, "the caller got it: $failure")
+                    assertIs<ConnEnd.LoopFailed>(rig.ended())
+                }
+            assertSame(planted, reported)
+            // The byte that came is kept for the next read, as after every end; once it was asked for, the memory is back.
+            runCatching { stream.read(10.seconds) { } }.let { }
+            assertEquals(0, factory.unfreed(), "the buffer of the read that was told is given back")
+        }
+    }
 
     @Test
     fun anErrorInsideACallerEndsThatConnectionIsReportedAndTheCallerLeaves() =
@@ -48,6 +83,12 @@ class CoreErrorTierTests {
             rig.conn.submit(later, CallerPlace.MayEnter)
             assertEquals(1, withTimeout(5.seconds) { later.gone.await() }, "the caller left: later work is answered as gone")
             assertTrue(rig.runOnLoop() > 0, "the loop kept running")
+        }
+
+    private fun oneByte() =
+        BufferFactory.deterministic().allocate(1.bytes).apply {
+            writeByte(1)
+            resetForRead()
         }
 
     /** [runOnACaller] on threads whose uncaught `Error` is completed into [reported]. */

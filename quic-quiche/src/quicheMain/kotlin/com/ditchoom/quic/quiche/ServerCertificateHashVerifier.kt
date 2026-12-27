@@ -10,10 +10,10 @@ import com.ditchoom.buffer.toHexString
 import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.X509PinFields
 import com.ditchoom.quic.checkServerCertificatePinConstraints
-import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.tls.CertificateHash
 import kotlin.time.Instant
 
 /** SHA-256 digest length in bytes — the only algorithm `serverCertificateHashes` defines. */

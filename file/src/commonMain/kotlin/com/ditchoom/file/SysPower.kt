@@ -1,6 +1,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Failure
 
 /**

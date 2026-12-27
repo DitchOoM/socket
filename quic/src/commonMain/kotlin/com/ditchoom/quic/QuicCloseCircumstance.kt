@@ -5,6 +5,7 @@ package com.ditchoom.quic
  * [QuicConnectionEnd] does not say. Read it from [QuicCloseException.circumstance]; the exception's
  * message is only a rendering of it.
  */
+@InternalQuicApi
 sealed interface QuicCloseCircumstance {
     /** The connection ended before the handshake completed. */
     data object HandshakeFailed : QuicCloseCircumstance

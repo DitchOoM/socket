@@ -11,5 +11,6 @@ package com.ditchoom.quic
  * straight to the browser — a different surface from this module's QUIC engine, which is what this value
  * describes.
  */
+@InternalQuicApi
 actual val serverCertificateConstraintSupport: ServerCertificateConstraintSupport
     get() = ServerCertificateConstraintSupport.NoQuicEngine

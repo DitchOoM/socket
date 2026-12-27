@@ -20,6 +20,7 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeout
@@ -53,7 +54,7 @@ class CoreQlogBudgetTests {
                     directoryConnections = 8,
                 )
             val directory =
-                QlogDirectory(dir, budget) { event ->
+                QlogDirectory(pathOf(dir), budget) { event ->
                     while (true) {
                         val current = reported.load()
                         if (reported.compareAndSet(current, current + event)) break
@@ -92,9 +93,14 @@ class CoreQlogBudgetTests {
         directory: QlogDirectory,
         events: List<QlogEvent>,
     ) {
-        val onDisk = listQlogFiles(dir).filter { it.path.fileName().startsWith("conn-0001") }
+        val onDisk =
+            listQlogFiles(pathOf(dir)).filter {
+                it.path.text
+                    .fileName()
+                    .startsWith("conn-0001")
+            }
         val sizes =
-            onDisk.associate { it.path.fileName() to it.bytes }.entries.sortedBy { it.key }.associate {
+            onDisk.associate { it.path.text.fileName() to it.bytes }.entries.sortedBy { it.key }.associate {
                 it.key to
                     it.value
             }
@@ -114,7 +120,8 @@ class CoreQlogBudgetTests {
         assertTrue(truncated.all { it.pressure == QlogPressure.ConnectionSegments }, dump)
         for (drop in truncated) {
             assertTrue(
-                drop.dropped.path.fileName() !in sizes,
+                drop.dropped.path.text
+                    .fileName() !in sizes,
                 "reported dropped but still on disk: ${drop.dropped}\n$dump",
             )
         }

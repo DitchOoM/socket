@@ -17,6 +17,7 @@ import com.ditchoom.tcp.TcpStep
 import com.ditchoom.tcp.TcpWire
 import com.ditchoom.testkit.flight.recordingFile
 import com.ditchoom.testkit.net.connect
+import com.ditchoom.testshared.pathOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assume
@@ -51,7 +52,7 @@ class KeptReplayTests {
     fun theKeptNetworkRecordingPlays() {
         val path = System.getProperty("core.replay.file").orEmpty()
         Assume.assumeTrue("no recording was given (-Pfile=<path>)", path.endsWith(".network.replay.recording"))
-        val source = recordingFile(path)
+        val source = recordingFile(pathOf(path))
         val header = File(path).inputStream().use { it.readNBytes(65536).decodeToString() }
         val dialed =
             Regex("""(?m)^connection ${Regex.escape(TcpWire.PROTOCOL)} at (.+):(\d+)$""").find(header)

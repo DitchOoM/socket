@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.benchmark.android
 
 import android.os.Bundle
@@ -9,6 +11,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
@@ -22,6 +25,7 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -235,8 +239,8 @@ class RemoteQuicLoad {
                     QuicTraceCapture.minting({
                         QuicConnectionCapture(
                             sink = TraceSink { lines.add(it.toString()) },
-                            qlog = QlogTarget.File(qlog.absolutePath),
-                            trafficSecrets = TrafficSecretsLog.File(keys.absolutePath),
+                            qlog = QlogTarget.File(pathTo(qlog.absolutePath)),
+                            trafficSecrets = TrafficSecretsLog.File(pathTo(keys.absolutePath)),
                         )
                     }, QlogDeclaration.NotBudgeted),
                 ),
@@ -468,3 +472,5 @@ class RemoteQuicLoad {
         const val NANOS = 1_000_000_000L
     }
 }
+
+private fun pathTo(text: String): FilePath = FilePath.of(text).getOrElse { error("$it") }

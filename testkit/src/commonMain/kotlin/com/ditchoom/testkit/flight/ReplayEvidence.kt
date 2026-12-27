@@ -4,6 +4,7 @@ package com.ditchoom.testkit.flight
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Protocol
@@ -19,7 +20,7 @@ import com.ditchoom.sansio.testkit.RecordingSource
 
 /** The file [path] could not be read as a recording. */
 class RecordingFileUnreadable(
-    val path: String,
+    val path: FilePath,
 ) : IllegalStateException() {
     override fun toString(): String = "RecordingFileUnreadable($path)"
 }
@@ -29,9 +30,9 @@ class RecordingFileUnreadable(
  * Platforms without files (JS, wasm) refuse with [RecordingFileUnreadable].
  */
 fun recordingFile(
-    path: String,
+    path: FilePath,
     memory: BufferFactory = BufferFactory.managed(),
-): RecordingSource = RecordingSource { readBytesFile(path, memory) }
+): RecordingSource = RecordingSource { readBytesFile(path.text, memory) }
 
 /**
  * Where a test on virtual time keeps what a replay needs, and what is saved of it when the test fails: pass it to
@@ -48,7 +49,7 @@ fun recordingFile(
  *     recordedTest(replay) {
  *         val transport = VirtualTransport(clock, memory).also { it.replaying = Replaying.of(replay.recorder, clock, memory) }
  *         ...                                       // fails:  replay: build/core-flight/OrdersTest/ordersPageTwo.replay.recording
- *     }                                             //         play: replayTest(recordingFile("..."), Http1Protocol(...))
+ *     }                                             //         play: replayTest(recordingFile(...), Http1Protocol(...))
  * }
  * ```
  */
@@ -75,14 +76,16 @@ class ReplayEvidence(
                 return ReplaySaved.RealBytesOnCi
             }
         try {
-            if (!makeDirectories(directory) || !writeBytesFile(path, file)) return ReplaySaved.Unwritable(directory)
+            if (!makeDirectories(directory) || !writeBytesFile(path, file)) return ReplaySaved.Unwritable(filePathOf(directory))
         } finally {
             file.freeNativeMemory()
         }
         val name = protocol::class.simpleName ?: "Protocol"
         return ReplaySaved.Saved(
-            repoRelative(path),
-            "replayTest(recordingFile(\"${repoRelative(path)}\"), $name(/* as the test made it */))",
+            filePathOf(repoRelative(path)),
+            "replayTest(recordingFile(FilePath.of(\"${repoRelative(
+                path,
+            )}\").getOrElse { error(\"\$it\") }), $name(/* as the test made it */))",
         )
     }
 
@@ -94,7 +97,7 @@ sealed interface ReplaySaved {
     /** Written to [path]; [line] plays it. */
     @Value
     class Saved internal constructor(
-        val path: String,
+        val path: FilePath,
         val line: String,
     ) : ReplaySaved
 
@@ -107,7 +110,7 @@ sealed interface ReplaySaved {
     /** [directory] could not be written to (or this platform has no files). */
     @Value
     class Unwritable internal constructor(
-        val directory: String,
+        val directory: FilePath,
     ) : ReplaySaved
 
     /** The lines a failure message says about it. */

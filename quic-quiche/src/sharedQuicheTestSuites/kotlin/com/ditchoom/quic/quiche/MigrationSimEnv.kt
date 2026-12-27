@@ -5,15 +5,13 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
-import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.NetworkMonitorSource
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.SocketAddressCodec
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -43,23 +41,19 @@ internal fun simNullTerminated(
 /**
  * Sim options: TLS verification off (self-signed fixture cert), idle long enough not to race the scenario.
  *
- * [migration] defaults to [MigrationPolicy.Manual]; pass [MigrationPolicy.Automatic] with a
- * [NetworkMonitorSource.Supplied] scriptable monitor to put the reactor in charge. [networkMonitor] defaults to a
- * supplied [NetworkMonitor.AlwaysAvailable], so the harness never resolves a real platform monitor.
+ * [migration] defaults to [MigrationPolicy.Manual].
  */
 internal fun migrationSimOptions(
     idleTimeout: IdleTimeout = (IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout,
     keepAlive: KeepAlivePolicy = KeepAlivePolicy.Off,
     migration: MigrationPolicy = MigrationPolicy.Manual,
-    networkMonitor: NetworkMonitorSource = NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable),
     trace: Tracing = Tracing.Off,
 ): QuicOptions =
     QuicOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("migsim")))
-        .withPeerVerification(PeerVerification.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout(idleTimeout)
         .withMigration(migration)
-        .withNetworkMonitor(networkMonitor)
         .withTrace(trace)
         .withKeepAlive(keepAlive)
 

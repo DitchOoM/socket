@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
  * environment names. Apple's systems ask the system's trust instead.
  */
 abstract class DefaultRootsTestSuite : NativeNamedAnchorsTestSuite() {
-    private fun defaultClientOfTheOther() = handshake(options, options, serverIs = other).client
+    private fun defaultClientOfTheOther() = handshake(options, serverIs = other).client
 
     @Test
     fun theDefaultHoldsTheFileSslCertFileNames() =

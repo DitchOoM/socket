@@ -19,7 +19,6 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.ScopeEnd
@@ -217,10 +216,10 @@ private suspend fun Http3Connection.sessionTo(
         ),
     )
 
-/** [quicOptions] with the pinned leaf hashes of these options added as the QUIC options' own. */
-private fun WebTransportOptions.on(quicOptions: QuicOptions): QuicOptions =
+/** [quicOptions] with the pinned leaf hashes of these options added to its own: a leaf that matches any of them is accepted. */
+internal fun WebTransportOptions.on(quicOptions: QuicOptions): QuicOptions =
     if (serverCertificateHashes.isEmpty()) {
         quicOptions
     } else {
-        quicOptions.withServerCertificateHashes(serverCertificateHashes.map { CertificateHash(it.value, it.algorithm) })
+        quicOptions.withServerCertificateHashes((quicOptions.serverCertificateHashes + serverCertificateHashes).distinct())
     }

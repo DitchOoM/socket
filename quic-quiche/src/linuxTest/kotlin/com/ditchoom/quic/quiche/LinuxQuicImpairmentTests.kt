@@ -8,6 +8,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.ImpairAction
 import com.ditchoom.testsuite.quic.ImpairDirection
 import com.ditchoom.testsuite.quic.ImpairingProxy
@@ -70,7 +72,7 @@ class LinuxQuicImpairmentTests : QuicImpairmentTestSuite() {
             ?: error("Test cert not found: $name (tried $candidates)")
     }
 
-    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
 
     override fun createImpairingProxy(
         serverPort: Int,

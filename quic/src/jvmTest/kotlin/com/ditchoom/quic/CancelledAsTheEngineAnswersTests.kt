@@ -8,6 +8,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.sansio.Observer
+import com.ditchoom.testkit.fixtures.emptyIdentity
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
@@ -96,6 +97,6 @@ class CancelledAsTheEngineAnswersTests {
     private companion object {
         val ALPN = Alpn("test")
         val PEER = SocketAddress(IpAddress("192.0.2.1"), Port(443))
-        val TLS = QuicTlsConfig.of("cert.pem", "key.pem")
+        val TLS = QuicTlsConfig.of(emptyIdentity())
     }
 }

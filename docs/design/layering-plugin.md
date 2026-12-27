@@ -80,6 +80,7 @@ Read from the declared main dependency buckets of the real build on `a10/assembl
 |---|---|---|
 | `:address` | Vocabulary | clear |
 | `:outcome` | Vocabulary | clear; `runtimeGraph(KotlinStdlibOnly)` |
+| `:file-path` | Vocabulary | `mayUse(":outcome")` |
 | `:sans-io` | Vocabulary | needs `mayUse(":outcome")` (+ `mayUsePublished` buffer, buffer-pool) |
 | `:io` | Contracts | clear (depends on sans-io, outcome, address: all lower) |
 | `:` (root, the transport contract) | Contracts | `mayUse(":io", ":sans-io-call")` |
@@ -91,7 +92,7 @@ Read from the declared main dependency buckets of the real build on `a10/assembl
 | `:io-loop` | Engines | clear |
 | `:tcp` | Engines | `mayUse(":io-loop", ":tcp-natives")` |
 | `:udp` | Engines | `mayUse(":io-loop", ":udp-natives")` |
-| `:file` | Engines | only `api(:io)`; owner asked why file is not with tcp/udp, this puts it with them |
+| `:file` | Engines | only `api(:io, :file-path)`; owner asked why file is not with tcp/udp, this puts it with them |
 | `:quic-quiche` | Engines | `mayUse(":io-loop", ":udp", ":udp-natives")` |
 | `:tcp-natives`, `:udp-natives` and their hosts, `:quic-quiche-natives:*` | Engines | see unplaced list; edges below |
 | `:quic-trace-tools` | TransportAddOns | tool over trace + quic; recommend (see unplaced) |

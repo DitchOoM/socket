@@ -15,6 +15,7 @@ sealed interface PinnedRadioRefusal {
 }
 
 /** Why a [MigrationPolicy.Pinned] connection could not open its path on its radio. */
+@InternalQuicApi
 sealed interface PinnedRadioUnavailable {
     /** The platform produced no network on the radio within [bound]: it is off, or out of range. Android. */
     @Value
@@ -26,7 +27,7 @@ sealed interface PinnedRadioUnavailable {
      * The platform refused to request the radio's network; [cause] is its exception. Android, when the
      * merged manifest lacks `android.permission.CHANGE_NETWORK_STATE`, or the app already holds the 100
      * network requests Android allows it; Apple's 4.x engine, when the user turned the radio's data off
-     * for this app (the core ends that connect as [QuicConnectionEnd.Refused.AccessDenied], naming the access).
+     * for this app (the core ends that connect as [QuicConnectionEnd.Refused.BySystem.NoPermission], naming the access).
      */
     @Value
     class NotPermitted(
@@ -60,6 +61,7 @@ val PinnedRadioUnavailable.network: DeviceNetwork
         }
 
 /** A connect pinned to [radio] that found no path on it, for [reason]. */
+@InternalQuicApi
 class PinnedRadioUnavailableException(
     val radio: NetworkKind.Radio,
     val reason: PinnedRadioUnavailable,

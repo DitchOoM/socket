@@ -2,12 +2,12 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.NegativeByteCountException
 import com.ditchoom.buffer.bytes
-import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -24,7 +24,7 @@ class QuicOptionsTests {
         kotlin.test.assertEquals(listOf(ApplicationProtocol("h3")), options.applicationProtocols)
         kotlin.test.assertEquals(10_485_760.bytes, options.flowControl.initialMaxData)
         kotlin.test.assertEquals(1452.bytes, options.maxUdpPayloadSize)
-        kotlin.test.assertEquals(PeerVerification.Required, options.peerVerification)
+        kotlin.test.assertEquals(CertificateCheck.Required(), options.certificateCheck)
     }
 
     @Test
@@ -233,22 +233,19 @@ class QuicOptionsTests {
                 .withFlowControl(FlowControl.Default.withInitialMaxData(5_000_000.bytes))
                 .withMaxUdpPayloadSize(1400.bytes)
                 .withMigration(MigrationPolicy.Forbidden)
-                .withNetworkMonitor(NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
         val copy = original.withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
         kotlin.test.assertEquals(5_000_000.bytes, copy.flowControl.initialMaxData)
         kotlin.test.assertEquals(1400.bytes, copy.maxUdpPayloadSize)
         kotlin.test.assertEquals(MigrationPolicy.Forbidden, copy.migration)
-        kotlin.test.assertEquals(NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable), copy.networkMonitor)
-        kotlin.test.assertEquals(PeerVerification.Skipped, copy.peerVerification)
+        kotlin.test.assertEquals(CertificateCheck.Skipped, copy.certificateCheck)
         kotlin.test.assertEquals<IdleTimeout>((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout, copy.idleTimeout)
     }
 
     @Test
-    fun migrationDefaultsToAutomaticAndProcessDefaultMonitor() {
+    fun migrationDefaultsToAutomatic() {
         val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         kotlin.test.assertEquals(MigrationPolicy.Automatic, options.migration)
-        kotlin.test.assertEquals(NetworkMonitorSource.ProcessDefault, options.networkMonitor)
     }
 
     @Test

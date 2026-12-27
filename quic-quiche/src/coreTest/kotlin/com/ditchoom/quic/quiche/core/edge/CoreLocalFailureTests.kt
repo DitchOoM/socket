@@ -46,7 +46,7 @@ class CoreLocalFailureTests {
                     }
                 // Had the close not reached it, the client would end at its own handshake bound, not by its peer.
                 val byPeer =
-                    assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(reason, "the client read the server's close, not its own bound")
+                    assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(reason, "the client read the server's close, not its own bound")
                 assertEquals(INTERNAL_ERROR, byPeer.error.code)
             }
         }

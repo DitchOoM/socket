@@ -10,14 +10,15 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.PeerCertificateRejection
@@ -25,6 +26,7 @@ import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -220,7 +222,10 @@ class AndroidSystemTrustTests {
         server: Server,
     ): Verdict {
         val files = "trust/${server.stem}"
-        val identity = QuicTlsConfig.of(AndroidTestCerts.path("$files.crt"), AndroidTestCerts.path("$files.key"))
+        val identity =
+            QuicTlsConfig.of(
+                pemIdentity(pathOf(AndroidTestCerts.path("$files.crt")), pathOf(AndroidTestCerts.path("$files.key"))),
+            )
         val verdict =
             bindQuic(Quiche, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), ALPN, identity) {
                 val listener = this
@@ -232,7 +237,7 @@ class AndroidSystemTrustTests {
                                 Quiche,
                                 Dial(name, listener.port),
                                 ALPN,
-                                QuicOptions.Default.withPeerVerification(PeerVerification.Required),
+                                QuicOptions.Default.withCertificateCheck(CertificateCheck.Required()),
                                 config,
                             ) { },
                         )

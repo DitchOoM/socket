@@ -111,3 +111,4 @@ sim/0089-told-skips.patch  sim
 0127-received-pieces-are-bounded.patch
 0128-lost-challenges-are-paced.patch
 0129-late-answer-counts.patch
+0130-identity-from-memory.patch

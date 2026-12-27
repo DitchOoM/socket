@@ -14,7 +14,6 @@ import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
@@ -31,6 +30,7 @@ import com.ditchoom.quic.read
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
@@ -70,7 +70,7 @@ abstract class QuicIdleTimeoutTestSuite {
 
     private fun options(idleTimeout: Duration) =
         QuicOptions.Default
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(idleTimeout) as IdleTimeout.After.Made.Ok).timeout)
             .withTraceRing("idle-timeout")
 
@@ -89,7 +89,7 @@ abstract class QuicIdleTimeoutTestSuite {
      * timeout, later than the client's by the probe's transit, whatever a stalled runner does to either clock. Left
      * alone, the order was a race: a runner stall delayed the server's last reply 250 ms, the server idled out first and
      * forgot the connection, and the client's next probe was answered with a stateless reset (RFC 9000 §10.3), which ends
-     * a connection as [QuicConnectionEnd.Network.NoErrorRecorded] (run 49559431540). That end is pinned where the
+     * a connection as [QuicConnectionEnd.Network.Unexplained] (run 49559431540). That end is pinned where the
      * server's silence is forced, by the core's `StatelessResetTests`.
      */
     @OptIn(ExperimentalDatagramApi::class)

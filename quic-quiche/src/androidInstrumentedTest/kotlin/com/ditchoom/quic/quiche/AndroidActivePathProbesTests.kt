@@ -11,8 +11,8 @@ class AndroidActivePathProbesTests : ActivePathProbesTestSuite() {
     override fun simEnv(): MigrationSimEnv =
         MigrationSimEnv(
             api = loadQuicheApi(),
-            certChainPath = AndroidTestCerts.tlsConfig.certChainPath,
-            privKeyPath = AndroidTestCerts.tlsConfig.privKeyPath,
+            certChainPath = AndroidTestCerts.path("cert.crt"),
+            privKeyPath = AndroidTestCerts.path("cert.key"),
             codec = SocketAddressCodec(hostOsSockAddrLayout()),
             draws = SimDraws.Unseedable,
         )

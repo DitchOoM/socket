@@ -6,8 +6,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.fromHexString
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.trust.CertificateHash
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.QuicCertificateHashPinningTestSuite
+import com.ditchoom.transport.tls.CertificateHash
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
@@ -53,13 +55,13 @@ class LinuxQuicCertificateHashPinningTests : QuicCertificateHashPinningTestSuite
             }
         }
 
-    override fun fixtureTlsConfig(name: String) = QuicTlsConfig.of(certPath("$name.crt"), certPath("$name.key"))
+    override fun fixtureTlsConfig(name: String) = QuicTlsConfig.of(pemIdentity(pathOf(certPath("$name.crt")), pathOf(certPath("$name.key"))))
 
     override fun fixtureLeafHash(name: String): CertificateHash {
         // The build writes `<name>.sha256` (lowercase hex of the leaf DER, computed by java.security —
         // an impl independent of the verifier under test) alongside the cert, so the K/N test reads the
         // expected pin from disk rather than hard-coding a hash that drifts every regeneration.
-        return CertificateHash(BufferFactory.deterministic().fromHexString(readFileText(certPath("$name.sha256")).trim()))
+        return CertificateHash.sha256(BufferFactory.deterministic().fromHexString(readFileText(certPath("$name.sha256")).trim())).fold({ it }, { error("$it") })
     }
 
     // Linux enforces the W3C constraints via its BoringSSL-cinterop parser ([parsePinnedLeafFieldsLinux]),

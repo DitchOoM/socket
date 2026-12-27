@@ -79,7 +79,7 @@ class LeakFlights(
             target.mkdirs()
             for (file in now.parked.files) {
                 File(
-                    file.path,
+                    file.path.text,
                 ).takeIf { it.exists() }?.copyTo(File(target, "${file.label}.trace"), overwrite = true)
             }
             copied++

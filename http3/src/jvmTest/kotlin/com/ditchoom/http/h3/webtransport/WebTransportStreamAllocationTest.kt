@@ -22,7 +22,6 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
@@ -40,12 +39,15 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
 import com.ditchoom.testshared.AllocationWindows
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -177,8 +179,8 @@ class WebTransportStreamAllocationTest {
             withTimeout(60.seconds) {
                 val options =
                     QuicOptions.Default
-                        .withPeerVerification(
-                            PeerVerification.Skipped,
+                        .withCertificateCheck(
+                            CertificateCheck.Skipped,
                         ).withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 connectionScope {
                     val listener =
@@ -265,7 +267,7 @@ class WebTransportStreamAllocationTest {
             java.io
                 .File((this::class.java.classLoader.getResource("certs/$name") ?: error("Test cert not found: certs/$name")).toURI())
                 .absolutePath
-        return QuicTlsConfig.of(path("cert.crt"), path("cert.key"))
+        return QuicTlsConfig.of(pemIdentity(pathOf(path("cert.crt")), pathOf(path("cert.key"))))
     }
 
     /** The one value sent, so no send allocates one. */

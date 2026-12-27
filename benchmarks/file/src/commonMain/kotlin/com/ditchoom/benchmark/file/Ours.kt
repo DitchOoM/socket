@@ -7,12 +7,12 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.file.Create
 import com.ditchoom.file.Durability
-import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileSystem
 import com.ditchoom.file.Missing
 import com.ditchoom.file.System
 import com.ditchoom.file.append
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.file.read
 import com.ditchoom.file.write
 import com.ditchoom.outcome.Outcome

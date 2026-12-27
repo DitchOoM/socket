@@ -27,7 +27,7 @@ class CoreRefusedParametersTests {
         recordedBlocking {
             withCoreServer(realClock, api = TooManyStreams(platformQuicheApi()), onConnection = { awaitCancellation() }) { server ->
                 val refused = assertFailsWith<QuicCloseException> { connectCore(realClock, server.port, loops = realClock.loops) }
-                val end = assertIs<QuicConnectionEnd.ByASide.ByLocal>(refused.end, "the client's own refusal")
+                val end = assertIs<QuicConnectionEnd.Closed.ByUs.App>(refused.end, "the client's own refusal")
                 assertIs<QuicError.TransportParameterError>(end.error)
             }
         }

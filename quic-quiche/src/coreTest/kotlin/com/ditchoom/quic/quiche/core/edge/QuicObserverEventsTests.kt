@@ -13,7 +13,6 @@ import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.CloseAsked
 import com.ditchoom.quic.CloseHow
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAccepted
 import com.ditchoom.quic.QuicConnected
 import com.ditchoom.quic.QuicEnded
@@ -41,6 +40,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PhaseKind
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -244,8 +244,8 @@ class QuicObserverEventsTests {
         val WAIT = 10.seconds
         val options =
             QuicOptions.Default
-                .withPeerVerification(
-                    PeerVerification.Skipped,
+                .withCertificateCheck(
+                    CertificateCheck.Skipped,
                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

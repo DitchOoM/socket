@@ -738,7 +738,7 @@ class Http3ConnectionTests {
         recordedTest {
             lateinit var connection: Http3Connection
             lateinit var scope: FakeQuicConnection
-            val closedLocally = StreamEnding.ConnectionGone(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError))
+            val closedLocally = StreamEnding.ConnectionGone(QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError))
             coroutineScope {
                 scope =
                     FakeQuicConnection(

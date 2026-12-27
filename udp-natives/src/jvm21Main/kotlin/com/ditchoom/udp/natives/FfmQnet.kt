@@ -30,7 +30,7 @@ object FfmQnet {
         try {
             return SymbolLookup.libraryLookup(path, Arena.global()).also { checkExports(QnetLibrary.EXPORTS, it::find) }
         } catch (refused: IllegalArgumentException) {
-            throw QnetLoadRefusal.LibraryUnloadable(path, refused)
+            throw QnetLoadRefusal.LibraryUnloadable(path.toString(), refused)
         }
     }
 

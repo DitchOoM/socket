@@ -5,6 +5,7 @@ package com.ditchoom.file
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Failure
@@ -470,7 +471,7 @@ internal suspend fun FileSystem.syncedName(
     path: FilePath,
     durability: Durability,
 ): Any {
-    val dir = path.parent ?: FilePath.Here
+    val dir = path.parent ?: FilePath.of(".").fold({ it }, { return it })
     return syncDirectory(dir, durability).fold({ Unit }, { FileFailure.NameNotDurable(path, it) })
 }
 

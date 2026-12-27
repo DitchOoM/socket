@@ -7,7 +7,6 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.quic.P256KeyPair
 import com.ditchoom.quic.PeerCertificateBackend
-import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trust.PeerCertificateException
 import com.ditchoom.quic.trust.PeerCertificateFailure
 import com.ditchoom.transport.PlatformDetail
@@ -87,12 +86,6 @@ internal object SecurityFrameworkPeerCertificateBackend : PeerCertificateBackend
         input: ReadBuffer,
         dest: WriteBuffer,
     ) = sha256Into(input, dest)
-
-    override suspend fun <R> withPemFiles(
-        certificatePem: ReadBuffer,
-        privateKeyPem: ReadBuffer,
-        block: suspend (QuicTlsConfig) -> R,
-    ): R = withPosixPemFiles(certificatePem, privateKeyPem, block)
 }
 
 private class SecKeyP256KeyPair(

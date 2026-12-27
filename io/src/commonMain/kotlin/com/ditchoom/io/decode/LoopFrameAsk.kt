@@ -8,6 +8,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.MonotonicClock
+import com.ditchoom.io.containedAppThrow
 import com.ditchoom.sansio.Clock
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -131,9 +132,9 @@ class LoopFrameAsk(
         try {
             value = decoder.decode(bytes, DecodeContext.Empty)
             answer = Answer.Decoded
-        } catch (thrown: Exception) {
+        } catch (thrown: Throwable) {
             if (thrown is CancellationException) throw thrown
-            failure = thrown
+            failure = containedAppThrow(thrown)
             answer = Answer.Rejected
         } finally {
             bytes.setLimit(limit)

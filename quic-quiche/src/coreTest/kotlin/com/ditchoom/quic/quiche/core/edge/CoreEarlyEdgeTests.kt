@@ -14,7 +14,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
@@ -41,7 +40,6 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
-import com.ditchoom.quic.quiche.core.testing.readTestText
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -53,6 +51,10 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -91,7 +93,7 @@ class CoreEarlyEdgeTests {
     private val clientOptions =
         QuicOptions.Default
             .withApplicationProtocols(listOf(PROTOCOL))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(MigrationPolicy.Manual)
             .withDatagrams(DatagramSupport.Enabled())
@@ -157,9 +159,9 @@ class CoreEarlyEdgeTests {
         recordedBlocking {
             withTimeout(60.seconds) {
                 mint().use { certificate ->
-                    certificate.withPemFiles { clientTls ->
-                        val naming = serverOptions.withTrustedCaCertificatesPem(listOf(readTestText(clientTls.certChainPath)))
-                        withHeldServer(naming) { server, hold ->
+                    certificate.withIdentity { clientIs ->
+                        val asks = ClientAuth.Optional(ClientTrust.Anchors(assertIs<TlsIdentity.Pem>(clientIs).chain))
+                        withHeldServer(serverOptions, platformTlsConfig().withClientAuth(asks)) { server, hold ->
                             val started = Channel<Pair<ConnectionPhase, QuicPeerLeaf>>(Channel.UNLIMITED)
                             val serving =
                                 serve(server) {
@@ -167,7 +169,7 @@ class CoreEarlyEdgeTests {
                                     awaitCancellation()
                                 }
                             try {
-                                val presenting = PresentingApi(platformQuicheApi(), clientTls)
+                                val presenting = PresentingApi(platformQuicheApi(), clientIs)
                                 // The client stays open until its server's handler saw it, so the handler reads it Established.
                                 val (ticket, handedOver) = openedUntil(server.port, presenting) { withTimeout(STEP) { started.receive() } }
                                 val (fullState, fullLeaf) = handedOver
@@ -298,6 +300,7 @@ class CoreEarlyEdgeTests {
     /** A core server whose quiche drops inbound Handshake datagrams while [HandshakeHold.holding]. */
     private suspend fun withHeldServer(
         options: QuicOptions,
+        tls: QuicTlsConfig = platformTlsConfig(),
         block: suspend CoroutineScope.(CoreServer, HandshakeHold) -> Unit,
     ) {
         val api = HandshakeHoldApi(platformQuicheApi())
@@ -305,7 +308,7 @@ class CoreEarlyEdgeTests {
             coreServe(
                 mismatch = MismatchResponse.Fail,
                 bind = loopbackV4(),
-                tls = platformTlsConfig(),
+                tls = tls,
                 options = options,
                 factory = leakedMemory(),
                 api = api,
@@ -429,23 +432,16 @@ class CoreEarlyEdgeTests {
     }
 }
 
-/** A client's quiche that presents the certificate of [tls]: every config it makes loads its chain and key. */
+/** A client's quiche that presents [identity]: every config it makes is given it. */
 internal class PresentingApi(
     private val inner: QuicheApi,
-    private val tls: QuicTlsConfig,
+    private val identity: TlsIdentity,
 ) : QuicheApi by inner {
     override fun configNew(version: Int): QuicheConfig =
         inner.configNew(version).also { config ->
-            assertEquals(0, withPath(tls.certChainPath) { inner.configLoadCertChainFromPemFile(config, it) }, "the client's chain loads")
-            assertEquals(0, withPath(tls.privKeyPath) { inner.configLoadPrivKeyFromPemFile(config, it) }, "the client's key loads")
+            assertEquals(OptionVerdict.Honoured, useIdentity(inner, config, identity, BufferPool.io), "the client's identity loads")
         }
 }
-
-/** Runs [load] with [path] as a C string in native memory. */
-private fun withPath(
-    path: String,
-    load: (Long) -> Int,
-): Int = nullTerminated(path, BufferPool.io).use { load(addressOf(it)) }
 
 /**
  * A client's quiche that queues one datagram of [payload] as soon as it holds 0-RTT keys, from inside the loop's own

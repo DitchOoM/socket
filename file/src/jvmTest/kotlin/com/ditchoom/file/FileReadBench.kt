@@ -5,11 +5,13 @@ package com.ditchoom.file
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.managed
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.testshared.pathOf
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.system.measureNanoTime
@@ -31,7 +33,7 @@ fun main(args: Array<String>) {
     val content = BufferFactory.managed().allocate(64.MiB)
     repeat(size / 8) { content.writeLong(it.toLong()) }
     content.resetForRead()
-    fake.put("/big", content)
+    fake.put(pathOf("/big"), content)
     val path = FilePath.of("/big").fold({ it }, { error("$it") })
     val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     val id = Thread.currentThread().id

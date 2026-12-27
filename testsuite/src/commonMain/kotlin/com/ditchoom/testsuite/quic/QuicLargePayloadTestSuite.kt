@@ -11,7 +11,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
@@ -28,6 +27,7 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trySend
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.write
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -63,7 +63,7 @@ abstract class QuicLargePayloadTestSuite {
 
     private val options =
         QuicOptions.Default
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withFlowControl(
                 FlowControl.Default

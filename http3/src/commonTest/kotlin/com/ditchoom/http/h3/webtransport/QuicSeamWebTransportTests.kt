@@ -147,7 +147,7 @@ class QuicSeamWebTransportTests {
             val second = chunk(2, 20)
             datagrams.arrive(first)
             datagrams.arrive(second)
-            val end = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
+            val end = QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError)
             datagrams.endWith(end)
 
             val lent = mutableListOf<ReadBuffer>()
@@ -167,7 +167,7 @@ class QuicSeamWebTransportTests {
             val running = launch { first.complete(link.receiveDatagrams { }) }
             kotlinx.coroutines.yield()
             assertFailsWith<ConcurrentReceiveException> { link.receiveDatagrams { } }
-            datagrams.endWith(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError))
+            datagrams.endWith(QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError))
             running.join()
         }
 

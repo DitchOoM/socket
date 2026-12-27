@@ -1,4 +1,4 @@
-@file:OptIn(InternalQuicApi::class, ExperimentalForeignApi::class, DelicateCoroutinesApi::class, ExperimentalStdlibApi::class)
+@file:OptIn(InternalQuicApi::class, ExperimentalForeignApi::class, DelicateCoroutinesApi::class, ExperimentalStdlibApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.quic.probe
 
@@ -11,6 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.testkit.echo.DeviceSignals
 import com.ditchoom.io.testkit.echo.EchoFailure
@@ -40,7 +41,6 @@ import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
@@ -61,6 +61,7 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.migration.PoolProbeHistory
 import com.ditchoom.testkit.migration.forConnection
 import com.ditchoom.testkit.migration.forRun
@@ -88,6 +89,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
@@ -457,7 +459,7 @@ object IosHandoffProbe {
             targets.lanes.associate { lane ->
                 val laneEmit = log.forLane(lane)
                 laneEmit(laneBudget.line)
-                lane.label to QlogDirectory(qlogDir(), laneBudget) { event -> laneEmit(event.line) }
+                lane.label to QlogDirectory(pathTo(qlogDir()), laneBudget) { event -> laneEmit(event.line) }
             }
         val traceFiles =
             WalkTraceFiles(traceDir(), qlog, keysDir(), targets.lanes, budget.bytes.inWholeBytes) { spent ->
@@ -578,7 +580,7 @@ object IosHandoffProbe {
         val target = lane.target
         val emit = probe.emit
         val options =
-            QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withTrace(Tracing.Captured(
+            QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped).withTrace(Tracing.Captured(
                         QuicTraceCapture.minting({
                                 val connection = traceFiles.next(lane)
                                 // The network the phone is already on, so a fixture cut from this connection
@@ -1245,10 +1247,12 @@ private class WalkTraceFiles(
         return QuicConnectionCapture(
             sink,
             QlogTarget.Budgeted(qlog.getValue(lane.label), name),
-            TrafficSecretsLog.File("$keysDir/$name.keys"),
+            TrafficSecretsLog.File(pathTo("$keysDir/$name.keys")),
         )
     }
 }
+
+private fun pathTo(text: String): FilePath = FilePath.of(text).getOrElse { error("$it") }
 
 /** How a walk begins: from nothing, or continuing one the process lost. */
 private sealed interface WalkBegin {

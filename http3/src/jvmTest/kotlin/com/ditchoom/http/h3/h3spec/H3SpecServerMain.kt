@@ -16,7 +16,6 @@ import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.Tracing
@@ -24,8 +23,11 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.awaitCancellation
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -70,7 +72,7 @@ fun main() {
         bindHttp3(
             Quiche,
             at = if (requestedPort == 0) BindTo.Ephemeral else BindTo.anyAddress(Port(requestedPort)),
-            tls = QuicTlsConfig.of(certPath, keyPath),
+            tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath), pathOf(keyPath))),
             quicOptions = if (traceDir.isEmpty()) QuicOptions.Default else tracedTo(File(traceDir).apply { mkdirs() }),
             options = Http3ServerOptions.Default.withQpackCapacity(qpackCapacity.bytes),
             // h3spec exercises framing / control-stream / error-path behaviour, not body content, so a
@@ -93,7 +95,7 @@ private suspend fun warmUp(port: Int) {
             Quiche,
             Origin.Https("localhost", port),
             // The server presents the self-signed test certificate, which h3spec does not check either (`-n`).
-            QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
+            QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped),
         ) {
             val response = request(Http3Request(Method.Get, Authority("localhost"), RequestTarget("/")))
             try {

@@ -24,7 +24,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.ObservableQuicLink
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
@@ -44,8 +43,6 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.resolveStreamReadPolicy
-import com.ditchoom.quic.quiche.resolveStreamWritePolicy
 import com.ditchoom.quic.session.QuicEarlyDataScope
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionCache
@@ -59,6 +56,7 @@ import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,16 +94,13 @@ internal class QuicStreamContractRig(
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withSessionStore(QuicSessionStore.NotKept)
             .withIncomingStreams(
                 com.ditchoom.quic.IncomingStreams
                     .Accept(),
             )
-            // The suites run on a test scheduler's virtual clock, which fires a bounded read's timeout at once while the real
-            // network is still answering: a read here waits for its data.
-            .withStreamReadPolicy(Deadline.UntilClosed)
 
     /** Closes every fixture this rig made. */
     suspend fun close() {
@@ -146,8 +141,8 @@ internal class QuicStreamContractRig(
                     options = serverOptions,
                     factory = memory(),
                     api = hold,
-                    readPolicy = resolveStreamReadPolicy(serverOptions),
-                    writePolicy = resolveStreamWritePolicy(serverOptions),
+                    readPolicy = TransportConfig.Default.readPolicy,
+                    writePolicy = TransportConfig.Default.writePolicy,
                     stack = testNetStack,
                     config = ServerConfig(clocks = realClock.clocks),
                     clock = realClock,

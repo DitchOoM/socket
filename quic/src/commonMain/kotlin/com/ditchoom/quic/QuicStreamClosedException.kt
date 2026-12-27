@@ -1,6 +1,7 @@
 package com.ditchoom.quic
 
 /** Which half of a stream an operation needed. */
+@InternalQuicApi
 sealed interface QuicStreamSide {
     /** The receiving half. */
     data object Read : QuicStreamSide
@@ -15,6 +16,7 @@ sealed interface QuicStreamSide {
  *
  * A local usage error scoped to one stream, so it is neither a [QuicCloseException] nor a [QuicStreamException].
  */
+@InternalQuicApi
 class QuicStreamClosedException(
     val streamId: Long,
     val side: QuicStreamSide,

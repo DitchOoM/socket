@@ -814,6 +814,21 @@ internal object JniQuicheApi : QuicheApi {
         pathAddr: Long,
     ): Int = nConfigLoadPrivKeyFromPemFile(config.handle, pathAddr)
 
+    override fun configUsePemIdentity(
+        config: QuicheConfig,
+        chainAddr: Long,
+        chainLen: Int,
+        keyAddr: Long,
+        keyLen: Int,
+    ): Int = nConfigUsePemIdentity(config.handle, chainAddr, chainLen, keyAddr, keyLen)
+
+    override fun configUsePkcs12Identity(
+        config: QuicheConfig,
+        storeAddr: Long,
+        storeLen: Int,
+        passwordAddr: Long,
+    ): Int = nConfigUsePkcs12Identity(config.handle, storeAddr, storeLen, passwordAddr)
+
     override fun configLoadVerifyLocationsFromFile(
         config: QuicheConfig,
         pathAddr: Long,
@@ -1606,6 +1621,21 @@ internal object JniQuicheApi : QuicheApi {
     @JvmStatic private external fun nConfigLoadPrivKeyFromPemFile(
         config: Long,
         pathAddr: Long,
+    ): Int
+
+    @JvmStatic private external fun nConfigUsePemIdentity(
+        config: Long,
+        chainAddr: Long,
+        chainLen: Int,
+        keyAddr: Long,
+        keyLen: Int,
+    ): Int
+
+    @JvmStatic private external fun nConfigUsePkcs12Identity(
+        config: Long,
+        storeAddr: Long,
+        storeLen: Int,
+        passwordAddr: Long,
     ): Int
 
     @JvmStatic private external fun nConfigLoadVerifyLocationsFromFile(

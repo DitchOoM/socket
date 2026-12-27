@@ -1,17 +1,5 @@
 package com.ditchoom.quic
 
-/** Whether a connection verifies its peer's certificate chain: [QuicOptions.peerVerification]. */
-enum class PeerVerification {
-    /** The chain must verify against the trust anchors; the default. */
-    Required,
-
-    /**
-     * Not verified: for tests and pinned peers. A [pinned hash][QuicOptions.serverCertificateHashes], a
-     * [verifier][QuicOptions.serverCertVerifiers] or [trusted anchors][QuicOptions.trustedCaCertificatesPem] still check.
-     */
-    Skipped,
-}
-
 /** Whether a connection probes the path MTU above [QuicOptions.maxUdpPayloadSize] (RFC 9000 §14.3): [QuicOptions.pmtuDiscovery]. */
 enum class PmtuDiscovery {
     /** Datagrams stay at [QuicOptions.maxUdpPayloadSize]; the default. */

@@ -11,7 +11,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.ObservableQuicLink
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
@@ -30,12 +29,15 @@ import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -77,14 +79,14 @@ private val IO_TIMEOUT = 60.seconds
 
 fun main(args: Array<String>) {
     require(args.size in 3..4) { "Usage: QuicBenchmark <cert.crt> <cert.key> <out.json> [label]" }
-    val tls = QuicTlsConfig.of(args[0], args[1])
+    val tls = QuicTlsConfig.of(pemIdentity(pathOf(args[0]), pathOf(args[1])))
     val out = File(args[2])
     val label = args.getOrElse(3) { "loopback" }
     val scale = (System.getenv("QUIC_BENCH_SCALE")?.toDoubleOrNull() ?: 1.0).coerceIn(0.01, 10.0)
     val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(MigrationPolicy.Forbidden)
             .withFlowControl(

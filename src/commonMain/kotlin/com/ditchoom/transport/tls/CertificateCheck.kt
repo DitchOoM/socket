@@ -10,11 +10,11 @@ enum class HostnameCheck {
      */
     Required,
 
-    /** Any name is accepted; the certificate chain is still checked. */
+    /** Any name is accepted; the certificate chain is still checked. TCP only: QUIC always checks the name, and refuses a connect that asks for this. */
     Skipped,
 }
 
-/** How a TLS client checks the server's certificate. */
+/** How a client checks the server's certificate, over TCP (`TlsConfig`) and QUIC (`QuicOptions`) alike. */
 sealed interface CertificateCheck {
     /** The chain must lead to a trusted root and be within its validity period; [hostname] says whether the name is checked too. */
     @Value

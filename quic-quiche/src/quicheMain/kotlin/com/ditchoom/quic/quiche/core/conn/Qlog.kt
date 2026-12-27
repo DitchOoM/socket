@@ -1,8 +1,10 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Published
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.QlogDeletion
 import com.ditchoom.quic.quiche.QlogEnvironment
@@ -80,7 +82,7 @@ internal class SegmentWatch(
             is QlogStep.RotateDue -> {
                 deleteDropped(record, step.evicted)
                 val finished = logged()
-                if (api.connSetQlogPath(conn, step.next.path, titleOf(role), segmentDescriptionOf(session, step.next))) {
+                if (api.connSetQlogPath(conn, step.next.path.text, titleOf(role), segmentDescriptionOf(session, step.next))) {
                     deleteDropped(record, record.rotated(step.next, finished.bytes))
                 } else {
                     record.rotationRefused(step.next)
@@ -163,7 +165,7 @@ internal fun QuicheApi.nameQlog(
         is QlogTarget.Budgeted ->
             when (val opening = target.directory.open(target.name)) {
                 is QlogOpening.Refused -> {
-                    refused(capture, target.directory.segmentPath(target.name, 1), role, session)
+                    refused(capture, target.directory.segmentPath(target.name, 1).getOrElse { target.directory.path }, role, session)
                     Qlog.None
                 }
                 is QlogOpening.Admitted -> {
@@ -191,14 +193,14 @@ internal fun QuicheApi.nameQlog(
 private fun QuicheApi.startQlog(
     conn: QuicheConn,
     capture: TraceCapture,
-    path: String,
+    path: FilePath,
     title: String,
     description: String,
 ): Qlog.Whole {
     val how =
         if (capture is TraceCapture.On && capture.writes is RecordingWrites.Through) QlogWay.Through else QlogWay.Gathered
     if (how == QlogWay.Through) connQlogWriteThrough(conn)
-    if (!connSetQlogPath(conn, path, title, description)) return Qlog.None
+    if (!connSetQlogPath(conn, path.text, title, description)) return Qlog.None
     if (how == QlogWay.Gathered) LiveTraces.qlogStarted()
     return Qlog.File(how)
 }
@@ -211,7 +213,11 @@ private fun environmentTarget(
 ): QlogTarget =
     when (val dir = environmentSetting("quic.qlog.dir", "QUIC_QLOG_DIR")) {
         is EnvironmentSetting.Unset -> QlogTarget.Off
-        is EnvironmentSetting.Value -> QlogEnvironment.target(dir.text, "quiche-${role.label}-$session", wall)
+        is EnvironmentSetting.Value ->
+            FilePath.of(dir.text).fold({ QlogEnvironment.target(it, "quiche-${role.label}-$session", wall) }, {
+                println("[qlog] QUIC_QLOG_DIR names no directory: $it")
+                QlogTarget.Off
+            })
     }
 
 private fun titleOf(role: QuicRole) = "ditchoom-socket ${role.label}"
@@ -239,7 +245,7 @@ private fun deleteDropped(
  */
 private fun QuicheApi.refusedOrUnavailable(
     capture: TraceCapture,
-    path: String,
+    path: FilePath,
     role: QuicRole,
     session: QuicSessionId,
 ) {
@@ -270,7 +276,7 @@ private object QlogUnavailableNotice {
 
 private fun refused(
     capture: TraceCapture,
-    path: String,
+    path: FilePath,
     role: QuicRole,
     session: QuicSessionId,
 ) {

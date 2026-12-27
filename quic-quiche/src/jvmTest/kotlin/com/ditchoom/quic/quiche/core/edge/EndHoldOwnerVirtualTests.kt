@@ -14,7 +14,6 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.AcceptQueueLength
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
@@ -37,6 +36,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +71,7 @@ class EndHoldOwnerVirtualTests {
                     com.ditchoom.transport.tls
                         .ApplicationProtocol("test"),
                 ),
-            ).withPeerVerification(PeerVerification.Skipped)
+            ).withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 

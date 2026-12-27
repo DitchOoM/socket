@@ -6,6 +6,7 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
@@ -21,11 +22,13 @@ import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.TlsIdentity
+import java.io.File
 import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.io.PrintStream
@@ -49,11 +52,17 @@ import kotlinx.coroutines.withTimeout
 @OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
 class LoopbackSmokeTest {
     private val serverOpts =
-        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+        QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     private val clientOpts =
-        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+        QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     private val connOpts = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
-    private val tls = QuicTlsConfig.of("testcerts/cert.crt", "testcerts/cert.key")
+    private val tls =
+        QuicTlsConfig.of(
+            TlsIdentity.pem(
+                BufferFactory.Default.wrap(File("testcerts/cert.crt").readBytes()),
+                BufferFactory.Default.wrap(File("testcerts/cert.key").readBytes()),
+            ),
+        )
 
     @Test
     fun http3RequestResponse_loopback() =

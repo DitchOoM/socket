@@ -25,13 +25,15 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.webtransport.WebTransportAnswer
-import com.ditchoom.webtransport.WebTransportCertificateHash
 import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportOptions
 import com.ditchoom.webtransport.WebTransportOrigin
@@ -62,8 +64,8 @@ class Http3WebTransportFacadeTest {
         return java.io.File(url.toURI()).absolutePath
     }
 
-    private val tls = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
-    private val client = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
+    private val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
+    private val client = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
     private val engine = Http3WebTransport(Quiche, Http3WebTransportOptions.Default.withQuic(client))
     private val sessions = SessionOwner()
 
@@ -88,7 +90,7 @@ class Http3WebTransportFacadeTest {
             Quiche,
             tls = tls,
             at = BindTo.Ephemeral,
-            quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
+            quicOptions = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped),
             options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
             onWebTransport = { offer ->
                 if (accepting) {
@@ -238,7 +240,7 @@ class Http3WebTransportFacadeTest {
                     }
                     val pinned =
                         WebTransportOptions.Default.withServerCertificateHashes(
-                            listOf(WebTransportCertificateHash(text("x".repeat(32)))),
+                            listOf(CertificateHash.sha256(text("x".repeat(32))).getOrElse { fail("$it") }),
                         )
                     val refused = connectWebTransport(held, url, pinned) { }.fold({ fail("a pin that nothing checks was taken") }, { it })
                     assertEquals(WebTransportFailure.PinsAfterTheHandshake, assertIs<WebTransportRejected>(refused).failure)

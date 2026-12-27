@@ -4,6 +4,7 @@ package com.ditchoom.trace
 
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.outcome.Value
 import com.ditchoom.trace.net.TracedCapability
@@ -410,7 +411,7 @@ sealed interface TraceEvent {
     @Value
     class QlogUnavailable(
         override val at: Duration,
-        val path: String,
+        val path: FilePath,
     ) : TraceEvent {
         override fun toString(): String = encodeTraceLine(this)
     }
@@ -425,7 +426,7 @@ sealed interface TraceEvent {
     @Value
     class QlogRefused(
         override val at: Duration,
-        val path: String,
+        val path: FilePath,
     ) : TraceEvent {
         override fun toString(): String = encodeTraceLine(this)
     }
@@ -438,7 +439,7 @@ sealed interface TraceEvent {
     @Value
     class TrafficSecretsRefused(
         override val at: Duration,
-        val path: String,
+        val path: FilePath,
     ) : TraceEvent {
         override fun toString(): String = encodeTraceLine(this)
     }

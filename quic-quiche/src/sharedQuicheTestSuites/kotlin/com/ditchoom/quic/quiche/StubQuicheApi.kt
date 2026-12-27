@@ -735,6 +735,21 @@ internal class StubQuicheApi(
         pathAddr: Long,
     ) = 0
 
+    override fun configUsePemIdentity(
+        config: QuicheConfig,
+        chainAddr: Long,
+        chainLen: Int,
+        keyAddr: Long,
+        keyLen: Int,
+    ) = 0
+
+    override fun configUsePkcs12Identity(
+        config: QuicheConfig,
+        storeAddr: Long,
+        storeLen: Int,
+        passwordAddr: Long,
+    ) = 0
+
     override fun configLoadVerifyLocationsFromFile(
         config: QuicheConfig,
         pathAddr: Long,

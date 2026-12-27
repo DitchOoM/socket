@@ -10,6 +10,7 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.asTheAppThrewIt
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAbortCodes
@@ -31,6 +32,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
@@ -200,6 +202,32 @@ class FrameReceiveTests {
         withStream(serve = { receive -> receive.seam.read(refusing, Framed, MAX_FRAME.bytes) { it }.toString() }) { send ->
             write(send, Framed.bytesOf("refused"))
         }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Rejected(own)).toString(), it) }
+    }
+
+    /** The frame is decoded by the loop, for a read that waits: what a `TODO()` in the codec ends is that read, not the loop and all on it. */
+    @Test
+    fun anErrorOfTheDecoderBreaksItsStreamAndNotTheLoop() {
+        val undone = NotImplementedError("decode this")
+        val throwing =
+            object : Decoder<String> {
+                override fun decode(
+                    buffer: ReadBuffer,
+                    context: DecodeContext,
+                ): String = throw undone
+            }
+        withStream(serve = { receive ->
+            val first = receive.seam.read(Framed, MAX_FRAME.bytes).toString()
+            first to receive.seam.read(throwing, Framed, MAX_FRAME.bytes) { it }.fold({ fail("decoded $it") }, { it })
+        }) { send ->
+            write(send, Framed.bytesOf("first"))
+            // Past the link's delay: the second read waits when its frame comes.
+            pause()
+            write(send, Framed.bytesOf("second"))
+        }.also { (first, second) ->
+            assertEquals("Data(first)", first)
+            val rejected = assertIs<QuicFrameFailure.Rejected>(assertIs<ScopedRead.Broken>(second).failure)
+            assertSame<Throwable>(undone, rejected.rejection.asTheAppThrewIt())
+        }
     }
 
     @Test

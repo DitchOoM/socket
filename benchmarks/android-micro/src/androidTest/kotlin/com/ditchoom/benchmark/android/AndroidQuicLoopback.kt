@@ -6,6 +6,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
@@ -20,7 +22,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
@@ -41,6 +42,8 @@ import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.write
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -112,7 +115,7 @@ internal class AndroidQuicLoopback : AutoCloseable {
 
         val OPTIONS =
             QuicOptions.Default
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(MigrationPolicy.Forbidden)
                 .withFlowControl(
@@ -134,7 +137,12 @@ internal class AndroidQuicLoopback : AutoCloseable {
                 input.use { src -> out.outputStream().use { dst -> src.copyTo(dst) } }
                 return out.absolutePath
             }
-            return QuicTlsConfig.of(extract("cert.crt"), extract("cert.key"))
+            return QuicTlsConfig.of(
+                TlsIdentity.pem(
+                    BufferFactory.Default.wrap(File(extract("cert.crt")).readBytes()),
+                    BufferFactory.Default.wrap(File(extract("cert.key")).readBytes()),
+                ),
+            )
         }
     }
 }

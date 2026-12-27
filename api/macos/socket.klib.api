@@ -3055,14 +3055,14 @@ sealed interface com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transpo
         abstract fun <get-description>(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.description.<get-description>|<get-description>(){}[0]
 
     final class CaFile : com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transport/TrustStoreUsed.CaFile|null[0]
-        constructor <init>(kotlin/String, kotlin/String, kotlin/Int) // com.ditchoom.transport/TrustStoreUsed.CaFile.<init>|<init>(kotlin.String;kotlin.String;kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.file.path/FilePath, com.ditchoom.file.path/FilePath, kotlin/Int) // com.ditchoom.transport/TrustStoreUsed.CaFile.<init>|<init>(com.ditchoom.file.path.FilePath;com.ditchoom.file.path.FilePath;kotlin.Int){}[0]
 
         final val description // com.ditchoom.transport/TrustStoreUsed.CaFile.description|{}description[0]
             final fun <get-description>(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.CaFile.description.<get-description>|<get-description>(){}[0]
         final val directory // com.ditchoom.transport/TrustStoreUsed.CaFile.directory|{}directory[0]
-            final fun <get-directory>(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.CaFile.directory.<get-directory>|<get-directory>(){}[0]
+            final fun <get-directory>(): com.ditchoom.file.path/FilePath // com.ditchoom.transport/TrustStoreUsed.CaFile.directory.<get-directory>|<get-directory>(){}[0]
         final val file // com.ditchoom.transport/TrustStoreUsed.CaFile.file|{}file[0]
-            final fun <get-file>(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.CaFile.file.<get-file>|<get-file>(){}[0]
+            final fun <get-file>(): com.ditchoom.file.path/FilePath // com.ditchoom.transport/TrustStoreUsed.CaFile.file.<get-file>|<get-file>(){}[0]
         final val roots // com.ditchoom.transport/TrustStoreUsed.CaFile.roots|{}roots[0]
             final fun <get-roots>(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.CaFile.roots.<get-roots>|<get-roots>(){}[0]
 
@@ -3085,12 +3085,12 @@ sealed interface com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transpo
     }
 
     final class KeyStoreFile : com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile|null[0]
-        constructor <init>(kotlin/String, kotlin/Int) // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.<init>|<init>(kotlin.String;kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.file.path/FilePath, kotlin/Int) // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.<init>|<init>(com.ditchoom.file.path.FilePath;kotlin.Int){}[0]
 
         final val description // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.description|{}description[0]
             final fun <get-description>(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.description.<get-description>|<get-description>(){}[0]
         final val file // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.file|{}file[0]
-            final fun <get-file>(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.file.<get-file>|<get-file>(){}[0]
+            final fun <get-file>(): com.ditchoom.file.path/FilePath // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.file.<get-file>|<get-file>(){}[0]
         final val roots // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.roots|{}roots[0]
             final fun <get-roots>(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.roots.<get-roots>|<get-roots>(){}[0]
 
@@ -3100,12 +3100,12 @@ sealed interface com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transpo
     }
 
     final class UnreadableKeyStoreFile : com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.<init>|<init>(kotlin.String){}[0]
+        constructor <init>(com.ditchoom.file.path/FilePath) // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.<init>|<init>(com.ditchoom.file.path.FilePath){}[0]
 
         final val description // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.description|{}description[0]
             final fun <get-description>(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.description.<get-description>|<get-description>(){}[0]
         final val file // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.file|{}file[0]
-            final fun <get-file>(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.file.<get-file>|<get-file>(){}[0]
+            final fun <get-file>(): com.ditchoom.file.path/FilePath // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.file.<get-file>|<get-file>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.hashCode|hashCode(){}[0]
@@ -3184,11 +3184,39 @@ final class com.ditchoom.transport.tls/ApplicationProtocol { // com.ditchoom.tra
     }
 }
 
+final class com.ditchoom.transport.tls/CertificateHash { // com.ditchoom.transport.tls/CertificateHash|null[0]
+    constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport.tls/CertificateHash.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
+
+    final val value // com.ditchoom.transport.tls/CertificateHash.value|{}value[0]
+        final fun <get-value>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.transport.tls/CertificateHash.value.<get-value>|<get-value>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/CertificateHash.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/CertificateHash.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport.tls/CertificateHash.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.transport.tls/CertificateHash.Companion|null[0]
+        final fun sha256(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<com.ditchoom.transport.tls/CertificateHash> // com.ditchoom.transport.tls/CertificateHash.Companion.sha256|sha256(com.ditchoom.buffer.ReadBuffer){}[0]
+    }
+}
+
 final class com.ditchoom.transport.tls/InvalidApplicationProtocolException : kotlin/IllegalArgumentException { // com.ditchoom.transport.tls/InvalidApplicationProtocolException|null[0]
     constructor <init>(com.ditchoom.transport.tls/InvalidApplicationProtocol) // com.ditchoom.transport.tls/InvalidApplicationProtocolException.<init>|<init>(com.ditchoom.transport.tls.InvalidApplicationProtocol){}[0]
 
     final val reason // com.ditchoom.transport.tls/InvalidApplicationProtocolException.reason|{}reason[0]
         final fun <get-reason>(): com.ditchoom.transport.tls/InvalidApplicationProtocol // com.ditchoom.transport.tls/InvalidApplicationProtocolException.reason.<get-reason>|<get-reason>(){}[0]
+}
+
+final class com.ditchoom.transport.tls/NotACertificateHash : com.ditchoom.outcome/Failure { // com.ditchoom.transport.tls/NotACertificateHash|null[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.transport.tls/NotACertificateHash.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
+
+    final val kind // com.ditchoom.transport.tls/NotACertificateHash.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport.tls/NotACertificateHash.kind.<get-kind>|<get-kind>(){}[0]
+    final val size // com.ditchoom.transport.tls/NotACertificateHash.size|{}size[0]
+        final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport.tls/NotACertificateHash.size.<get-size>|<get-size>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/NotACertificateHash.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/NotACertificateHash.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport.tls/NotACertificateHash.toString|toString(){}[0]
 }
 
 final class com.ditchoom.transport/AcceptFailed : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/AcceptFailed|null[0]

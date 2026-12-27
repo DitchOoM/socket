@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.appThrow
+import com.ditchoom.io.containedAppThrow
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.quiche.core.sched.Caught
@@ -10,8 +12,9 @@ import com.ditchoom.udp.DatagramSendException
 import kotlinx.coroutines.Runnable
 
 /**
- * The operation-tier containment site: what one operation's attempt throws (an `Exception`) fails that operation's
- * caller through [failed] and nothing else; an `Error` is not contained and reaches the connection's own site.
+ * The operation-tier containment site: what one operation's attempt throws, an `Error` of the app's own memory or codec too, fails that
+ * operation's caller through [failed] and nothing else. The machine's own failure (out of memory) goes on to the loop after the caller was
+ * told: nobody else would, as the attempt had taken the caller from where it waited.
  */
 internal inline fun guarded(
     failed: (Exception) -> Unit,
@@ -19,8 +22,9 @@ internal inline fun guarded(
 ) {
     try {
         body()
-    } catch (failure: Exception) {
-        failed(failure)
+    } catch (failure: Throwable) {
+        failed(appThrow(failure))
+        containedAppThrow(failure).let { }
     }
 }
 
@@ -109,15 +113,18 @@ internal inline fun <R> freedIfThrown(
         rethrownUnchanged(failure)
     }
 
-/** Runs [body], which is the caller's own code (a codec); what it throws is turned into the answer by [failed]. */
+/**
+ * Runs [body], which is the caller's own code (a codec, a link); what it throws is turned into the answer by [failed], an `Error` too: a loop has
+ * the connections of others. Only the machine's own failure goes on ([containedAppThrow]).
+ */
 internal inline fun <R> userCode(
     failed: (Exception) -> R,
     body: () -> R,
 ): R =
     try {
         body()
-    } catch (failure: Exception) {
-        failed(failure)
+    } catch (failure: Throwable) {
+        failed(containedAppThrow(failure))
     }
 
 /**

@@ -4,7 +4,11 @@ package com.ditchoom.quic.trace
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.file.path.FilePath
+import com.ditchoom.file.path.InvalidPath
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.InternalQuicApi
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -32,37 +36,41 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * connections may share one directory.
  */
 class QlogDirectory(
-    val path: String,
+    val path: FilePath,
     val budget: QlogBudget,
     private val report: (QlogEvent) -> Unit,
 ) {
     private val ledger = AtomicReference(Ledger(emptyList(), 0L))
-    private val root = path.trimEnd('/')
 
-    /** Where segment [index] of [name]'s record is written: `<name>.sqlog`, then `<name>_seg0002.sqlog` and on. */
+    /** Where segment [index] of [name]'s record is written: `<name>.sqlog`, then `<name>_seg0002.sqlog` and on; [InvalidPath] for a [name] no file has. */
+    @InternalQuicApi
     fun segmentPath(
         name: String,
         index: Int,
-    ): String = if (index == 1) "$root/$name.sqlog" else "$root/${name}_seg${index.toString().padStart(4, '0')}.sqlog"
+    ): Outcome<FilePath> = path.resolve(if (index == 1) "$name.sqlog" else "${name}_seg${index.toString().padStart(4, '0')}.sqlog")
 
     /**
      * Count [files] — qlog an earlier process left in this directory, oldest first — against the
      * budget, as closed records of their connections. A file whose name is not a segment of this
      * directory's naming is not a qlog record and is left out.
      */
+    @InternalQuicApi
     fun adopt(files: List<QlogFile>) {
         update { draft -> draft.adopt(files) }
     }
 
     /** Start [name]'s record, or refuse it; see the class KDoc for what an admission may evict. */
+    @InternalQuicApi
     fun open(name: String): QlogOpening = update { draft -> draft.open(name) }
 
     /** [file] was dropped from the accounts and could not be deleted: the disk holds more than they say. */
+    @InternalQuicApi
     fun deleteFailed(file: QlogFile) {
         update { draft -> draft.events += QlogEvent.DeleteFailed(file) }
     }
 
     /** The connections that currently have a record, oldest first, with the files each keeps. */
+    @InternalQuicApi
     fun retained(): List<QlogRetained> =
         ledger.load().entries.map { entry ->
             QlogRetained(entry.name, entry.lifecycle, entry.parts.map { QlogFile(it.segment.path, it.bytes.bytes) })
@@ -207,18 +215,19 @@ class QlogDirectory(
          * `<name>.sqlog` is segment 1 of `name`, `<name>_segNNNN.sqlog` segment NNNN; any other file is not a record. The
          * file name follows the path's last `/` or `\` (Windows lists a directory with `\`).
          */
-        private fun parse(filePath: String): ParsedName {
-            val fileName = filePath.substringAfterLast('/').substringAfterLast('\\')
+        private fun parse(file: FilePath): ParsedName {
+            val fileName = file.text.substringAfterLast('/').substringAfterLast('\\')
             if (!fileName.endsWith(SUFFIX)) return ParsedName.NotARecord
             val stem = fileName.removeSuffix(SUFFIX)
             val marker = stem.lastIndexOf(SEGMENT_MARKER)
             val index = if (marker < 0) 1 else stem.substring(marker + SEGMENT_MARKER.length).toIntOrNull() ?: 1
             val name = if (index == 1) stem else stem.substring(0, marker)
-            return ParsedName.Segment(name, QlogSegment(index, segmentPath(name, index)))
+            return segmentPath(name, index).fold({ ParsedName.Segment(name, QlogSegment(index, it)) }, { ParsedName.NotARecord })
         }
 
         fun open(name: String): QlogOpening {
             if (indexOf(name) >= 0) return refuse(name, QlogRefusal.NameInUse)
+            val head = QlogSegment(1, segmentPath(name, 1).getOrElse { return refuse(name, QlogRefusal.NoFileName) })
             val closed = entries.count { it.lifecycle is QlogLifecycle.Closed }
             val live = entries.size - closed
             if (live + 1 > budget.directoryConnections) {
@@ -233,7 +242,6 @@ class QlogDirectory(
                 if (!evictClosed(QlogPressure.DirectoryConnections)) break
             }
             relieveBytes()
-            val head = QlogSegment(1, segmentPath(name, 1))
             entries += Entry(name, QlogLifecycle.Live.Handshaking, Rotation.Rotating, listOf(Part(head, 0L, nextOrder++)))
             return QlogOpening.Admitted(QlogRecord(this@QlogDirectory, name), head, evicted.toList())
         }
@@ -263,7 +271,11 @@ class QlogDirectory(
             relieveBytes()
             val current = entry.parts.last().segment
             return if (entry.rotation == Rotation.Rotating && bytesOnDisk >= budget.segmentBytes.inWholeBytes) {
-                QlogStep.RotateDue(QlogSegment(current.index + 1, segmentPath(name, current.index + 1)), evicted.toList())
+                val next = current.index + 1
+                segmentPath(
+                    name,
+                    next,
+                ).fold({ QlogStep.RotateDue(QlogSegment(next, it), evicted.toList()) }, { QlogStep.Keep(evicted.toList()) })
             } else {
                 QlogStep.Keep(evicted.toList())
             }
@@ -304,7 +316,7 @@ class QlogDirectory(
                     .parts
                     .first()
                     .segment
-            events += QlogEvent.QuicheRefused(name, head.path)
+            events += QlogEvent.NotCreated(name, head.path)
         }
 
         fun close(
@@ -392,6 +404,7 @@ class QlogDirectory(
  * One connection's qlog record in a [QlogDirectory], driven by whoever owns that connection — one
  * caller at a time, as quiche's own contract already requires.
  */
+@InternalQuicApi
 class QlogRecord internal constructor(
     val directory: QlogDirectory,
     val name: String,
@@ -426,7 +439,7 @@ class QlogRecord internal constructor(
 class QlogFile
     @InternalQuicApi
     constructor(
-        val path: String,
+        val path: FilePath,
         val bytes: ByteCount,
     )
 
@@ -436,10 +449,11 @@ class QlogSegment
     @InternalQuicApi
     constructor(
         val index: Int,
-        val path: String,
+        val path: FilePath,
     )
 
 /** A connection with a record in a [QlogDirectory], where it is in its life, and the files it keeps. */
+@InternalQuicApi
 @Value
 class QlogRetained
     @InternalQuicApi
@@ -450,6 +464,7 @@ class QlogRetained
     )
 
 /** Where a connection with a record is in its life. */
+@InternalQuicApi
 sealed interface QlogLifecycle {
     /** Still carrying a connection. */
     sealed interface Live : QlogLifecycle {
@@ -505,9 +520,15 @@ sealed interface QlogRefusal {
     data object NameInUse : QlogRefusal {
         override val line: String get() = "NameInUse"
     }
+
+    /** The connection's name makes no file in the directory: it leads out of it, or holds what no file name does. */
+    data object NoFileName : QlogRefusal {
+        override val line: String get() = "NoFileName"
+    }
 }
 
 /** What becomes of an admitted or refused [QlogDirectory.open]. */
+@InternalQuicApi
 sealed interface QlogOpening {
     /** quiche writes [head] first; [evicted] were dropped to make room and are the caller's to delete. */
     @Value
@@ -524,6 +545,7 @@ sealed interface QlogOpening {
 }
 
 /** The outcome of measuring a record's current segment. [evicted] are the caller's to delete. */
+@InternalQuicApi
 sealed interface QlogStep {
     val evicted: List<QlogFile>
 
@@ -587,20 +609,20 @@ sealed interface QlogEvent {
         override val line: String get() = "QLOG-REFUSED conn=$connection reason=${reason.line} — this connection has no qlog"
     }
 
-    /** quiche would not create [path], [connection]'s head: a file already there, no directory, or a libquiche without qlog. */
+    /** The engine would not create [path], [connection]'s head: a file already there, no directory, or a libquiche without qlog. */
     @Value
-    class QuicheRefused(
+    class NotCreated(
         val connection: String,
-        val path: String,
+        val path: FilePath,
     ) : QlogEvent {
-        override val line: String get() = "QLOG-REFUSED conn=$connection reason=QuicheRefused path=$path — this connection has no qlog"
+        override val line: String get() = "QLOG-REFUSED conn=$connection reason=NotCreated path=$path — this connection has no qlog"
     }
 
-    /** quiche would not create [path]: [connection] keeps writing its current segment, past the budget. */
+    /** The engine would not create [path]: [connection] keeps writing its current segment, past the budget. */
     @Value
     class RotationRefused(
         val connection: String,
-        val path: String,
+        val path: FilePath,
     ) : QlogEvent {
         override val line: String
             get() = "QLOG-ROTATION-REFUSED conn=$connection path=$path — the current segment keeps growing past the budget"

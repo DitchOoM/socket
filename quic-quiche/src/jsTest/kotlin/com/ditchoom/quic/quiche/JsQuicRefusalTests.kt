@@ -14,6 +14,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.fold
+import com.ditchoom.testkit.fixtures.emptyIdentity
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.connectionScope
@@ -25,7 +26,7 @@ import kotlin.test.fail
 
 /** JS has no QUIC: every entry point is refused with [QuicRefusal.Platform.NoQuic], typed, before anything opens. */
 class JsQuicRefusalTests {
-    private val tls = QuicTlsConfig.of("unused", "unused")
+    private val tls = QuicTlsConfig.of(emptyIdentity())
     private val local = candidatesDial(listOf(SocketAddress(IpAddress("127.0.0.1"), Port(4433))), "localhost")
 
     @Test

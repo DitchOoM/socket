@@ -50,7 +50,9 @@ import kotlin.time.Duration.Companion.seconds
  *   or on the call. A protocol that needs a wait of its own (HTTP/3's SETTINGS, a request's first bytes) states it itself and
  *   takes the shorter of it and [readPolicy]. A stalled write is TCP flow control and suspends; only an opt-in
  *   [Deadline.Within] fails, and destructively (RFC_WRITE_TIMEOUT_CONTRACT.md).
- * - [connectTimeout]: bound on the connect handshake itself, per address attempted, and before it on the name's resolution. On Apple also on a TCP bind whose
+ * - [connectTimeout]: bound on the connect handshake itself, per address attempted, and before it on the name's resolution. Over QUIC it is the whole
+ *   connect, from the name's resolution through every address tried; `QuicOptions.handshakePolicy` is the other limit there, of one
+ *   connection's handshake, and holds on a server too. On Apple also on a TCP bind whose
  *   listener waits for a network: with [Duration.INFINITE] such a bind waits until there is one, or until it is cancelled.
  * - [nameResolution]: how a connect turns a name into addresses ([NameResolution]): the platform's way by default, or a
  *   caller's [HostResolver] whose candidates are tried in order on every platform.
@@ -67,7 +69,7 @@ import kotlin.time.Duration.Companion.seconds
  * - [observing]: who is told what its connections do, and what a recorder keeps, by layers and levels ([observe]);
  *   [slowStep]: when a dispatcher step is reported held.
  * - [redialHints]: what a session's transport hears while it waits to dial again ([RedialHints]); `transport`'s
- *   `withNetworkMonitor()` sets it. A one-off connect never reads it.
+ *   `withNetworkMonitor()` sets it, and with it the monitor a QUIC connection watches. A one-off connect never reads it.
  */
 @OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
 class TransportConfig private constructor(

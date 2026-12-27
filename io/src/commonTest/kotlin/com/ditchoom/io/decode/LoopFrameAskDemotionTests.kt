@@ -11,11 +11,13 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.asTheAppThrewIt
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** A decoder that reads one 8-byte frame; the clock the ask reads moves [step] a reading, so a decode "takes" as long as the test says. */
@@ -108,6 +110,39 @@ class LoopFrameAskDemotionTests {
         assertEquals(4, ask.takeValue())
         ask.disarm()
         assertEquals(1L, ask.demotions)
+    }
+
+    /** The thread that offers has other connections: a `TODO()` in one link's codec is that link's read, and no more. */
+    @Test
+    fun anErrorOfTheCodecIsTheReadsAnswerAndNothingTheOfferingThreadSees() {
+        val eight = Eight()
+        val undone = NotImplementedError("decode this")
+        val throwing =
+            object : Decoder<Int>, FrameDetector by eight {
+                override fun decode(
+                    buffer: ReadBuffer,
+                    context: DecodeContext,
+                ): Int = throw undone
+            }
+        val ask = LoopFrameAsk(clock = SteppedClock())
+        ask.arm(throwing, throwing, 64)
+        val bytes = frame(1)
+        assertTrue(ask.offer(bytes), "the read has its answer")
+        assertEquals(LoopFrameAsk.Answer.Rejected, ask.answer)
+        assertSame(undone, ask.takeFailure().asTheAppThrewIt())
+        assertEquals(0 to 8, bytes.position() to bytes.limit(), "the bytes are as they were")
+        ask.disarm()
+
+        val unframed =
+            object : FrameDetector {
+                override fun frameSize(
+                    stream: StreamProcessor,
+                    baseOffset: Int,
+                ): FrameSize = throw undone
+            }
+        ask.arm(eight, unframed, 64)
+        assertFalse(ask.offer(bytes), "a framing that throws is the reader's to find out")
+        ask.disarm()
     }
 
     @Test

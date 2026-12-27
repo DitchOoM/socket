@@ -19,7 +19,6 @@ import com.ditchoom.io.writeAll
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicLinkedStream
@@ -36,6 +35,7 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -230,7 +230,7 @@ class LinkTakingVirtualTests {
         val OPTIONS =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withPmtuDiscovery(PmtuDiscovery.Off)
                 .withIncomingStreams(IncomingStreams.Accept())
         val EARLY = OPTIONS.withEarlyData(ServerEarlyData.Accepted).withSessionStore(QuicSessionStore.NotKept)

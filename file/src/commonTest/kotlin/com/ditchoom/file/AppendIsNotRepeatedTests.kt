@@ -5,6 +5,7 @@ package com.ditchoom.file
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.outcome.FailureKind
@@ -12,6 +13,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.UserAction
 import com.ditchoom.outcome.retry
+import com.ditchoom.testshared.pathOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,7 +61,7 @@ class AppendIsNotRepeatedTests {
             assertEquals<FailureKind>(FailureKind.wrongCall, torn.kind)
             assertEquals<Retry>(Retry.NotAsIs, torn.kind.retry)
             assertEquals(1, engine.appends)
-            assertEquals("rec", engine.disk.text("/log"))
+            assertEquals("rec", engine.disk.text(pathOf("/log")))
             assertEquals(3.bytes, torn.stored, "from here on the caller goes on")
         }
 

@@ -10,6 +10,7 @@ import com.ditchoom.outcome.Value
  * winning candidate *is* the result — it is the pair that was nominated, and the one a caller reports
  * back to its signalling server.
  */
+@InternalQuicApi
 sealed interface QuicCandidateRace {
     /** One candidate, so nothing to race: it was dialled and it answered. */
     @Value
@@ -31,6 +32,7 @@ sealed interface QuicCandidateRace {
  * There is no fifth thing, and in particular there is no state in which an attempt that opened a socket
  * is still holding one.
  */
+@InternalQuicApi
 sealed interface QuicCandidateLoss {
     val endpoint: SocketAddress
 

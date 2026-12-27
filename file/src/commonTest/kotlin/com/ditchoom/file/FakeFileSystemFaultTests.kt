@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.Extent
 import com.ditchoom.io.OsCode
 import com.ditchoom.io.copy
@@ -44,10 +45,10 @@ class FakeFileSystemFaultTests {
                     val why = write(FilePosition.Start + 7.bytes, "789abcdef".toReadBuffer()).fold({ error("it fit") }, { it })
                     assertEquals(3.bytes, assertIs<FileFailure.NoSpace>(why).written)
                     assertEquals<FailureKind>(FailureKind.needsUser(UserAction.FreeSpace), why.kind)
-                    assertEquals("0123456789", fake.text("/f"), "the bytes that fit are stored")
+                    assertEquals("0123456789", fake.text(path("/f")), "the bytes that fit are stored")
                     fake.capacity = Extent.Bytes(100.bytes)
                     write(FilePosition.Start + 10.bytes, "abcdef".toReadBuffer()).fold({ }, { error("$it") })
-                    assertEquals("0123456789abcdef", fake.text("/f"), "freeing space lets the same file go on from where it stopped")
+                    assertEquals("0123456789abcdef", fake.text(path("/f")), "freeing space lets the same file go on from where it stopped")
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
         }
@@ -57,7 +58,7 @@ class FakeFileSystemFaultTests {
         runTest {
             val fake = FakeFileSystem()
             val fs = fake.system
-            fake.put("/src", "x".repeat(1000))
+            fake.put(path("/src"), "x".repeat(1000))
             fake.capacity = Extent.Bytes(2500.bytes)
             val why =
                 fs
@@ -81,7 +82,7 @@ class FakeFileSystemFaultTests {
         runTest {
             val fake = FakeFileSystem()
             val fs = fake.system
-            fake.put("/a", "a")
+            fake.put(path("/a"), "a")
             fake.descriptorLimit = 2
             fs
                 .read(path("/a")) {
@@ -107,7 +108,7 @@ class FakeFileSystemFaultTests {
         runTest {
             val fake = FakeFileSystem()
             val fs = fake.system
-            fake.put("/a", "0123456789")
+            fake.put(path("/a"), "0123456789")
             fake.shortReads = 3
             val out =
                 com.ditchoom.io.testkit
@@ -127,7 +128,7 @@ class FakeFileSystemFaultTests {
         runTest {
             val fake = FakeFileSystem()
             val fs = fake.system
-            fake.put("/a", "abc")
+            fake.put(path("/a"), "abc")
             fake.slow = 200.milliseconds
             val started = testScheduler.currentTime
             fs
@@ -147,7 +148,7 @@ class FakeFileSystemFaultTests {
         runTest {
             val fake = FakeFileSystem()
             val fs = fake.system
-            fake.put("/a", "abc")
+            fake.put(path("/a"), "abc")
             fake.failNext(FileCall.OpenRead, FileFailure.AccessDenied(path("/a")), times = 2)
             repeat(2) { assertIs<FileFailure.AccessDenied>(fs.read(path("/a")) { Outcome.Ok }.fold({ error("opened") }, { it })) }
             fs.read(path("/a")) { Outcome.Ok }.fold({ }, { error("the third call is not scripted: $it") })
@@ -170,7 +171,7 @@ class FakeFileSystemFaultTests {
                     assertIs<FileFailure.SyncFailed>(sync(Durability.Flushed).fold({ error("synced") }, { it }))
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
-            assertEquals("a", fake.text("/log"))
+            assertEquals("a", fake.text(path("/log")))
             fs.append(path("/log")) { append("c".toReadBuffer(), Durability.Ordered) }.fold({ }, { error("$it") })
         }
 
@@ -184,7 +185,7 @@ class FakeFileSystemFaultTests {
                     .append(path("/log")) { append(listOf("abc".toReadBuffer(), "def".toReadBuffer(), "ghi".toReadBuffer())) }
                     .fold({ error("appended") }, { it })
             assertEquals(5.bytes, assertIs<FileFailure.NoSpace>(why.ofAppend(at = 0L, stored = 5)).written)
-            assertEquals("abcde", fake.text("/log"))
+            assertEquals("abcde", fake.text(path("/log")))
         }
 
     @Test
@@ -192,13 +193,13 @@ class FakeFileSystemFaultTests {
         runTest {
             val fake = FakeFileSystem()
             val fs = fake.system
-            fake.put("/a", "abc")
+            fake.put(path("/a"), "abc")
             fake.readOnly = true
             assertSame(FileFailure.ReadOnlyVolume, fs.write(path("/a")) { Outcome.Ok }.fold({ error("opened") }, { it }))
             assertSame(FileFailure.ReadOnlyVolume, fs.delete(path("/a")).fold({ error("deleted") }, { it }))
             assertSame(FileFailure.ReadOnlyVolume, fs.createDirectories(path("/d")).fold({ error("made") }, { it }))
             fs.read(path("/a")) { Outcome.Ok }.fold({ }, { error("reading is allowed: $it") })
-            assertEquals("abc", fake.text("/a"))
+            assertEquals("abc", fake.text(path("/a")))
         }
 
     @Test
@@ -235,7 +236,7 @@ class FakeFileSystemFaultTests {
         runTest {
             val fake = FakeFileSystem()
             val fs = fake.system
-            fake.put("/a", "0123456789")
+            fake.put(path("/a"), "0123456789")
             val out =
                 com.ditchoom.io.testkit
                     .MemoryByteOut()
@@ -271,17 +272,17 @@ class FakeFileSystemFaultTests {
     fun aStreamOverAFileThatIsCutDoesNotEndAsOneThatWasReadToItsEnd() =
         runTest {
             val fake = FakeFileSystem()
-            fake.put("/a", long)
+            fake.put(path("/a"), long)
 
             suspend fun cutTo(size: Int) = fake.system.write(path("/a")) { truncate(size.bytes) }.fold({ }, { error("$it") })
             // Behind what was read, and in front of it.
             for (size in listOf(1_000, 197_000)) {
-                fake.put("/a", long)
+                fake.put(path("/a"), long)
                 val (got, end) = fake.streamed { chunk -> if (chunk == 2) cutTo(size) }
                 assertEquals(FileLoss.CutShort, assertIs<End.Lost>(end).why)
                 assertTrue(got < 200_000)
             }
-            fake.put("/a", long)
+            fake.put(path("/a"), long)
             assertEquals(200_000 to End.PeerFinished, fake.streamed { })
             // One that grows is streamed to its new end.
             val (more, end) =
@@ -295,7 +296,7 @@ class FakeFileSystemFaultTests {
     fun aRangeThatGoesPastTheEndOfAFileEndsWithTheFile() =
         runTest {
             val fake = FakeFileSystem()
-            fake.put("/a", long)
+            fake.put(path("/a"), long)
             fake.system
                 .read(path("/a")) {
                     for (size in listOf(199_990, 199_991, 500_000, Long.MAX_VALUE)) {
@@ -311,7 +312,7 @@ class FakeFileSystemFaultTests {
     fun aReplaceMakesTheNameAsDurableAsTheBytesOrSaysThatItIsNot() =
         runTest {
             val fake = FakeFileSystem()
-            fake.put("/dir/f", "old")
+            fake.put(path("/dir/f"), "old")
 
             suspend fun replace(
                 at: String,
@@ -323,12 +324,12 @@ class FakeFileSystemFaultTests {
             assertEquals(listOf("/dir/f.replacing Ordered", "/dir Ordered"), fake.syncs.map { "${it.path} ${it.durability}" })
             replace("f", Durability.Flushed).fold({ }, { error("$it") })
             assertEquals(". Flushed", fake.syncs.last().let { "${it.path} ${it.durability}" })
-            fake.put("/dir/f", "old")
+            fake.put(path("/dir/f"), "old")
             fake.failNext(FileCall.SyncDirectory, FileFailure.Unsupported(FileFeature.DirectorySync))
             val why = assertIs<FileFailure.NameNotDurable>(replace("/dir/f", Durability.Ordered).fold({ error("durable") }, { it }))
             assertEquals("/dir/f", why.path.text)
             assertEquals(FileFeature.DirectorySync, assertIs<FileFailure.Unsupported>(why.why).what)
-            assertEquals("new", fake.text("/dir/f"))
+            assertEquals("new", fake.text(path("/dir/f")))
         }
 
     @Test
@@ -337,15 +338,15 @@ class FakeFileSystemFaultTests {
             val fake = FakeFileSystem()
             val fs = fake.system
             val io = FileFailure.Os(OsCode(5))
-            fake.put("/f", "old")
+            fake.put(path("/f"), "old")
             fake.failNext(FileCall.Close, io)
             assertSame(io, fs.write(path("/f")) { Outcome.Ok }.fold({ error("closed") }, { it }))
             fake.failNext(FileCall.Close, io)
             assertSame(io, fs.append(path("/f")) { Outcome.Ok }.fold({ error("closed") }, { it }))
             fake.failNext(FileCall.Close, io)
             assertSame(io, fs.replace(path("/f"), Durability.None) { Outcome.Ok }.fold({ error("closed") }, { it }))
-            assertEquals("old", fake.text("/f"))
-            assertEquals(listOf("/f"), fake.files())
+            assertEquals("old", fake.text(path("/f")))
+            assertEquals(listOf(path("/f")), fake.files())
             fake.failNext(FileCall.Close, io)
             val own: Outcome<Unit> = fs.write(path("/f")) { Outcome.failed(FileFailure.Busy) }
             assertSame(FileFailure.Busy, own.fold({ error("the block failed") }, { it }))
@@ -357,7 +358,7 @@ class FakeFileSystemFaultTests {
         runTest {
             val fake = FakeFileSystem()
             val fs = fake.system
-            fake.put("/a", "abc")
+            fake.put(path("/a"), "abc")
             fake.slow = 1.seconds
             val reading =
                 launch {
@@ -380,7 +381,7 @@ class FakeFileSystemFaultTests {
             val fake = FakeFileSystem()
             val fs = fake.system
             fake.keeps = Durability.None
-            fake.put("/f", "old")
+            fake.put(path("/f"), "old")
 
             fun Outcome<*>.refused() =
                 assertEquals(Durability.None, assertIs<FileFailure.NotDurable>(fold({ error("claimed: $it") }, { it })).reached)
@@ -397,6 +398,6 @@ class FakeFileSystemFaultTests {
             fs.replace(path("/f"), Durability.Flushed) { write(FilePosition.Start, "new".toReadBuffer()) }.refused()
             fs.write(path("/f")) { sync(Durability.Ordered) }.refused()
             fs.syncDirectory(path("/"), Durability.Ordered).refused()
-            assertEquals("oldab", fake.text("/f"))
+            assertEquals("oldab", fake.text(path("/f")))
         }
 }

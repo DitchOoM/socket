@@ -28,6 +28,7 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trace.TrafficSecretsLog
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -138,7 +139,7 @@ class CoreTrafficSecretsLogTests {
             skipOnMissingNativeLib(CoreTrafficSecretsLogTests::class) {
                 val dir = newDirectory()
                 val sink = Recording()
-                val echo = echoOnce(QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File("$dir/conn-0001.keys")))
+                val echo = echoOnce(QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File(pathOf("$dir/conn-0001.keys"))))
                 assertEquals(PAYLOAD, echo.reply)
                 val keyLog = dir.filesByName()["conn-0001.keys"] ?: fail("no key log; the directory holds ${dir.filesByName().keys}")
                 val secrets = NssKeyLog.parse(keyLog).associate { it.label to it.secret.hexToBytes() }
@@ -172,7 +173,7 @@ class CoreTrafficSecretsLogTests {
             skipOnMissingNativeLib(CoreTrafficSecretsLogTests::class) {
                 val dir = newDirectory()
                 val sink = Recording()
-                val capture = QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File("$dir/conn-0001.keys"))
+                val capture = QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File(pathOf("$dir/conn-0001.keys")))
                 val options =
                     coreTestOptions.withTrace(
                         Tracing.Captured(
@@ -207,7 +208,7 @@ class CoreTrafficSecretsLogTests {
                                 .filterIsInstance<ConnectionPhase.Closed>()
                                 .first()
                         }
-                    assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoErrorRecorded, closed.end, "the reset ended the client")
+                    assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.Unexplained, closed.end, "the reset ended the client")
                     freed(client.connection)
                 }
                 val keyLog = dir.filesByName()["conn-0001.keys"] ?: fail("no key log; the directory holds ${dir.filesByName().keys}")

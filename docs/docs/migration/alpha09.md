@@ -184,7 +184,7 @@ connection.connectWebTransport(WebTransportRequest(authority = "example.com", pa
 Http(TcpConnection.transport("example.com", 443, config), Authority("example.com:443"))
 ```
 
-```kotlin
+```kotlin given="identity: TlsIdentity"
 // alpha09
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.ResponseHead
@@ -196,9 +196,9 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.webtransport.connectWebTransport
 
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) { /* this: QuicConnection */ }
-bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.of("cert.pem", "key.pem")) { serve { } }
+bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.of(identity)) { serve { } }
 connectHttp3(Quiche, Origin.Https("example.com", 443)) { /* this: Http3Connection */ }
-bindHttp3(Quiche, QuicTlsConfig.of("cert.pem", "key.pem"), at = BindTo.Ephemeral, onRequest = { respond(ResponseHead(Status.Ok, HttpVersion.Http3, Fields.Empty)) }) { awaitCancellation() }
+bindHttp3(Quiche, QuicTlsConfig.of(identity), at = BindTo.Ephemeral, onRequest = { respond(ResponseHead(Status.Ok, HttpVersion.Http3, Fields.Empty)) }) { awaitCancellation() }
 connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt")) { /* this: WebTransportSession */ }
 ```
 

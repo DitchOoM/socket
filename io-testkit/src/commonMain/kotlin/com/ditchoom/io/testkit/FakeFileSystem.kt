@@ -20,13 +20,13 @@ import com.ditchoom.file.FileFailure
 import com.ditchoom.file.FileKind
 import com.ditchoom.file.FileLock
 import com.ditchoom.file.FileMetadata
-import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileSystem
 import com.ditchoom.file.Missing
 import com.ditchoom.file.ReadAt
 import com.ditchoom.file.ReadScope
 import com.ditchoom.file.WriteScope
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
@@ -35,6 +35,7 @@ import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -172,7 +173,7 @@ class FakeFileSystem(
 
     /** Makes the file at [path] hold [text] (UTF-8), and the directories above it. */
     fun put(
-        path: String,
+        path: FilePath,
         text: String,
     ) {
         val bytes = BufferFactory.managed().allocate((text.length * 3).bytes)
@@ -183,10 +184,10 @@ class FakeFileSystem(
 
     /** Makes the file at [path] hold [content], and the directories above it. */
     fun put(
-        path: String,
+        path: FilePath,
         content: ReadBuffer,
     ) {
-        val parts = segments(path)
+        val parts = segments(path.text)
         var dir = root
         for (part in parts.dropLast(1)) dir = dir.children.getOrPut(part) { Node.Dir(now()) } as Node.Dir
         val file = Node.Data(now())
@@ -195,8 +196,8 @@ class FakeFileSystem(
     }
 
     /** What the file at [path] holds as UTF-8 text, or null when there is no file there. */
-    fun text(path: String): String? {
-        val file = find(segments(path)) as? Node.Data ?: return null
+    fun text(path: FilePath): String? {
+        val file = find(segments(path.text)) as? Node.Data ?: return null
         val bytes = file.bytes
         bytes.position(0)
         bytes.setLimit(file.size)
@@ -207,21 +208,22 @@ class FakeFileSystem(
     }
 
     /** The paths of every file, in order, as `/a/b`. */
-    fun files(): List<String> {
-        val out = ArrayList<String>()
+    fun files(): List<FilePath> {
+        val out = ArrayList<FilePath>()
 
         fun walk(
             dir: Node.Dir,
-            prefix: String,
+            at: FilePath,
         ) {
             for (name in dir.children.keys.sorted()) {
+                val path = at.resolve(name).getOrElse { continue }
                 when (val child = dir.children.getValue(name)) {
-                    is Node.Dir -> walk(child, "$prefix/$name")
-                    is Node.Data -> out += "$prefix/$name"
+                    is Node.Dir -> walk(child, path)
+                    is Node.Data -> out += path
                 }
             }
         }
-        walk(root, "")
+        walk(root, FilePath.Root)
         return out
     }
 

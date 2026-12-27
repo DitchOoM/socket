@@ -35,7 +35,6 @@ import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
@@ -56,6 +55,8 @@ import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -312,7 +313,12 @@ class MainActivity : Activity() {
             input.use { src -> out.outputStream().use { dst -> src.copyTo(dst) } }
             return out.absolutePath
         }
-        return QuicTlsConfig.of(extract("cert.crt"), extract("cert.key"))
+        return QuicTlsConfig.of(
+            TlsIdentity.pem(
+                BufferFactory.Default.wrap(File(extract("cert.crt")).readBytes()),
+                BufferFactory.Default.wrap(File(extract("cert.key")).readBytes()),
+            ),
+        )
     }
 
     private companion object {
@@ -323,7 +329,7 @@ class MainActivity : Activity() {
         val BENCH_ALPN = Alpn("bench")
         val OPTIONS =
             QuicOptions.Default
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout(
                     (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout,
                 ).withMigration(MigrationPolicy.Forbidden)

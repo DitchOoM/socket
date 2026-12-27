@@ -2,6 +2,8 @@ package com.ditchoom.quic.quiche
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.QuicServerTestSuite
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import org.junit.runner.RunWith
@@ -30,7 +32,8 @@ import java.io.File
 class AndroidQuicServerTests : QuicServerTestSuite() {
     override fun testTlsConfig() = AndroidTestCerts.tlsConfig
 
-    override fun localhostTlsConfig() = QuicTlsConfig.of(AndroidTestCerts.path("localhost.crt"), AndroidTestCerts.path("localhost.key"))
+    override fun localhostTlsConfig() =
+        QuicTlsConfig.of(pemIdentity(pathOf(AndroidTestCerts.path("localhost.crt")), pathOf(AndroidTestCerts.path("localhost.key"))))
 
     override fun localhostCertPem() = File(AndroidTestCerts.path("localhost.crt")).readText()
 

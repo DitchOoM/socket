@@ -6,11 +6,11 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.text.readFixedDecimalTenths
-import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileSystem
 import com.ditchoom.file.ReadScope
 import com.ditchoom.file.System
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.file.read
 import com.ditchoom.onebrc.MappedFile
 import com.ditchoom.onebrc.StationTable

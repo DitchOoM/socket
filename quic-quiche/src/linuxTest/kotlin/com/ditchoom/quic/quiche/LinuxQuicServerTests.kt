@@ -3,6 +3,8 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.QuicServerTestSuite
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.allocArray
@@ -48,9 +50,9 @@ class LinuxQuicServerTests : QuicServerTestSuite() {
             }
         }
 
-    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
 
-    override fun localhostTlsConfig() = QuicTlsConfig.of(certPath("localhost.crt"), certPath("localhost.key"))
+    override fun localhostTlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(certPath("localhost.crt")), pathOf(certPath("localhost.key"))))
 
     override fun localhostCertPem() = readFileText(certPath("localhost.crt"))
 

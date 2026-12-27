@@ -7,6 +7,7 @@ import com.ditchoom.outcome.Value
  * or a stream's FIN or RESET, that no read has returned to its caller yet — including bytes already handed
  * to a read that has not returned.
  */
+@InternalQuicApi
 sealed interface QuicUnreadAtClose {
     /** The connection has not closed; what it receives is still arriving. */
     data object ConnectionOpen : QuicUnreadAtClose

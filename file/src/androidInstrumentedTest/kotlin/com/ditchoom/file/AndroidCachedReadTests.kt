@@ -10,6 +10,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.testkit.FileContract
 import com.ditchoom.io.testkit.FileRig
 import com.ditchoom.outcome.Outcome

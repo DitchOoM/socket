@@ -29,7 +29,9 @@ import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.RecordingWrites
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -186,7 +188,7 @@ private fun runServer(
                 },
             ),
         )
-    val tls = QuicTlsConfig.of(certs.resolve("cert.pem").path, certs.resolve("priv.key").path)
+    val tls = QuicTlsConfig.of(pemIdentity(pathOf(certs.resolve("cert.pem").path), pathOf(certs.resolve("priv.key").path)))
     warmUp(
         test,
         interopBaseOptions(streams).withEarlyData(

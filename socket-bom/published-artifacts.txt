@@ -1,6 +1,7 @@
 address
 api-ksp
 file
+file-path
 http
 http-core
 http-json

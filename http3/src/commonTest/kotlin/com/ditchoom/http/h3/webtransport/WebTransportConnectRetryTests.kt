@@ -52,7 +52,7 @@ class WebTransportConnectRetryTests {
     ) {
         /** The connection ends: no more peer streams or datagrams. */
         fun end() {
-            datagrams.endWith(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError))
+            datagrams.endWith(QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError))
             rig.end()
         }
 

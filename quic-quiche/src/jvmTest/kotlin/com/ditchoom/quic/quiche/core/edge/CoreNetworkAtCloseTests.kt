@@ -9,7 +9,6 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ObservationSequence
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NetworkAtClose
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicError
@@ -21,6 +20,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -47,7 +47,7 @@ class CoreNetworkAtCloseTests {
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
     private val wifi = NetworkId.Link(NetworkKind.Wifi, 1L)

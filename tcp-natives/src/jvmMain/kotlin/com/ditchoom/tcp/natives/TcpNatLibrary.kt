@@ -7,6 +7,7 @@ import com.ditchoom.io.OffCaller
 import com.ditchoom.io.descriptorsAreFree
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.Path
 
 /**
  * `libditchoom_tcpnat`, the TCP connection's native calls (`src/tcpnat`): loaded once per process, by whichever binding the
@@ -95,7 +96,7 @@ object TcpNatLibrary {
     }
 
     /** The path of the library extracted from the classpath, for the binding that opens it itself (FFM). */
-    fun extractedPath(): String = extracted.absolutePath
+    fun extractedPath(): Path = extracted.toPath().toAbsolutePath()
 
     // Once: the file is mapped into the process by the first loader, and writing it again under that mapping crashes the JVM on Linux
     // (the second binding, FFM, asks for the same path). A failure is not kept: the next call tries again.
@@ -131,7 +132,8 @@ object TcpNatLibrary {
         checkAbi(JniTcpNat.abiVersion())
     }
 
-    private fun loadFile(path: String) {
+    private fun loadFile(file: Path) {
+        val path = file.toString()
         try {
             System.load(path)
         } catch (refused: UnsatisfiedLinkError) {

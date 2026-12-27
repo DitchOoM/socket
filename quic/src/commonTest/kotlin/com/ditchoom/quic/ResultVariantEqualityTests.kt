@@ -15,7 +15,7 @@ class ResultVariantEqualityTests {
         )
         assertNotEquals<ScopedRead.End>(
             ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)),
-            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.Lifecycle.Released),
+            ScopedRead.End.ConnectionEnded(QuicConnectionEnd.Closed.ByUs.Released),
         )
     }
 }

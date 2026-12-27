@@ -2,8 +2,6 @@
 
 package com.ditchoom.benchmark.native
 
-import com.ditchoom.testkit.udp.CopiedReceive
-import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
@@ -36,13 +34,16 @@ import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -402,7 +403,7 @@ internal suspend fun serveWire(
     bind: String?,
     port: Int,
 ) {
-    val tls = QuicTlsConfig.of("$certDir/cert.crt", "$certDir/cert.key")
+    val tls = QuicTlsConfig.of(pemIdentity(certFile(certDir, "cert.crt"), certFile(certDir, "cert.key")))
     val host = bind ?: "::"
     coroutineScope {
         launch(Dispatchers.Default) {

@@ -20,7 +20,6 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.ManagedMemoryStaged
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
@@ -42,6 +41,7 @@ import com.ditchoom.testkit.strictNoManagedCopies
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.StagedMemory
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -191,8 +191,8 @@ class ManagedFactoryTests {
         val WAIT = 10.seconds
         val options =
             QuicOptions.Default
-                .withPeerVerification(
-                    PeerVerification.Skipped,
+                .withCertificateCheck(
+                    CertificateCheck.Skipped,
                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

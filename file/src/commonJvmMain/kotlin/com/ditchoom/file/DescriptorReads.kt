@@ -2,6 +2,7 @@ package com.ditchoom.file
 
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Outcome
 import java.io.IOException
 import java.nio.channels.FileChannel

@@ -95,8 +95,8 @@ A listener's `stopAccepting()` refuses new clients and leaves the port and its c
 is served, `QuicRejected` or `NotBound(port, why)`. Pass port 0 for an OS-assigned ephemeral port (read it
 back from `port`). The block form runs with the listener as its receiver and closes it when the block returns.
 
-```kotlin
-val tls = QuicTlsConfig.of("cert.pem", "key.pem")
+```kotlin given="identity: TlsIdentity"
+val tls = QuicTlsConfig.of(identity)
 bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tls) {
     // One handler per connection (this: QuicConnection), placed by the library; returns once the listener is closed.
     // A handler that throws ends only its own connection.
@@ -109,6 +109,24 @@ bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tls) {
         }
     }
 }.orReturn { return Outcome.failed(it) }   // NotBound(port, why) or QuicRejected
+```
+
+**The certificate comes from memory.** `QuicTlsConfig.of` takes the `TlsIdentity` a TCP server takes: PEM text
+(`TlsIdentity.pem(chain, key)`) or a PKCS#12 store (`TlsIdentity.pkcs12(store, password)`), each a buffer the bind reads once and does
+not keep, so you may clear it when the bind answered. The private key is never written to a file. An identity that cannot be used refuses the bind with `QuicRefusal.Identity(fault)`, whose `fault` is the
+word TCP uses (`KeyDoesNotMatch`, `WrongPassword`, `Incomplete`, ...).
+
+Certificates that are files are read with `:file`, whose failures are typed:
+
+```kotlin given="chainPath: FilePath, keyPath: FilePath"
+import com.ditchoom.file.path.FilePath
+import com.ditchoom.file.FileSystem
+import com.ditchoom.file.System
+import com.ditchoom.file.readWhole
+
+val chain = FileSystem.System.readWhole(chainPath, atMost = 1.MiB).orReturn { return Outcome.failed(it) }
+val key = FileSystem.System.readWhole(keyPath, atMost = 1.MiB).orReturn { return Outcome.failed(it) }
+val tls = QuicTlsConfig.of(TlsIdentity.pem(chain, key))   // free both buffers once the bind answered
 ```
 
 **Handlers are concurrent and not on one thread.** Each connection's handler runs on its own, so two handlers may be running on
@@ -131,7 +149,7 @@ hold 16 MiB is let go with what it received, and the observer is told (`EndedCon
 under a secret key the server draws for itself and never exposes. When a packet arrives for an id the server no longer
 holds, it answers with a stateless reset: a short random packet ending in that id's token, always smaller than the
 packet it answers, so it amplifies nothing and two endpoints cannot loop. A client that receives one ends at once with
-`QuicConnectionEnd.Network.NoErrorRecorded`, rather than waiting out its idle timeout. The key lives only as long as the
+`QuicConnectionEnd.Network.Unexplained`, rather than waiting out its idle timeout. The key lives only as long as the
 server, so a restarted server can't reset the clients of the one it replaced.
 
 ## Streams
@@ -278,33 +296,34 @@ To override, pass `TransportConfig.Default.withBufferFactory(…)` as the `confi
 up with is what `connection.bufferFactory` reports, so `connection.bufferFactory.allocate(n)`
 always matches the connection.
 
-A buffer without native memory fails **by type**, before anything is enqueued, with a
-`QuicNativeMemoryRequiredException` (an `IllegalArgumentException`: a call-site bug, not a peer
-event) whose message names the buffer, where it was headed, and where to allocate from. The
+A buffer without native memory fails before anything is enqueued, with an
+`IllegalArgumentException` (a call-site bug, not a peer event) whose message names the buffer, where it was headed, and where to allocate from. The
 connection is unaffected; a correctly allocated write can follow. A heap buffer only *looks* like a
 platform detail: the JVM's `BufferFactory.Default` allocates direct memory, Linux Kotlin/Native's
 allocates a managed `ByteArray`, and `BufferFactory.managed()` is heap everywhere, JVM included.
 
 ## Server Certificate Trust
 
-With `peerVerification = PeerVerification.Required` (the default) a client validates the server's chain against the platform's
+With `CertificateCheck.Required` (the default) a client validates the server's chain against the platform's
 anchors: the JVM trust store (`cacerts`), the system CA bundle on Linux (which also loads what `SSL_CERT_FILE` and `SSL_CERT_DIR`
 name; the JVM and macOS do not read them).
 On **Android** the platform's own trust manager decides, with the server's name, so the app's network security configuration
 (`<trust-anchors>` and `<pin-set>`, also per domain) applies as it does over TCP; a refusal is `PeerCertificateRejection.ChainNotVerified`.
-The certificate must also name the server. `trustedCaCertificatesPem` and `serverCertificateHashes` replace the platform's trust, its pins
-included, and a `ServerCertVerifier` is asked after it and can only refuse. With Kotlin/Native on **macOS, iOS, tvOS and watchOS** the system's own trust decides,
+The certificate must also name the server: `CertificateCheck.Required(HostnameCheck.Skipped)`, which TCP takes, is refused here
+(`QuicRefusal.Option.Trust.NameAlwaysChecked`). `ClientTrust.Anchors` and `serverCertificateHashes` replace the platform's trust, its pins
+included, and a `ServerCertVerifier` is asked after it and can only refuse. A pinned hash alone decides, so anchors beside one are refused
+(`QuicRefusal.Option.Trust.AnchorsNotUsed`) unless `withCertificateHashVerification(CertificateHashVerification.RequireBoth)` asks for both. With Kotlin/Native on **macOS, iOS, tvOS and watchOS** the system's own trust decides,
 through Security.framework (an SSL policy for the server name), so
 roots installed by MDM or the user, on macOS the keychain with its trust settings, OS revocation and certificate-transparency policy all apply;
 a refusal is `PeerCertificateRejection.UntrustedBySystem`. The [TLS page](../core-concepts/tls-support-matrix.md#quic-on-apple) says what this means for
 time, network use and programs without a login session.
 `QuicOptions.appleTrustSource = AppleTrustSource.BundledMozillaRoots` swaps that for the Mozilla root
-set compiled into the library. `trustedCaCertificatesPem` pins private anchors on every platform: a server has to lead to one of them, and
-nothing the system trusts counts beside them. A host whose default store has no certificate in it fails the connect with `NoTrustAnchorsException`.
+set compiled into the library; every other platform refuses it. `withTrust(ClientTrust.Anchors(pem))` names private anchors on every platform: a server has to lead to one of them, and
+nothing the system trusts counts beside them. A host whose default store has no certificate in it refuses the connect with `QuicRefusal.Platform.NoSystemRoots`, which says where it looked.
 
 For a rule of your own, such as pinning the key of the server's certificate, add a `ServerCertVerifier`
 to `serverCertVerifiers`. Compare the **leaf's** key: the other certificates are what the server sent, and need not be on
-the path that was validated. To require a CA, use `trustedCaCertificatesPem`. Each receives the server's **whole** chain (DER, leaf first) once the
+the path that was validated. To require a CA, use `withTrust`. Each receives the server's **whole** chain (DER, leaf first) once the
 handshake completes and before your block runs, and answers with a typed verdict:
 
 ```kotlin given="myPins: Set<String>"
@@ -325,14 +344,15 @@ val options =
     )
 ```
 
-Verifiers are **additive**. With `PeerVerification.Required` (the default), they are consulted only for a chain the platform
+Verifiers are **additive**. With `CertificateCheck.Required` (the default), they are consulted only for a chain the platform
 already accepted, so they can narrow trust but never widen it. The first rejection ends the
 connect as `Untrusted`, whose `why` (`TrustFailure.Chain` or `TrustFailure.Pin`) says why, and the server is told with the TLS alert the refusal calls for; the connection is never
 handed to your block, so no application data is sent. A resumed connection's trust was settled by the connection that issued its ticket.
 
 ### Client certificates on a server
 
-A server that names authorities in `trustedCaCertificatesPem` asks each client for a certificate. One that does not lead to a named authority is
+A server asks for certificates in the words a TCP server does: with
+`QuicTlsConfig.of(identity).withClientAuth(ClientAuth.Optional(ClientTrust.Anchors(pem)))` it asks each client for a certificate. One that does not lead to a named authority is
 refused in the handshake. **A client that sends no certificate is served**, so a server that may serve only known clients has to check this itself,
 before it serves anything:
 
@@ -346,7 +366,8 @@ when (val leaf = connection.handshake.peerLeaf) {
 ```
 
 `Presented` says that a named authority vouches for the client; its `sha256` says which certificate it was. A server that names no authority asks for
-none, whatever a client has to offer, and `peerLeaf` is always `NotPresented`. (TLS over TCP has a setting for this: `ClientAuth.Required`.)
+none, whatever a client has to offer, and `peerLeaf` is always `NotPresented`. `ClientAuth.Required`, which
+TCP enforces, refuses the serve here (`QuicRefusal.Option.ClientAuth.RequiredNotEnforced`), so no server believes it is protected when it is not.
 
 ## When the connection moves to another network
 
@@ -394,28 +415,55 @@ Only the socket's own final error, the connection's close, the peer, or the idle
 ## Error Handling
 
 A connect, an open, a read, a write and a datagram send answer a typed result rather than throw:
-`QuicConnect`, `StreamOpen`, `Outcome`, `DatagramSend`. A connect, open or datagram send that ends because
-the connection did carries the `QuicConnectionEnd` it ended with, a sealed type grouped by who or what ended it:
-`ByASide` (`ByLocal`, `ByPeerApplication`, `ByPeerTransport`), `TimedOut` (`Idle`, `Handshake`), `Network` (`Lost`,
-`LocalAddressGone`, `NoWayBack`, `NoUsablePath`, `SocketFailed`, `NoErrorRecorded`), `Refused` (`AccessDenied`, `ServerCertificate`,
-`EarlyData`, `HandshakeSend`), `OurFailure` (`Loop`, `Caller`, `Processing`, `LoopStopped`) and `Lifecycle` (`Released`,
-`ServerClosed`, `ServerClosedUnsettled`, `NeverSent`). `when` over a group or a case; `end.quicError` is its error code
-alone, and `end.describe()` a log line. A connect or serve refused before any socket opened answers a `QuicRefusal`:
-an `Option` out of range, what this `Platform` lacks, or a resource already `InUse`.
-A connect whose timeout passes before its handshake sent anything ends `Lifecycle.NeverSent`, not `TimedOut.Handshake`: its
-`waited` says how long it waited, and its `held` the step that still held it, such as `SetupQueued(queued)` when it was
-still queued behind other connects' setups.
-`connection.awaitEnd()` suspends until the connection has ended and answers the same.
+`QuicConnect`, `StreamOpen`, `Outcome`, `DatagramSend`.
+
+Most code asks `connection.awaitEnd()`, which suspends until the connection has ended and answers the `End` every transport has, with its
+`kind`. `connection.life()` has the exact `QuicConnectionEnd`, which a failed connect carries too. Match it as coarse as you need, and go to
+one detail directly:
+
+```kotlin given="end: QuicConnectionEnd"
+when (end) {
+    is QuicConnectionEnd.Closed.ByPeer.App -> println("the server said ${end.code}: ${end.reason}")
+    is QuicConnectionEnd.Closed -> println("closed on purpose")
+    is QuicConnectionEnd.Network.Gone -> println("the network went away")
+    is QuicConnectionEnd.Network, is QuicConnectionEnd.TimedOut -> println("the connection was lost")
+    is QuicConnectionEnd.Refused -> println("not allowed: ${end.describe()}")
+    is QuicConnectionEnd.Crashed -> println("a bug, please report it: ${end.cause}")
+}
+```
+
+| Group | Inside it | Details |
+|---|---|---|
+| `Closed` | `ByUs` | `App(error)`, `ServerStopped(notice)`, `LoopStopped`, `Released` |
+| | `ByPeer` | `App(code, reason)`, `Protocol(error, frame, reason)` |
+| `TimedOut` | | `Idle(localStall)`, `Handshake(progress)`, `NeverSent(waited, held)` |
+| `Network` | `Gone` | `NoNetwork`, `AddressGone(ended)`, `NoPathLeft` |
+| | | `SocketFailed(fault)`, `Unexplained` |
+| `Refused` | `Certificate` | `Theirs(refusal)`, `Ours(alert, reason)` |
+| | `BySystem` | `NoPermission(denial)`, `NothingSent(progress, refusal)` |
+| | | `EarlyData(reason, change)` |
+| `Crashed(cause)` | | |
+
+The groups are closed for good, and [a new detail may come in any version](../core-concepts/error-handling.md#groups-are-closed-details-may-grow).
+`end.quicError` is the error code alone, `NoError` for an end that names none, and `end.describe()` a log line.
+
+- `ServerStopped(notice)` says whether the peer was told: `QuicCloseNotice.NotSent` when the server's drain bound passed first.
+- `AddressGone(ended)` says what ended the connection after its address had gone: `QuicEndedAfter.IdleTime`, or `NoWayBack` at once.
+- `NeverSent` is a connect whose timeout passed before its handshake sent anything: its `waited` says how long it waited, and its `held` the
+  step that still held it, such as `SetupQueued(queued)` when it was still queued behind other connects' setups.
+- `Crashed` is a defect: something threw inside the library, or in code of yours that runs inside a connection, such as a buffer factory.
+  The trace and the flight recording say on which thread.
+
+A connect or serve refused before any socket opened answers a `QuicRefusal`: an `Option` out of range, what this `Platform` lacks, or a
+resource already `InUse`.
 
 Exceptions are for a call-site bug or a failure the library did not name:
 
-- **`QuicCloseException`** (its own exception; `failureFacts()` answers for it like for `TransportException`): an operation was made on a connection that
-  had ended. `end` is how it ended and `circumstance` what this side was doing.
-- **`QuicNativeMemoryRequiredException`** (an `IllegalArgumentException`): **your** write handed the
-  connection a buffer without native memory. Not a peer event: nothing was sent, the stream is
-  untouched; fix the allocation (see [Buffers](#buffers-bufferpoolio)). `target` says whether
-  it was a stream write or a datagram send.
-- **`QuicStreamClosedException`**: a read on a stream a `QuicStreamReceiver` took.
+- An operation made on a connection that had ended: `failureFacts()` answers for the exception as for a `TransportException`, and
+  `connection.life()` says how the connection ended.
+- **`IllegalArgumentException`**: **your** write handed the connection a buffer without native memory. Not a peer event: nothing was
+  sent, the stream is untouched; fix the allocation (see [Buffers](#buffers-bufferpoolio)). The message says which write it was.
+- **`IllegalStateException`**: a read on a stream a `QuicStreamReceiver` took, or a second taker of a connection's streams.
 
 ```kotlin given="stream: QuicStream, buffer: ReadBuffer"
 stream.send.write(buffer).orReturn { why ->

@@ -34,7 +34,9 @@ class IdleEndReconnectPaceTests {
     @Test
     fun anIdleEndIsDialedNoFasterThanTheNoUsablePathItWasNamed() {
         val idle = QuicConnectionEnd.TimedOut.Idle(LocalStall.Observed.None).asEnd()
-        val before = QuicConnectionEnd.Network.NoUsablePath.asEnd()
+        val before =
+            QuicConnectionEnd.Network.Gone.NoPathLeft
+                .asEnd()
         assertTrue(idle is End.Lost && before is End.Lost)
         assertTrue(dialsIn(idle, 10.minutes) > 1, "the plan dials an idle end again")
         assertEquals(dialsIn(before, 10.minutes), dialsIn(idle, 10.minutes), "dials in ten minutes of a dead network")
@@ -43,7 +45,22 @@ class IdleEndReconnectPaceTests {
     @Test
     fun everyEndThatReadsIdleIsDialedAtTheSamePace() {
         val pace = dialsIn(QuicConnectionEnd.TimedOut.Idle(LocalStall.Observed.None).asEnd(), 10.minutes)
-        assertEquals(pace, dialsIn(QuicConnectionEnd.Network.Lost.asEnd(), 10.minutes))
-        assertEquals(pace, dialsIn(QuicConnectionEnd.Network.LocalAddressGone.asEnd(), 10.minutes))
+        assertEquals(
+            pace,
+            dialsIn(
+                QuicConnectionEnd.Network.Gone.NoNetwork
+                    .asEnd(),
+                10.minutes,
+            ),
+        )
+        assertEquals(
+            pace,
+            dialsIn(
+                QuicConnectionEnd.Network.Gone
+                    .AddressGone(QuicEndedAfter.IdleTime)
+                    .asEnd(),
+                10.minutes,
+            ),
+        )
     }
 }

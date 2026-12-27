@@ -913,7 +913,7 @@ public class Http3Connection private constructor(
 
     /** What a request answers when this connection is closing: the connection's end, by this side, with no error. */
     private fun closing() =
-        Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError)))
+        Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError)))
 
     /**
      * Ends this connection [how] and answers what it left undelivered: [Shutdown.Graceful] takes no new request, waits for the

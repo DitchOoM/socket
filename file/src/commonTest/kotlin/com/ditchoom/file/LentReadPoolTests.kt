@@ -6,9 +6,11 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.testshared.pathOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,7 +44,7 @@ class LentReadPoolTests {
     fun eachLentReadUsesTheFactoryItWasGivenAndNoOthersMemory() =
         runTest {
             val fake = FakeFileSystem()
-            fake.put("/l", "0123456789")
+            fake.put(pathOf("/l"), "0123456789")
             val path = FilePath.of("/l").fold({ it }, { error("$it") })
             val one = CountingMemory()
             val other = CountingMemory()

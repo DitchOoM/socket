@@ -15,7 +15,7 @@ enum class CertificateHashVerification {
 
     /**
      * Stricter, native-only opt-in. A pinned leaf-hash match is required **and** the chain must still
-     * validate (system trust, or [QuicOptions.trustedCaCertificatesPem] when set) — defense in depth for
+     * validate (system trust, or [QuicOptions.trust]'s anchors when it names some) — defense in depth for
      * a leaf that genuinely chains to a CA. NOTE: a self-signed / unchained leaf is rejected under this
      * mode even with a matching hash (the browser cannot express this mode at all).
      */

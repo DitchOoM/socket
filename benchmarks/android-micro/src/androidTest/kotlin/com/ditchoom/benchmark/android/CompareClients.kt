@@ -16,6 +16,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.Authority
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
@@ -71,6 +72,7 @@ import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.ClientTrust
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -176,7 +178,7 @@ internal class OursH3Client(
                         connectHttp3(
                             Quiche,
                             Origin.Https(CompareTarget.NAME, target.port),
-                            QuicOptions.Default.withTrustedCaCertificatesPem(listOf(anchorPem)).withSessionStore(store),
+                            QuicOptions.Default.withTrust(ClientTrust.Anchors(anchorPem.toReadBuffer())).withSessionStore(store),
                             TransportConfig.Default.withNameResolution(target.resolution()).withConnectTimeout(24.hours),
                         ) {
                             ready.complete(this)

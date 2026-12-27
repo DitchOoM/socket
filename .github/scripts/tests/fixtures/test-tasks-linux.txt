@@ -38,6 +38,15 @@ task :file linuxX64Test
 task :file testDebugUnitTest
 task :file wasmJsBrowserTest
 task :file wasmJsNodeTest
+task :file-path jsBrowserTest
+task :file-path jsNodeTest
+task :file-path jvmAllocationC1Test
+task :file-path jvmAllocationTest
+task :file-path jvmTest
+task :file-path linuxX64Test
+task :file-path testDebugUnitTest
+task :file-path wasmJsBrowserTest
+task :file-path wasmJsNodeTest
 task :hprof-suspended test
 task :http jsBrowserTest
 task :http jsNodeTest

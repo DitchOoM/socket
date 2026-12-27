@@ -163,7 +163,9 @@ quiche can write its own frame-level record of a connection (a `.sqlog`) beside 
 The `captureFor` factory mints both for a connection in one call, so one sequence number the
 consumer owns names the two records together:
 
-```kotlin given="dir: String"
+```kotlin given="dir: FilePath"
+import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
@@ -179,7 +181,7 @@ val capture = QuicTraceCapture.minting(
         val writer = File("$dir/$name.trace").bufferedWriter()
         QuicConnectionCapture(
             sink = TraceSink { event -> writer.write(event.toString() + "\n") },
-            qlog = QlogTarget.File("$dir/$name.sqlog"),
+            qlog = QlogTarget.File(dir.resolve("$name.sqlog").getOrElse { error("$it") }),
         )
     },
     QlogDeclaration.NotBudgeted,
@@ -197,11 +199,13 @@ records — keeping each connection's head and latest segment and reporting ever
 connection it refuses as a `QlogEvent`:
 
 ```kotlin given="dir: String"
+import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.trace.QlogBudget
 import com.ditchoom.quic.trace.QlogDirectory
 import com.ditchoom.quic.trace.QlogTarget
 
-val qlogs = QlogDirectory(dir, QlogBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1)) { event -> println(event) }
+val qlogs = QlogDirectory(FilePath.of(dir).getOrElse { error("$it") }, QlogBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1)) { event -> println(event) }
 // ...then per connection, and declare it: QuicTraceCapture.minting(captureFor, QlogDeclaration.Budgeted)
 val target = QlogTarget.Budgeted(qlogs, "conn-0001")
 ```

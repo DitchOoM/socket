@@ -6,11 +6,11 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
@@ -22,14 +22,14 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.resolveStreamReadPolicy
-import com.ditchoom.quic.quiche.resolveStreamWritePolicy
 import com.ditchoom.quic.read
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -52,7 +52,7 @@ class QuicIdleTimeoutVirtualTests {
         configure: QuicOptions.() -> QuicOptions = { this },
     ) = QuicOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-        .withPeerVerification(PeerVerification.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(idle) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
         .withIncomingStreams(IncomingStreams.Accept())
@@ -119,15 +119,15 @@ class QuicIdleTimeoutVirtualTests {
         VirtualPair.with(options(IDLE)) { pair ->
             val server = pair.accept().public()
             val client = pair.client.connection.public()
-            var handled: QuicConnectionEnd? = null
+            var handled: com.ditchoom.outcome.End? = null
             var waited: QuicConnectionEnd? = null
             var handledAt = -1L
             var waitedAt = -1L
             launch { handled = server.handleStreams { }.also { handledAt = pair.now() } }
-            launch { waited = client.awaitEnd().also { waitedAt = pair.now() } }
+            launch { waited = client.awaitConnectionEnd().also { waitedAt = pair.now() } }
             pair.runUntil(within = IDLE * 3) { handled != null && waited != null }
             assertIs<QuicConnectionEnd.TimedOut.Idle>(waited, "the client's block")
-            assertIs<QuicConnectionEnd.TimedOut.Idle>(handled, "the server's handler")
+            assertEquals(LossKind.IdleTimeout, assertIs<com.ditchoom.outcome.End.Lost>(handled, "the server's handler").why)
             // Each end counts from the last datagram that reached it: the other's last one, a link's delay after it left.
             val oneWay = pair.oneWay.inWholeNanoseconds
             assertEquals(
@@ -153,9 +153,7 @@ class QuicIdleTimeoutVirtualTests {
         sent: List<Long>,
     ) = VirtualPair.with(
         options(idle) {
-            withStreamReadPolicy(
-                Deadline.UntilClosed,
-            ).withKeepAlive((KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy)
+            withKeepAlive((KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy)
         },
     ) { pair ->
         val server = pair.accept().public()
@@ -206,10 +204,10 @@ class QuicIdleTimeoutVirtualTests {
                 put(pair, stream, "hello")
                 assertEquals(
                     Deadline.UntilClosed,
-                    resolveStreamReadPolicy(options(SILENCE_IDLE)),
+                    TransportConfig.Default.readPolicy,
                     "a stream read has no limit unless the app sets one",
                 )
-                assertEquals(Deadline.UntilClosed, resolveStreamWritePolicy(options(SILENCE_IDLE)), "nor does a write")
+                assertEquals(Deadline.UntilClosed, TransportConfig.Default.writePolicy, "nor does a write")
                 val policy = Deadline.Within(15.seconds) // the app's own: the limit a read asks for
                 assertEquals("hi", readText(pair, stream, policy.duration))
                 val asked = pair.now()
@@ -233,7 +231,7 @@ class QuicIdleTimeoutVirtualTests {
 
     @Test
     fun anUntilClosedReadWaitsOutASilenceBeyondTheDefaultDeadlineAndTheSecondWriteArrives() =
-        VirtualPair.with(options(SILENCE_IDLE) { withStreamReadPolicy(Deadline.UntilClosed) }) { pair ->
+        VirtualPair.with(options(SILENCE_IDLE) { this }) { pair ->
             val server = pair.accept().public()
             val client = pair.client.connection.public()
             val goOn = CompletableDeferred<Unit>()
@@ -251,10 +249,7 @@ class QuicIdleTimeoutVirtualTests {
                 val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 put(pair, stream, "hello")
                 assertEquals("hi", readText(pair, stream, 5.seconds))
-                assertEquals(
-                    Deadline.UntilClosed,
-                    resolveStreamReadPolicy(options(SILENCE_IDLE) { withStreamReadPolicy(Deadline.UntilClosed) }),
-                )
+                assertEquals(Deadline.UntilClosed, TransportConfig.Default.readPolicy)
                 val second = Got()
                 reading(stream, 1_000.seconds, second)
                 pair.runFor(SILENCE_GAP)

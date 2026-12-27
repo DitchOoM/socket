@@ -71,3 +71,5 @@ path::tests::lost_challenges_are_asked_again_ever_more_rarely	0128-lost-challeng
 path::tests::a_late_answer_proves_a_path_its_client_gave_up	0129-late-answer-counts.patch
 path::tests::a_late_answer_does_not_prove_a_path_its_server_gave_up	0129-late-answer-counts.patch
 path::tests::the_answers_a_path_waits_for_have_a_limit	0129-late-answer-counts.patch
+tests::identity_from_memory	0130-identity-from-memory.patch
+tests::unusable_identity_from_memory	0130-identity-from-memory.patch

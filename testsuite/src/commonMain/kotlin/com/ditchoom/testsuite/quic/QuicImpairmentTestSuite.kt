@@ -3,7 +3,6 @@ package com.ditchoom.testsuite.quic
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
@@ -11,6 +10,7 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -57,7 +57,7 @@ abstract class QuicImpairmentTestSuite {
 
     private val impairOptions =
         QuicOptions.Default
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
 // Generous so idle-timeout never races loss/PTO recovery — the impairment is data-phase only.
 // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner.
             .withIdleTimeout((IdleTimeout.After.of(30.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)

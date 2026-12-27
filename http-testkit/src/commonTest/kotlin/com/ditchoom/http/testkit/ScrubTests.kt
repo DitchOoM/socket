@@ -12,6 +12,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.http.Method
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.Route
@@ -38,6 +39,7 @@ import com.ditchoom.testkit.app.RealBytesRefused
 import com.ditchoom.testkit.app.describe
 import com.ditchoom.testkit.app.recordAppOn
 import com.ditchoom.testkit.app.replayApp
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
@@ -54,16 +56,16 @@ import kotlin.test.assertTrue
 private class MemoryFiles : AppFiles {
     val written = LinkedHashMap<String, PlatformBuffer>()
 
-    override val rawDirectory: String = "scratch/raw"
+    override val rawDirectory: FilePath = pathOf("scratch/raw")
 
     override fun write(
-        path: String,
+        path: FilePath,
         bytes: ReadBuffer,
     ): Boolean {
         val copy = BufferFactory.managed().allocate(maxOf(1, bytes.remaining()).bytes)
         copy.write(bytes.slice())
         copy.resetForRead()
-        written[path] = copy
+        written[path.text] = copy
         return true
     }
 }
@@ -148,7 +150,7 @@ class ScrubTests {
                 assertIs<AppRecorded.Saved>(
                     recordAppOn(
                         net,
-                        "src/test/recordings/orders.rec",
+                        pathOf("src/test/recordings/orders.rec"),
                         HttpPeer.Default,
                         secrets = Secrets.of(*all.toTypedArray()),
                         files = files,
@@ -180,7 +182,7 @@ class ScrubTests {
             val _ =
                 recordAppOn(
                     net,
-                    "orders.rec",
+                    pathOf("orders.rec"),
                     HttpPeer.Default,
                     secrets = Secrets.of(*all.toTypedArray()),
                     files = files,
@@ -209,7 +211,7 @@ class ScrubTests {
             val _ =
                 recordAppOn(
                     cannedNetwork(canned()),
-                    "orders.rec",
+                    pathOf("orders.rec"),
                     HttpPeer.Default,
                     secrets = secrets,
                     files = first,
@@ -220,7 +222,7 @@ class ScrubTests {
             val _ =
                 recordAppOn(
                     cannedNetwork(canned()),
-                    "other.rec",
+                    pathOf("other.rec"),
                     HttpPeer.Default,
                     secrets = secrets,
                     files = between,
@@ -230,7 +232,7 @@ class ScrubTests {
             val _ =
                 recordAppOn(
                     cannedNetwork(canned()),
-                    "orders.rec",
+                    pathOf("orders.rec"),
                     HttpPeer.Default,
                     secrets = secrets,
                     files = second,
@@ -260,7 +262,7 @@ class ScrubTests {
             val _ =
                 recordAppOn(
                     net,
-                    "orders.rec",
+                    pathOf("orders.rec"),
                     HttpPeer.Default,
                     secrets = Secrets.of(QUERY_SECRET),
                     files = files,
@@ -280,7 +282,7 @@ class ScrubTests {
                 assertIs<AppRecorded.Held>(
                     recordAppOn(
                         net,
-                        "src/test/recordings/orders.rec",
+                        pathOf("src/test/recordings/orders.rec"),
                         HttpPeer.Default,
                         secrets = Secrets.of(*all.toTypedArray()),
                         files = files,
@@ -293,7 +295,7 @@ class ScrubTests {
             assertTrue(why.places.any { "content-encoding gzip" in it && "response body" in it }, "${why.places}")
             // Nothing reached the project: the only write is the file of real bytes, outside it.
             assertEquals(listOf("scratch/raw/orders.rec"), files.written.keys.toList())
-            assertEquals(RawFile.At("scratch/raw/orders.rec"), held.raw)
+            assertEquals(RawFile.At(pathOf("scratch/raw/orders.rec")), held.raw)
             // And that raw file is of no use in a repository: a test refuses it unless it says RealBytes.Allow by name.
             val raw = files.written.getValue("scratch/raw/orders.rec")
             assertEquals(RecordingLabel.RealBytes, read(raw).label)
@@ -309,7 +311,9 @@ class ScrubTests {
             val files = MemoryFiles()
             val net = cannedNetwork(canned(extra = listOf("content-type" to "image/png")))
             val held =
-                assertIs<AppRecorded.Held>(recordAppOn(net, "a.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) { shop() })
+                assertIs<AppRecorded.Held>(
+                    recordAppOn(net, pathOf("a.rec"), HttpPeer.Default, files = files, where = RunsWhere.Local) { shop() },
+                )
             assertTrue(assertIs<HeldBack.CouldNotCheck>(held.why).places.any { "image/png" in it })
             assertEquals(listOf("scratch/raw/a.rec"), files.written.keys.toList())
         }
@@ -352,7 +356,7 @@ class ScrubTests {
             val _ =
                 recordAppOn(
                     net,
-                    "orders.rec",
+                    pathOf("orders.rec"),
                     HttpPeer.Default,
                     secrets = Secrets.of(QUERY_SECRET),
                     files = files,
@@ -372,7 +376,7 @@ class ScrubTests {
             val files = MemoryFiles()
             val held =
                 assertIs<AppRecorded.Held>(
-                    recordAppOn(cannedNetwork(canned()), "p.rec", ClaimsNothing, files = files, where = RunsWhere.Local) { shop() },
+                    recordAppOn(cannedNetwork(canned()), pathOf("p.rec"), ClaimsNothing, files = files, where = RunsWhere.Local) { shop() },
                 )
             val why = assertIs<HeldBack.Unclaimed>(held.why)
             assertEquals(1, why.sessions.size, "both calls share one connection")
@@ -385,7 +389,7 @@ class ScrubTests {
             val files = MemoryFiles()
             val held =
                 assertIs<AppRecorded.Held>(
-                    recordAppOn(cannedNetwork(canned()), "e.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) { },
+                    recordAppOn(cannedNetwork(canned()), pathOf("e.rec"), HttpPeer.Default, files = files, where = RunsWhere.Local) { },
                 )
             assertEquals(HeldBack.NothingRecorded, held.why)
             assertTrue(files.written.isEmpty())
@@ -397,7 +401,7 @@ class ScrubTests {
             val files = MemoryFiles()
             var ran = false
             val answer =
-                recordAppOn(cannedNetwork(canned()), "orders.rec", HttpPeer.Default, files = files, where = RunsWhere.Ci) {
+                recordAppOn(cannedNetwork(canned()), pathOf("orders.rec"), HttpPeer.Default, files = files, where = RunsWhere.Ci) {
                     ran = true
                     shop()
                 }
@@ -410,7 +414,8 @@ class ScrubTests {
         val files = MemoryFiles()
         val net = cannedNetwork(canned)
         // A peer that only claims: it cannot scrub, so the recording is held back raw.
-        val held = assertIs<AppRecorded.Held>(recordAppOn(net, "raw.rec", NoScrubPeer, files = files, where = RunsWhere.Local) { shop() })
+        val held =
+            assertIs<AppRecorded.Held>(recordAppOn(net, pathOf("raw.rec"), NoScrubPeer, files = files, where = RunsWhere.Local) { shop() })
         assertIs<HeldBack.CannotScrub>(held.why)
         return files.written.getValue("scratch/raw/raw.rec")
     }

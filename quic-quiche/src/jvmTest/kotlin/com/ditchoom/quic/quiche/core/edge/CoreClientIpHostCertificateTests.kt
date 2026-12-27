@@ -4,7 +4,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.HostProblem
 import com.ditchoom.address.InvalidHost
 import com.ditchoom.address.IpAddress
-import com.ditchoom.quic.PeerVerification
+import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -13,7 +13,11 @@ import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.demux.wildcardV4
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ClientTrust
 import kotlinx.coroutines.awaitCancellation
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -96,7 +100,7 @@ class CoreClientIpHostCertificateTests {
                     )
                 }.end
             assertEquals(
-                QuicConnectionEnd.ByASide.ByLocal(QuicError.CryptoError(BAD_CERTIFICATE)),
+                QuicConnectionEnd.Closed.ByUs.App(QuicError.CryptoError(BAD_CERTIFICATE)),
                 end,
                 "$serverName does not match the $identity certificate",
             )
@@ -109,11 +113,11 @@ class CoreClientIpHostCertificateTests {
         body: suspend (port: Int, options: com.ditchoom.quic.QuicOptions) -> Unit,
     ) {
         val chain = resource("$identity.crt")
-        val tls = QuicTlsConfig.of(chain.absolutePath, resource("$identity.key").absolutePath)
+        val tls = QuicTlsConfig.of(pemIdentity(pathOf(chain.absolutePath), pathOf(resource("$identity.key").absolutePath)))
         val options =
             coreTestOptions
-                .withPeerVerification(PeerVerification.Required)
-                .withTrustedCaCertificatesPem(listOf(chain.readText()))
+                .withCertificateCheck(CertificateCheck.Required())
+                .withTrust(ClientTrust.Anchors(chain.readText().toReadBuffer()))
         withCoreServer(realClock, tls = tls, bind = if (bindIpv6) wildcardV4() else loopbackV4(), onConnection = {
             awaitCancellation()
         }) { server ->

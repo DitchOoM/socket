@@ -160,6 +160,17 @@ int quiche_config_load_cert_chain_from_pem_file(quiche_config *config,
 int quiche_config_load_priv_key_from_pem_file(quiche_config *config,
                                               const char *path);
 
+// socket-identity-from-memory: configures the certificate chain (leaf first) and the private key from PEM in memory, which is read in
+// place and not kept. 0, or 1 unreadable, 2 no certificate or no key, 4 a key of a kind TLS cannot use, 5 the key is not the leaf's.
+int quiche_config_use_pem_identity(quiche_config *config,
+                                   const uint8_t *chain, size_t chain_len,
+                                   const uint8_t *key, size_t key_len);
+
+// socket-identity-from-memory: the same from a PKCS#12 store, opened with the NUL-terminated password; 3 is a wrong password.
+int quiche_config_use_pkcs12_identity(quiche_config *config,
+                                      const uint8_t *store, size_t store_len,
+                                      const char *password);
+
 // Specifies a file where trusted CA certificates are stored for the purposes of certificate verification.
 int quiche_config_load_verify_locations_from_file(quiche_config *config,
                                                   const char *path);

@@ -3,5 +3,8 @@ package = com.ditchoom.quic.quiche.cinterop.quiche
 
 headers = quiche.h
 
+# Taken as a pointer: a password goes through it, and a String of one could not be wiped.
+noStringConversion = quiche_config_use_pkcs12_identity
+
 compilerOpts.linux = -D_GNU_SOURCE
 linkerOpts.linux = -lpthread -ldl -lm

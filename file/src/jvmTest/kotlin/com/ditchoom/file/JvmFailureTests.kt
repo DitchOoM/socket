@@ -1,6 +1,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Failure
 import kotlinx.coroutines.runBlocking
 import java.io.IOException

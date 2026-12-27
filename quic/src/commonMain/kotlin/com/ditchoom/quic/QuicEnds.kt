@@ -12,7 +12,7 @@ import com.ditchoom.transport.TlsLoss
 import com.ditchoom.transport.evidenceFrom
 
 /**
- * Why a QUIC stream's connection was lost, where [LossKind] has no kind of its own for it. [QuicConnection.awaitEnd] has
+ * Why a QUIC stream's connection was lost, where [LossKind] has no kind of its own for it. [QuicConnection.life] has
  * what each carries.
  */
 object QuicLoss {
@@ -76,34 +76,39 @@ class QuicErrorCode internal constructor(
     override fun toString(): String = describe()
 }
 
-/** How a stream ends when its connection ended so. */
-@InternalQuicApi fun QuicConnectionEnd.asEnd(): End =
+/** This end in the words every transport uses: what [QuicConnection.awaitEnd] answers, and how a stream ends when its connection ended so. */
+fun QuicConnectionEnd.asEnd(): End =
     when (this) {
-        is QuicConnectionEnd.ByASide.ByPeerApplication -> End.PeerClosed(code, PeerReason.of(reason))
-        is QuicConnectionEnd.ByASide.ByPeerTransport -> End.PeerClosed(QuicErrorCode(error), PeerReason.of(reason))
-        is QuicConnectionEnd.ByASide.ByLocal -> End.WeClosed(error.endCode())
-        QuicConnectionEnd.Lifecycle.Released, QuicConnectionEnd.Lifecycle.ServerClosed -> End.WeClosed(EndCode.None)
-        // Nothing came for the idle time is one event, whatever the platform had said of the network: QuicConnection.awaitEnd has the rest.
-        is QuicConnectionEnd.TimedOut.Idle, QuicConnectionEnd.Network.Lost, QuicConnectionEnd.Network.LocalAddressGone ->
-            End.Lost(LossKind.IdleTimeout)
-        // Nothing waited here: the way back from a lost second socket was refused at once.
-        QuicConnectionEnd.Network.NoWayBack -> End.Lost(QuicLoss.LocalAddressGone)
+        is QuicConnectionEnd.Closed.ByPeer.App -> End.PeerClosed(code, PeerReason.of(reason))
+        is QuicConnectionEnd.Closed.ByPeer.Protocol -> End.PeerClosed(QuicErrorCode(error), PeerReason.of(reason))
+        is QuicConnectionEnd.Closed.ByUs.App -> End.WeClosed(error.endCode())
+        QuicConnectionEnd.Closed.ByUs.Released -> End.WeClosed(EndCode.None)
+        is QuicConnectionEnd.Closed.ByUs.ServerStopped ->
+            when (notice) {
+                QuicCloseNotice.Sent -> End.WeClosed(EndCode.None)
+                QuicCloseNotice.NotSent -> End.Lost(QuicLoss.ServerClosedUnsettled)
+            }
+        // Nothing came for the idle time is one event, whatever the platform had said of the network: QuicConnection.life has the rest.
+        is QuicConnectionEnd.TimedOut.Idle, QuicConnectionEnd.Network.Gone.NoNetwork -> End.Lost(LossKind.IdleTimeout)
+        is QuicConnectionEnd.Network.Gone.AddressGone ->
+            when (ended) {
+                QuicEndedAfter.IdleTime -> End.Lost(LossKind.IdleTimeout)
+                // Nothing waited here: the way back from a lost second socket was refused at once.
+                QuicEndedAfter.NoWayBack -> End.Lost(QuicLoss.LocalAddressGone)
+            }
         is QuicConnectionEnd.TimedOut.Handshake -> End.Lost(LossKind.HandshakeUnanswered)
-        QuicConnectionEnd.Network.NoUsablePath -> End.Lost(QuicLoss.NoUsablePath)
+        QuicConnectionEnd.Network.Gone.NoPathLeft -> End.Lost(QuicLoss.NoUsablePath)
         is QuicConnectionEnd.Network.SocketFailed -> End.Lost(QuicLoss.SocketFailed)
-        QuicConnectionEnd.Network.NoErrorRecorded -> End.Lost(QuicLoss.NoErrorRecorded)
-        is QuicConnectionEnd.Refused.AccessDenied -> End.Lost(QuicLoss.AccessDenied)
-        is QuicConnectionEnd.Refused.ServerCertificate -> End.Lost(QuicLoss.ServerCertificateRefused)
-        is QuicConnectionEnd.Refused.ClientCertificate -> clientCertificateRefused()
+        QuicConnectionEnd.Network.Unexplained -> End.Lost(QuicLoss.NoErrorRecorded)
+        is QuicConnectionEnd.Refused.BySystem.NoPermission -> End.Lost(QuicLoss.AccessDenied)
+        is QuicConnectionEnd.Refused.Certificate.Theirs -> End.Lost(QuicLoss.ServerCertificateRefused)
+        is QuicConnectionEnd.Refused.Certificate.Ours -> clientCertificateRefused()
         is QuicConnectionEnd.Refused.EarlyData -> End.Lost(QuicLoss.EarlyDataRefused)
-        is QuicConnectionEnd.Refused.HandshakeSend -> End.Lost(QuicLoss.HandshakeSendRefused)
+        is QuicConnectionEnd.Refused.BySystem.NothingSent -> End.Lost(QuicLoss.HandshakeSendRefused)
         // Our own code threw: a bug, never a network loss.
-        is QuicConnectionEnd.OurFailure.Loop -> End.Threw(thrown)
-        is QuicConnectionEnd.OurFailure.Processing -> End.Threw(thrown)
-        is QuicConnectionEnd.OurFailure.Caller -> End.Threw(thrown)
-        QuicConnectionEnd.OurFailure.LoopStopped -> End.Lost(QuicLoss.LoopStopped)
-        QuicConnectionEnd.Lifecycle.ServerClosedUnsettled -> End.Lost(QuicLoss.ServerClosedUnsettled)
-        is QuicConnectionEnd.Lifecycle.NeverSent -> End.Lost(QuicLoss.NeverSent)
+        is QuicConnectionEnd.Crashed -> End.Threw(cause)
+        QuicConnectionEnd.Closed.ByUs.LoopStopped -> End.Lost(QuicLoss.LoopStopped)
+        is QuicConnectionEnd.TimedOut.NeverSent -> End.Lost(QuicLoss.NeverSent)
     }
 
 private fun QuicError.endCode(): WireCode =
@@ -113,7 +118,7 @@ private fun QuicError.endCode(): WireCode =
  * What a server that passed our check and refused our certificate comes to, in a dial and on an open connection alike: the end TCP gives an
  * open link for the same alert.
  */
-internal fun QuicConnectionEnd.Refused.ClientCertificate.clientCertificateRefused(): End.Lost =
+internal fun QuicConnectionEnd.Refused.Certificate.Ours.clientCertificateRefused(): End.Lost =
     TlsLoss.endedBy(alert.evidenceFrom(PeerProof.Made))
 
 /** How a stream's reads ended, as the verbs answer it. */

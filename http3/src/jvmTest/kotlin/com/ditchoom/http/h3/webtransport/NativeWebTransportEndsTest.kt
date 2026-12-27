@@ -18,13 +18,15 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
@@ -42,8 +44,8 @@ class NativeWebTransportEndsTest {
         return java.io.File(url.toURI()).absolutePath
     }
 
-    private val tls = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
-    private val client = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
+    private val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
+    private val client = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
     private val sessions = SessionOwner()
 
     @AfterTest
@@ -62,7 +64,7 @@ class NativeWebTransportEndsTest {
                 Quiche,
                 tls = tls,
                 at = BindTo.Ephemeral,
-                quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
+                quicOptions = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped),
                 options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                 onWebTransport = { offer ->
                     offer.accept {
@@ -81,7 +83,7 @@ class NativeWebTransportEndsTest {
 
     @Test
     fun aSessionThatEndedWithoutACloseIsNotACleanClose() {
-        val lost = SessionOver.connectionEnded(QuicConnectionEnd.Network.Lost).end
+        val lost = SessionOver.connectionEnded(QuicConnectionEnd.Network.Gone.NoNetwork).end
         assertTrue(lost is End.Lost, "a lost connection: $lost")
         val violations =
             listOf(
@@ -107,7 +109,7 @@ class NativeWebTransportEndsTest {
     /** The connection a session ran on was closed in order: that closed no session, so none is told as closed. */
     @Test
     fun aConnectionClosedInOrderIsNoCloseOfItsSession() {
-        val peer = SessionOver.connectionEnded(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)).end
+        val peer = SessionOver.connectionEnded(QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError)).end
         assertTrue(peer !is End.PeerClosed && peer !is End.WeClosed && peer !== End.PeerFinished, "$peer")
     }
 }

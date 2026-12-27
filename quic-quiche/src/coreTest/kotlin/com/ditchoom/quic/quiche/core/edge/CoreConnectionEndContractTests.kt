@@ -11,8 +11,9 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
@@ -36,6 +37,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -59,7 +61,7 @@ class CoreConnectionEndContractTests {
     fun aServerHandlerWaitingOnItsStreamsReturnsWithTheClientsClose() =
         recordedBlocking {
             val offered = CompletableDeferred<Unit>()
-            val handled = CompletableDeferred<QuicConnectionEnd>()
+            val handled = CompletableDeferred<End>()
             serving(options) { listener ->
                 val serving =
                     launch {
@@ -74,9 +76,9 @@ class CoreConnectionEndContractTests {
                 // serve that completes its handshake, which is never offered: the client closes once its handler runs.
                 withTimeout(CLOSE_BOUND) { offered.await() }
                 client.abort(QuicError.ApplicationError(CLIENT_CODE))
-                assertEquals<QuicConnectionEnd>(
-                    QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(CLIENT_CODE)),
-                    withTimeout(CLOSE_BOUND) { handled.await() },
+                assertEquals<EndCode>(
+                    QuicAppErrorCode(CLIENT_CODE),
+                    assertIs<End.PeerClosed>(withTimeout(CLOSE_BOUND) { handled.await() }).code,
                 )
                 serving.cancel()
             }
@@ -88,9 +90,9 @@ class CoreConnectionEndContractTests {
             serving(options) { listener ->
                 // The handler returns at once: the server closes the connection gracefully.
                 val serving = launch { listener.serve { } }
-                val connect = connectBlock(listener.port.number, options) { it.awaitEnd() }
+                val connect = connectBlock(listener.port.number, options) { it.awaitConnectionEnd() }
                 val end = assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect, "$connect").value
-                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError), end)
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError), end)
                 serving.cancel()
             }
         }
@@ -109,7 +111,7 @@ class CoreConnectionEndContractTests {
                     }
                 val life = assertIs<QuicConnect.Connected<QuicConnectionLife>>(connect, "$connect").value
                 assertEquals<QuicConnectionEnd>(
-                    QuicConnectionEnd.ByASide.ByLocal(QuicError.ApplicationError(CLIENT_CODE)),
+                    QuicConnectionEnd.Closed.ByUs.App(QuicError.ApplicationError(CLIENT_CODE)),
                     assertIs<QuicConnectionLife.Ended>(life).end,
                 )
                 serving.cancel()
@@ -143,10 +145,10 @@ class CoreConnectionEndContractTests {
                     connectBlock(listener.port.number, patient) { connection ->
                         val stream = connection.open().getOrElse { throw AssertionError("no stream: $it") }
                         assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(text(REQUEST), SendEnd.Finish))
-                        withTimeout(CLOSE_BOUND) { connection.awaitEnd() }
+                        withTimeout(CLOSE_BOUND) { connection.awaitConnectionEnd() }
                     }
                 assertEquals<QuicConnectionEnd>(
-                    QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError),
+                    QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError),
                     assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect, "$connect").value,
                 )
                 serving.cancel()
@@ -203,7 +205,7 @@ class CoreConnectionEndContractTests {
         val options =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

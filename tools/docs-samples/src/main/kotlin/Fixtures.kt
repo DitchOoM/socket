@@ -28,5 +28,5 @@ object PingEncoder : Encoder<Ping> {
 fun spkiOf(der: ReadBuffer): String = ""
 
 interface Signalling {
-    suspend fun publish(hash: com.ditchoom.quic.trust.CertificateHash)
+    suspend fun publish(hash: com.ditchoom.transport.tls.CertificateHash)
 }

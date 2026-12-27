@@ -8,6 +8,7 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.MonotonicClock
@@ -124,7 +125,7 @@ class SamplesOverFakeFileSystemTests {
         val buffer = BufferFactory.Default.allocate(bytes.size.bytes)
         buffer.writeBytes(bytes, 0, bytes.size)
         buffer.resetForRead()
-        put(path, buffer)
+        put(com.ditchoom.testshared.pathOf(path), buffer)
     }
 
     @Test
@@ -188,7 +189,7 @@ class SamplesOverFakeFileSystemTests {
             val head = "HTTP/1.1 200 OK\r\nContent-Length: 11\r\nContent-Type: text/plain\r\n\r\n"
             val fake = FakeFileSystem()
             val fs = fake.system
-            fake.put("/cache/entry", head + "hello world")
+            fake.put(path("/cache/entry"), head + "hello world")
 
             val response = MemoryByteOut()
             val parsed =
@@ -238,7 +239,7 @@ class SamplesOverFakeFileSystemTests {
                         copy(socket, writer())
                     }.fold({ it }, { error("$it") })
             assertEquals((0 until 50).sumOf { "chunk-$it;".length }.bytes, stored)
-            assertEquals((0 until 50).joinToString("") { "chunk-$it;" }, fake.text("/downloads/upload.bin"))
+            assertEquals((0 until 50).joinToString("") { "chunk-$it;" }, fake.text(path("/downloads/upload.bin")))
         }
 
     @Test
@@ -246,11 +247,11 @@ class SamplesOverFakeFileSystemTests {
         runTest {
             val fake = FakeFileSystem()
             val fs = fake.system
-            fake.put("/www/page.html", "<html>" + "x".repeat(200_000) + "</html>")
+            fake.put(path("/www/page.html"), "<html>" + "x".repeat(200_000) + "</html>")
             val socket = MemoryByteOut()
             val sent = fs.read(path("/www/page.html")) { copy(reader(), to = socket) }.fold({ it }, { error("$it") })
             assertEquals(200_013.bytes, sent)
-            assertEquals(fake.text("/www/page.html"), socket.text)
+            assertEquals(fake.text(path("/www/page.html")), socket.text)
             fs.createDirectories(path("/in")).fold({ }, { error("$it") })
             val upload = MemoryByteIn()
             upload.sends("0123456789")
@@ -262,7 +263,7 @@ class SamplesOverFakeFileSystemTests {
                     Create.New,
                 ) { copy(upload, writer(), Extent.Bytes(12.bytes)) }
                 .fold({ }, { error("$it") })
-            assertEquals("0123456789ab", fake.text("/in/body"))
+            assertEquals("0123456789ab", fake.text(path("/in/body")))
         }
 
     @Test

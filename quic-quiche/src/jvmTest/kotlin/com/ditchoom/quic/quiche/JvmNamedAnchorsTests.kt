@@ -37,7 +37,7 @@ class JvmNamedAnchorsTests : NamedAnchorsTestSuite() {
     @Test
     fun aClientThatNamesNoneTrustsTheJvmsStoreAndNoFile() =
         whileTheDefaultFileVouchesForTheOther {
-            assertEquals(Seen.Refused(UNKNOWN_CA), handshake(options, options, other).client)
+            assertEquals(Seen.Refused(UNKNOWN_CA), handshake(options, serverIs = other).client)
         }
 
     @Test

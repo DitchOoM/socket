@@ -19,7 +19,6 @@ import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
-import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -27,6 +26,7 @@ import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.tls.CertificateHash
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,7 +34,7 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A server the client's check refused is answered with why: [QuicConnectionEnd.Refused.ServerCertificate] carrying the
+ * A server the client's check refused is answered with why: [QuicConnectionEnd.Refused.Certificate.Theirs] carrying the
  * pin's or the verifier's own reason, never a bare TLS alert.
  */
 class CoreServerCertificateRefusalTests {
@@ -72,7 +72,7 @@ class CoreServerCertificateRefusalTests {
             val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port.number))), "localhost")
             val connect = connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT) { }
             val failed = assertIs<QuicConnect.Failed>(connect, "a refused server does not connect")
-            return assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "a refused server is answered with why").refusal
+            return assertIs<QuicConnectionEnd.Refused.Certificate.Theirs>(failed.end, "a refused server is answered with why").refusal
         } finally {
             serving.cancel()
             listener.closeAll()
@@ -80,12 +80,13 @@ class CoreServerCertificateRefusalTests {
     }
 
     private fun zeroHash(): CertificateHash =
-        CertificateHash(
-            BufferFactory.deterministic().allocate(32.bytes).apply {
-                repeat(32) { writeByte(0) }
-                resetForRead()
-            },
-        )
+        CertificateHash
+            .sha256(
+                BufferFactory.deterministic().allocate(32.bytes).apply {
+                    repeat(32) { writeByte(0) }
+                    resetForRead()
+                },
+            ).fold({ it }, { error("$it") })
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

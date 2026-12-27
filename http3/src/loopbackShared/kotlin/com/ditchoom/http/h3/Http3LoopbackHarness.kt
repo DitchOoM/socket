@@ -21,7 +21,6 @@ import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
@@ -33,6 +32,7 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.WebTransportOffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -87,7 +87,7 @@ abstract class Http3LoopbackHarness {
     // end stopped first.
     internal val serverQuicOptions =
         QuicOptions.Default
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout(
                 (IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout,
             ).withTrace(Tracing.Captured(QuicTraceCapture.sharing(diagnostics.serverSink)))
@@ -95,7 +95,7 @@ abstract class Http3LoopbackHarness {
 
     internal val clientQuicOptions =
         QuicOptions.Default
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout(
                 (IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout,
             ).withTrace(Tracing.Captured(QuicTraceCapture.sharing(diagnostics.clientSink)))

@@ -29,13 +29,13 @@ import com.ditchoom.io.testkit.contract.UniConnection
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportReceiveStream
@@ -70,7 +70,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val owner = ConnectionScope(scope)
     private val tls = engineTestTlsConfig()
-    private val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
+    private val options = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
 
     private val engine = Http3WebTransport(Quiche, Http3WebTransportOptions.Default.withQuic(options))
 

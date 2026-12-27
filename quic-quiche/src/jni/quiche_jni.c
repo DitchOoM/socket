@@ -1256,6 +1256,24 @@ JNIEXPORT jint JNICALL JNI_FN(nConfigLoadPrivKeyFromPemFile)(
         (const char *)(uintptr_t)path_addr);
 }
 
+JNIEXPORT jint JNICALL JNI_FN(nConfigUsePemIdentity)(
+    JNIEnv *env, jclass cls, jlong config, jlong chain_addr, jint chain_len,
+    jlong key_addr, jint key_len) {
+    return (jint)quiche_config_use_pem_identity(
+        (quiche_config *)(uintptr_t)config,
+        (const uint8_t *)(uintptr_t)chain_addr, (size_t)chain_len,
+        (const uint8_t *)(uintptr_t)key_addr, (size_t)key_len);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(nConfigUsePkcs12Identity)(
+    JNIEnv *env, jclass cls, jlong config, jlong store_addr, jint store_len,
+    jlong password_addr) {
+    return (jint)quiche_config_use_pkcs12_identity(
+        (quiche_config *)(uintptr_t)config,
+        (const uint8_t *)(uintptr_t)store_addr, (size_t)store_len,
+        (const char *)(uintptr_t)password_addr);
+}
+
 JNIEXPORT jint JNICALL JNI_FN(nConfigLoadVerifyLocationsFromFile)(
     JNIEnv *env, jclass cls, jlong config, jlong path_addr) {
     return (jint)quiche_config_load_verify_locations_from_file(

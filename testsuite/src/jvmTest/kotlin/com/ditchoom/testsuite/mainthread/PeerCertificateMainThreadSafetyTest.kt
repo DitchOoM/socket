@@ -2,6 +2,7 @@ package com.ditchoom.testsuite.mainthread
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
@@ -21,7 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The WebTransport peer role from the main-like thread: bind a QUIC server that presents a generated
- * certificate, through the PEM files [com.ditchoom.quic.trust.PeerCertificate.withPemFiles] writes for the TLS stack.
+ * certificate ([com.ditchoom.quic.trust.PeerCertificate.withIdentity]).
  *
  * The certificate is minted on the main-like thread too: [PeerCertificateSupport.Available.mint] moves
  * its key generation (which reads the OS entropy device) to an IO dispatcher itself.
@@ -33,12 +34,12 @@ class PeerCertificateMainThreadSafetyTest {
             val support = assertIs<PeerCertificateSupport.Available>(Quiche.peerCertificates)
             support.mint().use { certificate ->
                 assertOnMainLike("PeerCertificateSupport.Available.mint")
-                certificate.withPemFiles { tls ->
-                    assertOnMainLike("PeerCertificate.withPemFiles")
+                certificate.withIdentity { identity ->
+                    assertOnMainLike("PeerCertificate.withIdentity")
                     val served =
-                        bindQuic(Quiche, BindTo.Ephemeral, QuicFixtures.alpn, tls, QuicFixtures.options) {
+                        bindQuic(Quiche, BindTo.Ephemeral, QuicFixtures.alpn, QuicTlsConfig.of(identity), QuicFixtures.options) {
                             val listener = this
-                            assertOnMainLike("QuicListener.bind(Quiche, certificate's PEM files)")
+                            assertOnMainLike("QuicListener.bind(Quiche, certificate's identity)")
                             coroutineScope {
                                 val echo = launch { listener.serveEcho() }
                                 try {

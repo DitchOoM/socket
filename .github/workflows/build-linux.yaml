@@ -1109,7 +1109,7 @@ jobs:
               :transport-network:jvmTest :testkit:jvmTest :testsuite:jvmTest :testsuite:mainThreadSafetyTest :webtransport:jvmTest :webtransport-testkit:jvmTest
               :tcp-testkit:jvmTest :io:jvmTest :io-loop:jvmTest :udp:jvmTest :udp-natives:jvmTest :udp-natives:verifyRuntimeGraph :outcome:jvmTest
               :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker :sans-io:jvmTest :sans-io:verifyNoCoroutines :sans-io-testkit:jvmTest :sans-io-call:jvmTest
-              :address:jvmTest :file:jvmTest :quic:jvmTest :io-testkit:jvmTest :io-loop-testkit:jvmTest :quic-trace-tools:test :hprof-suspended:test :benchmark-soak:test
+              :address:jvmTest :file-path:jvmTest :file:jvmTest :quic:jvmTest :io-testkit:jvmTest :io-loop-testkit:jvmTest :quic-trace-tools:test :hprof-suspended:test :benchmark-soak:test
           # The HTTP modules, and behind them the conformance tools that drive them (h3spec, h2spec) and the error tables under a German locale.
           - name: "JVM / HTTP and conformance"
             slug: "jvm-http"
@@ -1128,8 +1128,8 @@ jobs:
               :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-call:jsNodeTest
               :sans-io-call:wasmJsNodeTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http1:jsNodeTest :http1:wasmJsNodeTest :http:jsNodeTest
               :http:wasmJsNodeTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http2:jsNodeTest :http2:wasmJsNodeTest :address:wasmJsNodeTest
-              :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest :tcp-testkit:wasmJsNodeTest :address:jsNodeTest
-              :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest
+              :file-path:wasmJsNodeTest :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest :tcp-testkit:wasmJsNodeTest :address:jsNodeTest
+              :file-path:jsNodeTest :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest
           - name: "Android / static checks"
             slug: "android"
             compile: "compileDebugUnitTestSources jvmMainClasses :benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin"
@@ -1138,7 +1138,7 @@ jobs:
               :transport-network:testDebugUnitTest :testkit:testDebugUnitTest :testsuite:testDebugUnitTest :http3:testDebugUnitTest :webtransport:testDebugUnitTest
               :io:testDebugUnitTest :io-loop:testDebugUnitTest :udp:testDebugUnitTest :udp-natives:testDebugUnitTest :outcome:testDebugUnitTest
               :sans-io:testDebugUnitTest :sans-io-testkit:testDebugUnitTest :sans-io-call:testDebugUnitTest :http-core:testDebugUnitTest :http1:testDebugUnitTest
-              :http:testDebugUnitTest :http-json:testDebugUnitTest :http-okhttp:testDebugUnitTest :http2:testDebugUnitTest :address:testDebugUnitTest :file:testDebugUnitTest
+              :http:testDebugUnitTest :http-json:testDebugUnitTest :http-okhttp:testDebugUnitTest :http2:testDebugUnitTest :address:testDebugUnitTest :file-path:testDebugUnitTest :file:testDebugUnitTest
               :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest
               :tcp-testkit:testDebugUnitTest :docs-samples:checkDocSamples
     steps:
@@ -2337,7 +2337,7 @@ jobs:
         run: |
           command -v gdb >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1 || true
           .github/scripts/gradle-retry.sh linuxX64TestBinaries \
-            :linuxX64Test :tcp:linuxX64Test :network-monitor:linuxX64Test :trace:linuxX64Test :transport-network:linuxX64Test :testkit:linuxX64Test :testsuite:linuxX64Test :http3:linuxX64Test :webtransport:linuxX64Test :http-testkit:linuxX64Test :http-tunnel:linuxX64Test :io:linuxX64Test :io-loop:linuxX64Test :udp:linuxX64Test :outcome:linuxX64Test :sans-io:linuxX64Test :sans-io-testkit:linuxX64Test :sans-io-call:linuxX64Test :http-core:linuxX64Test :http1:linuxX64Test :http:linuxX64Test :http-json:linuxX64Test :http2:linuxX64Test :network-monitor:netnsJvmProbeClasspath :address:linuxX64Test :file:linuxX64Test :quic:linuxX64Test :io-testkit:linuxX64Test :io-loop-testkit:linuxX64Test :tcp-testkit:linuxX64Test :webtransport-testkit:linuxX64Test :http2-testkit:linuxX64Test :benchmark-native:linuxX64Test \
+            :linuxX64Test :tcp:linuxX64Test :network-monitor:linuxX64Test :trace:linuxX64Test :transport-network:linuxX64Test :testkit:linuxX64Test :testsuite:linuxX64Test :http3:linuxX64Test :webtransport:linuxX64Test :http-testkit:linuxX64Test :http-tunnel:linuxX64Test :io:linuxX64Test :io-loop:linuxX64Test :udp:linuxX64Test :outcome:linuxX64Test :sans-io:linuxX64Test :sans-io-testkit:linuxX64Test :sans-io-call:linuxX64Test :http-core:linuxX64Test :http1:linuxX64Test :http:linuxX64Test :http-json:linuxX64Test :http2:linuxX64Test :network-monitor:netnsJvmProbeClasspath :address:linuxX64Test :file-path:linuxX64Test :file:linuxX64Test :quic:linuxX64Test :io-testkit:linuxX64Test :io-loop-testkit:linuxX64Test :tcp-testkit:linuxX64Test :webtransport-testkit:linuxX64Test :http2-testkit:linuxX64Test :benchmark-native:linuxX64Test \
             -x :quic-quiche:linkDebugTestLinuxX64 -x :quic-quiche:linkReleaseTestLinuxX64 \
             --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
@@ -4077,7 +4077,7 @@ jobs:
     timeout-minutes: 60
     env:
       ARM64_TESTS: >-
-        :address:linuxArm64Test :file:linuxArm64Test :http:linuxArm64Test :http-core:linuxArm64Test :http-json:linuxArm64Test :http-testkit:linuxArm64Test :http-tunnel:linuxArm64Test :http1:linuxArm64Test :http2:linuxArm64Test :http2-testkit:linuxArm64Test :http3:linuxArm64Test :io:linuxArm64Test :io-loop:linuxArm64Test :io-loop-testkit:linuxArm64Test :io-testkit:linuxArm64Test :network-monitor:linuxArm64Test :outcome:linuxArm64Test :quic:linuxArm64Test :sans-io:linuxArm64Test :sans-io-call:linuxArm64Test :sans-io-testkit:linuxArm64Test :tcp:linuxArm64Test :tcp-testkit:linuxArm64Test :testkit:linuxArm64Test :testsuite:linuxArm64Test :trace:linuxArm64Test :transport-network:linuxArm64Test :webtransport:linuxArm64Test :webtransport-testkit:linuxArm64Test
+        :address:linuxArm64Test :file-path:linuxArm64Test :file:linuxArm64Test :http:linuxArm64Test :http-core:linuxArm64Test :http-json:linuxArm64Test :http-testkit:linuxArm64Test :http-tunnel:linuxArm64Test :http1:linuxArm64Test :http2:linuxArm64Test :http2-testkit:linuxArm64Test :http3:linuxArm64Test :io:linuxArm64Test :io-loop:linuxArm64Test :io-loop-testkit:linuxArm64Test :io-testkit:linuxArm64Test :network-monitor:linuxArm64Test :outcome:linuxArm64Test :quic:linuxArm64Test :sans-io:linuxArm64Test :sans-io-call:linuxArm64Test :sans-io-testkit:linuxArm64Test :tcp:linuxArm64Test :tcp-testkit:linuxArm64Test :testkit:linuxArm64Test :testsuite:linuxArm64Test :trace:linuxArm64Test :transport-network:linuxArm64Test :webtransport:linuxArm64Test :webtransport-testkit:linuxArm64Test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

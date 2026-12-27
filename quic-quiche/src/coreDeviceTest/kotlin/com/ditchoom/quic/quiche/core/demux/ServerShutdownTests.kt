@@ -3,9 +3,8 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.io.loop.SleepPlan
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
+import com.ditchoom.quic.QuicCloseNotice
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
@@ -114,9 +113,7 @@ class ServerShutdownTests {
                 .ended
                 .single()
         val reason = publicEndOf(end)
-        assertNotEquals<QuicError>(QuicError.NoError, reason.quicError, "a close the peer never got is not a clean one")
-        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Lifecycle.ServerClosedUnsettled, reason)
-        assertEquals(QuicError.ServerStoppedBeforeCloseSent, reason.quicError)
+        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Closed.ByUs.ServerStopped(QuicCloseNotice.NotSent), reason)
         assertEquals(reason, (endedWith(end, QuicCloseCircumstance.Ended) as QuicCloseException).end)
     }
 

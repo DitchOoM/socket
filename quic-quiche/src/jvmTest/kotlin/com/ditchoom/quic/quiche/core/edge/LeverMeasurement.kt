@@ -8,7 +8,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCloseNotice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -43,6 +43,7 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -331,7 +332,7 @@ class LeverMeasurement {
                 bind = bind,
                 options = options,
                 stack = stack,
-                onConnection = { core -> reportEnd(core.public().handleStreams { answer(this) }) },
+                onConnection = { core -> core.public().run { handleStreams { answer(this) }.let { reportEnd(awaitConnectionEnd()) } } },
             ) { server ->
                 ports[spec] = server.port
                 from(index + 1)
@@ -344,15 +345,14 @@ class LeverMeasurement {
     private fun reportEnd(end: QuicConnectionEnd) {
         val clean =
             when (end) {
-                is QuicConnectionEnd.ByASide -> end.quicError is QuicError.NoError
-                QuicConnectionEnd.Lifecycle.ServerClosed -> true
+                is QuicConnectionEnd.Closed.ByUs.App, is QuicConnectionEnd.Closed.ByPeer -> end.quicError is QuicError.NoError
+                QuicConnectionEnd.Closed.ByUs.ServerStopped(QuicCloseNotice.Sent) -> true
                 else -> false
             }
         if (clean) return
         println("[lever] server connection ended: ${end.describe()} ($end)")
         when (end) {
-            is QuicConnectionEnd.OurFailure.Processing -> end.thrown.printStackTrace(System.out)
-            is QuicConnectionEnd.OurFailure.Caller -> end.thrown.printStackTrace(System.out)
+            is QuicConnectionEnd.Crashed -> end.cause.printStackTrace(System.out)
             else -> Unit
         }
     }
@@ -786,7 +786,7 @@ class LeverMeasurement {
         val options =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withEarlyData(ServerEarlyData.Accepted)
                 .withFlowControl(

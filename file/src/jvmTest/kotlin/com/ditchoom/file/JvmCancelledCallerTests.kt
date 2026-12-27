@@ -1,5 +1,6 @@
 package com.ditchoom.file
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Outcome
 import com.sun.management.UnixOperatingSystemMXBean
 import kotlinx.coroutines.CoroutineScope

@@ -20,7 +20,6 @@ import com.ditchoom.file.Durability
 import com.ditchoom.file.FileFailure
 import com.ditchoom.file.FileFeature
 import com.ditchoom.file.FileKind
-import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileSystem
 import com.ditchoom.file.Missing
@@ -30,6 +29,7 @@ import com.ditchoom.file.WriteScope
 import com.ditchoom.file.append
 import com.ditchoom.file.appender
 import com.ditchoom.file.lock
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.file.read
 import com.ditchoom.file.reader
 import com.ditchoom.file.replace

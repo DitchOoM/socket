@@ -1,8 +1,10 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
+import com.ditchoom.testshared.pathOf
 import org.junit.Assume.assumeTrue
 
 /** JVM subclass of [AllLayersStackedSuite]; it resolves certificates and skips as [JvmHttp3LoopbackTest] does. */
@@ -14,7 +16,7 @@ class JvmAllLayersStackedTest : AllLayersStackedSuite() {
         return java.io.File(url.toURI()).absolutePath
     }
 
-    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
 
     override suspend fun wrapTestBody(block: suspend () -> Unit) {
         try {

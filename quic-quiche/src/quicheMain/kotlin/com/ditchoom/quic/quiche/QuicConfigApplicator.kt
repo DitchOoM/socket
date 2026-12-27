@@ -1,13 +1,11 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.io.Deadline
 import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.Grease
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
@@ -17,6 +15,7 @@ import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
+import com.ditchoom.transport.tls.CertificateCheck
 
 /**
  * Platform-neutral bindings for quiche config calls.
@@ -102,7 +101,7 @@ internal fun resolveVerifyPeer(options: QuicOptions): Boolean =
     if (options.serverCertificateHashes.isNotEmpty()) {
         options.certificateHashVerification == CertificateHashVerification.RequireBoth
     } else {
-        options.peerVerification == PeerVerification.Required || options.trustedCaCertificatesPem.isNotEmpty()
+        options.certificateCheck != CertificateCheck.Skipped || options.trustedCaCertificatesPem.isNotEmpty()
     }
 
 /**
@@ -110,15 +109,6 @@ internal fun resolveVerifyPeer(options: QuicOptions): Boolean =
  * them nothing could vouch for a certificate, so none is asked for and the client is served without one.
  */
 internal fun asksForClientCertificate(options: QuicOptions): Boolean = options.trustedCaCertificatesPem.isNotEmpty()
-
-/** The [Deadline] every stream on a connection built from [options] gets: [QuicOptions.streamReadPolicy]. */
-internal fun resolveStreamReadPolicy(options: QuicOptions): Deadline = options.streamReadPolicy
-
-/**
- * The [Deadline] every stream write on a connection built from [options] gets: none. A write that cannot drain (the peer stopped
- * reading, flow control never reopens) waits, as a TCP write does; a call that must end names its own [Deadline.Within].
- */
-internal fun resolveStreamWritePolicy(options: QuicOptions): Deadline = Deadline.UntilClosed
 
 /**
  * Whether a quiche config for [role] enables 0-RTT. A server accepts it when [QuicOptions.earlyData]

@@ -51,7 +51,7 @@ class WebTransportToldFactsTests {
         private val datagrams: FakeDatagrams,
     ) {
         fun end() {
-            datagrams.endWith(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError))
+            datagrams.endWith(QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError))
             rig.end()
         }
     }

@@ -21,6 +21,7 @@ import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -53,7 +54,7 @@ class CoreQlogTests {
                 val serverDir = File(dir, "server").apply { mkdirs() }
                 val capture =
                     QuicTraceCapture.minting({
-                        QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath))
+                        QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(pathOf(clientQlog.absolutePath)))
                     }, QlogDeclaration.NotBudgeted)
                 val accepted = CompletableDeferred<CoreConnection>()
                 withQlogDir(serverDir) {
@@ -136,7 +137,7 @@ class CoreQlogTests {
                 val clientQlog = File(dir, "client.sqlog")
                 val capture =
                     QuicTraceCapture.minting({
-                        QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath))
+                        QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(pathOf(clientQlog.absolutePath)))
                     }, QlogDeclaration.NotBudgeted)
                 val read = CountDownLatch(1)
                 withCoreEchoServer(realClock) { server ->
@@ -172,7 +173,7 @@ class CoreQlogTests {
                 val clientQlog = File(dir, "client.sqlog")
                 val capture =
                     QuicTraceCapture.minting({
-                        QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath))
+                        QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(pathOf(clientQlog.absolutePath)))
                     }, QlogDeclaration.NotBudgeted)
                 val read = CountDownLatch(1)
                 val loops = LoopSet(1, clock = realClock, stack = testNetStack)

@@ -12,7 +12,6 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteProbeFailure
@@ -220,7 +219,7 @@ class CoreNetworkFeedTests {
                 host = Host("127.0.0.1"),
                 port = port,
                 identity = Host("localhost"),
-                options = coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(monitor)).withMigration(migration),
+                options = coreTestOptions.withMigration(migration),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
                 deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
@@ -231,6 +230,7 @@ class CoreNetworkFeedTests {
                 loops = realClock.loops,
                 // The loopback server stands for one over the monitor's networks.
                 reach = { PeerReach.OverANetwork },
+                network = { monitor },
             )
         }
 

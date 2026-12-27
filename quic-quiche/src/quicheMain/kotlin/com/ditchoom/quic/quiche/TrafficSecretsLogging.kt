@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.trace.record
 import com.ditchoom.quic.session.QuicSessionId
@@ -10,6 +13,10 @@ import com.ditchoom.quic.trace.TrafficSecretsLog
  * first, as for qlog) names for per-connection TLS key logs.
  */
 internal fun keyLogDirectory(): EnvironmentSetting = environmentSetting("quic.keylog.dir", "QUIC_KEYLOG_DIR")
+
+/** The file [name] in the directory this setting names. */
+private fun EnvironmentSetting.Value.file(name: String): Outcome<FilePath> =
+    FilePath.of(text).orReturn { return Outcome.failed(it) }.resolve(name)
 
 /**
  * Name [conn]'s TLS key log: the capture's own [TrafficSecretsLog] when it named one, else a file in [directory]
@@ -37,15 +44,16 @@ internal fun QuicheApi.nameTrafficSecretsLog(
                 when (directory) {
                     EnvironmentSetting.Unset -> TrafficSecretsLog.Off
                     is EnvironmentSetting.Value ->
-                        TrafficSecretsLog.File(
-                            "${directory.text.trimEnd('/')}/quiche-${role.label}-${session()}.keys",
-                        )
+                        directory.file("quiche-${role.label}-${session()}.keys").fold({ TrafficSecretsLog.File(it) }, {
+                            println("[keylog] QUIC_KEYLOG_DIR names no directory: $it")
+                            TrafficSecretsLog.Off
+                        })
                 }
         }
     when (target) {
         TrafficSecretsLog.Off -> Unit
         is TrafficSecretsLog.File ->
-            if (connSetKeylogPath(conn, target.path)) {
+            if (connSetKeylogPath(conn, target.path.text)) {
                 println("[keylog] ${role.label} connection ${session()}'s TLS secrets go to ${target.path}")
             } else {
                 println("[keylog] could not open ${target.path} for ${role.label} connection ${session()}")

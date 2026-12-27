@@ -37,7 +37,7 @@ import kotlin.time.TimeSource
 
 /**
  * The connect's timeout bounds the whole connect: a name that never resolves ends the connect as
- * [QuicConnectionEnd.Lifecycle.NeverSent], and a server check that outlasts what was left of it as
+ * [QuicConnectionEnd.TimedOut.NeverSent], and a server check that outlasts what was left of it as
  * [QuicConnectionEnd.TimedOut.Handshake] — never as an exception, and never as an end the core does not report. (A peer that never answers is `CoreConnectTimeoutTests`.)
  */
 class CoreConnectDeadlineTests {

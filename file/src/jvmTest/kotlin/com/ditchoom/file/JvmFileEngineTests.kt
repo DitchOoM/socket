@@ -7,6 +7,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.file.path.FilePath
+import com.ditchoom.file.path.InvalidPath
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -167,9 +169,9 @@ class JvmFileEngineTests {
     @Test
     fun aJoinNeverClimbsOutOfItsDirectory() {
         val root = FilePath.of("/srv/data").fold({ it }, { error("$it") })
-        assertIs<FileFailure.InvalidPath>(root.resolve("../etc/passwd").fold({ error("joined") }, { it }))
-        assertIs<FileFailure.InvalidPath>(root.resolve("a/../../b").fold({ error("joined") }, { it }))
-        assertIs<FileFailure.InvalidPath>(root.resolve("/etc/passwd").fold({ error("joined") }, { it }))
+        assertIs<InvalidPath>(root.resolve("../etc/passwd").fold({ error("joined") }, { it }))
+        assertIs<InvalidPath>(root.resolve("a/../../b").fold({ error("joined") }, { it }))
+        assertIs<InvalidPath>(root.resolve("/etc/passwd").fold({ error("joined") }, { it }))
     }
 
     @Test

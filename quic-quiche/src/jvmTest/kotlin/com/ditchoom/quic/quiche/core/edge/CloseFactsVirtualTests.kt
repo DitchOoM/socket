@@ -12,7 +12,6 @@ import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.OwedMoment
 import com.ditchoom.quic.PacketCounts
 import com.ditchoom.quic.PacketNumbers
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
@@ -36,6 +35,7 @@ import com.ditchoom.testkit.flight.RecordedFailure
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
@@ -78,7 +78,7 @@ class CloseFactsVirtualTests {
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
@@ -93,7 +93,11 @@ class CloseFactsVirtualTests {
                 }
             }
         val files = assertIs<EvidenceWritten.Files>(failure.evidence)
-        val bundle = files.paths.filter { it.endsWith(".trace") }.joinToString("\n") { File(it).readText() }
+        val bundle =
+            files.paths
+                .map { it.text }
+                .filter { it.endsWith(".trace") }
+                .joinToString("\n") { File(it).readText() }
         val events = bundle.lines().filter { it.isNotBlank() && it.startsWith("v1 ") }.map { TraceEvent.parse(it) }
 
         // The client's account as its end read it: the tail went out and no ACK covers it.
@@ -138,6 +142,7 @@ class CloseFactsVirtualTests {
         val files = assertIs<EvidenceWritten.Files>(failure.evidence)
         val events =
             files.paths
+                .map { it.text }
                 .filter { it.endsWith(".trace") }
                 .flatMap { File(it).readLines() }
                 .filter { it.startsWith("v1 ") }
@@ -210,7 +215,10 @@ class CloseFactsVirtualTests {
         pair.release(End.Server)
         var report: ShutdownReport? = null
         launch {
-            assertEquals(QuicAppErrorCode(CLOSE_CODE), assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(client.awaitEnd()).code)
+            assertEquals(
+                QuicAppErrorCode(CLOSE_CODE),
+                assertIs<QuicConnectionEnd.Closed.ByPeer.App>(client.awaitConnectionEnd()).code,
+            )
             report = client.close()
         }
         pair.runUntil { report != null }

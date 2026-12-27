@@ -10,6 +10,7 @@ import com.ditchoom.outcome.Value
  * Sealed rather than a nullable stream id: a datagram has no stream, and `null` standing in for
  * "datagram" would be a meaning-carrying nullable.
  */
+@InternalQuicApi
 sealed interface QuicWriteTarget {
     /** A write on the stream with this id. */
     @Value
@@ -22,6 +23,7 @@ sealed interface QuicWriteTarget {
 }
 
 /** What kind of buffer a rejected write was handed. */
+@InternalQuicApi
 sealed interface RejectedBuffer {
     /** The buffer's runtime type name. */
     val bufferType: String
@@ -51,6 +53,7 @@ sealed interface RejectedBuffer {
  * Thrown by every quiche-backed connection on every platform, so the precondition is stated as a type
  * rather than as a `NullPointerException` deep in the driver. [target] says which write and [buffer] which kind of buffer.
  */
+@InternalQuicApi
 class QuicNativeMemoryRequiredException(
     val target: QuicWriteTarget,
     val buffer: RejectedBuffer,

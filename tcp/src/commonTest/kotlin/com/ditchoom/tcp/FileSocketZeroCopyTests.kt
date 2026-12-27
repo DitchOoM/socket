@@ -7,7 +7,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.file.Create
-import com.ditchoom.file.FilePath
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.file.reader
 import com.ditchoom.file.write
 import com.ditchoom.file.writer
@@ -73,7 +73,7 @@ class FileSocketZeroCopyTests {
         val sender = RecordingMemory()
         val receiver = RecordingMemory()
         val fake = FakeFileSystem()
-        fake.put("/www/page.html", text)
+        fake.put(path("/www/page.html"), text)
         connected(sender, receiver) { socket, remote ->
             val done = CompletableDeferred<String>()
             val reading =
@@ -117,7 +117,7 @@ class FileSocketZeroCopyTests {
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
             writing.join()
-            assertEquals(text, fake.text("/in/upload.bin"))
+            assertEquals(text, fake.text(path("/in/upload.bin")))
         }
         assertEquals(0L, sender.copiedBytes)
         assertEquals(0L, receiver.copiedBytes, "the socket's chunk went into the file where it lay")

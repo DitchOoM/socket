@@ -53,7 +53,7 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A connect's deadline and its caller's cancellation bound its wait for the setup lane even while the lane's one worker
- * is blocked, not suspended: the connect ends at its deadline as [QuicConnectionEnd.Lifecycle.NeverSent], naming what of the lane
+ * is blocked, not suspended: the connect ends at its deadline as [QuicConnectionEnd.TimedOut.NeverSent], naming what of the lane
  * held it, a cancelled caller returns at once, and a setup that finishes after its caller left is released whole by the
  * lane, having sent nothing. A connect that sent its Initial and then waits out its deadline is a handshake timeout.
  */
@@ -71,7 +71,7 @@ class CoreBusyLaneTests {
                     withTimeout(
                         HANG_GUARD,
                     ) { connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig.Default.leaked(), HELD_TIMEOUT) }
-                val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(assertIs<QuicConnect.Failed>(connect).end)
+                val neverSent = assertIs<QuicConnectionEnd.TimedOut.NeverSent>(assertIs<QuicConnect.Failed>(connect).end)
                 assertIs<QuicPreSendHold.SetupQueued>(neverSent.held, "the lane never took the connect: $neverSent")
                 assertTrue(neverSent.waited >= HELD_TIMEOUT, "it ended after ${neverSent.waited}, before its own bound of $HELD_TIMEOUT")
             }
@@ -85,7 +85,7 @@ class CoreBusyLaneTests {
                     assertFailsWith<QuicCloseException> {
                         withTimeout(HANG_GUARD) { connect(UNUSED_PORT, BufferPool.io, HELD_TIMEOUT) }
                     }
-                val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(ended.end)
+                val neverSent = assertIs<QuicConnectionEnd.TimedOut.NeverSent>(ended.end)
                 assertIs<QuicPreSendHold.SetupQueued>(neverSent.held, "the lane never took the connect: $neverSent")
                 assertTrue(neverSent.waited >= HELD_TIMEOUT, "it ended after ${neverSent.waited}, before its own bound of $HELD_TIMEOUT")
             }
@@ -121,7 +121,7 @@ class CoreBusyLaneTests {
                         }
                     }
                 probe.countDown()
-                val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(ended.end)
+                val neverSent = assertIs<QuicConnectionEnd.TimedOut.NeverSent>(ended.end)
                 assertIs<QuicPreSendHold.InSetup>(neverSent.held, "the lane took the connect and its setup ran: $neverSent")
                 assertTrue(neverSent.waited >= TIMEOUT, "it ended after ${neverSent.waited}, before its own bound of $TIMEOUT")
                 val unfreed = withTimeout(HANG_GUARD) { factory.unfreedOnceTheLaneEnded() }
@@ -150,7 +150,7 @@ class CoreBusyLaneTests {
                     } finally {
                         gate.complete(Unit)
                     }
-                val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(ended.end, "ended ${ended.end}")
+                val neverSent = assertIs<QuicConnectionEnd.TimedOut.NeverSent>(ended.end, "ended ${ended.end}")
                 val held = assertIs<QuicPreSendHold.InSetup>(neverSent.held, "the lane took the connect at once: $neverSent")
                 assertTrue(held.queued < neverSent.waited, "it queued ${held.queued} of the ${neverSent.waited} it waited")
                 assertTrue(neverSent.waited >= TIMEOUT, "it waited ${neverSent.waited}, its deadline is $TIMEOUT")

@@ -14,7 +14,6 @@ import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.LinkClass
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicOptions
@@ -115,6 +114,7 @@ import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkSpec
@@ -176,7 +176,7 @@ internal val REPLAY_DEADLINE = 1.hours
 internal fun replayOptions(conditions: Conditions): QuicOptions =
     QuicOptions.Default
         .withApplicationProtocols(listOf(ALPN))
-        .withPeerVerification(PeerVerification.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(conditions.idleTimeout) as IdleTimeout.After.Made.Ok).timeout)
         .withHandshakePacing(conditions.handshakePacing)
 

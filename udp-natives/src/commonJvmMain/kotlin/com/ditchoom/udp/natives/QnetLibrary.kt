@@ -2,6 +2,7 @@ package com.ditchoom.udp.natives
 
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.Path
 
 /**
  * `libditchoom_qnet`, the datagram engine's native library (`src/qnet`): its readiness poller and UDP socket calls. A library
@@ -82,7 +83,7 @@ object QnetLibrary {
     }
 
     /** [jni] for the library file at [path]; for tests of the load check, in a JVM that has loaded no other. */
-    fun jniFrom(path: String): JniQnet {
+    fun jniFrom(path: Path): JniQnet {
         loadFile(path)
         verifyJni()
         return JniQnet
@@ -94,7 +95,7 @@ object QnetLibrary {
      * @throws QnetLoadRefusal.NoQnetForHost where the platform has no library, [QnetLoadRefusal.LibraryAbsent] when its
      * artifact is not on the classpath.
      */
-    fun extractedPath(): String = extracted.absolutePath
+    fun extractedPath(): Path = extracted.toPath().toAbsolutePath()
 
     // Once per process. Both bindings ask for the path, and a file written again under the mapping the first one holds
     // crashes the process in dlsym. A refusal is not kept: `lazy` runs the extraction again after a throw.
@@ -111,7 +112,8 @@ object QnetLibrary {
         verifyJni()
     }
 
-    private fun loadFile(path: String) {
+    private fun loadFile(file: Path) {
+        val path = file.toString()
         try {
             System.load(path)
         } catch (refused: UnsatisfiedLinkError) {

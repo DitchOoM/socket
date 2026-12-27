@@ -2,12 +2,12 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.tuning.HandshakePacing
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
@@ -26,7 +26,7 @@ class ServerHandshakeIdleTests {
     private val options =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(CLIENT_IDLE) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             // As s2n-quic's client: no deadline of its own, and probes on RFC 9002's backoff, which outgrows the server's idle timeout.

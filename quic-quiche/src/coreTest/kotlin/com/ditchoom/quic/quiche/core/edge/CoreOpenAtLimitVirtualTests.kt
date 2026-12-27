@@ -10,7 +10,6 @@ import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseException
@@ -21,6 +20,7 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -46,7 +46,7 @@ class CoreOpenAtLimitVirtualTests {
     private fun options(uni: Long = LIMIT) =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept(QuicStreamLimit(LIMIT.toUInt()), QuicStreamLimit(uni.toUInt())))
@@ -106,7 +106,7 @@ class CoreOpenAtLimitVirtualTests {
             launch { server.close(QuicError.ApplicationError(CLOSE_CODE)) }
             pair.runUntil { failure != null }
             val end = assertIs<QuicCloseException>(failure, "a waiting open fails with the close: $failure").end
-            assertEquals(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(CLOSE_CODE)), end)
+            assertEquals(QuicConnectionEnd.Closed.ByPeer.App(QuicAppErrorCode(CLOSE_CODE)), end)
         }
 
     @Test

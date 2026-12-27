@@ -4,11 +4,13 @@ package com.ditchoom.quic.trust
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.Value
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.KeyMaterialPart
 import com.ditchoom.transport.PlatformDetail
 import kotlin.time.Instant
 
 /** A [PeerCertificate] could not be generated or presented; [failure] says why. */
+@InternalQuicApi
 class PeerCertificateException(
     val failure: PeerCertificateFailure,
     cause: Throwable? = null,
@@ -55,13 +57,5 @@ sealed interface PeerCertificateFailure {
     /** The certificate was [closed][PeerCertificate.close], so its private key no longer exists. */
     data object Closed : PeerCertificateFailure {
         override val description get() = "PeerCertificate is closed; its private key has been wiped"
-    }
-
-    /** The PEM files for the TLS stack could not be written. [detail] is the platform's own diagnostic. */
-    @Value
-    class PemFilesFailed(
-        val detail: PlatformDetail,
-    ) : PeerCertificateFailure {
-        override val description get() = "Writing the certificate and key PEM files failed" + detail.suffix()
     }
 }

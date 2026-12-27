@@ -10,6 +10,7 @@ package com.ditchoom.testkit.app
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.managed
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.sansio.Began
 import com.ditchoom.sansio.Connections
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -32,6 +33,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.toReadBack
 import com.ditchoom.tcp.Reach
+import com.ditchoom.testkit.flight.filePathOf
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.cancel
@@ -52,7 +54,8 @@ import kotlinx.coroutines.test.TestScope
  * ```
  * @OptIn(RecordsRealBytes::class)
  * fun main() = runBlocking {
- *     println(recordApp("src/test/recordings/orders.rec", HttpPeer.Default, secrets = Secrets.of(token)) { buyTea() })
+ *     val orders = FilePath.of("src/test/recordings/orders.rec").getOrElse { error("$it") }
+ *     println(recordApp(orders, HttpPeer.Default, secrets = Secrets.of(token)) { buyTea() })
  * }
  * ```
  *
@@ -60,7 +63,7 @@ import kotlinx.coroutines.test.TestScope
  * ([HeldBack.SeveralPeers]). An exception of [body] is the app's own and passes through, with what was recorded released.
  */
 suspend fun recordApp(
-    path: String,
+    path: FilePath,
     vararg peers: AppPeer,
     secrets: Secrets = Secrets.None,
     config: TransportConfig = TransportConfig.Default,
@@ -76,7 +79,7 @@ suspend fun recordApp(
  */
 suspend fun TestScope.recordAppOn(
     net: FakeNetwork,
-    path: String,
+    path: FilePath,
     vararg peers: AppPeer,
     secrets: Secrets = Secrets.None,
     files: AppFiles = AppFiles.Disk,
@@ -101,7 +104,7 @@ suspend fun TestScope.recordAppOn(
 
 private suspend fun recordOn(
     reach: Reach,
-    path: String,
+    path: FilePath,
     peers: List<AppPeer>,
     secrets: Secrets,
     config: TransportConfig,
@@ -146,7 +149,7 @@ private suspend fun recordOn(
 
 /** What happens to a recording after the app ran: it is claimed, written raw outside the project if it cannot be scrubbed, scrubbed, and saved. */
 private class AppScrub(
-    private val path: String,
+    private val path: FilePath,
     private val peers: List<AppPeer>,
     private val secrets: Secrets,
     private val files: AppFiles,
@@ -226,7 +229,7 @@ private class AppScrub(
         raw: ReadBack.Replayable,
         why: HeldBack,
     ): AppRecorded {
-        val rawPath = files.rawDirectory + "/" + path.substringAfterLast('/')
+        val rawPath = filePathOf(files.rawDirectory.text + "/" + path.text.substringAfterLast('/'))
         val bytes = raw.encode(memory, RealBytesOnCi.Refuse, where)
         try {
             return AppRecorded.Held(why, if (files.write(rawPath, bytes)) RawFile.At(rawPath) else RawFile.NotKept)

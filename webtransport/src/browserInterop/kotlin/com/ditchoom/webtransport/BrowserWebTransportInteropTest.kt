@@ -14,6 +14,7 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.tls.CertificateHash
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -127,7 +128,7 @@ class BrowserWebTransportInteropTest {
         }
 
     private fun pinnedOptions(): WebTransportOptions =
-        WebTransportOptions.Default.withServerCertificateHashes(listOf(WebTransportCertificateHash(hexToBuffer(BrowserInteropConfig.CERT_SHA256_HEX))))
+        WebTransportOptions.Default.withServerCertificateHashes(listOf(CertificateHash.sha256(hexToBuffer(BrowserInteropConfig.CERT_SHA256_HEX)).getOrElse { fail("$it") }))
 }
 
 /**

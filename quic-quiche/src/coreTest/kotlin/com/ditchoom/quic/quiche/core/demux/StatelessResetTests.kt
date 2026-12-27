@@ -80,7 +80,7 @@ class StatelessResetTests {
                             .first()
                     }
                 val end = closed.end
-                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoErrorRecorded, end, "the reset ended the client")
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.Unexplained, end, "the reset ended the client")
                 val sent = seen.sent.load()
                 assertTrue(sent.isNotEmpty(), "the second server sent the reset")
                 for (reset in sent) {
@@ -126,7 +126,7 @@ class StatelessResetTests {
                             .filterIsInstance<ConnectionPhase.Closed>()
                             .first()
                     }
-                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoErrorRecorded, closed.end, "the reset ended the client")
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.Unexplained, closed.end, "the reset ended the client")
             } finally {
                 second.close()
             }

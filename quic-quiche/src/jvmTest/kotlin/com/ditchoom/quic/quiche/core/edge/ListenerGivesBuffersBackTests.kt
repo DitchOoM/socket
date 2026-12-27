@@ -20,7 +20,6 @@ import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicRefusal
@@ -48,6 +47,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.DatagramSendException
@@ -149,7 +149,7 @@ class ListenerGivesBuffersBackTests {
         }
     }
 
-    private fun options(timeout: Duration = 10.seconds) = coreTestOptions.withPeerVerification(PeerVerification.Skipped)
+    private fun options(timeout: Duration = 10.seconds) = coreTestOptions.withCertificateCheck(CertificateCheck.Skipped)
 
     private suspend fun <R> listening(block: suspend CoroutineScope.(QuicListener) -> R): R =
         coroutineScope {

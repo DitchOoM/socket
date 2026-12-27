@@ -1,5 +1,6 @@
 package com.ditchoom.file
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Failure
 
 /** What is at one end of a move, looked at without following a link. */

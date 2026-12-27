@@ -1,6 +1,9 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.address.Dial
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
@@ -9,6 +12,7 @@ import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trySend
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
@@ -287,8 +291,8 @@ suspend fun awaitUntil(
  * watchosSimulatorArm64).
  *
  * Used by `QuicHarnessIntegrationTests` to select the Apple pinned-trust
- * configuration (peerVerification = PeerVerification.Required against the pinned harness CA) instead of the
- * peerVerification = PeerVerification.Skipped the other targets use.
+ * configuration (certificateCheck = CertificateCheck.Required() against the pinned harness CA) instead of the
+ * certificateCheck = CertificateCheck.Skipped the other targets use.
  */
 expect fun isAppleKNative(): Boolean
 
@@ -299,7 +303,7 @@ expect fun isAppleKNative(): Boolean
  * `gen-certs.sh` mints a new CA on every CI run, so an embedded PEM changed the compile inputs of every test
  * compilation of :quic on every run and none of them could come from Gradle's build cache.
  */
-expect fun readHarnessCaCertPem(path: String): String?
+expect fun readHarnessCaCertPem(path: FilePath): String?
 
 /**
  * `true` on every Kotlin/Native target (Apple and Linux), `false` on the JVM and Android.

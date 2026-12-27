@@ -70,7 +70,7 @@ class CoreCloseTests {
                 connection.close(QuicError.NoError)
                 for (failure in parked.map { it.await() }) {
                     assertEquals<QuicConnectionEnd>(
-                        QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError),
+                        QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError),
                         failure.reason,
                         "${failure.call} failed typed",
                     )
@@ -107,7 +107,7 @@ class CoreCloseTests {
                 assertFalse(failure.endPublished, "the write waited for the connection's end")
                 refused.complete(Unit)
                 close.join()
-                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError), failure.reason)
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError), failure.reason)
                 assertEquals<QuicCloseCircumstance>(QuicCloseCircumstance.Ended, failure.circumstance, "refused at the close point")
             }
         }
@@ -210,7 +210,7 @@ class CoreCloseTests {
                 val failure = failureOf(client.connection, "a read the server's close ends") { stream.read(10.seconds) }
                 assertEquals(
                     QuicError.NoError,
-                    assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(failure.reason).error,
+                    assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(failure.reason).error,
                     "the client read the server's close",
                 )
                 assertTrue(

@@ -8,7 +8,7 @@ class QuicConnectionEndDescribeTests {
     @Test
     fun aPeerTransportCloseNamesItsCodeFrameAndReason() {
         val end =
-            QuicConnectionEnd.ByASide.ByPeerTransport(
+            QuicConnectionEnd.Closed.ByPeer.Protocol(
                 QuicError.ProtocolViolation,
                 QuicCloseFrameType.Named(0x06),
                 "bad crypto",
@@ -18,25 +18,25 @@ class QuicConnectionEndDescribeTests {
 
     @Test
     fun aPeerTransportCloseWithoutFrameOrReasonSaysSo() {
-        val end = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.FlowControlError)
+        val end = QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.FlowControlError)
         assertEquals("peer: transport FlowControlError (0x3), no frame named, no reason", end.describe())
     }
 
     @Test
     fun aPeerApplicationCloseNamesItsCodeAndReason() {
-        val end = QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(0x10c), "cancelled")
+        val end = QuicConnectionEnd.Closed.ByPeer.App(QuicAppErrorCode(0x10c), "cancelled")
         assertEquals("peer: application 0x10c, reason \"cancelled\"", end.describe())
     }
 
     @Test
     fun anUnknownFrameTypeIsStillNamedInHex() {
-        val end = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.ProtocolViolation, QuicCloseFrameType.Named(0x99))
+        val end = QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.ProtocolViolation, QuicCloseFrameType.Named(0x99))
         assertEquals("peer: transport ProtocolViolation (0xa), frame 0x99, no reason", end.describe())
     }
 
     @Test
     fun aReasonIsQuotedWithItsControlCharactersEscaped() {
-        val end = QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(1), "a\"b\nc")
+        val end = QuicConnectionEnd.Closed.ByPeer.App(QuicAppErrorCode(1), "a\"b\nc")
         assertEquals("peer: application 0x1, reason \"a\\\"b\\nc\"", end.describe())
     }
 }

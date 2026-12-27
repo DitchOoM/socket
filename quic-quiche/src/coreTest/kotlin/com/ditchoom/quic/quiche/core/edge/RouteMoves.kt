@@ -10,7 +10,6 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
@@ -42,9 +41,11 @@ internal class RouteMover {
 
     fun options(base: QuicOptions): QuicOptions =
         base
-            .withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
             .withMigration(MigrationPolicy.Automatic)
             .withSessionStore(QuicSessionStore.NotKept)
+
+    /** The monitor the client's feed reads. */
+    fun network(): NetworkMonitor = monitor
 
     /** The route's source address, as the client's connect and its feed ask for it. */
     fun routeSource(): RouteSource = source
@@ -101,6 +102,7 @@ internal suspend fun connectMoving(
         loops = clock.loops,
         // The loopback server stands for one over the mover's networks.
         reach = { PeerReach.OverANetwork },
+        network = { mover.network() },
     )
 
 /**

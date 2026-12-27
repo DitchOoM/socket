@@ -76,16 +76,16 @@ internal actual fun readBytesFile(
     path: String,
     memory: com.ditchoom.buffer.BufferFactory,
 ): com.ditchoom.buffer.PlatformBuffer {
-    val file = fopen(path, "rb") ?: throw RecordingFileUnreadable(path)
+    val file = fopen(path, "rb") ?: throw RecordingFileUnreadable(filePathOf(path))
     try {
-        if (fseek(file, 0, SEEK_END) != 0) throw RecordingFileUnreadable(path)
+        if (fseek(file, 0, SEEK_END) != 0) throw RecordingFileUnreadable(filePathOf(path))
         val size = ftell(file)
-        if (size < 0 || size > Int.MAX_VALUE || fseek(file, 0, SEEK_SET) != 0) throw RecordingFileUnreadable(path)
+        if (size < 0 || size > Int.MAX_VALUE || fseek(file, 0, SEEK_SET) != 0) throw RecordingFileUnreadable(filePathOf(path))
         // The C file API fills an array: the boundary copy of a file read once.
         @Suppress("NoByteArrayInProd")
         val array = ByteArray(size.toInt())
         val read = if (array.isEmpty()) 0 else array.usePinned { fread(it.addressOf(0), 1.convert(), array.size.convert(), file) }.toInt()
-        if (read != array.size) throw RecordingFileUnreadable(path)
+        if (read != array.size) throw RecordingFileUnreadable(filePathOf(path))
         val buffer = memory.allocate(maxOf(1, array.size).bytes)
         buffer.writeBytes(array, 0, array.size)
         buffer.resetForRead()

@@ -85,6 +85,31 @@ suspend fun caption(http: HttpClient, photo: String): String =
 `Busy` never makes up a time: `wait` is `Wait.AtLeast(time)` when the server sent `Retry-After`, and `Wait.Unstated` when nobody told one:
 wait then as after a lost connection, a little longer each time.
 
+## Groups are closed, details may grow
+
+Every answer of this library is a sealed tree, from coarse to fine: `QuicConnectionEnd.Network.Gone.NoPathLeft` is a detail of the group
+`Network.Gone`, which is in the group `Network`.
+
+- **Groups are closed for good.** No version adds, removes or renames one.
+- **A new detail under a group may come in any version**, and the release notes name it. It has the group's meaning, so code that matches the
+  group is right about it already.
+
+What that means for a `when`:
+
+- **An app** may name every detail and leave out the `else`. It is compiled again when it takes a new version, and the compiler shows the
+  place that a new detail needs.
+- **A library** matches groups, or keeps an `else`. It is not compiled again with the app that uses it, so a detail it has never seen can
+  reach it, and a `when` without a branch for it throws.
+
+```kotlin given="end: QuicConnectionEnd"
+val lost =
+    when (end) {
+        is QuicConnectionEnd.TimedOut.Idle -> true    // one detail that matters here
+        is QuicConnectionEnd.Network -> true          // a group: what is added to it later is in it
+        else -> false
+    }
+```
+
 ## The payment: ask the result first
 
 :::warning

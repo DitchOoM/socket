@@ -13,6 +13,6 @@ class AppleNamedAnchorsTests : NativeNamedAnchorsTestSuite() {
     fun theBundledRootsAreAllThatCountsWhereTheyAreAskedFor() =
         whileTheDefaultFileVouchesForTheOther {
             val bundled = options.withAppleTrustSource(AppleTrustSource.BundledMozillaRoots)
-            assertEquals(Seen.Refused(UNKNOWN_CA), handshake(client = bundled, server = options, serverIs = other).client)
+            assertEquals(Seen.Refused(UNKNOWN_CA), handshake(client = bundled, serverIs = other).client)
         }
 }

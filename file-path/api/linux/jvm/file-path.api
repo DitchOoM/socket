@@ -1,0 +1,44 @@
+public final class com/ditchoom/file/path/FilePath {
+	public static final field Companion Lcom/ditchoom/file/path/FilePath$Companion;
+	public static final field SEPARATOR Ljava/lang/String;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/file/path/FilePath;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public static final fun getName-impl (Ljava/lang/String;)Ljava/lang/String;
+	public static final fun getParent-HUAj30o (Ljava/lang/String;)Ljava/lang/String;
+	public static final fun getSegments-impl (Ljava/lang/String;)Ljava/util/List;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public static final fun isAbsolute-impl (Ljava/lang/String;)Z
+	public static final fun resolve-ijl6eEc (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/file/path/FilePath$Companion {
+	public final fun getRoot-4gSFs_A ()Ljava/lang/String;
+	public final fun of-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/file/path/InvalidPath : com/ditchoom/outcome/Failure {
+	public fun <init> (Lcom/ditchoom/file/path/PathProblem;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getWhy ()Lcom/ditchoom/file/path/PathProblem;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/file/path/PathProblem : java/lang/Enum {
+	public static final field ContainsNul Lcom/ditchoom/file/path/PathProblem;
+	public static final field Empty Lcom/ditchoom/file/path/PathProblem;
+	public static final field EscapesDirectory Lcom/ditchoom/file/path/PathProblem;
+	public static final field NotUnicode Lcom/ditchoom/file/path/PathProblem;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/file/path/PathProblem;
+	public static fun values ()[Lcom/ditchoom/file/path/PathProblem;
+}
+

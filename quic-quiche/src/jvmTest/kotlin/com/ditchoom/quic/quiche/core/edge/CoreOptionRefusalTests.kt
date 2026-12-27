@@ -29,6 +29,7 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.TraceSink
 import java.util.concurrent.CopyOnWriteArrayList
@@ -57,7 +58,7 @@ class CoreOptionRefusalTests {
 
     private val budgeted =
         QlogTarget.Budgeted(
-            QlogDirectory("/qlog", QlogBudget.of((1L shl 20).bytes, 2, (1L shl 26).bytes, 4)) { },
+            QlogDirectory(pathOf("/qlog"), QlogBudget.of((1L shl 20).bytes, 2, (1L shl 26).bytes, 4)) { },
             "conn",
         )
 
@@ -236,20 +237,28 @@ class CoreOptionRefusalTests {
      */
     @Test
     fun everyQuicOptionsPropertyIsPlacedAsDecidedOrHonoured() {
-        val decided = setOf("migration", "standbyLink", "trace", "maxUdpPayloadSize", "keepAlive", "idleTimeout")
+        val decided =
+            setOf(
+                "migration",
+                "standbyLink",
+                "trace",
+                "maxUdpPayloadSize",
+                "keepAlive",
+                "idleTimeout",
+                "certificateCheck",
+                "trust",
+                "trustedCaCertificatesPem",
+                "appleTrustSource",
+            )
         val honoured =
             setOf(
                 "applicationProtocols",
                 "flowControl",
                 "congestionControl",
                 "pacing",
-                "streamReadPolicy",
                 "closeLinger",
                 "initialCongestionWindow",
-                "networkMonitor",
                 "activeConnectionIdLimit",
-                "peerVerification",
-                "trustedCaCertificatesPem",
                 "serverCertificateHashes",
                 "certificateHashVerification",
                 "pmtuDiscovery",
@@ -258,7 +267,6 @@ class CoreOptionRefusalTests {
                 "datagrams",
                 "resumption",
                 "serverCertVerifiers",
-                "appleTrustSource",
                 "handshakePacing",
                 "handshakePolicy",
                 "udpBatching",

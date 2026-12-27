@@ -2,6 +2,7 @@
 
 package com.ditchoom.trace
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Value
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -33,7 +34,7 @@ class SpilledFlight(
     val side: FlightSide,
     val end: String,
     val errored: Boolean,
-    val path: String,
+    val path: FilePath,
     val label: String,
     val bytes: Long,
 ) : KeptRecord
@@ -64,7 +65,7 @@ interface FlightSpill {
     ): SpillWrite
 
     /** Removes the file at [path], after any write of it already handed over. */
-    fun delete(path: String)
+    fun delete(path: FilePath)
 
     /** Returns once what was handed over is written or deleted. */
     fun flush()
@@ -75,7 +76,7 @@ sealed interface SpillWrite {
     /** Accepted: the file will be at [path], named [label] in the bundle. */
     @Value
     class Queued(
-        val path: String,
+        val path: FilePath,
         val label: String,
     ) : SpillWrite
 

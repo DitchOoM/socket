@@ -101,3 +101,14 @@ internal fun checkCloseOf(refused: Throwable): CheckClose =
 
 /** The verifications' own close is not used: [verifyServerAfterHandshake] closes as the failure calls for. */
 private val CLOSED_BELOW: suspend () -> Unit = {}
+
+/** The roots a client can check a server against here, beside the anchors it names. */
+internal enum class RootsHere {
+    /** The system's alone. */
+    SystemOnly,
+
+    /** The system's, or the Mozilla roots this library carries ([com.ditchoom.quic.trust.AppleTrustSource.BundledMozillaRoots]). */
+    SystemOrBundled,
+}
+
+internal expect val rootsHere: RootsHere

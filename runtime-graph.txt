@@ -2,6 +2,7 @@ iosArm64ApiElements address
 iosArm64ApiElements com.ditchoom:buffer
 iosArm64ApiElements com.ditchoom:buffer-codec
 iosArm64ApiElements com.ditchoom:buffer-text
+iosArm64ApiElements file-path
 iosArm64ApiElements io
 iosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 iosArm64ApiElements outcome
@@ -11,6 +12,7 @@ iosSimulatorArm64ApiElements address
 iosSimulatorArm64ApiElements com.ditchoom:buffer
 iosSimulatorArm64ApiElements com.ditchoom:buffer-codec
 iosSimulatorArm64ApiElements com.ditchoom:buffer-text
+iosSimulatorArm64ApiElements file-path
 iosSimulatorArm64ApiElements io
 iosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 iosSimulatorArm64ApiElements outcome
@@ -20,6 +22,7 @@ jsRuntimeElements address
 jsRuntimeElements com.ditchoom:buffer
 jsRuntimeElements com.ditchoom:buffer-codec
 jsRuntimeElements com.ditchoom:buffer-text
+jsRuntimeElements file-path
 jsRuntimeElements io
 jsRuntimeElements org.jetbrains.kotlin-wrappers:kotlin-js
 jsRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
@@ -30,6 +33,7 @@ jvmRuntimeElements address
 jvmRuntimeElements com.ditchoom:buffer
 jvmRuntimeElements com.ditchoom:buffer-codec
 jvmRuntimeElements com.ditchoom:buffer-text
+jvmRuntimeElements file-path
 jvmRuntimeElements io
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements outcome
@@ -59,6 +63,7 @@ macosArm64ApiElements address
 macosArm64ApiElements com.ditchoom:buffer
 macosArm64ApiElements com.ditchoom:buffer-codec
 macosArm64ApiElements com.ditchoom:buffer-text
+macosArm64ApiElements file-path
 macosArm64ApiElements io
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements outcome
@@ -68,6 +73,7 @@ metadataApiElements address
 metadataApiElements com.ditchoom:buffer
 metadataApiElements com.ditchoom:buffer-codec
 metadataApiElements com.ditchoom:buffer-text
+metadataApiElements file-path
 metadataApiElements io
 metadataApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 metadataApiElements outcome
@@ -77,6 +83,7 @@ releaseRuntimeElements address
 releaseRuntimeElements com.ditchoom:buffer
 releaseRuntimeElements com.ditchoom:buffer-codec
 releaseRuntimeElements com.ditchoom:buffer-text
+releaseRuntimeElements file-path
 releaseRuntimeElements io
 releaseRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 releaseRuntimeElements outcome
@@ -86,6 +93,7 @@ tvosArm64ApiElements address
 tvosArm64ApiElements com.ditchoom:buffer
 tvosArm64ApiElements com.ditchoom:buffer-codec
 tvosArm64ApiElements com.ditchoom:buffer-text
+tvosArm64ApiElements file-path
 tvosArm64ApiElements io
 tvosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 tvosArm64ApiElements outcome
@@ -95,6 +103,7 @@ tvosSimulatorArm64ApiElements address
 tvosSimulatorArm64ApiElements com.ditchoom:buffer
 tvosSimulatorArm64ApiElements com.ditchoom:buffer-codec
 tvosSimulatorArm64ApiElements com.ditchoom:buffer-text
+tvosSimulatorArm64ApiElements file-path
 tvosSimulatorArm64ApiElements io
 tvosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 tvosSimulatorArm64ApiElements outcome
@@ -104,6 +113,7 @@ wasmJsRuntimeElements address
 wasmJsRuntimeElements com.ditchoom:buffer
 wasmJsRuntimeElements com.ditchoom:buffer-codec
 wasmJsRuntimeElements com.ditchoom:buffer-text
+wasmJsRuntimeElements file-path
 wasmJsRuntimeElements io
 wasmJsRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 wasmJsRuntimeElements outcome
@@ -113,6 +123,7 @@ watchosDeviceArm64ApiElements address
 watchosDeviceArm64ApiElements com.ditchoom:buffer
 watchosDeviceArm64ApiElements com.ditchoom:buffer-codec
 watchosDeviceArm64ApiElements com.ditchoom:buffer-text
+watchosDeviceArm64ApiElements file-path
 watchosDeviceArm64ApiElements io
 watchosDeviceArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 watchosDeviceArm64ApiElements outcome
@@ -122,6 +133,7 @@ watchosSimulatorArm64ApiElements address
 watchosSimulatorArm64ApiElements com.ditchoom:buffer
 watchosSimulatorArm64ApiElements com.ditchoom:buffer-codec
 watchosSimulatorArm64ApiElements com.ditchoom:buffer-text
+watchosSimulatorArm64ApiElements file-path
 watchosSimulatorArm64ApiElements io
 watchosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 watchosSimulatorArm64ApiElements outcome

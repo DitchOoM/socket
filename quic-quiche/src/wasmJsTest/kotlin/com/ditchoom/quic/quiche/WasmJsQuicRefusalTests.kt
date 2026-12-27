@@ -8,6 +8,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.emptyIdentity
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
@@ -17,7 +18,7 @@ import kotlin.test.assertIs
 /** wasmJs has no QUIC: every entry point is refused with [QuicRefusal.Platform.NoQuic], typed, before anything opens. */
 class WasmJsQuicRefusalTests {
     private val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
-    private val tls = QuicTlsConfig.of("unused", "unused")
+    private val tls = QuicTlsConfig.of(emptyIdentity())
     private val local = candidatesDial(listOf(SocketAddress(IpAddress("127.0.0.1"), Port(4433))), "localhost")
 
     @Test

@@ -11,6 +11,7 @@ import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.forHttp3Server
+import com.ditchoom.http.h3.underHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.routing
 import com.ditchoom.http.h3.webtransport.transport
@@ -90,7 +91,7 @@ public suspend fun ConnectionScope.bindHttp3(
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Responded,
 ): Outcome<Http3Server> =
-    bindQuic(engine, at, H3, tls, quicOptions.forHttp3Server(options.webTransport.transport()), config = config)
+    bindQuic(engine, at, H3, tls, quicOptions.forHttp3Server(options.webTransport.transport()), config = config.underHttp3())
         .fold({ listener ->
             Outcome.ok(
                 serving(listener, config, options, onWebTransport, onRequest),
@@ -99,7 +100,7 @@ public suspend fun ConnectionScope.bindHttp3(
             Outcome.failed(it)
         })
 
-/** [bindHttp3] presenting a generated [certificate], whose private key touches disk only while the server binds. */
+/** [bindHttp3] presenting a generated [certificate], whose private key stays in memory. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public suspend fun ConnectionScope.bindHttp3(
@@ -112,8 +113,8 @@ public suspend fun ConnectionScope.bindHttp3(
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Responded,
 ): Outcome<Http3Server> =
-    certificate.withPemFiles { tls ->
-        bindHttp3(engine, tls, at, quicOptions, options, config, onWebTransport, onRequest)
+    certificate.withIdentity { identity ->
+        bindHttp3(engine, QuicTlsConfig.of(identity), at, quicOptions, options, config, onWebTransport, onRequest)
     }
 
 /** [bindHttp3] on this owner, then [block] with the server as its receiver; the server stops accepting ([Http3Server.stopAccepting]) when [block] ends. */

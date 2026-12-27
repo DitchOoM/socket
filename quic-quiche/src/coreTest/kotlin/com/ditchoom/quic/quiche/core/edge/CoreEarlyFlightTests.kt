@@ -8,7 +8,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -25,8 +24,6 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.resolveStreamReadPolicy
-import com.ditchoom.quic.quiche.resolveStreamWritePolicy
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption
@@ -38,6 +35,7 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -73,8 +71,8 @@ class CoreEarlyFlightTests {
                         options = serverOptions,
                         factory = leakedMemory(),
                         api = hold,
-                        readPolicy = resolveStreamReadPolicy(serverOptions),
-                        writePolicy = resolveStreamWritePolicy(serverOptions),
+                        readPolicy = TransportConfig.Default.readPolicy,
+                        writePolicy = TransportConfig.Default.writePolicy,
                         stack = testNetStack,
                         config = ServerConfig(clocks = realClock.clocks),
                         clock = realClock,
@@ -170,7 +168,7 @@ class CoreEarlyFlightTests {
         val options =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withSessionStore(QuicSessionStore.NotKept)
     }

@@ -1,5 +1,6 @@
 package com.ditchoom.file
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Outcome
 import java.nio.channels.FileChannel
 import java.nio.file.Paths

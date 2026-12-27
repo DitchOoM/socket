@@ -9,6 +9,7 @@ import com.ditchoom.outcome.Outcome
  * Raw bytes as a value: a [ReadBuffer]'s remaining bytes, copied as they are. The source is read in place and never
  * moved, so one buffer may be sent by several callers at once. Its size is stated, as [SizedEncoder.encodedBytes].
  */
+@InternalQuicApi
 object Bytes : SizedEncoder<ReadBuffer> {
     override fun encode(
         buffer: WriteBuffer,

@@ -98,7 +98,7 @@ class WebTransportSessionPeerEndTests {
     fun theConnectionEndingUnderTheSessionEndsItWithTheConnectionsEndAndSendsNothing() =
         recordedTest {
             val running = runSession()
-            val connectionEnd = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
+            val connectionEnd = QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError)
             running.peer.connectionGone(connectionEnd)
 
             assertTells(SessionOver.connectionEnded(connectionEnd), running.end.await())

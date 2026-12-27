@@ -3,6 +3,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OsCode

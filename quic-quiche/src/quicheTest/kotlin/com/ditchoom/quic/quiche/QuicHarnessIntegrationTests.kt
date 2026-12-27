@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.DatagramReceipt
@@ -16,7 +17,6 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -43,6 +43,8 @@ import com.ditchoom.testsuite.quic.isAppleKNative
 import com.ditchoom.testsuite.quic.quicHarnessAvailability
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ClientTrust
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -61,10 +63,10 @@ import kotlin.time.Duration.Companion.seconds
  * launched directly on the macos-latest runner (no Docker) for the Apple path.
  *
  * TLS trust is platform-specific (see the `applePinnedTrust` field). Non-Apple
- * targets connect with `peerVerification = PeerVerification.Skipped` and accept the peer cert directly
+ * targets connect with `certificateCheck = CertificateCheck.Skipped` and accept the peer cert directly
  * — we're exercising the QUIC client API surface (handshake, stream open,
  * write+read, multi-stream IDs), not cert validation. The Apple path PINS the
- * harness CA via [QuicOptions.trustedCaCertificatesPem], so quiche's BoringSSL
+ * harness CA via [QuicOptions.trust], so quiche's BoringSSL
  * validates the chain against it as the sole anchor. The peer serves
  * `valid.crt` (SAN DNS:localhost), so Apple connects via `localhost` to satisfy
  * the hostname check.
@@ -76,22 +78,28 @@ import kotlin.time.Duration.Companion.seconds
 class QuicHarnessIntegrationTests {
     private val bufferFactory = BufferFactory.deterministic()
 
-    // Apple runs peerVerification = PeerVerification.Required and PINS the harness CA via
-    // trustedCaCertificatesPem, so quiche validates the chain against ca.crt as
-    // the sole anchor. Other targets keep peerVerification = PeerVerification.Skipped and accept the
+    // Apple runs certificateCheck = CertificateCheck.Required() and PINS the harness CA via
+    // ClientTrust.Anchors, so quiche validates the chain against ca.crt as
+    // the sole anchor. Other targets keep certificateCheck = CertificateCheck.Skipped and accept the
     // self-signed peer cert directly. No platform forces the asymmetry; it is
     // kept because it exercises the pinning path on a real target.
+    private fun harnessTrust(): ClientTrust =
+        when (val pem = QuicHarnessConfig.caCertPem.takeIf { applePinnedTrust }) {
+            null -> ClientTrust.System
+            else -> ClientTrust.Anchors(pem.toReadBuffer())
+        }
+
     private val applePinnedTrust = isAppleKNative()
     private val quicOptions =
         QuicOptions.Default
             // ALPN must match what QuicEchoTestServer advertises — see
             // QuicEchoTestServer.kt's `applicationProtocols = listOf(ApplicationProtocol("test"))`.
             .withApplicationProtocols(listOf(ApplicationProtocol(QuicHarnessConfig.alpn)))
-            .withPeerVerification(if (applePinnedTrust) PeerVerification.Required else PeerVerification.Skipped)
+            .withCertificateCheck(if (applePinnedTrust) CertificateCheck.Required() else CertificateCheck.Skipped)
             // Pin the harness CA on Apple (no-op elsewhere). caCertPem is null when
             // the cert matrix wasn't generated — then Apple falls back to default
             // trust and gracefully SKIPs below rather than failing the build.
-            .withTrustedCaCertificatesPem(if (applePinnedTrust) listOfNotNull(QuicHarnessConfig.caCertPem) else emptyList())
+            .withTrust(harnessTrust())
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     // Apple connects via the SAN-matching DNS name "localhost" (valid.crt has

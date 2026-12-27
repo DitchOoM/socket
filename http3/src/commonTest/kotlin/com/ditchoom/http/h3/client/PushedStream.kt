@@ -52,7 +52,7 @@ internal class PushedStream :
 
     /** The link under the stream is gone: the client's read ends with a loss, not with a reset or a finish. */
     fun lose() {
-        inbound.close(PeerConnectionGone(QuicConnectionEnd.Network.Lost))
+        inbound.close(PeerConnectionGone(QuicConnectionEnd.Network.Gone.NoNetwork))
     }
 
     fun finish() {

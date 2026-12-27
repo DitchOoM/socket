@@ -47,7 +47,8 @@ internal fun useIdentity(
             is TlsIdentity.Pkcs12 ->
                 memScoped {
                     // The password crosses into C as a NUL-terminated UTF-8 string: the TLS library's PKCS#12 API takes a char*.
-                    val text = identity.password.concatToString()
+                    // C reads up to the first NUL: one in the password would open the store of the part before it, so it becomes U+FFFD.
+                    val text = identity.password.concatToString().replace('\u0000', '\uFFFD')
                     val password = text.cstr.getPointer(this)
                     identity.store.withNativeAddress { store, length ->
                         ssl_use_pkcs12_identity(context, connection, store.toCPointer<UByteVar>(), length, password)

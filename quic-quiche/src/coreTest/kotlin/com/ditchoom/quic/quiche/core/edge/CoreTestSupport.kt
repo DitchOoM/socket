@@ -16,9 +16,10 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.shared
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -46,6 +47,7 @@ import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
@@ -72,7 +74,7 @@ internal val CORE_TEST_IDLE = 10.seconds
 internal val coreTestOptions =
     QuicOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-        .withPeerVerification(PeerVerification.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(CORE_TEST_IDLE) as IdleTimeout.After.Made.Ok).timeout)
 
 /** [coreTestOptions] for a client whose server opens streams to it: a client refuses them by default. */
@@ -114,6 +116,7 @@ internal suspend fun connectCore(
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
     handlers: HandlerChoice = HandlerChoice.Auto,
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
+    network: suspend () -> NetworkMonitor = { NetworkMonitor.shared() },
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
 ): CoreClient =
     coreConnect(
@@ -135,6 +138,7 @@ internal suspend fun connectCore(
         routeSource = routeSource,
         handlers = handlers,
         maxFrameBytes = maxFrameBytes,
+        network = network,
     )
 
 /** The flight recording of a test's client connection: a server connection's size. */
@@ -206,7 +210,7 @@ internal suspend fun <R> CoreConnection.runUntilEnded(
                 launch {
                     val closed = state.filterIsInstance<ConnectionPhase.Closed>().first()
                     val end = closed.end
-                    if (end is QuicConnectionEnd.ByASide.ByLocal && end.error is QuicError.ApplicationError) return@launch
+                    if (end is QuicConnectionEnd.Closed.ByUs.App && end.error is QuicError.ApplicationError) return@launch
                     withTimeoutOrNull(linger) { unreadAtClose.filterIsInstance<QuicUnreadAtClose.AllRead>().first() }
                     val close = closeOf(edge.closed.await().end, QuicCloseCircumstance.Ended)
                     diedFirst.complete(close)
@@ -229,7 +233,7 @@ internal suspend fun <R> CoreConnection.runUntilEnded(
 /** The refusal [connect] failed with: its connection ended as a server whose certificate the client's check refused. */
 internal suspend inline fun refusedBy(crossinline connect: suspend () -> Any?): TrustFailure =
     kotlin.test
-        .assertIs<QuicConnectionEnd.Refused.ServerCertificate>(
+        .assertIs<QuicConnectionEnd.Refused.Certificate.Theirs>(
             kotlin.test.assertFailsWith<QuicCloseException> { connect() }.end,
             "the check's refusal, with its reason",
         ).refusal

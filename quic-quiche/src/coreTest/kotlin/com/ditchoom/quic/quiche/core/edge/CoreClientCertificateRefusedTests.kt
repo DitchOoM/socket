@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.retry
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
@@ -18,6 +17,7 @@ import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TlsAlert
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
@@ -42,14 +42,14 @@ class CoreClientCertificateRefusedTests {
     @Test
     fun aServerThatRefusesOurCertificateAfterTheConnectEndsTheConnectionForGood() {
         val end = endAfter(alert = 116, checking)
-        assertEquals(TlsAlert.CertificateRequired, assertIs<QuicConnectionEnd.Refused.ClientCertificate>(end).alert)
+        assertEquals(TlsAlert.CertificateRequired, assertIs<QuicConnectionEnd.Refused.Certificate.Ours>(end).alert)
         assertEquals<Retry>(Retry.NotAsIs, assertIs<End.Lost>(end.asEnd()).kind.retry)
     }
 
     @Test
     fun anyOtherAlertOfTheServerIsItsClose() {
         val end = endAfter(alert = 80, checking)
-        assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(end)
+        assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(end)
         assertIs<End.PeerClosed>(end.asEnd())
     }
 
@@ -57,7 +57,7 @@ class CoreClientCertificateRefusedTests {
     @Test
     fun withoutACheckTheSameAlertIsThePeersClose() {
         val end = endAfter(alert = 116, coreTestOptions)
-        assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(end)
+        assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(end)
         assertIs<End.PeerClosed>(end.asEnd())
     }
 
@@ -66,7 +66,7 @@ class CoreClientCertificateRefusedTests {
     fun aServerIsKnownOnlyByACheckTheOptionsAskFor() {
         assertEquals(PeerKnown.NotChecked, knownByCheck(coreTestOptions))
         assertEquals(PeerKnown.ServerChecked, knownByCheck(checking))
-        assertEquals(PeerKnown.ServerChecked, knownByCheck(coreTestOptions.withPeerVerification(PeerVerification.Required)))
+        assertEquals(PeerKnown.ServerChecked, knownByCheck(coreTestOptions.withCertificateCheck(CertificateCheck.Required())))
     }
 
     private val checking = coreTestOptions.withServerCertVerifiers(listOf(ServerCertVerifier { ServerCertVerdict.Trusted }))

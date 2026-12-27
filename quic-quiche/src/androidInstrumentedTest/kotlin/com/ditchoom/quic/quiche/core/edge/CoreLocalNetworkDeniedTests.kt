@@ -52,7 +52,7 @@ class CoreLocalNetworkDeniedTests {
                 }
             }
 
-        val end = assertIs<QuicConnectionEnd.Refused.AccessDenied>(failure.end)
+        val end = assertIs<QuicConnectionEnd.Refused.BySystem.NoPermission>(failure.end)
         assertSame(QuicAccessDenial.AndroidPermissionNotHeld, end.denial)
         assertEquals(NetworkAccess.LocalNetwork, end.denial.access)
         assertTrue(AndroidLocalNetworkAccess.PERMISSION in failure.message.orEmpty(), "message was: ${failure.message}")

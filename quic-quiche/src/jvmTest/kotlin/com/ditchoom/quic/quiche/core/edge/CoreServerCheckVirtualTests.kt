@@ -9,7 +9,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseException
@@ -33,6 +32,7 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -55,7 +55,7 @@ class CoreServerCheckVirtualTests {
     private fun options(verdict: ServerCertVerdict) =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withEarlyData(ServerEarlyData.Accepted)
@@ -86,7 +86,7 @@ class CoreServerCheckVirtualTests {
         val blockFirst = blockAgainstAClosingServer(CloseOrder.AfterTheConnect)
         assertEquals(blockFirst, closeFirst, "the connect and its first operation do not depend on when the close landed")
         assertEquals(RETURNED, closeFirst.first)
-        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(APP_CODE)), closeFirst.second)
+        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Closed.ByPeer.App(QuicAppErrorCode(APP_CODE)), closeFirst.second)
     }
 
     @Test

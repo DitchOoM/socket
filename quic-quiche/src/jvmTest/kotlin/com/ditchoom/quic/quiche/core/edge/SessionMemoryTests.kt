@@ -7,13 +7,13 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -95,10 +95,10 @@ class SessionMemoryTests {
             QuicSessionKey.of(Host("example.test"), Port(443), options.withApplicationProtocols(listOf(ApplicationProtocol("h3")))),
         )
         // Resuming skips the certificate: a ticket from an unchecked connection is not one a checked connection offers.
-        assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.withPeerVerification(PeerVerification.Skipped)))
+        assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.withCertificateCheck(CertificateCheck.Skipped)))
         val memory = QuicSessionMemory(Clocks.System)
         memory.keep(
-            QuicSessionKey.of(Host("example.test"), Port(443), options.withPeerVerification(PeerVerification.Skipped)),
+            QuicSessionKey.of(Host("example.test"), Port(443), options.withCertificateCheck(CertificateCheck.Skipped)),
             ticket(1),
         )
         assertEquals(QuicSessionTicketState.NotIssued, memory.take(key))

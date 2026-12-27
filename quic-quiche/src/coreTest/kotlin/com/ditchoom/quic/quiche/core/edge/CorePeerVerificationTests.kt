@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuichePeerClose
@@ -205,8 +206,7 @@ internal fun bytesOf(buffer: com.ditchoom.buffer.ReadBuffer): ByteArray {
 }
 
 /**
- * Serves [certificate] from a core server for the length of [body], which gets its port. The certificate's key exists
- * as files only while the core server loads it.
+ * Serves [certificate] from a core server for the length of [body], which gets its port.
  */
 internal suspend fun withMintedCoreServer(
     clock: RigClock,
@@ -215,7 +215,7 @@ internal suspend fun withMintedCoreServer(
     onConnection: suspend kotlinx.coroutines.CoroutineScope.(CoreConnection) -> Unit,
     body: suspend (port: Int) -> Unit,
 ) {
-    certificate.withPemFiles { tls ->
-        withCoreServer(clock, tls = tls, api = api, onConnection = onConnection) { server -> body(server.port) }
+    certificate.withIdentity { identity ->
+        withCoreServer(clock, tls = QuicTlsConfig.of(identity), api = api, onConnection = onConnection) { server -> body(server.port) }
     }
 }

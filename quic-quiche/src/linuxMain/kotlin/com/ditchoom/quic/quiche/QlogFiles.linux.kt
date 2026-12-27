@@ -3,6 +3,8 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.trace.QlogFile
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
@@ -17,16 +19,17 @@ import platform.posix.opendir
 import platform.posix.readdir
 import platform.posix.stat
 
-internal actual fun listQlogFiles(dir: String): List<QlogFile> {
-    val handle = opendir(dir) ?: return emptyList()
+internal actual fun listQlogFiles(dir: FilePath): List<QlogFile> {
+    val handle = opendir(dir.text) ?: return emptyList()
     val found = mutableListOf<Pair<Long, QlogFile>>()
     try {
         memScoped {
             val st = alloc<stat>()
             while (true) {
                 val entry = readdir(handle) ?: break
-                val path = "$dir/${entry.pointed.d_name.toKString()}"
-                if (stat(path, st.ptr) != 0 || (st.st_mode.toInt() and S_IFMT) != S_IFREG) continue
+                // `..` is no file of this directory, and FilePath says so.
+                val path = dir.resolve(entry.pointed.d_name.toKString()).getOrElse { continue }
+                if (stat(path.text, st.ptr) != 0 || (st.st_mode.toInt() and S_IFMT) != S_IFREG) continue
                 found += st.st_mtim.tv_sec to QlogFile(path, st.st_size.bytes)
             }
         }

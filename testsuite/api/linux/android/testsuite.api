@@ -244,7 +244,7 @@ public final class com/ditchoom/testsuite/quic/PlatformActualsKt {
 	public static final fun isAppleKNative ()Z
 	public static final fun isKotlinNative ()Z
 	public static final fun quicHarnessAvailability ()Lcom/ditchoom/testsuite/quic/QuicHarnessAvailability;
-	public static final fun readHarnessCaCertPem (Ljava/lang/String;)Ljava/lang/String;
+	public static final fun readHarnessCaCertPem-au9Ove0 (Ljava/lang/String;)Ljava/lang/String;
 }
 
 public abstract class com/ditchoom/testsuite/quic/QuicCertificateHashPinningTestSuite {
@@ -252,7 +252,7 @@ public abstract class com/ditchoom/testsuite/quic/QuicCertificateHashPinningTest
 	public final fun acceptsGeneratedPeerCertificate ()V
 	public final fun acceptsMatchingLeafHash ()V
 	protected fun enforcesW3cConstraints ()Z
-	public abstract fun fixtureLeafHash (Ljava/lang/String;)Lcom/ditchoom/quic/trust/CertificateHash;
+	public abstract fun fixtureLeafHash (Ljava/lang/String;)Lcom/ditchoom/transport/tls/CertificateHash;
 	public abstract fun fixtureTlsConfig (Ljava/lang/String;)Lcom/ditchoom/quic/QuicTlsConfig;
 	public final fun rejectsExpiredGeneratedPeerCertificate ()V
 	public final fun rejectsExpiredLeaf ()V

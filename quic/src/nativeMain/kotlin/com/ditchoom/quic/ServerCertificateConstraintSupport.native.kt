@@ -25,6 +25,7 @@ import kotlin.native.Platform
  * ios*, tvos*, watchos*, linuxX64, linuxArm64). Resolved from [Platform.osFamily] at runtime so this
  * single native actual covers every one of them.
  */
+@InternalQuicApi
 actual val serverCertificateConstraintSupport: ServerCertificateConstraintSupport
     get() =
         when (Platform.osFamily) {

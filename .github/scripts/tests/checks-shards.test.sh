@@ -29,12 +29,12 @@ before="
 :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest
 :http1:wasmJsNodeTest :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http-json:jvmTest :http-okhttp:jvmTest
 :http-json:testDebugUnitTest :http-okhttp:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-ksp:test :http2:jvmTest
-:http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :address:wasmJsNodeTest :file:wasmJsNodeTest
+:http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :address:wasmJsNodeTest :file-path:wasmJsNodeTest :file:wasmJsNodeTest
 :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest :tcp-testkit:wasmJsNodeTest :address:jsNodeTest
-:file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest
-:file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest
+:file-path:jsNodeTest :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest
+:file-path:testDebugUnitTest :file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest
 :io-testkit:testDebugUnitTest :quic:testDebugUnitTest :tcp-testkit:testDebugUnitTest :docs-samples:checkDocSamples
-:address:jvmTest :file:jvmTest :quic:jvmTest :io-testkit:jvmTest :http2-testkit:jvmTest :io-loop-testkit:jvmTest
+:address:jvmTest :file-path:jvmTest :file:jvmTest :quic:jvmTest :io-testkit:jvmTest :http2-testkit:jvmTest :io-loop-testkit:jvmTest
 :api-ksp:test :api-ksp:testC1 :quic-trace-tools:test :hprof-suspended:test :benchmark-soak:test
 "
 out="$(BEFORE="$before" python3 -I - "$wf" <<'PY'

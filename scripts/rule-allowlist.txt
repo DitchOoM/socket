@@ -6,7 +6,7 @@
 # Added when the scope reached a module's src/main: api-ksp and http-ksp.
 # F3/F4/F8/F9 edge cases (a12-listener-edges): tests on real sockets, and the host facts they read.
 file/src/commonMain/kotlin/com/ditchoom/file/FileLink.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-file/src/commonMain/kotlin/com/ditchoom/file/FilePath.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+file-path/src/commonMain/kotlin/com/ditchoom/file/path/FilePath.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FilePosition.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FileLock.kt|N|1|(b) giving a lock up closes one local descriptor (Node: one listening socket): no peer to wait for, it ends when the OS call returns
 file/src/commonMain/kotlin/com/ditchoom/file/FileLane.kt|N|2|(b) closing the local file, lock or buffer a cancelled caller never saw: no peer to wait for, it ends when the OS call returns
@@ -207,7 +207,6 @@ quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/core/Cor
 quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/core/CoreRemoteLoad.kt|TC|3|real for a reason: a load run against another host
 quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/core/edge/AndroidCoreStreamReadMemorySoakTests.kt|RT|1|real for a reason: a soak
 quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/core/edge/AndroidCoreStreamReadMemorySoakTests.kt|TC|1|a measurement, not a check
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JcaPeerCertificateBackend.kt|N|1|(b) OnSetupLane.run removes temp files on the setup lane: local file deletes, no peer wait
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/NativeLibLoader.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
@@ -462,7 +461,6 @@ quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/PastEndWrite
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/link/LinkBatchIo.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/CinteropQuicheApi.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/CinteropQuicheApi.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
-quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/PemFiles.native.kt|N|1|(b) OnSetupLane.run removes temp files on the setup lane: local file deletes, no peer wait
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/TrustAnchors.native.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/TimerLatenessProbe.kt|RT|1|real for a reason: it measures how late a real timer is
 quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/TimerLatenessProbe.kt|TC|1|a measurement, not a check
@@ -488,7 +486,6 @@ quic/src/commonMain/kotlin/com/ditchoom/quic/QuicStreamId.kt|Z:message-exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/ScopedRead.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/X509PinFields.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/X509PinFields.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-quic/src/commonMain/kotlin/com/ditchoom/quic/trust/CertificateHash.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/trust/PeerCertificateException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/tuning/CongestionControl.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/BufferSeat.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
@@ -981,7 +978,6 @@ udp/src/linuxMain/kotlin/com/ditchoom/udp/UdpSocket.linux.kt|Z:nullable|1|burn-d
 udp/src/nativeMain/kotlin/com/ditchoom/udp/NativeSendWindow.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/wasmJsMain/kotlin/com/ditchoom/udp/UdpSocket.wasmJs.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserEnds.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
-webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportCertificateHash.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/WebTransportJsExternals.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/WebTransportSupportBrowser.js.kt|Z:nullable|1|the browser API as it is: protocol is absent in a browser that does not negotiate one
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/BrowserWebTransportStreams.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
@@ -1125,7 +1121,6 @@ quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/path/PathsIds.kt
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SendBatch.kt|B|1|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
 quic/src/commonMain/kotlin/com/ditchoom/quic/AlpnUtils.kt|B|1|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
 quic/src/commonMain/kotlin/com/ditchoom/quic/DerWriter.kt|B|1|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
-quic/src/commonMain/kotlin/com/ditchoom/quic/trust/CertificateHash.kt|B|1|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
 sans-io-testkit/src/commonMain/kotlin/com/ditchoom/sansio/testkit/EventLog.kt|B|1|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
 sans-io-testkit/src/commonMain/kotlin/com/ditchoom/sansio/testkit/MachineHarness.kt|B|1|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
 sans-io-testkit/src/commonMain/kotlin/com/ditchoom/sansio/testkit/Playing.kt|B|2|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
@@ -1139,7 +1134,6 @@ testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicConcurrencySoakT
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicDatagramTestSuite.kt|B|1|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicLargePayloadTestSuite.kt|B|2|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
 udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxDatagramChannel.kt|B|1|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
-webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportCertificateHash.kt|B|1|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
 sans-io/src/commonMain/kotlin/com/ditchoom/sansio/FailureCodec.kt|KE|3|a recording keeps a kind beside an end only where it is not exactly the usual one: a finer case is not, so the value is compared
 io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/IoUringEngine.kt|BW|3|a close, a stop and a failure report wait for the loop's answer; each returns before the wait when it runs on the loop's own thread (IoUringInlineCallerTests)
 io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/IoUringReport.kt|BW|1|a failure report waits for the loop's answer; it returns before the wait when it runs on the loop's own thread (IoUringInlineCallerTests)
@@ -1171,8 +1165,6 @@ io-loop/src/linuxTest/kotlin/com/ditchoom/io/loop/uring/RingLoopScriptedTests.kt
 io-loop/src/linuxTest/kotlin/com/ditchoom/io/loop/uring/RingLoopTests.kt|TC|3|real integration: what is proven is the operating system's own
 network-monitor/src/linuxMain/kotlin/com/ditchoom/network/LinuxNetworkMonitor.kt|Z:inherited-descriptor|3|the monitor opens its netlink sockets and reads /sys files with SOCK_CLOEXEC and O_CLOEXEC; closes them itself
 network-monitor/src/nativeInterop/cinterop/netlink_helpers.h|Z:inherited-descriptor|1|pipe2 with O_CLOEXEC: Kotlin/Native has no pipe2, so the reader wake pipe is made here
-quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/PemFileProbe.native.kt|Z:inherited-descriptor|2|reads one PEM file with fopen mode "re" and closes it in the same call
-quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/PemFiles.native.kt|Z:inherited-descriptor|2|a temporary PEM file made by mkstemp and put under close-on-exec at once (closeOnExec), deleted after use
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/QlogFiles.native.kt|Z:inherited-descriptor|2|the qlog file is opened with fopen mode "ae" (close-on-exec)
 src/linuxMain/kotlin/com/ditchoom/transport/RouteProbe.linux.kt|Z:inherited-descriptor|2|a route probe: a datagram socket made with SOCK_CLOEXEC and closed by its one caller
 src/appleNativeImpl/kotlin/com/ditchoom/transport/RouteProbe.apple.kt|Z:inherited-descriptor|2|a route probe put under close-on-exec at once (Darwin has no socket flag) and closed by its one caller
@@ -1367,7 +1359,6 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreLentRefusa
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreLentServerPeersAllocationTests.kt|TC|1|CPU or allocation proof: it counts what the real loops cost
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreLentSetupFailureTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreOptionRefusalTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePemBindTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePinnedRadioLifeTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePinnedRadioTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreQlogUnavailableTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
@@ -1449,7 +1440,6 @@ quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/core/edge/QuicKe
 quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/core/edge/AppleSendRuleTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/core/testing/CorePlatform.apple.kt|TC|1|burn-down: convert to a clock of the test's own
 quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/RawWaitBaseline.kt|TC|2|real integration: what is proven is the operating system's own
-quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePosixPemBindTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/core/edge/NativeEchoAllocationReport.kt|TC|1|CPU or allocation proof: it counts what the real loops cost
 quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/core/loop/LoopConstructionStressTests.kt|TC|4|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/core/loop/SecondLoopStartTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
@@ -1550,5 +1540,9 @@ http-okhttp/src/jvmTest/kotlin/com/ditchoom/http/okhttp/RetrofitTest.kt|RT|1|rea
 http-okhttp/src/jvmTest/kotlin/com/ditchoom/http/okhttp/StreamingTests.kt|RT|5|real integration: a real loopback server, a real OkHttp dispatcher and threads; the 30 s awaits are hang guards, nothing is paced
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/FailedServeClosesItsSocketTests.kt|TC|1|real integration: a serve of ours binds the kernel's loopback, and the port is bound again after its failure
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/ServerHandshake.kt|Z:nullable|5|javax.net.ssl.SSLEngine and SSLSession: null is these getters' documented "none"
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreServerIdentityTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/WhichNetworkMonitorTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/Pkcs12IdentityTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
+testkit/src/blockingMain/kotlin/com/ditchoom/testkit/fixtures/PemIdentity.kt|BW|1|a test's field cannot suspend: it reads two small local files once, on the test's own thread
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConnection.kt|Z:boolean-property|1|burn-down: isOpen moved here from ByteSink, where it predates the rule; not a measured performance exception
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/WriteSettledBeforeItsCallerGoesOnTests.kt|TC|3|the bounds given are zero or below: the timer of the process clock is what the case is about, and it never runs

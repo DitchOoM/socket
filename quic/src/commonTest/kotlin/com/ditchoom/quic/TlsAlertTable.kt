@@ -112,11 +112,17 @@ internal class TlsAlertTable : ConformanceTable<AlertOutcome>("tls-alerts") {
         steps: List<Step>,
     ): AlertOutcome {
         val code = rows.first { it.id == case.id }.id.code
-        val we = QuicConnectionEnd.ByASide.ByLocal(QuicError.CryptoError(code)).dialFailure(offered, dialed)
+        val we =
+            QuicConnectionEnd.Closed.ByUs
+                .App(QuicError.CryptoError(code))
+                .dialFailure(offered, dialed)
         // The peer's alert as it travels: CRYPTO_ERROR 0x100 + alert in a CONNECTION_CLOSE, decoded by our transport-code reader.
         val wire = QuicError.fromTransportCode(0x100L + code)
         check(wire is QuicError.CryptoError && wire.tlsAlert == code) { "alert $code did not survive its wire code: $wire" }
-        val peer = QuicConnectionEnd.ByASide.ByPeerTransport(wire).dialFailure(offered, dialed)
+        val peer =
+            QuicConnectionEnd.Closed.ByPeer
+                .Protocol(wire)
+                .dialFailure(offered, dialed)
         return AlertOutcome(we.toString(), peer.toString())
     }
 }

@@ -11,6 +11,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.withNativeAddress
 import com.ditchoom.file.native.ditchoom_file_access_list
 import com.ditchoom.file.native.ditchoom_file_no_size_signal
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi

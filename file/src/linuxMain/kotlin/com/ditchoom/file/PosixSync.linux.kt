@@ -2,6 +2,7 @@
 
 package com.ditchoom.file
 
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc

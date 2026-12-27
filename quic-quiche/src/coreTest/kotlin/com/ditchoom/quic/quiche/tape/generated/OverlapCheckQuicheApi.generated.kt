@@ -1177,6 +1177,26 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
+    override fun configUsePemIdentity(config: QuicheConfig, chainAddr: Long, chainLen: Int, keyAddr: Long, keyLen: Int): Int {
+        val key = config.handle
+        val owned = guard.enter(key, "configUsePemIdentity")
+        try {
+            return inner.configUsePemIdentity(config, chainAddr, chainLen, keyAddr, keyLen)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun configUsePkcs12Identity(config: QuicheConfig, storeAddr: Long, storeLen: Int, passwordAddr: Long): Int {
+        val key = config.handle
+        val owned = guard.enter(key, "configUsePkcs12Identity")
+        try {
+            return inner.configUsePkcs12Identity(config, storeAddr, storeLen, passwordAddr)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
     override fun configLoadVerifyLocationsFromFile(config: QuicheConfig, pathAddr: Long): Int {
         val key = config.handle
         val owned = guard.enter(key, "configLoadVerifyLocationsFromFile")

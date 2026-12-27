@@ -4,7 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.use
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.quiche.core.edge.nullTerminated
+import com.ditchoom.quic.quiche.core.edge.refuse
 
 /**
  * Write the supplied CA PEM blocks to a single temp bundle file and return its path.
@@ -46,6 +48,7 @@ internal actual fun loadTrustAnchors(
         try {
             nullTerminated(caBundlePath, bufferFactory).use { caBuf ->
                 val rc = api.configLoadVerifyLocationsFromFile(config, caBuf.nativeMemoryAccess!!.nativeAddress.toLong())
+                if (rc != 0 && quicOptions.trustedCaCertificatesPem.isNotEmpty()) refuse(QuicRefusal.Option.Trust.NoCertificate)
                 check(rc == 0) { "Failed to load trusted CA certificates: $rc" }
             }
         } finally {

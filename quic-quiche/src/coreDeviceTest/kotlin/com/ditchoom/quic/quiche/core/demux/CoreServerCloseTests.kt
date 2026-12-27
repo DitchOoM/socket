@@ -104,9 +104,7 @@ class CoreServerCloseTests {
                 // The peer is told, so it ends at once rather than when its idle timeout runs out (10 s here).
                 val closed = withTimeout(3.seconds) { client.connection.state.first { it is ConnectionPhase.Closed } }
                 val end = assertIs<ConnectionPhase.Closed>(closed).end
-                assertIs<QuicConnectionEnd.ByASide>(
-                    end,
-                ).also { assertTrue(it !is QuicConnectionEnd.ByASide.ByLocal, "the peer closed: $it") }
+                assertIs<QuicConnectionEnd.Closed.ByPeer>(end, "the peer closed")
             }
         }
 
@@ -165,7 +163,7 @@ class CoreServerCloseTests {
 
                 // The server offers each connection from its own lane, so which one it offered first says nothing.
                 val (doomedSide, ended) = withTimeout(5.seconds) { firstClosed(accepted.toList()) }
-                assertIs<QuicConnectionEnd.OurFailure.Processing>(ended.end)
+                assertIs<QuicConnectionEnd.Crashed>(ended.end)
                 val healthySide = accepted.single { it !== doomedSide }
 
                 val passes = server.loop.counts.passes

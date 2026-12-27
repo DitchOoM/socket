@@ -5,6 +5,8 @@ package com.ditchoom.benchmark
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
@@ -17,7 +19,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
@@ -35,6 +36,8 @@ import com.ditchoom.quic.quiche.loadedQuicheBinding
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -129,7 +132,7 @@ internal class QuicLoopback : AutoCloseable {
 
         val OPTIONS =
             QuicOptions.Default
-                .withPeerVerification(PeerVerification.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
 // Longer than any pause JMH takes between iterations of one trial.
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(MigrationPolicy.Forbidden)
@@ -144,7 +147,12 @@ internal class QuicLoopback : AutoCloseable {
             val dir =
                 System.getProperty("bench.certDir")
                     ?: error("bench.certDir is not set: run the benchmarks through Gradle (:benchmark-jvm:benchmark)")
-            return QuicTlsConfig.of(File(dir, "cert.crt").path, File(dir, "cert.key").path)
+            return QuicTlsConfig.of(
+                TlsIdentity.pem(
+                    BufferFactory.Default.wrap(File(dir, "cert.crt").readBytes()),
+                    BufferFactory.Default.wrap(File(dir, "cert.key").readBytes()),
+                ),
+            )
         }
     }
 }

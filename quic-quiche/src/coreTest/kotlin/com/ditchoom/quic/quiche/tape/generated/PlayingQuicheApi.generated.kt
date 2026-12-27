@@ -1064,6 +1064,29 @@ internal class PlayingQuicheApi(
         return r
     }
 
+    override fun configUsePemIdentity(config: QuicheConfig, chainAddr: Long, chainLen: Int, keyAddr: Long, keyLen: Int): Int {
+        val call = player.next(TapeOp.configUsePemIdentity)
+        call.arg(config.handle)
+        call.arg(chainAddr)
+        call.arg(chainLen.toLong())
+        call.arg(keyAddr)
+        call.arg(keyLen.toLong())
+        val r = call.answers.int()
+        call.done()
+        return r
+    }
+
+    override fun configUsePkcs12Identity(config: QuicheConfig, storeAddr: Long, storeLen: Int, passwordAddr: Long): Int {
+        val call = player.next(TapeOp.configUsePkcs12Identity)
+        call.arg(config.handle)
+        call.arg(storeAddr)
+        call.arg(storeLen.toLong())
+        call.arg(passwordAddr)
+        val r = call.answers.int()
+        call.done()
+        return r
+    }
+
     override fun configLoadVerifyLocationsFromFile(config: QuicheConfig, pathAddr: Long): Int {
         val call = player.next(TapeOp.configLoadVerifyLocationsFromFile)
         call.arg(config.handle)

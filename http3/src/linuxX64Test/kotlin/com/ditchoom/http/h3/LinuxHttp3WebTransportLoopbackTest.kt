@@ -3,6 +3,8 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.fixtures.pemIdentity
+import com.ditchoom.testshared.pathOf
 import platform.posix.F_OK
 import platform.posix.access
 
@@ -18,5 +20,5 @@ class LinuxHttp3WebTransportLoopbackTest : Http3WebTransportLoopbackTestSuite() 
             ?: error("Test cert not found: $name (tried $candidates)")
     }
 
-    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
 }

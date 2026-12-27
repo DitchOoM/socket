@@ -8,8 +8,7 @@ import com.ditchoom.quic.trust.PeerCertificateSupport
 
 /**
  * The platform half of [PeerCertificate] generation, supplied by a QUIC stack through
- * [PeerCertificateSupport.Available]: key generation, signing, SHA-256, and handing PEM material to the
- * engine's TLS stack. Everything that makes the result a valid W3C `serverCertificateHashes` certificate
+ * [PeerCertificateSupport.Available]: key generation, signing and SHA-256. Everything that makes the result a valid W3C `serverCertificateHashes` certificate
  * (the X.509 encoding, the P-256 algorithm identifiers, the validity bound) is common code and cannot be
  * changed by a backend.
  *
@@ -27,17 +26,6 @@ import com.ditchoom.quic.trust.PeerCertificateSupport
         input: ReadBuffer,
         dest: WriteBuffer,
     )
-
-    /**
-     * Write [certificatePem] and [privateKeyPem] to files only the current user can read, run [block]
-     * with their paths, and delete both files when [block] returns or throws. Does not consume either
-     * buffer.
-     */
-    suspend fun <R> withPemFiles(
-        certificatePem: ReadBuffer,
-        privateKeyPem: ReadBuffer,
-        block: suspend (QuicTlsConfig) -> R,
-    ): R
 }
 
 /** An in-memory ECDSA P-256 key pair produced by [PeerCertificateBackend.generateKeyPair]. */

@@ -22,11 +22,14 @@ import kotlin.time.Duration.Companion.seconds
  * bind, accept, serve one stream, close. The client runs off the main-like thread.
  */
 class QuicServerMainThreadSafetyTest {
+    /** Read from its files here, on the test's own thread: only what the app does is under watch. */
+    private val tls = QuicFixtures.tlsConfig()
+
     @Test
     fun firstBindAcceptServeClose() =
         runOnMainLike {
             val served =
-                bindQuic(Quiche, BindTo.Ephemeral, QuicFixtures.alpn, QuicFixtures.tlsConfig(), QuicFixtures.options) {
+                bindQuic(Quiche, BindTo.Ephemeral, QuicFixtures.alpn, tls, QuicFixtures.options) {
                     val listener = this
                     assertOnMainLike("QuicListener.bind bind")
                     coroutineScope {

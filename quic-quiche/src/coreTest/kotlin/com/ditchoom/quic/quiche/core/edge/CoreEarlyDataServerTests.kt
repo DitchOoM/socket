@@ -11,7 +11,6 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -45,6 +44,7 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -85,7 +85,7 @@ class CoreEarlyDataServerTests {
     private val clientOptions =
         QuicOptions.Default
             .withApplicationProtocols(listOf(PROTOCOL))
-            .withPeerVerification(PeerVerification.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(MigrationPolicy.Manual)
 
@@ -300,7 +300,7 @@ class CoreEarlyDataServerTests {
                                     "the abandoned client's stream ends with its connection",
                                 )
                             assertTrue(
-                                ended.end == QuicConnectionEnd.Network.NoErrorRecorded || ended.end is QuicConnectionEnd.TimedOut.Idle,
+                                ended.end == QuicConnectionEnd.Network.Unexplained || ended.end is QuicConnectionEnd.TimedOut.Idle,
                                 "the client is reset by the server or idles out. Saw ${ended.end}",
                             )
                         }

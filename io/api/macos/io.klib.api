@@ -3236,6 +3236,13 @@ final class com.ditchoom.io.pipe/TunnelSends : com.ditchoom.io/ScopedSends { // 
     final suspend fun sendWaiting(kotlin/Any, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io.pipe/TunnelSends.sendWaiting|sendWaiting(kotlin.Any;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
 }
 
+final class com.ditchoom.io/AppCodeError : kotlin/RuntimeException { // com.ditchoom.io/AppCodeError|null[0]
+    constructor <init>(kotlin/Throwable) // com.ditchoom.io/AppCodeError.<init>|<init>(kotlin.Throwable){}[0]
+
+    final val thrown // com.ditchoom.io/AppCodeError.thrown|{}thrown[0]
+        final fun <get-thrown>(): kotlin/Throwable // com.ditchoom.io/AppCodeError.thrown.<get-thrown>|<get-thrown>(){}[0]
+}
+
 final class com.ditchoom.io/BudgetElapsedCancellation : kotlin.coroutines.cancellation/CancellationException { // com.ditchoom.io/BudgetElapsedCancellation|null[0]
     constructor <init>() // com.ditchoom.io/BudgetElapsedCancellation.<init>|<init>(){}[0]
 }
@@ -3830,6 +3837,7 @@ final fun (com.ditchoom.outcome/Failure).com.ditchoom.io/asLoopEnd(): com.ditcho
 final fun (com.ditchoom.sansio/Clock).com.ditchoom.io/asTimeSource(): kotlin.time/TimeSource.WithComparableMarks // com.ditchoom.io/asTimeSource|asTimeSource@com.ditchoom.sansio.Clock(){}[0]
 final fun (com.ditchoom.sansio/Clock).com.ditchoom.io/droppableShot(com.ditchoom.sansio/Nanos, kotlin.coroutines/CoroutineContext, com.ditchoom.sansio/LaneWake): com.ditchoom.sansio/OneShot // com.ditchoom.io/droppableShot|droppableShot@com.ditchoom.sansio.Clock(com.ditchoom.sansio.Nanos;kotlin.coroutines.CoroutineContext;com.ditchoom.sansio.LaneWake){}[0]
 final fun (kotlin.time/Clock).com.ditchoom.io/epochMillis(): kotlin/Long // com.ditchoom.io/epochMillis|epochMillis@kotlin.time.Clock(){}[0]
+final fun (kotlin/Exception).com.ditchoom.io/asTheAppThrewIt(): kotlin/Throwable // com.ditchoom.io/asTheAppThrewIt|asTheAppThrewIt@kotlin.Exception(){}[0]
 final fun (kotlin/Throwable?).com.ditchoom.io/isElapsedBudget(): kotlin/Boolean // com.ditchoom.io/isElapsedBudget|isElapsedBudget@kotlin.Throwable?(){}[0]
 final fun (kotlinx.coroutines.flow/Flow<kotlin/String>).com.ditchoom.io/lines(): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.io/lines|lines@kotlinx.coroutines.flow.Flow<kotlin.String>(){}[0]
 final fun (kotlinx.coroutines/CoroutineScope).com.ditchoom.io/startOwed(com.ditchoom.io/OwedWork): kotlinx.coroutines/Job // com.ditchoom.io/startOwed|startOwed@kotlinx.coroutines.CoroutineScope(com.ditchoom.io.OwedWork){}[0]
@@ -3841,6 +3849,8 @@ final fun com.ditchoom.io.decode/threadAllocatedBytes(): kotlin/Long // com.ditc
 final fun com.ditchoom.io.message/messageTooLarge(kotlin/Long, com.ditchoom.io.message/MessageLimit): com.ditchoom.outcome/TooLarge // com.ditchoom.io.message/messageTooLarge|messageTooLarge(kotlin.Long;com.ditchoom.io.message.MessageLimit){}[0]
 final fun com.ditchoom.io/ScopedSends(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.outcome/Outcome<kotlin/Unit>>): com.ditchoom.io/OneByOneSends // com.ditchoom.io/ScopedSends|ScopedSends(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.outcome.Outcome<kotlin.Unit>>){}[0]
 final fun com.ditchoom.io/ScopedSends(kotlin/Function0<com.ditchoom.buffer/BufferFactory>, com.ditchoom.sansio/Clock, kotlin/Function0<kotlin/Unit>, kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Boolean> = ..., kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.outcome/Outcome<kotlin/Unit>>): com.ditchoom.io/OneByOneSends // com.ditchoom.io/ScopedSends|ScopedSends(kotlin.Function0<com.ditchoom.buffer.BufferFactory>;com.ditchoom.sansio.Clock;kotlin.Function0<kotlin.Unit>;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Boolean>;kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.outcome.Outcome<kotlin.Unit>>){}[0]
+final fun com.ditchoom.io/appThrow(kotlin/Throwable): kotlin/Exception // com.ditchoom.io/appThrow|appThrow(kotlin.Throwable){}[0]
+final fun com.ditchoom.io/containedAppThrow(kotlin/Throwable): kotlin/Exception // com.ditchoom.io/containedAppThrow|containedAppThrow(kotlin.Throwable){}[0]
 final fun com.ditchoom.io/descriptorErrnoOf(kotlin/Int): com.ditchoom.io/DescriptorErrno // com.ditchoom.io/descriptorErrnoOf|descriptorErrnoOf(kotlin.Int){}[0]
 final fun com.ditchoom.io/descriptorExhaustion(com.ditchoom.io/DescriptorTable): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.io/descriptorExhaustion|descriptorExhaustion(com.ditchoom.io.DescriptorTable){}[0]
 final fun com.ditchoom.io/endOf(kotlin/Throwable): com.ditchoom.io/WorkEnd // com.ditchoom.io/endOf|endOf(kotlin.Throwable){}[0]

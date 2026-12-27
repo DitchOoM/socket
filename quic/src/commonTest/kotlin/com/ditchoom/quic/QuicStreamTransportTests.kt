@@ -129,12 +129,19 @@ class QuicStreamTransportTests {
         transportTest {
             val stream = ScriptedStream()
             val run = start(stream, say = "")
-            stream.arrive(ScopedRead.End.ConnectionEnded(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(5), "bye")))
+            stream.arrive(ScopedRead.End.ConnectionEnded(QuicConnectionEnd.Closed.ByPeer.App(QuicAppErrorCode(5), "bye")))
             val end = run.end()
             assertIs<End.PeerClosed>(end)
             assertEquals(QuicAppErrorCode(5), end.code)
             assertEquals("bye", (end.reason as PeerReason.Text).text)
-            assertIs<End.Lost>(connectionEnd(AGREED, QuicConnectionEnd.Network.Lost.asEnd()), "a lost path is a lost link")
+            assertIs<End.Lost>(
+                connectionEnd(
+                    AGREED,
+                    QuicConnectionEnd.Network.Gone.NoNetwork
+                        .asEnd(),
+                ),
+                "a lost path is a lost link",
+            )
             assertIs<End.Lost>(
                 connectionEnd(AGREED, QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported).asEnd()),
                 "an idle timeout is a lost link",
@@ -144,7 +151,7 @@ class QuicStreamTransportTests {
     /** A stream on a connection whose server was not trusted never opens: a session on it goes to the slower pace, any other lost handshake does not. */
     @Test
     fun aConnectionWhoseServerWasNotTrustedIsNotTriedAgainSoon() {
-        val refused = QuicConnectionEnd.Refused.ServerCertificate(TrustFailure.Chain(PeerCertificateRejection.NoPeerCertificate))
+        val refused = QuicConnectionEnd.Refused.Certificate.Theirs(TrustFailure.Chain(PeerCertificateRejection.NoPeerCertificate))
         val never = assertIs<QuicConnectionNeverMade>(connectionEnd(AGREED, refused.asEnd()))
         assertEquals<FailureKind>(FailureKind.notSecure, never.kind)
         val unanswered = End.Lost(LossKind.HandshakeUnanswered)
@@ -160,14 +167,20 @@ class QuicStreamTransportTests {
             val planted = IllegalStateException("planted in connection work")
             val stream = ScriptedStream()
             val run = start(stream, say = "")
-            stream.arrive(ScopedRead.End.ConnectionEnded(QuicConnectionEnd.OurFailure.Processing(planted)))
+            stream.arrive(ScopedRead.End.ConnectionEnded(QuicConnectionEnd.Crashed(planted)))
             assertSame(planted, assertIs<End.Threw>(run.end(), "our bug is not a lost link").cause)
             val loop = IllegalStateException("planted in the loop")
-            assertSame(loop, assertIs<End.Threw>(connectionEnd(AGREED, QuicConnectionEnd.OurFailure.Loop(loop).asEnd())).cause)
+            assertSame(loop, assertIs<End.Threw>(connectionEnd(AGREED, QuicConnectionEnd.Crashed(loop).asEnd())).cause)
             val caller = IllegalStateException("planted in a caller")
-            assertSame(caller, assertIs<End.Threw>(connectionEnd(AGREED, QuicConnectionEnd.OurFailure.Caller(caller).asEnd())).cause)
+            assertSame(caller, assertIs<End.Threw>(connectionEnd(AGREED, QuicConnectionEnd.Crashed(caller).asEnd())).cause)
             // The peer breaking the protocol stays the peer's end.
-            val violated = connectionEnd(AGREED, QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.ProtocolViolation).asEnd())
+            val violated =
+                connectionEnd(
+                    AGREED,
+                    QuicConnectionEnd.Closed.ByPeer
+                        .Protocol(QuicError.ProtocolViolation)
+                        .asEnd(),
+                )
             assertEquals(QuicErrorCode(QuicError.ProtocolViolation), assertIs<End.PeerClosed>(violated).code)
         }
 

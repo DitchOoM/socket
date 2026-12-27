@@ -28,7 +28,6 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
@@ -47,6 +46,7 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -1003,7 +1003,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 val serverOptions =
                     QuicOptions.Default
-                        .withPeerVerification(PeerVerification.Skipped)
+                        .withCertificateCheck(CertificateCheck.Skipped)
                         .withIdleTimeout((IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)
                         .forHttp3Server()
 
@@ -1073,8 +1073,8 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         // Raw QUIC client → the raw-echo route on the SAME port.
                         val rawOptions =
                             QuicOptions.Default
-                                .withPeerVerification(
-                                    PeerVerification.Skipped,
+                                .withCertificateCheck(
+                                    CertificateCheck.Skipped,
                                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)
                         val rawResult =
                             connectQuic(

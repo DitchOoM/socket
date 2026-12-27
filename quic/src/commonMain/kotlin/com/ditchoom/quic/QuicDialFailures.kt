@@ -83,21 +83,25 @@ internal fun QuicConnectionEnd.dialFailure(
     network: DeviceNetwork = DeviceNetwork.Unsaid,
 ): Failure =
     when (this) {
-        is QuicConnectionEnd.Refused.ServerCertificate -> Untrusted(refusal)
-        is QuicConnectionEnd.Refused.ClientCertificate -> clientCertificateRefused()
+        is QuicConnectionEnd.Refused.Certificate.Theirs -> Untrusted(refusal)
+        is QuicConnectionEnd.Refused.Certificate.Ours -> clientCertificateRefused()
         is QuicConnectionEnd.Refused.EarlyData -> EarlyDataRefused(reason, change)
-        is QuicConnectionEnd.Refused.AccessDenied -> Unreachable(TransportFailure.Connect.AccessDenied(dialed, denial.access), dialed)
-        is QuicConnectionEnd.Refused.HandshakeSend -> Unreachable(asSaid(network, dialed, refusal.failure(dialed)), dialed)
-        is QuicConnectionEnd.ByASide.ByPeerTransport ->
+        is QuicConnectionEnd.Refused.BySystem.NoPermission ->
+            Unreachable(
+                TransportFailure.Connect.AccessDenied(dialed, denial.access),
+                dialed,
+            )
+        is QuicConnectionEnd.Refused.BySystem.NothingSent -> Unreachable(asSaid(network, dialed, refusal.failure(dialed)), dialed)
+        is QuicConnectionEnd.Closed.ByPeer.Protocol ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert == TLS_NO_APPLICATION_PROTOCOL -> NoCommonProtocol(offered)
                 // The same words TCP's engines use for the same alert: what trying again promises is the alert's own.
                 error is QuicError.CryptoError -> Unreachable(TlsAlert(error.tlsAlert).sentByPeer(TlsIoPhase.Handshake), dialed)
                 else -> Unreachable(TransportFailure.Connect.HandshakeClosedByPeer(dialed, error.code, reason), dialed)
             }
-        is QuicConnectionEnd.ByASide.ByPeerApplication ->
+        is QuicConnectionEnd.Closed.ByPeer.App ->
             Unreachable(TransportFailure.Connect.HandshakeClosedByPeerApplication(dialed, code.value, reason), dialed)
-        is QuicConnectionEnd.ByASide.ByLocal ->
+        is QuicConnectionEnd.Closed.ByUs.App ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert in CERTIFICATE_ALERTS ->
                     Untrusted(
@@ -115,7 +119,7 @@ internal fun QuicConnectionEnd.dialFailure(
             }
         is QuicConnectionEnd.TimedOut.Idle -> Unreachable(TransportFailure.Timeout.Handshake(localStall), dialed)
         is QuicConnectionEnd.TimedOut.Handshake -> Unreachable(TransportFailure.Timeout.Handshake(LocalStall.Unsupported), dialed)
-        is QuicConnectionEnd.Lifecycle.NeverSent ->
+        is QuicConnectionEnd.TimedOut.NeverSent ->
             Unreachable(
                 when (held) {
                     QuicPreSendHold.CheckingAddress -> TransportFailure.Timeout.CheckingAddress(waited, dialed, LocalStall.Unsupported)
@@ -125,19 +129,17 @@ internal fun QuicConnectionEnd.dialFailure(
             )
         is QuicConnectionEnd.Network.SocketFailed -> Unreachable(fault.failure(), dialed)
         // A stateless reset (RFC 9000 §10.3): the peer forgot the handshake, as a TCP peer that resets one.
-        is QuicConnectionEnd.Network.NoErrorRecorded -> Unreachable(TransportFailure.Connect.ResetWhileConnecting(dialed), dialed)
-        QuicConnectionEnd.Network.Lost ->
+        is QuicConnectionEnd.Network.Unexplained -> Unreachable(TransportFailure.Connect.ResetWhileConnecting(dialed), dialed)
+        QuicConnectionEnd.Network.Gone.NoNetwork ->
             Unreachable(asSaid(network, dialed, TransportFailure.Connect.NetworkUnreachable(dialed)), dialed)
         // This way to the server is gone, which is not that this device has no network.
-        QuicConnectionEnd.Network.LocalAddressGone, QuicConnectionEnd.Network.NoWayBack, QuicConnectionEnd.Network.NoUsablePath ->
+        is QuicConnectionEnd.Network.Gone.AddressGone, QuicConnectionEnd.Network.Gone.NoPathLeft ->
             Unreachable(asSaid(network, dialed, TransportFailure.Connect.HostUnreachable(dialed)), dialed)
-        is QuicConnectionEnd.OurFailure.Loop -> throw thrown
-        is QuicConnectionEnd.OurFailure.Caller -> throw thrown
-        is QuicConnectionEnd.OurFailure.Processing -> throw thrown
+        is QuicConnectionEnd.Crashed -> throw cause
         // Its owner stopped the loop.
-        QuicConnectionEnd.OurFailure.LoopStopped -> Unreachable(IoFault.ConnectCancelled, dialed)
+        QuicConnectionEnd.Closed.ByUs.LoopStopped -> Unreachable(IoFault.ConnectCancelled, dialed)
         // A server-side lifecycle a client's connect never reaches.
-        is QuicConnectionEnd.Lifecycle ->
+        is QuicConnectionEnd.Closed.ByUs.ServerStopped, is QuicConnectionEnd.Closed.ByUs.Released ->
             Unreachable(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text(toString())), dialed)
     }
 
@@ -149,11 +151,9 @@ internal fun QuicConnectionEnd.dialFailure(
 val QuicConnectionEnd.hadNoWay: Boolean
     get() =
         when (this) {
-            is QuicConnectionEnd.Refused.HandshakeSend ->
+            is QuicConnectionEnd.Refused.BySystem.NothingSent ->
                 refusal == QuicSendRefusal.NetworkUnreachable || refusal == QuicSendRefusal.HostUnreachable
-            QuicConnectionEnd.Network.Lost, QuicConnectionEnd.Network.LocalAddressGone, QuicConnectionEnd.Network.NoWayBack,
-            QuicConnectionEnd.Network.NoUsablePath,
-            -> true
+            is QuicConnectionEnd.Network.Gone -> true
             else -> false
         }
 

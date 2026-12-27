@@ -8,7 +8,6 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
@@ -20,6 +19,7 @@ import com.ditchoom.quic.quiche.core.edge.incomingStreamsOf
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
@@ -59,7 +59,7 @@ class QuicPublicEndpointInteropTests {
     private val quicOptions =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("h3")))
-            .withPeerVerification(PeerVerification.Required)
+            .withCertificateCheck(CertificateCheck.Required())
             // exercise real CT-logged cert validation, the production path
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             // An h3 client lets the server open its control and QPACK streams (RFC 9114 §6.2); www.google.com closes the
@@ -107,8 +107,8 @@ class QuicPublicEndpointInteropTests {
                         is QuicConnect.Failed -> {
                             // A server that answered and closed the handshake refused us: that is a failure, not a skip.
                             val end = connect.end
-                            if (end is QuicConnectionEnd.ByASide.ByPeerTransport ||
-                                end is QuicConnectionEnd.ByASide.ByPeerApplication
+                            if (end is QuicConnectionEnd.Closed.ByPeer.Protocol ||
+                                end is QuicConnectionEnd.Closed.ByPeer.App
                             ) {
                                 throw AssertionError("$host:$port refused the handshake: $end")
                             }

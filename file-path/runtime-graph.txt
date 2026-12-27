@@ -1,0 +1,11 @@
+iosArm64ApiElements outcome
+iosSimulatorArm64ApiElements outcome
+jsRuntimeElements outcome
+jvmRuntimeElements outcome
+macosArm64ApiElements outcome
+metadataApiElements outcome
+tvosArm64ApiElements outcome
+tvosSimulatorArm64ApiElements outcome
+wasmJsRuntimeElements outcome
+watchosDeviceArm64ApiElements outcome
+watchosSimulatorArm64ApiElements outcome

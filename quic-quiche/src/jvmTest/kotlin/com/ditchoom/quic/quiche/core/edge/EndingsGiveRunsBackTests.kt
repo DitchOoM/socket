@@ -23,7 +23,6 @@ import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicConnection
@@ -63,6 +62,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -664,7 +664,7 @@ class EndingsGiveRunsBackTests {
                         Quiche,
                         Dial(LOOPBACK, port),
                         ALPN,
-                        env.options { it.withPeerVerification(PeerVerification.Required) },
+                        env.options { it.withCertificateCheck(CertificateCheck.Required()) },
                         env.config("client"),
                     ).fold({ fail("connected past a failing check") }, { })
                 }

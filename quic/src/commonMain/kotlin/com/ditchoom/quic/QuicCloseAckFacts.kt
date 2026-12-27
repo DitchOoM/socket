@@ -16,6 +16,7 @@ import com.ditchoom.sansio.Where
 // handed to quiche (the acknowledgements as they stood) and what the connection's report held at its end.
 
 /** When a connection's per-stream account was read: as the close was handed to quiche, or as the connection ended. */
+@InternalQuicApi
 enum class OwedMoment {
     /** The close was issued: the acknowledgements as they stood, before anything of the close left. */
     CloseIssued,

@@ -1,6 +1,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test

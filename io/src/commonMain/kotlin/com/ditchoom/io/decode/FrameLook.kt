@@ -5,6 +5,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.HeldBytes
+import com.ditchoom.io.containedAppThrow
 
 /**
  * One reusable look at the bytes a stream holds, for the code that must find a frame's size on the connection's thread
@@ -27,7 +28,8 @@ class FrameLook {
         val framed =
             try {
                 framing.frameSize(look)
-            } catch (_: Exception) {
+            } catch (thrown: Throwable) {
+                containedAppThrow(thrown)
                 return NOT_DECLARED
             }
         return framed.foldTotal(declared = { it }, needsMoreData = { NOT_DECLARED }, unframed = { NOT_DECLARED })
