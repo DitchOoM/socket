@@ -33,8 +33,8 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * What the library RETAINS for an idle QUIC connection (connected, one byte echoed on a stream, the stream finished): the
- * live heap and direct memory as a slope between [FEW] and [MANY] connections, the native quiche connection state seen
- * through the resident set and the NMT total. One side is in this JVM, the other in a JVM of its own. The server is one UDP
+ * live heap and the native memory ([MallocInUse]: the pool's, quiche's and BoringSSL's) as a slope between [FEW] and [MANY]
+ * connections. One side is in this JVM, the other in a JVM of its own. The server is one UDP
  * socket for every client; each client connection opens a UDP socket of its own. Run by `:quic-quiche:retainedMemoryTest`.
  * The method and the gates are those of the TCP `RetainedMemoryTest`.
  *
@@ -118,7 +118,7 @@ class QuicRetainedMemoryTest {
                 val held = ArrayList<QuicConnection>()
                 try {
                     repeat(WARM_UP) { connectEchoed(port).close() }
-                    measure("quic-client-idle", GATE_CLIENT_HEAP, GATE_CLIENT_DIRECT, fdsPerConnection = 1.0, open = { count ->
+                    measure("quic-client-idle", GATE_CLIENT_HEAP, GATE_CLIENT_NATIVE, fdsPerConnection = 1.0, open = { count ->
                         repeat(count) {
                             held +=
                                 connectEchoed(port)
@@ -144,7 +144,7 @@ class QuicRetainedMemoryTest {
                 val held = ArrayList<QuicConnection>()
                 try {
                     repeat(WARM_UP) { connectEchoed(port).close() }
-                    measure("quic-client-no-stream", GATE_CLIENT_NS_HEAP, GATE_CLIENT_NS_DIRECT, fdsPerConnection = 1.0, open = { count ->
+                    measure("quic-client-no-stream", GATE_CLIENT_NS_HEAP, GATE_CLIENT_NS_NATIVE, fdsPerConnection = 1.0, open = { count ->
                         repeat(count) {
                             held +=
                                 connectEchoed(port, echoed = false)
@@ -183,12 +183,12 @@ class QuicRetainedMemoryTest {
                     val atMany = RetainedMeter.settled()
                     val span = (STREAMS_MANY - STREAMS_FEW).toDouble()
                     val heap = (atMany.heapBytes - atFew.heapBytes) / span
-                    val direct = (atMany.directBytes - atFew.directBytes) / span
+                    val native = (atMany.nativeBytes - atFew.nativeBytes) / span
                     println(
                         "RETAINED quic-finished-streams-one-connection: per finished stream, slope $STREAMS_FEW->$STREAMS_MANY: " +
-                            "heap %.1f B, direct %.1f B (first $STREAMS_FEW from baseline: heap %.1f B)".format(
+                            "heap %.1f B, native %.1f B (first $STREAMS_FEW from baseline: heap %.1f B)".format(
                                 heap,
-                                direct,
+                                native,
                                 (atFew.heapBytes - base.heapBytes) / STREAMS_FEW.toDouble(),
                             ),
                     )
@@ -203,15 +203,15 @@ class QuicRetainedMemoryTest {
                     PerfEvidence.record(
                         QuicRetainedMemoryTest::class.java,
                         "quic-finished-streams-one-connection",
-                        "direct bytes per finished stream",
-                        direct,
+                        "native bytes per finished stream",
+                        native,
                         "bytes",
-                        GATE_STREAM_DIRECT.toDouble(),
+                        GATE_STREAM_NATIVE.toDouble(),
                     )
                     assertTrue(heap <= GATE_STREAM_HEAP, "${"%.1f".format(heap)} heap bytes per finished stream, gate $GATE_STREAM_HEAP")
                     assertTrue(
-                        direct <= GATE_STREAM_DIRECT,
-                        "${"%.1f".format(direct)} direct bytes per finished stream, gate $GATE_STREAM_DIRECT",
+                        native <= GATE_STREAM_NATIVE,
+                        "${"%.1f".format(native)} native bytes per finished stream, gate $GATE_STREAM_NATIVE",
                     )
                 } finally {
                     // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
@@ -221,19 +221,19 @@ class QuicRetainedMemoryTest {
         }
 
     @Test
-    fun quicServerNoStream() = serverCase("quic-server-no-stream", GATE_SERVER_NS_HEAP, GATE_SERVER_NS_DIRECT, "no-stream")
+    fun quicServerNoStream() = serverCase("quic-server-no-stream", GATE_SERVER_NS_HEAP, GATE_SERVER_NS_NATIVE, "no-stream")
 
     @Test
-    fun quicServerIdle() = serverCase("quic-server-idle", GATE_SERVER_HEAP, GATE_SERVER_DIRECT, "echo")
+    fun quicServerIdle() = serverCase("quic-server-idle", GATE_SERVER_HEAP, GATE_SERVER_NATIVE, "echo")
 
     /** Connections that ended before anybody accepted them, each with one byte to read: what the line of those that wait keeps of one. */
     @Test
-    fun quicServerEndedUnread() = serverCase("quic-server-ended-unread", GATE_SERVER_ENDED_HEAP, GATE_SERVER_ENDED_DIRECT, "ends-unread")
+    fun quicServerEndedUnread() = serverCase("quic-server-ended-unread", GATE_SERVER_ENDED_HEAP, GATE_SERVER_ENDED_NATIVE, "ends-unread")
 
     private fun serverCase(
         name: String,
         gateHeap: Long,
-        gateDirect: Long,
+        gateNative: Long,
         mode: String,
     ) = asAnApp {
         val scope = CoroutineScope(Dispatchers.Default)
@@ -253,7 +253,7 @@ class QuicRetainedMemoryTest {
                 peer.command("$WARM_UP")
                 peer.line("DONE")
                 var dialed = WARM_UP
-                measure(name, gateHeap, gateDirect, fdsPerConnection = 0.0, open = { count ->
+                measure(name, gateHeap, gateNative, fdsPerConnection = 0.0, open = { count ->
                     peer.command("$count")
                     dialed += count
                     assertEquals("DONE $dialed", peer.line("DONE"))
@@ -268,7 +268,7 @@ class QuicRetainedMemoryTest {
     private suspend fun measure(
         name: String,
         gateHeap: Long,
-        gateDirect: Long,
+        gateNative: Long,
         fdsPerConnection: Double,
         open: suspend (Int) -> Unit,
     ) {
@@ -286,17 +286,17 @@ class QuicRetainedMemoryTest {
         val span = (many - few).toDouble()
         val heap = (atMany.heapBytes - atFew.heapBytes) / span
         val live = (RetainedMeter.liveBytes(manyHistogram) - RetainedMeter.liveBytes(fewHistogram)) / span
-        val direct = (atMany.directBytes - atFew.directBytes) / span
+        val native = (atMany.nativeBytes - atFew.nativeBytes) / span
         val rss = (atMany.rssKb - atFew.rssKb) * 1024 / span
         val descriptors = (atMany.descriptors - atFew.descriptors) / span
         val firstHeap = (atFew.heapBytes - base.heapBytes) / few.toDouble()
         val summary =
-            "RETAINED $name: per idle connection, slope $few->$many: live %.1f B, heap %.0f B, direct %.0f B, rss %.0f B, fds %.2f; " +
+            "RETAINED $name: per idle connection, slope $few->$many: live %.1f B, heap %.0f B, native %.0f B, rss %.0f B, fds %.2f; " +
                 "first $few from baseline: heap %.0f B (descriptors ${base.descriptors} -> ${atFew.descriptors} -> ${atMany.descriptors})"
-        println(summary.format(live, heap, direct, rss, descriptors, firstHeap))
+        println(summary.format(live, heap, native, rss, descriptors, firstHeap))
         if (report != null) {
             File(report, "$name.txt").writeText(
-                summary.format(live, heap, direct, rss, descriptors, firstHeap) +
+                summary.format(live, heap, native, rss, descriptors, firstHeap) +
                     "\n\nclass histogram, $few -> $many connections:\n" +
                     RetainedMeter.histogramDiff(fewHistogram, manyHistogram, many - few) +
                     "\n\nclass histogram, baseline -> $few connections:\n" +
@@ -310,10 +310,10 @@ class QuicRetainedMemoryTest {
         PerfEvidence.record(
             QuicRetainedMemoryTest::class.java,
             name,
-            "direct bytes per idle connection",
-            direct,
+            "native bytes per idle connection",
+            native,
             "bytes",
-            gateDirect.toDouble(),
+            gateNative.toDouble(),
         )
         PerfEvidence.record(QuicRetainedMemoryTest::class.java, name, "rss bytes per idle connection", rss, "bytes")
         PerfEvidence.record(QuicRetainedMemoryTest::class.java, name, "descriptors per idle connection", descriptors, "fds")
@@ -323,7 +323,7 @@ class QuicRetainedMemoryTest {
             "$name: $descriptors descriptors per connection, expected $fdsPerConnection (a connection that ended is no idle one)",
         )
         assertTrue(live <= gateHeap, "$name: ${"%.0f".format(live)} live bytes per idle connection, gate $gateHeap")
-        assertTrue(direct <= gateDirect, "$name: ${"%.0f".format(direct)} direct bytes per idle connection, gate $gateDirect")
+        assertTrue(native <= gateNative, "$name: ${"%.0f".format(native)} native bytes per idle connection, gate $gateNative")
     }
 
     private companion object {
@@ -335,25 +335,35 @@ class QuicRetainedMemoryTest {
         const val WARM_UP = 20
         const val STREAMS_FEW = 1_000
         const val STREAMS_MANY = 5_000
-        const val IDLE_MS = 1_500L
+
+        // A connection gives its idle read memory back five to ten seconds after its last read (IdleMemory): before that it is not idle, and what it
+        // still held at the first count hid as much growth at the second (6 KB a connection was seen).
+        const val IDLE_MS = 11_000L
         const val LINE_TIMEOUT_SECONDS = 300L
 
         // Gates, per idle connection. Heap: live bytes, the larger of what a Mac measured (JDK 25, 1,000 -> 10,000 connections, 2026-12-24;
         // two runs were within 20 B) and x64 Linux (the same day, about 0.5 % more on the client rows), plus 1 %.
-        // Direct: an idle connection keeps none, so its gate is half a page. docs/perf-log.md has the values over time.
+        // Native: what the C allocator has out for the pool, quiche and BoringSSL ([MallocInUse]), the larger of two runs on a Mac (within 400 B)
+        // plus 1 %, and one run on x64 Linux to 4,000 connections plus 2 %: macOS hands out 80 KiB for a slab of 64 under the JVM's own account. Before 2026-12-26 this row read the JDK's direct buffers, of which the pool makes none: always 0.
+        // docs/perf-log.md has the values over time.
         // The resident set is reported, not gated: it moves
         // 170 - 230 KB a client connection between runs with the allocator's mood.
         private const val GATE_CLIENT_HEAP = 39_340L // measured 38,749, x64 Linux 38,954
-        private const val GATE_CLIENT_DIRECT = 2_048L // measured 0 on both
+        private val GATE_CLIENT_NATIVE = onMacOrLinux(62_620L, 56_790L) // measured 61,996 and 55,667
         private const val GATE_SERVER_HEAP = 23_290L // measured 23,045, x64 Linux 23,057
-        private const val GATE_SERVER_DIRECT = 2_048L // measured 0 on both
+        private val GATE_SERVER_NATIVE = onMacOrLinux(42_900L, 38_710L) // measured 42,473 and 37,941
         private const val GATE_SERVER_ENDED_HEAP = 16_670L // measured 16,503, x64 Linux 16,557
-        private const val GATE_SERVER_ENDED_DIRECT = 2_048L // measured 0
+        private const val GATE_SERVER_ENDED_NATIVE = 2_048L // measured 9 and 864, and 61
         private const val GATE_STREAM_HEAP = 128L // measured 6 - 9 B a finished stream on one connection (2026-12-12)
-        private const val GATE_STREAM_DIRECT = 2_048L // measured 0
+        private const val GATE_STREAM_NATIVE = 128L // measured 7 and 13
         private const val GATE_CLIENT_NS_HEAP = 35_510L // measured 34,958, x64 Linux 35,159
-        private const val GATE_CLIENT_NS_DIRECT = 2_048L // measured 0 on both
+        private val GATE_CLIENT_NS_NATIVE = onMacOrLinux(60_430L, 54_760L) // measured 59,828 and 53,679
         private const val GATE_SERVER_NS_HEAP = 22_790L // measured 22,548, x64 Linux 22,560
-        private const val GATE_SERVER_NS_DIRECT = 2_048L // measured 0 on both
+        private val GATE_SERVER_NS_NATIVE = onMacOrLinux(42_520L, 38_330L) // measured 42,096 and 37,572
+
+        private fun onMacOrLinux(
+            mac: Long,
+            linux: Long,
+        ): Long = if (System.getProperty("os.name") == "Mac OS X") mac else linux
     }
 }

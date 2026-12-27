@@ -93,7 +93,7 @@ fun KotlinNativeTarget.configureNWHelpersCinterop() {
     }
 }
 
-// Configure cinterop for Linux targets with BoringSSL (or OpenSSL fallback). liburing is not here: the io_uring ring and its
+// Configure cinterop for Linux targets with BoringSSL. liburing is not here: the io_uring ring and its
 // binding are :io-loop's, shared with :udp.
 // Requires: sudo apt install build-essential cmake
 // For ARM64 cross-compilation: sudo apt install gcc-aarch64-linux-gnu
@@ -426,7 +426,7 @@ kotlin {
         watchosSimulatorArm64 { configureNWHelpersCinterop() }
     }
 
-    // Linux targets with io_uring async I/O and statically-linked OpenSSL
+    // Linux targets: epoll loops and statically-linked BoringSSL
     // NOTE: Kotlin/Native doesn't have a prebuilt compiler for linux-aarch64,
     // so ARM64 must be cross-compiled from x64. Both targets are always registered
     // on Linux x64 for proper source set resolution.
@@ -861,6 +861,8 @@ tasks.register<Test>("retainedMemoryTest") {
 
 afterEvaluate {
     val jvmTestTask = tasks.named<Test>("jvmTest").get()
+    // By class file, as :quic-quiche's: the meter of these needs java.lang.foreign, which a JDK 17 launcher does not have.
+    tasks.withType<Test>().matching { it.name != "retainedMemoryTest" }.configureEach { exclude("com/ditchoom/tcp/retained/**") }
     tasks.named<Test>("retainedMemoryTest") {
         testClassesDirs = jvmTestTask.testClassesDirs
         classpath = jvmTestTask.classpath

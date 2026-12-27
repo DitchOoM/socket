@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalBufferApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalSansIoApi::class, InternalBufferApi::class)
 
 package com.ditchoom.io.chunk
 
@@ -11,9 +11,11 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.sansio.Backlog
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.CreditedRun
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt
@@ -44,14 +46,14 @@ internal class FactoryChunkMemory(
     override fun allocate(size: Int): PlatformBuffer {
         val now = cutting.load()
         if (now is CutRun && now.size == size) {
-            val at = now.next()
-            if (at >= 0) return Cut(now, at)
+            val at = now.run.next(size)
+            if (at != SharedRun.NONE) return now.run.part(at, size)
         }
         val whole = factory.allocate(size.bytes)
         if (whole.capacity == size) return whole
-        val run = CutRun(whole, size)
-        cutting.store(run)
-        return Cut(run, 0)
+        val run = SharedRun(whole, size)
+        cutting.store(CutRun(run, size))
+        return run.part(0, size)
     }
 
     override fun free(buffer: PlatformBuffer) = buffer.freeNativeMemory()
@@ -60,55 +62,11 @@ internal class FactoryChunkMemory(
         data object Nothing : Cutting
     }
 
-    /** [whole] in chunks of [size] bytes, made with the first of them cut and held by it. Any thread. */
+    /** [run] in chunks of [size] bytes. */
     private class CutRun(
-        val whole: PlatformBuffer,
+        val run: SharedRun,
         val size: Int,
-    ) : Cutting {
-        private val holders = AtomicInt(1)
-        private val cut = AtomicInt(1)
-
-        /** Where the next chunk begins, held for it; [NONE] when all are cut, or the run went back. */
-        fun next(): Int {
-            while (true) {
-                val now = holders.load()
-                if (now == 0) return NONE
-                if (holders.compareAndSet(now, now + 1)) break
-            }
-            val at = cut.fetchAndAdd(1).toLong() * size
-            if (at + size <= whole.capacity) return at.toInt()
-            letGo()
-            return NONE
-        }
-
-        fun letGo() {
-            if (holders.decrementAndFetch() == 0) whole.freeNativeMemory()
-        }
-    }
-
-    /** The chunk of [run] that begins at [at]. */
-    @OptIn(InternalBufferApi::class)
-    private class Cut(
-        private val run: CutRun,
-        at: Int,
-        private val view: PlatformBuffer = run.whole.slice(at, run.size, run.whole.byteOrder),
-    ) : PlatformBuffer by view,
-        BufferWrapper {
-        override fun wrapped(): PlatformBuffer = view
-
-        // The view holds a share of a pooled run of its own: both go back, or the run never does.
-        override fun freeNativeMemory() {
-            try {
-                view.freeNativeMemory()
-            } finally {
-                run.letGo()
-            }
-        }
-    }
-
-    private companion object {
-        const val NONE = -1
-    }
+    ) : Cutting
 }
 
 /** A chunk released more often than it was held, or a [Kept] released twice: the holder's bug, never the pool's. */
@@ -123,11 +81,15 @@ internal class HeldAfterRelease(
 
 /**
  * Fixed-size receive chunks: a link reads into one, lends it to its machine, and the chunk comes back when its last
- * holder lets go. At most [capacity] chunks ever exist, so the memory it retains is bounded by
+ * holder lets go. At most [capacity] chunks are lent and not [taken over][takeOver], so the memory the link itself retains is bounded by
  * `capacity * chunkSize`; a chunk is allocated the first time the pool has none free, then reused.
  *
+ * A reader that keeps a piece past its read takes the chunk over: it is the reader's from then on, and another may be lent in its place. So
+ * a reader never waits for bytes that its own kept pieces keep out. At most [mostTaken] chunks are;
+ * a reader that keeps more gets copies.
+ *
  * Lock-free and allocation-free once warm: the free chunks are a stack of indices whose head carries a tag, so a
- * pop that raced a pop-and-push of the same chunk fails its compare-and-set (no ABA). [close] swaps the head for
+ * pop that raced a pop-and-push of the same chunk fails its compare-and-set (no ABA). One thread at a time acquires. [close] swaps the head for
  * `CLOSED` in one step: the chunks it took are freed by it, and a chunk lent at that moment is freed by whoever
  * releases it last, whose push finds the head closed. A chunk is therefore freed exactly once, and never while lent.
  */
@@ -136,7 +98,7 @@ internal class ReceiveChunkPool(
     val chunkSize: Int,
     val capacity: Int,
     private val memory: ChunkMemory,
-    /** Runs on the releasing thread each time a chunk comes back to the stack: how a link starved of chunks wakes. */
+    /** Runs on the releasing thread each time a chunk comes back to the stack, or room for a piece does: how a link starved of either wakes. */
     private val recycled: () -> Unit = {},
 ) {
     init {
@@ -144,11 +106,43 @@ internal class ReceiveChunkPool(
         require(capacity in 1..MAX_CAPACITY) { "capacity must be in 1..$MAX_CAPACITY, was $capacity" }
     }
 
+    /** The most chunks that readers have [taken over][takeOver] at once: with half of what the link holds a body of that size is kept with no copy. */
+    val mostTaken: Int get() = capacity / 2
+
+    /** The most chunks there ever are. */
+    val slots: Int get() = capacity + mostTaken
+
     /** `tag shl 32 or (index + 1)`, `0` low bits for empty, or [CLOSED]. */
     private val head = AtomicLong(0L)
 
     /** `index + 1` of the chunk below each free chunk, `0` at the bottom. Written before the push that publishes it. */
     private val segments = AtomicArray<Segment?>(arrayOfNulls<Segment>((capacity + SEGMENT - 1) / SEGMENT))
+
+    /**
+     * What only a link whose readers keep chunks, or whose kept pieces are packed or counted, needs. A connection that never does pays for
+     * none of it: one reference, [Rare], and the segments for the chunks past [capacity], which exist only while readers have taken over.
+     */
+    private class Rare(
+        past: Int,
+    ) {
+        val taken = AtomicInt(0)
+
+        /** Those lent that [Packing] moved kept bytes into. */
+        val packed = AtomicInt(0)
+
+        /** The pieces kept for a reader ([ReceiveChunk.keepUnread]) that it has neither let go of nor kept past its read. */
+        val unread = AtomicInt(0)
+        val segments = AtomicArray(Array(past) { NO_SEGMENT })
+    }
+
+    private val rareOnes = AtomicReference(NO_RARE)
+
+    private fun rare(): Rare {
+        val seen = rareOnes.load()
+        if (seen !== NO_RARE) return seen
+        rareOnes.compareAndSet(seen, Rare((slots + SEGMENT - 1) / SEGMENT - segments.size))
+        return rareOnes.load()
+    }
 
     /** The [SEGMENT] chunks' links and objects around [index], made with the first chunk made there: a pool of a thousand holds a few. */
     private class Segment {
@@ -157,12 +151,22 @@ internal class ReceiveChunkPool(
     }
 
     private fun segment(index: Int): Segment {
-        val at = index / SEGMENT
-        val seen = segments.loadAt(at)
+        val number = index / SEGMENT
+        if (number >= segments.size) return pastCapacity(number - segments.size)
+        val seen = segments.loadAt(number)
         if (seen != null) return seen
         // Expects what was read, not a literal null: Kotlin/JS's fresh array slots are not `null` to a compare-and-set.
-        segments.compareAndSetAt(at, seen, Segment())
-        return segments.loadAt(at)!!
+        segments.compareAndSetAt(number, seen, Segment())
+        return segments.loadAt(number)!!
+    }
+
+    /** The segment of chunks that readers have taken over, past [capacity]. */
+    private fun pastCapacity(at: Int): Segment {
+        val table = rare().segments
+        val seen = table.loadAt(at)
+        if (seen !== NO_SEGMENT) return seen
+        table.compareAndSetAt(at, seen, Segment())
+        return table.loadAt(at)
     }
 
     private fun belowOf(index: Int): Int = segment(index).below.loadAt(index % SEGMENT)
@@ -176,20 +180,74 @@ internal class ReceiveChunkPool(
 
     private val freed = AtomicInt(0)
 
-    /** Chunks lent and not yet back on the stack: zero means every chunk is home, so [trim] may give their memory back. */
+    /**
+     * Chunks lent and not taken over, and those taken over. A chunk is in one of them from before anyone else can hold it until after it is back
+     * on the stack, so while [lent] is below [capacity] a chunk is on the stack or may be made: what [canLend] says stays true.
+     */
     private val lent = AtomicInt(0)
 
-    /** Whether a chunk can be lent now: one is free, or fewer than [capacity] exist. Only grows until the lane lends one. */
-    fun canLend(): Boolean {
-        val h = head.load()
-        return h != CLOSED && ((h and LOW) != 0L || created.load() < capacity)
-    }
+    /** Whether a chunk can be lent now. Only the lane, by lending one, makes that untrue. */
+    fun canLend(): Boolean = head.load() != CLOSED && lent.load() < capacity
 
-    /** Whether every chunk is back on the stack. */
-    val allHome: Boolean get() = lent.load() == 0
+    /** Chunks somebody holds, as of now: any other thread may just be giving one back. One that is just being taken over counts twice. */
+    val lentNow: Int get() = lent.load() + takenNow()
+
+    private fun takenNow(): Int = rareOnes.load().taken.load()
 
     /**
-     * Lends a chunk with one holder: [lent] with it, [exhausted] when all [capacity] chunks are out, [closed] after
+     * Whoever holds [chunk] keeps it past its read: whether it is the reader's from now on, so that the link may be lent another. False when
+     * readers have [mostTaken] already: what is kept is then to be copied. Any thread.
+     */
+    fun takeOver(chunk: ReceiveChunk): Boolean {
+        // A closed pool lends nothing more: nobody waits for the chunk.
+        if (chunk.isTakenOver || head.load() == CLOSED) return true
+        while (true) {
+            val now = rare().taken.load()
+            if (now >= mostTaken) return false
+            if (rare().taken.compareAndSet(now, now + 1)) break
+        }
+        // The place first and then the chunk: one that says it is taken over has its place, whoever else keeps a piece of it.
+        if (!chunk.takeOver()) {
+            rare().taken.decrementAndFetch()
+            return true
+        }
+        lent.decrementAndFetch()
+        recycled()
+        return true
+    }
+
+    /** Chunks that a read went into and that are not back: what kept bytes hold where they arrived. Any other thread may just be changing it. */
+    val readInto: Int get() = lentNow - rareOnes.load().packed.load()
+
+    /** [chunk], just lent and held by nobody else yet, is for [Packing], not for a read. */
+    fun packs(chunk: ReceiveChunk) {
+        chunk.use = ReceiveChunk.Use.Packed
+        rare().packed.incrementAndFetch()
+    }
+
+    /** The most pieces nobody has read while reads go on ([KeptMemory.PIECE]); one read's more when they came in that. */
+    val mostUnread: Int get() = maxOf(1L, minOf(capacity.toLong() * chunkSize / KeptMemory.PIECE, Int.MAX_VALUE.toLong())).toInt()
+
+    /** Those pieces, as of now: any thread may just be reading one. */
+    val unreadNow: Int get() = rareOnes.load().unread.load()
+
+    /** Whether there may be more of them. Only grows until the lane keeps one. */
+    fun takesPieces(): Boolean = unreadNow < mostUnread
+
+    internal fun pieceKept() {
+        rare().unread.incrementAndFetch()
+    }
+
+    /** The one that makes room for the next tells a lane that waits for it: the count passes the bound once, as the lane keeps none meanwhile. */
+    internal fun pieceRead() {
+        if (rare().unread.decrementAndFetch() == mostUnread - 1) recycled()
+    }
+
+    /** Whether every chunk is back on the stack, so that [trim] may give their memory back. */
+    val allHome: Boolean get() = lentNow == 0
+
+    /**
+     * Lends a chunk with one holder: [lent] with it, [exhausted] when [capacity] chunks are out and not taken over, [closed] after
      * [close]. The chunk's buffer is cleared for writing.
      */
     inline fun <R> acquire(
@@ -211,8 +269,14 @@ internal class ReceiveChunkPool(
         while (true) {
             val h = head.load()
             if (h == CLOSED) return TAKE_CLOSED
+            if (lent.load() >= capacity) return TAKE_EXHAUSTED
             val top = (h and LOW).toInt()
-            if (top == 0) return create()
+            if (top == 0) {
+                val made = create()
+                // None could be made: one came back since the stack was seen empty.
+                if (made == NONE_MADE) continue
+                return made
+            }
             val index = top - 1
             val next = (h and TAG) + TAG_ONE or belowOf(index).toLong()
             if (head.compareAndSet(h, next)) {
@@ -224,20 +288,15 @@ internal class ReceiveChunkPool(
     }
 
     private fun create(): Int {
-        while (true) {
-            val n = created.load()
-            if (n == capacity) {
-                // A release may have pushed one since the pop saw an empty stack.
-                return if (head.load() and LOW != 0L) take() else TAKE_EXHAUSTED
-            }
-            if (created.compareAndSet(n, n + 1)) {
-                val chunk = ReceiveChunk(this, n, allocateMemory())
-                segment(n).chunks[n % SEGMENT] = chunk
-                lent.incrementAndFetch()
-                chunk.lend()
-                return n
-            }
-        }
+        val n = created.load()
+        if (n >= capacity + takenNow()) return NONE_MADE
+        // Counted once it is there: the factory may throw.
+        val chunk = ReceiveChunk(this, n, allocateMemory())
+        segment(n).chunks[n % SEGMENT] = chunk
+        created.store(n + 1)
+        lent.incrementAndFetch()
+        chunk.lend()
+        return n
     }
 
     @PublishedApi
@@ -246,19 +305,21 @@ internal class ReceiveChunkPool(
     /** The last holder of [chunk] let go: back on the stack, or freed if the pool closed. */
     internal fun recycle(chunk: ReceiveChunk) {
         val index = chunk.index
-        lent.decrementAndFetch()
+        if (chunk.use == ReceiveChunk.Use.Packed) rare().packed.decrementAndFetch()
+        // Asked before the chunk is back, when it is lent to somebody else.
+        val from = if (chunk.isTakenOver) rare().taken else lent
         while (true) {
             val h = head.load()
             if (h == CLOSED) {
                 free(chunk)
+                from.decrementAndFetch()
                 return
             }
             segment(index).below.storeAt(index % SEGMENT, (h and LOW).toInt())
-            if (head.compareAndSet(h, (h and TAG) + TAG_ONE or (index + 1).toLong())) {
-                recycled()
-                return
-            }
+            if (head.compareAndSet(h, (h and TAG) + TAG_ONE or (index + 1).toLong())) break
         }
+        from.decrementAndFetch()
+        recycled()
     }
 
     /** Frees every free chunk now and every lent one at its last release. Further acquires answer closed. Idempotent. */
@@ -304,8 +365,9 @@ internal class ReceiveChunkPool(
     }
 
     internal fun allocateMemory(): PlatformBuffer {
+        val made = memory.allocate(chunkSize)
         residentCount.incrementAndFetch()
-        return memory.allocate(chunkSize)
+        return made
     }
 
     @PublishedApi
@@ -313,8 +375,15 @@ internal class ReceiveChunkPool(
         const val MAX_CAPACITY = (1 shl 30)
 
         private const val SEGMENT = 32
+
+        /** What a pool whose readers keep nothing has: counts that stay zero, because only [rare] writes, and only a made one. */
+        private val NO_RARE = Rare(0)
+
+        /** A segment not made yet, in the table of those past the capacity. */
+        private val NO_SEGMENT = Segment()
         const val TAKE_EXHAUSTED = -1
         const val TAKE_CLOSED = -2
+        private const val NONE_MADE = -3
         private const val CLOSED = -1L
         private const val LOW = 0xFFFF_FFFFL
         private const val TAG = LOW shl 32
@@ -377,7 +446,30 @@ internal class ReceiveChunk internal constructor(
     /** Released [KeptSlice]s ready for the next [keep]: pushed by any releasing thread, popped only by the lane. */
     private val spareSlices = AtomicReference<KeptSlice?>(null)
 
+    /** What the chunk was lent for. */
+    internal enum class Use { Read, Packed }
+
+    /** Written by the one who acquires, before anyone else holds the chunk. */
+    internal var use = Use.Read
+
+    /** How often the chunk was lent: whoever let go of it knows by this whether it is still the one it held. Only the one who acquires asks. */
+    internal var lends = 0
+        private set
+
+    /** Whose the chunk is: the link's, which was lent it, or its reader's ([ReceiveChunkPool.takeOver]). */
+    private enum class Owner { Link, Reader }
+
+    private val owner = AtomicReference(Owner.Link)
+
+    internal val isTakenOver: Boolean get() = owner.load() == Owner.Reader
+
+    /** Whether this call made it the reader's. Only a holder may ask. */
+    internal fun takeOver(): Boolean = owner.compareAndSet(Owner.Link, Owner.Reader)
+
     internal fun lend() {
+        lends++
+        use = Use.Read
+        owner.store(Owner.Link)
         holders.store(1)
         when (memory) {
             is ChunkHold.Taken -> Unit
@@ -395,6 +487,7 @@ internal class ReceiveChunk internal constructor(
             if (spareSlices.compareAndSet(top, top.nextSpare)) {
                 top.nextSpare = null
                 top.freeView()
+                spares--
             }
         }
     }
@@ -405,6 +498,18 @@ internal class ReceiveChunk internal constructor(
             val n = holders.load()
             if (n <= 0) throw HeldAfterRelease(index)
             if (holders.compareAndSet(n, n + 1)) return
+        }
+    }
+
+    /**
+     * Adds a holder if somebody still holds the chunk: false once it went back. Only the one who acquires from the pool may ask, for a chunk
+     * it has not acquired again since it let go of it: nobody else lends it, so the bytes a holder keeps are still the ones it was lent with.
+     */
+    fun retainIfHeld(): Boolean {
+        while (true) {
+            val n = holders.load()
+            if (n <= 0) return false
+            if (holders.compareAndSet(n, n + 1)) return true
         }
     }
 
@@ -435,12 +540,43 @@ internal class ReceiveChunk internal constructor(
         length: Int,
         credit: Credit,
         wake: LaneWake,
+    ): ByteSegments = keep(offset, length, credit, wake, KeptSlice.Counted.No, NoFlow)
+
+    /** As [keep], for a reader: it is one of the pool's [ReceiveChunkPool.unreadNow], and of [of]'s, until that reads it. */
+    fun keepUnread(
+        offset: Int,
+        length: Int,
+        credit: Credit = Uncounted,
+        wake: LaneWake = NoWake,
+        of: Backlog = NoFlow,
+    ): ByteSegments {
+        pool.pieceKept()
+        if (of !== NoFlow) of.keeps()
+        return keep(offset, length, credit, wake, KeptSlice.Counted.Unread, of)
+    }
+
+    private fun keep(
+        offset: Int,
+        length: Int,
+        credit: Credit,
+        wake: LaneWake,
+        counted: KeptSlice.Counted,
+        of: Backlog,
     ): ByteSegments {
         retain()
-        val slice = popSpare() ?: KeptSlice(this, wholeView())
-        slice.open(offset, length, credit, wake)
+        val slice = popSpare() ?: newSlice()
+        slice.open(offset, length, credit, wake, counted, of)
         // One run over the slice: closing the segments frees the slice, which pays the credit and returns the chunk.
         return byteSegmentsOfChunk(slice)
+    }
+
+    /** The slices made that come back as spares: at most [MOST_SPARES]. Lane only. */
+    private var spares = 0
+
+    private fun newSlice(): KeptSlice {
+        if (spares >= MOST_SPARES) return KeptSlice(this, pool, wholeView(), KeptSlice.After.Gone)
+        spares++
+        return KeptSlice(this, pool, wholeView(), KeptSlice.After.Spare)
     }
 
     /** Single consumer (the lane), so a pop cannot meet a node popped and pushed back under it. */
@@ -476,6 +612,9 @@ internal class ReceiveChunk internal constructor(
 
     private companion object {
         const val FREED = -1
+
+        /** Pieces of a chunk held at once whose slices are used again; what more there are at once are made for it. */
+        const val MOST_SPARES = 256
     }
 }
 
@@ -487,10 +626,18 @@ internal class ReceiveChunk internal constructor(
 @OptIn(ExperimentalAtomicApi::class)
 internal class KeptSlice(
     private val chunk: ReceiveChunk,
+    private val pool: ReceiveChunkPool,
     private val view: PlatformBuffer,
+    private val after: After,
 ) : PlatformBuffer by view,
     BufferWrapper,
     CreditedRun {
+    /** What becomes of the slice once it is released: opened again, or gone with its view. */
+    enum class After { Spare, Gone }
+
+    /** Whether the open piece is one of the pool's [ReceiveChunkPool.unreadNow]. */
+    enum class Counted { No, Unread }
+
     /** One more at every opening and at every release: odd while the slice is open, and never the same for two openings. */
     private val turn = AtomicInt(0)
 
@@ -536,6 +683,8 @@ internal class KeptSlice(
     private var length = 0
     private var credit: Credit = Uncounted
     private var wake: LaneWake = NoWake
+    private var counted = Counted.No
+    private var flow = NoFlow
 
     /** The next spare slice of [chunk]; meaningful only while this one is spare. */
     internal var nextSpare: KeptSlice? = null
@@ -545,22 +694,38 @@ internal class KeptSlice(
         length: Int,
         credit: Credit,
         wake: LaneWake,
+        counted: Counted,
+        of: Backlog,
     ) {
         view.setLimit(offset + length)
         view.position(offset)
         this.length = length
         this.credit = credit
         this.wake = wake
+        this.counted = counted
+        flow = of
         turn.store(turn.load() + 1)
     }
 
+    /** Whether the holder may keep the piece past its read; else it is to copy it ([ReceiveChunkPool.takeOver]). */
+    fun mayBeKept(): Boolean = pool.takeOver(chunk)
+
     override fun payCreditNow() {
         // The holder calls this before it releases the slice, itself or on a thread it handed the slice to: the release that follows
-        // then reads Uncounted and pays nothing.
+        // then reads Uncounted and pays nothing, and the piece is the holder's to bound.
+        if (counted == Counted.Unread) {
+            counted = Counted.No
+            isRead(flow)
+        }
         val to = credit
         if (to === Uncounted) return
         credit = Uncounted
         to.released(length.bytes, wake)
+    }
+
+    private fun isRead(of: Backlog) {
+        if (of !== NoFlow) of.read()
+        pool.pieceRead()
     }
 
     override fun freeNativeMemory() = release()
@@ -575,8 +740,15 @@ internal class KeptSlice(
         val bytes = length
         val to = credit
         val wakes = wake
-        chunk.pushSpare(this)
+        val wasUnread = counted == Counted.Unread
+        val of = flow
+        when (after) {
+            After.Spare -> chunk.pushSpare(this)
+            After.Gone -> freeView()
+        }
         chunk.release()
+        // Before the credit: the lane that takes it looks at how many pieces are left.
+        if (wasUnread) isRead(of)
         if (to !== Uncounted) to.released(bytes.bytes, wakes)
     }
 }
@@ -585,3 +757,6 @@ internal class KeptSlice(
 private val Uncounted = Credit()
 
 private val NoWake = LaneWake { }
+
+/** Of a piece kept for no flow: never counted on. */
+private val NoFlow = Backlog()

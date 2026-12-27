@@ -21,17 +21,20 @@ import com.ditchoom.buffer.pool.runCountOf
 import com.ditchoom.io.chunk.ChunkMemory
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.LentBytes
+import com.ditchoom.io.chunk.Packing
 import com.ditchoom.io.chunk.ReceiveChunk
 import com.ditchoom.io.chunk.ReceiveChunkPool
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.SpecRef
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.render
+import com.ditchoom.sansio.Backlog
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -111,6 +114,9 @@ sealed class Spin(
     override val at: FrameKind get() = FrameKind.None
     override val evidence: Evidence get() = Evidence.None
 
+    /** Our own machine's bug: the peer broke nothing. */
+    override val kind: FailureKind get() = FailureKind.unexpected
+
     override fun toString(): String = render()
 
     private companion object {
@@ -179,13 +185,13 @@ internal class DriverLane(
     private lateinit var rxReadView: PlatformBuffer
 
     // Sized to the chunks that exist (a few), grown by [roomForView] as the pool creates more: a pool of a hundred chunks costs nothing idle.
-    private var laneViews = arrayOfNulls<PlatformBuffer>(minOf(pool.capacity, FIRST_VIEWS))
-    private var readViews = arrayOfNulls<PlatformBuffer>(minOf(pool.capacity, FIRST_VIEWS))
-    private var viewOwners = arrayOfNulls<ReceiveChunk>(minOf(pool.capacity, FIRST_VIEWS))
+    private var laneViews = arrayOfNulls<PlatformBuffer>(minOf(pool.slots, FIRST_VIEWS))
+    private var readViews = arrayOfNulls<PlatformBuffer>(minOf(pool.slots, FIRST_VIEWS))
+    private var viewOwners = arrayOfNulls<ReceiveChunk>(minOf(pool.slots, FIRST_VIEWS))
 
     private fun roomForView(i: Int) {
         if (i < laneViews.size) return
-        val size = minOf(pool.capacity, maxOf(i + 1, laneViews.size * 2))
+        val size = minOf(pool.slots, maxOf(i + 1, laneViews.size * 2))
         laneViews = laneViews.copyOf(size)
         readViews = readViews.copyOf(size)
         viewOwners = viewOwners.copyOf(size)
@@ -194,6 +200,10 @@ internal class DriverLane(
     private var head = 0
     private var tail = 0
     private var fresh = 0
+
+    /** The chunk a lazy link let go of last, filled up to [partTail]; meaningful while that is not 0. The lane does not hold it. */
+    private lateinit var part: ReceiveChunk
+    private var partTail = 0
     private var want: Want = Want.More
     private var holding = Holding.Offering
 
@@ -230,7 +240,7 @@ internal class DriverLane(
             override fun take(): WriteBuffer {
                 if (rx == null) {
                     enterTake()
-                    adopt(acquire() ?: throw ReadGrantedWithNoChunk())
+                    if (!readOnInPart()) adopt(acquire() ?: throw ReadGrantedWithNoChunk())
                 }
                 rxReadView.setLimit(rxReadView.capacity)
                 rxReadView.position(tail)
@@ -342,6 +352,14 @@ internal class DriverLane(
     // What the machine reads: [rxView], with slices of it lent for the call that takes them. One for the lane's life.
     private val lent = LentBytes(Leases.stripe())
 
+    // Made when a flow's first piece is kept (HTTP and tunnels): a connection that keeps none never pays for it. The lane only.
+    private lateinit var packingMade: Packing
+
+    private fun packing(): Packing {
+        if (!::packingMade.isInitialized) packingMade = Packing(pool, wake)
+        return packingMade
+    }
+
     private val inlet =
         object : Inlet {
             override val bytes: ReadBuffer get() = lent
@@ -357,6 +375,36 @@ internal class DriverLane(
             ): ByteSegments {
                 val at = keepAt(length)
                 return rx!!.keep(at, length, credit, wake).also { rxView.position(at + length) }
+            }
+
+            override fun keep(
+                length: Int,
+                credit: Credit,
+                backlog: Backlog,
+            ): ByteSegments {
+                val at = keepAt(length)
+                if (length == 0 || packing().leaves(length, backlog) || !packing().hasRoom(length, backlog)) {
+                    return rx!!.keepUnread(at, length, credit, wake, backlog).also { rxView.position(at + length) }
+                }
+                val piece = packing().pack(rxView, at, length, credit, backlog)
+                rxView.position(at + piece.size.inWholeBytes.toInt())
+                return piece
+            }
+
+            override fun gather(
+                length: Int,
+                backlog: Backlog,
+            ): Int {
+                val at = keepAt(length)
+                if (!packing().gathers(length, backlog)) return 0
+                val taken = packing().gather(rxView, at, length, backlog)
+                rxView.position(at + taken)
+                return taken
+            }
+
+            override fun keepForReader(length: Int): ByteSegments {
+                val at = keepAt(length)
+                return rx!!.keepUnread(at, length).also { rxView.position(at + length) }
             }
 
             private fun keepAt(length: Int): Int {
@@ -448,6 +496,11 @@ internal class DriverLane(
     private fun letGoOfEmptyChunk() {
         val current = rx ?: return
         if (!lazyReads || reading != Io.Idle || tail != head || phase != LanePhase.Open) return
+        // A one-off chunk is as large as what it was made for.
+        if (!viewsLoose && rxView.capacity - tail >= maxOf(1, rxView.capacity / WORTH_READING_INTO)) {
+            part = current
+            partTail = tail
+        }
         current.release()
         rx = null
         head = 0
@@ -455,8 +508,23 @@ internal class DriverLane(
     }
 
     /**
+     * The next read goes on in the chunk that was let go of last while a kept slice holds that anyway and it has room, so reads that
+     * are kept share one. False when it went back, or is full.
+     */
+    private fun readOnInPart(): Boolean {
+        val at = partTail
+        partTail = 0
+        if (at == 0 || !part.retainIfHeld()) return false
+        rx = part
+        setViews(part, pooled = true)
+        head = at
+        tail = at
+        return true
+    }
+
+    /**
      * Asks for the next read when one is due: answers [Grant.Go] with [readInto] ready, [Grant.Starved] when every
-     * chunk is held (a release posts [RECYCLED]), or [Grant.No]. May end the link with an overrun.
+     * chunk is held or as many pieces are unread as may be (a release posts [RECYCLED]), or [Grant.No]. May end the link with an overrun.
      */
     fun grantRead(now: Nanos): Grant {
         val grant = grantReadNow(now)
@@ -469,7 +537,7 @@ internal class DriverLane(
         return grant
     }
 
-    /** Whether the last ask for a read found every receive chunk held: nothing the peer sends can arrive. The machine sees it at [Outlet.readsStarved]. */
+    /** Whether the last ask for a read found every receive chunk held, or too many pieces unread: nothing the peer sends can arrive. The machine sees it at [Outlet.readsStarved]. */
     private var starved = false
 
     private fun grantReadNow(now: Nanos): Grant {
@@ -477,7 +545,11 @@ internal class DriverLane(
         // Stopped: read on, dropping what comes, to see the peer finish.
         val atLeast =
             when (input) {
-                Input.Open -> if (inputHeld()) return Grant.No else want.fold({ 1 }, { it.toIntClamped() }, { 1 }, { 1 })
+                Input.Open -> {
+                    if (inputHeld()) return Grant.No
+                    if (!pool.takesPieces()) return Grant.Starved
+                    want.fold({ 1 }, { it.toIntClamped() }, { 1 }, { 1 })
+                }
                 Input.Stopped -> 1
                 else -> return Grant.No
             }
@@ -574,6 +646,9 @@ internal class DriverLane(
         const val TOOK = 32
         const val NEVER = Long.MAX_VALUE
         private const val FIRST_VIEWS = 4
+
+        /** A chunk is read on into while at least this part of it is free: what kept slices pin is at most 16/15 of what was read. */
+        private const val WORTH_READING_INTO = 16
         private const val WAITING = 0
         private const val TAKING = 1
         private const val TRIMMING = 2

@@ -10,18 +10,19 @@ import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.io.chunk.CopiesInto
+import com.ditchoom.io.chunk.HandsOver
 import com.ditchoom.io.chunk.HeldChunk
 import com.ditchoom.io.chunk.HeldFrames
 import com.ditchoom.io.chunk.LeaseTable
 import com.ditchoom.io.chunk.Leases
-import com.ditchoom.io.chunk.LentKeeper
 import com.ditchoom.io.chunk.NoLookToWaitFor
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.ReadTurn
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.chunk.UnusedBytes
-import com.ditchoom.io.chunk.copiesInto
 import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -58,6 +59,7 @@ open class ChunkedReads(
     private val memory: BufferFactory = BufferPool.io,
 ) : ScopedReads(),
     ThrownFailures {
+    final override val keepsIn: BufferFactory get() = memory
     private val stripe = leases.stripe()
 
     // Everything below belongs to whoever has the turn.
@@ -66,8 +68,22 @@ open class ChunkedReads(
     private val turn = ReadTurn(held)
 
     // A block that keeps what it was lent takes the link's own buffer when the link lets it go, and a copy otherwise.
-    private val copies = copiesInto(memory)
-    private val keeper = LentKeeper { bytes -> held.handOver() ?: copies.keep(bytes) }
+    private lateinit var copiesMade: CopiesInto
+
+    private fun copies(): CopiesInto {
+        if (!::copiesMade.isInitialized) copiesMade = CopiesInto(memory)
+        return copiesMade
+    }
+
+    private val keeper =
+        object : HandsOver {
+            override fun handOverTo(kept: MutableList<ByteSegments>): Boolean {
+                kept += held.handOver() ?: return false
+                return true
+            }
+
+            override fun keep(bytes: ReadBuffer): ByteSegments = held.handOver() ?: copies().keep(bytes)
+        }
     private val frames = HeldFrames()
     private val unused = UnusedBytes()
 
@@ -156,7 +172,9 @@ open class ChunkedReads(
     ): Any {
         val gate = turn.gate
         // Both are tail calls: a wait on the link allocates no continuation of its own.
-        return if (gate === NoLookToWaitFor) source.next(timeLeft(policy)) else lookEnded(gate)
+        if (gate !== NoLookToWaitFor) return lookEnded(gate)
+        held.waitsForMore()
+        return source.next(timeLeft(policy))
     }
 
     /** The read started during a half-close's look: it waits for the look's end, a bounded wait that no deadline cuts. */
@@ -348,7 +366,7 @@ open class ChunkedReads(
     fun lookForLoss(): LinkLoss {
         if (turn.startLook()) {
             try {
-                more()
+                more(source.look())
             } finally {
                 turn.finish()
             }
@@ -452,9 +470,9 @@ open class ChunkedReads(
             end
         }
 
-    /** One look at the link: this once there is something new (bytes, or its end in [ending]), else why not, or [NotNow]. */
-    private fun more(): Any =
-        when (val got = source.now()) {
+    /** What the link has now, [got]: this once there is something new (bytes, or its end in [ending]), else why not, or [NotNow]. */
+    private fun more(got: Any = source.now()): Any =
+        when (got) {
             is ReadBuffer ->
                 this.also {
                     counted(got)
@@ -503,6 +521,7 @@ open class ChunkedReads(
             var got: Any = NotNow
             try {
                 while (got === NotNow) {
+                    held.waitsForMore()
                     val left = if (deadline.isInfinite()) deadline else leftOf(deadline, began)
                     // Only a wait with nothing held can be decoded for: the frame the thread reads is then the first one held.
                     if (ask != null) source.placing(if (held.remaining == 0) ask else null)

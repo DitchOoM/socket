@@ -58,7 +58,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * What the library RETAINS for a connection that has connected, echoed one byte and gone idle: the live heap and direct
+ * What the library RETAINS for a connection that has connected, echoed one byte and gone idle: the live heap and native
  * memory (read after a collection) as a slope between [FEW] and [MANY] idle connections, so what the process holds before
  * the first connection (loops, pools, class loading) is no part of it. The other end is a JVM of its own
  * ([RetainedPeer]), so only the measured side's connections are in this process. Run by `:tcp:retainedMemoryTest`, kept out
@@ -75,7 +75,7 @@ class RetainedMemoryTest {
     private class Case(
         val name: String,
         val gateHeapPerConnection: Long,
-        val gateDirectPerConnection: Long,
+        val gateNativePerConnection: Long,
     )
 
     private class Peer(
@@ -135,40 +135,40 @@ class RetainedMemoryTest {
     // ---- the cases -------------------------------------------------------------------------------------------------
 
     @Test
-    fun tcpClientIdle() = clientCase(Case("tcp-client-idle", GATE_TCP_CLIENT_HEAP, GATE_PLAIN_DIRECT), tls = false, parkedRead = false)
+    fun tcpClientIdle() = clientCase(Case("tcp-client-idle", GATE_TCP_CLIENT_HEAP, GATE_PLAIN_NATIVE), tls = false, parkedRead = false)
 
     @Test
     fun tcpClientParkedRead() =
-        clientCase(Case("tcp-client-parked-read", GATE_TCP_CLIENT_PARKED_HEAP, GATE_PLAIN_DIRECT), tls = false, parkedRead = true)
+        clientCase(Case("tcp-client-parked-read", GATE_TCP_CLIENT_PARKED_HEAP, GATE_PLAIN_NATIVE), tls = false, parkedRead = true)
 
     @Test
-    fun tlsClientIdle() = clientCase(Case("tls-client-idle", GATE_TLS_CLIENT_HEAP, GATE_TLS_IDLE_DIRECT), tls = true, parkedRead = false)
+    fun tlsClientIdle() = clientCase(Case("tls-client-idle", GATE_TLS_CLIENT_HEAP, GATE_TLS_IDLE_NATIVE), tls = true, parkedRead = false)
 
     @Test
     fun tlsClientParkedRead() =
-        clientCase(Case("tls-client-parked-read", GATE_TLS_CLIENT_PARKED_HEAP, GATE_TLS_PARKED_DIRECT), tls = true, parkedRead = true)
+        clientCase(Case("tls-client-parked-read", GATE_TLS_CLIENT_PARKED_HEAP, GATE_TLS_PARKED_NATIVE), tls = true, parkedRead = true)
 
     @Test
     fun tcpServerAcceptedParkedRead() =
-        serverCase(Case("tcp-server-parked-read", GATE_TCP_SERVER_HEAP, GATE_PLAIN_DIRECT), parkedRead = true)
+        serverCase(Case("tcp-server-parked-read", GATE_TCP_SERVER_HEAP, GATE_PLAIN_NATIVE), parkedRead = true)
 
     @Test
     fun tcpServerAcceptedNoRead() =
-        serverCase(Case("tcp-server-no-read", GATE_TCP_SERVER_NO_READ_HEAP, GATE_PLAIN_DIRECT), parkedRead = false)
+        serverCase(Case("tcp-server-no-read", GATE_TCP_SERVER_NO_READ_HEAP, GATE_PLAIN_NATIVE), parkedRead = false)
 
     @Test
     fun tlsServerAcceptedNoRead() =
-        serverCase(Case("tls-server-no-read", GATE_TLS_SERVER_NO_READ_HEAP, GATE_TLS_IDLE_DIRECT), parkedRead = false, tls = true)
+        serverCase(Case("tls-server-no-read", GATE_TLS_SERVER_NO_READ_HEAP, GATE_TLS_IDLE_NATIVE), parkedRead = false, tls = true)
 
     @Test
     fun tlsServerAcceptedParkedRead() =
-        serverCase(Case("tls-server-parked-read", GATE_TLS_SERVER_PARKED_HEAP, GATE_TLS_PARKED_DIRECT), parkedRead = true, tls = true)
+        serverCase(Case("tls-server-parked-read", GATE_TLS_SERVER_PARKED_HEAP, GATE_TLS_PARKED_NATIVE), parkedRead = true, tls = true)
 
     @Test
-    fun sessionClientIdle() = sessionCase(Case("session-client-idle", GATE_SESSION_HEAP, GATE_SESSION_DIRECT), tls = false)
+    fun sessionClientIdle() = sessionCase(Case("session-client-idle", GATE_SESSION_HEAP, GATE_SESSION_NATIVE), tls = false)
 
     @Test
-    fun sessionTlsClientIdle() = sessionCase(Case("session-tls-client-idle", GATE_SESSION_TLS_HEAP, GATE_SESSION_DIRECT), tls = true)
+    fun sessionTlsClientIdle() = sessionCase(Case("session-tls-client-idle", GATE_SESSION_TLS_HEAP, GATE_SESSION_NATIVE), tls = true)
 
     // ---- the measurement -------------------------------------------------------------------------------------------
 
@@ -339,7 +339,7 @@ class RetainedMemoryTest {
         val span = (many - few).toDouble()
         val heap = (atMany.heapBytes - atFew.heapBytes) / span
         val live = (RetainedMeter.liveBytes(manyHistogram) - RetainedMeter.liveBytes(fewHistogram)) / span
-        val direct = (atMany.directBytes - atFew.directBytes) / span
+        val native = (atMany.nativeBytes - atFew.nativeBytes) / span
         val rss = (atMany.rssKb - atFew.rssKb) * 1024 / span
         val nativeCommitted =
             if (atMany.nativeCommittedKb >=
@@ -353,13 +353,13 @@ class RetainedMemoryTest {
         val kernelTcp = if (atMany.kernelSlabKb >= 0) (atMany.kernelSlabKb - atFew.kernelSlabKb) * 1024 / span else Double.NaN
         val firstHeap = (atFew.heapBytes - base.heapBytes) / few.toDouble()
         val summary =
-            "RETAINED ${case.name}: per idle connection, slope $few->$many: live %.1f B, heap %.0f B, direct %.0f B, native(NMT) %.0f B, " +
+            "RETAINED ${case.name}: per idle connection, slope $few->$many: live %.1f B, heap %.0f B, native %.0f B, native(NMT) %.0f B, " +
                 "rss %.0f B, fds %.2f, kernel Slab(both ends, host-wide) %.0f B; first $few from baseline: heap %.0f B " +
                 "(descriptors ${base.descriptors} -> ${atFew.descriptors} -> ${atMany.descriptors})"
-        println(summary.format(live, heap, direct, nativeCommitted, rss, descriptors, kernelTcp, firstHeap))
+        println(summary.format(live, heap, native, nativeCommitted, rss, descriptors, kernelTcp, firstHeap))
         if (report != null) {
             File(report, "${case.name}.txt").writeText(
-                summary.format(live, heap, direct, nativeCommitted, rss, descriptors, kernelTcp, firstHeap) +
+                summary.format(live, heap, native, nativeCommitted, rss, descriptors, kernelTcp, firstHeap) +
                     "\n\nclass histogram, $few -> $many connections:\n" +
                     RetainedMeter.histogramDiff(fewHistogram, manyHistogram, many - few) +
                     "\n\nclass histogram, baseline -> $few connections:\n" +
@@ -380,10 +380,10 @@ class RetainedMemoryTest {
         PerfEvidence.record(
             RetainedMemoryTest::class.java,
             case.name,
-            "direct bytes per idle connection",
-            direct,
+            "native bytes per idle connection",
+            native,
             "bytes",
-            case.gateDirectPerConnection.toDouble(),
+            case.gateNativePerConnection.toDouble(),
         )
         PerfEvidence.record(RetainedMemoryTest::class.java, case.name, "rss bytes per idle connection", rss, "bytes")
         PerfEvidence.record(RetainedMemoryTest::class.java, case.name, "descriptors per idle connection", descriptors, "fds")
@@ -396,8 +396,8 @@ class RetainedMemoryTest {
                 "-Pretained.report=<dir> here and on the last release, and compare the class histograms of the two",
         )
         assertTrue(
-            direct <= case.gateDirectPerConnection,
-            "${case.name}: ${"%.0f".format(direct)} direct bytes per idle connection, gate ${case.gateDirectPerConnection}",
+            native <= case.gateNativePerConnection,
+            "${case.name}: ${"%.0f".format(native)} native bytes per idle connection, gate ${case.gateNativePerConnection}",
         )
     }
 
@@ -464,7 +464,10 @@ class RetainedMemoryTest {
         private const val FEW = 1_000
         private const val MANY = 4_000
         private const val WARM_UP = 40
-        private const val IDLE_MS = 1_500L
+
+        // A connection gives its idle read memory back five to ten seconds after its last read (IdleMemory): before that it is not idle, and what it
+        // still held at the first count hid as much growth at the second (6 KB a connection was seen).
+        private const val IDLE_MS = 11_000L
         private const val LINE_TIMEOUT_SECONDS = 180L
         private const val DIAL_BATCH = 50
 
@@ -487,9 +490,9 @@ class RetainedMemoryTest {
         private const val GATE_TLS_SERVER_PARKED_HEAP = 10_960L // measured 10,896 (10,846 before)
         private const val GATE_SESSION_HEAP = 9_400L // measured 9,334: the bare connection plus the pump and the session
         private const val GATE_SESSION_TLS_HEAP = 15_990L // measured 15,923 (15,871 before), x64 Linux 15,897 before
-        private const val GATE_SESSION_DIRECT = 1_024L // no direct memory: a waiting read and an idle write hold no buffer
-        private const val GATE_PLAIN_DIRECT = 1_024L // measured 0: a plain connection holds no read buffer
-        private const val GATE_TLS_IDLE_DIRECT = 4_096L // measured 0 (was 65,536: the ciphertext buffer, now borrowed from the pool)
-        private const val GATE_TLS_PARKED_DIRECT = 4_096L // measured 0 (was 131,072: a waiting read now takes no chunk)
+        private const val GATE_SESSION_NATIVE = 1_024L // measured -3 and -48: a waiting read and an idle write hold no buffer
+        private const val GATE_PLAIN_NATIVE = 1_024L // measured -57 to 108: a plain connection holds no read buffer
+        private const val GATE_TLS_IDLE_NATIVE = 1_024L // measured -174 and -6
+        private const val GATE_TLS_PARKED_NATIVE = 1_024L // measured 101: a waiting read takes no chunk
     }
 }

@@ -2268,6 +2268,13 @@ project(":quic-quiche") {
                 allocationGatePatterns.filter { it.startsWith("com.ditchoom.quic.quiche.") }.forEach(::includeTestsMatching)
             }
         }
+        // By class file, not by name: a filter that begins with `*` has every class loaded to look for tests, and the meter of these reads
+        // the C allocator through java.lang.foreign, which a JDK 17 launcher does not have.
+        tasks.withType<Test>().matching { it.name != "retainedMemoryTest" }.configureEach {
+            exclude(
+                "com/ditchoom/quic/quiche/retained/**",
+            )
+        }
         tasks.named<Test>("retainedMemoryTest") {
             testClassesDirs = jvmTestTask.testClassesDirs
             classpath = files(Callable { jvmTestTask.classpath })

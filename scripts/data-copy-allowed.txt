@@ -1,0 +1,13 @@
+# Public classes that stay a data class (a generated copy and componentN), each with why.
+# NoDataCopyCheck: every other public class has no `copy`; a class with fields is a @Value class.
+# Format: <package>/<Outer.Name> <reason>
+com.ditchoom.http.h3/Http3Frame.CancelPush buffer-codec's KSP generates the codec only for a data class here (@DispatchOn variants and @ProtocolMessage classes); remove when the codec accepts @Value classes, then these 10 lines go
+com.ditchoom.http.h3/Http3Frame.Data buffer-codec's KSP generates the codec only for a data class here (@DispatchOn variants and @ProtocolMessage classes); remove when the codec accepts @Value classes, then these 10 lines go
+com.ditchoom.http.h3/Http3Frame.GoAway buffer-codec's KSP generates the codec only for a data class here (@DispatchOn variants and @ProtocolMessage classes); remove when the codec accepts @Value classes, then these 10 lines go
+com.ditchoom.http.h3/Http3Frame.Headers buffer-codec's KSP generates the codec only for a data class here (@DispatchOn variants and @ProtocolMessage classes); remove when the codec accepts @Value classes, then these 10 lines go
+com.ditchoom.http.h3/Http3Frame.MaxPushId buffer-codec's KSP generates the codec only for a data class here (@DispatchOn variants and @ProtocolMessage classes); remove when the codec accepts @Value classes, then these 10 lines go
+com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush buffer-codec's KSP generates the codec only for a data class here (@DispatchOn variants and @ProtocolMessage classes); remove when the codec accepts @Value classes, then these 10 lines go
+com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest buffer-codec's KSP generates the codec only for a data class here (@DispatchOn variants and @ProtocolMessage classes); remove when the codec accepts @Value classes, then these 10 lines go
+com.ditchoom.http.h3/Http3Frame.PushPromise buffer-codec's KSP generates the codec only for a data class here (@DispatchOn variants and @ProtocolMessage classes); remove when the codec accepts @Value classes, then these 10 lines go
+com.ditchoom.http.h3/Http3Frame.Settings buffer-codec's KSP generates the codec only for a data class here (@DispatchOn variants and @ProtocolMessage classes); remove when the codec accepts @Value classes, then these 10 lines go
+com.ditchoom.http.h3/Http3Setting buffer-codec's KSP generates the codec only for a data class here (@DispatchOn variants and @ProtocolMessage classes); remove when the codec accepts @Value classes, then these 10 lines go

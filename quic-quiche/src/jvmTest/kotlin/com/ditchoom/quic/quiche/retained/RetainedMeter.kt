@@ -1,19 +1,18 @@
 package com.ditchoom.quic.quiche.retained
 
 import java.io.File
-import java.lang.management.BufferPoolMXBean
 import java.lang.management.ManagementFactory
 import javax.management.ObjectName
 
 /**
- * What this JVM holds, read after the garbage is gone: the live heap, the direct-buffer pool, the resident set, the open
+ * What this JVM holds, read after the garbage is gone: the live heap, what the C allocator has out for us ([MallocInUse]), the resident set, the open
  * descriptors and (where procfs has them) the kernel's socket memory. A reading says nothing alone; the tests take the slope
  * between two counts of idle connections, so what the process holds before any connection is no part of the answer.
  */
 internal object RetainedMeter {
     data class Reading(
         val heapBytes: Long,
-        val directBytes: Long,
+        val nativeBytes: Long,
         val rssKb: Long,
         val descriptors: Long,
         val nativeCommittedKb: Long,
@@ -24,9 +23,6 @@ internal object RetainedMeter {
         /** `/proc/meminfo` Slab in KB (host-wide: socket, inode and file structures of both loopback ends), or -1. */
         val kernelSlabKb: Long,
     )
-
-    private val directPool: BufferPoolMXBean? =
-        ManagementFactory.getPlatformMXBeans(BufferPoolMXBean::class.java).firstOrNull { it.name == "direct" }
 
     private val os = ManagementFactory.getOperatingSystemMXBean() as com.sun.management.UnixOperatingSystemMXBean
 
@@ -58,7 +54,7 @@ internal object RetainedMeter {
         val heap = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
         return Reading(
             heapBytes = heap,
-            directBytes = directPool?.memoryUsed ?: -1,
+            nativeBytes = MallocInUse.ours(diagnostic("vmNativeMemory", "summary", "scale=b")),
             rssKb = rssKb(pid),
             descriptors = os.openFileDescriptorCount,
             nativeCommittedKb = nativeCommittedKb(),

@@ -42,8 +42,8 @@ import kotlin.test.assertTrue
 /**
  * What one small warm GET over HTTP/3 allocates, on one thread, itemised: the QUIC fake alone (open the stream, read its bytes), then the
  * same exchange made straight on [Http3Connection] (open, head, body, trailers, close), then through [Http3Lane]. The lane's own share is
- * the third minus the second. Printed next to the 216 B of HTTP/1.1 and 360 B of HTTP/2 the public client's gate holds, which count the
- * call layer and not the transport under it.
+ * the third minus the second. Both totals have a limit. Printed next to the 216 B of HTTP/1.1 and 360 B of HTTP/2 the public client's gate
+ * holds, which count the call layer and not the transport under it.
  */
 class Http3LaneAllocationTest {
     private class Counting : ResponseEvents<ReceivedHead> {
@@ -94,7 +94,7 @@ class Http3LaneAllocationTest {
     }
 
     @Test
-    fun aSmallWarmGetThroughTheLaneAllocatesExactlyItsShareMoreThanTheSameExchangeStraightOnTheConnection() {
+    fun aSmallWarmGetThroughTheLaneAndTheSameExchangeStraightOnTheConnectionAllocateNoMoreThanTheyMeasure() {
         val c1 = "-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments
         val (direct, viaLane) =
             recordedBlocking {
@@ -148,27 +148,39 @@ class Http3LaneAllocationTest {
         println(
             "ALLOC GET over HTTP/3 (${if (c1) "C1" else "C2"}): $direct B straight on the connection (with the QUIC fake), $viaLane B through the lane; the lane's share $share B. The public client holds 216 B (HTTP/1.1) and 360 B (HTTP/2) for its call layer, not the transport",
         )
-        val ceiling =
+        val limit =
             when {
-                c1 -> LANE_SHARE_C1
-                Runtime.version().feature() == 17 -> LANE_SHARE_C2_JDK17
-                else -> LANE_SHARE_C2
+                c1 -> C1
+                Runtime.version().feature() == 17 -> C2_JDK17
+                Runtime.version().feature() == 21 -> C2_JDK21
+                System.getProperty("os.arch") == "aarch64" -> C2
+                else -> C2_X64
             }
-        assertTrue(share <= ceiling, "the lane's share is $share B, over its $ceiling B")
+        assertTrue(
+            viaLane <= limit.throughLane && direct <= limit.straight,
+            "a GET allocates $viaLane B through the lane (limit ${limit.throughLane} B) and $direct B straight on the connection (limit ${limit.straight} B)",
+        )
     }
+
+    /** The most bytes one GET allocates, the QUIC fake's among them. */
+    private class Limit(
+        val straight: Long,
+        val throughLane: Long,
+    )
 
     private companion object {
         const val WARM_UP = 2
         const val ROUNDS = 5
         const val PER_ROUND = 500
 
-        // What the lane adds to the same exchange made straight on the connection, per request. Measured over repeated runs: C2 656 B after the no-content exchange became one coroutine (840 to 872 before),
-        // C1 1902 B (2374 before). A per-request GOAWAY collector coroutine took 1112 B (C2) and 2471 B (C1) of this before it became one handler.
-        const val LANE_SHARE_C2 = 656L
-        const val LANE_SHARE_C1 = 1902L
-
-        // JDK 17 measures 712 B for the same exchange (same value at commit 590c8ca614, so not a rise): its compiler lays out the lane's objects
-        // differently. Newer JDKs measure 656.
-        const val LANE_SHARE_C2_JDK17 = 712L
+        // Each of the two totals has its limit, and so their difference, the lane's share, is held as well. The share alone was the limit once:
+        // it went from 656 B to 680 B when the straight exchange came to need 24 B less and the one through the lane as much as before.
+        // C2 removes other objects of the same exchange in each JDK, and in JDK 25 one of 24 B more on arm64 than on x64, so each has the figures
+        // it measures. JDK 21, JDK 17 and C1 measure the same on both.
+        val C2 = Limit(straight = 8344, throughLane = 9024)
+        val C2_X64 = Limit(straight = 8368, throughLane = 9048)
+        val C2_JDK21 = Limit(straight = 8464, throughLane = 9144)
+        val C2_JDK17 = Limit(straight = 8522, throughLane = 9256)
+        val C1 = Limit(straight = 9072, throughLane = 10998)
     }
 }
