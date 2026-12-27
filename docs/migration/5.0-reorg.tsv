@@ -1805,7 +1805,7 @@ type	com.ditchoom.sansio.call.Around	com.ditchoom.sansio.call.Interceptor (its m
 type	com.ditchoom.sansio.call.Arounds	com.ditchoom.sansio.call.Interceptors
 report	around(	intercept( (Http.around(x) is Http.intercept(x); an Interceptor implements intercept(call, attempt))
 type	com.ditchoom.sansio.call.CallException	(deleted: a call answers an Outcome and never throws; turn a failure into an exception yourself with orReturn { error(it) })
-type	com.ditchoom.sansio.call.Sent	com.ditchoom.outcome.Outcome<Unit> (a send is Outcome<Unit>: Busy, a Rejected leaf, or the End)
+type	com.ditchoom.sansio.call.Sent	com.ditchoom.outcome.Outcome<Unit> (a send is Outcome<Unit>: Busy, another leaf, or the End)
 type	com.ditchoom.sansio.call.Received	com.ditchoom.outcome.Outcome<R> (a receive is Outcome<R>: the value, or the End)
 type	com.ditchoom.http.client.HttpResult	com.ditchoom.outcome.Outcome (a call answers Outcome<T>)
 type	com.ditchoom.http.client.Http	com.ditchoom.http.client.HttpOrigin (HttpClient.at(origin) gives it; HttpClient.shutdown ends the client)
@@ -1818,15 +1818,15 @@ report	.orThrow(	(deleted: HttpResult and its orThrow are gone; a call answers a
 report	.receiveOrThrow(	(deleted: no throwing form; Exchange.read answers an Outcome, use orReturn or getOrElse)
 report	.receiveEachOrThrow(	(deleted: no throwing form; Exchange.readEach answers an Outcome, use orReturn or getOrElse)
 facade	com.ditchoom.http.client.ResultsKt	(deleted: HttpResult and orThrow are gone, a call answers an Outcome)
-type	com.ditchoom.http.HttpFailure	com.ditchoom.outcome.Failure (an HTTP call's failure is HttpUnavailable, HttpRejected, or the connection's End)
+type	com.ditchoom.http.HttpFailure	com.ditchoom.outcome.Failure (an HTTP call's failure is a com.ditchoom.http.HttpFailure, or the connection's End; every one has a `kind`)
 report	HttpFailure.Answered	com.ditchoom.http.Later or com.ditchoom.http.Refused (their evidence is the lent body, where content was a ReadBuffer)
 report	HttpFailure.Unavailable.NotProcessed	com.ditchoom.http.NotProcessed(code), a class now
 report	HttpFailure.Unavailable.NotConnected	the dial's own failure, as the transport answered it (com.ditchoom.transport.Unreachable)
 report	HttpFailure.Unavailable.Busy	com.ditchoom.outcome.Busy(HttpBusy.Connections)
 report	HttpFailure.Unavailable.Interrupted	the connection's End itself, as the call answers it
-report	HttpFailure.Unavailable.Declined	com.ditchoom.sansio.call.RetryBudgetSpent, or an Unavailable of your own; Attempt.failure(kind) is gone
+report	HttpFailure.Unavailable.Declined	com.ditchoom.sansio.call.RetryBudgetSpent, or a Failure of your own; Attempt.failure(kind) is gone
 report	HttpFailure.Unavailable.Later	com.ditchoom.http.Later(status, hint, evidence)
-report	HttpFailure.Unavailable	com.ditchoom.http.HttpUnavailable
+report	HttpFailure.Unavailable	com.ditchoom.http.HttpFailure (its `kind` says whether trying again helps)
 report	HttpFailure.Closed	the connection's End, as the call answers it (there is no HttpFailure.Closed)
 report	HttpFailure.Rejected.Untrusted	com.ditchoom.transport.Untrusted, the dial's own failure
 report	HttpFailure.Rejected.HeadTooLarge	com.ditchoom.http.HeadTooLarge
@@ -1834,11 +1834,11 @@ report	HttpFailure.Rejected.ContentTooLarge	com.ditchoom.http.ResponseTooLarge (
 report	HttpFailure.Rejected.Refused	com.ditchoom.http.Refused (evidence is the lent body)
 report	HttpFailure.Rejected.Undecodable	com.ditchoom.http.Undecodable (cause is what the decoder threw)
 report	HttpFailure.Rejected.Unsupported	com.ditchoom.http.Unsupported
-report	HttpFailure.Rejected	com.ditchoom.http.HttpRejected
+report	HttpFailure.Rejected	com.ditchoom.http.HttpFailure (its `kind` says whether trying again helps)
 type	com.ditchoom.http.Phase	(deleted: nothing says where a cut exchange was; the call fails with the connection's End)
 type	com.ditchoom.http.ConnectionUse	(deleted: nothing says whether a connection was reused; the call fails with the connection's End)
 type	com.ditchoom.http.h1.H1Code	(deleted: an HTTP/1.1 exchange ends with End.PeerFinished, which carries no code; how the response was delimited is the head's Framing)
-type	com.ditchoom.sansio.FailureKind	(deleted: branch on the failure's type, Unavailable, Rejected or End and their leaves; a Failure has no kind)
+type	com.ditchoom.sansio.FailureKind	com.ditchoom.outcome.FailureKind (alpha16: other cases, the same for every module; ask failure.kind)
 type	com.ditchoom.sansio.EndDetail	(deleted: a leaf holds its own typed fields; an End.Violated has code, spec, at, path and evidence)
 type	com.ditchoom.sansio.KindHasItsOwnLeaf	(deleted: the End.Failed Other leaves it guarded are gone)
 type	com.ditchoom.sansio.FrameKind	com.ditchoom.outcome.FrameKind
@@ -1846,8 +1846,8 @@ type	com.ditchoom.sansio.LimitExceeded	com.ditchoom.outcome.LimitExceeded
 type	com.ditchoom.sansio.Outcome	com.ditchoom.sansio.OpResult (a machine op's result; outcome's Outcome is the call result)
 type	com.ditchoom.sansio.ResetCode	com.ditchoom.outcome.RawCode (the value is wire, not raw; an EndCode is a WireCode or EndCode.None)
 type	com.ditchoom.sansio.ResetCodeOutOfRange	com.ditchoom.outcome.CodeOutOfRange
-type	com.ditchoom.sansio.Failure.Unavailable	com.ditchoom.outcome.Unavailable
-type	com.ditchoom.sansio.Failure.Rejected	com.ditchoom.outcome.Rejected
+type	com.ditchoom.sansio.Failure.Unavailable	com.ditchoom.outcome.Failure (alpha16: ask failure.kind)
+type	com.ditchoom.sansio.Failure.Rejected	com.ditchoom.outcome.Failure (alpha16: ask failure.kind)
 type	com.ditchoom.sansio.Failure.Closed	(deleted: a closed link is an End, com.ditchoom.outcome.End)
 type	com.ditchoom.sansio.ChainedBytes	com.ditchoom.buffer.pool.ByteSegments (read inside the scope; keep with retain())
 report	com.ditchoom.sansio.Kept	com.ditchoom.buffer.pool.ByteSegments, what Inlet.keep answers now; its bytes and release are gone, read inside the scope and keep with retain()
@@ -1857,7 +1857,7 @@ report	End.ByUs.Finished	End.WeFinished
 report	End.ByUs.Reset	End.WeReset(code); close() answers End.WeClosed(code)
 report	End.Failed.Link.Lost	End.Lost(why: LossKind)
 report	End.Failed.Link.Unreachable	not an End: the dial's own failure (com.ditchoom.transport.Unreachable)
-report	End.Failed.Link.Refused	not an End: the dial's own Rejected failure (com.ditchoom.transport.Untrusted, NoCommonProtocol)
+report	End.Failed.Link.Refused	not an End: the dial's own failure (com.ditchoom.transport.Untrusted, NoCommonProtocol)
 report	End.Failed.Link.Other	End.Lost(LossKind.Other), or a LossKind of your own
 report	End.Failed.Protocol.Violation	your protocol's End.Violated type (H1Violation, H2Violation, Http3Violation)
 report	End.Failed.Protocol.Truncated	End.Truncated(at, expectedBytes, receivedBytes)
@@ -2352,3 +2352,32 @@ type	com.ditchoom.socket.quic.QuicConnect.NameNotFound	com.ditchoom.quic.QuicCon
 type	com.ditchoom.quic.QuicConnect.NameNotFound	com.ditchoom.quic.QuicConnect.NameNotResolved (why: TransportFailure.UnknownHost)
 type	com.ditchoom.socket.quic.QuicPreSendHold.ResolvingName	(deleted: a name without an answer in time is UnknownHost.ResolveFailed with ResolveFailure.TimedOut, as TCP answers)
 type	com.ditchoom.quic.QuicPreSendHold.ResolvingName	(deleted: a name without an answer in time is UnknownHost.ResolveFailed with ResolveFailure.TimedOut, as TCP answers)
+type	com.ditchoom.outcome.Unavailable	com.ditchoom.outcome.Failure (alpha16: ask failure.kind; an own failure opts in to ProtocolAuthor and has a kind)
+type	com.ditchoom.outcome.Rejected	com.ditchoom.outcome.Failure (alpha16: ask failure.kind; an own failure opts in to ProtocolAuthor and has a kind)
+type	com.ditchoom.outcome.FailureFacts	com.ditchoom.outcome.Failure (alpha16: `kind` in the place of state, cause and retry)
+type	com.ditchoom.outcome.FailureFacts.Retry	com.ditchoom.outcome.Retry (alpha16: read it as failure.kind.retry)
+type	com.ditchoom.outcome.FailureFacts.Retry.Transient	com.ditchoom.outcome.Retry.Soon
+type	com.ditchoom.outcome.FailureFacts.Retry.OnNetworkChange	com.ditchoom.outcome.Retry.WhenNetworkChanges
+type	com.ditchoom.outcome.FailureFacts.Retry.NotAsIs	com.ditchoom.outcome.Retry.NotAsIs (what a person can change is Retry.AfterUser)
+type	com.ditchoom.outcome.FailureFacts.Retry.PeerSaid	com.ditchoom.outcome.Retry.After
+type	com.ditchoom.outcome.FailureFacts.Retry.PeerSaid.After	com.ditchoom.outcome.Retry.After
+type	com.ditchoom.outcome.FailureFacts.Retry.PeerSaid.Elsewhere	(deleted in alpha16: nothing produced it)
+type	com.ditchoom.outcome.FailureFacts.Cause	com.ditchoom.outcome.FailureKind (alpha16: Trust is NotSecure; Caller is WrongCall or Stopped; Defect is Unexpected)
+type	com.ditchoom.outcome.FailureFacts.State	(deleted in alpha16: nothing read it; whether something was sent is said by the result)
+type	com.ditchoom.outcome.DeliveryAtFailure	com.ditchoom.outcome.Delivery (alpha16: a failure has no delivery; the result says it: NotSent, NoResponse, SentNoAck)
+type	com.ditchoom.outcome.LossCause.ByUnavailable	com.ditchoom.outcome.LossCause.Failed(failure)
+type	com.ditchoom.outcome.LossCause.ByRejected	com.ditchoom.outcome.LossCause.Failed(failure)
+type	com.ditchoom.outcome.ReplayedUnavailable	(deleted in alpha16: a recording reads back as the failure it was, with its kind)
+type	com.ditchoom.outcome.ReplayedRejected	(deleted in alpha16: a recording reads back as the failure it was, with its kind)
+type	com.ditchoom.http.HttpUnavailable	com.ditchoom.http.HttpFailure
+type	com.ditchoom.http.HttpRejected	com.ditchoom.http.HttpFailure
+type	com.ditchoom.file.FileUnavailable	com.ditchoom.file.FileFailure (ask its kind)
+type	com.ditchoom.file.FileRejected	com.ditchoom.file.FileFailure (ask its kind)
+type	com.ditchoom.sansio.SessionUnavailable	com.ditchoom.sansio.SessionFailure
+type	com.ditchoom.sansio.call.CallUnavailable	com.ditchoom.sansio.call.CallFailure
+member	com.ditchoom.transport.TransportFailure.Closed.LinkLost.kind	why (alpha16: kind is the FailureKind now)
+member	com.ditchoom.transport.TransportFailure.Connect.LinkLost.kind	why (alpha16: kind is the FailureKind now)
+member	com.ditchoom.transport.TlsAlert.retryAfter	com.ditchoom.transport.TlsAlert.kindIn(phase), a FailureKind (alpha16)
+member	com.ditchoom.outcome.End.Lost.retry	com.ditchoom.outcome.End.Lost.kind.retry (alpha16)
+member	com.ditchoom.http.api.HttpResult.NotSent.retry	com.ditchoom.http.api.HttpResult.NotSent.kind.retry (alpha16)
+member	com.ditchoom.http.api.HttpResult.NoResponse.retry	com.ditchoom.http.api.HttpResult.NoResponse.kind.retry (alpha16)

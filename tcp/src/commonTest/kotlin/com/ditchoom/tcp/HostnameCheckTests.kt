@@ -2,7 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TlsFault
@@ -118,7 +118,7 @@ class HostnameCheckTests {
     /** [connect] fails for the server's certificate: the reason every platform's TLS refusal of one carries. */
     private suspend fun assertCertificateRefused(connect: suspend () -> HandshakeSeen) {
         val refused = assertFailsWithFailure<TransportFailure.Tls> { connect() }
-        assertEquals(FailureFacts.Cause.Trust, refused.cause, "$refused")
+        assertEquals<FailureKind>(FailureKind.notSecure, refused.kind, "$refused")
     }
 
     private suspend fun TestClients.handshake(

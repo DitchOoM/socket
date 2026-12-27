@@ -189,28 +189,28 @@ class WrapJvmExceptionTests {
     @Test
     fun l10_etimedoutOnReadOrWrite_isPeerUnanswered() {
         val result = english(java.io.IOException("Connection timed out"))
-        assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(result.failure).kind)
+        assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(result.failure).why)
     }
 
     @Test
     fun l8_theKeptIcmpErrnosOnReadOrWrite_arePeerUnanswered() {
         listOf("No route to host", "Network is unreachable", "Host is down").forEach { text ->
             val result = english(java.io.IOException(text))
-            assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(result.failure).kind, text)
+            assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(result.failure).why, text)
         }
     }
 
     @Test
     fun l26_econnabortedOnReadOrWrite_isDestroyedByOs() {
         val result = english(java.io.IOException("Software caused connection abort"))
-        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(result.failure).kind)
+        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(result.failure).why)
     }
 
     @Test
     fun l26b_econnabortedAtConnect_isTheOsDestroyingTheSocketWhileConnecting() {
         val original = java.net.SocketException("Software caused connection abort (connect failed)")
         val result = english(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
-        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Connect.LinkLost>(result.failure).kind)
+        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Connect.LinkLost>(result.failure).why)
         assertSame(original, result.cause)
     }
 

@@ -11,8 +11,9 @@ import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ClosedFault
@@ -101,6 +102,9 @@ private fun TcpConnection.lossSeenByReads(): LinkLoss {
  * TLS completes the final send and sends nothing, neither close_notify nor a FIN (measured, see `NWSocketWrapper`). Nothing was
  * sent; the direction is still open, and ends only when the connection does ([TcpConnection.close] or [TcpConnection.abort]).
  */
-object HalfCloseNotOnTheWire : Rejected {
-    override fun toString(): String = "Failure/Rejected/Tcp/HalfCloseNotOnTheWire"
+@OptIn(ProtocolAuthor::class)
+object HalfCloseNotOnTheWire : Failure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Tcp/HalfCloseNotOnTheWire"
 }

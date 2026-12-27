@@ -1,34 +1,30 @@
 package com.ditchoom.sansio.testkit.contract
 
-import com.ditchoom.outcome.Delivery
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureException
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
 class FailureTreeContractTest {
-    private sealed interface Sample : FailureFacts {
+    @OptIn(ProtocolAuthor::class)
+    private sealed interface Sample : Failure {
         val text: String
 
         data object Refused : Sample {
             override val text = "refused"
-            override val state = FailureFacts.State.NeverOpened
-            override val cause = FailureFacts.Cause.Peer
-            override val retry = FailureFacts.Retry.Transient
+            override val kind get() = FailureKind.noConnection
         }
 
         data object Reset : Sample {
             override val text = "reset"
-            override val state = FailureFacts.State.Ended(Delivery.Undelivered.SentNoAck)
-            override val cause = FailureFacts.Cause.Network
-            override val retry = FailureFacts.Retry.OnNetworkChange
+            override val kind get() = FailureKind.noConnection
         }
 
         data object Misuse : Sample {
             override val text = "misuse"
-            override val state = FailureFacts.State.StillUsable(Delivery.Undelivered.NotSent)
-            override val cause = FailureFacts.Cause.Caller
-            override val retry = FailureFacts.Retry.NotAsIs
+            override val kind get() = FailureKind.wrongCall
         }
     }
 
@@ -42,60 +38,32 @@ class FailureTreeContractTest {
     // Anonymous, so the test runner does not pick the contract's own tests up on a deliberately bad tree.
     private fun good(): FailureTreeContract =
         object : FailureTreeContract() {
-            override val leaves: List<FailureFacts> = listOf(Sample.Refused, Sample.Reset, Sample.Misuse)
+            override val leaves: List<Failure> = listOf(Sample.Refused, Sample.Reset, Sample.Misuse)
 
-            override fun isOpenPhase(leaf: FailureFacts): Boolean = leaf == Sample.Refused
+            override fun exceptionOf(leaf: Failure): Throwable = SampleException(leaf as Sample)
 
-            override fun exceptionOf(leaf: FailureFacts): Throwable = SampleException(leaf as Sample)
-
-            override fun messageOf(leaf: FailureFacts): String = (leaf as Sample).text
+            override fun messageOf(leaf: Failure): String = (leaf as Sample).text
         }
-
-    private data object RetriedCaller : FailureFacts {
-        override val state = FailureFacts.State.StillUsable(Delivery.Undelivered.NotSent)
-        override val cause = FailureFacts.Cause.Caller
-        override val retry = FailureFacts.Retry.Transient
-    }
-
-    private data object OpenClaimedLate : FailureFacts {
-        override val state = FailureFacts.State.NeverOpened
-        override val cause = FailureFacts.Cause.Peer
-        override val retry = FailureFacts.Retry.Transient
-    }
 
     private fun bad(): FailureTreeContract =
         object : FailureTreeContract() {
-            override val leaves: List<FailureFacts> = listOf(RetriedCaller, OpenClaimedLate)
+            override val leaves: List<Failure> = listOf(Sample.Refused)
 
-            override fun isOpenPhase(leaf: FailureFacts): Boolean = false
+            override fun exceptionOf(leaf: Failure): Throwable = Exception()
 
-            override fun exceptionOf(leaf: FailureFacts): Throwable = Exception()
-
-            override fun messageOf(leaf: FailureFacts): String = ""
+            override fun messageOf(leaf: Failure): String = ""
         }
 
     @Test
     fun aConformingTreePasses() {
         val good = good()
         good.theTreeHasLeaves()
-        good.everyLeafHasFactsThroughItsException()
-        good.callerAndDefectAreNeverRetriedAsTheyAre()
-        good.neverOpenedIsOnlyForOpenPhaseLeaves()
+        good.everyLeafComesBackFromItsException()
         good.theMessageComesFromTheFailure()
     }
 
     @Test
-    fun aRetriedCallerFailureIsCaught() {
-        assertFailsWith<AssertionError> { bad().callerAndDefectAreNeverRetriedAsTheyAre() }
-    }
-
-    @Test
-    fun aNeverOpenedLeafOutsideTheOpenPhaseIsCaught() {
-        assertFailsWith<AssertionError> { bad().neverOpenedIsOnlyForOpenPhaseLeaves() }
-    }
-
-    @Test
     fun anExceptionThatDoesNotHandItsFailureBackIsCaught() {
-        assertFailsWith<AssertionError> { bad().everyLeafHasFactsThroughItsException() }
+        assertFailsWith<AssertionError> { bad().everyLeafComesBackFromItsException() }
     }
 }

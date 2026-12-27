@@ -1,7 +1,9 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.Value
 import kotlin.jvm.JvmInline
 
@@ -113,39 +115,52 @@ inline fun <R, T : R> ScopedRead<T>.getOrElse(onNoData: (ScopedRead.NoData) -> R
 
 /** Why a receive refused a frame: the frame cannot work as sent, so a read that ends with it is an end whose cause it is. */
 @InternalQuicApi
-sealed interface QuicFrameFailure : Rejected {
+@OptIn(ProtocolAuthor::class)
+sealed interface QuicFrameFailure : Failure {
     /** The frame declares [declaredBytes], more than the [capBytes] the stream holds to assemble one. */
     @Value
     class Oversized(
         val declaredBytes: ByteCount,
         val capBytes: ByteCount,
-    ) : QuicFrameFailure
+    ) : QuicFrameFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+    }
 
     /** [capBytes] are held and the decoder still cannot tell the frame's size. */
     @Value
     class Unsized(
         val capBytes: ByteCount,
-    ) : QuicFrameFailure
+    ) : QuicFrameFailure {
+        override val kind: FailureKind get() = FailureKind.peerBroken
+    }
 
     /** The decoder rejected the frame's bytes with [rejection]. */
     @Value
     class Rejected(
         val rejection: Exception,
-    ) : QuicFrameFailure
+    ) : QuicFrameFailure {
+        override val kind: FailureKind get() = FailureKind.peerBroken
+    }
 
     /** The decoder has no way to find a frame's end in a stream. */
-    data object Unframed : QuicFrameFailure
+    data object Unframed : QuicFrameFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+    }
 
     /** The receive's bound, [boundBytes], is outside one to the [mostBytes] a stream holds for one frame. */
     @Value
     class BoundOutOfRange(
         val boundBytes: ByteCount,
         val mostBytes: ByteCount,
-    ) : QuicFrameFailure
+    ) : QuicFrameFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+    }
 
     /** The peer finished the stream with [heldBytes] of an incomplete frame. */
     @Value
     class Truncated(
         val heldBytes: ByteCount,
-    ) : QuicFrameFailure
+    ) : QuicFrameFailure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 }

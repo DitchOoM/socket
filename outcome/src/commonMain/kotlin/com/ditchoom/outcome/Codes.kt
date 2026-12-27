@@ -8,8 +8,13 @@ import kotlin.jvm.JvmInline
  * protocol is named here: a transport without codes says [None], a protocol with them implements [WireCode].
  */
 public sealed interface EndCode {
+    /** What an end by the peer with this code means to the caller. */
+    public val kind: FailureKind
+
     /** This transport carries no code, so there is nothing to put in a [WireCode]. */
     public object None : EndCode {
+        override val kind: FailureKind get() = FailureKind.noConnection
+
         override fun toString(): String = "EndCode.None"
     }
 }
@@ -24,6 +29,12 @@ public interface WireCode : EndCode {
 
     /** The code's name, as the protocol's specification spells it (`CANCEL`, `H3_REQUEST_CANCELLED`). */
     public val name: String
+
+    /**
+     * [FailureKind.NoConnection] unless the protocol says otherwise: its "too busy" is [FailureKind.Busy], its "you may not" is
+     * [FailureKind.Declined], and without that a client that was sent away for good dials for ever.
+     */
+    override val kind: FailureKind get() = FailureKind.noConnection
 }
 
 /**
@@ -35,9 +46,12 @@ public fun interface CodeDecoder {
 }
 
 /** A code with no protocol attached. [name] is `RAW` and the number is in [toString]. */
-public class RawCode(
+public class RawCode private constructor(
     override val wire: Long,
+    override val kind: FailureKind,
 ) : WireCode {
+    public constructor(wire: Long) : this(wire, FailureKind.noConnection)
+
     init {
         if (wire !in 0..MAX) throw CodeOutOfRange(wire)
     }
@@ -53,6 +67,13 @@ public class RawCode(
     public companion object {
         /** The largest code any protocol here carries: 2^62 - 1, a QUIC variable-length integer. */
         public const val MAX: Long = (1L shl 62) - 1
+
+        /** The code [wire] as a recording kept it, with the [kind] its protocol gave it. */
+        @InternalOutcomeApi
+        public fun recorded(
+            wire: Long,
+            kind: FailureKind,
+        ): RawCode = RawCode(wire, kind)
     }
 }
 

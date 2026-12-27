@@ -2,7 +2,8 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.Unreachable
@@ -24,7 +25,7 @@ class AppleTlsAlertFoldingTests {
             for (tls in listOf(TlsConfig.Insecure, TlsConfig.Default)) {
                 val refused = assertIs<Unreachable>(dialToAServerAnsweringWith(42, tls), "$tls")
                 assertIs<TlsFault.HandshakeFailed>(refused.why, "$tls: ${refused.why}")
-                assertEquals<FailureFacts.Retry>(FailureFacts.Retry.Transient, refused.retry, "$tls")
+                assertEquals<Retry>(Retry.Soon, refused.kind.retry, "$tls")
             }
         }
 

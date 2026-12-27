@@ -30,9 +30,8 @@ class ExhaustiveWhenTests {
 
     private fun group(f: Failure): String =
         when (f) {
-            is Unavailable -> "unavailable"
-            is Rejected -> "rejected"
             is End -> "end"
+            else -> "another family's"
         }
 
     private fun who(e: End): String =
@@ -87,8 +86,7 @@ class ExhaustiveWhenTests {
 
     @Test
     fun everyLevelIsExhaustive() {
-        assertEquals("unavailable", group(Busy(BusyKind.Queue)))
-        assertEquals("rejected", group(TooLarge(2, 1)))
+        assertEquals("another family's", group(Busy(BusyKind.Queue)))
         assertEquals("end", group(End.PeerFinished))
         assertEquals("peer", who(End.PeerFinished))
         assertEquals("us", who(End.WeFinished))

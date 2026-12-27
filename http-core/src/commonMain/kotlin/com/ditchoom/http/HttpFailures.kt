@@ -5,21 +5,25 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Evidenced
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Limit
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.Wait
 import com.ditchoom.outcome.describe
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.FieldName
 import kotlin.time.Duration
 
 /**
- * Why an HTTP call got no answer now, and the same call may get one later. Generic code (retry, breakers, metrics)
- * branches on [Unavailable]; HTTP code on these leaves. A call whose connection ended under it fails with that
- * connection's [com.ditchoom.outcome.End] itself, and one whose dial failed with what the transport said.
+ * Why an HTTP call has no answer that is a success, where it is HTTP that says so. What to do about it is its [kind]. A call whose
+ * connection ended under it fails with that connection's [com.ditchoom.outcome.End] itself, and one whose dial failed with what the
+ * transport said.
  */
 @ExperimentalHttpApi
-public sealed interface HttpUnavailable : Unavailable
+@OptIn(ProtocolAuthor::class)
+public sealed interface HttpFailure : Failure
 
 /**
  * The peer did not act on the request, and may have said so with [code] (HTTP/2 or HTTP/3 GOAWAY past it,
@@ -29,8 +33,10 @@ public sealed interface HttpUnavailable : Unavailable
 @ExperimentalHttpApi
 public class NotProcessed(
     public val code: EndCode,
-) : HttpUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Http/NotProcessed(code=${code.describe()})"
+) : HttpFailure {
+    override val kind: FailureKind get() = code.kind
+
+    override fun toString(): String = "Failure/Http/NotProcessed(code=${code.describe()})"
 }
 
 /** Which wait of a call went silent: for the response head, for the next piece of the response content, or for the server to take more of the request content. */
@@ -68,8 +74,10 @@ public sealed interface SilentWait {
 public class Silent(
     public val wait: SilentWait,
     public val limit: Duration,
-) : HttpUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Http/Silent(wait=$wait, limit=$limit)"
+) : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.tooSlow
+
+    override fun toString(): String = "Failure/Http/Silent(wait=$wait, limit=$limit)"
 }
 
 /**
@@ -81,9 +89,11 @@ public class Later(
     public val status: Status,
     public val hint: RetryHint,
     override val evidence: Evidence,
-) : HttpUnavailable,
+) : HttpFailure,
     Evidenced {
-    override fun toString(): String = "Failure/Unavailable/Http/Later(status=$status, hint=$hint, body=$evidence)"
+    override val kind: FailureKind get() = kindOf(status, hint.wait)
+
+    override fun toString(): String = "Failure/Http/Later(status=$status, hint=$hint, body=$evidence)"
 }
 
 /** When a server that asked to try later said to (`Retry-After`, RFC 9110 section 10.2.3). */
@@ -102,10 +112,6 @@ public sealed interface RetryHint {
     }
 }
 
-/** Why an HTTP call cannot succeed as asked: do not repeat it unchanged. */
-@ExperimentalHttpApi
-public sealed interface HttpRejected : Rejected
-
 /**
  * The server answered [status], neither a success nor one that asks to try later. [evidence] is the response's body, as
  * far as the client's evidence limits keep it.
@@ -114,9 +120,11 @@ public sealed interface HttpRejected : Rejected
 public class Refused(
     public val status: Status,
     override val evidence: Evidence,
-) : HttpRejected,
+) : HttpFailure,
     Evidenced {
-    override fun toString(): String = "Failure/Rejected/Http/Refused(status=$status, body=$evidence)"
+    override val kind: FailureKind get() = kindOf(status, Wait.Unstated)
+
+    override fun toString(): String = "Failure/Http/Refused(status=$status, body=$evidence)"
 }
 
 /** The request's head is larger than [which] allows: [asked] where [allowed] is the bound. */
@@ -125,14 +133,16 @@ public class HeadTooLarge(
     public val which: Limit,
     public val asked: Long,
     public val allowed: Long,
-) : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/HeadTooLarge(which=$which, asked=$asked, allowed=$allowed)"
+) : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Http/HeadTooLarge(which=$which, asked=$asked, allowed=$allowed)"
 }
 
 /** Why a response's content cannot be the call's value: no decoder can read it, or it is more than the client holds for one. [evidence] is its start. */
 @ExperimentalHttpApi
 public sealed interface ContentUnreadable :
-    HttpRejected,
+    HttpFailure,
     Evidenced
 
 /**
@@ -145,7 +155,9 @@ public class ResponseTooLarge(
     public val allowed: ByteCount,
     override val evidence: Evidence,
 ) : ContentUnreadable {
-    override fun toString(): String = "Failure/Rejected/Http/ResponseTooLarge(allowed=$allowed, content=$evidence)"
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Http/ResponseTooLarge(allowed=$allowed, content=$evidence)"
 }
 
 /**
@@ -165,12 +177,14 @@ public sealed interface Undecodable : ContentUnreadable {
         override val cause: Throwable,
         override val evidence: Evidence,
     ) : Undecodable {
+        override val kind: FailureKind get() = FailureKind.peerBroken
+
         // The same cause (the exception object) and the same kept bytes: for a test of an application.
         override fun equals(other: Any?): Boolean = other is Corrupt && other.cause == cause && other.evidence == evidence
 
         override fun hashCode(): Int = cause.hashCode() * 31 + evidence.hashCode()
 
-        override fun toString(): String = "Failure/Rejected/Http/Undecodable/Corrupt(cause=${cause::class.simpleName}, content=$evidence)"
+        override fun toString(): String = "Failure/Http/Undecodable/Corrupt(cause=${cause::class.simpleName}, content=$evidence)"
     }
 
     /**
@@ -182,13 +196,14 @@ public sealed interface Undecodable : ContentUnreadable {
         override val cause: Throwable,
         override val evidence: Evidence,
     ) : Undecodable {
+        override val kind: FailureKind get() = FailureKind.peerBroken
+
         // The same cause (the exception object) and the same kept bytes: for a test of an application.
         override fun equals(other: Any?): Boolean = other is WrongFormat && other.cause == cause && other.evidence == evidence
 
         override fun hashCode(): Int = cause.hashCode() * 31 + evidence.hashCode()
 
-        override fun toString(): String =
-            "Failure/Rejected/Http/Undecodable/WrongFormat(cause=${cause::class.simpleName}, content=$evidence)"
+        override fun toString(): String = "Failure/Http/Undecodable/WrongFormat(cause=${cause::class.simpleName}, content=$evidence)"
     }
 }
 
@@ -199,12 +214,14 @@ public sealed interface Undecodable : ContentUnreadable {
 @ExperimentalHttpApi
 public class BadUrl(
     public val problem: UrlProblem,
-) : HttpRejected {
+) : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
     override fun equals(other: Any?): Boolean = other is BadUrl && other.problem == problem
 
     override fun hashCode(): Int = problem.hashCode()
 
-    override fun toString(): String = "Failure/Rejected/Http/BadUrl(problem=$problem)"
+    override fun toString(): String = "Failure/Http/BadUrl(problem=$problem)"
 }
 
 /**
@@ -214,12 +231,14 @@ public class BadUrl(
 @ExperimentalHttpApi
 public class NoCodecFor(
     public val type: String,
-) : HttpRejected {
+) : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
     override fun equals(other: Any?): Boolean = other is NoCodecFor && other.type == type
 
     override fun hashCode(): Int = type.hashCode()
 
-    override fun toString(): String = "Failure/Rejected/Http/NoCodecFor(type=$type)"
+    override fun toString(): String = "Failure/Http/NoCodecFor(type=$type)"
 }
 
 /** Neither HTTP/3 nor TCP reached the origin: [http3] and [tcp] say why each did not. Nothing of the request was sent. */
@@ -227,32 +246,52 @@ public class NoCodecFor(
 public class NeitherConnected(
     public val http3: Failure,
     public val tcp: Failure,
-) : HttpUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Http/NeitherConnected(http3=$http3, tcp=$tcp)"
+) : HttpFailure {
+    /** TCP's, the way that most networks let through, unless only HTTP/3's gives hope. */
+    override val kind: FailureKind
+        get() = if (tcp.kind.retry === Retry.NotAsIs && http3.kind.retry !== Retry.NotAsIs) http3.kind else tcp.kind
+
+    override fun toString(): String = "Failure/Http/NeitherConnected(http3=$http3, tcp=$tcp)"
 }
 
 /** The server sent more than [limit] interim heads (1xx) for one request and no final one: the client ended the wait. */
 @ExperimentalHttpApi
 public class TooManyInterimHeads(
     public val limit: Int,
-) : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/TooManyInterimHeads(limit=$limit)"
+) : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.peerBroken
+
+    override fun toString(): String = "Failure/Http/TooManyInterimHeads(limit=$limit)"
 }
 
 /** The connection's version cannot carry the request (a trailer to an HTTP/1.0 peer, CONNECT-UDP over HTTP/1.1). */
 @ExperimentalHttpApi
 public class Unsupported(
     public val version: HttpVersion,
-) : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/Unsupported(version=$version)"
+) : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Http/Unsupported(version=$version)"
+}
+
+/** The server does not speak [version], and the call may use no other: nothing of the request was sent. */
+@ExperimentalHttpApi
+public class VersionNotSpoken(
+    public val version: HttpVersion,
+) : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.declined
+
+    override fun toString(): String = "Failure/Http/VersionNotSpoken(version=$version)"
 }
 
 /** The request carries the field [name], which its version cannot carry (a connection-specific field in HTTP/2 or HTTP/3, a pseudo-field in trailers). */
 @ExperimentalHttpApi
 public class FieldNotAllowed(
     public val name: FieldName,
-) : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/FieldNotAllowed(name=${name.text})"
+) : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Http/FieldNotAllowed(name=${name.text})"
 }
 
 /**
@@ -260,8 +299,10 @@ public class FieldNotAllowed(
  * section 3), so a client must not use it. Nothing was sent for the tunnel; another version or connection may do it.
  */
 @ExperimentalHttpApi
-public object ExtendedConnectNotEnabled : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/ExtendedConnectNotEnabled"
+public object ExtendedConnectNotEnabled : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.declined
+
+    override fun toString(): String = "Failure/Http/ExtendedConnectNotEnabled"
 }
 
 /** The request declared [declared] bytes of content and its content is [sent] bytes. */
@@ -269,8 +310,10 @@ public object ExtendedConnectNotEnabled : HttpRejected {
 public class LengthMismatch(
     public val declared: Long,
     public val sent: Long,
-) : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/LengthMismatch(declared=$declared, sent=$sent)"
+) : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Http/LengthMismatch(declared=$declared, sent=$sent)"
 }
 
 /**
@@ -280,12 +323,16 @@ public class LengthMismatch(
 @ExperimentalHttpApi
 public class StatusNotAllowedHere(
     public val status: Status,
-) : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/StatusNotAllowedHere(status=$status)"
+) : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Http/StatusNotAllowedHere(status=$status)"
 }
 
 /** The request's Content-Length is not a count, or its values disagree, so there is no length to hold its content to. Nothing was sent. */
 @ExperimentalHttpApi
-public object UnreadableContentLength : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/UnreadableContentLength"
+public object UnreadableContentLength : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Http/UnreadableContentLength"
 }

@@ -10,8 +10,6 @@ import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LimitExceeded
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.NotNegotiated
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Machine
 import kotlin.test.Test
 
@@ -32,9 +30,8 @@ import kotlin.test.Test
  * - A frame larger than the limit is refused from its header, before any of its body is held
  *   ([ContractRule.NotRefusedFromHeader]).
  * - The leak gate: every kept slice is released by the end of every run ([ContractRule.Leaked]).
- * - Every failure the protocol can produce is in exactly one of `Unavailable`, `Rejected`, `End`
- *   ([ContractRule.FailureNotInOneGroup]); the compiler cannot stop a class implementing two. A kind
- *   it names is one of outcome's, or carries the protocol's prefix above 0xFFFF ([ContractRule.FailureKindUnowned]).
+ * - A kind that a failure of the protocol names is one of outcome's, or carries the protocol's prefix above 0xFFFF
+ *   ([ContractRule.FailureKindUnowned]).
  *
  * The checks run under JUnit 4 and JUnit 5 (Jupiter) alike: each carries both frameworks' test annotation, and the
  * kit brings neither framework, so a consumer's own test runtime decides. A runtime with both engines (Jupiter plus
@@ -256,18 +253,6 @@ public abstract class ContractSuite {
         }
         if (!h.isEnded) h.lose()
         h.assertNothingKept()
-    }
-
-    @Test
-    @JupiterTest
-    public fun everyFailureIsInExactlyOneGroup() {
-        for (f in failures.all) {
-            val groups =
-                (if (f is Unavailable) 1 else 0) + (if (f is Rejected) 1 else 0) + (if (f is End) 1 else 0)
-            if (groups != 1) {
-                violation(ContractRule.FailureNotInOneGroup, "$f (${f::class.simpleName}) is in $groups of Unavailable, Rejected, End")
-            }
-        }
     }
 
     @Test

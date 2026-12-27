@@ -14,7 +14,7 @@ package com.ditchoom.outcome
  * A protocol that has fewer words (TCP has no [Delivered.Completed] and no [Undelivered.Refused]; WebSocket has no
  * [Delivered.Acked]) declares its own sealed type with only the cases it can report. That type does not extend [Delivery],
  * because a sealed interface cannot be implemented from another module; the types are separate per layer, so a TCP ack never
- * makes an MQTT message `Acked`. What a failure carries is [DeliveryAtFailure], the three words that survive a failure.
+ * makes an MQTT message `Acked`.
  *
  * The words say how far the *same layer* of the peer has the message: [Delivered.Acked] is the peer's transport (or
  * protocol) taking it, not its application. If a layer cannot prove [Undelivered.NotSent], it says [Undelivered.SentNoAck].
@@ -36,7 +36,7 @@ public sealed interface Delivery {
     /** The peer's same layer has it. */
     public sealed interface Delivered : Delivery {
         /** The peer acknowledged it: TCP's kernel queue drained, a QUIC ACK, an MQTT PUBACK or PUBREC. */
-        public object Acked : Delivered, DeliveryAtFailure {
+        public object Acked : Delivered {
             override fun toString(): String = "Delivery.Delivered.Acked"
         }
 
@@ -49,12 +49,12 @@ public sealed interface Delivery {
     /** It did not arrive, or is not known to have. */
     public sealed interface Undelivered : Delivery {
         /** It never left our library; safe to send again. */
-        public object NotSent : Undelivered, DeliveryAtFailure {
+        public object NotSent : Undelivered {
             override fun toString(): String = "Delivery.Undelivered.NotSent"
         }
 
         /** It left, and may have arrived; sending it again may duplicate it. */
-        public object SentNoAck : Undelivered, DeliveryAtFailure {
+        public object SentNoAck : Undelivered {
             override fun toString(): String = "Delivery.Undelivered.SentNoAck"
         }
 

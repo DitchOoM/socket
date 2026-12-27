@@ -5,7 +5,7 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.io.Clocks
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportFailure
@@ -52,7 +52,7 @@ class JvmTlsBareCertificateFailureTests {
             val refused = assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> { client.handshake(10.seconds) }
             val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
             assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, chain.description)
-            assertEquals(FailureFacts.Cause.Trust, refused.cause)
+            assertEquals<FailureKind>(FailureKind.notSecure, refused.kind)
         }
 
     /** An engine that is mid-handshake and throws [failure] from the first unwrap, as Conscrypt does. */

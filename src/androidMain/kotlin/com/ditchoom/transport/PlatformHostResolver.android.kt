@@ -32,6 +32,12 @@ private val ThisRuntimesResolver: HostResolver =
             }
     }
 
+internal actual suspend fun networkNow(): AskedOn =
+    when (Build.VERSION.SDK_INT) {
+        0 -> onRouteThread(::networkOfThisHost)
+        else -> onRouteThread(::defaultNetworkNow)
+    }
+
 /** One lookup of [name] with [query], and what its refusal says; [network] is asked only after one. */
 internal fun androidLookup(
     name: Host.Name,

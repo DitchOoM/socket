@@ -27,8 +27,6 @@ import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.OriginalSize
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.CallResult
@@ -308,7 +306,7 @@ internal class AnswerReader(
         if (state.isClosed) return CLOSED
         return when (val e = r.end) {
             is End -> NOT_PROCESSED
-            is Unavailable, is Rejected -> e
+            else -> e
         }
     }
 

@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.json
 
@@ -11,25 +11,43 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.NoCodecFor
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.Undecodable
 import com.ditchoom.http.Url
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.CallState
+import com.ditchoom.http.client.CallTracking
 import com.ditchoom.http.client.CodecHttp
 import com.ditchoom.http.client.HttpRequest
 import com.ditchoom.http.testkit.httpClient
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.call.Attempt
+import com.ditchoom.sansio.call.CallInfo
+import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.transport.ConnectionScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -127,6 +145,154 @@ class JsonCodecTest {
             )
             assertEquals(5, signed, "each carried the origin's token")
             assertIs<NoCodecFor>(assertIs<HttpResult.NotSent>(api.get<Plain>(RequestTarget("/users/1"))).why)
+        }
+
+    /** What [call] told its follower: its states without repeats, from the first to the last. */
+    private suspend fun told(call: suspend (CallTracking) -> HttpResult<*>): List<CallState> {
+        val states = ArrayList<CallState>()
+        call(CallTracking.Default.onState { _, state -> states.add(state) }).let { }
+        return states
+    }
+
+    @Test
+    fun everyVerbTellsItsFollowerWhatTheCallDoes() =
+        runTest {
+            val api = api()
+            val origin = api.client.at(Origin.Http("users.test")).withCodec(JsonCodec(Json))
+            val here = RequestTarget("/users/2")
+            val alan = NewUser("Alan")
+            val verbs: Map<String, suspend (CallTracking) -> HttpResult<User>> =
+                mapOf(
+                    "get text" to { api.get("$users/1", it) },
+                    "get" to { api.get(Url("$users/1"), it) },
+                    "post text" to { api.post(users, alan, it) },
+                    "post" to { api.post(Url(users), alan, it) },
+                    "put text" to { api.put("$users/2", alan, it) },
+                    "put" to { api.put(Url("$users/2"), alan, it) },
+                    "send" to { api.send(HttpRequest.of(Method.Delete, "$users/1"), it) },
+                    "origin get" to { origin.get(here, it) },
+                    "origin delete" to { origin.delete(here, it) },
+                    "origin post" to { origin.post(here, alan, it) },
+                    "origin put" to { origin.put(here, alan, it) },
+                    "origin patch" to { origin.patch(here, alan, it) },
+                )
+            for ((name, verb) in verbs) {
+                val states = told(verb)
+                assertIs<CallState.Queued>(states.first(), name)
+                assertEquals(Status(200), assertIs<CallState.Ended.Completed>(states.last(), name).status, name)
+                assertEquals(1, states.count { it is CallState.Ended }, name)
+            }
+        }
+
+    @Test
+    fun aCallThatCannotBeSentIsOverForItsFollowerToo() =
+        runTest {
+            val api = api()
+            val origin = api.client.at(Origin.Http("users.test")).withCodec(JsonCodec(Json))
+            val here = RequestTarget("/users")
+            val calls: List<suspend (CallTracking) -> HttpResult<*>> =
+                listOf(
+                    { api.get<Plain>("$users/1", it) },
+                    { api.post<Plain, User>(users, Plain("x"), it) },
+                    { origin.get<Plain>(here, it) },
+                    { origin.post<Plain, User>(here, Plain("x"), it) },
+                )
+            for (call in calls) assertIs<NoCodecFor>(assertIs<CallState.Ended.Failed>(told(call).last()).why)
+            assertTrue(asked.isEmpty(), "$asked")
+        }
+
+    class Broken : RuntimeException()
+
+    /** A type whose serializer is the application's and throws. */
+    @Serializable(Throwing::class)
+    class Unwritable
+
+    object Throwing : KSerializer<Unwritable> {
+        override val descriptor = PrimitiveSerialDescriptor("Unwritable", PrimitiveKind.STRING)
+
+        override fun serialize(
+            encoder: Encoder,
+            value: Unwritable,
+        ): Unit = throw Broken()
+
+        override fun deserialize(decoder: Decoder): Unwritable = throw Broken()
+    }
+
+    /** Runs each attempt [times]; with 0 it answers by itself. */
+    private class Runs(
+        private val times: Int,
+    ) : Interceptor {
+        override suspend fun <R> intercept(
+            call: CallInfo,
+            attempt: Attempt<R>,
+        ): CallResult<R> {
+            var last: CallResult<R> = CallResult.failed(End.WeFinished)
+            repeat(times) { last = attempt.run() }
+            return last
+        }
+    }
+
+    /** The one end among [states], which is the last of them. */
+    private fun endOf(states: List<CallState>): CallState {
+        assertEquals(1, states.count { it is CallState.Ended }, "$states")
+        return assertIs<CallState.Ended>(states.last(), "$states")
+    }
+
+    @Test
+    fun anEncoderThatThrowsEndsTheCallForItsFollowerOnce() =
+        runTest {
+            val api = api()
+            val origin = api.client.at(Origin.Http("users.test")).withCodec(JsonCodec(Json))
+            val calls: List<suspend (CallTracking) -> HttpResult<*>> =
+                listOf(
+                    { api.post<Unwritable, User>(users, Unwritable(), it) },
+                    { origin.post<Unwritable, User>(RequestTarget("/users"), Unwritable(), it) },
+                )
+            for (call in calls) {
+                val states = ArrayList<CallState>()
+                val thrown = assertFails { call(CallTracking.Default.onState { _, state -> states.add(state) }) }
+                assertEquals("$thrown", "${assertIs<CallState.Ended.Threw>(endOf(states)).error}", "what the caller gets")
+            }
+            assertTrue(asked.isEmpty(), "$asked")
+        }
+
+    @Test
+    fun aCallerCancelledBeforeTheCallIsSentEndsItForItsFollowerOnce() =
+        runTest {
+            val api = api()
+            val origin = api.client.at(Origin.Http("users.test")).withCodec(JsonCodec(Json))
+            val calls: List<suspend (CallTracking) -> HttpResult<*>> =
+                listOf(
+                    { api.get<User>("$users/1", it) },
+                    { api.post<NewUser, User>(users, NewUser("Ada"), it) },
+                    { origin.get<User>(RequestTarget("/users/1"), it) },
+                    { origin.post<NewUser, User>(RequestTarget("/users"), NewUser("Ada"), it) },
+                )
+            for (call in calls) {
+                val states = ArrayList<CallState>()
+                assertFailsWith<CancellationException> {
+                    coroutineScope {
+                        cancel()
+                        call(CallTracking.Default.onState { _, state -> states.add(state) }).let { }
+                    }
+                }
+                assertIs<CallState.Ended.Cancelled>(endOf(states))
+            }
+            assertTrue(asked.isEmpty(), "$asked")
+        }
+
+    @Test
+    fun aCallAnInterceptorAnswersOrRepeatsEndsForItsFollowerOnce() =
+        runTest {
+            val at = api().client.at(Origin.Http("users.test"))
+            val here = RequestTarget("/users")
+            for (times in 0..3) {
+                asked.clear()
+                val origin = at.intercept(Runs(times)).withCodec(JsonCodec(Json))
+                val end = endOf(told { origin.put<NewUser, User>(here, NewUser("Ada"), it) })
+                assertEquals(times, asked.size, "$asked")
+                if (times == 0) assertIs<CallState.Ended.Failed>(end) else assertIs<CallState.Ended.Completed>(end)
+            }
         }
 
     @Test

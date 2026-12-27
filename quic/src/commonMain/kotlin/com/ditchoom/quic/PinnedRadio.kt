@@ -2,6 +2,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.outcome.Value
+import com.ditchoom.transport.DeviceNetwork
 import kotlin.time.Duration
 
 /** Why a [MigrationPolicy.Pinned] connect was refused before any socket opened; [QuicRefusal.Platform.RadioNotPinnable] carries it. */
@@ -45,6 +46,18 @@ sealed interface PinnedRadioUnavailable {
         val cause: Throwable,
     ) : PinnedRadioUnavailable
 }
+
+/**
+ * What there is of a network for a connect that may use one radio only: none, while the radio is off or leads nowhere, whatever the device's other
+ * networks are. A request that the platform refused says nothing of the network.
+ */
+@InternalQuicApi
+val PinnedRadioUnavailable.network: DeviceNetwork
+    get() =
+        when (this) {
+            is PinnedRadioUnavailable.NotAttached, is PinnedRadioUnavailable.NoPath -> DeviceNetwork.None
+            is PinnedRadioUnavailable.NotPermitted, PinnedRadioUnavailable.NoPlatformContext -> DeviceNetwork.Unsaid
+        }
 
 /** A connect pinned to [radio] that found no path on it, for [reason]. */
 class PinnedRadioUnavailableException(

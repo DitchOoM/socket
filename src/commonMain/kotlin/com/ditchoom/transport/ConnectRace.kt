@@ -3,7 +3,7 @@
 package com.ditchoom.transport
 
 import com.ditchoom.address.Dialed
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -107,7 +107,7 @@ sealed interface AttemptVerdict {
     companion object {
         /** A definitely bad certificate recurs on every address and is [Fatal]; any other failure is [TryOthers]. */
         fun of(error: Throwable): AttemptVerdict =
-            if (error is TransportException && error.failure.cause == FailureFacts.Cause.Trust) Fatal else TryOthers
+            if (error is TransportException && error.failure.kind is FailureKind.NotSecure) Fatal else TryOthers
     }
 }
 

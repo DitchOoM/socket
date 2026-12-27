@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.Unreachable
@@ -18,6 +19,6 @@ class ApplePlainHttpInTheServersPlaceTests {
         runTestNoTimeSkipping {
             val unreachable = assertIs<Unreachable>(dialToAPlainLoginPage(TlsConfig.Default))
             assertEquals(TlsAlert(70), assertIs<TlsFault.RefusedByPeer>(unreachable.why).alert)
-            assertEquals<FailureFacts.Retry>(FailureFacts.Retry.NotAsIs, unreachable.retry)
+            assertEquals<Retry>(Retry.NotAsIs, unreachable.kind.retry)
         }
 }

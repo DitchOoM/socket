@@ -1,4 +1,4 @@
-@file:OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
+@file:OptIn(InternalDatagramLoopApi::class, InternalIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -9,7 +9,10 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.BatchCall
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PlatformDomain
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.PinnedRadioUnavailable
+import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
@@ -21,6 +24,7 @@ import com.ditchoom.quic.quiche.LinkSlabFailed
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SocketNotOpened
 import com.ditchoom.quic.quiche.answered
+import com.ditchoom.quic.quiche.asThisDeviceSays
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -37,6 +41,8 @@ import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.servedOrWhyNot
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.DeviceNetwork
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.DatagramEngine
@@ -162,6 +168,22 @@ open class FirstSocketRefusedTests {
             } finally {
                 loops.close()
             }
+        }
+
+    /** The device is asked once, only where the peer had no way, and not where the radio asked for is what is missing: another network of the device is not one this connect may use. */
+    @Test
+    fun aDialWithoutAWayAsksTheDeviceForItsNetwork() =
+        recordedBlocking<Unit> {
+            val noWay = QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath)
+            for (network in DeviceNetwork.entries) {
+                val told = noWay.asThisDeviceSays { network }
+                assertEquals(network, assertIs<QuicConnect.Failed>(told).network)
+            }
+            val reset = QuicConnect.Failed(QuicConnectionEnd.Network.NoErrorRecorded)
+            assertEquals(DeviceNetwork.Unsaid, assertIs<QuicConnect.Failed>(reset.asThisDeviceSays { error("asked") }).network)
+            val radioOff = PinnedRadioUnavailableException(NetworkKind.Wifi, PinnedRadioUnavailable.NotAttached(1.seconds))
+            val pinned = answered { throw radioOff }.asThisDeviceSays { DeviceNetwork.Some }
+            assertEquals(DeviceNetwork.None, assertIs<QuicConnect.Failed>(pinned).network)
         }
 
     /** What else a first socket needs of the platform or of the application's memory, and a loop that stopped under the connect. */

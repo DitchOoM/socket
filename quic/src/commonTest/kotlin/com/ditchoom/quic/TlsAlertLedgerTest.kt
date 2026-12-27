@@ -37,7 +37,7 @@ internal class TlsAlertLedgerTest : LedgerSuite() {
     fun theCertificateAlertsAreExactlyTheOnesTheConnectRaceStopsOnForTheServersCertificate() {
         // QuicConnectRace treats these (and a few the peer sends) as "about the peer's identity": the typed failure for the six
         // our library sends agrees with it, so a race stopped on one reports Untrusted and not a failed handshake.
-        val untrusted = table.rows.filter { it.verdict.weSent.startsWith("Failure/Rejected") }.map { it.id.code }
+        val untrusted = table.rows.filter { it.verdict.weSent.startsWith("Failure/Socket/Untrusted") }.map { it.id.code }
         assertEquals(listOf(42, 43, 44, 45, 46, 48), untrusted)
     }
 

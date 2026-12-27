@@ -3,7 +3,9 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
@@ -52,10 +54,13 @@ sealed interface OnThrow : StreamOnThrow {
 }
 
 /** An open on an owner that is ending or ended: nothing was dialled, and nothing will be on this owner. */
+@OptIn(ProtocolAuthor::class)
 class ScopeEnded(
     val by: ScopeEnd,
-) : Rejected {
-    override fun toString(): String = "Failure/Rejected/ScopeEnded($by)"
+) : Failure {
+    override val kind: FailureKind get() = FailureKind.stopped
+
+    override fun toString(): String = "Failure/ScopeEnded($by)"
 }
 
 /**

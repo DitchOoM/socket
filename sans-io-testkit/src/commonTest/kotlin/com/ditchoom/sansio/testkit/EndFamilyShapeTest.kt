@@ -5,15 +5,17 @@ import com.ditchoom.outcome.CodeOutOfRange
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LimitExceeded
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.RawCode
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.ReconnectDecide
@@ -54,19 +56,24 @@ sealed class AppCode(
 
 /**
  * Compile tests from another module than sans-io or outcome: each `when` below is an expression with no `else`, so this
- * file compiles only while what it names is exhaustive across modules: the three failure groups, every level of [End],
+ * file compiles only while what it names is exhaustive across modules: the failure kinds, every level of [End],
  * and an application's own sealed codes inside an end and in a [ReconnectDecide]. That nothing here can implement
- * `Failure` or `End` itself is proven by `SealedAcrossModulesTest` (jvmTest), which must see the compiler refuse it.
+ * `End` itself is proven by `SealedAcrossModulesTest` (jvmTest), which must see the compiler refuse it.
  */
 class EndFamilyShapeTest {
     /** A protocol's own failure leaf, declared outside outcome. */
-    private class QueueFull : Unavailable
+    @OptIn(ProtocolAuthor::class)
+    private class QueueFull : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 
     private fun next(failure: Failure): String =
-        when (failure) {
-            is Unavailable -> "later"
-            is End -> "new object"
-            is Rejected -> "never"
+        when (failure.kind) {
+            is FailureKind.Offline, is FailureKind.NoConnection, is FailureKind.TooSlow, is FailureKind.Busy -> "later"
+            is FailureKind.NotSecure, is FailureKind.NeedsUser -> "when something changed"
+            is FailureKind.Declined, is FailureKind.PeerBroken, is FailureKind.WrongCall, is FailureKind.Stopped,
+            is FailureKind.Unexpected,
+            -> "never"
         }
 
     private fun who(end: End): String =
@@ -116,15 +123,16 @@ class EndFamilyShapeTest {
                         AppCode.TokenExpired -> ReconnectDecision.retryAt(now)
                         else -> ReconnectDecision.retryAt(backoff)
                     }
-                is Unavailable, is End.ByPeer, is End.Lost, is End.Overrun -> ReconnectDecision.retryAt(backoff)
-                is Rejected, is End.ByUs, is End.Broke -> ReconnectDecision.GiveUp
+                is End.ByPeer, is End.Lost, is End.Overrun -> ReconnectDecision.retryAt(backoff)
+                is End.ByUs, is End.Broke -> ReconnectDecision.GiveUp
+                else -> if (end.kind.retry === Retry.NotAsIs) ReconnectDecision.GiveUp else ReconnectDecision.retryAt(backoff)
             }
         }
 
     @Test
-    fun failuresBranchOnTheirGroup() {
+    fun failuresBranchOnTheirKind() {
         assertEquals("later", next(QueueFull()))
-        assertEquals("new object", next(End.Lost(LossKind.Other)))
+        assertEquals("later", next(End.Lost(LossKind.Other)))
         assertEquals("never", next(LimitExceeded(Limit.MessageBytes, 2, 1)))
     }
 

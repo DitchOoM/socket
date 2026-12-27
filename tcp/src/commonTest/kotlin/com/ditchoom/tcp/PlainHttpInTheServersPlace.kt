@@ -4,7 +4,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
@@ -25,7 +27,7 @@ internal suspend fun assertPlainHttpIsNotTrusted() {
     for (tls in listOf(TlsConfig.Default, TlsConfig.Insecure)) {
         val untrusted = assertIs<Untrusted>(dialToAPlainLoginPage(tls))
         assertEquals<TrustFailure>(TrustFailure.Chain(PeerCertificateRejection.NoPeerCertificate), untrusted.why)
-        assertEquals<FailureFacts.Retry>(FailureFacts.Retry.OnNetworkChange, untrusted.retry)
-        assertEquals<FailureFacts.Cause>(FailureFacts.Cause.Trust, untrusted.cause)
+        assertEquals<Retry>(Retry.WhenNetworkChanges, untrusted.kind.retry)
+        assertEquals<FailureKind>(FailureKind.notSecure, untrusted.kind)
     }
 }

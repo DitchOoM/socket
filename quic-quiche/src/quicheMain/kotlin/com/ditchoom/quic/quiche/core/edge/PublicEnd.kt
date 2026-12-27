@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -18,7 +17,7 @@ import com.ditchoom.quic.quiche.core.observe.failure
 import com.ditchoom.quic.quiche.core.udp.SendRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.transport.TlsAlert
-import com.ditchoom.transport.TlsIoPhase
+import com.ditchoom.transport.refusesOurCertificate
 
 /** The public mirror of what a timed-out handshake had reached. */
 internal fun publicProgressOf(progress: HandshakeProgress): QuicHandshakeProgress =
@@ -94,7 +93,7 @@ private fun publicEndOf(end: ConnEnd.ByPeerTransport): QuicConnectionEnd {
     val error = end.error
     if (end.known == PeerKnown.ServerChecked && error is QuicError.CryptoError) {
         val alert = TlsAlert(error.tlsAlert)
-        if (alert.retryAfter(TlsIoPhase.Read) === FailureFacts.Retry.NotAsIs) {
+        if (alert.refusesOurCertificate) {
             return QuicConnectionEnd.Refused.ClientCertificate(alert, end.reason)
         }
     }

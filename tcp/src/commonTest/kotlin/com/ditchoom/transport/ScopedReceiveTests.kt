@@ -16,10 +16,10 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Rejected
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -183,7 +183,7 @@ internal abstract class ScopedReceiveTests(
             assertEquals("one", link.read(TextCodec) { text: String -> text }.value())
             val why = link.read(TextCodec) { _: String -> error("received") }.failure()
             assertIs<RefusedText>(assertIs<DecodeRejected>(why).thrown)
-            assertIs<Rejected>(why)
+            assertEquals<FailureKind>(FailureKind.peerBroken, why.kind)
             assertEquals("next", link.read(TextCodec) { text: String -> text }.value())
             assertIs<DecodeRejected>(link.read(TextCodec) { _: String -> error("received") }.failure())
             assertEquals("raw", link.read { readString() }.value())

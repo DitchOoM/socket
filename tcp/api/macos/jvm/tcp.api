@@ -174,8 +174,9 @@ public final class com/ditchoom/tcp/FrameFeed {
 	public final fun runOnWorkers (Lcom/ditchoom/io/ByteIn;)Lcom/ditchoom/tcp/TcpReceiving;
 }
 
-public final class com/ditchoom/tcp/HalfCloseNotOnTheWire : com/ditchoom/outcome/Rejected {
+public final class com/ditchoom/tcp/HalfCloseNotOnTheWire : com/ditchoom/outcome/Failure {
 	public static final field INSTANCE Lcom/ditchoom/tcp/HalfCloseNotOnTheWire;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -431,9 +432,6 @@ public final class com/ditchoom/tcp/MemoryLink {
 
 public final class com/ditchoom/tcp/NetworkCapabilities {
 	public fun <init> (Ljava/util/Set;)V
-	public final fun component1 ()Ljava/util/Set;
-	public final fun copy (Ljava/util/Set;)Lcom/ditchoom/tcp/NetworkCapabilities;
-	public static synthetic fun copy$default (Lcom/ditchoom/tcp/NetworkCapabilities;Ljava/util/Set;ILjava/lang/Object;)Lcom/ditchoom/tcp/NetworkCapabilities;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getTransports ()Ljava/util/Set;
 	public fun hashCode ()I
@@ -551,9 +549,6 @@ public final class com/ditchoom/tcp/Reach$Os : com/ditchoom/tcp/Reach {
 
 public final class com/ditchoom/tcp/Reach$Through : com/ditchoom/tcp/Reach {
 	public fun <init> (Lcom/ditchoom/tcp/SocketNetwork;)V
-	public final fun component1 ()Lcom/ditchoom/tcp/SocketNetwork;
-	public final fun copy (Lcom/ditchoom/tcp/SocketNetwork;)Lcom/ditchoom/tcp/Reach$Through;
-	public static synthetic fun copy$default (Lcom/ditchoom/tcp/Reach$Through;Lcom/ditchoom/tcp/SocketNetwork;ILjava/lang/Object;)Lcom/ditchoom/tcp/Reach$Through;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getNetwork ()Lcom/ditchoom/tcp/SocketNetwork;
 	public fun hashCode ()I
@@ -649,10 +644,6 @@ public final class com/ditchoom/tcp/ServerTls$Plaintext : com/ditchoom/tcp/Serve
 
 public final class com/ditchoom/tcp/SocketDataRead {
 	public fun <init> (Ljava/lang/Object;I)V
-	public final fun component1 ()Ljava/lang/Object;
-	public final fun component2 ()I
-	public final fun copy (Ljava/lang/Object;I)Lcom/ditchoom/tcp/SocketDataRead;
-	public static synthetic fun copy$default (Lcom/ditchoom/tcp/SocketDataRead;Ljava/lang/Object;IILjava/lang/Object;)Lcom/ditchoom/tcp/SocketDataRead;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBytesRead ()I
 	public final fun getResult ()Ljava/lang/Object;
@@ -829,7 +820,7 @@ public abstract interface class com/ditchoom/tcp/TcpDelivery$Undelivered : com/d
 
 public final class com/ditchoom/tcp/TcpException : java/lang/Exception, com/ditchoom/outcome/FailureException {
 	public fun <init> (Lcom/ditchoom/tcp/TcpFailure;)V
-	public synthetic fun getFailure ()Lcom/ditchoom/outcome/FailureFacts;
+	public synthetic fun getFailure ()Lcom/ditchoom/outcome/Failure;
 	public fun getFailure ()Lcom/ditchoom/tcp/TcpFailure;
 	public fun getMessage ()Ljava/lang/String;
 }
@@ -837,17 +828,15 @@ public final class com/ditchoom/tcp/TcpException : java/lang/Exception, com/ditc
 public abstract interface class com/ditchoom/tcp/TcpFact : com/ditchoom/transport/SocketLayerFact {
 }
 
-public abstract interface class com/ditchoom/tcp/TcpFailure : com/ditchoom/outcome/FailureFacts {
+public abstract interface class com/ditchoom/tcp/TcpFailure : com/ditchoom/outcome/Failure {
 	public abstract fun getDescription ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/tcp/TcpFailure$ListenerNotBound : com/ditchoom/tcp/TcpFailure {
 	public static final field INSTANCE Lcom/ditchoom/tcp/TcpFailure$ListenerNotBound;
 	public fun equals (Ljava/lang/Object;)Z
-	public fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
 	public fun getDescription ()Ljava/lang/String;
-	public fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
-	public fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

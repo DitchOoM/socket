@@ -5,16 +5,208 @@ title: Error Handling
 
 # Error Handling
 
-A connect, a read and a write answer an `Outcome`: the value, or the `Failure` that says why there is none. Nothing a network does is thrown at you.
-`TransportException` carries the same failures as an exception, for code that prefers them: `exception.failure` is the leaf, and every leaf says
-its `state`, `cause` and `retry`.
+A connect, a read, a write, a request and a file call answer a result: the value, or the `Failure` that says why there is none. Nothing a
+network does is thrown at you.
+
+Read a failure from the top down:
+
+1. **the result**, where doing something twice does harm: did it happen, or may it have? ([The payment](#the-payment-ask-the-result-first))
+2. **`failure.kind`**: what to do, and what to say. Eleven kinds for every module, TCP to HTTP to files.
+3. **the exact failure**, in the few places that need its fields: `Connect.Refused`, `End.Violated`, `Declined`'s status.
+
+## What to tell the user: the kind
+
+A photo app shows one line for whatever went wrong. This is all of it, for every failure of every module:
+
+```kotlin top
+import com.ditchoom.outcome.FailureKind
+
+fun textFor(kind: FailureKind): String =
+    when (kind) {
+        is FailureKind.Offline -> "You are offline"
+        is FailureKind.NoConnection -> "Cannot reach the server"
+        is FailureKind.TooSlow -> "This takes too long"
+        is FailureKind.Busy -> "Busy. Try again soon"
+        is FailureKind.NotSecure -> "This network is not safe, or wants you to sign in"
+        is FailureKind.NeedsUser -> "Change a setting: ${kind.action}"
+        is FailureKind.Declined.LoginNeeded -> "Please log in again"
+        is FailureKind.Declined -> "Not available"
+        is FailureKind.PeerBroken -> "The server has a problem"
+        is FailureKind.Stopped -> ""
+        is FailureKind.WrongCall, is FailureKind.Unexpected -> "Something went wrong in the app"
+    }
+```
+
+There is no `else`, and none is needed later: the eleven are closed for good. What a later release adds is a finer case under one of them, as
+`LoginNeeded` is one under `Declined`, or a value such as a `UserAction`.
+
+**Every kind is a type, so ask with `is`.** An app built today keeps working with a later release: a finer case of `NoConnection` still is a
+`NoConnection`. Two rules follow, and the compiler holds you to both:
+
+- `kind == FailureKind.NoConnection` does not compile.
+- If you list finer cases, name the kind they are under too, after them: `is LoginNeeded`, then `is Declined`.
+
+Who makes a failure takes the value in small letters: `FailureKind.noConnection`, `FailureKind.busy(wait)`. Use it to give a kind, never to
+compare with one.
+
+Ask a result or a failure for its kind and show it:
+
+```kotlin top
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.api.Unsuccessful
+import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.HttpClient
+import com.ditchoom.http.client.get
+
+suspend fun caption(http: HttpClient, photo: String): String =
+    when (val answer = http.get("https://api.example.com/photos/$photo/caption", Bodies.Text)) {
+        is HttpResult.Success -> answer.value
+        is Unsuccessful -> textFor(answer.kind)
+    }
+```
+
+`kind.retry` says whether trying again can help. It never says that doing it twice is harmless: [the result](#the-payment-ask-the-result-first) does.
+
+| Kind | When | `kind.retry` |
+|---|---|---|
+| `Offline` | the device itself says that it has no network | `WhenNetworkChanges` |
+| `NoConnection` | no connection, or it is gone: refused, no such host, no answer to the connect, a lost link | `Soon` |
+| `TooSlow` | connected, and the answer did not come in time | `Soon` |
+| `Busy(wait)` | something is full, there or here: 429, 503, all connections in use | `After(time)` if a time was told, else `Soon` |
+| `NotSecure` | nobody proved who answers: a wrong certificate, or the login page of a hotel's network | `WhenNetworkChanges` |
+| `NeedsUser(action)` | a person must change what `action` names: `AllowLocalNetwork`, `AllowCellular`, `SignInToNetwork`, `FreeSpace`, ... | `AfterUser` |
+| `Declined` | somebody who may decide said no: 404, "file not found", no protocol in common | `NotAsIs` |
+| `Declined.LoginNeeded` | the same, and a login helps: 401, a client certificate that the server refused | `NotAsIs` |
+| `PeerBroken` | the other side broke its protocol, or answered 500 | `NotAsIs` |
+| `WrongCall` | the call cannot work as it was made: no URL, larger than your own limit | `NotAsIs` |
+| `Stopped` | this side ended it: closed, cancelled. Show nothing | `NotAsIs` |
+| `Unexpected` | a bug, or an error that nobody has named yet. Report it | `NotAsIs` |
+
+`Busy` never makes up a time: `wait` is `Wait.AtLeast(time)` when the server sent `Retry-After`, and `Wait.Unstated` when nobody told one:
+wait then as after a lost connection, a little longer each time.
+
+## The payment: ask the result first
+
+:::warning
+**The kind alone must not decide to send again.** Two failures of one kind can be a request that never left and one that the server
+carried out.
+:::
+
+A payment whose connection was refused, and one whose connection was cut while the bank worked, are both `NoConnection`, and both say
+`retry` = `Soon`. Sending the second one again pays twice. What tells them apart is the **result**:
+
+```kotlin top
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.outcome.Retry
+
+sealed interface Payment {
+    data object Paid : Payment
+    data class SendAgain(val retry: Retry) : Payment
+    data object AskTheBank : Payment
+    data class Failed(val text: String) : Payment
+}
+
+fun next(result: HttpResult<Unit>): Payment =
+    when (result) {
+        is HttpResult.Success -> Payment.Paid
+        // The server certainly did not act on it: now the kind may say when.
+        is HttpResult.NotSent -> Payment.SendAgain(result.kind.retry)
+        // It may have. Ask the bank for this payment before anything else.
+        // A redirect too: "303 See Other" is how many servers answer an order that they took.
+        is HttpResult.NoResponse, is HttpResult.Incomplete, is HttpResult.Unreadable, is HttpResult.ServerError,
+        is HttpResult.Redirection,
+        -> Payment.AskTheBank
+        is HttpResult.ClientError -> Payment.Failed(textFor(result.kind))
+    }
+```
+
+| What you did | It certainly did not happen | It may have happened |
+|---|---|---|
+| an HTTP request | `HttpResult.NotSent` | `NoResponse`, `Incomplete`, `Unreadable`, `ServerError`, `Redirection` |
+| a message of a protocol | `NotSent` | `SentNoAck` |
+| bytes at the end of a file | any other `FileFailure` | `FileFailure.AppendFailed`: `stored` bytes are in the file |
+
+The file is the same trap. `AppendFailed` never says `Soon`, but a full disk is `NeedsUser(FreeSpace)`, and appending the whole
+record again after the user made room writes its first part twice. Go on after the `stored` bytes, or cut the file back first. Nothing in this library repeats an
+append by itself.
+
+## When to try again
+
+`kind.retry` is computed from the kind, so the two never disagree. A sync job that must get there some day, and that **may run twice** (it reads, or
+the server knows each upload by an id):
+
+```kotlin top
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
+
+enum class Job { WhenConnected, WithBackoff, WhenAppOpens, Drop }
+
+fun jobAfter(kind: FailureKind): Job =
+    when (kind.retry) {
+        Retry.WhenNetworkChanges -> Job.WhenConnected
+        Retry.Soon, is Retry.After -> Job.WithBackoff
+        Retry.AfterUser -> Job.WhenAppOpens
+        Retry.NotAsIs -> if (kind is FailureKind.Declined.LoginNeeded) Job.WhenAppOpens else Job.Drop
+    }
+```
+
+## A chat that reconnects
+
+A session with a reconnect plan (`Reconnect.Default`) dials again by itself, by the kind of what ended the link: `NoConnection`, `TooSlow`, `Offline` and
+`Busy` soon, a server that is [not trusted](#a-server-that-is-not-trusted) slowly, and never after the server closed the link with a `Declined`. So **the codes of your protocol say their kind**. A code
+that says nothing is `NoConnection`, and a user you banned would dial for ever:
+
+```kotlin top
+import com.ditchoom.outcome.CodeDecoder
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.WireCode
+import com.ditchoom.sansio.*
+
+enum class ChatCode(override val wire: Long, override val kind: FailureKind) : WireCode {
+    Restarting(1, FailureKind.noConnection),
+    TooManyUsers(2, FailureKind.busy),
+    TokenTooOld(3, FailureKind.loginNeeded),
+    Banned(4, FailureKind.declined),
+}
+
+val chatCodes = CodeDecoder { wire -> ChatCode.entries.firstOrNull { it.wire == wire } ?: RawCode(wire) }
+
+@OptIn(ExperimentalSansIoApi::class)
+fun banner(state: SessionState): String =
+    when (state) {
+        is SessionState.Live -> ""
+        is SessionState.Waiting -> textFor(state.last.kind) // it dials again by itself
+        is SessionState.Closed -> textFor(state.last.kind) // it does not: after LoginNeeded, log in once and open a new session
+        else -> "Connecting"
+    }
+```
+
+A message you sent is not the link: when its call ends in `SentNoAck`, the server may have it. Send it again only with the same id.
+
+A failure of your own protocol has a kind too, and it does not compile without one:
+
+```kotlin top
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
+
+@OptIn(ProtocolAuthor::class)
+class Banned(val room: String) : Failure {
+    override val kind: FailureKind get() = FailureKind.declined
+
+    override fun toString(): String = "Failure/Banned(room=$room)"
+}
+```
 
 ## Exception Hierarchy
 
-These are the exceptions a `Failure` converts to (see [After the connect](#after-the-connect)).
+These are the exceptions a `Failure` converts to (see [After the connect](#after-the-connect)). `TransportException` carries the same failures
+for code that prefers exceptions: `exception.failure` is the leaf, and it has a `kind` as every failure has.
 
 ```
-sealed TransportFailure : FailureFacts          — one tree, coarse to fine; thrown inside the final TransportException
+sealed TransportFailure                        — one tree, coarse to fine; thrown inside the final TransportException
 ├── sealed Closed      — the connection is gone
 │   ├── ConnectionReset, BrokenPipe, EndOfStream
 │   ├── EndUnconfirmed — TLS connection ended without close_notify: data may be whole or cut short
@@ -33,17 +225,10 @@ sealed TransportFailure : FailureFacts          — one tree, coarse to fine; th
 └── sealed Io          — IoFault.*: CallRejected(operation, code), Unmapped(site, code) and the rest
 ```
 
-Each leaf sets all three facts, so a caller decides without knowing the leaf:
-
 ```kotlin skip="the shape of the real types, shown for reading"
 when (val failure = exception.failure) {
     is TransportFailure.Connect.Refused -> showNothingListening(failure.dialed)
-    else -> when (failure.retry) {
-        FailureFacts.Retry.Transient -> backoffAndRedial()
-        FailureFacts.Retry.OnNetworkChange -> waitForNetworkOrBackoff()
-        is FailureFacts.Retry.PeerSaid -> followThePeer(failure.retry)
-        FailureFacts.Retry.NotAsIs -> giveUp(failure.cause)
-    }
+    else -> show(textFor(failure.kind))
 }
 ```
 
@@ -97,7 +282,8 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 | `NoNetwork` | the device has no route out |
 | `Os(code)`, `Unsupported` | another error of the system; a platform without a resolver |
 
-`retry` is `Transient` for `NotAsked`, as the lookups in the way end, and `OnNetworkChange` for the others.
+The kind is `Offline` for `NoNetwork`, `Busy` for `NotAsked` (the lookups in the way end), `WrongCall` for `Unsupported`, and `NoConnection` for the others.
+A lookup that failed while this device has no network at all is `NoNetwork`, whatever words the resolver had for it.
 
 On Android, the JVM and Linux, connects to one name at the same time on one network share its lookup, so a DNS server that is gone holds one
 thread for that name and not one for each connect. After a move to another network a connect gets a lookup of its own.
@@ -190,7 +376,7 @@ Each platform maps its native errors to the same sealed hierarchy:
 
 | Platform | Connection Refused | Connection Reset | Broken Pipe | Timeout | DNS Failure | TLS Error |
 |---|---|---|---|---|---|---|
-| **Linux** | `ECONNREFUSED` | `ECONNRESET` | `EPIPE` | `ETIMEDOUT` (at a connect: `Connect.OsTimedOut`) | `getaddrinfo` | OpenSSL |
+| **Linux** | `ECONNREFUSED` | `ECONNRESET` | `EPIPE` | `ETIMEDOUT` (at a connect: `Connect.OsTimedOut`) | `getaddrinfo` | BoringSSL |
 | **JVM** | `ConnectException` | `IOException("reset")` | `IOException("Broken pipe")` | `SocketTimeoutException` | `UnknownHostException` | `SSLException` |
 | **Node.js** | `ECONNREFUSED` | `ECONNRESET` | `EPIPE` | `ETIMEDOUT` | `dns.lookup` (`ENOTFOUND`, `EAI_AGAIN`) | `ERR_TLS` |
 | **Apple** | POSIX "refused" | POSIX "reset" | POSIX "broken pipe" | POSIX "timed out" | DNS error type | TLS error type |
@@ -214,8 +400,8 @@ XNU: `ECONNREFUSED`), so `NetworkAccess` has no value for it.
 
 `Connect.LinkLost(dialed, kind, platform)` is the connect-time twin of `Closed.LinkLost`: the operating system destroyed the socket
 before the connection was made, for the same `LossKind` (`DestroyedByOs`, such as Android dropping the sockets of a removed address).
-Nothing was sent; `retry` is `OnNetworkChange`. The `cause` is derived from `kind`, never stored beside it: `DestroyedByOs` is `Local`
-(this device's system ended it), `PeerUnanswered` and every other kind is `Network`; `Closed.LinkLost` does the same. It is `ECONNABORTED` at a connect on Linux, Android, the JVM and
+Nothing was sent, and the kind is `NoConnection`, as it is for `Closed.LinkLost`: also when the network of this link went (`LossKind.NetworkGone`),
+because another may be there already. If there is none, the next dial says `Offline`. The field is `why`. It is `ECONNABORTED` at a connect on Linux, Android, the JVM and
 Node (Windows included: `WSAECONNABORTED`), and `EBADF` from an Apple defunct socket. A connect's `ETIMEDOUT` and `ECONNREFUSED` are unchanged.
 
 ### JVM: the errno behind a message, in any language
@@ -242,20 +428,19 @@ table's `"Address already in use"`, `"Cannot assign requested address"` and `"Pe
 ### Bind failures: `Listen`
 
 A server that cannot bind or listen fails with a `Listen` leaf (inside `NotBound` from `bindTcp`), by the platform's errno or code, never by
-its words: `AddressInUse(port)` (`EADDRINUSE`: it may be free later, `retry` is `Transient`), `AddressNotLocal` (`EADDRNOTAVAIL`: the address is
-not assigned to this host, `retry` is `OnNetworkChange`) and `PermissionDenied(port)` (`EACCES`: a reserved port without the privilege, or a
-security module; `retry` is `NotAsIs`). All three are `NeverOpened` and `Local`. A connect that finds no local port to connect from
+its words: `AddressInUse(port)` (`EADDRINUSE`: it may be free later, `Busy`), `AddressNotLocal` (`EADDRNOTAVAIL`: the address is
+not assigned to this host, `WrongCall`) and `PermissionDenied(port)` (`EACCES`: a reserved port without the privilege, or a
+security module; `Declined`). A connect that finds no local port to connect from
 (`EADDRNOTAVAIL` at a connect: the ephemeral range is used up) is `Connect.NoLocalPort`, and one the system's own TCP gave up on
 (the SYNs went unanswered, `ETIMEDOUT` at a connect) is `Connect.OsTimedOut`, which is not `Timeout.Connect`: that is the deadline you set.
 
 ### What no row names: `CallRejected` and `Unmapped`
 
-No leaf is a catch-all with guessed facts. A platform code with no row is `IoFault.Unmapped(site, code, platform)`: `site` is the call
+No leaf is a catch-all with a guessed kind. A platform code with no row is `IoFault.Unmapped(site, code, platform)`: `site` is the call
 (`SocketOperation.Connect`, `Read`, `Write`, `Accept`, `Listen`, `Shutdown`, `Open`), `code` is the raw `PlatformCode` (`Errno`, `Nw`,
-`Node`, or `Jdk` for a JDK exception that carries none) and `platform` is the platform's words, diagnostic only. Its `cause` is `Cause.Unknown`,
-its `retry` is `NotAsIs`, and its `state` follows the site. A field report that names the code gets it a row in the next release.
+`Node`, or `Jdk` for a JDK exception that carries none) and `platform` is the platform's words, diagnostic only. Its kind is `Unexpected`. A field report that names the code gets it a row in the next release.
 `IoFault.CallRejected(operation, code)` is the platform refusing a call because of how this library made it (an operation before the connect
-finished, a bad argument to our own call): `Cause.Defect`, `NotAsIs`.
+finished, a bad argument to our own call): `Unexpected` too.
 
 ## JVM Interop
 

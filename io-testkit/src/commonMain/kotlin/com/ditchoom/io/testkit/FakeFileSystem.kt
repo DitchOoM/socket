@@ -22,9 +22,7 @@ import com.ditchoom.file.FileLock
 import com.ditchoom.file.FileMetadata
 import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
-import com.ditchoom.file.FileRejected
 import com.ditchoom.file.FileSystem
-import com.ditchoom.file.FileUnavailable
 import com.ditchoom.file.Missing
 import com.ditchoom.file.ReadAt
 import com.ditchoom.file.ReadScope
@@ -166,16 +164,7 @@ class FakeFileSystem(
     /** The next [times] calls of kind [call] fail with [why]. */
     fun failNext(
         call: FileCall,
-        why: FileRejected,
-        times: Int = 1,
-    ) {
-        scripted += Scripted(call, why, times)
-    }
-
-    /** The next [times] calls of kind [call] fail with [why]. */
-    fun failNext(
-        call: FileCall,
-        why: FileUnavailable,
+        why: FileFailure,
         times: Int = 1,
     ) {
         scripted += Scripted(call, why, times)

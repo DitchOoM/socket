@@ -1,7 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -42,7 +43,7 @@ class CoreClientCertificateRefusedTests {
     fun aServerThatRefusesOurCertificateAfterTheConnectEndsTheConnectionForGood() {
         val end = endAfter(alert = 116, checking)
         assertEquals(TlsAlert.CertificateRequired, assertIs<QuicConnectionEnd.Refused.ClientCertificate>(end).alert)
-        assertEquals<FailureFacts.Retry>(FailureFacts.Retry.NotAsIs, assertIs<End.Lost>(end.asEnd()).retry)
+        assertEquals<Retry>(Retry.NotAsIs, assertIs<End.Lost>(end.asEnd()).kind.retry)
     }
 
     @Test

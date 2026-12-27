@@ -5,7 +5,8 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.drive
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -35,8 +36,11 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 fun TcpConnection.transport(config: TransportConfig): Transport = AcceptedTransport(this, config)
 
 /** Why a run of an accepted connection's [Transport] after its first did not run: the connection was already used. */
-internal object AcceptedOnce : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/Socket/AcceptedOnce"
+@OptIn(ProtocolAuthor::class)
+internal object AcceptedOnce : Failure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Socket/AcceptedOnce"
 }
 
 private class AcceptedTransport(

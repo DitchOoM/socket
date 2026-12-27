@@ -1,0 +1,80 @@
+# The kind of each failure that had the three facts (state, cause, retry). First column: the class and the group it is in. Second: the
+# expression of FailureKind, or after "= " any expression that has one.
+Closed.ConnectionReset	noConnection
+Closed.BrokenPipe	noConnection
+Closed.EndOfStream	noConnection
+Closed.EndUnconfirmed	noConnection
+Closed.LinkLost	noConnection
+Connect.Refused	noConnection
+Connect.NetworkUnreachable	offline
+Connect.HostUnreachable	noConnection
+Connect.ResetWhileConnecting	noConnection
+Connect.LinkLost	noConnection
+Connect.HandshakeClosedByPeer	= quicTransportErrorKind(code)
+Connect.HandshakeClosedByPeerApplication	declined
+Connect.AccessDenied	needsUser(access.action)
+Connect.OutOfMemory	busy
+Connect.DescriptorsExhausted	busy
+Connect.OsTimedOut	noConnection
+Connect.NoLocalPort	busy
+Connect.NotAllowed	= why.kind
+Connect.Unclassified	unexpected
+Listen.AddressInUse	busy
+Listen.AddressNotLocal	wrongCall
+Listen.PermissionDenied	declined
+UnknownHost.NoAddress	noConnection
+UnknownHost.ResolveFailed	= why.kind
+Timeout.Connect	noConnection
+Timeout.CheckingAddress	noConnection
+Timeout.Handshake	noConnection
+Timeout.Read	tooSlow
+Timeout.Write	tooSlow
+Timeout.StreamOpen	busy
+Resource.OutOfMemory	busy
+Resource.DescriptorsExhausted	busy
+Tls.NoApplicationProtocol	declined
+Tls.CertificateHashPinning	notSecure
+Tls.ServerCertificateRejected	notSecure
+Tls.ClientCertificateRejected	notSecure
+Tls.IdentityUnusable	wrongCall
+ClosedFault.Closed	stopped
+ClosedFault.WriteFinished	stopped
+ClosedFault.ClosedDuring	stopped
+ClosedFault.ClosedAfterTransmissionError	noConnection
+ClosedFault.NotConnected	wrongCall
+ClosedFault.LoopStopped	unexpected
+ClosedFault.WriteCancelledInFlight	stopped
+ClosedFault.Answered	= failure.kind
+ClosedFault.Platform	noConnection
+IoFault.Unmapped	unexpected
+IoFault.CallRejected	unexpected
+IoFault.ConnectCancelled	stopped
+IoFault.SendAllocationFailed	busy
+IoFault.NoEphemeralPort	busy
+IoFault.BufferNotAddressable	wrongCall
+IoFault.PortUnavailable	busy
+IoFault.InvalidAddress	wrongCall
+IoFault.ConnectionNotCreated	unexpected
+IoFault.ListenerNotConfigured	unexpected
+IoFault.StreamFailed	= failure.kind
+TlsFault.HandshakeFailed	noConnection
+TlsFault.CertificateInvalid	notSecure
+TlsFault.RefusedByPeer	= alert.kindIn(phase)
+TlsFault.RefusedByPeerAs	= oneOf.kindIn(phase)
+TlsFault.ServerNameNotTaken	wrongCall
+TlsFault.Platform	unexpected
+TlsFault.IoFailed	noConnection
+TlsFault.HandshakeTimedOut	tooSlow
+TlsFault.SetupFailed	= step.kind
+TlsFault.TrustStoreNotLoaded	unexpected
+TlsFault.ApplicationProtocolNotOffered	peerBroken
+TlsFault.ApplicationProtocolUnrecognised	peerBroken
+TlsFault.NotATlsVersion	peerBroken
+TlsFault.NotATlsWireVersion	peerBroken
+TlsFault.CertificateTooLarge	notSecure
+.Unreachable	= why.kind
+.Untrusted	notSecure
+.NoCommonProtocol	declined
+TcpFailure.ListenerNotBound	wrongCall
+.LoginPage	notSecure
+.SaysNotAsIs	declined

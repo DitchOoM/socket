@@ -4,8 +4,13 @@ package com.ditchoom.quic
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.UserAction
+import com.ditchoom.outcome.retry
+import com.ditchoom.transport.DeviceNetwork
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
@@ -84,29 +89,85 @@ class DialFailureAnswersTests {
         // protocol_version fails the same way on every try: the stack's own failure, never retried as a transient one.
         val leaf = why(QuicConnectionEnd.ByASide.ByLocal(QuicError.CryptoError(70)))
         assertIs<TlsFault.Platform>(leaf)
-        assertEquals(FailureFacts.Retry.NotAsIs, leaf.retry)
+        assertEquals<Retry>(Retry.NotAsIs, leaf.kind.retry)
     }
 
     @Test
-    fun noErrorRecordedIsNotANetworkRoute() {
-        assertIs<TransportFailure.Connect.Unclassified>(why(QuicConnectionEnd.Network.NoErrorRecorded))
-        assertEquals(TransportFailure.Connect.NetworkUnreachable(dialed), why(QuicConnectionEnd.Network.NoUsablePath))
+    fun aStatelessResetIsAPeerThatForgotTheHandshake() {
+        assertEquals(TransportFailure.Connect.ResetWhileConnecting(dialed), why(QuicConnectionEnd.Network.NoErrorRecorded))
+    }
+
+    /** A system has one word for a device without a network and for one address that no network leads to: the device's own word decides. */
+    @Test
+    fun aDialThatHadNoWayIsOfflineOnlyWhereTheDeviceSaysSo() {
+        val noWay =
+            listOf(
+                QuicConnectionEnd.Network.NoUsablePath,
+                QuicConnectionEnd.Network.NoWayBack,
+                QuicConnectionEnd.Network.LocalAddressGone,
+                QuicConnectionEnd.Network.Lost,
+                QuicConnectionEnd.Refused.HandshakeSend(progress, QuicSendRefusal.NetworkUnreachable),
+                QuicConnectionEnd.Refused.HandshakeSend(progress, QuicSendRefusal.HostUnreachable),
+            )
+
+        fun kind(
+            end: QuicConnectionEnd,
+            network: DeviceNetwork,
+        ) = end.dialFailure(offered, dialed, network).kind
+        for (end in noWay) {
+            assertEquals(true, end.hadNoWay, "$end")
+            assertEquals<FailureKind>(FailureKind.offline, kind(end, DeviceNetwork.None), "$end")
+            assertEquals<FailureKind>(FailureKind.noConnection, kind(end, DeviceNetwork.Some), "$end")
+        }
+        val port = QuicConnectionEnd.Refused.HandshakeSend(progress, QuicSendRefusal.PortUnreachable)
+        for (end in listOf(port, QuicConnectionEnd.Network.NoErrorRecorded, QuicConnectionEnd.TimedOut.Handshake(progress))) {
+            assertEquals(false, end.hadNoWay, "$end")
+            for (network in DeviceNetwork.entries) assertEquals(answer(end), end.dialFailure(offered, dialed, network), "$end")
+        }
+    }
+
+    /** Offline is what this device says of itself: a way that is gone while it has a network is not. */
+    @Test
+    fun onlyALostNetworkIsNoNetwork() {
+        assertEquals(TransportFailure.Connect.NetworkUnreachable(dialed), why(QuicConnectionEnd.Network.Lost))
+        for (end in listOf(
+            QuicConnectionEnd.Network.NoUsablePath,
+            QuicConnectionEnd.Network.NoWayBack,
+            QuicConnectionEnd.Network.LocalAddressGone,
+        )) {
+            assertEquals(TransportFailure.Connect.HostUnreachable(dialed), why(end), "$end")
+        }
+    }
+
+    /** A firewall that refuses the datagrams is something a person changes, as it is where TCP is refused. */
+    @Test
+    fun datagramsThatThisSystemRefusesNeedTheUser() {
+        val leaf = why(QuicConnectionEnd.Refused.HandshakeSend(progress, QuicSendRefusal.PermissionDenied))
+        assertEquals(TransportFailure.Connect.AccessDenied(dialed, NetworkAccess.SystemPolicy), leaf)
+        assertEquals<FailureKind>(FailureKind.needsUser(UserAction.ChangeSystemPolicy), leaf.kind)
+    }
+
+    /** The loop's owner stopped it: nothing went wrong that anybody must hear of. */
+    @Test
+    fun aStoppedLoopIsNoFault() {
+        assertEquals<FailureKind>(FailureKind.stopped, answer(QuicConnectionEnd.OurFailure.LoopStopped).kind)
     }
 
     @Test
     fun refusedIsOnlyAnIcmpPortUnreachable() {
-        val progress =
-            QuicHandshakeProgress(
-                kotlin.time.Duration.ZERO,
-                QuicRttSample.None,
-                kotlin.time.Duration.ZERO,
-                LinkClass.Unknown,
-                0,
-                QuicHandshakeReached.NothingReceived,
-            )
         assertEquals(
             TransportFailure.Connect.Refused(dialed),
             why(QuicConnectionEnd.Refused.HandshakeSend(progress, QuicSendRefusal.PortUnreachable)),
         )
     }
+
+    private val progress =
+        QuicHandshakeProgress(
+            kotlin.time.Duration.ZERO,
+            QuicRttSample.None,
+            kotlin.time.Duration.ZERO,
+            LinkClass.Unknown,
+            0,
+            QuicHandshakeReached.NothingReceived,
+        )
 }

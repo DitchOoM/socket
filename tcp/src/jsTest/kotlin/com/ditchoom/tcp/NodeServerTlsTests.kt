@@ -11,7 +11,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -133,7 +133,7 @@ class NodeServerTlsTests {
                         assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
                     )
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
-                assertEquals(FailureFacts.Cause.Trust, why.cause)
+                assertEquals<FailureKind>(FailureKind.notSecure, why.kind)
                 connectTcp(Dial("127.0.0.1", port), client(clientIdentity())) { echoOnce("ok") }.orReturn { error("$it") }
             }
         }

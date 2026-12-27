@@ -93,7 +93,7 @@ class ZonedAddressDialTests {
                 val failed =
                     connectQuic(Quiche, Dial.HostPort(Host.Literal(nowhere), Port(4433)), alpn, options)
                         .fold({ fail("connected to $nowhere") }, { it })
-                assertIs<TransportFailure.Connect.NetworkUnreachable>(assertIs<Unreachable>(failed).why)
+                assertIs<TransportFailure.Connect.HostUnreachable>(assertIs<Unreachable>(failed).why)
             }
         }
 

@@ -278,7 +278,7 @@ expect "Around is Interceptor" "$out" "G.kt:8: by hand: com.ditchoom.sansio.call
 expect "Arounds is Interceptors" "$out" "G.kt:9: by hand: com.ditchoom.sansio.call.Arounds: use com.ditchoom.sansio.call.Interceptors"
 expect "the sansio Outcome is OpResult" "$out" "G.kt:5: by hand: com.ditchoom.sansio.Outcome: use com.ditchoom.sansio.OpResult"
 expect "ResetCode is RawCode" "$out" "G.kt:6: by hand: com.ditchoom.sansio.ResetCode: use com.ditchoom.outcome.RawCode"
-expect "FailureKind is gone" "$out" "G.kt:7: by hand: com.ditchoom.sansio.FailureKind: deleted: branch on the failure's type"
+expect "FailureKind has other cases" "$out" "G.kt:7: by hand: com.ditchoom.sansio.FailureKind: use com.ditchoom.outcome.FailureKind"
 expect "HttpFailure is reported at its import" "$out" "G.kt:10: by hand: com.ditchoom.http.HttpFailure: use com.ditchoom.outcome.Failure"
 expect "HttpException is gone" "$out" "G.kt:11: by hand: com.ditchoom.http.client.HttpException: deleted: a call answers an Outcome and never throws"
 expect "a leaf of HttpFailure names its successor" "$out" "G.kt:18: by hand: HttpFailure.Unavailable.Later: use com.ditchoom.http.Later(status, hint, evidence)"

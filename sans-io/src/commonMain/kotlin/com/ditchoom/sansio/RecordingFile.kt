@@ -252,7 +252,7 @@ public class RecordingMiscounted(
 }
 
 /**
- * The `v10` recording file: written from a recording the app saves, read back into a recording a test replays.
+ * The `v11` recording file: written from a recording the app saves, read back into a recording a test replays.
  *
  * ```
  * @OptIn(RecordsRealBytes::class)
@@ -271,7 +271,8 @@ public class RecordingMiscounted(
 @ExperimentalSansIoApi
 public object RecordingFile {
     /**
-     * The format this build writes: v10, which is v9 with the turns in which the lane had stopped reading ([ReadsStarved]). A file older than v10
+     * The format this build writes: v11, which is v10 with the [kind][com.ditchoom.outcome.Failure.kind] of each failure whose class a file cannot keep. A file older
+     * than v11 kept what it said of dialing again, and gives a kind that says the same. A v10 file is v9 with the turns in which the lane had stopped reading ([ReadsStarved]). A file older than v10
      * is read as lacking that ([Lack.StarvedReads]): a replay of it gives the machine reads that are never stopped. A v9 file is v8 with the order in which a turn took its calls ([TakenPlaces]), the turn that first saw a
      * close ([CloseSeen]), when a caller began to leave ([Leaving]), and a line that says what the recording lacks ([Lacks]) and, of a cut one,
      * how much it lost ([Lost]). What other threads did to a machine is told in it as the lane saw it. A file older than v9 is read as
@@ -282,7 +283,7 @@ public object RecordingFile {
      * read as the link's that opened last. It counted credits over all links
      * of a session, not on each, so a [Released] after the second link opened can name another credit than the one released.
      */
-    public const val VERSION: Int = 10
+    public const val VERSION: Int = 11
 
     /** The oldest format this build reads. */
     public const val OLDEST: Int = 5

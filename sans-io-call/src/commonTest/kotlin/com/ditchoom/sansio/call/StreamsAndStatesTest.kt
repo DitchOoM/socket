@@ -7,8 +7,8 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Observer
@@ -111,16 +111,16 @@ class StreamsAndStatesTest {
             sent.fold(
                 ok = { "taken" },
                 no = { why ->
-                    when (why) {
-                        is Unavailable -> "later"
-                        is Rejected -> "never"
-                        is End -> "ended $why"
+                    when {
+                        why is End -> "ended $why"
+                        why.kind.retry === Retry.Soon -> "later"
+                        else -> "never"
                     }
                 },
             )
         assertEquals("taken", describe(Outcome.Ok))
-        assertEquals("later", describe(Outcome.failed(EchoUnavailable.Busy)))
-        assertEquals("never", describe(Outcome.failed(EchoRejected.TooLarge)))
+        assertEquals("later", describe(Outcome.failed(EchoFailure.Busy)))
+        assertEquals("never", describe(Outcome.failed(EchoFailure.TooLarge)))
         assertEquals("ended Failure/End/ByUs/WeFinished", describe(Outcome.failed(End.WeFinished)))
     }
 

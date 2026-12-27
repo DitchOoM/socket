@@ -34,13 +34,13 @@ private fun Failure.asClosedException(): TransportException =
 internal fun TransportException.asFailure(ourSide: OurSide): Failure =
     when (val failure = this.failure) {
         is TransportFailure.Timeout -> LinkFailures.deadline
-        is TransportFailure.Closed.LinkLost -> End.Lost(failure.kind)
+        is TransportFailure.Closed.LinkLost -> End.Lost(failure.why)
         TransportFailure.Closed.EndOfStream -> End.PeerFinished
         is TransportFailure.Closed.ConnectionReset, is TransportFailure.Closed.BrokenPipe -> LinkFailures.peerReset
         ClosedFault.WriteFinished -> End.WeFinished
         TransportFailure.Closed.EndUnconfirmed -> LinkFailures.unconfirmed
         is TransportFailure.Connect.NetworkUnreachable, is TransportFailure.Connect.HostUnreachable -> LinkFailures.networkGone
-        // A TLS failure on an open link names the alert the peer sent, so a reconnect or retry reads its advice (see [tlsEnd]).
+        // A TLS failure on an open link names the alert the peer sent, so a reconnect or retry reads what it means (see [tlsEnd]).
         is TransportFailure.Tls -> if (ourSide == OurSide.Closed) LinkFailures.weClosed else tlsEnd(failure)
         else ->
             when (ourSide) {

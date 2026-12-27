@@ -9,8 +9,9 @@ import com.ditchoom.buffer.pool.openSegmentCount
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.PeerReason
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.ReadBack
 import com.ditchoom.sansio.RealBytesOnCi
@@ -35,9 +36,12 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** Planted secrets: a header value, a cookie, a token in a path, body text, one of them cut between two arrivals and one between two parts. */
+@OptIn(ProtocolAuthor::class)
 private class TextRejected(
     private val text: String,
-) : Rejected {
+) : Failure {
+    override val kind: FailureKind get() = FailureKind.declined
+
     override fun toString(): String = text
 }
 
@@ -152,7 +156,7 @@ class ScrubbedTest {
         }
         assertTrue(contains(scrubbedFile, "GET /reset/"), "what is not secret stays")
         val first = ByteArray(40) { scrubbedFile[it] }.decodeToString()
-        assertTrue(first.startsWith("socket-recording v10 SCRUBBED"), first)
+        assertTrue(first.startsWith("socket-recording v11 SCRUBBED"), first)
 
         // The scrubbed file reads back, follows itself, fails with the bug, passes with the fix.
         val again = read(scrubbedFile)

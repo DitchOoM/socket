@@ -5,6 +5,8 @@
     InternalDatagramLoopApi::class,
     ExperimentalSansIoApi::class,
     ExperimentalContracts::class,
+    ProtocolAuthor::class,
+    InternalOutcomeApi::class,
 )
 
 package com.ditchoom.udp
@@ -24,11 +26,15 @@ import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.kind
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.outcome.RefusedDial
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.ScopeEnd
@@ -63,22 +69,28 @@ internal sealed interface LinkPeer {
 }
 
 /** Why a link was not opened: this platform has no datagram engine to open one with (Apple and the browser run `UdpSocket` over the platform's own API). */
-internal class NoDatagramEngine : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/NoDatagramEngine"
+internal class NoDatagramEngine : Failure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/NoDatagramEngine"
 }
 
 /** Why a link was not opened: the engine refused for [refusal]. */
 internal class LinkNotOpened(
     val refusal: DatagramRefusal,
-) : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/LinkNotOpened($refusal)"
+) : RefusedDial {
+    override val kind: FailureKind get() = refusal.kind
+
+    override fun toString(): String = "Failure/LinkNotOpened($refusal)"
 }
 
 /** Why a link's close or flush failed: the socket refused for [refusal]. */
 internal class LinkRefused(
     val refusal: DatagramRefusal,
-) : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/LinkRefused($refusal)"
+) : Failure {
+    override val kind: FailureKind get() = refusal.kind
+
+    override fun toString(): String = "Failure/LinkRefused($refusal)"
 }
 
 /** What [DatagramLinkHandle.queue] did. */

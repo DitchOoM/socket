@@ -459,7 +459,7 @@ fun <T> QuicConnect<T>.answer(
         is QuicConnect.Refused -> Outcome.failed(QuicRejected(refusal))
         is QuicConnect.NameNotResolved -> Outcome.failed(Unreachable(why, dialed))
         is QuicConnect.NotAllowed -> Outcome.failed(Unreachable(refusal, refusal.dialed))
-        is QuicConnect.Failed -> Outcome.failed(end.dialFailure(alpn.protocols, dialed))
+        is QuicConnect.Failed -> Outcome.failed(end.dialFailure(alpn.protocols, dialed, network))
     }
 
 @InternalQuicApi

@@ -102,86 +102,96 @@ public final class com/ditchoom/file/FileEngine$DefaultImpls {
 	public static synthetic fun openWrite-OE-M3js$default (Lcom/ditchoom/file/FileEngine;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/file/FileFailure {
+public abstract interface class com/ditchoom/file/FileFailure : com/ditchoom/outcome/Failure {
 }
 
-public final class com/ditchoom/file/FileFailure$AccessDenied : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$AccessDenied : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getPath-5WqABvM ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$AlreadyExists : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$AlreadyExists : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getPath-5WqABvM ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$AppendFailed : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$AppendFailed : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (JJLcom/ditchoom/outcome/Failure;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAt-6waQE_Y ()J
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getStored-6dmygjs ()J
 	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$Busy : com/ditchoom/file/FileFailure, com/ditchoom/file/FileUnavailable {
+public final class com/ditchoom/file/FileFailure$Busy : com/ditchoom/file/FileFailure {
 	public static final field INSTANCE Lcom/ditchoom/file/FileFailure$Busy;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$Closed : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$Closed : com/ditchoom/file/FileFailure {
 	public static final field INSTANCE Lcom/ditchoom/file/FileFailure$Closed;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$CrossDevice : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$CrossDevice : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFrom-5WqABvM ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getTo-5WqABvM ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$InvalidPath : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$InvalidPath : com/ditchoom/file/FileFailure {
 	public fun <init> (Lcom/ditchoom/file/PathProblem;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getWhy ()Lcom/ditchoom/file/PathProblem;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$Locked : com/ditchoom/file/FileFailure, com/ditchoom/file/FileUnavailable {
+public final class com/ditchoom/file/FileFailure$Locked : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getPath-5WqABvM ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$NameNotDurable : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$NameNotDurable : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/outcome/Failure;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getPath-5WqABvM ()Ljava/lang/String;
 	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$NewFileLeftBehind : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$NewFileLeftBehind : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/outcome/Failure;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getLeft-5WqABvM ()Ljava/lang/String;
 	public final fun getRemoval ()Lcom/ditchoom/outcome/Failure;
 	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
@@ -189,90 +199,101 @@ public final class com/ditchoom/file/FileFailure$NewFileLeftBehind : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$NoSpace : com/ditchoom/file/FileFailure, com/ditchoom/file/FileUnavailable {
+public final class com/ditchoom/file/FileFailure$NoSpace : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getWritten-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$NotDurable : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$NotDurable : com/ditchoom/file/FileFailure {
 	public fun <init> (Lcom/ditchoom/file/Durability;Lcom/ditchoom/file/Durability;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAsked ()Lcom/ditchoom/file/Durability;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getReached ()Lcom/ditchoom/file/Durability;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$NotEmpty : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$NotEmpty : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getPath-5WqABvM ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$NotFound : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$NotFound : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getPath-5WqABvM ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$Os : com/ditchoom/file/FileFailure, com/ditchoom/file/FileUnavailable {
+public final class com/ditchoom/file/FileFailure$Os : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode-IbUyWvQ ()I
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$OutOfDescriptors : com/ditchoom/file/FileFailure, com/ditchoom/file/FileUnavailable {
+public final class com/ditchoom/file/FileFailure$OutOfDescriptors : com/ditchoom/file/FileFailure {
 	public fun <init> (Lcom/ditchoom/io/DescriptorExhaustion;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getWhy ()Lcom/ditchoom/io/DescriptorExhaustion;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$PlatformSaid : com/ditchoom/file/FileFailure, com/ditchoom/file/FileUnavailable {
+public final class com/ditchoom/file/FileFailure$PlatformSaid : com/ditchoom/file/FileFailure {
 	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDetail ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$ReadOnlyVolume : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$ReadOnlyVolume : com/ditchoom/file/FileFailure {
 	public static final field INSTANCE Lcom/ditchoom/file/FileFailure$ReadOnlyVolume;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$SyncFailed : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$SyncFailed : com/ditchoom/file/FileFailure {
 	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$Unsupported : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$Unsupported : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getWhat-CYKNmRo ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/file/FileFailure$WrongKind : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
+public final class com/ditchoom/file/FileFailure$WrongKind : com/ditchoom/file/FileFailure {
 	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/file/FileKind;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFound ()Lcom/ditchoom/file/FileKind;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getPath-5WqABvM ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -413,9 +434,6 @@ public final class com/ditchoom/file/FileReaderKt {
 	public static synthetic fun reader-jKyDcGM$default (Lcom/ditchoom/file/ReadScope;JLcom/ditchoom/io/Extent;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/file/FileReader;
 }
 
-public abstract interface class com/ditchoom/file/FileRejected : com/ditchoom/outcome/Rejected {
-}
-
 public final class com/ditchoom/file/FileSystem {
 	public static final field Companion Lcom/ditchoom/file/FileSystem$Companion;
 	public fun <init> (Lcom/ditchoom/file/FileEngine;)V
@@ -452,9 +470,6 @@ public final class com/ditchoom/file/FileSystemKt {
 	public static final fun syncedScope (Lcom/ditchoom/file/WriteScope;Lcom/ditchoom/file/Durability;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun write-3q7-c8I (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun write-3q7-c8I$default (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/file/FileUnavailable : com/ditchoom/outcome/Unavailable {
 }
 
 public final class com/ditchoom/file/FileWriter : com/ditchoom/io/ByteOut {

@@ -1,69 +1,106 @@
 package com.ditchoom.outcome
 
 /**
- * Why a call did not do what it was asked, answered as what the caller can do next. Exactly three branches, frozen:
- * [Unavailable] (the same call may succeed later), [Rejected] (it cannot succeed as sent) and [End] (the stream, direction
- * or link is over). Nobody outside this module implements [Failure] directly, so a `when` over the three is exhaustive in
- * every module. Every leaf is final, holds plain data, and prints its full path and code in `toString()`.
+ * Marks what only the author of a protocol implements: a [Failure] of its own. An app that only calls the library never needs it.
+ *
+ * ```
+ * @OptIn(ProtocolAuthor::class)
+ * class BankFailure(val step: String, val why: Failure) : Failure {
+ *     override val kind: FailureKind get() = why.kind
+ * }
+ * ```
  */
-public sealed interface Failure
+@RequiresOptIn("A failure family belongs to a protocol: implement it for a protocol of your own.")
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.CLASS)
+public annotation class ProtocolAuthor
 
 /**
- * Might work later: back off and retry the same call. Each module adds ONE sealed parent under it (`HttpUnavailable`...),
- * so this interface is open to the modules above and sealed below them.
+ * Why a call did not do what it was asked. Ask [kind] first: what to do and what to say, the same eleven words for every module. The exact
+ * failure under it has the fields: match it where you need them.
+ *
+ * Each module has one sealed family of its own under this ([End] is the shared one: a stream, a direction or a link is over), nested coarse to
+ * fine. Every leaf is final, holds plain data, and prints its full path and code in `toString()`.
+ *
+ * Whether something may have happened already is not here: the result of the call says it (`NotSent`, `NoResponse`, `SentNoAck`,
+ * `AppendFailed`).
  */
-public interface Unavailable : Failure
+@SubclassOptInRequired(ProtocolAuthor::class)
+public interface Failure {
+    /** What to do about it, and what to say. */
+    public val kind: FailureKind
+}
 
 /**
- * Will never work as sent: fix the call. Each module adds ONE sealed parent under it (`HttpRejected`...). One whose facts say
- * [FailureFacts.Retry.OnNetworkChange] will not work on this network: a server whose certificate is not trusted may not be the server asked for.
+ * Why a dial made no link, where a later dial may be answered otherwise, whatever [kind] this answer is: somebody may change the server or this
+ * device meanwhile. A session goes on dialing after it, less and less often, and an observer hears a warning, not a problem.
  */
-public interface Rejected : Failure
+@InternalOutcomeApi
+@SubclassOptInRequired(ProtocolAuthor::class)
+public interface RefusedDial : Failure
 
 /** A Read bound passed after [bytesTaken] bytes; the stream is still open and can be read again. */
+@OptIn(ProtocolAuthor::class)
 public class DeadlinePassed(
     public val bytesTaken: Long,
-) : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/DeadlinePassed(bytesTaken=$bytesTaken)"
+) : Failure {
+    override val kind: FailureKind get() = FailureKind.tooSlow
+
+    override fun toString(): String = "Failure/DeadlinePassed(bytesTaken=$bytesTaken)"
 }
 
 /** Something [what] is full right now: a queue, a flow window, the sender, the packet ids. */
+@OptIn(ProtocolAuthor::class)
 public class Busy(
     public val what: BusyKind,
-) : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/Busy(what=$what)"
+) : Failure {
+    override val kind: FailureKind get() = FailureKind.busy
+
+    override fun toString(): String = "Failure/Busy(what=$what)"
 }
 
 /** A datagram, frame or message of [size] bytes where [max] is the most. */
+@OptIn(ProtocolAuthor::class)
 public class TooLarge(
     public val size: Long,
     public val max: Long,
-) : Rejected {
-    override fun toString(): String = "Failure/Rejected/TooLarge(size=$size, max=$max)"
+) : Failure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/TooLarge(size=$size, max=$max)"
 }
 
 /**
  * What the caller asked to send could not be turned into bytes: its encoder or builder threw [cause]. Nothing was sent, the
  * memory it took is back, and the link goes on, so the next write is as good as the one before the failed one. The text names no cause: read [cause].
  */
+@OptIn(ProtocolAuthor::class)
 public class NotEncoded(
     public val cause: Throwable,
-) : Rejected {
-    override fun toString(): String = "Failure/Rejected/NotEncoded"
+) : Failure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/NotEncoded"
 }
 
 /** A local choice asked [asked] for [which], where [allowed] is the bound. */
+@OptIn(ProtocolAuthor::class)
 public class LimitExceeded(
     public val which: Limit,
     public val asked: Long,
     public val allowed: Long,
-) : Rejected {
-    override fun toString(): String = "Failure/Rejected/LimitExceeded(which=$which, asked=$asked, allowed=$allowed)"
+) : Failure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/LimitExceeded(which=$which, asked=$asked, allowed=$allowed)"
 }
 
 /** [feature] was used and the peer never agreed to it. */
+@OptIn(ProtocolAuthor::class)
 public class NotNegotiated(
     public val feature: Feature,
-) : Rejected {
-    override fun toString(): String = "Failure/Rejected/NotNegotiated(feature=$feature)"
+) : Failure {
+    override val kind: FailureKind get() = FailureKind.declined
+
+    override fun toString(): String = "Failure/NotNegotiated(feature=$feature)"
 }

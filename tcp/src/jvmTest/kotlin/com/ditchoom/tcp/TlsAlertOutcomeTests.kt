@@ -2,7 +2,8 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.outcome.FailureFacts.Retry
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIoPhase
@@ -71,12 +72,12 @@ class TlsAlertOutcomeTests {
     ) {
         val failsAgain =
             if (phase == TlsIoPhase.Handshake) row.says == Says.TheSameCallFailsAgain else row.alert in aboutOurCertificate
-        val retry = if (failsAgain) Retry.NotAsIs else Retry.Transient
+        val retry = if (failsAgain) Retry.NotAsIs else Retry.Soon
         // One type for every alert, whichever engine read it and whenever; the advice is the table's.
         val refused = assertIs<TlsFault.RefusedByPeer>(failure, "$where: ${failure.description}")
         assertEquals(TlsAlert(row.alert), refused.alert, where)
         assertEquals(phase, refused.phase, where)
-        assertEquals<Retry>(retry, failure.retry, where)
+        assertEquals<Retry>(retry, failure.kind.retry, where)
         assertTrue("${row.name} (${row.alert})" in failure.description, "$where: ${failure.description}")
         namesNoPlace(failure, where)
     }
@@ -127,21 +128,21 @@ class TlsAlertOutcomeTests {
                     when {
                         number in noPromise || advice[number] == Says.TheSameCallFailsAgain -> Retry.NotAsIs
                         number == 120 -> Retry.NotAsIs
-                        else -> Retry.Transient
+                        else -> Retry.Soon
                     }
                 val open = open(Side.Client, "TLSv1.3", provider)
                 open.arrive(open.peer.fatalAlert(number), Int.MAX_VALUE)
                 val (_, failure) = open.readToTheEnd()
                 val where = "$name, alert $number on an open connection"
                 assertEquals(TlsAlert(number), assertIs<TlsFault.RefusedByPeer>(failure, "$where: ${failure.description}").alert, where)
-                assertEquals<Retry>(if (number in aboutOurCertificate) Retry.NotAsIs else Retry.Transient, failure.retry, where)
+                assertEquals<Retry>(if (number in aboutOurCertificate) Retry.NotAsIs else Retry.Soon, failure.kind.retry, where)
                 if (number == 120) continue
                 val thrown = handshakeAnsweredWith(alertRecord(2, number)) { NoRepeatEngine(clientEngineOf(provider)) }
                 val inHandshake = assertIs<TransportException>(thrown, "$name, alert $number in the handshake").failure
                 val refused =
                     assertIs<TlsFault.RefusedByPeer>(inHandshake, "$name, alert $number in the handshake: ${inHandshake.description}")
                 assertEquals(TlsAlert(number), refused.alert, "$name, alert $number in the handshake")
-                assertEquals<Retry>(retry, inHandshake.retry, "$name, alert $number in the handshake")
+                assertEquals<Retry>(retry, inHandshake.kind.retry, "$name, alert $number in the handshake")
             }
         }
     }

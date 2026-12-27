@@ -19,7 +19,6 @@ public final class com/ditchoom/sansio/testkit/ContractRule {
 
 public final class com/ditchoom/sansio/testkit/ContractRule$Companion {
 	public final fun getFailureKindUnowned-Ef7lv5M ()I
-	public final fun getFailureNotInOneGroup-Ef7lv5M ()I
 	public final fun getHeldPastBound-Ef7lv5M ()I
 	public final fun getKeptPastOffered-Ef7lv5M ()I
 	public final fun getLeaked-Ef7lv5M ()I
@@ -38,7 +37,6 @@ public final class com/ditchoom/sansio/testkit/ContractRule$Companion {
 public abstract class com/ditchoom/sansio/testkit/ContractSuite {
 	public fun <init> ()V
 	public final fun aFrameLargerThanTheLimitIsRefusedFromItsHeader ()V
-	public final fun everyFailureIsInExactlyOneGroup ()V
 	public final fun everyFailureKindIsOutcomesOrCarriesTheProtocolsPrefix ()V
 	public abstract fun getFailures ()Lcom/ditchoom/sansio/testkit/Failures;
 	public abstract fun getFrameEnds ()[I
@@ -1004,13 +1002,10 @@ public final class com/ditchoom/sansio/testkit/conformance/WorkMeter {
 
 public abstract class com/ditchoom/sansio/testkit/contract/FailureTreeContract {
 	public fun <init> ()V
-	public final fun callerAndDefectAreNeverRetriedAsTheyAre ()V
-	public final fun everyLeafHasFactsThroughItsException ()V
-	protected abstract fun exceptionOf (Lcom/ditchoom/outcome/FailureFacts;)Ljava/lang/Throwable;
+	public final fun everyLeafComesBackFromItsException ()V
+	protected abstract fun exceptionOf (Lcom/ditchoom/outcome/Failure;)Ljava/lang/Throwable;
 	protected abstract fun getLeaves ()Ljava/util/List;
-	protected abstract fun isOpenPhase (Lcom/ditchoom/outcome/FailureFacts;)Z
-	protected abstract fun messageOf (Lcom/ditchoom/outcome/FailureFacts;)Ljava/lang/String;
-	public final fun neverOpenedIsOnlyForOpenPhaseLeaves ()V
+	protected abstract fun messageOf (Lcom/ditchoom/outcome/Failure;)Ljava/lang/String;
 	public final fun theMessageComesFromTheFailure ()V
 	public final fun theTreeHasLeaves ()V
 }

@@ -69,7 +69,7 @@ class RecordingFileV5Tests {
     fun aSyntheticFileSaysWhereItsBytesCameFromAndComesBack() {
         val file = synthetic()
         val head = file.slice(0, 420).readText(420).lines()
-        assertEquals("socket-recording v10 SYNTHETIC test tools only, no user data", head[0])
+        assertEquals("socket-recording v11 SYNTHETIC test tools only, no user data", head[0])
         assertEquals("began unknown", head[1])
         assertEquals("case h2spec CaseId.H2Spec(H2SpecGroup.Http2, \"8.1.2\", 1)", head[2])
         assertEquals("tool h2spec v2.6.0 commit 70ac2294010887f48b18e2d64f5cccd48421fad1 sha256 ${provenance.tool.sha256}", head[3])
@@ -126,7 +126,7 @@ class RecordingFileV5Tests {
             }
         val failure = assertIs<ReadBack.Unreadable>(read(v4)).failure
         assertEquals("4", assertIs<ReadFailure.UnknownVersion>(failure).found)
-        assertEquals("UnknownVersion(4, reads v5 to v10)", "$failure")
+        assertEquals("UnknownVersion(4, reads v5 to v11)", "$failure")
         v4.freeNativeMemory()
         file.freeNativeMemory()
     }
@@ -139,7 +139,7 @@ class RecordingFileV5Tests {
         }
         // The file of real bytes never carries the lines of a synthetic one, and a synthetic file never goes without them.
         val real = recorder.recording().encode(memory, connections, Began.Unknown, RealBytesOnCi.Allow)
-        assertEquals("socket-recording v10 REAL-BYTES do not share", real.slice(0, 44).readText(44))
+        assertEquals("socket-recording v11 REAL-BYTES do not share", real.slice(0, 44).readText(44))
         assertTrue(!real.slice(0, 100).readText(100).contains("\ncase "))
         real.freeNativeMemory()
         recorder.release()

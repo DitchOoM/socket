@@ -15,9 +15,11 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.replaycheck.Tape
 import com.ditchoom.sansio.replaycheck.TapeClock
 import com.ditchoom.sansio.replaycheck.startOn
@@ -30,8 +32,11 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-private object NoRoute : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/NoRoute"
+@OptIn(ProtocolAuthor::class)
+private object NoRoute : Failure {
+    override val kind: FailureKind get() = FailureKind.noConnection
+
+    override fun toString(): String = "Failure/NoRoute"
 }
 
 /**
@@ -119,7 +124,7 @@ class RecordingFileTests {
         // The failures are kept as what they were, or as what they printed.
         val ends = was.map { it.fact }.filterIsInstance<DialAnswered>().zip(now.map { it.fact }.filterIsInstance<DialAnswered>())
         for ((a, b) in ends) assertEquals("${a.end}", "${b.end}")
-        assertTrue(now.map { it.fact }.filterIsInstance<DialAnswered>().any { it.end is Unavailable })
+        assertTrue(now.map { it.fact }.filterIsInstance<DialAnswered>().any { it.end.kind is FailureKind.NoConnection })
         assertTrue(now.map { it.fact }.filterIsInstance<LinkEnded>().any { it.end is End.PeerReset })
         val lost =
             now
@@ -153,7 +158,7 @@ class RecordingFileTests {
                 .lineSequence()
                 .take(5)
                 .toList()
-        assertEquals("socket-recording v10 REAL-BYTES do not share", first[0])
+        assertEquals("socket-recording v11 REAL-BYTES do not share", first[0])
         assertEquals("began unknown", first[1])
         assertEquals("connections 1", first[2])
         assertEquals("connection echo/1 unknown", first[3])
@@ -167,7 +172,7 @@ class RecordingFileTests {
         scenario()
         val facts = recorder.recording().encodeFacts(memory)
         val whole = facts.readText(facts.remaining())
-        assertTrue(whole.startsWith("socket-recording v10 FACTS\n"))
+        assertTrue(whole.startsWith("socket-recording v11 FACTS\n"))
         for (secret in listOf("abcdefg", "hello", "never settled", "KEEP")) assertFalse(secret in whole, "a file of facts held '$secret'")
         val copy = copyOf(facts, memory) { _, b -> b }
         val read = readBack(copy)

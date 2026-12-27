@@ -10,6 +10,7 @@ import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.Unsupported
 import com.ditchoom.http.Url
+import com.ditchoom.http.VersionNotSpoken
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.ClientRig.Companion.A
@@ -18,7 +19,9 @@ import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Busy
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.Shutdown
@@ -37,7 +40,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Which connection a call of the client goes on, for every version: shared or its own, moved or not, and how long it is kept. */
 class HttpClientPoolTest {
-    private object Unreachable : Unavailable
+    @OptIn(ProtocolAuthor::class)
+    private object Unreachable : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 
     private val url = "https://a.test/x"
 
@@ -309,7 +315,7 @@ class HttpClientPoolTest {
             val only2 = HttpRequest.of(Method.Get, Url(url)).withVersions(Versions.Only(HttpVersion.Http2))
             val call = async { rig.http.send(only2, Bodies.Text) }
             runCurrent()
-            assertEquals(HttpVersion.Http2, assertIs<Unsupported>(assertIs<HttpResult.NotSent>(call.await()).why).version)
+            assertEquals(HttpVersion.Http2, assertIs<VersionNotSpoken>(assertIs<HttpResult.NotSent>(call.await()).why).version)
             val only3 = HttpRequest.of(Method.Get, Url(url)).withVersions(Versions.Only(HttpVersion.Http3))
             assertIs<Unsupported>(assertIs<HttpResult.NotSent>(rig.http.send(only3, Bodies.Text)).why)
             rig.cut()

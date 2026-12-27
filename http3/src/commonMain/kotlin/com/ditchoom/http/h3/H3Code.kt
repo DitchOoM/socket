@@ -2,9 +2,14 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.outcome.CodeDecoder
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.describe
+import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.asEnd
 
 /**
  * An HTTP/3 error code: RFC 9114 section 8.1, the three of RFC 9204 section 6 and `H3_DATAGRAM_ERROR` of RFC 9297 section 2.1.
@@ -83,6 +88,8 @@ public sealed interface H3Code : WireCode {
 
         override val name: String get() = "H3_EXCESSIVE_LOAD"
 
+        override val kind: FailureKind get() = FailureKind.busy
+
         override fun toString(): String = describe()
     }
 
@@ -118,6 +125,8 @@ public sealed interface H3Code : WireCode {
         override val wire: Long get() = 0x10b
 
         override val name: String get() = "H3_REQUEST_REJECTED"
+
+        override val kind: FailureKind get() = FailureKind.busy
 
         override fun toString(): String = describe()
     }
@@ -163,6 +172,8 @@ public sealed interface H3Code : WireCode {
         override val wire: Long get() = 0x110
 
         override val name: String get() = "H3_VERSION_FALLBACK"
+
+        override val kind: FailureKind get() = FailureKind.declined
 
         override fun toString(): String = describe()
     }
@@ -242,3 +253,10 @@ public sealed interface H3Code : WireCode {
             }
     }
 }
+
+/** This end, with the code of a close by the peer's HTTP/3 named: it says whether the server is full. */
+internal fun QuicConnectionEnd.asHttp3End(): End =
+    when (this) {
+        is QuicConnectionEnd.ByASide.ByPeerApplication -> End.PeerClosed(H3Code.decode(code.value), PeerReason.of(reason))
+        else -> asEnd()
+    }

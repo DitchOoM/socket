@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
@@ -34,7 +34,7 @@ class LinuxTlsChainRejectionTests {
                         openOrThrow("127.0.0.1", server.port, config, tls = TlsConfig.Default).close()
                     }
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
-                assertEquals(FailureFacts.Cause.Trust, refused.cause)
+                assertEquals<FailureKind>(FailureKind.notSecure, refused.kind)
                 assertEquals("127.0.0.1", chain.serverName)
                 assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, chain.description)
                 // A self-signed leaf: X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT.

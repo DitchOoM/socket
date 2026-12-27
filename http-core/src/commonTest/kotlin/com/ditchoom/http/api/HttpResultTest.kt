@@ -23,11 +23,14 @@ import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.NotEncoded
 import com.ditchoom.outcome.PeerReason
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import kotlin.test.Test
@@ -388,21 +391,20 @@ class HttpResultTest {
                 End.Lost(LossKind.Other),
                 NeitherConnected(never[0], NotProcessed(EndCode.None)),
             )
-        for (why in never) assertEquals(FailureFacts.Retry.NotAsIs, assertIs<HttpResult.NotSent>(HttpResult.notSent(why)).retry, "$why")
-        for (why in later) assertEquals(FailureFacts.Retry.Transient, assertIs<HttpResult.NotSent>(HttpResult.notSent(why)).retry, "$why")
-        assertEquals(
-            FailureFacts.Retry.Transient,
-            assertIs<HttpResult.NoResponse>(HttpResult.noResponse(End.PeerClosed(EndCode.None, PeerReason.None))).retry,
+        for (why in never) assertEquals<Retry>(Retry.NotAsIs, assertIs<HttpResult.NotSent>(HttpResult.notSent(why)).kind.retry, "$why")
+        for (why in later) assertEquals<Retry>(Retry.Soon, assertIs<HttpResult.NotSent>(HttpResult.notSent(why)).kind.retry, "$why")
+        assertEquals<Retry>(
+            Retry.Soon,
+            assertIs<HttpResult.NoResponse>(HttpResult.noResponse(End.PeerClosed(EndCode.None, PeerReason.None))).kind.retry,
         )
         val broken = End.Threw(IllegalStateException())
-        assertEquals(FailureFacts.Retry.NotAsIs, assertIs<HttpResult.NoResponse>(HttpResult.noResponse(broken)).retry)
+        assertEquals<Retry>(Retry.NotAsIs, assertIs<HttpResult.NoResponse>(HttpResult.noResponse(broken)).kind.retry)
         val says =
-            object : Unavailable, FailureFacts {
-                override val state = FailureFacts.State.NeverOpened
-                override val cause = FailureFacts.Cause.Network
-                override val retry = FailureFacts.Retry.OnNetworkChange
+            @OptIn(ProtocolAuthor::class)
+            object : Failure {
+                override val kind = FailureKind.offline
             }
-        assertEquals(FailureFacts.Retry.OnNetworkChange, assertIs<HttpResult.NotSent>(HttpResult.notSent(says)).retry)
+        assertEquals<Retry>(Retry.WhenNetworkChanges, assertIs<HttpResult.NotSent>(HttpResult.notSent(says)).kind.retry)
     }
 
     @Test

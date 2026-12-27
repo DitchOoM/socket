@@ -1,24 +1,33 @@
+@file:OptIn(InternalOutcomeApi::class)
+
 package com.ditchoom.sansio.call
 
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.InternalOutcomeApi
+import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.outcome.passes
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 
-/** A protocol's own failures, as a binding declares them: one sealed family per group it has leaves in. */
-sealed interface EchoUnavailable : Unavailable {
+/** A protocol's own failures, as a binding declares them: one sealed family, each leaf with its kind. */
+@OptIn(ProtocolAuthor::class)
+sealed interface EchoFailure : Failure {
     /** Busy now; the peer may have acted on it. */
-    object Busy : EchoUnavailable
+    object Busy : EchoFailure {
+        override val kind: FailureKind get() = FailureKind.busy
+    }
 
     /** The peer said it did not act on it. */
-    object NotProcessed : EchoUnavailable
-}
+    object NotProcessed : EchoFailure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 
-sealed interface EchoRejected : Rejected {
-    object TooLarge : EchoRejected
+    object TooLarge : EchoFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+    }
 }
 
 /** A pooled exchange as a binding keeps one: the call's info and its terminal attempt. */
@@ -38,9 +47,9 @@ class EchoCall(
 
     override fun repeat(why: Failure): Repeat =
         when (why) {
-            EchoUnavailable.NotProcessed -> Repeat.Always
-            is Unavailable -> Repeat.WhenSafe
-            is End, is Rejected -> Repeat.Never
+            EchoFailure.NotProcessed -> Repeat.Always
+            is End -> Repeat.Never
+            else -> if (why.kind.passes) Repeat.WhenSafe else Repeat.Never
         }
 }
 

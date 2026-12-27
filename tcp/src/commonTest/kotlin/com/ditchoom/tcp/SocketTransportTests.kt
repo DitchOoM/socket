@@ -26,8 +26,8 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.RawCode
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -99,14 +99,14 @@ class SocketTransportTests {
                 ),
             )
         assertSame(PeerCertificateRejection.NoPeerCertificate, assertIs<TrustFailure.Chain>(assertIs<Untrusted>(untrusted).why).rejection)
-        assertIs<Rejected>(untrusted, "a single dial ends with it")
+        assertEquals<Retry>(Retry.WhenNetworkChanges, untrusted.kind.retry, "a single dial ends with it")
         val pinned =
             TransportException(TlsFault.CertificateInvalid(PlatformDetail.Text("bad certificate")))
         assertIs<Untrusted>(dialEnd(pinned))
         val handshake =
             assertIs<Unreachable>(dialEnd(TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("handshake_failure")))))
         assertIs<TlsFault.HandshakeFailed>(handshake.why)
-        assertIs<Unavailable>(handshake, "retried as any dial that failed")
+        assertEquals<Retry>(Retry.Soon, handshake.kind.retry, "retried as any dial that failed")
         assertIs<Unreachable>(
             dialEnd(
                 TransportException(

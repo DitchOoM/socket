@@ -416,7 +416,7 @@ class ConnectionScopeTests {
             assertSame(ShutdownReport.Clean, scope.shutdown())
             val refusal = assertNotNull(scope.refusal())
             assertEquals(ScopeEnd.ShutdownCalled, refusal.by)
-            assertEquals("Failure/Rejected/ScopeEnded(ShutdownCalled)", refusal.toString())
+            assertEquals("Failure/ScopeEnded(ShutdownCalled)", refusal.toString())
             val late = fake("late")
             assertNull(scope.admit(late))
             assertEquals(ScopeEnd.ShutdownCalled, scope.refuse(late).by)

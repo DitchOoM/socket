@@ -9,7 +9,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.FailureFacts.Retry
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.InternalSocketApi
@@ -39,9 +40,9 @@ internal suspend fun assertTheFirstReadSaysTheCertificateWasRefused(
     val chainOnly = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
     if (!cannotCheckTlsChainHere(TestClients::class)) {
         firstReadIsRefused(port, checking, TlsConfig.Default, Retry.NotAsIs)
-        firstReadIsRefused(port, checking, chainOnly, Retry.Transient)
+        firstReadIsRefused(port, checking, chainOnly, Retry.Soon)
     }
-    firstReadIsRefused(port, checking, TlsConfig.Insecure, Retry.Transient)
+    firstReadIsRefused(port, checking, TlsConfig.Insecure, Retry.Soon)
 }
 
 private suspend fun firstReadIsRefused(
@@ -59,7 +60,7 @@ private suspend fun firstReadIsRefused(
     val lost = assertIs<End.Lost>(end, "the end of the first read: $end")
     val named = TlsLoss.alertOf(lost.why) is HeardAlert.Told
     assertTrue(named || lost.why == TlsLoss.Unnamed, "the loss names an alert, or that the platform told several as one: ${lost.why}")
-    assertEquals<Retry>(advice, lost.retry, "${tls.certificateCheck}: $lost")
+    assertEquals<Retry>(advice, lost.kind.retry, "${tls.certificateCheck}: $lost")
 }
 
 /** This library's own server requiring a client certificate that its anchor, the test certificate, would trust. */

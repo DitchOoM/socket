@@ -7,9 +7,12 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts.Retry
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.call.Repeat
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
@@ -51,6 +54,18 @@ class TlsAlertTests {
     private val refusedForGoodNumbers =
         setOf(10, 22, 30, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 60, 70, 71, 86, 100, 109, 110, 111, 112, 113, 114, 116, 120)
 
+    /** The alerts that say that what this side sent makes no sense: nobody can change that from outside. */
+    private val weBrokeTls = setOf(10, 47, 50, 109, 110)
+
+    /** The test's own copy of what the peer says with [number] in a handshake. */
+    private fun saidInAHandshake(number: Int): FailureKind =
+        when (number) {
+            in aboutOurCertificate -> FailureKind.loginNeeded
+            in weBrokeTls -> FailureKind.unexpected
+            in refusedForGoodNumbers -> FailureKind.declined
+            else -> FailureKind.noConnection
+        }
+
     /** The alerts about the certificate of the side they are sent to: the only ones that say anything about the next connection once one was open. */
     private val aboutOurCertificate = setOf(42, 43, 44, 45, 46, 48, 49, 116)
 
@@ -60,15 +75,22 @@ class TlsAlertTests {
     fun anAlertThatMeansTheSameCallFailsAgainSaysNotAsIs() {
         for ((number, name) in refusedForGood) {
             assertEquals(name, TlsAlert(number).label)
-            assertEquals<Retry>(Retry.NotAsIs, TlsAlert(number).retryAfter(TlsIoPhase.Handshake), name)
+            assertEquals(saidInAHandshake(number), TlsAlert(number).kindIn(TlsIoPhase.Handshake), name)
+            assertEquals<Retry>(Retry.NotAsIs, TlsAlert(number).kindIn(TlsIoPhase.Handshake).retry, name)
         }
     }
 
     @Test
-    fun anAlertThatMayPassSaysTransient() {
+    fun anAlertThatMayPassSaysThatThereIsNoConnection() {
         for ((number, name) in mayPass) {
             assertEquals(name, TlsAlert(number).label)
-            for (phase in TlsIoPhase.entries) assertEquals<Retry>(Retry.Transient, TlsAlert(number).retryAfter(phase), "$name, $phase")
+            for (phase in TlsIoPhase.entries) {
+                assertEquals<FailureKind>(
+                    FailureKind.noConnection,
+                    TlsAlert(number).kindIn(phase),
+                    "$name, $phase",
+                )
+            }
         }
     }
 
@@ -77,7 +99,7 @@ class TlsAlertTests {
     fun anUnlistedNumberIsKeptAsANumber() {
         assertEquals("alert 200", TlsAlert(200).label)
         assertEquals(200, TlsAlert(200).number)
-        for (phase in TlsIoPhase.entries) assertEquals<Retry>(Retry.Transient, TlsAlert(200).retryAfter(phase))
+        for (phase in TlsIoPhase.entries) assertEquals<FailureKind>(FailureKind.noConnection, TlsAlert(200).kindIn(phase))
     }
 
     /** An alert is one byte: the JDK prints it signed (200 as -56), and it is the same alert. */
@@ -118,13 +140,6 @@ class TlsAlertTests {
         }
     }
 
-    /** The state a failure leaves: a refusal in the handshake never opened a connection; one on an open connection ended it. */
-    @Test
-    fun aRefusalInTheHandshakeNeverOpenedAConnection() {
-        assertEquals(TransportStates.neverOpened, TlsFault.RefusedByPeer(TlsAlert.UnknownCa, TlsIoPhase.Handshake).state)
-        assertEquals(TransportStates.endedSentNoAck, TlsFault.RefusedByPeer(TlsAlert.CertificateRequired, TlsIoPhase.Read).state)
-    }
-
     /**
      * Every byte in every phase, with everything an engine may know of the peer. A dial may fail at once by the alert, and is never the end
      * of a session. An open link ends for good only by an alert about our certificate from the server our check passed; its end names the
@@ -140,15 +155,20 @@ class TlsAlertTests {
                 val where = "alert $number, $phase"
                 val inHandshake = phase == TlsIoPhase.Handshake
                 val failsAgain = if (inHandshake) number in refusedForGoodNumbers else number in aboutOurCertificate
-                val expected: Retry = if (failsAgain) Retry.NotAsIs else Retry.Transient
+                val expected =
+                    when {
+                        inHandshake -> saidInAHandshake(number)
+                        failsAgain -> FailureKind.loginNeeded
+                        else -> FailureKind.noConnection
+                    }
                 for (peer in if (inHandshake) listOf(PeerProof.None) else everyProof) {
                     val fault = assertIs<TlsFault.RefusedByPeer>(alert.sentByPeer(phase, peer), where)
                     assertEquals(alert, fault.alert, where)
-                    assertEquals<Retry>(expected, fault.retry, "$where, $peer")
+                    assertEquals(expected, fault.kind, "$where, $peer")
                     val end = assertIs<End.Lost>(linkEnd(TransportException(fault)), where)
                     assertEquals(alert, assertIs<HeardAlert.Told>(TlsLoss.alertOf(end.why)).alert, where)
                     val forGood = peer === PeerProof.Made && number in aboutOurCertificate
-                    assertEquals<Retry>(if (forGood) Retry.NotAsIs else Retry.Transient, end.retry, "$where, $peer")
+                    assertEquals(if (forGood) FailureKind.loginNeeded else FailureKind.noConnection, end.kind, "$where, $peer")
                     assertEquals(forGood, givesUp(end), "$where, $peer")
                 }
                 if (inHandshake) {
@@ -182,7 +202,7 @@ class TlsAlertTests {
     @Test
     fun noCommonProtocolIsNoVerdictForASession() {
         val refused = NoCommonProtocol(emptyList())
-        assertEquals<Retry>(Retry.NotAsIs, refused.retry)
+        assertEquals<FailureKind>(FailureKind.declined, refused.kind)
         assertEquals(Repeat.Never, dialRepeat(refused))
         assertFalse(givesUp(refused))
     }
@@ -200,10 +220,10 @@ class TlsAlertTests {
         for (refusal in refusals) {
             val end = assertIs<Untrusted>(dialEnd(TransportException(refusal), dialed), "$refusal")
             assertEquals(Repeat.Never, dialRepeat(end), "$refusal")
-            assertEquals<Retry>(Retry.OnNetworkChange, end.retry, "$refusal")
+            assertEquals<FailureKind>(FailureKind.notSecure, end.kind, "$refusal")
             assertFalse(givesUp(end), "$refusal")
         }
-        assertEquals<Retry>(Retry.OnNetworkChange, Untrusted(TrustFailure.Alerted(TlsAlert.UnknownCa)).retry)
+        assertEquals<FailureKind>(FailureKind.notSecure, Untrusted(TrustFailure.Alerted(TlsAlert.UnknownCa)).kind)
     }
 
     private fun notVerified(fault: ChainFault) =
@@ -214,29 +234,26 @@ class TlsAlertTests {
             PresentedChain.NotReported,
         )
 
-    /** Another certificate than the pinned one may be a login page's; the pinned one that pinning does not allow is our own mistake. */
+    /** Whatever the pins refuse, nobody proved who answers: the dial ends, and a session looks again, since another network may lead to the right server. */
     @Test
-    fun aPinThatDoesNotMatchIsDialedAgainAndOneThatCannotWorkIsNot() {
+    fun aPinThatDoesNotMatchEndsTheDialAndNotASession() {
         val time = Instant.fromEpochSeconds(0)
         val dialed = Dialed.Target(Dial("example.test", 443))
-        val somebodyElse =
+        val refusals =
             listOf(
                 CertificateHashPinningFailure.NoPeerCertificate,
                 CertificateHashPinningFailure.HashMismatch(1, "sha-256:00"),
                 CertificateHashPinningFailure.CertificateTooLarge(2.bytes, 1.bytes),
                 CertificateHashPinningFailure.NotTemporallyValid(time, time, time),
-            )
-        val ourMistake =
-            listOf(
                 CertificateHashPinningFailure.ValidityPeriodTooLong(20.days, 14.days),
                 CertificateHashPinningFailure.UnsupportedPublicKey("rsa"),
                 CertificateHashPinningFailure.CertificateParseFailed("cut"),
             )
-        for (failure in somebodyElse + ourMistake) {
+        for (failure in refusals) {
             val end = assertIs<Untrusted>(dialEnd(TransportException(TransportFailure.Tls.CertificateHashPinning(failure)), dialed))
             assertEquals(Repeat.Never, dialRepeat(end), "$failure")
-            assertEquals<Retry>(if (failure in ourMistake) Retry.NotAsIs else Retry.OnNetworkChange, end.retry, "$failure")
-            assertEquals(failure in ourMistake, givesUp(end), "$failure")
+            assertEquals<FailureKind>(FailureKind.notSecure, end.kind, "$failure")
+            assertFalse(givesUp(end), "$failure")
         }
     }
 
@@ -253,14 +270,8 @@ class TlsAlertTests {
         }
     }
 
-    /** What a session's reconnect plan gives up on, as far as a dial or a lost link goes (ReconnectRefusedForGoodTests of sans-io holds that rule). */
-    private fun givesUp(why: Failure): Boolean =
-        when (why) {
-            is Untrusted -> why.retry === Retry.NotAsIs
-            is Rejected -> true
-            is End.Lost -> why.retry === Retry.NotAsIs
-            else -> false
-        }
+    /** Whether a session's default plan gives up on [why]. */
+    private fun givesUp(why: Failure): Boolean = Reconnect.Exponential.decide(why, 1, Nanos(0)).fold({ true }, { false })
 
     /** A loss that no alert caused tells no alert. */
     @Test
@@ -283,7 +294,7 @@ class TlsAlertTests {
         for (step in TlsSetupStep.entries) {
             val transient = step === TlsSetupStep.HandshakeThread
             val fault = TlsFault.SetupFailed(step)
-            assertEquals<Retry>(if (transient) Retry.Transient else Retry.NotAsIs, fault.retry, "$step")
+            assertEquals<Retry>(if (transient) Retry.Soon else Retry.NotAsIs, fault.kind.retry, "$step")
             assertEquals(if (transient) Repeat.Always else Repeat.Never, dialRepeat(Unreachable(fault, dialed)), "$step")
         }
     }

@@ -13,8 +13,8 @@ import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
-import com.ditchoom.http.Unsupported
 import com.ditchoom.http.Url
+import com.ditchoom.http.VersionNotSpoken
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.h2.server.Http2Security
@@ -106,7 +106,7 @@ class ClientOverTlsTest {
                         val url = Url.Https(Origin.Https("127.0.0.1", listener.port.number), RequestTarget("/x"))
                         repeat(3) { assertEquals(HttpVersion.Http11 to "over h1", http.get(url) { head.version to text() }.success()) }
                         val only2 = HttpRequest.of(Method.Get, url).withVersions(Versions.Only(HttpVersion.Http2))
-                        assertIs<Unsupported>(assertIs<HttpResult.NotSent>(http.send(only2, Bodies.Text)).why)
+                        assertIs<VersionNotSpoken>(assertIs<HttpResult.NotSent>(http.send(only2, Bodies.Text)).why)
                         http.shutdown().let { }
                         serving.cancelAndJoin()
                     }
@@ -139,7 +139,7 @@ class ClientOverTlsTest {
                     val http = owner.httpClient(trusting.withDispatcher(pumps))
                     val url = Url.Https(Origin.Https("127.0.0.1", listener.port.number), RequestTarget("/x"))
                     val only2 = HttpRequest.of(Method.Get, url).withVersions(Versions.Only(HttpVersion.Http2))
-                    assertIs<Unsupported>(assertIs<HttpResult.NotSent>(http.send(only2, Bodies.Text)).why)
+                    assertIs<VersionNotSpoken>(assertIs<HttpResult.NotSent>(http.send(only2, Bodies.Text)).why)
                     pumps.firstHeld.await()
                     // Runs up to its wait for the pumps: every session is closed when this line returns, and no pump has run.
                     val shutdown = async(start = CoroutineStart.UNDISPATCHED) { http.shutdown() }

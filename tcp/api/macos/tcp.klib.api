@@ -479,8 +479,6 @@ sealed interface com.ditchoom.tcp/Reach { // com.ditchoom.tcp/Reach|null[0]
         final val network // com.ditchoom.tcp/Reach.Through.network|{}network[0]
             final fun <get-network>(): com.ditchoom.tcp/SocketNetwork // com.ditchoom.tcp/Reach.Through.network.<get-network>|<get-network>(){}[0]
 
-        final fun component1(): com.ditchoom.tcp/SocketNetwork // com.ditchoom.tcp/Reach.Through.component1|component1(){}[0]
-        final fun copy(com.ditchoom.tcp/SocketNetwork = ...): com.ditchoom.tcp/Reach.Through // com.ditchoom.tcp/Reach.Through.copy|copy(com.ditchoom.tcp.SocketNetwork){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/Reach.Through.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.tcp/Reach.Through.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.tcp/Reach.Through.toString|toString(){}[0]
@@ -541,19 +539,15 @@ sealed interface com.ditchoom.tcp/TcpDelivery { // com.ditchoom.tcp/TcpDelivery|
 
 sealed interface com.ditchoom.tcp/TcpFact : com.ditchoom.transport/SocketLayerFact // com.ditchoom.tcp/TcpFact|null[0]
 
-sealed interface com.ditchoom.tcp/TcpFailure : com.ditchoom.outcome/FailureFacts { // com.ditchoom.tcp/TcpFailure|null[0]
+sealed interface com.ditchoom.tcp/TcpFailure : com.ditchoom.outcome/Failure { // com.ditchoom.tcp/TcpFailure|null[0]
     abstract val description // com.ditchoom.tcp/TcpFailure.description|{}description[0]
         abstract fun <get-description>(): kotlin/String // com.ditchoom.tcp/TcpFailure.description.<get-description>|<get-description>(){}[0]
 
     final object ListenerNotBound : com.ditchoom.tcp/TcpFailure { // com.ditchoom.tcp/TcpFailure.ListenerNotBound|null[0]
-        final val cause // com.ditchoom.tcp/TcpFailure.ListenerNotBound.cause|{}cause[0]
-            final fun <get-cause>(): com.ditchoom.outcome/FailureFacts.Cause // com.ditchoom.tcp/TcpFailure.ListenerNotBound.cause.<get-cause>|<get-cause>(){}[0]
         final val description // com.ditchoom.tcp/TcpFailure.ListenerNotBound.description|{}description[0]
             final fun <get-description>(): kotlin/String // com.ditchoom.tcp/TcpFailure.ListenerNotBound.description.<get-description>|<get-description>(){}[0]
-        final val retry // com.ditchoom.tcp/TcpFailure.ListenerNotBound.retry|{}retry[0]
-            final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.tcp/TcpFailure.ListenerNotBound.retry.<get-retry>|<get-retry>(){}[0]
-        final val state // com.ditchoom.tcp/TcpFailure.ListenerNotBound.state|{}state[0]
-            final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.tcp/TcpFailure.ListenerNotBound.state.<get-state>|<get-state>(){}[0]
+        final val kind // com.ditchoom.tcp/TcpFailure.ListenerNotBound.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.tcp/TcpFailure.ListenerNotBound.kind.<get-kind>|<get-kind>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TcpFailure.ListenerNotBound.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpFailure.ListenerNotBound.hashCode|hashCode(){}[0]
@@ -678,9 +672,6 @@ final class <#A: kotlin/Any?> com.ditchoom.tcp/SocketDataRead { // com.ditchoom.
     final val result // com.ditchoom.tcp/SocketDataRead.result|{}result[0]
         final fun <get-result>(): #A // com.ditchoom.tcp/SocketDataRead.result.<get-result>|<get-result>(){}[0]
 
-    final fun component1(): #A // com.ditchoom.tcp/SocketDataRead.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // com.ditchoom.tcp/SocketDataRead.component2|component2(){}[0]
-    final fun copy(#A = ..., kotlin/Int = ...): com.ditchoom.tcp/SocketDataRead<#A> // com.ditchoom.tcp/SocketDataRead.copy|copy(1:0;kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/SocketDataRead.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/SocketDataRead.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.tcp/SocketDataRead.toString|toString(){}[0]
@@ -793,8 +784,6 @@ final class com.ditchoom.tcp/NetworkCapabilities { // com.ditchoom.tcp/NetworkCa
     final val transports // com.ditchoom.tcp/NetworkCapabilities.transports|{}transports[0]
         final fun <get-transports>(): kotlin.collections/Set<com.ditchoom.tcp/TransportKind> // com.ditchoom.tcp/NetworkCapabilities.transports.<get-transports>|<get-transports>(){}[0]
 
-    final fun component1(): kotlin.collections/Set<com.ditchoom.tcp/TransportKind> // com.ditchoom.tcp/NetworkCapabilities.component1|component1(){}[0]
-    final fun copy(kotlin.collections/Set<com.ditchoom.tcp/TransportKind> = ...): com.ditchoom.tcp/NetworkCapabilities // com.ditchoom.tcp/NetworkCapabilities.copy|copy(kotlin.collections.Set<com.ditchoom.tcp.TransportKind>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/NetworkCapabilities.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/NetworkCapabilities.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.tcp/NetworkCapabilities.toString|toString(){}[0]
@@ -1100,7 +1089,10 @@ open class com.ditchoom.tcp/TcpReads : com.ditchoom.tcp/HandoffSink, com.ditchoo
     open fun wrote(kotlin/Long) // com.ditchoom.tcp/TcpReads.wrote|wrote(kotlin.Long){}[0]
 }
 
-final object com.ditchoom.tcp/HalfCloseNotOnTheWire : com.ditchoom.outcome/Rejected { // com.ditchoom.tcp/HalfCloseNotOnTheWire|null[0]
+final object com.ditchoom.tcp/HalfCloseNotOnTheWire : com.ditchoom.outcome/Failure { // com.ditchoom.tcp/HalfCloseNotOnTheWire|null[0]
+    final val kind // com.ditchoom.tcp/HalfCloseNotOnTheWire.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.tcp/HalfCloseNotOnTheWire.kind.<get-kind>|<get-kind>(){}[0]
+
     final fun toString(): kotlin/String // com.ditchoom.tcp/HalfCloseNotOnTheWire.toString|toString(){}[0]
 }
 

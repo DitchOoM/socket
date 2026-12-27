@@ -8,10 +8,12 @@ import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.webtransport.WebTransportConnect
 import com.ditchoom.http.h3.webtransport.WebTransportRefusal
+import com.ditchoom.http.h3.webtransport.kind
 import com.ditchoom.http.nameIs
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -123,10 +125,13 @@ private fun Fields.has(name: FieldName): Boolean {
 }
 
 /** A session that [WebTransportConnect.NotEstablished] made none of, as an interceptor sees it. */
+@OptIn(ProtocolAuthor::class)
 internal class NoSessionMade(
     val answer: WebTransportConnect.NotEstablished,
-) : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/WebTransport/NotEstablished($answer)"
+) : Failure {
+    override val kind: FailureKind get() = answer.kind
+
+    override fun toString(): String = "Failure/WebTransport/NotEstablished($answer)"
 }
 
 /**

@@ -17,17 +17,23 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Fields
 
 /** Why [acceptTunnel] opened no tunnel. Nothing was written to the client either way. */
 @ExperimentalHttpApi
-public sealed interface TunnelNotAccepted : Rejected {
+@OptIn(ProtocolAuthor::class)
+public sealed interface TunnelNotAccepted : Failure {
+    /** Your handler asked for what this exchange cannot give. */
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
     /** The request is a plain one: only an extended CONNECT (RFC 8441) or a CONNECT (RFC 9110 section 9.3.6) asks for a tunnel. */
     public data object NotATunnelRequest : TunnelNotAccepted {
-        override fun toString(): String = "Failure/Rejected/Tunnel/NotATunnelRequest"
+        override fun toString(): String = "Failure/Tunnel/NotATunnelRequest"
     }
 
     /** The handler answered this exchange already; [first] is how that answer ended. */
@@ -35,7 +41,7 @@ public sealed interface TunnelNotAccepted : Rejected {
     public class AlreadyAnswered(
         public val first: Responded,
     ) : TunnelNotAccepted {
-        override fun toString(): String = "Failure/Rejected/Tunnel/AlreadyAnswered($first)"
+        override fun toString(): String = "Failure/Tunnel/AlreadyAnswered($first)"
     }
 }
 

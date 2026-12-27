@@ -57,6 +57,9 @@ public object HttpLimit {
      */
     public val RequestLineBytes: Limit = Limit(0x4854_0005)
 
+    /** The bytes of a head or trailers this side sends: what its own settings or the peer's take. */
+    public val SentHeadBytes: Limit = Limit(0x4854_8006)
+
     /** The bytes of one chunk-size line, extensions included (HTTP/1.1 chunked). */
     public val ChunkLineBytes: Limit = Limit(0x4854_0003)
 

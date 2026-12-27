@@ -2,11 +2,13 @@ package com.ditchoom.sansio
 
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.InternalOutcomeApi
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
-import com.ditchoom.outcome.redialAdvice
+import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.outcome.RefusedDial
+import com.ditchoom.outcome.Wait
+import com.ditchoom.outcome.anotherLinkMayDo
+import com.ditchoom.outcome.passes
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -119,12 +121,16 @@ public class Reconnect private constructor(
         public val Never: Reconnect = with(ReconnectDecide { _, _, _ -> ReconnectDecision.GiveUp })
 
         /**
-         * The generic default: gives up on a [Rejected] dial (but see below for one that another network may answer), a protocol
-         * violation, our own code having thrown, and our own orderly end (a frame cut short is retried: a dropped link does that); otherwise dials again after 250 ms doubling to 30 s with each end in a row, jittered down to half, deterministically from the time.
-         * An answer that says the same dial fails again ([FailureFacts.Retry.NotAsIs] of an [Unavailable]) is no end either: with each such
-         * end in a row the wait goes on doubling, to 10 minutes; ends of another kind before them do not count toward it. A dial for a hint ([withHintPace]) starts the count afresh.
+         * The generic default. What passes by itself ([FailureKind.Offline], [FailureKind.NoConnection], [FailureKind.TooSlow],
+         * [FailureKind.Busy]), a link that was up and is gone, and our own close of it are dialed again after 250 ms doubling to 30 s with each
+         * end in a row, jittered down to half, deterministically from the time. It gives up on a call that is wrong, a peer that breaks its
+         * protocol, one that sent us away for good, our own code having thrown, and our own orderly end. Where a server that is full told a time
+         * ([FailureKind.Busy.wait]), the wait begins after that time, 10 minutes of it at most.
+         * An answer to a dial that will be the same until somebody changes something (no protocol in common, [FailureKind.NeedsUser]) is no end
+         * either: with each such end in a row the wait goes on doubling, to 10 minutes; ends of another kind before them do not count toward it.
+         * A dial for a hint ([withHintPace]) starts the count afresh.
          *
-         * A [Rejected] dial that says [FailureFacts.Retry.OnNetworkChange] is no end: the server's certificate was not trusted, and what
+         * [FailureKind.NotSecure] is no end: the server's certificate was not trusted, and what
          * answered may be this network's login page and not the server. It is dialed again after 30 to 60 seconds, doubling to 5 to 10 minutes, and
          * at once for a hint of the network or when the app asks ([Session.dialNow]). Nothing is sent to such a server; each time the session's state says why ([SessionState.Waiting]) and
          * the observer hears it at [Level.Problem]. To end the session there instead, answer [ReconnectDecision.GiveUp] for it in a plan of your own.
@@ -144,9 +150,10 @@ public class BudgetOutOfRange(
     public val per: Duration,
 ) : IllegalArgumentException()
 
-/** What sans-io itself answers when a session may work later. Sealed: one leaf so far. */
+/** What sans-io itself answers for a session. Sealed: one leaf so far. */
+@OptIn(ProtocolAuthor::class)
 @ExperimentalSansIoApi
-public sealed interface SessionUnavailable : Unavailable
+public sealed interface SessionFailure : Failure
 
 /** A session's dials are spent: [last] was why the link was over, and one more dial would pass [dials] per [per]. */
 @ExperimentalSansIoApi
@@ -154,25 +161,59 @@ public class BudgetSpent(
     public val last: Failure,
     public val dials: Int,
     public val per: Duration,
-) : SessionUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Session/BudgetSpent(dials=$dials, per=$per, last=$last)"
+) : SessionFailure {
+    /** Of [last]: the budget is why no dial follows now, not what is wrong. */
+    override val kind: FailureKind get() = last.kind
+
+    override fun toString(): String = "Failure/Session/BudgetSpent(dials=$dials, per=$per, last=$last)"
 }
 
-/** Whether [this] is an answer that says the same dial fails again, or one that only another network may change. */
-@OptIn(InternalOutcomeApi::class)
-internal val Failure.isDialedSlowly: Boolean get() =
-    needsAnotherNetwork ||
-        (this is Unavailable && redialAdvice === FailureFacts.Retry.NotAsIs)
+/** How the default plan dials again after an end. */
+private sealed interface Pace {
+    /** From 250 ms, to 30 s. */
+    object Fast : Pace
 
-/** Whether [this] says that another network may give another answer where this one refuses: what answered may not be the server asked for. */
+    /** From 250 ms, to 10 minutes: the answer stays the same until somebody changes something. */
+    object Slow : Pace
+
+    /** From a minute, to 10: what answered may not be the server asked for. */
+    object Careful : Pace
+
+    /** Not at all. */
+    object Ends : Pace
+}
+
 @OptIn(InternalOutcomeApi::class)
-internal val Failure.needsAnotherNetwork: Boolean
+private val Failure.pace: Pace
     get() =
         when (this) {
-            is Rejected -> redialAdvice === FailureFacts.Retry.OnNetworkChange
-            is End.Lost -> retry === FailureFacts.Retry.OnNetworkChange
-            else -> false
+            End.WeFinished -> Pace.Ends
+            // A link that was up and is over, and what ended it is over with it: the next one starts afresh.
+            is End.WeClosed, is End.WeReset, is End.Overrun -> Pace.Fast
+            is End.Lost -> if (anotherLinkMayDo) Pace.Fast else ofItsKind(Pace.Ends)
+            // The peer ended a link that was up; only a code that says no for good says it of the next one too.
+            is End.ByPeer -> if (kind is FailureKind.Declined) Pace.Ends else Pace.Fast
+            is RefusedDial -> ofItsKind(Pace.Slow)
+            else -> ofItsKind(Pace.Ends)
         }
+
+/** The pace of a kind that says one, else [otherwise]. */
+@OptIn(InternalOutcomeApi::class)
+private fun Failure.ofItsKind(otherwise: Pace): Pace {
+    val kind = kind
+    return when {
+        kind.passes -> Pace.Fast
+        kind is FailureKind.NotSecure -> Pace.Careful
+        kind is FailureKind.NeedsUser -> Pace.Slow
+        else -> otherwise
+    }
+}
+
+/** Whether [this] is an answer that stays the same until somebody changes something, or one that only another network may change. */
+internal val Failure.isDialedSlowly: Boolean get() = pace == Pace.Slow || pace == Pace.Careful
+
+/** Whether [this] says that another network may give another answer where this one refuses: what answered may not be the server asked for. */
+internal val Failure.needsAnotherNetwork: Boolean get() = pace == Pace.Careful
 
 private object ExponentialBackoff : ReconnectDecide {
     private val First = 250.milliseconds.inWholeNanoseconds
@@ -190,18 +231,24 @@ private object ExponentialBackoff : ReconnectDecide {
         attempt: Int,
         now: Nanos,
     ): ReconnectDecision =
-        when {
-            end.needsAnotherNetwork -> backoff(attempt, now, doubled(attempt, SlowCap, FirstUntrusted))
-            end is Rejected || end is End.Violated || end is End.Threw || end === End.WeFinished -> ReconnectDecision.GiveUp
-            // A peer that refused for good (a TLS alert about our certificate) refuses again: dialing on only spends the budget.
-            end is End.Lost ->
-                if (end.retry === FailureFacts.Retry.NotAsIs) {
-                    ReconnectDecision.GiveUp
-                } else {
-                    backoff(attempt, now, doubled(attempt, Cap))
-                }
-            else -> backoff(attempt, now, doubled(attempt, if (end.isDialedSlowly) SlowCap else Cap))
+        when (end.pace) {
+            Pace.Careful -> backoff(attempt, now, doubled(attempt, SlowCap, FirstUntrusted))
+            Pace.Slow -> backoff(attempt, now, doubled(attempt, SlowCap))
+            Pace.Fast -> backoff(attempt, Nanos(now.raw + end.toldToWait), doubled(attempt, Cap))
+            Pace.Ends -> ReconnectDecision.GiveUp
         }
+
+    /** How long the other side said to wait before anything else (`Retry-After`), 10 minutes of it at most: a wrong number must not end a session. */
+    private val Failure.toldToWait: Long
+        get() =
+            when (val kind = kind) {
+                is FailureKind.Busy ->
+                    when (val wait = kind.wait) {
+                        is Wait.AtLeast -> wait.time.inWholeNanoseconds.coerceIn(0, SlowCap)
+                        Wait.Unstated -> 0
+                    }
+                else -> 0
+            }
 
     private fun doubled(
         times: Int,

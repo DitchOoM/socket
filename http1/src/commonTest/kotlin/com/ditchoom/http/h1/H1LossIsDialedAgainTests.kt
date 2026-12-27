@@ -1,7 +1,8 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -10,7 +11,7 @@ class H1LossIsDialedAgainTests {
     @Test
     fun aLinkCutInsideAMessageIsTransient() {
         for (kind in listOf(H1Loss.Head, H1Loss.Content, H1Loss.Chunked)) {
-            assertEquals<FailureFacts.Retry>(FailureFacts.Retry.Transient, End.Lost(kind).retry, "$kind")
+            assertEquals<Retry>(Retry.Soon, End.Lost(kind).kind.retry, "$kind")
         }
     }
 }

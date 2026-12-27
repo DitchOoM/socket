@@ -1,21 +1,18 @@
 package com.ditchoom.sansio.testkit.contract
 
 import com.ditchoom.outcome.FactsOf
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.failureFacts
 import com.ditchoom.sansio.testkit.JupiterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
  * The contract every module's failure tree passes. A module subclasses it in its tests and supplies one instance of every
  * leaf of its sealed `XFailure` tree and its one final exception:
  *
- * - every leaf has facts, and the module's exception hands them back through `failureFacts()`;
- * - `Caller` and `Defect` leaves are never retried as they are ([FailureFacts.Retry.NotAsIs]);
- * - `NeverOpened` is used only by the leaves [isOpenPhase] names (a leaf of the open phase can never claim a delivery);
+ * - the module's exception hands every leaf back through `failureFacts()`, so its kind is asked of the exception as well;
  * - the exception's message is the one the failure derives ([messageOf]), so no leaf needs a free-form message.
  *
  * What a runtime check cannot see, the source rules (`CoreDefaultsCheck`) keep: a leaf is a `data class` or `data object`, and none
@@ -25,16 +22,13 @@ import kotlin.test.assertTrue
  */
 public abstract class FailureTreeContract {
     /** One instance of every leaf of the module's failure tree. */
-    protected abstract val leaves: List<FailureFacts>
-
-    /** The leaves that happen in the open phase, before any connection or exchange exists: the only ones that may be `NeverOpened`. */
-    protected abstract fun isOpenPhase(leaf: FailureFacts): Boolean
+    protected abstract val leaves: List<Failure>
 
     /** The module's final exception carrying [leaf]. */
-    protected abstract fun exceptionOf(leaf: FailureFacts): Throwable
+    protected abstract fun exceptionOf(leaf: Failure): Throwable
 
     /** The message the module derives from [leaf]. */
-    protected abstract fun messageOf(leaf: FailureFacts): String
+    protected abstract fun messageOf(leaf: Failure): String
 
     @Test
     @JupiterTest
@@ -44,32 +38,10 @@ public abstract class FailureTreeContract {
 
     @Test
     @JupiterTest
-    public fun everyLeafHasFactsThroughItsException() {
+    public fun everyLeafComesBackFromItsException() {
         for (leaf in leaves) {
             val found = exceptionOf(leaf).failureFacts()
             assertEquals(FactsOf.Ours(leaf), found, "$leaf: the exception does not hand its failure back")
-        }
-    }
-
-    @Test
-    @JupiterTest
-    public fun callerAndDefectAreNeverRetriedAsTheyAre() {
-        for (leaf in leaves) {
-            if (leaf.cause == FailureFacts.Cause.Caller || leaf.cause == FailureFacts.Cause.Defect) {
-                assertEquals(FailureFacts.Retry.NotAsIs, leaf.retry, "$leaf: a ${leaf.cause} failure must be NotAsIs")
-            }
-        }
-    }
-
-    @Test
-    @JupiterTest
-    public fun neverOpenedIsOnlyForOpenPhaseLeaves() {
-        for (leaf in leaves) {
-            if (leaf.state == FailureFacts.State.NeverOpened) {
-                assertTrue(isOpenPhase(leaf), "$leaf is NeverOpened but is not an open-phase leaf")
-            } else if (isOpenPhase(leaf)) {
-                assertIs<FailureFacts.State.NeverOpened>(leaf.state, "$leaf is an open-phase leaf but claims ${leaf.state}")
-            }
         }
     }
 

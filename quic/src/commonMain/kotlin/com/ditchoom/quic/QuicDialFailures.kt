@@ -4,12 +4,14 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dialed
 import com.ditchoom.io.LocalStall
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicEarlyDataRejection
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.DeviceNetwork
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PlatformCode
@@ -27,14 +29,27 @@ import com.ditchoom.transport.sentHere
 import com.ditchoom.transport.tls.ApplicationProtocol
 
 /** Nothing was opened: [refusal] says which option value cannot be honoured on this platform. */
+@OptIn(ProtocolAuthor::class)
 class QuicRejected internal constructor(
     val refusal: QuicRefusal,
-) : Rejected {
+) : Failure {
+    override val kind: FailureKind
+        get() =
+            when (refusal) {
+                is QuicRefusal.Option, is QuicRefusal.Platform, is QuicRefusal.Identity -> FailureKind.wrongCall
+                is QuicRefusal.CaptureMemory ->
+                    when (refusal.why) {
+                        is QuicRefusal.CaptureMemory.Why.FactoryThrew -> FailureKind.unexpected
+                        QuicRefusal.CaptureMemory.Why.NotNative -> FailureKind.wrongCall
+                    }
+                is QuicRefusal.InUse -> FailureKind.busy
+            }
+
     override fun equals(other: Any?): Boolean = other is QuicRejected && refusal == other.refusal
 
     override fun hashCode(): Int = refusal.hashCode()
 
-    override fun toString(): String = "Failure/Rejected/Quic/Rejected($refusal)"
+    override fun toString(): String = "Failure/Quic/Rejected($refusal)"
 }
 
 /**
@@ -42,15 +57,18 @@ class QuicRejected internal constructor(
  * nothing written early reached the server, and the client ended the connection rather than replay it (RFC 9001 §4.6.2).
  * Connect again: the early block runs again on that connection.
  */
+@OptIn(ProtocolAuthor::class)
 class EarlyDataRefused internal constructor(
     val reason: QuicEarlyDataRejection,
     val change: QuicEarlyDataChange,
-) : Unavailable {
+) : Failure {
+    override val kind: FailureKind get() = FailureKind.noConnection
+
     override fun equals(other: Any?): Boolean = other is EarlyDataRefused && reason == other.reason && change == other.change
 
     override fun hashCode(): Int = 31 * reason.hashCode() + change.hashCode()
 
-    override fun toString(): String = "Failure/Unavailable/Quic/EarlyDataRefused($reason, $change)"
+    override fun toString(): String = "Failure/Quic/EarlyDataRefused($reason, $change)"
 }
 
 /**
@@ -62,13 +80,14 @@ class EarlyDataRefused internal constructor(
 internal fun QuicConnectionEnd.dialFailure(
     offered: List<ApplicationProtocol>,
     dialed: Dialed,
+    network: DeviceNetwork = DeviceNetwork.Unsaid,
 ): Failure =
     when (this) {
         is QuicConnectionEnd.Refused.ServerCertificate -> Untrusted(refusal)
         is QuicConnectionEnd.Refused.ClientCertificate -> clientCertificateRefused()
         is QuicConnectionEnd.Refused.EarlyData -> EarlyDataRefused(reason, change)
         is QuicConnectionEnd.Refused.AccessDenied -> Unreachable(TransportFailure.Connect.AccessDenied(dialed, denial.access), dialed)
-        is QuicConnectionEnd.Refused.HandshakeSend -> Unreachable(refusal.failure(dialed), dialed)
+        is QuicConnectionEnd.Refused.HandshakeSend -> Unreachable(asSaid(network, dialed, refusal.failure(dialed)), dialed)
         is QuicConnectionEnd.ByASide.ByPeerTransport ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert == TLS_NO_APPLICATION_PROTOCOL -> NoCommonProtocol(offered)
@@ -105,19 +124,53 @@ internal fun QuicConnectionEnd.dialFailure(
                 dialed,
             )
         is QuicConnectionEnd.Network.SocketFailed -> Unreachable(fault.failure(), dialed)
-        // A stateless reset (RFC 9000 §10.3) or an active path that failed with no other to move to: the end records which, not the network's route.
-        is QuicConnectionEnd.Network.NoErrorRecorded ->
-            Unreachable(
-                TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text("the connection ended with no error recorded")),
-                dialed,
-            )
-        is QuicConnectionEnd.Network -> Unreachable(TransportFailure.Connect.NetworkUnreachable(dialed), dialed)
+        // A stateless reset (RFC 9000 §10.3): the peer forgot the handshake, as a TCP peer that resets one.
+        is QuicConnectionEnd.Network.NoErrorRecorded -> Unreachable(TransportFailure.Connect.ResetWhileConnecting(dialed), dialed)
+        QuicConnectionEnd.Network.Lost ->
+            Unreachable(asSaid(network, dialed, TransportFailure.Connect.NetworkUnreachable(dialed)), dialed)
+        // This way to the server is gone, which is not that this device has no network.
+        QuicConnectionEnd.Network.LocalAddressGone, QuicConnectionEnd.Network.NoWayBack, QuicConnectionEnd.Network.NoUsablePath ->
+            Unreachable(asSaid(network, dialed, TransportFailure.Connect.HostUnreachable(dialed)), dialed)
         is QuicConnectionEnd.OurFailure.Loop -> throw thrown
         is QuicConnectionEnd.OurFailure.Caller -> throw thrown
         is QuicConnectionEnd.OurFailure.Processing -> throw thrown
-        // A loop stopped by its owner, or a server-side lifecycle a client's connect never reaches.
-        is QuicConnectionEnd.OurFailure.LoopStopped, is QuicConnectionEnd.Lifecycle ->
+        // Its owner stopped the loop.
+        QuicConnectionEnd.OurFailure.LoopStopped -> Unreachable(IoFault.ConnectCancelled, dialed)
+        // A server-side lifecycle a client's connect never reaches.
+        is QuicConnectionEnd.Lifecycle ->
             Unreachable(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text(toString())), dialed)
+    }
+
+/**
+ * Whether a dial that ended so had no way to the peer. A system has the same word for a device without a network and for the one address that no
+ * network of it leads to, so what an app is told of it is the device's own word.
+ */
+@InternalQuicApi
+val QuicConnectionEnd.hadNoWay: Boolean
+    get() =
+        when (this) {
+            is QuicConnectionEnd.Refused.HandshakeSend ->
+                refusal == QuicSendRefusal.NetworkUnreachable || refusal == QuicSendRefusal.HostUnreachable
+            QuicConnectionEnd.Network.Lost, QuicConnectionEnd.Network.LocalAddressGone, QuicConnectionEnd.Network.NoWayBack,
+            QuicConnectionEnd.Network.NoUsablePath,
+            -> true
+            else -> false
+        }
+
+/** [said], or the device's own word where the dial [hadNoWay] and the device has one. */
+private fun QuicConnectionEnd.asSaid(
+    network: DeviceNetwork,
+    dialed: Dialed,
+    said: TransportFailure,
+): TransportFailure =
+    if (!hadNoWay) {
+        said
+    } else {
+        when (network) {
+            DeviceNetwork.Some -> TransportFailure.Connect.HostUnreachable(dialed)
+            DeviceNetwork.None -> TransportFailure.Connect.NetworkUnreachable(dialed)
+            DeviceNetwork.Unsaid -> said
+        }
     }
 
 /** Why no listener was bound on [port] when its socket could not be opened as this fault says. */
@@ -147,7 +200,9 @@ private fun QuicSendRefusal.failure(dialed: Dialed): TransportFailure =
         QuicSendRefusal.HostUnreachable -> TransportFailure.Connect.HostUnreachable(dialed)
         QuicSendRefusal.PortUnreachable -> TransportFailure.Connect.Refused(dialed)
         QuicSendRefusal.NoBufferSpace -> TransportFailure.Connect.OutOfMemory(dialed)
-        QuicSendRefusal.MessageTooLarge, QuicSendRefusal.PermissionDenied, is QuicSendRefusal.Unnamed ->
+        // A firewall or a policy of this system, as the same errno at a TCP connect.
+        QuicSendRefusal.PermissionDenied -> TransportFailure.Connect.AccessDenied(dialed, NetworkAccess.SystemPolicy)
+        QuicSendRefusal.MessageTooLarge, is QuicSendRefusal.Unnamed ->
             TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text(toString()))
     }
 

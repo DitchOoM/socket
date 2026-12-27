@@ -51,6 +51,6 @@ class OutcomeTests {
     @Test
     fun toStringNamesTheValueOrThePath() {
         assertEquals("Outcome.Ok(7)", Outcome.ok(7).toString())
-        assertEquals("Failure/Unavailable/DeadlinePassed(bytesTaken=4)", Outcome.failed(DeadlinePassed(4)).toString())
+        assertEquals("Failure/DeadlinePassed(bytesTaken=4)", Outcome.failed(DeadlinePassed(4)).toString())
     }
 }

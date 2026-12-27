@@ -30,6 +30,27 @@ internal fun protocolLossName(id: Int): String =
         else -> "a loss this version has no name for (0x${id.toUInt().toString(16)})"
     }
 
+/**
+ * What a link lost for [why] is to the caller, with no failure behind it to say more: [FailureKind.NoConnection] unless the way it was lost says
+ * more. A TLS alert on an open link is that too: everything was agreed already, and one about our certificate is told by who proved to have sent
+ * it ([End.Lost.refusedForGood]).
+ */
+internal fun kindOf(why: LossKind): FailureKind =
+    when (why.id) {
+        LossKind.CallSilent.id -> FailureKind.tooSlow
+        LossKind.MessageBoundary.id -> FailureKind.peerBroken
+        0x9000_6 -> FailureKind.needsUser(UserAction.ChangeSystemPolicy)
+        0x9000_7 -> FailureKind.notSecure
+        0x9000_D, 0x9000_E -> FailureKind.stopped
+        0x9001_0 -> FailureKind.unexpected
+        in FILE_LOSSES -> FailureKind.unexpected
+        else -> FailureKind.noConnection
+    }
+
+/** Whether a file's read or write is what ended (`FileLoss`). */
+internal val LossKind.isOfAFile: Boolean get() = id in FILE_LOSSES
+
+private val FILE_LOSSES = 0x000F_0001..0x000F_0003
 private const val TLS_UNNAMED = 0x0010_0100
 private val TLS_ALERTS = 0x0010_0000..0x0010_00FF
 

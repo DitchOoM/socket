@@ -6,8 +6,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
@@ -35,9 +35,15 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RetryTableTest {
-    private object Unreachable : Unavailable
+    @OptIn(ProtocolAuthor::class)
+    private object Unreachable : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 
-    private object Untrusted : Rejected
+    @OptIn(ProtocolAuthor::class)
+    private object Untrusted : Failure {
+        override val kind: FailureKind get() = FailureKind.declined
+    }
 
     @OptIn(InternalSocketApi::class)
     private fun refusedBy(alert: TlsAlert): Failure =

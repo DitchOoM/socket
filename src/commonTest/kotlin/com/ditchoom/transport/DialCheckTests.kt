@@ -11,7 +11,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.untranslated
 import com.ditchoom.io.LocalStall
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -57,9 +57,7 @@ class DialCheckTests {
             val failure = checking { DialAnswer.Refuse(why) }.refusalOf(at("192.0.2.1"))
             assertEquals(Dialed.Endpoint(at("192.0.2.1"), target), failure.dialed)
             assertEquals(why, failure.why)
-            assertEquals(FailureFacts.State.NeverOpened, failure.state)
-            assertEquals(FailureFacts.Cause.Local, failure.cause)
-            assertEquals(FailureFacts.Retry.NotAsIs, failure.retry)
+            assertEquals<FailureKind>(FailureKind.declined, failure.kind)
         }
 
     @Test
@@ -229,7 +227,7 @@ class DialCheckTests {
             config.asked(config.dialCheck, on(at("2a00:db8:122:344::a00:1")), translating("192.0.0.170", "192.0.0.171"))
         }
 
-    /** The answer for `ipv4only.arpa` has the two addresses of RFC 7050, or the translation is unknown. */
+    /** `ipv4only.arpa` exists and has the two addresses of RFC 7050 everywhere: an answer without them came from no network that was heard. */
     @Test
     fun onlyTheAddressesOfTheNameSayThatNothingIsTranslated() =
         runTest {

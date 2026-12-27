@@ -49,7 +49,7 @@ sealed interface ResolveFailure {
      */
     data object Unexplained : ResolveFailure
 
-    /** The device has no route to a resolver. */
+    /** The device has no network, so no resolver could be asked. */
     data object NoNetwork : ResolveFailure
 
     /** The resolver did not answer within its own bound, or reported a temporary failure. */
@@ -193,8 +193,15 @@ private suspend fun TransportConfig.candidatesWithin(
         is Host.Literal -> listOf(host.address)
         is Host.Name -> {
             val wait = NameWait()
-            bound.bounded({ throw TransportException(TransportFailure.UnknownHost.ResolveFailed(host, wait.unanswered())) }) {
-                withContext(wait) { nameResolution.candidatesFor(host) }
+            val lookup: suspend () -> List<IpAddress> = {
+                bound.bounded({ throw TransportException(TransportFailure.UnknownHost.ResolveFailed(host, wait.unanswered())) }) {
+                    withContext(wait) { nameResolution.candidatesFor(host) }
+                }
+            }
+            when (nameResolution) {
+                NameResolution.Platform -> lookedUpAsThisDeviceSays(lookup)
+                // It answers for a network of its own, which may not be this device's; it can say [ResolveFailure.NoNetwork] itself.
+                is NameResolution.Via -> lookup()
             }
         }
     }

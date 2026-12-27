@@ -3,9 +3,7 @@ package com.ditchoom.transport
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
-import com.ditchoom.outcome.FailureFacts.Cause
-import com.ditchoom.outcome.FailureFacts.Retry
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
@@ -22,14 +20,6 @@ enum class SocketOperation(
     Open("open"),
 }
 
-/** The state a failure of [this] call leaves: the open phases never opened, an accept leaves the listener usable, the rest ended the link. */
-internal fun SocketOperation.stateAtFailure(): FailureFacts.State =
-    when (this) {
-        SocketOperation.Connect, SocketOperation.Listen, SocketOperation.Open -> TransportStates.neverOpened
-        SocketOperation.Accept -> TransportStates.usableNotSent
-        SocketOperation.Read, SocketOperation.Write, SocketOperation.Shutdown -> TransportStates.endedSentNoAck
-    }
-
 /**
  * Why a connection closed locally or by the platform: the leaves of [TransportFailure.Closed] that name no peer behavior. The message is
  * derived from the leaf on demand, so nothing is built on the throw path.
@@ -38,17 +28,13 @@ sealed interface ClosedFault : TransportFailure.Closed {
     /** The socket was closed (by this side) before the call was admitted. */
     data object Closed : ClosedFault {
         override val description: String get() = "Socket is closed"
-        override val state: FailureFacts.State get() = TransportStates.endedNotSent
-        override val cause: Cause get() = Cause.Caller
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.stopped
     }
 
     /** A write after this side ended its direction with `closeWrite` (a FIN): reads go on, writes are over. A write answers `End.WeFinished`. */
     data object WriteFinished : ClosedFault {
         override val description: String get() = "This side already ended its direction"
-        override val state: FailureFacts.State get() = TransportStates.endedNotSent
-        override val cause: Cause get() = Cause.Caller
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.stopped
     }
 
     /** The socket closed while a [operation] was in flight. */
@@ -57,41 +43,31 @@ sealed interface ClosedFault : TransportFailure.Closed {
         val operation: SocketOperation,
     ) : ClosedFault {
         override val description: String get() = "Socket closed during ${operation.phrase}"
-        override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-        override val cause: Cause get() = Cause.Caller
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.stopped
     }
 
     /** Node reported the socket closed after a transmission error. */
     data object ClosedAfterTransmissionError : ClosedFault {
         override val description: String get() = "Socket closed after a transmission error"
-        override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-        override val cause: Cause get() = Cause.Network
-        override val retry: Retry get() = Retry.Transient
+        override val kind: FailureKind get() = FailureKind.noConnection
     }
 
     /** The socket never connected. */
     data object NotConnected : ClosedFault {
         override val description: String get() = "Socket is not connected"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Caller
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.wrongCall
     }
 
-    /** The loop that owned the socket stopped. */
+    /** The loop that owned the socket stopped because it failed: a defect of this library, and the connection is gone with it. */
     data object LoopStopped : ClosedFault {
         override val description: String get() = "The socket's loop stopped"
-        override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-        override val cause: Cause get() = Cause.Local
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.unexpected
     }
 
     /** A write was cancelled with its bytes in flight, so the socket closed. */
     data object WriteCancelledInFlight : ClosedFault {
         override val description: String get() = "A write was cancelled with its bytes in flight: the socket closed"
-        override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-        override val cause: Cause get() = Cause.Caller
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.stopped
     }
 
     /** A read or write answered [failure]. */
@@ -100,9 +76,7 @@ sealed interface ClosedFault : TransportFailure.Closed {
         val failure: Failure,
     ) : ClosedFault {
         override val description: String get() = "The operation answered $failure"
-        override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-        override val cause: Cause get() = Cause.Network
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = failure.kind
     }
 
     /** The platform closed the socket and said [detail]. */
@@ -111,9 +85,7 @@ sealed interface ClosedFault : TransportFailure.Closed {
         val detail: PlatformDetail,
     ) : ClosedFault {
         override val description: String get() = detail.textOr("Socket closed")
-        override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-        override val cause: Cause get() = Cause.Local
-        override val retry: Retry get() = Retry.Transient
+        override val kind: FailureKind get() = FailureKind.noConnection
     }
 }
 
@@ -121,7 +93,7 @@ sealed interface ClosedFault : TransportFailure.Closed {
 sealed interface IoFault : TransportFailure.Io {
     /**
      * The platform failed [site] with [code], a code this library has no row for. The code is kept raw so a field report can name it and a later
-     * release can map it; [platform] is the platform's own words, diagnostic only. The cause is not known and the call is not retried as it is.
+     * release can map it; [platform] is the platform's own words, diagnostic only. Who is behind it is not known, so it is [FailureKind.Unexpected].
      * Every unmapped code is counted by the observer.
      */
     @Value
@@ -131,9 +103,7 @@ sealed interface IoFault : TransportFailure.Io {
         val platform: PlatformDetail = PlatformDetail.None,
     ) : IoFault {
         override val description: String get() = "Unmapped platform failure during ${site.phrase}: $code" + platform.suffix()
-        override val state: FailureFacts.State get() = site.stateAtFailure()
-        override val cause: Cause get() = Cause.Unknown
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.unexpected
     }
 
     /**
@@ -147,17 +117,13 @@ sealed interface IoFault : TransportFailure.Io {
         val platform: PlatformDetail = PlatformDetail.None,
     ) : IoFault {
         override val description: String get() = "The platform rejected the ${operation.phrase} call: $code" + platform.suffix()
-        override val state: FailureFacts.State get() = operation.stateAtFailure()
-        override val cause: Cause get() = Cause.Defect
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.unexpected
     }
 
     /** A connect was cancelled before it finished. */
     data object ConnectCancelled : IoFault {
         override val description: String get() = "Connection cancelled"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Caller
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.stopped
     }
 
     /** A send of [size] could not be allocated. */
@@ -166,9 +132,7 @@ sealed interface IoFault : TransportFailure.Io {
         val size: ByteCount,
     ) : IoFault {
         override val description: String get() = "Could not allocate a $size send"
-        override val state: FailureFacts.State get() = TransportStates.usableNotSent
-        override val cause: Cause get() = Cause.Local
-        override val retry: Retry get() = Retry.Transient
+        override val kind: FailureKind get() = FailureKind.busy
     }
 
     /** [attempts] draws from [range] found no free ephemeral port; [last] is why the last draw was refused. */
@@ -180,17 +144,13 @@ sealed interface IoFault : TransportFailure.Io {
     ) : IoFault {
         override val description: String
             get() = "No ephemeral port was free after $attempts draws" + range.suffix() + "; the last was refused: " + last.description
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Local
-        override val retry: Retry get() = Retry.Transient
+        override val kind: FailureKind get() = FailureKind.busy
     }
 
     /** The buffer exposes no memory address the kernel could read or write in place. */
     data object BufferNotAddressable : IoFault {
         override val description: String get() = "Buffer has no accessible memory for io_uring"
-        override val state: FailureFacts.State get() = TransportStates.usableNotSent
-        override val cause: Cause get() = Cause.Caller
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.wrongCall
     }
 
     /** [port] could not be listened on: its IPv4 half is unavailable, as [platform] says. */
@@ -200,9 +160,7 @@ sealed interface IoFault : TransportFailure.Io {
         val platform: PlatformDetail,
     ) : IoFault {
         override val description: String get() = "Cannot listen on port $port: its IPv4 half is unavailable" + platform.suffix()
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Local
-        override val retry: Retry get() = Retry.Transient
+        override val kind: FailureKind get() = FailureKind.busy
     }
 
     /** [host] is not an address literal of the family asked for. */
@@ -211,25 +169,19 @@ sealed interface IoFault : TransportFailure.Io {
         val host: String,
     ) : IoFault {
         override val description: String get() = "Invalid IP address: $host"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Caller
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.wrongCall
     }
 
     /** The platform returned no connection object. */
     data object ConnectionNotCreated : IoFault {
         override val description: String get() = "Failed to create the platform connection"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Local
-        override val retry: Retry get() = Retry.Transient
+        override val kind: FailureKind get() = FailureKind.unexpected
     }
 
     /** The platform returned no configured listener. */
     data object ListenerNotConfigured : IoFault {
         override val description: String get() = "Failed to configure the server listener"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Local
-        override val retry: Retry get() = Retry.Transient
+        override val kind: FailureKind get() = FailureKind.unexpected
     }
 
     /** A stream failed as [failure] says. */
@@ -238,16 +190,13 @@ sealed interface IoFault : TransportFailure.Io {
         val failure: Failure,
     ) : IoFault {
         override val description: String get() = "The stream failed: $failure"
-        override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-        override val cause: Cause get() = Cause.Local
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = failure.kind
     }
 }
 
 /** A step of building a TLS context or session that can fail with no platform text. */
 enum class TlsSetupStep(
     internal val phrase: String,
-    internal val retry: Retry = Retry.NotAsIs,
 ) {
     ServerMethod("get the TLS server method"),
     ClientMethod("get the TLS client method"),
@@ -258,9 +207,7 @@ enum class TlsSetupStep(
     ClientTrustStore("load the CA certificates that verify clients"),
     SocketAttach("attach the socket to TLS"),
     HostnameVerification("configure hostname verification"),
-
-    // Every thread is held by a trust check whose caller left: threads come back as those checks end.
-    HandshakeThread("start a handshake: every thread for them is held by a trust check whose caller left", Retry.Transient),
+    HandshakeThread("start a handshake: every thread for them is held by a trust check whose caller left"),
 }
 
 /** The operation a TLS I/O failure interrupted. */
@@ -283,9 +230,7 @@ sealed interface TlsFault : TransportFailure.Tls {
         val detail: PlatformDetail,
     ) : TlsFault {
         override val description: String get() = detail.textOr("TLS handshake failed")
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Peer
-        override val retry: Retry get() = Retry.Transient
+        override val kind: FailureKind get() = FailureKind.noConnection
     }
 
     /** The peer's certificate failed validation (untrusted, expired, name mismatch...) and the TLS stack said [detail]. */
@@ -294,15 +239,13 @@ sealed interface TlsFault : TransportFailure.Tls {
         val detail: PlatformDetail,
     ) : TlsFault {
         override val description: String get() = detail.textOr("Peer certificate validation failed")
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Trust
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.notSecure
     }
 
     /**
-     * The peer ended the TLS connection with [alert] during [phase]. What trying again promises is the alert's own in that phase
-     * ([TlsAlert.retryAfter]), the same on every transport and engine: an unknown CA, an expired certificate or a missing client
-     * certificate fail the same way on every try; an internal error of the peer may not. That is the promise for the one call; whether a
+     * The peer ended the TLS connection with [alert] during [phase]. Its [kind] is what the alert says in that phase,
+     * the same on every transport and engine: an unknown CA, an expired certificate or a missing client
+     * certificate is [FailureKind.Declined.LoginNeeded]; an internal error of the peer may pass. That is said of the one call; whether a
      * session dials again is told by what the engine knows of the [peer].
      */
     @Value
@@ -316,10 +259,7 @@ sealed interface TlsFault : TransportFailure.Tls {
             constructor(alert: TlsAlert, phase: TlsIoPhase) : this(alert, phase, PeerProof.None)
 
             override val description: String get() = "The peer ended the TLS ${phase.phrase} with the alert $alert"
-            override val state: FailureFacts.State
-                get() = if (phase == TlsIoPhase.Handshake) TransportStates.neverOpened else TransportStates.endedSentNoAck
-            override val cause: Cause get() = Cause.Peer
-            override val retry: Retry get() = alert.retryAfter(phase)
+            override val kind: FailureKind get() = alert.kindIn(phase)
         }
 
     /**
@@ -337,11 +277,7 @@ sealed interface TlsFault : TransportFailure.Tls {
             constructor(oneOf: List<TlsAlert>, phase: TlsIoPhase) : this(oneOf, phase, PeerProof.None)
 
             override val description: String get() = "The peer ended the TLS ${phase.phrase} with one of the alerts $oneOf"
-            override val state: FailureFacts.State
-                get() = if (phase == TlsIoPhase.Handshake) TransportStates.neverOpened else TransportStates.endedSentNoAck
-            override val cause: Cause get() = Cause.Peer
-            override val retry: Retry
-                get() = if (oneOf.isNotEmpty() && oneOf.all { it.retryAfter(phase) === Retry.NotAsIs }) Retry.NotAsIs else Retry.Transient
+            override val kind: FailureKind get() = oneOf.kindIn(phase)
         }
 
     /**
@@ -358,9 +294,7 @@ sealed interface TlsFault : TransportFailure.Tls {
                 "The TLS library of this platform takes '$name' as no server name (only letters, digits and inner hyphens in a label), " +
                     "so the certificate cannot be checked against it. Connect by another name, or use a certificate check " +
                     "that skips the host name (HostnameCheck.Skipped), which connects without SNI"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Caller
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.wrongCall
     }
 
     /** The TLS stack failed and said [detail]. */
@@ -369,9 +303,7 @@ sealed interface TlsFault : TransportFailure.Tls {
         val detail: PlatformDetail,
     ) : TlsFault {
         override val description: String get() = detail.textOr("TLS failure")
-        override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-        override val cause: Cause get() = Cause.Peer
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.unexpected
     }
 
     /** The TLS stack failed during [phase] and said [detail]. */
@@ -381,9 +313,7 @@ sealed interface TlsFault : TransportFailure.Tls {
         val detail: PlatformDetail,
     ) : TlsFault {
         override val description: String get() = "TLS ${phase.phrase} failed" + detail.suffix()
-        override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-        override val cause: Cause get() = Cause.Peer
-        override val retry: Retry get() = Retry.Transient
+        override val kind: FailureKind get() = FailureKind.noConnection
     }
 
     /** The handshake did not finish within [limit]. */
@@ -392,9 +322,7 @@ sealed interface TlsFault : TransportFailure.Tls {
         val limit: Duration,
     ) : TlsFault {
         override val description: String get() = "The TLS handshake did not finish within $limit"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Time
-        override val retry: Retry get() = Retry.Transient
+        override val kind: FailureKind get() = FailureKind.tooSlow
     }
 
     /** A setup [step] failed. */
@@ -403,9 +331,7 @@ sealed interface TlsFault : TransportFailure.Tls {
         val step: TlsSetupStep,
     ) : TlsFault {
         override val description: String get() = "Failed to ${step.phrase}"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Local
-        override val retry: Retry get() = step.retry
+        override val kind: FailureKind get() = step.kind
     }
 
     /** No trust store could be loaded from any of [tried]. */
@@ -414,9 +340,7 @@ sealed interface TlsFault : TransportFailure.Tls {
         val tried: List<String>,
     ) : TlsFault {
         override val description: String get() = "Failed to load CA certificates. Tried: ${tried.joinToString()}, and default paths"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Local
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.unexpected
     }
 
     /** The peer settled on [picked], which was not among the offered application protocols. */
@@ -425,17 +349,13 @@ sealed interface TlsFault : TransportFailure.Tls {
         val picked: String,
     ) : TlsFault {
         override val description: String get() = "The handshake settled on application protocol $picked, which was not offered"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Peer
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.peerBroken
     }
 
     /** The handshake settled on an application protocol this endpoint does not recognise. */
     data object ApplicationProtocolUnrecognised : TlsFault {
         override val description: String get() = "The handshake settled on an application protocol this endpoint does not offer"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Peer
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.peerBroken
     }
 
     /** The handshake settled on [protocol], which is not a TLS version. */
@@ -444,9 +364,7 @@ sealed interface TlsFault : TransportFailure.Tls {
         val protocol: String,
     ) : TlsFault {
         override val description: String get() = "The handshake settled on $protocol, which is not a TLS version"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Peer
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.peerBroken
     }
 
     /** The record's wire version [wire] is not a TLS one. */
@@ -455,9 +373,7 @@ sealed interface TlsFault : TransportFailure.Tls {
         val wire: Int,
     ) : TlsFault {
         override val description: String get() = "The handshake settled on wire version 0x${wire.toString(16)}, which is not TLS"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Peer
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.peerBroken
     }
 
     /** A client certificate exceeds [limit]. */
@@ -466,8 +382,6 @@ sealed interface TlsFault : TransportFailure.Tls {
         val limit: ByteCount,
     ) : TlsFault {
         override val description: String get() = "A client certificate is larger than $limit"
-        override val state: FailureFacts.State get() = TransportStates.neverOpened
-        override val cause: Cause get() = Cause.Peer
-        override val retry: Retry get() = Retry.NotAsIs
+        override val kind: FailureKind get() = FailureKind.notSecure
     }
 }

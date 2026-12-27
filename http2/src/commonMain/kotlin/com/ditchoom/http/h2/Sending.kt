@@ -280,8 +280,8 @@ internal fun H2Link.headFit(
     list: Long,
 ): HeadFit {
     val own = settings.headLimits.maxHeadBytes.inWholeBytes
-    if (bound > own) return HeadFit.Over(End.Overrun(HttpLimit.HeadBytes, own))
-    if (list > peerMaxList) return HeadFit.Over(End.Overrun(HttpLimit.HeadBytes, peerMaxList))
+    if (bound > own) return HeadFit.Over(End.Overrun(HttpLimit.SentHeadBytes, own))
+    if (list > peerMaxList) return HeadFit.Over(End.Overrun(HttpLimit.SentHeadBytes, peerMaxList))
     return HeadFit.Fits
 }
 

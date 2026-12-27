@@ -1,5 +1,6 @@
-public final class com/ditchoom/outcome/Busy : com/ditchoom/outcome/Unavailable {
+public final class com/ditchoom/outcome/Busy : com/ditchoom/outcome/Failure {
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getWhat-B1HowhM ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -24,6 +25,7 @@ public final class com/ditchoom/outcome/BusyKind$Companion {
 	public final fun getPacketIds-B1HowhM ()I
 	public final fun getQueue-B1HowhM ()I
 	public final fun getSender-B1HowhM ()I
+	public final fun getStreams-B1HowhM ()I
 }
 
 public abstract interface class com/ditchoom/outcome/CodeDecoder {
@@ -39,9 +41,10 @@ public final class com/ditchoom/outcome/CodesKt {
 	public static final fun describe (Lcom/ditchoom/outcome/EndCode;)Ljava/lang/String;
 }
 
-public final class com/ditchoom/outcome/DeadlinePassed : com/ditchoom/outcome/Unavailable {
+public final class com/ditchoom/outcome/DeadlinePassed : com/ditchoom/outcome/Failure {
 	public fun <init> (J)V
 	public final fun getBytesTaken ()J
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -51,7 +54,7 @@ public abstract interface class com/ditchoom/outcome/Delivery {
 public abstract interface class com/ditchoom/outcome/Delivery$Delivered : com/ditchoom/outcome/Delivery {
 }
 
-public final class com/ditchoom/outcome/Delivery$Delivered$Acked : com/ditchoom/outcome/Delivery$Delivered, com/ditchoom/outcome/DeliveryAtFailure {
+public final class com/ditchoom/outcome/Delivery$Delivered$Acked : com/ditchoom/outcome/Delivery$Delivered {
 	public static final field INSTANCE Lcom/ditchoom/outcome/Delivery$Delivered$Acked;
 	public fun toString ()Ljava/lang/String;
 }
@@ -77,7 +80,7 @@ public final class com/ditchoom/outcome/Delivery$Pending$Sent : com/ditchoom/out
 public abstract interface class com/ditchoom/outcome/Delivery$Undelivered : com/ditchoom/outcome/Delivery {
 }
 
-public final class com/ditchoom/outcome/Delivery$Undelivered$NotSent : com/ditchoom/outcome/Delivery$Undelivered, com/ditchoom/outcome/DeliveryAtFailure {
+public final class com/ditchoom/outcome/Delivery$Undelivered$NotSent : com/ditchoom/outcome/Delivery$Undelivered {
 	public static final field INSTANCE Lcom/ditchoom/outcome/Delivery$Undelivered$NotSent;
 	public fun toString ()Ljava/lang/String;
 }
@@ -90,12 +93,9 @@ public final class com/ditchoom/outcome/Delivery$Undelivered$Refused : com/ditch
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/outcome/Delivery$Undelivered$SentNoAck : com/ditchoom/outcome/Delivery$Undelivered, com/ditchoom/outcome/DeliveryAtFailure {
+public final class com/ditchoom/outcome/Delivery$Undelivered$SentNoAck : com/ditchoom/outcome/Delivery$Undelivered {
 	public static final field INSTANCE Lcom/ditchoom/outcome/Delivery$Undelivered$SentNoAck;
 	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/outcome/DeliveryAtFailure : com/ditchoom/outcome/Delivery {
 }
 
 public abstract interface class com/ditchoom/outcome/End : com/ditchoom/outcome/Failure {
@@ -108,6 +108,11 @@ public abstract interface class com/ditchoom/outcome/End$ByPeer : com/ditchoom/o
 }
 
 public abstract interface class com/ditchoom/outcome/End$ByUs : com/ditchoom/outcome/End {
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+}
+
+public final class com/ditchoom/outcome/End$ByUs$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/outcome/End$ByUs;)Lcom/ditchoom/outcome/FailureKind;
 }
 
 public final class com/ditchoom/outcome/End$Lost : com/ditchoom/outcome/End$Broke {
@@ -115,7 +120,7 @@ public final class com/ditchoom/outcome/End$Lost : com/ditchoom/outcome/End$Brok
 	public synthetic fun <init> (ILcom/ditchoom/outcome/LossCause;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ILcom/ditchoom/outcome/LossCause;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getCause ()Lcom/ditchoom/outcome/LossCause;
-	public final fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getWhy-0OPBoro ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -127,6 +132,7 @@ public final class com/ditchoom/outcome/End$Lost$Companion {
 public final class com/ditchoom/outcome/End$Overrun : com/ditchoom/outcome/End$Broke {
 	public synthetic fun <init> (IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getBound ()J
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getWhich-455H-uU ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -134,24 +140,28 @@ public final class com/ditchoom/outcome/End$Overrun : com/ditchoom/outcome/End$B
 public final class com/ditchoom/outcome/End$PeerClosed : com/ditchoom/outcome/End$ByPeer {
 	public fun <init> (Lcom/ditchoom/outcome/EndCode;Lcom/ditchoom/outcome/PeerReason;)V
 	public final fun getCode ()Lcom/ditchoom/outcome/EndCode;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getReason ()Lcom/ditchoom/outcome/PeerReason;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/outcome/End$PeerFinished : com/ditchoom/outcome/End$ByPeer {
 	public static final field INSTANCE Lcom/ditchoom/outcome/End$PeerFinished;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/outcome/End$PeerReset : com/ditchoom/outcome/End$ByPeer {
 	public fun <init> (Lcom/ditchoom/outcome/EndCode;)V
 	public final fun getCode ()Lcom/ditchoom/outcome/EndCode;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/outcome/End$Threw : com/ditchoom/outcome/End$Broke {
 	public fun <init> (Ljava/lang/Throwable;)V
 	public final fun getCause ()Ljava/lang/Throwable;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -159,6 +169,7 @@ public final class com/ditchoom/outcome/End$Truncated : com/ditchoom/outcome/End
 	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAt-Sj986dQ ()I
 	public final fun getExpectedBytes ()J
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getReceivedBytes ()J
 	public fun toString ()Ljava/lang/String;
 }
@@ -167,38 +178,47 @@ public abstract interface class com/ditchoom/outcome/End$Violated : com/ditchoom
 	public abstract fun getAt-Sj986dQ ()I
 	public abstract fun getCode ()Lcom/ditchoom/outcome/WireCode;
 	public abstract fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public abstract fun getPath ()Ljava/lang/String;
 	public abstract fun getSpec-DIBllUo ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/End$Violated$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/outcome/End$Violated;)Lcom/ditchoom/outcome/FailureKind;
 }
 
 public final class com/ditchoom/outcome/End$WeClosed : com/ditchoom/outcome/End$ByUs {
 	public fun <init> (Lcom/ditchoom/outcome/EndCode;)V
 	public final fun getCode ()Lcom/ditchoom/outcome/EndCode;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/outcome/End$WeFinished : com/ditchoom/outcome/End$ByUs {
 	public static final field INSTANCE Lcom/ditchoom/outcome/End$WeFinished;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/outcome/End$WeReset : com/ditchoom/outcome/End$ByUs {
 	public fun <init> (Lcom/ditchoom/outcome/EndCode;)V
 	public final fun getCode ()Lcom/ditchoom/outcome/EndCode;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/outcome/EndCode {
+	public abstract fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 }
 
 public final class com/ditchoom/outcome/EndCode$None : com/ditchoom/outcome/EndCode {
 	public static final field INSTANCE Lcom/ditchoom/outcome/EndCode$None;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/outcome/EndKt {
-	public static final fun getRedialAdvice (Lcom/ditchoom/outcome/Rejected;)Lcom/ditchoom/outcome/FailureFacts$Retry;
-	public static final fun getRedialAdvice (Lcom/ditchoom/outcome/Unavailable;)Lcom/ditchoom/outcome/FailureFacts$Retry;
+	public static final fun getAnotherLinkMayDo (Lcom/ditchoom/outcome/End$Lost;)Z
 	public static final fun render (Lcom/ditchoom/outcome/End$Violated;)Ljava/lang/String;
 }
 
@@ -289,129 +309,86 @@ public final class com/ditchoom/outcome/FactsOf$NotOurs : com/ditchoom/outcome/F
 }
 
 public final class com/ditchoom/outcome/FactsOf$Ours : com/ditchoom/outcome/FactsOf {
-	public fun <init> (Lcom/ditchoom/outcome/FailureFacts;)V
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getFailure ()Lcom/ditchoom/outcome/FailureFacts;
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/outcome/Failure {
+	public abstract fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 }
 
 public abstract interface class com/ditchoom/outcome/FailureException {
-	public abstract fun getFailure ()Lcom/ditchoom/outcome/FailureFacts;
+	public abstract fun getFailure ()Lcom/ditchoom/outcome/Failure;
 }
 
-public abstract interface class com/ditchoom/outcome/FailureFacts {
-	public abstract fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
-	public abstract fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
-	public abstract fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
-}
-
-public abstract interface class com/ditchoom/outcome/FailureFacts$Cause {
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Cause$Caller : com/ditchoom/outcome/FailureFacts$Cause {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Caller;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Cause$Defect : com/ditchoom/outcome/FailureFacts$Cause {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Defect;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Cause$Local : com/ditchoom/outcome/FailureFacts$Cause {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Local;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Cause$Network : com/ditchoom/outcome/FailureFacts$Cause {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Network;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Cause$Peer : com/ditchoom/outcome/FailureFacts$Cause {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Peer;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Cause$Time : com/ditchoom/outcome/FailureFacts$Cause {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Time;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Cause$Trust : com/ditchoom/outcome/FailureFacts$Cause {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Trust;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Cause$Unknown : com/ditchoom/outcome/FailureFacts$Cause {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Unknown;
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/outcome/FailureFacts$Retry {
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Retry$NotAsIs : com/ditchoom/outcome/FailureFacts$Retry {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Retry$NotAsIs;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Retry$OnNetworkChange : com/ditchoom/outcome/FailureFacts$Retry {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Retry$OnNetworkChange;
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/outcome/FailureFacts$Retry$PeerSaid : com/ditchoom/outcome/FailureFacts$Retry {
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Retry$PeerSaid$After : com/ditchoom/outcome/FailureFacts$Retry$PeerSaid {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getWait-UwyO8pc ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Retry$PeerSaid$Elsewhere : com/ditchoom/outcome/FailureFacts$Retry$PeerSaid {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Retry$PeerSaid$Elsewhere;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFacts$Retry$Transient : com/ditchoom/outcome/FailureFacts$Retry {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Retry$Transient;
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/outcome/FailureFacts$State {
-}
-
-public final class com/ditchoom/outcome/FailureFacts$State$Ended : com/ditchoom/outcome/FailureFacts$State {
-	public fun <init> (Lcom/ditchoom/outcome/DeliveryAtFailure;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getDelivery ()Lcom/ditchoom/outcome/DeliveryAtFailure;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFacts$State$NeverOpened : com/ditchoom/outcome/FailureFacts$State {
-	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$State$NeverOpened;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFacts$State$StillUsable : com/ditchoom/outcome/FailureFacts$State {
-	public fun <init> (Lcom/ditchoom/outcome/DeliveryAtFailure;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getDelivery ()Lcom/ditchoom/outcome/DeliveryAtFailure;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/FailureFactsKt {
+public final class com/ditchoom/outcome/FailureExceptionKt {
 	public static final fun failureFacts (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/FactsOf;
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind {
+	public static final field Companion Lcom/ditchoom/outcome/FailureKind$Companion;
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind$Busy : com/ditchoom/outcome/FailureKind {
+	public abstract fun getWait ()Lcom/ditchoom/outcome/Wait;
+}
+
+public final class com/ditchoom/outcome/FailureKind$Companion {
+	public final fun busy (Lcom/ditchoom/outcome/Wait;)Lcom/ditchoom/outcome/FailureKind$Busy;
+	public final fun getBusy ()Lcom/ditchoom/outcome/FailureKind$Busy;
+	public final fun getDeclined ()Lcom/ditchoom/outcome/FailureKind$Declined;
+	public final fun getLoginNeeded ()Lcom/ditchoom/outcome/FailureKind$Declined$LoginNeeded;
+	public final fun getNoConnection ()Lcom/ditchoom/outcome/FailureKind$NoConnection;
+	public final fun getNotSecure ()Lcom/ditchoom/outcome/FailureKind$NotSecure;
+	public final fun getOffline ()Lcom/ditchoom/outcome/FailureKind$Offline;
+	public final fun getPeerBroken ()Lcom/ditchoom/outcome/FailureKind$PeerBroken;
+	public final fun getStopped ()Lcom/ditchoom/outcome/FailureKind$Stopped;
+	public final fun getTooSlow ()Lcom/ditchoom/outcome/FailureKind$TooSlow;
+	public final fun getUnexpected ()Lcom/ditchoom/outcome/FailureKind$Unexpected;
+	public final fun getWrongCall ()Lcom/ditchoom/outcome/FailureKind$WrongCall;
+	public final fun needsUser-G8j-dGs (I)Lcom/ditchoom/outcome/FailureKind$NeedsUser;
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind$Declined : com/ditchoom/outcome/FailureKind {
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind$Declined$LoginNeeded : com/ditchoom/outcome/FailureKind$Declined {
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind$NeedsUser : com/ditchoom/outcome/FailureKind {
+	public abstract fun getAction-e0c2YZs ()I
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind$NoConnection : com/ditchoom/outcome/FailureKind {
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind$NotSecure : com/ditchoom/outcome/FailureKind {
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind$Offline : com/ditchoom/outcome/FailureKind {
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind$PeerBroken : com/ditchoom/outcome/FailureKind {
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind$Stopped : com/ditchoom/outcome/FailureKind {
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind$TooSlow : com/ditchoom/outcome/FailureKind {
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind$Unexpected : com/ditchoom/outcome/FailureKind {
+}
+
+public abstract interface class com/ditchoom/outcome/FailureKind$WrongCall : com/ditchoom/outcome/FailureKind {
+}
+
+public final class com/ditchoom/outcome/FailureKindKt {
+	public static final fun getPasses (Lcom/ditchoom/outcome/FailureKind;)Z
+	public static final fun getRetry (Lcom/ditchoom/outcome/FailureKind;)Lcom/ditchoom/outcome/Retry;
 }
 
 public final class com/ditchoom/outcome/Feature {
@@ -476,47 +453,30 @@ public final class com/ditchoom/outcome/Limit$Companion {
 	public final fun getQueuedSendBytes-455H-uU ()I
 }
 
-public final class com/ditchoom/outcome/LimitExceeded : com/ditchoom/outcome/Rejected {
+public final class com/ditchoom/outcome/LimitExceeded : com/ditchoom/outcome/Failure {
 	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAllowed ()J
 	public final fun getAsked ()J
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getWhich-455H-uU ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/outcome/LossCause {
-	public abstract fun getRedial ()Lcom/ditchoom/outcome/FailureFacts$Retry;
 }
 
-public final class com/ditchoom/outcome/LossCause$ByRejected : com/ditchoom/outcome/LossCause$Failed {
-	public fun <init> (Lcom/ditchoom/outcome/Rejected;)V
-	public synthetic fun getFailure ()Lcom/ditchoom/outcome/Failure;
-	public fun getFailure ()Lcom/ditchoom/outcome/Rejected;
-	public fun getRedial ()Lcom/ditchoom/outcome/FailureFacts$Retry;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/LossCause$ByUnavailable : com/ditchoom/outcome/LossCause$Failed {
-	public fun <init> (Lcom/ditchoom/outcome/Unavailable;)V
-	public synthetic fun getFailure ()Lcom/ditchoom/outcome/Failure;
-	public fun getFailure ()Lcom/ditchoom/outcome/Unavailable;
-	public fun getRedial ()Lcom/ditchoom/outcome/FailureFacts$Retry;
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/outcome/LossCause$Failed : com/ditchoom/outcome/LossCause {
+public final class com/ditchoom/outcome/LossCause$Failed : com/ditchoom/outcome/LossCause {
 	public static final field Companion Lcom/ditchoom/outcome/LossCause$Failed$Companion;
-	public abstract fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/outcome/LossCause$Failed$Companion {
-	public final fun invoke (Lcom/ditchoom/outcome/Rejected;)Lcom/ditchoom/outcome/LossCause$Failed;
-	public final fun invoke (Lcom/ditchoom/outcome/Unavailable;)Lcom/ditchoom/outcome/LossCause$Failed;
+	public final fun invoke (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/LossCause;
 }
 
 public final class com/ditchoom/outcome/LossCause$Unnamed : com/ditchoom/outcome/LossCause {
 	public static final field INSTANCE Lcom/ditchoom/outcome/LossCause$Unnamed;
-	public fun getRedial ()Lcom/ditchoom/outcome/FailureFacts$Retry;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -549,15 +509,17 @@ public final class com/ditchoom/outcome/LossKind$Companion {
 	public final fun getStatelessReset-0OPBoro ()I
 }
 
-public final class com/ditchoom/outcome/NotEncoded : com/ditchoom/outcome/Rejected {
+public final class com/ditchoom/outcome/NotEncoded : com/ditchoom/outcome/Failure {
 	public fun <init> (Ljava/lang/Throwable;)V
 	public final fun getCause ()Ljava/lang/Throwable;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/outcome/NotNegotiated : com/ditchoom/outcome/Rejected {
+public final class com/ditchoom/outcome/NotNegotiated : com/ditchoom/outcome/Failure {
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getFeature-JXmetz8 ()I
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -633,11 +595,15 @@ public final class com/ditchoom/outcome/PeerReason$Text : com/ditchoom/outcome/P
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface annotation class com/ditchoom/outcome/ProtocolAuthor : java/lang/annotation/Annotation {
+}
+
 public final class com/ditchoom/outcome/RawCode : com/ditchoom/outcome/WireCode {
 	public static final field Companion Lcom/ditchoom/outcome/RawCode$Companion;
 	public static final field MAX J
 	public fun <init> (J)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
 	public fun hashCode ()I
@@ -645,17 +611,41 @@ public final class com/ditchoom/outcome/RawCode : com/ditchoom/outcome/WireCode 
 }
 
 public final class com/ditchoom/outcome/RawCode$Companion {
+	public final fun recorded (JLcom/ditchoom/outcome/FailureKind;)Lcom/ditchoom/outcome/RawCode;
 }
 
-public abstract interface class com/ditchoom/outcome/Rejected : com/ditchoom/outcome/Failure {
+public abstract interface class com/ditchoom/outcome/RefusedDial : com/ditchoom/outcome/Failure {
 }
 
-public abstract interface class com/ditchoom/outcome/ReplayedRejected : com/ditchoom/outcome/Rejected {
-	public abstract fun getAdvice ()Lcom/ditchoom/outcome/FailureFacts$Retry;
+public abstract interface class com/ditchoom/outcome/Retry {
 }
 
-public abstract interface class com/ditchoom/outcome/ReplayedUnavailable : com/ditchoom/outcome/Unavailable {
-	public abstract fun getAdvice ()Lcom/ditchoom/outcome/FailureFacts$Retry;
+public final class com/ditchoom/outcome/Retry$After : com/ditchoom/outcome/Retry {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWait-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/Retry$AfterUser : com/ditchoom/outcome/Retry {
+	public static final field INSTANCE Lcom/ditchoom/outcome/Retry$AfterUser;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/Retry$NotAsIs : com/ditchoom/outcome/Retry {
+	public static final field INSTANCE Lcom/ditchoom/outcome/Retry$NotAsIs;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/Retry$Soon : com/ditchoom/outcome/Retry {
+	public static final field INSTANCE Lcom/ditchoom/outcome/Retry$Soon;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/Retry$WhenNetworkChanges : com/ditchoom/outcome/Retry {
+	public static final field INSTANCE Lcom/ditchoom/outcome/Retry$WhenNetworkChanges;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/outcome/SpecRef {
@@ -672,21 +662,64 @@ public final class com/ditchoom/outcome/SpecRef {
 	public final synthetic fun unbox-impl ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/outcome/TooLarge : com/ditchoom/outcome/Rejected {
+public final class com/ditchoom/outcome/TooLarge : com/ditchoom/outcome/Failure {
 	public fun <init> (JJ)V
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getMax ()J
 	public final fun getSize ()J
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/outcome/Unavailable : com/ditchoom/outcome/Failure {
+public final class com/ditchoom/outcome/UserAction {
+	public static final field Companion Lcom/ditchoom/outcome/UserAction$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/outcome/UserAction;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getId ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/outcome/UserAction$Companion {
+	public final fun getAllowCellular-e0c2YZs ()I
+	public final fun getAllowLocalNetwork-e0c2YZs ()I
+	public final fun getAllowWifi-e0c2YZs ()I
+	public final fun getChangeSystemPolicy-e0c2YZs ()I
+	public final fun getFreeSpace-e0c2YZs ()I
+	public final fun getSignInToNetwork-e0c2YZs ()I
+	public final fun recorded-crjyYkQ (I)I
 }
 
 public abstract interface annotation class com/ditchoom/outcome/Value : java/lang/annotation/Annotation {
 }
 
+public abstract interface class com/ditchoom/outcome/Wait {
+}
+
+public final class com/ditchoom/outcome/Wait$AtLeast : com/ditchoom/outcome/Wait {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTime-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/Wait$Unstated : com/ditchoom/outcome/Wait {
+	public static final field INSTANCE Lcom/ditchoom/outcome/Wait$Unstated;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/outcome/WireCode : com/ditchoom/outcome/EndCode {
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public abstract fun getName ()Ljava/lang/String;
 	public abstract fun getWire ()J
+}
+
+public final class com/ditchoom/outcome/WireCode$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/outcome/WireCode;)Lcom/ditchoom/outcome/FailureKind;
 }
 

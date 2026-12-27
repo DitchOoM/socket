@@ -140,7 +140,7 @@ class JvmExceptionMessageMappingTests {
                         host = JvmHost.Windows,
                     ),
                 ).failure,
-            ).kind,
+            ).why,
         )
         for (text in listOf("Host is down: shutdown", "No route to host: shutdown", "Connection timed out: shutdown")) {
             assertEquals(
@@ -149,7 +149,7 @@ class JvmExceptionMessageMappingTests {
                     assertIs<TransportException>(
                         wrapJvmException(IOException(text), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Windows),
                     ).failure,
-                ).kind,
+                ).why,
                 text,
             )
         }
@@ -194,6 +194,7 @@ class JvmExceptionMessageMappingTests {
                 "Verbindungsaufbau abgelehnt",
                 "Der Host ist ausgefallen",
                 "Zu dem Host gibt es keine Route",
+                "Das Netzwerk ist nicht aktiv",
             ),
             intArrayOf(
                 JdkErrnoTable.EPERM,
@@ -206,6 +207,7 @@ class JvmExceptionMessageMappingTests {
                 JdkErrnoTable.ECONNREFUSED,
                 JdkErrnoTable.EHOSTDOWN,
                 JdkErrnoTable.EHOSTUNREACH,
+                JdkErrnoTable.ENETDOWN,
             ),
         )
 
@@ -244,6 +246,16 @@ class JvmExceptionMessageMappingTests {
             mapped(java.net.SocketException("Das Netzwerk ist nicht erreichbar (connect failed)"), dialing),
         )
         assertIs<TransportFailure.Connect.HostUnreachable>(mapped(java.net.ConnectException("Zu dem Host gibt es keine Route"), dialing))
+    }
+
+    /** ENETDOWN is this device's own network: no way out at a connect, and on an open link the network went, which nobody had to wait for. */
+    @Test
+    fun aNetworkThatIsDownIsNoUnnamedErrorInAnyLanguage() {
+        for ((words, table) in listOf("Network is down" to JdkErrnoTable.NotLocalized, "Das Netzwerk ist nicht aktiv" to german)) {
+            assertIs<TransportFailure.Connect.NetworkUnreachable>(mapped(java.net.SocketException(words), dialing, table), words)
+            val lost = assertIs<TransportFailure.Closed.LinkLost>(mapped(IOException(words), table = table), words)
+            assertEquals(LossKind.NetworkGone, lost.why, words)
+        }
     }
 
     @Test

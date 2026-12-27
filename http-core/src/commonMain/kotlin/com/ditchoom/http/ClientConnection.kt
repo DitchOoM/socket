@@ -104,7 +104,7 @@ public interface CallEvents : ResponseEvents<ReceivedHead> {
     /**
      * Instead of [ended]: the peer certainly did not act on the request, so it may be sent again whatever its method. [why] is
      * [NotProcessed] when another connection may carry it (this one closed before the head left, a GOAWAY below its stream, REFUSED_STREAM,
-     * H3_REQUEST_REJECTED), or an [HttpRejected] when no connection of this version can (a field it may not carry).
+     * H3_REQUEST_REJECTED), or an [HttpFailure] when no connection of this version can (a field it may not carry).
      */
     public fun notProcessed(why: Failure)
 }

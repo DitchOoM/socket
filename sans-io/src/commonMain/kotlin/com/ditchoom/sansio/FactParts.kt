@@ -33,7 +33,7 @@ public fun FactWriter.put(
     }
 }
 
-/** What a [Failure]'s `toString` says, where it names its path (`Failure/Rejected/...`); a type that does not is printed as its own name. */
+/** What a [Failure]'s `toString` says, where it names its path (`Failure/...`); a type that does not is printed as its own name. */
 private fun typedLine(failure: Failure): String {
     val text = failure.toString()
     return if (text.startsWith("Failure/")) text else failure::class.simpleName ?: "Failure"

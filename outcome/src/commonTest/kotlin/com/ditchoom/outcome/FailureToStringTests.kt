@@ -25,20 +25,20 @@ class FailureToStringTests {
     }
 
     @Test
-    fun unavailable() {
-        assertEquals("Failure/Unavailable/DeadlinePassed(bytesTaken=9)", DeadlinePassed(9).toString())
-        assertEquals("Failure/Unavailable/Busy(what=PacketIds)", Busy(BusyKind.PacketIds).toString())
+    fun aCallThatAsksToWait() {
+        assertEquals("Failure/DeadlinePassed(bytesTaken=9)", DeadlinePassed(9).toString())
+        assertEquals("Failure/Busy(what=PacketIds)", Busy(BusyKind.PacketIds).toString())
     }
 
     @Test
-    fun rejected() {
-        assertEquals("Failure/Rejected/TooLarge(size=70000, max=65507)", TooLarge(70_000, 65_507).toString())
+    fun aCallThatCannotWorkAsItIs() {
+        assertEquals("Failure/TooLarge(size=70000, max=65507)", TooLarge(70_000, 65_507).toString())
         assertEquals(
-            "Failure/Rejected/LimitExceeded(which=HeldBytes, asked=9, allowed=4)",
+            "Failure/LimitExceeded(which=HeldBytes, asked=9, allowed=4)",
             LimitExceeded(Limit.HeldBytes, 9, 4).toString(),
         )
-        assertEquals("Failure/Rejected/NotNegotiated(feature=Feature(7))", NotNegotiated(Feature(7)).toString())
-        assertEquals("Failure/Rejected/NotEncoded", NotEncoded(Boom).toString())
+        assertEquals("Failure/NotNegotiated(feature=Feature(7))", NotNegotiated(Feature(7)).toString())
+        assertEquals("Failure/NotEncoded", NotEncoded(Boom).toString())
     }
 
     @Test
@@ -66,7 +66,7 @@ class FailureToStringTests {
     fun endBroke() {
         assertEquals("Failure/End/Broke/Lost(why=IdleTimeout)", End.Lost(LossKind.IdleTimeout).toString())
         assertEquals(
-            "Failure/End/Broke/Lost(why=Other, cause=Failure/Unavailable/Busy(what=Queue))",
+            "Failure/End/Broke/Lost(why=Other, cause=Failure/Busy(what=Queue))",
             End.Lost(LossKind.Other, LossCause.Failed(Busy(BusyKind.Queue))).toString(),
         )
         assertEquals(

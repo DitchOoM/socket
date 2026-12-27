@@ -3,12 +3,15 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,6 +32,15 @@ class SilentResolverTests {
                     .leaked()
                     .withConnectTimeout(5.seconds)
                     .withNameResolution(silent)
+            // A process's first open waits for a thread of its own; made here, outside the virtual clock, which would run past the hour meanwhile.
+            withContext(Dispatchers.Default) {
+                assertFailsWith<TransportException> {
+                    TcpConnection
+                        .allocate(
+                            config.withNameResolution(NameResolution.Via { Resolution.NoAddress(it) }),
+                        ).open(Dial("example.test", 443))
+                }
+            }
             val ended =
                 assertFailsWith<TransportException> {
                     withTimeoutOrNull(1.hours) { TcpConnection.allocate(config).open(Dial("example.test", 443)) }

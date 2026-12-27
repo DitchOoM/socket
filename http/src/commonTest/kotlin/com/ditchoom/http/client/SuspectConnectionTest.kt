@@ -7,6 +7,9 @@ import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.ClientRig.Companion.A
 import com.ditchoom.http.h2.client.Frame
 import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -324,7 +327,10 @@ class SuspectConnectionTest {
 
     // ── the dial beside a suspect connection ───────────────────────────────────────────────────────────────────
 
-    private object Unreachable : com.ditchoom.outcome.Unavailable
+    @OptIn(ProtocolAuthor::class)
+    private object Unreachable : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 
     @Test
     fun whenTheDialBesideWinsTheSuspectConnectionIsEndedByItsGoodbyeAfterItsLateAnswerAndNoCoroutineIsLeft() =

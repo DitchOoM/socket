@@ -629,14 +629,11 @@ abstract class com.ditchoom.sansio.testkit.contract/FailureTreeContract { // com
     constructor <init>() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.<init>|<init>(){}[0]
 
     abstract val leaves // com.ditchoom.sansio.testkit.contract/FailureTreeContract.leaves|{}leaves[0]
-        abstract fun <get-leaves>(): kotlin.collections/List<com.ditchoom.outcome/FailureFacts> // com.ditchoom.sansio.testkit.contract/FailureTreeContract.leaves.<get-leaves>|<get-leaves>(){}[0]
+        abstract fun <get-leaves>(): kotlin.collections/List<com.ditchoom.outcome/Failure> // com.ditchoom.sansio.testkit.contract/FailureTreeContract.leaves.<get-leaves>|<get-leaves>(){}[0]
 
-    abstract fun exceptionOf(com.ditchoom.outcome/FailureFacts): kotlin/Throwable // com.ditchoom.sansio.testkit.contract/FailureTreeContract.exceptionOf|exceptionOf(com.ditchoom.outcome.FailureFacts){}[0]
-    abstract fun isOpenPhase(com.ditchoom.outcome/FailureFacts): kotlin/Boolean // com.ditchoom.sansio.testkit.contract/FailureTreeContract.isOpenPhase|isOpenPhase(com.ditchoom.outcome.FailureFacts){}[0]
-    abstract fun messageOf(com.ditchoom.outcome/FailureFacts): kotlin/String // com.ditchoom.sansio.testkit.contract/FailureTreeContract.messageOf|messageOf(com.ditchoom.outcome.FailureFacts){}[0]
-    final fun callerAndDefectAreNeverRetriedAsTheyAre() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.callerAndDefectAreNeverRetriedAsTheyAre|callerAndDefectAreNeverRetriedAsTheyAre(){}[0]
-    final fun everyLeafHasFactsThroughItsException() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.everyLeafHasFactsThroughItsException|everyLeafHasFactsThroughItsException(){}[0]
-    final fun neverOpenedIsOnlyForOpenPhaseLeaves() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.neverOpenedIsOnlyForOpenPhaseLeaves|neverOpenedIsOnlyForOpenPhaseLeaves(){}[0]
+    abstract fun exceptionOf(com.ditchoom.outcome/Failure): kotlin/Throwable // com.ditchoom.sansio.testkit.contract/FailureTreeContract.exceptionOf|exceptionOf(com.ditchoom.outcome.Failure){}[0]
+    abstract fun messageOf(com.ditchoom.outcome/Failure): kotlin/String // com.ditchoom.sansio.testkit.contract/FailureTreeContract.messageOf|messageOf(com.ditchoom.outcome.Failure){}[0]
+    final fun everyLeafComesBackFromItsException() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.everyLeafComesBackFromItsException|everyLeafComesBackFromItsException(){}[0]
     final fun theMessageComesFromTheFailure() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.theMessageComesFromTheFailure|theMessageComesFromTheFailure(){}[0]
     final fun theTreeHasLeaves() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.theTreeHasLeaves|theTreeHasLeaves(){}[0]
 }
@@ -655,7 +652,6 @@ abstract class com.ditchoom.sansio.testkit/ContractSuite { // com.ditchoom.sansi
 
     abstract fun machine(com.ditchoom.sansio.testkit/EventLog): com.ditchoom.sansio/Machine // com.ditchoom.sansio.testkit/ContractSuite.machine|machine(com.ditchoom.sansio.testkit.EventLog){}[0]
     final fun aFrameLargerThanTheLimitIsRefusedFromItsHeader() // com.ditchoom.sansio.testkit/ContractSuite.aFrameLargerThanTheLimitIsRefusedFromItsHeader|aFrameLargerThanTheLimitIsRefusedFromItsHeader(){}[0]
-    final fun everyFailureIsInExactlyOneGroup() // com.ditchoom.sansio.testkit/ContractSuite.everyFailureIsInExactlyOneGroup|everyFailureIsInExactlyOneGroup(){}[0]
     final fun everyFailureKindIsOutcomesOrCarriesTheProtocolsPrefix() // com.ditchoom.sansio.testkit/ContractSuite.everyFailureKindIsOutcomesOrCarriesTheProtocolsPrefix|everyFailureKindIsOutcomesOrCarriesTheProtocolsPrefix(){}[0]
     final fun inboundIsReadForwardAtEverySplit() // com.ditchoom.sansio.testkit/ContractSuite.inboundIsReadForwardAtEverySplit|inboundIsReadForwardAtEverySplit(){}[0]
     final fun inboundIsReadForwardByteByByte() // com.ditchoom.sansio.testkit/ContractSuite.inboundIsReadForwardByteByByte|inboundIsReadForwardByteByByte(){}[0]
@@ -1163,8 +1159,6 @@ final value class com.ditchoom.sansio.testkit/ContractRule { // com.ditchoom.san
     final object Companion { // com.ditchoom.sansio.testkit/ContractRule.Companion|null[0]
         final val FailureKindUnowned // com.ditchoom.sansio.testkit/ContractRule.Companion.FailureKindUnowned|{}FailureKindUnowned[0]
             final fun <get-FailureKindUnowned>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.FailureKindUnowned.<get-FailureKindUnowned>|<get-FailureKindUnowned>(){}[0]
-        final val FailureNotInOneGroup // com.ditchoom.sansio.testkit/ContractRule.Companion.FailureNotInOneGroup|{}FailureNotInOneGroup[0]
-            final fun <get-FailureNotInOneGroup>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.FailureNotInOneGroup.<get-FailureNotInOneGroup>|<get-FailureNotInOneGroup>(){}[0]
         final val HeldPastBound // com.ditchoom.sansio.testkit/ContractRule.Companion.HeldPastBound|{}HeldPastBound[0]
             final fun <get-HeldPastBound>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.HeldPastBound.<get-HeldPastBound>|<get-HeldPastBound>(){}[0]
         final val KeptPastOffered // com.ditchoom.sansio.testkit/ContractRule.Companion.KeptPastOffered|{}KeptPastOffered[0]

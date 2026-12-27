@@ -13,16 +13,19 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.FrameKind
+import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.RawCode
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.RefusedDial
+import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.SpecRef
-import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.render
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.BudgetSpent
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Carrier
@@ -99,12 +102,18 @@ class SessionTest {
     }
 
     /** A carrier's handshake answered "no" with [status]. */
+    @OptIn(ProtocolAuthor::class)
     class UpgradeRefused(
         val status: Int,
-    ) : Rejected
+    ) : Failure {
+        override val kind: FailureKind get() = FailureKind.declined
+    }
 
     /** No link was made. */
-    object Unreachable : Unavailable
+    @OptIn(ProtocolAuthor::class)
+    object Unreachable : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 
     /** A rule of the protocol, broken. */
     object Garbled : End.Violated {
@@ -313,9 +322,8 @@ class SessionTest {
                 when (end) {
                     is End.PeerClosed ->
                         if (end.code == Code.Shutdown) ReconnectDecision.GiveUp else ReconnectDecision.retryAt(Nanos(now.raw + SECOND))
-                    is End.ByPeer, is End.Broke, is Unavailable, is Rejected, is End.WeReset, is End.WeClosed ->
-                        ReconnectDecision.retryAt(Nanos(now.raw + SECOND))
                     End.WeFinished -> ReconnectDecision.GiveUp
+                    else -> ReconnectDecision.retryAt(Nanos(now.raw + SECOND))
                 }
             },
         )
@@ -484,7 +492,7 @@ class SessionTest {
         val run = Running(session(reconnect = immediately), transport)
         repeat(3) { transport.dial.fail(lost) }
         val spent = assertIs<BudgetSpent>(run.closed.last)
-        assertIs<Unavailable>(run.closed.last, "a later run may work")
+        assertEquals<Retry>(Retry.Soon, spent.kind.retry, "a later run may work")
         assertSame(lost, spent.last)
         assertEquals(3, transport.dials.size)
     }
@@ -1023,10 +1031,9 @@ class SessionTest {
     }
 
     /** An answer that says the same dial fails again. */
-    private object SaysNotAsIs : Unavailable, FailureFacts {
-        override val state: FailureFacts.State get() = FailureFacts.State.NeverOpened
-        override val cause: FailureFacts.Cause get() = FailureFacts.Cause.Peer
-        override val retry: FailureFacts.Retry get() = FailureFacts.Retry.NotAsIs
+    @OptIn(InternalOutcomeApi::class, ProtocolAuthor::class)
+    private object SaysNotAsIs : RefusedDial {
+        override val kind: FailureKind get() = FailureKind.declined
     }
 
     /** The slow pace counts the answers that ask for it, not the ends before them: a peer that was away and then refuses once is dialed soon. */

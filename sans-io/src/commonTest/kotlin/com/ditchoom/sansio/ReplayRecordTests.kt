@@ -12,7 +12,7 @@ import com.ditchoom.buffer.pool.openSegmentCount
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.sansio.replaycheck.Tape
 import com.ditchoom.sansio.replaycheck.TapeClock
 import com.ditchoom.sansio.replaycheck.replayCheck
@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
 private fun text(s: String): ReadBuffer = s.toReadBuffer()
 
 /** No link was made. */
-private object Unreachable : Unavailable
+private val Unreachable = OfKind(FailureKind.noConnection)
 
 /**
  * Replay recording ([Replaying]): every input a session's machine saw, in order and with its time, kept so that a fresh

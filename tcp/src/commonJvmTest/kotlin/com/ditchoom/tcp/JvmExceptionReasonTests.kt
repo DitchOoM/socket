@@ -2,7 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportFailure
@@ -30,7 +32,7 @@ class JvmExceptionReasonTests {
         ex.initCause(CertificateException("unable to find valid certification path"))
         val mapped = wrapJvmException(ex, WhileDialing.Not(SocketOperation.Read))
         val ssl = assertIs<TlsFault.CertificateInvalid>(mapped.failure)
-        assertEquals(FailureFacts.Cause.Trust, ssl.cause)
+        assertEquals<FailureKind>(FailureKind.notSecure, ssl.kind)
     }
 
     @Test
@@ -46,7 +48,7 @@ class JvmExceptionReasonTests {
     fun sslHandshakeWithThePeersCertificateAlert_isThePeersRefusal() {
         val mapped =
             wrapJvmException(SSLHandshakeException("Received fatal alert: certificate_unknown"), WhileDialing.Not(SocketOperation.Read))
-        assertEquals(FailureFacts.Retry.NotAsIs, assertIs<TlsFault.RefusedByPeer>(mapped.failure).retry)
+        assertEquals<Retry>(Retry.NotAsIs, assertIs<TlsFault.RefusedByPeer>(mapped.failure).kind.retry)
     }
 
     /** A chain our own check refused is our verdict, whatever alert the words around it name. */
@@ -76,7 +78,7 @@ class JvmExceptionReasonTests {
             )
         val fault = assertIs<TlsFault.RefusedByPeer>(mapped.failure)
         assertEquals(200, fault.alert.number)
-        assertEquals(FailureFacts.Retry.Transient, fault.retry)
+        assertEquals<Retry>(Retry.Soon, fault.kind.retry)
     }
 
     @Test

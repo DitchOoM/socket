@@ -17,6 +17,7 @@ public value class BusyKind(
             FlowWindow -> "FlowWindow"
             Sender -> "Sender"
             PacketIds -> "PacketIds"
+            Streams -> "Streams"
             else -> "BusyKind($id)"
         }
 
@@ -32,6 +33,9 @@ public value class BusyKind(
 
         /** Every packet id is in use. */
         public val PacketIds: BusyKind = BusyKind(4)
+
+        /** As many streams are open on the connection as the peer allows. */
+        public val Streams: BusyKind = BusyKind(5)
     }
 }
 
@@ -114,11 +118,17 @@ public value class FrameKind(
     }
 }
 
-/** One bound a local setting or a peer's use passed. */
+/**
+ * One bound a local setting or a peer's use passed. A protocol declares its own with its prefix above 0xFFFF, and the bit `0x8000` when it is what
+ * this side sends that is bounded: then it is the caller's to change ([End.Overrun]).
+ */
 @JvmInline
 public value class Limit(
     public val id: Int,
 ) {
+    /** Whether the caller gives it, or passed it with what it sent: this module's, and a protocol's own with the bit `0x8000`. */
+    internal val isOfTheCaller: Boolean get() = id ushr 16 == 0 || id and 0x8000 != 0
+
     override fun toString(): String =
         when (this) {
             MessageBytes -> "MessageBytes"

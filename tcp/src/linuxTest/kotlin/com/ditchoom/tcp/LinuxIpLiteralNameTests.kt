@@ -7,7 +7,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.orThrow
@@ -57,7 +57,7 @@ class LinuxIpLiteralNameTests {
                     val tls = TlsConfig.Default.withCertificateCheck(check)
                     assertEquals("hi", echoVia(trust, port, "localhost", tls))
                     val refused = assertFailsWithFailure<TransportFailure.Tls> { echoVia(trust, port, "127.0.0.1", tls) }
-                    assertEquals(FailureFacts.Cause.Trust, refused.cause, "$refused")
+                    assertEquals<FailureKind>(FailureKind.notSecure, refused.kind, "$refused")
                 } finally {
                     trust.close()
                 }

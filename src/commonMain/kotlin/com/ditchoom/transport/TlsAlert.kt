@@ -1,7 +1,7 @@
 package com.ditchoom.transport
 
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.FailureFacts.Retry
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.LossKind
@@ -10,7 +10,7 @@ import kotlin.jvm.JvmInline
 /**
  * A TLS alert (RFC 8446 section 6): the one byte a TLS peer ends or refuses a connection with. Every engine on every platform names
  * an alert by this number, so TCP and QUIC say the same of the same alert. A number no RFC lists is kept as a number: [label]
- * names it so. What an alert promises about trying again depends on when it came ([retryAfter]).
+ * names it so. What an alert says of the call depends on when it came ([kindIn]).
  */
 @JvmInline
 value class TlsAlert private constructor(
@@ -21,19 +21,16 @@ value class TlsAlert private constructor(
     val label: String get() = TlsAlerts.labelOf(number)
 
     /**
-     * What the same call promises after this alert came in [phase]: from the one table, never from the exception class an engine used.
+     * What the peer says with this alert in [phase]: from the one table, never from the exception class an engine used.
      * In the handshake an alert is about what this side offered; on an open connection only one about our certificate says that the next
      * connection ends the same way, since everything else was agreed.
      */
-    fun retryAfter(phase: TlsIoPhase): Retry =
+    fun kindIn(phase: TlsIoPhase): FailureKind =
         when (TlsAlerts.saysOf(number)) {
-            AlertSays.RefusesOurCertificate -> Retry.NotAsIs
-            AlertSays.TheSameCallFailsAgain ->
-                when (phase) {
-                    TlsIoPhase.Handshake -> Retry.NotAsIs
-                    TlsIoPhase.Read, TlsIoPhase.Write, TlsIoPhase.Shutdown, TlsIoPhase.Wrap, TlsIoPhase.Unwrap -> Retry.Transient
-                }
-            AlertSays.Gone, AlertSays.AnotherTryMayWork, AlertSays.Unlisted -> Retry.Transient
+            AlertSays.RefusesOurCertificate -> FailureKind.loginNeeded
+            AlertSays.TheSameCallFailsAgain -> if (phase == TlsIoPhase.Handshake) FailureKind.declined else FailureKind.noConnection
+            AlertSays.WeBrokeTls -> if (phase == TlsIoPhase.Handshake) FailureKind.unexpected else FailureKind.noConnection
+            AlertSays.Gone, AlertSays.AnotherTryMayWork, AlertSays.Unlisted -> FailureKind.noConnection
         }
 
     override fun toString(): String = "$label ($number)"
@@ -56,6 +53,16 @@ value class TlsAlert private constructor(
     }
 }
 
+/** What a peer says that ended with one of these alerts, where the platform does not tell which: only what each of them would say. */
+internal fun List<TlsAlert>.kindIn(phase: TlsIoPhase): FailureKind {
+    val said = map { it.kindIn(phase) }.distinct()
+    return when {
+        said.size == 1 -> said.single()
+        said.isEmpty() || said.any { it is FailureKind.NoConnection } -> FailureKind.noConnection
+        else -> FailureKind.declined
+    }
+}
+
 /** What a fatal alert promises about the same call made again. */
 internal enum class AlertSays {
     /** The peer went away in good order, before we were done. */
@@ -64,8 +71,11 @@ internal enum class AlertSays {
     /** Something went wrong this time: another try may work. */
     AnotherTryMayWork,
 
-    /** The peer refuses what this side offers, or cannot make sense of it: the same call ends the same way. */
+    /** The peer refuses what this side offers: the same call ends the same way. */
     TheSameCallFailsAgain,
+
+    /** The peer could not make sense of what this side sent: a bug here, or there, and the same call ends the same way. */
+    WeBrokeTls,
 
     /** The peer refuses this side's certificate, or that it has none: every connection with it ends the same way, an open one too. */
     RefusesOurCertificate,
@@ -75,7 +85,7 @@ internal enum class AlertSays {
 }
 
 /**
- * What a refusal is known from, and so what it may end: evidence [ForGood] a session, any other the one dial or call. So a lost link is for good only by an [AuthenticatedPeer]. `Untrusted` takes a [TrustFailure], which is an [OurVerdict]: that ends the dial, and a session only when no other server could have made it ([redial]).
+ * What a refusal is known from, and so what it may end: evidence [ForGood] a session, any other the one dial or call. So a lost link is for good only by an [AuthenticatedPeer]. `Untrusted` takes a [TrustFailure], which is an [OurVerdict]: that ends the dial, never a session.
  */
 @InternalSocketApi
 sealed interface RefusalEvidence {
@@ -104,32 +114,14 @@ fun TlsAlert.evidenceFrom(peer: PeerProof): RefusalEvidence =
         PeerProof.None, PeerProof.WithFirstData -> RefusalEvidence.Unauthenticated(this)
     }
 
-/**
- * What a session's next dial promises after this evidence: [Retry.NotAsIs] ends it. The one place that says which servers we did not
- * trust may be somebody else in the server's place ([Retry.OnNetworkChange]): every one, but for a pinned certificate that is the
- * pinned one and cannot be used.
- */
-internal val RefusalEvidence.redial: Retry
-    get() =
-        when (this) {
-            is TrustFailure.Chain, is TrustFailure.Alerted -> Retry.OnNetworkChange
-            is TrustFailure.Pin ->
-                when (failure) {
-                    is CertificateHashPinningFailure.NoPeerCertificate,
-                    is CertificateHashPinningFailure.HashMismatch,
-                    is CertificateHashPinningFailure.CertificateTooLarge,
-                    is CertificateHashPinningFailure.NotTemporallyValid,
-                    -> Retry.OnNetworkChange
-                    // The hash matched: it is the pinned certificate, and the pin is of one that pinning does not allow.
-                    is CertificateHashPinningFailure.ValidityPeriodTooLong,
-                    is CertificateHashPinningFailure.UnsupportedPublicKey,
-                    is CertificateHashPinningFailure.CertificateParseFailed,
-                    -> Retry.NotAsIs
-                }
-            is RefusalEvidence.AuthenticatedPeer ->
-                if (TlsAlerts.saysOf(alert.number) == AlertSays.RefusesOurCertificate) Retry.NotAsIs else Retry.Transient
-            is RefusalEvidence.Unauthenticated -> Retry.Transient
-        }
+/** Whether this is the word of a proven peer that it refuses our certificate: every connection with it ends the same way. */
+private val RefusalEvidence.ForGood.refusesOurCertificate: Boolean
+    get() = this is RefusalEvidence.AuthenticatedPeer && alert.refusesOurCertificate
+
+/** Whether the alert is about our certificate, or that there was none: from a peer that is proven, every connection with it ends the same way. */
+@InternalSocketApi
+val TlsAlert.refusesOurCertificate: Boolean
+    get() = TlsAlerts.saysOf(number) == AlertSays.RefusesOurCertificate
 
 /**
  * The alerts a TLS peer can end a connection with, by number (RFC 8446 section 6, and the older ones of RFC 5246 and RFC 6066), and
@@ -142,7 +134,7 @@ internal enum class TlsAlerts(
     val says: AlertSays,
 ) {
     CloseNotify(0, "close_notify", AlertSays.Gone),
-    UnexpectedMessage(10, "unexpected_message", AlertSays.TheSameCallFailsAgain),
+    UnexpectedMessage(10, "unexpected_message", AlertSays.WeBrokeTls),
 
     /** "Never observed between proper implementations, except when messages were corrupted in the network" (RFC 8446 section 6.2). */
     BadRecordMac(20, "bad_record_mac", AlertSays.AnotherTryMayWork),
@@ -156,10 +148,10 @@ internal enum class TlsAlerts(
     CertificateRevoked(44, "certificate_revoked", AlertSays.RefusesOurCertificate),
     CertificateExpired(45, "certificate_expired", AlertSays.RefusesOurCertificate),
     CertificateUnknown(46, "certificate_unknown", AlertSays.RefusesOurCertificate),
-    IllegalParameter(47, "illegal_parameter", AlertSays.TheSameCallFailsAgain),
+    IllegalParameter(47, "illegal_parameter", AlertSays.WeBrokeTls),
     UnknownCa(48, "unknown_ca", AlertSays.RefusesOurCertificate),
     AccessDenied(49, "access_denied", AlertSays.RefusesOurCertificate),
-    DecodeError(50, "decode_error", AlertSays.TheSameCallFailsAgain),
+    DecodeError(50, "decode_error", AlertSays.WeBrokeTls),
     DecryptError(51, "decrypt_error", AlertSays.TheSameCallFailsAgain),
     ExportRestriction(60, "export_restriction", AlertSays.TheSameCallFailsAgain),
     ProtocolVersion(70, "protocol_version", AlertSays.TheSameCallFailsAgain),
@@ -168,8 +160,8 @@ internal enum class TlsAlerts(
     InappropriateFallback(86, "inappropriate_fallback", AlertSays.TheSameCallFailsAgain),
     UserCanceled(90, "user_canceled", AlertSays.AnotherTryMayWork),
     NoRenegotiation(100, "no_renegotiation", AlertSays.TheSameCallFailsAgain),
-    MissingExtension(109, "missing_extension", AlertSays.TheSameCallFailsAgain),
-    UnsupportedExtension(110, "unsupported_extension", AlertSays.TheSameCallFailsAgain),
+    MissingExtension(109, "missing_extension", AlertSays.WeBrokeTls),
+    UnsupportedExtension(110, "unsupported_extension", AlertSays.WeBrokeTls),
     CertificateUnobtainable(111, "certificate_unobtainable", AlertSays.TheSameCallFailsAgain),
     UnrecognizedName(112, "unrecognized_name", AlertSays.TheSameCallFailsAgain),
     BadCertificateStatusResponse(113, "bad_certificate_status_response", AlertSays.TheSameCallFailsAgain),
@@ -261,7 +253,7 @@ fun TlsAlert.sentByPeer(
 fun TlsAlert.sentHere(): TlsFault {
     val text = PlatformDetail.Text("this side closed the handshake with TLS alert $number ($label)")
     return when (TlsAlerts.saysOf(number)) {
-        AlertSays.TheSameCallFailsAgain, AlertSays.RefusesOurCertificate -> TlsFault.Platform(text)
+        AlertSays.TheSameCallFailsAgain, AlertSays.WeBrokeTls, AlertSays.RefusesOurCertificate -> TlsFault.Platform(text)
         AlertSays.Gone, AlertSays.AnotherTryMayWork, AlertSays.Unlisted -> TlsFault.HandshakeFailed(text)
     }
 }
@@ -272,7 +264,7 @@ val peerClosed: PlatformDetail = PlatformDetail.Text("The peer closed the TLS co
 
 /**
  * How a link ends that a TLS alert of the peer ended while it was open: `End.Lost` whose kind, with this module's prefix (`0x0010`),
- * names the alert, and whose `retry` is what the evidence promises. TLS 1.3 sends a refused client certificate only after the dial returned, so
+ * names the alert, and whose `kind` is what the evidence says. TLS 1.3 sends a refused client certificate only after the dial returned, so
  * this is how that refusal reaches a caller who reads.
  */
 @InternalSocketApi
@@ -304,7 +296,7 @@ object TlsLoss {
                         peer,
                     )
                 }.filterIsInstance<RefusalEvidence.ForGood>()
-                .filter { it.redial === Retry.NotAsIs }
+                .filter { it.refusesOurCertificate }
         return if (forGood.isEmpty() || forGood.size < alerts.size) End.Lost(Unnamed) else lost(Unnamed, forGood.first())
     }
 
@@ -312,7 +304,7 @@ object TlsLoss {
     private fun lost(
         why: LossKind,
         evidence: RefusalEvidence.ForGood,
-    ): End.Lost = if (evidence.redial === Retry.NotAsIs) End.Lost.refusedForGood(why) else End.Lost(why)
+    ): End.Lost = if (evidence.refusesOurCertificate) End.Lost.refusedForGood(why) else End.Lost(why)
 
     /** The alert behind [kind], or [HeardAlert.NotTold] when the loss is not a TLS one, or the platform did not name it. */
     fun alertOf(kind: LossKind): HeardAlert =

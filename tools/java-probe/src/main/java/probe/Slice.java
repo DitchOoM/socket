@@ -3,6 +3,9 @@ package probe;
 import com.ditchoom.address.Dial;
 import com.ditchoom.outcome.End;
 import com.ditchoom.outcome.Failure;
+import com.ditchoom.outcome.FailureKind;
+import com.ditchoom.outcome.FailureKindKt;
+import com.ditchoom.outcome.Retry;
 import com.ditchoom.tcp.ClientTls;
 import com.ditchoom.tcp.TlsConfig;
 import com.ditchoom.transport.NoCommonProtocol;
@@ -103,9 +106,9 @@ public final class Slice {
         } catch (Net.NetFailure failure) {
             check(failure.failure instanceof Unreachable, "refused is Unreachable: " + describe(failure.failure));
             if (failure.failure instanceof Unreachable u) {
-                // the transport reason, a sealed TransportFailure with the three facts
-                com.ditchoom.transport.TransportFailure why = u.getWhy();
-                check(why.getRetry() != null && why.getState() != null && why.getCause() != null, "facts: " + why.getState() + " / " + why.getCause() + " / " + why.getRetry());
+                // the kind, read from Java as from Kotlin, and what follows from it
+                FailureKind kind = u.getKind();
+                check(kind instanceof FailureKind.NoConnection && FailureKindKt.getRetry(kind) == Retry.Soon.INSTANCE, "kind: " + kind + " / " + FailureKindKt.getRetry(kind));
             }
         }
         try {

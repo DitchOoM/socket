@@ -21,11 +21,13 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.drive
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -144,12 +146,11 @@ class QuicStreamTransportTests {
     fun aConnectionWhoseServerWasNotTrustedIsNotTriedAgainSoon() {
         val refused = QuicConnectionEnd.Refused.ServerCertificate(TrustFailure.Chain(PeerCertificateRejection.NoPeerCertificate))
         val never = assertIs<QuicConnectionNeverMade>(connectionEnd(AGREED, refused.asEnd()))
-        assertEquals<FailureFacts.Retry>(FailureFacts.Retry.NotAsIs, never.retry)
-        assertEquals<FailureFacts.Cause>(FailureFacts.Cause.Trust, never.cause)
+        assertEquals<FailureKind>(FailureKind.notSecure, never.kind)
         val unanswered = End.Lost(LossKind.HandshakeUnanswered)
-        assertEquals<FailureFacts.Retry>(
-            FailureFacts.Retry.Transient,
-            assertIs<QuicConnectionNeverMade>(connectionEnd(AGREED, unanswered)).retry,
+        assertEquals<Retry>(
+            Retry.Soon,
+            assertIs<QuicConnectionNeverMade>(connectionEnd(AGREED, unanswered)).kind.retry,
         )
     }
 

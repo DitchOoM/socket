@@ -56,5 +56,8 @@ class DeliveryShapeTests {
         assertEquals(Delivery.Undelivered.Refused(SampleRefusal), Delivery.Undelivered.Refused(SampleRefusal))
     }
 
-    private object SampleRefusal : Rejected
+    @OptIn(ProtocolAuthor::class)
+    private object SampleRefusal : Failure {
+        override val kind: FailureKind get() = FailureKind.declined
+    }
 }

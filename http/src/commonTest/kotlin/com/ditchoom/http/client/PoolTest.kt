@@ -1,9 +1,6 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.http.HttpRejected
-import com.ditchoom.http.HttpUnavailable
 import com.ditchoom.http.Later
-import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Refused
 import com.ditchoom.http.RetryHint
@@ -13,10 +10,9 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EvidenceReleased
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
@@ -656,18 +652,14 @@ class PoolTest {
         result.fold(
             ok = { it },
             no = { why ->
-                when (why) {
-                    is HttpUnavailable ->
-                        when (why) {
-                            is NotProcessed -> "not processed"
-                            is Later -> "busy, ${why.hint}"
-                            is NeitherConnected -> "offline: $why"
-                            is com.ditchoom.http.Silent -> "silent: $why"
-                        }
-                    is Unavailable -> "offline: $why"
-                    is HttpRejected -> "refused: $why"
-                    is Rejected -> "never: $why"
-                    is End -> "cut: $why"
+                when (val kind = why.kind) {
+                    is FailureKind.Offline, is FailureKind.NoConnection -> if (why is NotProcessed) "not processed" else "offline: $why"
+                    is FailureKind.TooSlow -> "silent: $why"
+                    is FailureKind.Busy -> "busy, ${kind.wait}"
+                    is FailureKind.NotSecure, is FailureKind.NeedsUser -> "elsewhere: $why"
+                    is FailureKind.Declined -> "refused: $why"
+                    is FailureKind.PeerBroken, is FailureKind.WrongCall, is FailureKind.Unexpected -> "never: $why"
+                    is FailureKind.Stopped -> "cut: $why"
                 }
             },
         )

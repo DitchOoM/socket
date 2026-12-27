@@ -1,0 +1,267 @@
+failure	changed	why
+AcceptedOnce	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+BudgetSpent(last=notTrusted)	retry: Soon > WhenNetworkChanges, http: WhenSafe > Never, plan: fast > careful, half hour: 83 > 7, asked: 61 > 6, link: Soon/WhenSafe/fast > WhenNetworkChanges/Never/careful, level: Problem/Problem/Warning > Problem/Problem/Problem	AS_WHAT_IT_HOLDS
+BudgetSpent(last=ours)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	AS_WHAT_IT_HOLDS
+BudgetSpent(last=saysNo)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	AS_WHAT_IT_HOLDS
+ClosedFault.Answered(failure=notTrusted)	retry: NotAsIs > WhenNetworkChanges, race: TryOthers > Fatal	AS_WHAT_IT_HOLDS
+ClosedFault.Answered(failure=passes)	retry: NotAsIs > Soon	AS_WHAT_IT_HOLDS
+End.Lost	level: Warning/Info/Problem > Warning/Info/Warning	AN_END_IS_NO_PROBLEM
+End.Lost(cause=passes)	level: Warning/Info/Problem > Warning/Info/Warning	AN_END_IS_NO_PROBLEM
+End.PeerClosed	level: Warning/Info/Problem > Warning/Info/Warning	AN_END_IS_NO_PROBLEM
+End.PeerFinished	level: Warning/Info/Problem > Warning/Info/Warning	AN_END_IS_NO_PROBLEM
+End.PeerReset	level: Warning/Info/Problem > Warning/Info/Warning	AN_END_IS_NO_PROBLEM
+End.Truncated	level: Warning/Info/Problem > Warning/Info/Warning	AN_END_IS_NO_PROBLEM
+FileFailure.AppendFailed(why=notTrusted)	retry: NotAsIs > WhenNetworkChanges, plan: ends > careful, half hour: 1 > 7, asked: 1 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful, level: Warning/Info/Problem > Problem/Problem/Problem	AS_WHAT_IT_HOLDS
+FileFailure.NameNotDurable(why=notTrusted)	retry: NotAsIs > WhenNetworkChanges, plan: ends > careful, half hour: 1 > 7, asked: 1 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful, level: Warning/Info/Problem > Problem/Problem/Problem	AS_WHAT_IT_HOLDS
+FileFailure.NameNotDurable(why=passes)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	AS_WHAT_IT_HOLDS
+FileFailure.NewFileLeftBehind(removal=notTrusted)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	AS_WHAT_IT_HOLDS
+FileFailure.NewFileLeftBehind(removal=ours)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	AS_WHAT_IT_HOLDS
+FileFailure.NewFileLeftBehind(removal=passes)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	AS_WHAT_IT_HOLDS
+FileFailure.NewFileLeftBehind(removal=saysNo)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	AS_WHAT_IT_HOLDS
+FileFailure.NewFileLeftBehind(why=notTrusted)	retry: NotAsIs > WhenNetworkChanges, plan: ends > careful, half hour: 1 > 7, asked: 1 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful, level: Warning/Info/Problem > Problem/Problem/Problem	AS_WHAT_IT_HOLDS
+FileFailure.NewFileLeftBehind(why=passes)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	AS_WHAT_IT_HOLDS
+FileFailure.NoSpace	retry: Soon > AfterUser, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > AfterUser/Never/slow, level: Warning/Info/Warning > Warning/Info/Problem	A_PERSON_CAN
+FileFailure.Os	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+FileFailure.PlatformSaid	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+FileFailure.SyncFailed(why=notTrusted)	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+FileFailure.SyncFailed(why=ours)	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+FileFailure.SyncFailed(why=passes)	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+FileFailure.SyncFailed(why=saysNo)	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Http3Violation.ConnectionClosedBeforeSettings	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+Http3Violation.Message.StreamEndedBeforeHeaders(context=BEFORE_CONNECT_RESPONSE_HEADERS)	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+Http3Violation.Message.StreamEndedBeforeHeaders(context=BEFORE_REQUEST_HEADERS)	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+Http3Violation.Message.StreamEndedBeforeHeaders(context=BEFORE_RESPONSE_HEADERS)	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+Http3Violation.Message.StreamEndedBeforeHeaders(context=CONTROL_STREAM)	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+Http3Violation.Message.StreamEndedBeforeHeaders(context=MESSAGE_STREAM)	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+Http3Violation.Message.StreamEndedBeforeHeaders(context=PUSH_STREAM)	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+Http3Violation.Message.StreamEndedBeforeHeaders(context=REQUEST_BODY)	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+Http3Violation.Message.StreamEndedBeforeHeaders(context=REQUEST_HEAD)	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+Http3Violation.Message.StreamEndedBeforeHeaders(context=RESPONSE_BODY)	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+Http3Violation.Message.StreamEndedBeforeHeaders(context=WEBTRANSPORT_CONNECT_STREAM)	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+Http3Violation.PeerStreamDeadlineExpired	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+Http3Violation.StreamResetByPeer	retry: NotAsIs > Soon, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, level: Warning/Info/Problem > Warning/Info/Warning	NO_RULE_BROKEN
+IoFault.ConnectionNotCreated	retry: Soon > NotAsIs	NO_NETWORK_CURES_IT
+IoFault.ListenerNotConfigured	retry: Soon > NotAsIs	NO_NETWORK_CURES_IT
+IoFault.StreamFailed(failure=notTrusted)	retry: NotAsIs > WhenNetworkChanges, race: TryOthers > Fatal	AS_WHAT_IT_HOLDS
+IoFault.StreamFailed(failure=passes)	retry: NotAsIs > Soon	AS_WHAT_IT_HOLDS
+Later(hint=RetryHint.After)	retry: After > Soon	HTTP_STATUS
+Later(status=408)	retry: After > Soon	HTTP_STATUS
+Later(status=425)	plan: fast > fast after 5s, half hour: 83 > 69, link: Soon/WhenSafe/fast > After/WhenSafe/fast after 5s	HTTP_STATUS
+Later(status=429)	plan: fast > fast after 5s, half hour: 83 > 69, link: Soon/WhenSafe/fast > After/WhenSafe/fast after 5s	HTTP_STATUS
+Later(status=502)	retry: After > Soon	HTTP_STATUS
+Later(status=503)	plan: fast > fast after 5s, half hour: 83 > 69, link: Soon/WhenSafe/fast > After/WhenSafe/fast after 5s	HTTP_STATUS
+Later(status=504)	retry: After > Soon	HTTP_STATUS
+LinkNotOpened(refusal=DatagramRefusal.Address.DualStackOnly)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.Address.NotPermitted)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.Address.Unavailable)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.Group.AlreadyJoined)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.Group.NoSuchInterface)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.Group.NotAGroup)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.Group.NotJoined)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.Group.NotPermitted)	retry: Soon > AfterUser, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > AfterUser/Never/slow	A_PERSON_CAN
+LinkNotOpened(refusal=DatagramRefusal.Group.Os)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.Group.SourceNotSupported)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.Group.Unnamed)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.IoUringUnavailable)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.Broken.CallRefused(call=SendSeveral))	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.Broken.Invalid)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.Broken.Io)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.Broken.Os)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.Broken.Platform(domain=NetworkFramework))	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.Broken.Unnamed)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.Broken.Unsupported)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.Closed)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.NetworkGone)	retry: Soon > WhenNetworkChanges, link: Soon/WhenSafe/fast > WhenNetworkChanges/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.NativeAccessClosed)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.NotNow.ReadFailed(why=DatagramRefusal.LinkRefusal.Broken.Io))	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.PeerRefusal.NoSuchEnd)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.PeerRefusal.NotPermitted)	retry: Soon > AfterUser, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > AfterUser/Never/slow	A_PERSON_CAN
+LinkNotOpened(refusal=DatagramRefusal.PeerRefusal.SendFailed(why=DatagramRefusal.LinkRefusal.Broken.Io))	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.PeerRefusal.TooLarge.Over)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.Pin.NetworkGone)	retry: Soon > WhenNetworkChanges, link: Soon/WhenSafe/fast > WhenNetworkChanges/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.Pin.NotPermitted)	retry: Soon > AfterUser, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > AfterUser/Never/slow	A_PERSON_CAN
+LinkNotOpened(refusal=DatagramRefusal.Pin.Refused(cause=DatagramRefusal.LinkRefusal.Broken.Io))	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=DatagramRefusal.Pin.Unpinnable)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+LinkNotOpened(refusal=MayGrowAtOpen)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+LinkRefused(refusal=DatagramRefusal.Address.DualStackOnly)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.Address.NotPermitted)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.Address.Unavailable)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.Group.AlreadyJoined)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.Group.NoSuchInterface)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.Group.NotAGroup)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.Group.NotJoined)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.Group.NotPermitted)	retry: Soon > AfterUser, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > AfterUser/Never/slow, level: Warning/Info/Warning > Warning/Info/Problem	A_PERSON_CAN
+LinkRefused(refusal=DatagramRefusal.Group.Os)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.Group.SourceNotSupported)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.Group.Unnamed)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.IoUringUnavailable)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.LinkRefusal.Broken.CallRefused(call=SendSeveral))	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.LinkRefusal.Broken.Invalid)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.LinkRefusal.Broken.Io)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.LinkRefusal.Broken.Os)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.LinkRefusal.Broken.Platform(domain=NetworkFramework))	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.LinkRefusal.Broken.Unnamed)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.LinkRefusal.Broken.Unsupported)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	NO_NETWORK_CURES_IT
+LinkRefused(refusal=DatagramRefusal.LinkRefusal.Closed)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.LinkRefusal.NetworkGone)	retry: Soon > WhenNetworkChanges, link: Soon/WhenSafe/fast > WhenNetworkChanges/WhenSafe/fast	OFFLINE
+LinkRefused(refusal=DatagramRefusal.NativeAccessClosed)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.NotNow.ReadFailed(why=DatagramRefusal.LinkRefusal.Broken.Io))	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.PeerRefusal.NoSuchEnd)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.PeerRefusal.NotPermitted)	retry: Soon > AfterUser, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > AfterUser/Never/slow, level: Warning/Info/Warning > Warning/Info/Problem	A_PERSON_CAN
+LinkRefused(refusal=DatagramRefusal.PeerRefusal.SendFailed(why=DatagramRefusal.LinkRefusal.Broken.Io))	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.PeerRefusal.TooLarge.Over)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.Pin.NetworkGone)	retry: Soon > WhenNetworkChanges, link: Soon/WhenSafe/fast > WhenNetworkChanges/WhenSafe/fast	OFFLINE
+LinkRefused(refusal=DatagramRefusal.Pin.NotPermitted)	retry: Soon > AfterUser, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > AfterUser/Never/slow, level: Warning/Info/Warning > Warning/Info/Problem	A_PERSON_CAN
+LinkRefused(refusal=DatagramRefusal.Pin.Refused(cause=DatagramRefusal.LinkRefusal.Broken.Io))	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=DatagramRefusal.Pin.Unpinnable)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+LinkRefused(refusal=MayGrowAtOpen)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+NeitherConnected(tcp=notTrusted)	http: WhenSafe > Never, plan: fast > careful, half hour: 83 > 7, asked: 61 > 6, link: Soon/WhenSafe/fast > WhenNetworkChanges/Never/careful, level: Warning/Info/Warning > Problem/Problem/Problem	AS_WHAT_IT_HOLDS
+NoDatagramEngine	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+NoSessionMade(answer=WebTransportConnect.Failed(failure=WebTransportConnectFailure.ConnectionEnded(end=QuicConnectionEnd.ByASide.ByLocal(error=QuicError.ApplicationError))))	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	AS_WHAT_IT_HOLDS
+NoSessionMade(answer=WebTransportConnect.Refused(refusal=WebTransportRefusal.ConnectionEnded(end=QuicConnectionEnd.ByASide.ByLocal(error=QuicError.ApplicationError))))	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	AS_WHAT_IT_HOLDS
+NotAccepted(why=TransportFailure.Connect.NetworkUnreachable)	retry: Soon > WhenNetworkChanges, link: Soon/WhenSafe/fast > WhenNetworkChanges/WhenSafe/fast	OFFLINE
+NotAccepted(why=TransportFailure.Connect.Unclassified)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+NotBound(why=TransportFailure.Connect.NetworkUnreachable)	retry: Soon > WhenNetworkChanges, link: Soon/WhenSafe/fast > WhenNetworkChanges/WhenSafe/fast	OFFLINE
+NotBound(why=TransportFailure.Connect.Unclassified)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+QuicConnectionNeverMade(end=AccessDenied)	retry: Soon > AfterUser, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > AfterUser/Never/slow	A_PERSON_CAN
+QuicConnectionNeverMade(end=ServerCertificateRefused)	retry: NotAsIs > WhenNetworkChanges, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful	NOBODY_PROVED
+QuicFrameFailure.Truncated	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	ITS_OWN_KIND
+QuicRejected(refusal=QuicRefusal.CaptureMemory(why=QuicRefusal.CaptureMemory.Why.FactoryThrew))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+QuicRejected(refusal=QuicRefusal.InUse.Channel)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	ITS_OWN_KIND
+Refused(status=407)	retry: NotAsIs > AfterUser, plan: ends > slow, half hour: 1 > 15, asked: 1 > 61, link: NotAsIs/Never/ends > AfterUser/Never/slow	HTTP_STATUS
+Refused(status=511)	retry: NotAsIs > AfterUser, plan: ends > slow, half hour: 1 > 15, asked: 1 > 61, link: NotAsIs/Never/ends > AfterUser/Never/slow	HTTP_STATUS
+TlsFault.CertificateInvalid	retry: NotAsIs > WhenNetworkChanges	NOBODY_PROVED
+TlsFault.CertificateTooLarge	retry: NotAsIs > WhenNetworkChanges, race: TryOthers > Fatal	NOBODY_PROVED
+TransportFailure.Closed.LinkLost	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+TransportFailure.Connect.AccessDenied(access=CellularData)	retry: NotAsIs > AfterUser	A_PERSON_CAN
+TransportFailure.Connect.AccessDenied(access=LocalNetwork)	retry: NotAsIs > AfterUser	A_PERSON_CAN
+TransportFailure.Connect.AccessDenied(access=RoutePolicy)	retry: NotAsIs > AfterUser	A_PERSON_CAN
+TransportFailure.Connect.AccessDenied(access=SystemPolicy)	retry: NotAsIs > AfterUser	A_PERSON_CAN
+TransportFailure.Connect.AccessDenied(access=WifiData)	retry: NotAsIs > AfterUser	A_PERSON_CAN
+TransportFailure.Connect.HandshakeClosedByPeer(code=0x0)	retry: NotAsIs > Soon	A_CLOSE_IS_NO_REFUSAL
+TransportFailure.Connect.HandshakeClosedByPeer(code=0x2)	retry: NotAsIs > Soon	SERVER_IS_FULL
+TransportFailure.Connect.HandshakeClosedByPeer(code=0xb)	retry: NotAsIs > Soon	A_CLOSE_IS_NO_REFUSAL
+TransportFailure.Connect.HandshakeClosedByPeerApplication	retry: NotAsIs > Soon	A_CLOSE_IS_NO_REFUSAL
+TransportFailure.Connect.LinkLost	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+TransportFailure.Listen.AddressNotLocal	retry: WhenNetworkChanges > NotAsIs	NO_NETWORK_CURES_IT
+TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.CertificateParseFailed)	retry: NotAsIs > WhenNetworkChanges	NOBODY_PROVED
+TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.CertificateTooLarge)	retry: NotAsIs > WhenNetworkChanges	NOBODY_PROVED
+TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.HashMismatch)	retry: NotAsIs > WhenNetworkChanges	NOBODY_PROVED
+TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.NoPeerCertificate)	retry: NotAsIs > WhenNetworkChanges	NOBODY_PROVED
+TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.NotTemporallyValid)	retry: NotAsIs > WhenNetworkChanges	NOBODY_PROVED
+TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.UnsupportedPublicKey)	retry: NotAsIs > WhenNetworkChanges	NOBODY_PROVED
+TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.ValidityPeriodTooLong)	retry: NotAsIs > WhenNetworkChanges	NOBODY_PROVED
+TransportFailure.Tls.ClientCertificateRejected	retry: NotAsIs > WhenNetworkChanges	NOBODY_PROVED
+TransportFailure.Tls.ServerCertificateRejected	retry: NotAsIs > WhenNetworkChanges	NOBODY_PROVED
+TransportFailure.UnknownHost.NoAddress	retry: NotAsIs > Soon	NOT_THIS_DEVICE
+TransportFailure.UnknownHost.ResolveFailed(why=ResolveFailure.NotFound)	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+TransportFailure.UnknownHost.ResolveFailed(why=ResolveFailure.Os)	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+TransportFailure.UnknownHost.ResolveFailed(why=ResolveFailure.TimedOut)	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+TransportFailure.UnknownHost.ResolveFailed(why=ResolveFailure.Unexplained)	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+TransportFailure.UnknownHost.ResolveFailed(why=ResolveFailure.Unsupported)	retry: WhenNetworkChanges > NotAsIs	NO_NETWORK_CURES_IT
+UdpNotBound(error=UdpBindError.LocalAddressUnavailable)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+UdpNotBound(error=UdpBindError.NotPermitted)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/Never/ends, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+UdpNotBound(error=UdpBindError.OsError)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+UdpNotBound(error=UdpBindError.Transport)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > ends, half hour: 83 > 1, asked: 61 > 1, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast, level: Warning/Info/Warning > Warning/Info/Problem	ITS_OWN_KIND
+UdpNotConnected(error=UdpConnectError.Denied(access=LocalNetwork))	retry: Soon > AfterUser, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > AfterUser/Never/slow	A_PERSON_CAN
+UdpNotConnected(error=UdpConnectError.LocalAddressUnavailable)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
+UdpNotConnected(error=UdpConnectError.NotPermitted)	retry: Soon > AfterUser, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > AfterUser/Never/slow	A_PERSON_CAN
+UdpNotConnected(error=UdpConnectError.OsError)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+UdpNotConnected(error=UdpConnectError.PlatformError)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+UdpNotConnected(error=UdpConnectError.Transport)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	A_DIAL_THAT_WAS_REFUSED
+Unreachable(why=ClosedFault.Answered(failure=notTrusted))	retry: NotAsIs > WhenNetworkChanges, dial: Always > Never, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful, level: Warning/Info/Warning > Problem/Problem/Warning	AS_WHAT_IT_HOLDS
+Unreachable(why=ClosedFault.Answered(failure=passes))	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: slow > fast, half hour: 15 > 83, link: NotAsIs/Never/ends > Soon/WhenSafe/fast	AS_WHAT_IT_HOLDS
+Unreachable(why=ClosedFault.LoopStopped)	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.CallRejected(code=PlatformCode.Errno))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.CallRejected(code=PlatformCode.Jdk))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.CallRejected(code=PlatformCode.Node.Code))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.CallRejected(code=PlatformCode.Node.NoCode))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.CallRejected(code=PlatformCode.Nw))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.CallRejected(operation=Accept))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.CallRejected(operation=Connect))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.CallRejected(operation=Listen))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.CallRejected(operation=Open))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.CallRejected(operation=Read))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.CallRejected(operation=Shutdown))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.CallRejected(operation=Write))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.ConnectionNotCreated)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	NO_NETWORK_CURES_IT
+Unreachable(why=IoFault.ListenerNotConfigured)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/WhenSafe/fast	NO_NETWORK_CURES_IT
+Unreachable(why=IoFault.StreamFailed(failure=notTrusted))	retry: NotAsIs > WhenNetworkChanges, dial: Always > Never, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful, level: Warning/Info/Warning > Problem/Problem/Warning	AS_WHAT_IT_HOLDS
+Unreachable(why=IoFault.StreamFailed(failure=passes))	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: slow > fast, half hour: 15 > 83, link: NotAsIs/Never/ends > Soon/WhenSafe/fast	AS_WHAT_IT_HOLDS
+Unreachable(why=IoFault.Unmapped(code=PlatformCode.Errno))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.Unmapped(code=PlatformCode.Jdk))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.Unmapped(code=PlatformCode.Node.Code))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.Unmapped(code=PlatformCode.Node.NoCode))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.Unmapped(code=PlatformCode.Nw))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.Unmapped(site=Accept))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.Unmapped(site=Connect))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.Unmapped(site=Listen))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.Unmapped(site=Open))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.Unmapped(site=Read))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.Unmapped(site=Shutdown))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=IoFault.Unmapped(site=Write))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TlsFault.CertificateInvalid)	retry: NotAsIs > WhenNetworkChanges, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful	NOBODY_PROVED
+Unreachable(why=TlsFault.CertificateTooLarge)	retry: NotAsIs > WhenNetworkChanges, dial: Always > Never, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful, level: Warning/Info/Warning > Problem/Problem/Warning	NOBODY_PROVED
+Unreachable(why=TlsFault.Platform)	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TlsFault.SetupFailed(step=AlpnOffer))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TlsFault.SetupFailed(step=ClientMethod))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TlsFault.SetupFailed(step=Context))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TlsFault.SetupFailed(step=HostnameVerification))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TlsFault.SetupFailed(step=ServerMethod))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TlsFault.SetupFailed(step=SocketAttach))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TlsFault.SetupFailed(step=SslObject))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TlsFault.TrustStoreNotLoaded)	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TransportFailure.Closed.LinkLost)	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+Unreachable(why=TransportFailure.Connect.AccessDenied(access=CellularData))	retry: NotAsIs > AfterUser, link: NotAsIs/Never/ends > AfterUser/Never/slow	A_PERSON_CAN
+Unreachable(why=TransportFailure.Connect.AccessDenied(access=LocalNetwork))	retry: NotAsIs > AfterUser, link: NotAsIs/Never/ends > AfterUser/Never/slow	A_PERSON_CAN
+Unreachable(why=TransportFailure.Connect.AccessDenied(access=RoutePolicy))	retry: NotAsIs > AfterUser, link: NotAsIs/Never/ends > AfterUser/Never/slow	A_PERSON_CAN
+Unreachable(why=TransportFailure.Connect.AccessDenied(access=SystemPolicy))	retry: NotAsIs > AfterUser, link: NotAsIs/Never/ends > AfterUser/Never/slow	A_PERSON_CAN
+Unreachable(why=TransportFailure.Connect.AccessDenied(access=WifiData))	retry: NotAsIs > AfterUser, link: NotAsIs/Never/ends > AfterUser/Never/slow	A_PERSON_CAN
+Unreachable(why=TransportFailure.Connect.HandshakeClosedByPeer(code=0x0))	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: slow > fast, half hour: 15 > 83, link: NotAsIs/Never/ends > Soon/WhenSafe/fast	A_CLOSE_IS_NO_REFUSAL
+Unreachable(why=TransportFailure.Connect.HandshakeClosedByPeer(code=0x2))	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: slow > fast, half hour: 15 > 83, link: NotAsIs/Never/ends > Soon/WhenSafe/fast	SERVER_IS_FULL
+Unreachable(why=TransportFailure.Connect.HandshakeClosedByPeer(code=0x3))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TransportFailure.Connect.HandshakeClosedByPeer(code=0xa))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TransportFailure.Connect.HandshakeClosedByPeer(code=0xb))	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: slow > fast, half hour: 15 > 83, link: NotAsIs/Never/ends > Soon/WhenSafe/fast	A_CLOSE_IS_NO_REFUSAL
+Unreachable(why=TransportFailure.Connect.HandshakeClosedByPeerApplication)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: slow > fast, half hour: 15 > 83, link: NotAsIs/Never/ends > Soon/WhenSafe/fast	A_CLOSE_IS_NO_REFUSAL
+Unreachable(why=TransportFailure.Connect.LinkLost)	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+Unreachable(why=TransportFailure.Connect.NetworkUnreachable)	link: Soon/WhenSafe/fast > WhenNetworkChanges/WhenSafe/fast	OFFLINE
+Unreachable(why=TransportFailure.Connect.NotAllowed(why=DialRefusal.CheckThrew))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TransportFailure.Connect.NotAllowed(why=DialRefusal.TranslationUnknown(why=ResolveFailure.NoNetwork)))	link: Soon/WhenSafe/fast > WhenNetworkChanges/WhenSafe/fast	OFFLINE
+Unreachable(why=TransportFailure.Connect.NotAllowed(why=DialRefusal.TranslationUnknown(why=ResolveFailure.NotAsked)))	retry: WhenNetworkChanges > Soon	SERVER_IS_FULL
+Unreachable(why=TransportFailure.Connect.NotAllowed(why=DialRefusal.TranslationUnknown(why=ResolveFailure.NotFound)))	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+Unreachable(why=TransportFailure.Connect.NotAllowed(why=DialRefusal.TranslationUnknown(why=ResolveFailure.Os)))	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+Unreachable(why=TransportFailure.Connect.NotAllowed(why=DialRefusal.TranslationUnknown(why=ResolveFailure.TimedOut)))	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+Unreachable(why=TransportFailure.Connect.NotAllowed(why=DialRefusal.TranslationUnknown(why=ResolveFailure.Unexplained)))	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+Unreachable(why=TransportFailure.Connect.NotAllowed(why=DialRefusal.TranslationUnknown(why=ResolveFailure.Unsupported)))	retry: WhenNetworkChanges > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	NO_NETWORK_CURES_IT
+Unreachable(why=TransportFailure.Connect.Unclassified)	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
+Unreachable(why=TransportFailure.Listen.AddressNotLocal)	retry: WhenNetworkChanges > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	NO_NETWORK_CURES_IT
+Unreachable(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.CertificateParseFailed))	retry: NotAsIs > WhenNetworkChanges, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful	NOBODY_PROVED
+Unreachable(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.CertificateTooLarge))	retry: NotAsIs > WhenNetworkChanges, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful	NOBODY_PROVED
+Unreachable(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.HashMismatch))	retry: NotAsIs > WhenNetworkChanges, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful	NOBODY_PROVED
+Unreachable(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.NoPeerCertificate))	retry: NotAsIs > WhenNetworkChanges, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful	NOBODY_PROVED
+Unreachable(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.NotTemporallyValid))	retry: NotAsIs > WhenNetworkChanges, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful	NOBODY_PROVED
+Unreachable(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.UnsupportedPublicKey))	retry: NotAsIs > WhenNetworkChanges, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful	NOBODY_PROVED
+Unreachable(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.ValidityPeriodTooLong))	retry: NotAsIs > WhenNetworkChanges, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful	NOBODY_PROVED
+Unreachable(why=TransportFailure.Tls.ClientCertificateRejected)	retry: NotAsIs > WhenNetworkChanges, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful	NOBODY_PROVED
+Unreachable(why=TransportFailure.Tls.ServerCertificateRejected)	retry: NotAsIs > WhenNetworkChanges, plan: slow > careful, half hour: 15 > 7, asked: 61 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful	NOBODY_PROVED
+Unreachable(why=TransportFailure.UnknownHost.NoAddress)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: slow > fast, half hour: 15 > 83, link: NotAsIs/Never/ends > Soon/WhenSafe/fast	NOT_THIS_DEVICE
+Unreachable(why=TransportFailure.UnknownHost.ResolveFailed(why=ResolveFailure.NoNetwork))	link: Soon/WhenSafe/fast > WhenNetworkChanges/WhenSafe/fast	OFFLINE
+Unreachable(why=TransportFailure.UnknownHost.ResolveFailed(why=ResolveFailure.NotFound))	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+Unreachable(why=TransportFailure.UnknownHost.ResolveFailed(why=ResolveFailure.Os))	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+Unreachable(why=TransportFailure.UnknownHost.ResolveFailed(why=ResolveFailure.TimedOut))	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+Unreachable(why=TransportFailure.UnknownHost.ResolveFailed(why=ResolveFailure.Unexplained))	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE
+Unreachable(why=TransportFailure.UnknownHost.ResolveFailed(why=ResolveFailure.Unsupported))	retry: WhenNetworkChanges > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	NO_NETWORK_CURES_IT
+Untrusted(why=TrustFailure.Pin(failure=CertificateHashPinningFailure.CertificateParseFailed))	retry: NotAsIs > WhenNetworkChanges, plan: ends > careful, half hour: 1 > 7, asked: 1 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful	NOBODY_PROVED
+WebTransportRejected(failure=WebTransportFailure.ConnectDeadlinePassed)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	ITS_OWN_KIND
+WebTransportRejected(failure=WebTransportFailure.ConnectStreamReset)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	ITS_OWN_KIND
+WebTransportRejected(failure=WebTransportFailure.ConnectionEnded)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	AS_WHAT_IT_HOLDS
+WebTransportRejected(failure=WebTransportFailure.ConnectionGoingAway)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	ITS_OWN_KIND
+WebTransportRejected(failure=WebTransportFailure.PeerSessionLimit)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	ITS_OWN_KIND
+WebTransportRejected(failure=WebTransportFailure.PlatformFailed)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	ITS_OWN_KIND
+WebTransportRejected(failure=WebTransportFailure.SessionEnded)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	AS_WHAT_IT_HOLDS
+WebTransportRejected(failure=WebTransportFailure.SessionLimitReached)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	ITS_OWN_KIND
+WebTransportRejected(failure=WebTransportFailure.SettingsDeadlinePassed)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	ITS_OWN_KIND
+WebTransportRejected(failure=WebTransportFailure.TlsBadCertificate)	retry: NotAsIs > WhenNetworkChanges, plan: ends > careful, half hour: 1 > 7, asked: 1 > 6, link: NotAsIs/Never/ends > WhenNetworkChanges/Never/careful, level: Warning/Info/Problem > Problem/Problem/Problem	NOBODY_PROVED
+WebTransportRejected(failure=WebTransportFailure.TlsHandshakeFailed)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	ITS_OWN_KIND

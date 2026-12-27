@@ -16,7 +16,10 @@ abstract interface com.ditchoom.http.tunnel/TunnelStream : com.ditchoom.io/BidiS
     abstract suspend fun close() // com.ditchoom.http.tunnel/TunnelStream.close|close(){}[0]
 }
 
-sealed interface com.ditchoom.http.tunnel/TunnelNotAccepted : com.ditchoom.outcome/Rejected { // com.ditchoom.http.tunnel/TunnelNotAccepted|null[0]
+sealed interface com.ditchoom.http.tunnel/TunnelNotAccepted : com.ditchoom.outcome/Failure { // com.ditchoom.http.tunnel/TunnelNotAccepted|null[0]
+    open val kind // com.ditchoom.http.tunnel/TunnelNotAccepted.kind|{}kind[0]
+        open fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.tunnel/TunnelNotAccepted.kind.<get-kind>|<get-kind>(){}[0]
+
     final class AlreadyAnswered : com.ditchoom.http.tunnel/TunnelNotAccepted { // com.ditchoom.http.tunnel/TunnelNotAccepted.AlreadyAnswered|null[0]
         constructor <init>(com.ditchoom.http/Responded) // com.ditchoom.http.tunnel/TunnelNotAccepted.AlreadyAnswered.<init>|<init>(com.ditchoom.http.Responded){}[0]
 

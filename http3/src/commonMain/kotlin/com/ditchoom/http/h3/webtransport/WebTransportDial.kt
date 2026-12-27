@@ -4,9 +4,11 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Url
+import com.ditchoom.http.h3.asHttp3End
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicEngine
@@ -109,7 +111,11 @@ internal fun WebTransportRefusal.toNeutralFailure(): WebTransportFailure =
         WebTransportRefusal.ConnectionGoingAway -> WebTransportFailure.ConnectionGoingAway
         WebTransportRefusal.SettingsDeadlinePassed -> WebTransportFailure.SettingsDeadlinePassed
         is WebTransportRefusal.SubprotocolUnencodable -> WebTransportFailure.SubprotocolUnencodable(name)
-        is WebTransportRefusal.ConnectionEnded -> WebTransportFailure.ConnectionEnded(PlatformDetail.Text(end.toString()))
+        is WebTransportRefusal.ConnectionEnded ->
+            WebTransportFailure.ConnectionEnded(
+                PlatformDetail.Text(end.toString()),
+                end.asHttp3End().kind,
+            )
     }
 
 internal fun WebTransportConnectFailure.toNeutralFailure(): WebTransportFailure =
@@ -122,5 +128,18 @@ internal fun WebTransportConnectFailure.toNeutralFailure(): WebTransportFailure 
             WebTransportFailure.MalformedConnectResponse(PlatformDetail.Text(violation.toString()))
         is WebTransportConnectFailure.PeerSessionLimit -> WebTransportFailure.PeerSessionLimit(attempts)
         WebTransportConnectFailure.DeadlinePassed -> WebTransportFailure.ConnectDeadlinePassed
-        is WebTransportConnectFailure.ConnectionEnded -> WebTransportFailure.ConnectionEnded(PlatformDetail.Text(end.toString()))
+        is WebTransportConnectFailure.ConnectionEnded ->
+            WebTransportFailure.ConnectionEnded(
+                PlatformDetail.Text(end.toString()),
+                end.asHttp3End().kind,
+            )
     }
+
+/** What this answer is to a caller who is told of it as a failure. */
+internal val WebTransportConnect.NotEstablished.kind: FailureKind
+    get() =
+        when (this) {
+            is WebTransportConnect.Refused -> refusal.toNeutralFailure().kind
+            is WebTransportConnect.Failed -> failure.toNeutralFailure().kind
+            is WebTransportConnect.Intercepted -> failure.kind
+        }

@@ -5,8 +5,8 @@ import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.OsCode
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.UserAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -88,38 +88,29 @@ class FileTypesTests {
     @Test
     fun everyFailureIsInOneBranchAndNamesNoString() {
         val p = path("/x")
-        val rejected: List<Any> =
-            listOf(
-                FileFailure.NotFound(p),
-                FileFailure.AlreadyExists(p),
-                FileFailure.AccessDenied(p),
-                FileFailure.WrongKind(p, FileKind.Directory),
-                FileFailure.NotEmpty(p),
-                FileFailure.CrossDevice(p, p),
-                FileFailure.ReadOnlyVolume,
-                FileFailure.InvalidPath(PathProblem.Empty),
-                FileFailure.Unsupported(FileFeature.FileSystem),
-                FileFailure.Closed,
+        val kinds: Map<Any, FailureKind> =
+            mapOf(
+                FileFailure.NotFound(p) to FailureKind.declined,
+                FileFailure.AlreadyExists(p) to FailureKind.declined,
+                FileFailure.AccessDenied(p) to FailureKind.declined,
+                FileFailure.WrongKind(p, FileKind.Directory) to FailureKind.declined,
+                FileFailure.NotEmpty(p) to FailureKind.declined,
+                FileFailure.ReadOnlyVolume to FailureKind.declined,
+                FileFailure.CrossDevice(p, p) to FailureKind.wrongCall,
+                FileFailure.InvalidPath(PathProblem.Empty) to FailureKind.wrongCall,
+                FileFailure.Unsupported(FileFeature.FileSystem) to FailureKind.wrongCall,
+                FileFailure.Closed to FailureKind.stopped,
+                FileFailure.NoSpace(3.bytes) to FailureKind.needsUser(UserAction.FreeSpace),
+                FileFailure.OutOfDescriptors(DescriptorExhaustion(DescriptorTable.Process, DescriptorLimit.Soft(256))) to
+                    FailureKind.busy,
+                FileFailure.Busy to FailureKind.busy,
+                FileFailure.Os(OsCode(5)) to FailureKind.unexpected,
+                FileFailure.PlatformSaid("the volume went away") to FailureKind.unexpected,
             )
-        val unavailable: List<Any> =
-            listOf(
-                FileFailure.NoSpace(3.bytes),
-                FileFailure.OutOfDescriptors(DescriptorExhaustion(DescriptorTable.Process, DescriptorLimit.Soft(256))),
-                FileFailure.Busy,
-                FileFailure.Os(OsCode(5)),
-                FileFailure.PlatformSaid("the volume went away"),
-            )
-        rejected.forEach {
-            assertIs<Rejected>(it)
-            assertIs<FileFailure>(it)
-        }
-        unavailable.forEach {
-            assertIs<Unavailable>(it)
-            assertIs<FileFailure>(it)
-        }
-        assertEquals("Failure/Unavailable/FileFailure.Os(code=OsCode(5))", FileFailure.Os(OsCode(5)).toString())
+        for ((failure, kind) in kinds) assertEquals(kind, assertIs<FileFailure>(failure).kind, "$failure")
+        assertEquals("Failure/FileFailure.Os(code=OsCode(5))", FileFailure.Os(OsCode(5)).toString())
         assertEquals(
-            "Failure/Unavailable/FileFailure.PlatformSaid(detail=the volume went away)",
+            "Failure/FileFailure.PlatformSaid(detail=the volume went away)",
             FileFailure.PlatformSaid("the volume went away").toString(),
         )
         assertEquals(3.bytes, FileFailure.NoSpace(3.bytes).written)

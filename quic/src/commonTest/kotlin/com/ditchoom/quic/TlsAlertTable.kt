@@ -43,14 +43,14 @@ internal class TlsAlertTable : ConformanceTable<AlertOutcome>("tls-alerts") {
 
     // Both sides' answers are the shared ones of the transport module (com.ditchoom.transport.sentHere / sentByPeer): what TCP says of the
     // same alert. QuicTlsAdviceTests holds the independent table of what each promises about trying again.
-    private fun weClosed(alert: Int) = "Failure/Unavailable/Socket/Unreachable(${TlsAlert(alert).sentHere()} at example.test:443)"
+    private fun weClosed(alert: Int) = "Failure/Socket/Unreachable(${TlsAlert(alert).sentHere()} at example.test:443)"
 
     private fun peerClosed(alert: Int) =
-        "Failure/Unavailable/Socket/Unreachable(${TlsAlert(alert).sentByPeer(TlsIoPhase.Handshake)} at example.test:443)"
+        "Failure/Socket/Unreachable(${TlsAlert(alert).sentByPeer(TlsIoPhase.Handshake)} at example.test:443)"
 
-    private fun untrusted(alert: Int) = "Failure/Rejected/Socket/Untrusted(Alerted($alert))"
+    private fun untrusted(alert: Int) = "Failure/Socket/Untrusted(Alerted($alert))"
 
-    private val noCommonProtocol = "Failure/Unavailable/Socket/NoCommonProtocol(offered=$offered)"
+    private val noCommonProtocol = "Failure/Socket/NoCommonProtocol(offered=$offered)"
 
     private fun row(
         code: Int,

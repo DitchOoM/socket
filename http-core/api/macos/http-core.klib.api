@@ -426,6 +426,8 @@ sealed interface <#A: out kotlin/Any?, #B: out kotlin/Any?> com.ditchoom.http.ap
             final fun <get-error>(): #A1 // com.ditchoom.http.api/HttpResultOr.Refused.error.<get-error>|<get-error>(){}[0]
         final val head // com.ditchoom.http.api/HttpResultOr.Refused.head|{}head[0]
             final fun <get-head>(): com.ditchoom.http/ResponseHead // com.ditchoom.http.api/HttpResultOr.Refused.head.<get-head>|<get-head>(){}[0]
+        final val kind // com.ditchoom.http.api/HttpResultOr.Refused.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.api/HttpResultOr.Refused.kind.<get-kind>|<get-kind>(){}[0]
         final val status // com.ditchoom.http.api/HttpResultOr.Refused.status|{}status[0]
             final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResultOr.Refused.status.<get-status>|<get-status>(){}[0]
 
@@ -799,6 +801,8 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.http.api/HttpResult : com.di
                 final fun <get-content>(): com.ditchoom.outcome/Evidence // com.ditchoom.http.api/HttpResult.Redirection.NotFollowed.content.<get-content>|<get-content>(){}[0]
             final val head // com.ditchoom.http.api/HttpResult.Redirection.NotFollowed.head|{}head[0]
                 final fun <get-head>(): com.ditchoom.http/ResponseHead // com.ditchoom.http.api/HttpResult.Redirection.NotFollowed.head.<get-head>|<get-head>(){}[0]
+            final val kind // com.ditchoom.http.api/HttpResult.Redirection.NotFollowed.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.api/HttpResult.Redirection.NotFollowed.kind.<get-kind>|<get-kind>(){}[0]
             final val location // com.ditchoom.http.api/HttpResult.Redirection.NotFollowed.location|{}location[0]
                 final fun <get-location>(): kotlin/String // com.ditchoom.http.api/HttpResult.Redirection.NotFollowed.location.<get-location>|<get-location>(){}[0]
             final val why // com.ditchoom.http.api/HttpResult.Redirection.NotFollowed.why|{}why[0]
@@ -956,6 +960,8 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.http.api/HttpResult : com.di
 
         final val head // com.ditchoom.http.api/HttpResult.Incomplete.head|{}head[0]
             final fun <get-head>(): com.ditchoom.http/ResponseHead // com.ditchoom.http.api/HttpResult.Incomplete.head.<get-head>|<get-head>(){}[0]
+        final val kind // com.ditchoom.http.api/HttpResult.Incomplete.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.api/HttpResult.Incomplete.kind.<get-kind>|<get-kind>(){}[0]
         final val received // com.ditchoom.http.api/HttpResult.Incomplete.received|{}received[0]
             final fun <get-received>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.api/HttpResult.Incomplete.received.<get-received>|<get-received>(){}[0]
         final val status // com.ditchoom.http.api/HttpResult.Incomplete.status|{}status[0]
@@ -969,8 +975,8 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.http.api/HttpResult : com.di
     }
 
     final class NoResponse : com.ditchoom.http.api/HttpResult<kotlin/Nothing>, com.ditchoom.http.api/Unsuccessful { // com.ditchoom.http.api/HttpResult.NoResponse|null[0]
-        final val retry // com.ditchoom.http.api/HttpResult.NoResponse.retry|{}retry[0]
-            final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.http.api/HttpResult.NoResponse.retry.<get-retry>|<get-retry>(){}[0]
+        final val kind // com.ditchoom.http.api/HttpResult.NoResponse.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.api/HttpResult.NoResponse.kind.<get-kind>|<get-kind>(){}[0]
         final val why // com.ditchoom.http.api/HttpResult.NoResponse.why|{}why[0]
             final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.http.api/HttpResult.NoResponse.why.<get-why>|<get-why>(){}[0]
 
@@ -980,8 +986,8 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.http.api/HttpResult : com.di
     }
 
     final class NotSent : com.ditchoom.http.api/HttpResult<kotlin/Nothing>, com.ditchoom.http.api/Unsuccessful { // com.ditchoom.http.api/HttpResult.NotSent|null[0]
-        final val retry // com.ditchoom.http.api/HttpResult.NotSent.retry|{}retry[0]
-            final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.http.api/HttpResult.NotSent.retry.<get-retry>|<get-retry>(){}[0]
+        final val kind // com.ditchoom.http.api/HttpResult.NotSent.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.api/HttpResult.NotSent.kind.<get-kind>|<get-kind>(){}[0]
         final val why // com.ditchoom.http.api/HttpResult.NotSent.why|{}why[0]
             final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.http.api/HttpResult.NotSent.why.<get-why>|<get-why>(){}[0]
 
@@ -995,6 +1001,8 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.http.api/HttpResult : com.di
             final fun <get-content>(): com.ditchoom.outcome/Evidence // com.ditchoom.http.api/HttpResult.Unreadable.content.<get-content>|<get-content>(){}[0]
         final val head // com.ditchoom.http.api/HttpResult.Unreadable.head|{}head[0]
             final fun <get-head>(): com.ditchoom.http/ResponseHead // com.ditchoom.http.api/HttpResult.Unreadable.head.<get-head>|<get-head>(){}[0]
+        final val kind // com.ditchoom.http.api/HttpResult.Unreadable.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.api/HttpResult.Unreadable.kind.<get-kind>|<get-kind>(){}[0]
         final val why // com.ditchoom.http.api/HttpResult.Unreadable.why|{}why[0]
             final fun <get-why>(): com.ditchoom.http/ContentUnreadable // com.ditchoom.http.api/HttpResult.Unreadable.why.<get-why>|<get-why>(){}[0]
 
@@ -1025,13 +1033,18 @@ sealed interface com.ditchoom.http.api/HttpFailed : com.ditchoom.http.api/HttpAn
         abstract fun <get-content>(): com.ditchoom.outcome/Evidence // com.ditchoom.http.api/HttpFailed.content.<get-content>|<get-content>(){}[0]
     abstract val head // com.ditchoom.http.api/HttpFailed.head|{}head[0]
         abstract fun <get-head>(): com.ditchoom.http/ResponseHead // com.ditchoom.http.api/HttpFailed.head.<get-head>|<get-head>(){}[0]
+    open val kind // com.ditchoom.http.api/HttpFailed.kind|{}kind[0]
+        open fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.api/HttpFailed.kind.<get-kind>|<get-kind>(){}[0]
     open val retryAfter // com.ditchoom.http.api/HttpFailed.retryAfter|{}retryAfter[0]
         open fun <get-retryAfter>(): com.ditchoom.http/RetryHint // com.ditchoom.http.api/HttpFailed.retryAfter.<get-retryAfter>|<get-retryAfter>(){}[0]
     open val status // com.ditchoom.http.api/HttpFailed.status|{}status[0]
         open fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpFailed.status.<get-status>|<get-status>(){}[0]
 }
 
-sealed interface com.ditchoom.http.api/Unsuccessful // com.ditchoom.http.api/Unsuccessful|null[0]
+sealed interface com.ditchoom.http.api/Unsuccessful { // com.ditchoom.http.api/Unsuccessful|null[0]
+    abstract val kind // com.ditchoom.http.api/Unsuccessful.kind|{}kind[0]
+        abstract fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.api/Unsuccessful.kind.<get-kind>|<get-kind>(){}[0]
+}
 
 sealed interface com.ditchoom.http.server/ContentClip { // com.ditchoom.http.server/ContentClip|null[0]
     final object Companion { // com.ditchoom.http.server/ContentClip.Companion|null[0]
@@ -1113,7 +1126,7 @@ sealed interface com.ditchoom.http/ConnectionStanding { // com.ditchoom.http/Con
     }
 }
 
-sealed interface com.ditchoom.http/ContentUnreadable : com.ditchoom.http/HttpRejected, com.ditchoom.outcome/Evidenced // com.ditchoom.http/ContentUnreadable|null[0]
+sealed interface com.ditchoom.http/ContentUnreadable : com.ditchoom.http/HttpFailure, com.ditchoom.outcome/Evidenced // com.ditchoom.http/ContentUnreadable|null[0]
 
 sealed interface com.ditchoom.http/Expectation { // com.ditchoom.http/Expectation|null[0]
     final object Absent : com.ditchoom.http/Expectation // com.ditchoom.http/Expectation.Absent|null[0]
@@ -1190,9 +1203,7 @@ sealed interface com.ditchoom.http/Fragment { // com.ditchoom.http/Fragment|null
 
 sealed interface com.ditchoom.http/HttpClientObserved : com.ditchoom.sansio/Observed // com.ditchoom.http/HttpClientObserved|null[0]
 
-sealed interface com.ditchoom.http/HttpRejected : com.ditchoom.outcome/Rejected // com.ditchoom.http/HttpRejected|null[0]
-
-sealed interface com.ditchoom.http/HttpUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.http/HttpUnavailable|null[0]
+sealed interface com.ditchoom.http/HttpFailure : com.ditchoom.outcome/Failure // com.ditchoom.http/HttpFailure|null[0]
 
 sealed interface com.ditchoom.http/LaneStart { // com.ditchoom.http/LaneStart|null[0]
     final object Busy : com.ditchoom.http/LaneStart // com.ditchoom.http/LaneStart.Busy|null[0]
@@ -1665,6 +1676,8 @@ sealed interface com.ditchoom.http/Undecodable : com.ditchoom.http/ContentUnread
             final fun <get-cause>(): kotlin/Throwable // com.ditchoom.http/Undecodable.Corrupt.cause.<get-cause>|<get-cause>(){}[0]
         final val evidence // com.ditchoom.http/Undecodable.Corrupt.evidence|{}evidence[0]
             final fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.http/Undecodable.Corrupt.evidence.<get-evidence>|<get-evidence>(){}[0]
+        final val kind // com.ditchoom.http/Undecodable.Corrupt.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/Undecodable.Corrupt.kind.<get-kind>|<get-kind>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Undecodable.Corrupt.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http/Undecodable.Corrupt.hashCode|hashCode(){}[0]
@@ -1678,6 +1691,8 @@ sealed interface com.ditchoom.http/Undecodable : com.ditchoom.http/ContentUnread
             final fun <get-cause>(): kotlin/Throwable // com.ditchoom.http/Undecodable.WrongFormat.cause.<get-cause>|<get-cause>(){}[0]
         final val evidence // com.ditchoom.http/Undecodable.WrongFormat.evidence|{}evidence[0]
             final fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.http/Undecodable.WrongFormat.evidence.<get-evidence>|<get-evidence>(){}[0]
+        final val kind // com.ditchoom.http/Undecodable.WrongFormat.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/Undecodable.WrongFormat.kind.<get-kind>|<get-kind>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Undecodable.WrongFormat.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http/Undecodable.WrongFormat.hashCode|hashCode(){}[0]
@@ -1928,9 +1943,11 @@ final class com.ditchoom.http/AbsoluteTarget { // com.ditchoom.http/AbsoluteTarg
     }
 }
 
-final class com.ditchoom.http/BadUrl : com.ditchoom.http/HttpRejected { // com.ditchoom.http/BadUrl|null[0]
+final class com.ditchoom.http/BadUrl : com.ditchoom.http/HttpFailure { // com.ditchoom.http/BadUrl|null[0]
     constructor <init>(com.ditchoom.http/UrlProblem) // com.ditchoom.http/BadUrl.<init>|<init>(com.ditchoom.http.UrlProblem){}[0]
 
+    final val kind // com.ditchoom.http/BadUrl.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/BadUrl.kind.<get-kind>|<get-kind>(){}[0]
     final val problem // com.ditchoom.http/BadUrl.problem|{}problem[0]
         final fun <get-problem>(): com.ditchoom.http/UrlProblem // com.ditchoom.http/BadUrl.problem.<get-problem>|<get-problem>(){}[0]
 
@@ -1976,9 +1993,11 @@ final class com.ditchoom.http/FieldList : com.ditchoom.sansio/Fields, com.ditcho
     final fun valueStart(kotlin/Int): kotlin/Int // com.ditchoom.http/FieldList.valueStart|valueStart(kotlin.Int){}[0]
 }
 
-final class com.ditchoom.http/FieldNotAllowed : com.ditchoom.http/HttpRejected { // com.ditchoom.http/FieldNotAllowed|null[0]
+final class com.ditchoom.http/FieldNotAllowed : com.ditchoom.http/HttpFailure { // com.ditchoom.http/FieldNotAllowed|null[0]
     constructor <init>(com.ditchoom.sansio/FieldName) // com.ditchoom.http/FieldNotAllowed.<init>|<init>(com.ditchoom.sansio.FieldName){}[0]
 
+    final val kind // com.ditchoom.http/FieldNotAllowed.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/FieldNotAllowed.kind.<get-kind>|<get-kind>(){}[0]
     final val name // com.ditchoom.http/FieldNotAllowed.name|{}name[0]
         final fun <get-name>(): com.ditchoom.sansio/FieldName // com.ditchoom.http/FieldNotAllowed.name.<get-name>|<get-name>(){}[0]
 
@@ -2019,13 +2038,15 @@ final class com.ditchoom.http/HeadOctets { // com.ditchoom.http/HeadOctets|null[
     final fun release() // com.ditchoom.http/HeadOctets.release|release(){}[0]
 }
 
-final class com.ditchoom.http/HeadTooLarge : com.ditchoom.http/HttpRejected { // com.ditchoom.http/HeadTooLarge|null[0]
+final class com.ditchoom.http/HeadTooLarge : com.ditchoom.http/HttpFailure { // com.ditchoom.http/HeadTooLarge|null[0]
     constructor <init>(com.ditchoom.outcome/Limit, kotlin/Long, kotlin/Long) // com.ditchoom.http/HeadTooLarge.<init>|<init>(com.ditchoom.outcome.Limit;kotlin.Long;kotlin.Long){}[0]
 
     final val allowed // com.ditchoom.http/HeadTooLarge.allowed|{}allowed[0]
         final fun <get-allowed>(): kotlin/Long // com.ditchoom.http/HeadTooLarge.allowed.<get-allowed>|<get-allowed>(){}[0]
     final val asked // com.ditchoom.http/HeadTooLarge.asked|{}asked[0]
         final fun <get-asked>(): kotlin/Long // com.ditchoom.http/HeadTooLarge.asked.<get-asked>|<get-asked>(){}[0]
+    final val kind // com.ditchoom.http/HeadTooLarge.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/HeadTooLarge.kind.<get-kind>|<get-kind>(){}[0]
     final val which // com.ditchoom.http/HeadTooLarge.which|{}which[0]
         final fun <get-which>(): com.ditchoom.outcome/Limit // com.ditchoom.http/HeadTooLarge.which.<get-which>|<get-which>(){}[0]
 
@@ -2066,44 +2087,52 @@ final class com.ditchoom.http/InvalidUrl : kotlin/IllegalArgumentException { // 
     final fun toString(): kotlin/String // com.ditchoom.http/InvalidUrl.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http/Later : com.ditchoom.http/HttpUnavailable, com.ditchoom.outcome/Evidenced { // com.ditchoom.http/Later|null[0]
+final class com.ditchoom.http/Later : com.ditchoom.http/HttpFailure, com.ditchoom.outcome/Evidenced { // com.ditchoom.http/Later|null[0]
     constructor <init>(com.ditchoom.http/Status, com.ditchoom.http/RetryHint, com.ditchoom.outcome/Evidence) // com.ditchoom.http/Later.<init>|<init>(com.ditchoom.http.Status;com.ditchoom.http.RetryHint;com.ditchoom.outcome.Evidence){}[0]
 
     final val evidence // com.ditchoom.http/Later.evidence|{}evidence[0]
         final fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.http/Later.evidence.<get-evidence>|<get-evidence>(){}[0]
     final val hint // com.ditchoom.http/Later.hint|{}hint[0]
         final fun <get-hint>(): com.ditchoom.http/RetryHint // com.ditchoom.http/Later.hint.<get-hint>|<get-hint>(){}[0]
+    final val kind // com.ditchoom.http/Later.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/Later.kind.<get-kind>|<get-kind>(){}[0]
     final val status // com.ditchoom.http/Later.status|{}status[0]
         final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http/Later.status.<get-status>|<get-status>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/Later.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http/LengthMismatch : com.ditchoom.http/HttpRejected { // com.ditchoom.http/LengthMismatch|null[0]
+final class com.ditchoom.http/LengthMismatch : com.ditchoom.http/HttpFailure { // com.ditchoom.http/LengthMismatch|null[0]
     constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.http/LengthMismatch.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
 
     final val declared // com.ditchoom.http/LengthMismatch.declared|{}declared[0]
         final fun <get-declared>(): kotlin/Long // com.ditchoom.http/LengthMismatch.declared.<get-declared>|<get-declared>(){}[0]
+    final val kind // com.ditchoom.http/LengthMismatch.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/LengthMismatch.kind.<get-kind>|<get-kind>(){}[0]
     final val sent // com.ditchoom.http/LengthMismatch.sent|{}sent[0]
         final fun <get-sent>(): kotlin/Long // com.ditchoom.http/LengthMismatch.sent.<get-sent>|<get-sent>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/LengthMismatch.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http/NeitherConnected : com.ditchoom.http/HttpUnavailable { // com.ditchoom.http/NeitherConnected|null[0]
+final class com.ditchoom.http/NeitherConnected : com.ditchoom.http/HttpFailure { // com.ditchoom.http/NeitherConnected|null[0]
     constructor <init>(com.ditchoom.outcome/Failure, com.ditchoom.outcome/Failure) // com.ditchoom.http/NeitherConnected.<init>|<init>(com.ditchoom.outcome.Failure;com.ditchoom.outcome.Failure){}[0]
 
     final val http3 // com.ditchoom.http/NeitherConnected.http3|{}http3[0]
         final fun <get-http3>(): com.ditchoom.outcome/Failure // com.ditchoom.http/NeitherConnected.http3.<get-http3>|<get-http3>(){}[0]
+    final val kind // com.ditchoom.http/NeitherConnected.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/NeitherConnected.kind.<get-kind>|<get-kind>(){}[0]
     final val tcp // com.ditchoom.http/NeitherConnected.tcp|{}tcp[0]
         final fun <get-tcp>(): com.ditchoom.outcome/Failure // com.ditchoom.http/NeitherConnected.tcp.<get-tcp>|<get-tcp>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/NeitherConnected.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http/NoCodecFor : com.ditchoom.http/HttpRejected { // com.ditchoom.http/NoCodecFor|null[0]
+final class com.ditchoom.http/NoCodecFor : com.ditchoom.http/HttpFailure { // com.ditchoom.http/NoCodecFor|null[0]
     constructor <init>(kotlin/String) // com.ditchoom.http/NoCodecFor.<init>|<init>(kotlin.String){}[0]
 
+    final val kind // com.ditchoom.http/NoCodecFor.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/NoCodecFor.kind.<get-kind>|<get-kind>(){}[0]
     final val type // com.ditchoom.http/NoCodecFor.type|{}type[0]
         final fun <get-type>(): kotlin/String // com.ditchoom.http/NoCodecFor.type.<get-type>|<get-type>(){}[0]
 
@@ -2112,11 +2141,13 @@ final class com.ditchoom.http/NoCodecFor : com.ditchoom.http/HttpRejected { // c
     final fun toString(): kotlin/String // com.ditchoom.http/NoCodecFor.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http/NotProcessed : com.ditchoom.http/HttpUnavailable { // com.ditchoom.http/NotProcessed|null[0]
+final class com.ditchoom.http/NotProcessed : com.ditchoom.http/HttpFailure { // com.ditchoom.http/NotProcessed|null[0]
     constructor <init>(com.ditchoom.outcome/EndCode) // com.ditchoom.http/NotProcessed.<init>|<init>(com.ditchoom.outcome.EndCode){}[0]
 
     final val code // com.ditchoom.http/NotProcessed.code|{}code[0]
         final fun <get-code>(): com.ditchoom.outcome/EndCode // com.ditchoom.http/NotProcessed.code.<get-code>|<get-code>(){}[0]
+    final val kind // com.ditchoom.http/NotProcessed.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/NotProcessed.kind.<get-kind>|<get-kind>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/NotProcessed.toString|toString(){}[0]
 }
@@ -2188,11 +2219,13 @@ final class com.ditchoom.http/Redirected { // com.ditchoom.http/Redirected|null[
     final fun toString(): kotlin/String // com.ditchoom.http/Redirected.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http/Refused : com.ditchoom.http/HttpRejected, com.ditchoom.outcome/Evidenced { // com.ditchoom.http/Refused|null[0]
+final class com.ditchoom.http/Refused : com.ditchoom.http/HttpFailure, com.ditchoom.outcome/Evidenced { // com.ditchoom.http/Refused|null[0]
     constructor <init>(com.ditchoom.http/Status, com.ditchoom.outcome/Evidence) // com.ditchoom.http/Refused.<init>|<init>(com.ditchoom.http.Status;com.ditchoom.outcome.Evidence){}[0]
 
     final val evidence // com.ditchoom.http/Refused.evidence|{}evidence[0]
         final fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.http/Refused.evidence.<get-evidence>|<get-evidence>(){}[0]
+    final val kind // com.ditchoom.http/Refused.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/Refused.kind.<get-kind>|<get-kind>(){}[0]
     final val status // com.ditchoom.http/Refused.status|{}status[0]
         final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http/Refused.status.<get-status>|<get-status>(){}[0]
 
@@ -2266,6 +2299,8 @@ final class com.ditchoom.http/ResponseTooLarge : com.ditchoom.http/ContentUnread
         final fun <get-allowed>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http/ResponseTooLarge.allowed.<get-allowed>|<get-allowed>(){}[0]
     final val evidence // com.ditchoom.http/ResponseTooLarge.evidence|{}evidence[0]
         final fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.http/ResponseTooLarge.evidence.<get-evidence>|<get-evidence>(){}[0]
+    final val kind // com.ditchoom.http/ResponseTooLarge.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/ResponseTooLarge.kind.<get-kind>|<get-kind>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/ResponseTooLarge.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.http/ResponseTooLarge.hashCode|hashCode(){}[0]
@@ -2282,9 +2317,11 @@ final class com.ditchoom.http/SecretFields { // com.ditchoom.http/SecretFields|n
     }
 }
 
-final class com.ditchoom.http/Silent : com.ditchoom.http/HttpUnavailable { // com.ditchoom.http/Silent|null[0]
+final class com.ditchoom.http/Silent : com.ditchoom.http/HttpFailure { // com.ditchoom.http/Silent|null[0]
     constructor <init>(com.ditchoom.http/SilentWait, kotlin.time/Duration) // com.ditchoom.http/Silent.<init>|<init>(com.ditchoom.http.SilentWait;kotlin.time.Duration){}[0]
 
+    final val kind // com.ditchoom.http/Silent.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/Silent.kind.<get-kind>|<get-kind>(){}[0]
     final val limit // com.ditchoom.http/Silent.limit|{}limit[0]
         final fun <get-limit>(): kotlin.time/Duration // com.ditchoom.http/Silent.limit.<get-limit>|<get-limit>(){}[0]
     final val wait // com.ditchoom.http/Silent.wait|{}wait[0]
@@ -2293,9 +2330,11 @@ final class com.ditchoom.http/Silent : com.ditchoom.http/HttpUnavailable { // co
     final fun toString(): kotlin/String // com.ditchoom.http/Silent.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http/StatusNotAllowedHere : com.ditchoom.http/HttpRejected { // com.ditchoom.http/StatusNotAllowedHere|null[0]
+final class com.ditchoom.http/StatusNotAllowedHere : com.ditchoom.http/HttpFailure { // com.ditchoom.http/StatusNotAllowedHere|null[0]
     constructor <init>(com.ditchoom.http/Status) // com.ditchoom.http/StatusNotAllowedHere.<init>|<init>(com.ditchoom.http.Status){}[0]
 
+    final val kind // com.ditchoom.http/StatusNotAllowedHere.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/StatusNotAllowedHere.kind.<get-kind>|<get-kind>(){}[0]
     final val status // com.ditchoom.http/StatusNotAllowedHere.status|{}status[0]
         final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http/StatusNotAllowedHere.status.<get-status>|<get-status>(){}[0]
 
@@ -2311,18 +2350,22 @@ final class com.ditchoom.http/StatusOutOfRange : kotlin/IllegalArgumentException
     final fun toString(): kotlin/String // com.ditchoom.http/StatusOutOfRange.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http/TooManyInterimHeads : com.ditchoom.http/HttpRejected { // com.ditchoom.http/TooManyInterimHeads|null[0]
+final class com.ditchoom.http/TooManyInterimHeads : com.ditchoom.http/HttpFailure { // com.ditchoom.http/TooManyInterimHeads|null[0]
     constructor <init>(kotlin/Int) // com.ditchoom.http/TooManyInterimHeads.<init>|<init>(kotlin.Int){}[0]
 
+    final val kind // com.ditchoom.http/TooManyInterimHeads.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/TooManyInterimHeads.kind.<get-kind>|<get-kind>(){}[0]
     final val limit // com.ditchoom.http/TooManyInterimHeads.limit|{}limit[0]
         final fun <get-limit>(): kotlin/Int // com.ditchoom.http/TooManyInterimHeads.limit.<get-limit>|<get-limit>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/TooManyInterimHeads.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http/Unsupported : com.ditchoom.http/HttpRejected { // com.ditchoom.http/Unsupported|null[0]
+final class com.ditchoom.http/Unsupported : com.ditchoom.http/HttpFailure { // com.ditchoom.http/Unsupported|null[0]
     constructor <init>(com.ditchoom.http/HttpVersion) // com.ditchoom.http/Unsupported.<init>|<init>(com.ditchoom.http.HttpVersion){}[0]
 
+    final val kind // com.ditchoom.http/Unsupported.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/Unsupported.kind.<get-kind>|<get-kind>(){}[0]
     final val version // com.ditchoom.http/Unsupported.version|{}version[0]
         final fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http/Unsupported.version.<get-version>|<get-version>(){}[0]
 
@@ -2335,6 +2378,17 @@ final class com.ditchoom.http/UploadTap : com.ditchoom.http/ContentOutlet { // c
     final fun finish(com.ditchoom.sansio/Fields): com.ditchoom.sansio/Put // com.ditchoom.http/UploadTap.finish|finish(com.ditchoom.sansio.Fields){}[0]
     final fun over(com.ditchoom.http/ContentOutlet, com.ditchoom.sansio/Seq): com.ditchoom.http/ContentOutlet // com.ditchoom.http/UploadTap.over|over(com.ditchoom.http.ContentOutlet;com.ditchoom.sansio.Seq){}[0]
     final fun piece(com.ditchoom.buffer.pool/ByteSegments): com.ditchoom.sansio/Put // com.ditchoom.http/UploadTap.piece|piece(com.ditchoom.buffer.pool.ByteSegments){}[0]
+}
+
+final class com.ditchoom.http/VersionNotSpoken : com.ditchoom.http/HttpFailure { // com.ditchoom.http/VersionNotSpoken|null[0]
+    constructor <init>(com.ditchoom.http/HttpVersion) // com.ditchoom.http/VersionNotSpoken.<init>|<init>(com.ditchoom.http.HttpVersion){}[0]
+
+    final val kind // com.ditchoom.http/VersionNotSpoken.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/VersionNotSpoken.kind.<get-kind>|<get-kind>(){}[0]
+    final val version // com.ditchoom.http/VersionNotSpoken.version|{}version[0]
+        final fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http/VersionNotSpoken.version.<get-version>|<get-version>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/VersionNotSpoken.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http/VersionOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.http/VersionOutOfRange|null[0]
@@ -2938,7 +2992,10 @@ final object com.ditchoom.http/AuthorityRules { // com.ditchoom.http/AuthorityRu
     final inline fun <#A1: kotlin/Any?> withHost(com.ditchoom.http/NamedFields, kotlin/Function0<#A1>, kotlin/Function0<#A1>, kotlin/Function1<kotlin/Int, #A1>): #A1 // com.ditchoom.http/AuthorityRules.withHost|withHost(com.ditchoom.http.NamedFields;kotlin.Function0<0:0>;kotlin.Function0<0:0>;kotlin.Function1<kotlin.Int,0:0>){0§<kotlin.Any?>}[0]
 }
 
-final object com.ditchoom.http/ExtendedConnectNotEnabled : com.ditchoom.http/HttpRejected { // com.ditchoom.http/ExtendedConnectNotEnabled|null[0]
+final object com.ditchoom.http/ExtendedConnectNotEnabled : com.ditchoom.http/HttpFailure { // com.ditchoom.http/ExtendedConnectNotEnabled|null[0]
+    final val kind // com.ditchoom.http/ExtendedConnectNotEnabled.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/ExtendedConnectNotEnabled.kind.<get-kind>|<get-kind>(){}[0]
+
     final fun toString(): kotlin/String // com.ditchoom.http/ExtendedConnectNotEnabled.toString|toString(){}[0]
 }
 
@@ -3141,6 +3198,8 @@ final object com.ditchoom.http/HttpLimit { // com.ditchoom.http/HttpLimit|null[0
         final fun <get-InFlightRequests>(): com.ditchoom.outcome/Limit // com.ditchoom.http/HttpLimit.InFlightRequests.<get-InFlightRequests>|<get-InFlightRequests>(){}[0]
     final val RequestLineBytes // com.ditchoom.http/HttpLimit.RequestLineBytes|{}RequestLineBytes[0]
         final fun <get-RequestLineBytes>(): com.ditchoom.outcome/Limit // com.ditchoom.http/HttpLimit.RequestLineBytes.<get-RequestLineBytes>|<get-RequestLineBytes>(){}[0]
+    final val SentHeadBytes // com.ditchoom.http/HttpLimit.SentHeadBytes|{}SentHeadBytes[0]
+        final fun <get-SentHeadBytes>(): com.ditchoom.outcome/Limit // com.ditchoom.http/HttpLimit.SentHeadBytes.<get-SentHeadBytes>|<get-SentHeadBytes>(){}[0]
 }
 
 final object com.ditchoom.http/Huffman { // com.ditchoom.http/Huffman|null[0]
@@ -3207,7 +3266,10 @@ final object com.ditchoom.http/Syntax { // com.ditchoom.http/Syntax|null[0]
     final fun lower(kotlin/Int): kotlin/Int // com.ditchoom.http/Syntax.lower|lower(kotlin.Int){}[0]
 }
 
-final object com.ditchoom.http/UnreadableContentLength : com.ditchoom.http/HttpRejected { // com.ditchoom.http/UnreadableContentLength|null[0]
+final object com.ditchoom.http/UnreadableContentLength : com.ditchoom.http/HttpFailure { // com.ditchoom.http/UnreadableContentLength|null[0]
+    final val kind // com.ditchoom.http/UnreadableContentLength.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/UnreadableContentLength.kind.<get-kind>|<get-kind>(){}[0]
+
     final fun toString(): kotlin/String // com.ditchoom.http/UnreadableContentLength.toString|toString(){}[0]
 }
 
@@ -3299,6 +3361,7 @@ final fun com.ditchoom.http/copyField(com.ditchoom.buffer/ReadBuffer, kotlin/Int
 final fun com.ditchoom.http/copyField(kotlin/String, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, com.ditchoom.buffer/WriteBuffer): com.ditchoom.http/FieldLengths // com.ditchoom.http/copyField|copyField(kotlin.String;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;com.ditchoom.buffer.WriteBuffer){}[0]
 final fun com.ditchoom.http/isListSpace(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isListSpace|isListSpace(kotlin.Int){}[0]
 final fun com.ditchoom.http/isTargetOctet(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isTargetOctet|isTargetOctet(kotlin.Int){}[0]
+final fun com.ditchoom.http/kindOf(com.ditchoom.http/Status, com.ditchoom.outcome/Wait): com.ditchoom.outcome/FailureKind // com.ditchoom.http/kindOf|kindOf(com.ditchoom.http.Status;com.ditchoom.outcome.Wait){}[0]
 final fun com.ditchoom.http/latin1Of(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/latin1Of|latin1Of(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/quotedStringEnd(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.http/quotedStringEnd|quotedStringEnd(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/stopsRequestContent(kotlin/Int): kotlin/Boolean // com.ditchoom.http/stopsRequestContent|stopsRequestContent(kotlin.Int){}[0]

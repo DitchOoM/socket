@@ -15,12 +15,15 @@ import com.ditchoom.http.client.ClientRig.Companion.PLAIN
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.sansio.call.Repeat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -37,9 +40,15 @@ import kotlin.test.assertTrue
 
 /** `NotSent` promises that the request may be sent again. Whatever came after an attempt a server may have acted on, the call is not that. */
 class NotSentTest {
-    private object TooSlow : Unavailable
+    @OptIn(ProtocolAuthor::class)
+    private object TooSlow : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 
-    private object TcpRefused : Unavailable
+    @OptIn(ProtocolAuthor::class)
+    private object TcpRefused : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 
     /** Gives up on the attempt when the test says, and answers a failure of its own. */
     private class GivesUp : Interceptor {
@@ -109,6 +118,65 @@ class NotSentTest {
             second.rst(3, Http2Peer.REFUSED_STREAM)
             runCurrent()
             assertIs<NotProcessed>(assertIs<HttpResult.NoResponse>(call.await()).why)
+            rig.cut()
+        }
+
+    /** Runs the call once more where the client says that it may be repeated whatever the method, as `retry` does. */
+    private class RepeatsWhatItMay : Interceptor {
+        val said = mutableListOf<Repeat>()
+
+        override suspend fun <R> intercept(
+            call: CallInfo,
+            attempt: Attempt<R>,
+        ): CallResult<R> {
+            val first = attempt.run()
+            val failure = first.fold({ return first }, { it })
+            said += attempt.repeat(failure)
+            return if (said.last() == Repeat.Always) attempt.run() else first
+        }
+    }
+
+    /** A 303 is the usual answer to an order that was taken. That the page it names is not to be had is no reason to order again. */
+    @Test
+    fun anOrderThatWasAnsweredWithARedirectIsNotMadeAgainBecauseTheNextHopWasNotProcessed() =
+        runTest {
+            val rig = ClientRig()
+            val repeats = RepeatsWhatItMay()
+            val api = rig.http.at(A).intercept(repeats)
+            val call = async { api.post(RequestTarget("/orders"), HttpContent.None, Bodies.Discard) }
+            runCurrent()
+            val first = peer(rig, A)
+            first.head(1, 303, "location" to "$B/done", end = true)
+            runCurrent()
+            val second = peer(rig, B)
+            second.rst(1, Http2Peer.REFUSED_STREAM)
+            runCurrent()
+            second.rst(3, Http2Peer.REFUSED_STREAM)
+            runCurrent()
+            assertEquals(listOf(Repeat.WhenSafe), repeats.said)
+            assertEquals(1, first.wrote(Http2Peer.HEADERS).size, "one order")
+            assertIs<NotProcessed>(assertIs<HttpResult.NoResponse>(call.await()).why)
+            rig.cut()
+        }
+
+    /** Refused by the first server itself: nobody acted on it, so it is made again. */
+    @Test
+    fun anOrderThatNobodyProcessedIsMadeAgain() =
+        runTest {
+            val rig = ClientRig()
+            val repeats = RepeatsWhatItMay()
+            val api = rig.http.at(A).intercept(repeats)
+            val call = async { api.post(RequestTarget("/orders"), HttpContent.None, Bodies.Discard) }
+            runCurrent()
+            val peer = peer(rig, A)
+            for (stream in listOf(1, 3)) {
+                peer.rst(stream, Http2Peer.REFUSED_STREAM)
+                runCurrent()
+            }
+            assertEquals(listOf(Repeat.Always), repeats.said)
+            peer.head(5, 200, end = true)
+            runCurrent()
+            call.await().success()
             rig.cut()
         }
 

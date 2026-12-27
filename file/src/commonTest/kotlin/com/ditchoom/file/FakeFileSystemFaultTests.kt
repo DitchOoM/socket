@@ -12,7 +12,9 @@ import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.testkit.FileCall
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.UserAction
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -41,7 +43,7 @@ class FakeFileSystemFaultTests {
                     write(FilePosition.Start, "0123456".toReadBuffer()).fold({ }, { error("$it") })
                     val why = write(FilePosition.Start + 7.bytes, "789abcdef".toReadBuffer()).fold({ error("it fit") }, { it })
                     assertEquals(3.bytes, assertIs<FileFailure.NoSpace>(why).written)
-                    assertIs<com.ditchoom.outcome.Unavailable>(why)
+                    assertEquals<FailureKind>(FailureKind.needsUser(UserAction.FreeSpace), why.kind)
                     assertEquals("0123456789", fake.text("/f"), "the bytes that fit are stored")
                     fake.capacity = Extent.Bytes(100.bytes)
                     write(FilePosition.Start + 10.bytes, "abcdef".toReadBuffer()).fold({ }, { error("$it") })
@@ -90,7 +92,7 @@ class FakeFileSystemFaultTests {
                                 assertIs<FileFailure.OutOfDescriptors>(
                                     fs.read(path("/a")) { Outcome.Ok }.fold({ error("a third opened") }, { it }),
                                 )
-                            assertIs<com.ditchoom.outcome.Unavailable>(why)
+                            assertEquals<FailureKind>(FailureKind.busy, why.kind)
                             Outcome.Ok
                         }.fold({ }, { error("$it") })
                     assertEquals(1, fake.openHandles, "the inner block closed its file")

@@ -19,8 +19,6 @@ import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LimitExceeded
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.NotNegotiated
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
@@ -164,17 +162,6 @@ class ContractSuiteCatchesFlawsTest {
                 }
             }
         assertBreaks(ContractRule.ZeroRoomChangedResult) { s.noRoomWritesNothingAndLosesNothing() }
-    }
-
-    /** A failure leaf that says both "try later" and "never": generic retry code would act on either. */
-    private class BusyAndRefused :
-        Unavailable,
-        Rejected
-
-    @Test
-    fun aFailureInTwoGroupsIsCaught() {
-        val s = suite(failures = Failures.of(BusyAndRefused())) { log -> sample(log) }
-        assertBreaks(ContractRule.FailureNotInOneGroup) { s.everyFailureIsInExactlyOneGroup() }
     }
 
     @Test

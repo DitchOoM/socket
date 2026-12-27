@@ -22,8 +22,9 @@ import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.pipebuf.CountedMemory
 import com.ditchoom.io.HoldsNothing
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.Replaying
 import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CompletableDeferred
@@ -50,9 +51,15 @@ import kotlin.time.Duration.Companion.seconds
  * connector here whose connections speak through a link the test plays, so each order is forced on the test's clock.
  */
 class Http3FirstTest {
-    private object NoAnswer : Unavailable
+    @OptIn(ProtocolAuthor::class)
+    private object NoAnswer : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 
-    private object TcpRefused : Unavailable
+    @OptIn(ProtocolAuthor::class)
+    private object TcpRefused : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 
     /** A connector that dials when the test says so; its connections are links to [QUIC]. */
     private class Quic(

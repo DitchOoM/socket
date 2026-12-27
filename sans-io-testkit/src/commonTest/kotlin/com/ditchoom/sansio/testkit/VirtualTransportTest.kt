@@ -7,9 +7,10 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.RawCode
-import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.DrainStart
@@ -140,7 +141,10 @@ class VirtualTransportTest {
     private val lost = End.Lost(LossKind.Other)
 
     /** A dial answered "no". */
-    private object Refused : Unavailable {
+    @OptIn(ProtocolAuthor::class)
+    private object Refused : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+
         override fun toString(): String = "Refused"
     }
 

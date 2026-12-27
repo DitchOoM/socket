@@ -5,6 +5,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.outcome.CodeDecoder
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.SpecRef
 import com.ditchoom.outcome.WireCode
@@ -89,6 +90,8 @@ public sealed interface H2Code : WireCode {
 
         override val name: String get() = "REFUSED_STREAM"
 
+        override val kind: FailureKind get() = FailureKind.busy
+
         override fun toString(): String = describe()
     }
 
@@ -125,6 +128,8 @@ public sealed interface H2Code : WireCode {
 
         override val name: String get() = "ENHANCE_YOUR_CALM"
 
+        override val kind: FailureKind get() = FailureKind.busy
+
         override fun toString(): String = describe()
     }
 
@@ -134,6 +139,8 @@ public sealed interface H2Code : WireCode {
 
         override val name: String get() = "INADEQUATE_SECURITY"
 
+        override val kind: FailureKind get() = FailureKind.declined
+
         override fun toString(): String = describe()
     }
 
@@ -142,6 +149,8 @@ public sealed interface H2Code : WireCode {
         override val wire: Long get() = 0xd
 
         override val name: String get() = "HTTP_1_1_REQUIRED"
+
+        override val kind: FailureKind get() = FailureKind.declined
 
         override fun toString(): String = describe()
     }

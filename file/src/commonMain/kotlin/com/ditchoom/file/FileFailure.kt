@@ -5,51 +5,49 @@ import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.OsCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.InternalOutcomeApi
+import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.outcome.UserAction
 import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.passes
 import kotlin.jvm.JvmInline
 
-/** A file failure that will not work as sent: fix the call. */
-@ExperimentalIoApi
-sealed interface FileRejected : Rejected
-
-/** A file failure that may work later: the same call, after space is freed, a descriptor closed or the system caught up. */
-@ExperimentalIoApi
-sealed interface FileUnavailable : Unavailable
-
 /**
- * Every way a file operation fails, typed: the branch tree's [Rejected] and [Unavailable] (so a `when` over those two and
- * the ends covers a file call), each leaf holding plain data and nothing a caller must parse. A failure the system gave that
+ * Every way a file operation fails, typed: each leaf has its [kind] and holds plain data, nothing a caller must parse. A failure the system gave that
  * no case names is [Os], with the platform's own number: never a string. Nothing here is thrown; only cancellation is.
  */
 @ExperimentalIoApi
-sealed interface FileFailure {
+@OptIn(ProtocolAuthor::class)
+sealed interface FileFailure : Failure {
     /** No file or directory at [path], or one of its directories is missing. */
     @Value
     class NotFound(
         val path: FilePath,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.NotFound(path=$path)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.declined
+
+        override fun toString(): String = "Failure/FileFailure.NotFound(path=$path)"
     }
 
     /** Something is at [path] already, where the call required nothing to be. */
     @Value
     class AlreadyExists(
         val path: FilePath,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.AlreadyExists(path=$path)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.declined
+
+        override fun toString(): String = "Failure/FileFailure.AlreadyExists(path=$path)"
     }
 
     /** The system refuses this process the file at [path]. */
     @Value
     class AccessDenied(
         val path: FilePath,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.AccessDenied(path=$path)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.declined
+
+        override fun toString(): String = "Failure/FileFailure.AccessDenied(path=$path)"
     }
 
     /** [path] is a [found] where the call needed the other kind (`EISDIR`, `ENOTDIR`). */
@@ -57,18 +55,20 @@ sealed interface FileFailure {
     class WrongKind(
         val path: FilePath,
         val found: FileKind,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.WrongKind(path=$path, found=$found)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.declined
+
+        override fun toString(): String = "Failure/FileFailure.WrongKind(path=$path, found=$found)"
     }
 
     /** The directory at [path] has entries, where the call needed it empty. */
     @Value
     class NotEmpty(
         val path: FilePath,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.NotEmpty(path=$path)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.declined
+
+        override fun toString(): String = "Failure/FileFailure.NotEmpty(path=$path)"
     }
 
     /** [from] and [to] are on different volumes: a rename cannot move it, so a copy then a delete must. */
@@ -76,23 +76,27 @@ sealed interface FileFailure {
     class CrossDevice(
         val from: FilePath,
         val to: FilePath,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.CrossDevice(from=$from, to=$to)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
+        override fun toString(): String = "Failure/FileFailure.CrossDevice(from=$from, to=$to)"
     }
 
     /** The volume takes no writes. */
-    data object ReadOnlyVolume : FileFailure, FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.ReadOnlyVolume"
+    data object ReadOnlyVolume : FileFailure {
+        override val kind: FailureKind get() = FailureKind.declined
+
+        override fun toString(): String = "Failure/FileFailure.ReadOnlyVolume"
     }
 
     /** Text that is not a path, for [why]. */
     @Value
     class InvalidPath(
         val why: PathProblem,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.InvalidPath(why=$why)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
+        override fun toString(): String = "Failure/FileFailure.InvalidPath(why=$why)"
     }
 
     /**
@@ -102,9 +106,10 @@ sealed interface FileFailure {
     @Value
     class Unsupported(
         val what: FileFeature,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.Unsupported(what=$what)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
+        override fun toString(): String = "Failure/FileFailure.Unsupported(what=$what)"
     }
 
     /**
@@ -116,14 +121,17 @@ sealed interface FileFailure {
         val left: FilePath,
         val why: Failure,
         val removal: Failure,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.NewFileLeftBehind(left=$left, why=$why, removal=$removal)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = why.kind
+
+        override fun toString(): String = "Failure/FileFailure.NewFileLeftBehind(left=$left, why=$why, removal=$removal)"
     }
 
     /** A call on a handle after it was closed. */
-    data object Closed : FileFailure, FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.Closed"
+    data object Closed : FileFailure {
+        override val kind: FailureKind get() = FailureKind.stopped
+
+        override fun toString(): String = "Failure/FileFailure.Closed"
     }
 
     /**
@@ -136,26 +144,30 @@ sealed interface FileFailure {
     @Value
     class SyncFailed(
         val why: Failure,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.SyncFailed(why=$why)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.unexpected
+
+        override fun toString(): String = "Failure/FileFailure.SyncFailed(why=$why)"
     }
 
     /**
      * An append did not come as far as it was asked to, for [why], and [stored] of its bytes are in the file, from [at] on. When those are
      * all of them, the record is there whole and [why] is about its durability alone. When they are fewer, the record is torn, and the
      * next append lands behind the torn part: append the rest of the same bytes (their positions stand at it), or cut the file back to
-     * [at] if nobody else writes to it. Appending all of it again makes a second copy. An append that stored nothing fails with its reason
-     * itself.
+     * [at] if nobody else writes to it. Appending all of it again makes a second copy, so its [kind] never says "again soon": where [why]
+     * passes by itself (a lane that was full), it is [FailureKind.WrongCall], since the same call is wrong now; else it is [why]'s. An append
+     * that stored nothing fails with its reason itself.
      */
     @Value
     class AppendFailed(
         val at: FilePosition,
         val stored: ByteCount,
         val why: Failure,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.AppendFailed(at=$at, stored=$stored, why=$why)"
+    ) : FileFailure {
+        @OptIn(InternalOutcomeApi::class)
+        override val kind: FailureKind get() = if (why.kind.passes) FailureKind.wrongCall else why.kind
+
+        override fun toString(): String = "Failure/FileFailure.AppendFailed(at=$at, stored=$stored, why=$why)"
     }
 
     /**
@@ -167,9 +179,10 @@ sealed interface FileFailure {
     class NotDurable(
         val asked: Durability,
         val reached: Durability,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.NotDurable(asked=$asked, reached=$reached)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
+        override fun toString(): String = "Failure/FileFailure.NotDurable(asked=$asked, reached=$reached)"
     }
 
     /**
@@ -181,18 +194,20 @@ sealed interface FileFailure {
     class NameNotDurable(
         val path: FilePath,
         val why: Failure,
-    ) : FileFailure,
-        FileRejected {
-        override fun toString(): String = "Failure/Rejected/FileFailure.NameNotDurable(path=$path, why=$why)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = why.kind
+
+        override fun toString(): String = "Failure/FileFailure.NameNotDurable(path=$path, why=$why)"
     }
 
     /** Somebody has the lock of [path]: another process, or this one in another [lock]. */
     @Value
     class Locked(
         val path: FilePath,
-    ) : FileFailure,
-        FileUnavailable {
-        override fun toString(): String = "Failure/Unavailable/FileFailure.Locked(path=$path)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.busy
+
+        override fun toString(): String = "Failure/FileFailure.Locked(path=$path)"
     }
 
     /**
@@ -202,32 +217,37 @@ sealed interface FileFailure {
     @Value
     class NoSpace(
         val written: ByteCount,
-    ) : FileFailure,
-        FileUnavailable {
-        override fun toString(): String = "Failure/Unavailable/FileFailure.NoSpace(written=$written)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.needsUser(UserAction.FreeSpace)
+
+        override fun toString(): String = "Failure/FileFailure.NoSpace(written=$written)"
     }
 
     /** No file descriptor was left to open the file with; [why] says whose table was full. */
     @Value
     class OutOfDescriptors(
         val why: DescriptorExhaustion,
-    ) : FileFailure,
-        FileUnavailable {
-        override fun toString(): String = "Failure/Unavailable/FileFailure.OutOfDescriptors(why=$why)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.busy
+
+        override fun toString(): String = "Failure/FileFailure.OutOfDescriptors(why=$why)"
     }
 
     /** The lane that runs blocking file calls is full: retry once some finish. */
-    data object Busy : FileFailure, FileUnavailable {
-        override fun toString(): String = "Failure/Unavailable/FileFailure.Busy"
+    data object Busy : FileFailure {
+        override val kind: FailureKind get() = FailureKind.busy
+
+        override fun toString(): String = "Failure/FileFailure.Busy"
     }
 
     /** The system failed the call with [code], an error that no other case names. */
     @Value
     class Os(
         val code: OsCode,
-    ) : FileFailure,
-        FileUnavailable {
-        override fun toString(): String = "Failure/Unavailable/FileFailure.Os(code=$code)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.unexpected
+
+        override fun toString(): String = "Failure/FileFailure.Os(code=$code)"
     }
 
     /**
@@ -238,9 +258,10 @@ sealed interface FileFailure {
     @Value
     class PlatformSaid(
         val detail: String,
-    ) : FileFailure,
-        FileUnavailable {
-        override fun toString(): String = "Failure/Unavailable/FileFailure.PlatformSaid(detail=$detail)"
+    ) : FileFailure {
+        override val kind: FailureKind get() = FailureKind.unexpected
+
+        override fun toString(): String = "Failure/FileFailure.PlatformSaid(detail=$detail)"
     }
 }
 

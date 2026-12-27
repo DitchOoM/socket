@@ -5,6 +5,8 @@
     ExperimentalDatagramApi::class,
     ExperimentalSansIoApi::class,
     ExperimentalContracts::class,
+    ProtocolAuthor::class,
+    InternalOutcomeApi::class,
 )
 
 package com.ditchoom.udp
@@ -24,8 +26,11 @@ import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.LinkDialRefused
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.outcome.RefusedDial
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.ScopeEnd
@@ -64,15 +69,20 @@ import kotlin.contracts.contract
 class UdpNotBound(
     val at: BindTo,
     val error: UdpBindError,
-) : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/UdpNotBound($at, ${error.describe()})"
+) : Failure {
+    override val kind: FailureKind get() = error.kind
+
+    override fun toString(): String = "Failure/UdpNotBound($at, ${error.describe()})"
 }
 
 /** Why a connect was refused, as the sealed [error] says. */
-class UdpNotConnected(
+class UdpNotConnected internal constructor(
     val error: UdpConnectError,
-) : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/UdpNotConnected(${error.describe()})"
+    override val kind: FailureKind,
+) : RefusedDial {
+    constructor(error: UdpConnectError) : this(error, error.kind)
+
+    override fun toString(): String = "Failure/UdpNotConnected(${error.describe()})"
 }
 
 /** A channel its owner holds: what [close] with a [Shutdown] finds. */
@@ -243,7 +253,7 @@ suspend fun ConnectionScope.connectUdp(
         try {
             connectFirst(to, from, receiveBufferSize, config)
         } catch (e: UdpConnectException) {
-            return Outcome.failed(UdpNotConnected(e.error))
+            return Outcome.failed(UdpNotConnected(e.error, e.error.kindFrom(from)))
         } catch (e: TransportException) {
             return Outcome.failed(dialEnd(e, Dialed.Target(to)))
         }

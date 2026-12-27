@@ -85,9 +85,9 @@ public sealed interface ConnectionEnd {
     ) : ConnectionEnd
 
     /**
-     * The link was lost for [why], and the same dial fails again ([End.Lost.retry] is [FailureFacts.Retry.NotAsIs]): the peer said that
+     * The link was lost for [why], and the same dial fails again (the [End.Lost.kind] is `Declined.LoginNeeded`, or one that does not pass): the peer said that
      * it will refuse (a TLS alert about our certificate), or this side refused what it was asked. Which of the two is not kept. A peer
-     * plays it as a lost link with the same reason; the app finds the advice itself.
+     * plays it as a lost link with the same reason; the app finds the kind itself.
      */
     @Value
     public class LostForGood(

@@ -8,7 +8,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -136,7 +136,7 @@ class LinuxServerTlsTests {
                         assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
                     )
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
-                assertEquals(FailureFacts.Cause.Trust, why.cause)
+                assertEquals<FailureKind>(FailureKind.notSecure, why.kind)
                 dial(port, connecting(clientPem)) { roundTrip("ok") }
             }
         }

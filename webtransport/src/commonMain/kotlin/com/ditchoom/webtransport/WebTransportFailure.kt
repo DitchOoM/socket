@@ -1,7 +1,13 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.Status
+import com.ditchoom.http.kindOf
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.Wait
 import com.ditchoom.transport.PlatformDetail
 
 /**
@@ -19,12 +25,18 @@ import com.ditchoom.transport.PlatformDetail
  * [describe] renders the exception message from the typed fields, so anything that reads `.message`
  * still sees the typed reason.
  */
+@OptIn(ExperimentalHttpApi::class, InternalHttpApi::class)
 sealed interface WebTransportFailure {
+    /** What to do about it, and what to say. */
+    val kind: FailureKind
+
     /** A human-readable diagnostic built from this failure's typed fields (used as the exception message). */
     fun describe(): String
 
     /** WebTransport was not enabled locally (no options at bootstrap) — a local misconfiguration. */
     data object NotEnabledLocally : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
         override fun describe(): String = "WebTransport is not enabled on this connection"
     }
 
@@ -33,11 +45,15 @@ sealed interface WebTransportFailure {
      * cannot be asked: nothing was dialled.
      */
     data object DialCheckNotPossible : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
         override fun describe(): String = "a browser does not say which address it dials, so the config's dial check cannot be asked"
     }
 
     /** The peer did not advertise WebTransport support — a structural capability gap on the far end. */
     data object PeerDoesNotSupport : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.declined
+
         override fun describe(): String = "the peer did not advertise WebTransport support"
     }
 
@@ -51,6 +67,8 @@ sealed interface WebTransportFailure {
     class ConnectRejected(
         val status: Int,
     ) : WebTransportFailure {
+        override val kind: FailureKind get() = kindOf(Status(status), Wait.Unstated)
+
         override fun describe(): String = "WebTransport session was rejected with status $status"
     }
 
@@ -62,11 +80,15 @@ sealed interface WebTransportFailure {
     class PeerSessionLimit(
         val attempts: Int,
     ) : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.busy
+
         override fun describe(): String = "the peer's WebTransport session limit is reached ($attempts CONNECTs rejected)"
     }
 
     /** A datagram was sent but the underlying connection has no datagram support enabled. */
     data object DatagramsNotEnabled : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
         override fun describe(): String = "datagrams are not enabled on this WebTransport connection"
     }
 
@@ -75,6 +97,8 @@ sealed interface WebTransportFailure {
     class TlsBadCertificate(
         val detail: PlatformDetail,
     ) : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.notSecure
+
         override fun describe(): String = "WebTransport TLS certificate rejected" + detail.suffix()
     }
 
@@ -83,6 +107,8 @@ sealed interface WebTransportFailure {
     class TlsHandshakeFailed(
         val detail: PlatformDetail,
     ) : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+
         override fun describe(): String = "WebTransport TLS handshake failed" + detail.suffix()
     }
 
@@ -91,16 +117,22 @@ sealed interface WebTransportFailure {
     class SessionLimitReached(
         val open: UInt,
     ) : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.busy
+
         override fun describe(): String = "the connection's session limit is reached with $open open"
     }
 
     /** The server sent GOAWAY: a new session needs a new connection. */
     data object ConnectionGoingAway : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+
         override fun describe(): String = "the connection is going away"
     }
 
     /** The peer's settings did not arrive within the read deadline. */
     data object SettingsDeadlinePassed : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.tooSlow
+
         override fun describe(): String = "the peer's settings did not arrive in time"
     }
 
@@ -109,6 +141,8 @@ sealed interface WebTransportFailure {
     class SubprotocolUnencodable(
         val name: String,
     ) : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
         override fun describe(): String = "the subprotocol cannot be encoded: $name"
     }
 
@@ -117,6 +151,8 @@ sealed interface WebTransportFailure {
     class SubprotocolMismatch(
         val answered: String,
     ) : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.peerBroken
+
         override fun describe(): String = "the server answered a subprotocol not offered: $answered"
     }
 
@@ -125,6 +161,8 @@ sealed interface WebTransportFailure {
     class ConnectStreamReset(
         val code: Long,
     ) : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+
         override fun describe(): String = "the CONNECT stream was reset with code $code"
     }
 
@@ -133,32 +171,40 @@ sealed interface WebTransportFailure {
     class MalformedConnectResponse(
         val violation: PlatformDetail,
     ) : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.peerBroken
+
         override fun describe(): String = "the CONNECT response was malformed" + violation.suffix()
     }
 
     /** No CONNECT answer came within the read deadline. */
     data object ConnectDeadlinePassed : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.tooSlow
+
         override fun describe(): String = "the CONNECT response did not arrive in time"
     }
 
-    /** The connection ended; [end] is the transport's rendering of how. */
+    /** The connection ended; [end] is the transport's rendering of how, and [kind] is that end's own. */
     @Value
     class ConnectionEnded(
         val end: PlatformDetail,
+        override val kind: FailureKind,
     ) : WebTransportFailure {
         override fun describe(): String = "the connection ended" + end.suffix()
     }
 
-    /** The session ended; [end] is the transport's rendering of how. */
+    /** The session ended; [end] is the transport's rendering of how, and [kind] is that end's own. */
     @Value
     class SessionEnded(
         val end: PlatformDetail,
+        override val kind: FailureKind,
     ) : WebTransportFailure {
         override fun describe(): String = "the session ended" + end.suffix()
     }
 
     /** The session is not established. */
     data object SessionNotEstablished : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
         override fun describe(): String = "the session is not established"
     }
 
@@ -168,11 +214,15 @@ sealed interface WebTransportFailure {
         val needed: ByteCount,
         val max: ByteCount,
     ) : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
         override fun describe(): String = "payload of $needed exceeds $max"
     }
 
     /** Another datagram receive is already running. */
     data object DatagramReceiverBusy : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
         override fun describe(): String = "another datagram receive is running"
     }
 
@@ -181,6 +231,8 @@ sealed interface WebTransportFailure {
     class CloseReasonTooLong(
         val size: ByteCount,
     ) : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
         override fun describe(): String = "close reason of $size is too long"
     }
 
@@ -192,6 +244,8 @@ sealed interface WebTransportFailure {
     class PlatformFailed(
         val detail: PlatformDetail,
     ) : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+
         override fun describe(): String = detail.textOr("WebTransport failed")
     }
 }

@@ -52,7 +52,7 @@ abstract interface com.ditchoom.sansio.call/Interceptor { // com.ditchoom.sansio
     abstract suspend fun <#A1: kotlin/Any?> intercept(com.ditchoom.sansio.call/CallInfo, com.ditchoom.sansio.call/Attempt<#A1>): com.ditchoom.sansio.call/CallResult<#A1> // com.ditchoom.sansio.call/Interceptor.intercept|intercept(com.ditchoom.sansio.call.CallInfo;com.ditchoom.sansio.call.Attempt<0:0>){0§<kotlin.Any?>}[0]
 }
 
-sealed interface com.ditchoom.sansio.call/CallUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.sansio.call/CallUnavailable|null[0]
+sealed interface com.ditchoom.sansio.call/CallFailure : com.ditchoom.outcome/Failure // com.ditchoom.sansio.call/CallFailure|null[0]
 
 sealed interface com.ditchoom.sansio.call/Resume { // com.ditchoom.sansio.call/Resume|null[0]
     final class From : com.ditchoom.sansio.call/Resume { // com.ditchoom.sansio.call/Resume.From|null[0]
@@ -268,7 +268,10 @@ sealed class <#A: out kotlin/Any?> com.ditchoom.sansio.call/CallResult { // com.
     }
 }
 
-final object com.ditchoom.sansio.call/RetryBudgetSpent : com.ditchoom.sansio.call/CallUnavailable { // com.ditchoom.sansio.call/RetryBudgetSpent|null[0]
+final object com.ditchoom.sansio.call/RetryBudgetSpent : com.ditchoom.sansio.call/CallFailure { // com.ditchoom.sansio.call/RetryBudgetSpent|null[0]
+    final val kind // com.ditchoom.sansio.call/RetryBudgetSpent.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.sansio.call/RetryBudgetSpent.kind.<get-kind>|<get-kind>(){}[0]
+
     final fun toString(): kotlin/String // com.ditchoom.sansio.call/RetryBudgetSpent.toString|toString(){}[0]
 }
 

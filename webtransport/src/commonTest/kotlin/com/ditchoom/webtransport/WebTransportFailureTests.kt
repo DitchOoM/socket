@@ -1,6 +1,7 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.transport.PlatformDetail
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -60,8 +61,8 @@ class WebTransportFailureTests {
             WebTransportFailure.ConnectStreamReset(7L),
             WebTransportFailure.MalformedConnectResponse(PlatformDetail.None),
             WebTransportFailure.ConnectDeadlinePassed,
-            WebTransportFailure.ConnectionEnded(PlatformDetail.None),
-            WebTransportFailure.SessionEnded(PlatformDetail.None),
+            WebTransportFailure.ConnectionEnded(PlatformDetail.None, FailureKind.offline),
+            WebTransportFailure.SessionEnded(PlatformDetail.None, FailureKind.offline),
             WebTransportFailure.SessionNotEstablished,
             WebTransportFailure.PayloadTooLarge(2.bytes, 1.bytes),
             WebTransportFailure.DatagramReceiverBusy,

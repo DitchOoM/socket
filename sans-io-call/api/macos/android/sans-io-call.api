@@ -3,6 +3,9 @@ public abstract interface class com/ditchoom/sansio/call/Attempt {
 	public abstract fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface class com/ditchoom/sansio/call/CallFailure : com/ditchoom/outcome/Failure {
+}
+
 public final class com/ditchoom/sansio/call/CallId {
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/sansio/call/CallId;
 	public static fun constructor-impl (J)J
@@ -46,9 +49,6 @@ public final class com/ditchoom/sansio/call/CallResult$Ok : com/ditchoom/sansio/
 	public final fun getValue ()Ljava/lang/Object;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/sansio/call/CallUnavailable : com/ditchoom/outcome/Unavailable {
 }
 
 public abstract interface class com/ditchoom/sansio/call/Handler {
@@ -161,8 +161,9 @@ public final class com/ditchoom/sansio/call/RetryBudget$Companion {
 	public final fun getDefault ()Lcom/ditchoom/sansio/call/RetryBudget;
 }
 
-public final class com/ditchoom/sansio/call/RetryBudgetSpent : com/ditchoom/sansio/call/CallUnavailable {
+public final class com/ditchoom/sansio/call/RetryBudgetSpent : com/ditchoom/sansio/call/CallFailure {
 	public static final field INSTANCE Lcom/ditchoom/sansio/call/RetryBudgetSpent;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 

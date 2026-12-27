@@ -8,6 +8,7 @@ import com.ditchoom.http.BadMessage
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.SpecRef
 import com.ditchoom.outcome.Value
@@ -243,6 +244,9 @@ public sealed class Http3Violation(
             val sizeBytes: ByteCount,
             val limitBytes: ByteCount,
         ) : Fields(H3Code.MessageError, "RFC 9114 section 4.2.2", "Http3/Fields/FieldSectionExceedsPeerLimit") {
+            /** What the caller asked to send is too large for this server. */
+            override val kind: FailureKind get() = FailureKind.wrongCall
+
             override fun describe(): String = "field section of $sizeBytes bytes, more than the peer's limit of $limitBytes"
         }
     }
@@ -387,6 +391,9 @@ public sealed class Http3Violation(
         public class StreamEndedBeforeHeaders(
             val context: Http3FrameContext,
         ) : Message(H3Code.RequestIncomplete, "RFC 9114 section 4.1", "Http3/Message/StreamEndedBeforeHeaders") {
+            /** As every message that is cut. */
+            override val kind: FailureKind get() = FailureKind.noConnection
+
             override fun describe(): String = "stream ended ${context.label}"
         }
 
@@ -714,7 +721,10 @@ public sealed class Http3Violation(
             override fun describe(): String = "more than $atOnce streams that went on with nothing but input to ignore"
         }
 
-        /** More than [atMost] Stream Cancellations (RFC 9204 §4.4.2) waited for the peer's credit on our QPACK decoder stream. */
+        /**
+         * The peer let go of request after request and gave our QPACK decoder stream no credit for the Stream Cancellations it is owed for them
+         * (RFC 9204 §4.4.2): more than [atMost] waited (§10.5).
+         */
         @Value
         public class TooManyCancellationsOwed(
             val atMost: Int,
@@ -833,6 +843,9 @@ public sealed class Http3Violation(
     public class StreamResetByPeer(
         val resetCode: Long,
     ) : Http3Violation(H3Code.GeneralProtocolError, SpecRef("RFC 9114 section 4.1.1"), "Http3/StreamResetByPeer") {
+        /** It broke no rule: it ended the stream. */
+        override val kind: FailureKind get() = FailureKind.noConnection
+
         override fun describe(): String = "stream was reset by the peer"
     }
 
@@ -864,6 +877,9 @@ public sealed class Http3Violation(
         val deadline: Duration,
         val cause: Throwable? = null,
     ) : Http3Violation(H3Code.RequestCancelled, SpecRef("RFC 9114 section 4.1.1"), "Http3/PeerStreamDeadlineExpired") {
+        /** It broke no rule: it was silent. */
+        override val kind: FailureKind get() = FailureKind.tooSlow
+
         override fun describe(): String =
             "peer ${if (streamId.isUnidirectional) "unidirectional" else "bidirectional"} stream ${streamId.id} " +
                 "sent nothing for $deadline while this endpoint waited on it; abandoned with H3_REQUEST_CANCELLED"
@@ -889,6 +905,9 @@ public sealed class Http3Violation(
         val stream: QpackStream,
         val cause: Throwable? = null,
     ) : Http3Violation(stream.code, SpecRef("RFC 9204 section 4.2"), "Http3/QpackPumpDeadlineExpired") {
+        /** It broke no rule: this side read with a deadline where none belongs. */
+        override val kind: FailureKind get() = FailureKind.unexpected
+
         override fun describe(): String = "QPACK ${stream.label} stream read hit its deadline while the pump was waiting for the peer"
     }
 
@@ -898,6 +917,9 @@ public sealed class Http3Violation(
         SpecRef("RFC 9114 section 6.2.1"),
         "Http3/ConnectionClosedBeforeSettings",
     ) {
+        /** It broke no rule: the connection went. */
+        override val kind: FailureKind get() = FailureKind.noConnection
+
         override fun describe(): String = "connection closed before the peer's SETTINGS were received"
     }
 
@@ -906,6 +928,9 @@ public sealed class Http3Violation(
     public class ControlStreamError(
         val cause: Throwable? = null,
     ) : Http3Violation(H3Code.GeneralProtocolError, SpecRef("RFC 9114 section 6.2.1"), "Http3/ControlStreamError") {
+        /** It broke no rule that anybody named. */
+        override val kind: FailureKind get() = FailureKind.unexpected
+
         override fun describe(): String = "control stream error" + (cause?.message?.let { ": $it" } ?: "")
     }
 }

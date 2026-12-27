@@ -2,22 +2,26 @@
 
 package com.ditchoom.sansio
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.InternalOutcomeApi
+import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.UserAction
+import com.ditchoom.outcome.Wait
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The default reconnect plan does not dial again after a link that a peer refused for good (a TLS alert about our certificate, sent
@@ -44,19 +48,34 @@ class ReconnectRefusedForGoodTests {
     }
 
     @Test
-    fun aRejectedDialIsNotMadeAgainAndAnUnavailableOneIs() {
-        assertEquals(true, giveUp(object : Rejected {}))
-        assertFalse(giveUp(object : Unavailable {}))
+    fun aWrongDialIsNotMadeAgainAndOneThatPassesIs() {
+        assertEquals(true, giveUp(OfKind(FailureKind.wrongCall)))
+        assertFalse(giveUp(OfKind(FailureKind.noConnection)))
     }
 
-    /** An answer that the same dial fails again, as [Unavailable] says it ([FailureFacts.Retry.NotAsIs]). */
-    private class SaysNotAsIs :
-        Unavailable,
-        FailureFacts {
-        override val state: FailureFacts.State get() = FailureFacts.State.NeverOpened
-        override val cause: FailureFacts.Cause get() = FailureFacts.Cause.Peer
-        override val retry: FailureFacts.Retry get() = FailureFacts.Retry.NotAsIs
+    /** A server that is full and says for how long is not asked before that, and one that says a year does not end the session. */
+    @Test
+    fun aToldTimeIsWaitedForBeforeTheUsualWait() {
+        fun busy(wait: Duration) = FailureKind.busy(Wait.AtLeast(wait))
+        for (attempt in listOf(1, 5, 30)) {
+            val usual = decided(OfKind(FailureKind.busy), attempt)
+            for (end in listOf(
+                OfKind(busy(90.seconds)),
+                AnswerOfKind(busy(90.seconds)),
+                End.PeerClosed(RawCode.recorded(1013, busy(90.seconds)), PeerReason.None),
+            )) {
+                val wait = decided(end, attempt) - 90.seconds.inWholeNanoseconds
+                assertTrue(wait in 125.milliseconds.inWholeNanoseconds..30.seconds.inWholeNanoseconds, "$end, attempt $attempt: $wait")
+            }
+            assertTrue(usual <= 30.seconds.inWholeNanoseconds)
+            val aYear = decided(OfKind(busy(365.days)), attempt)
+            assertTrue(aYear in 10.minutes.inWholeNanoseconds..(10.minutes + 30.seconds).inWholeNanoseconds, "$aYear")
+            assertEquals(usual, decided(OfKind(busy((-1).seconds)), attempt))
+        }
     }
+
+    /** No protocol in common: the same answer until somebody changes the server. */
+    private val sameAnswer = AnswerOfKind(FailureKind.declined)
 
     /** The moments of the dials after [ends] such ends in a row, on a clock this test holds. */
     private fun dialsAfter(
@@ -71,14 +90,18 @@ class ReconnectRefusedForGoodTests {
     }
 
     /**
-     * A server that answers "not as it is" is dialed less and less often, and never given up. The first quarter of an hour has at most 16
-     * dials, any hour after it at most 12: 10 minutes, jittered down to half. Any other unavailable end keeps its 30 seconds.
+     * A server whose answer stays the same is dialed less and less often, and never given up. The first quarter of an hour has at most 16
+     * dials, any hour after it at most 12: 10 minutes, jittered down to half. What passes by itself keeps its 30 seconds.
      */
     @Test
-    fun anAnswerThatSaysNotAsItIsIsDialedAtASlowerPace() {
+    fun anAnswerThatStaysTheSameIsDialedAtASlowerPace() {
         val hour = 3_600_000_000_000L
         val quarter = hour / 4
-        for (end in listOf(SaysNotAsIs(), RecordedUnavailable("it", FailureFacts.Retry.NotAsIs))) {
+        for (end in listOf(
+            sameAnswer,
+            RecordedAnswer("it", FailureKind.declined),
+            OfKind(FailureKind.needsUser(UserAction.AllowCellular)),
+        )) {
             val dials = dialsAfter(100, end)
             assertTrue(dials.count { it.raw < quarter } <= 16, "${dials.count { it.raw < quarter }} dials in the first quarter")
             val later = dials.filter { it.raw >= quarter }
@@ -87,26 +110,17 @@ class ReconnectRefusedForGoodTests {
                 assertTrue(inAnHour <= 13, "$inAnHour dials in the hour from ${from.raw}")
             }
         }
-        val others = dialsAfter(100, object : Unavailable {})
+        val others = dialsAfter(100, OfKind(FailureKind.noConnection))
         for ((a, b) in others.zipWithNext()) assertTrue(b.raw - a.raw <= 30_000_000_000L)
     }
 
-    /** A server that was not trusted, where another network may lead to the right one; [says] is what its facts say of that. */
-    private class NotTrusted(
-        private val says: FailureFacts.Retry,
-    ) : Rejected,
-        FailureFacts {
-        override val state: FailureFacts.State get() = FailureFacts.State.NeverOpened
-        override val cause: FailureFacts.Cause get() = FailureFacts.Cause.Trust
-        override val retry: FailureFacts.Retry get() = says
-    }
+    private val notTrusted = OfKind(FailureKind.notSecure)
 
     /** Never given up, a second look after half a minute at the earliest, then half as often each time to every 5 to 10 minutes, and the same when it is replayed or a loss. */
     @Test
     fun aServerThatIsNotTrustedIsLookedAtAgainSoonAndThenLessAndLess() {
         val minute = 60_000_000_000L
-        val live = NotTrusted(FailureFacts.Retry.OnNetworkChange)
-        for (end in listOf(live, RecordedRejected("it", FailureFacts.Retry.OnNetworkChange), live.asEnd())) {
+        for (end in listOf(notTrusted, notTrusted.asEnd(), End.Lost(LossKind(0x9000_7)))) {
             val waits = (listOf(Nanos(0)) + dialsAfter(100, end)).zipWithNext { a, b -> b.raw - a.raw }
             assertTrue(waits[0] in minute / 2..minute, "$waits")
             assertTrue(waits[1] in minute..2 * minute, "$waits")
@@ -116,14 +130,26 @@ class ReconnectRefusedForGoodTests {
         }
     }
 
-    /** What our own configuration makes impossible ends the session, whoever says it. */
+    /** What ended a link that was up is over with it, whatever its kind; what a peer says for good is not. */
     @Test
-    fun aServerThatCanNeverBeTrustedEndsTheSession() {
-        for (says in listOf(FailureFacts.Retry.NotAsIs, FailureFacts.Retry.Transient)) {
-            assertTrue(giveUp(NotTrusted(says)), "a rejection that says $says")
-            assertTrue(giveUp(NotTrusted(says).asEnd()), "a rejection that says $says")
+    fun aLinkThatWasUpIsDialedAgainUnlessThePeerSentUsAway() {
+        val sentAway = RawCode.recorded(9, FailureKind.declined)
+        for (end in listOf(
+            End.WeClosed(EndCode.None),
+            End.Overrun(Limit.MessageBytes, 9),
+            End.Lost(LossKind.MessageBoundary),
+            End.PeerFinished,
+        )) {
+            assertTrue(decided(end, 20) in 15_000_000_000L..30_000_000_000L, "$end")
         }
-        assertTrue(giveUp(RecordedRejected("it", FailureFacts.Retry.NotAsIs)))
+        for (end in listOf(
+            End.PeerReset(sentAway),
+            End.PeerClosed(sentAway, PeerReason.None),
+            End.WeFinished,
+            End.Threw(IllegalStateException()),
+        )) {
+            assertTrue(giveUp(end), "$end")
+        }
     }
 
     /** The observer hears a server that is not trusted as a problem, while the session waits and when it ends for it. */
@@ -132,8 +158,7 @@ class ReconnectRefusedForGoodTests {
         val at = Where.Session("s#1")
 
         fun level(state: SessionState) = SessionChanged(state, at).level
-        val live = NotTrusted(FailureFacts.Retry.OnNetworkChange)
-        for (end in listOf(live, live.asEnd(), RecordedRejected("it", FailureFacts.Retry.OnNetworkChange))) {
+        for (end in listOf(notTrusted, notTrusted.asEnd())) {
             assertEquals(Level.Problem, level(SessionState.Waiting(1.minutes, end)))
             assertEquals(Level.Problem, level(SessionState.Closed(end)))
             assertEquals(
@@ -143,7 +168,7 @@ class ReconnectRefusedForGoodTests {
             )
         }
         assertEquals(Level.Info, level(SessionState.Closed(BudgetSpent(End.Lost(LossKind.Other), 30, 1.minutes))))
-        assertEquals(Level.Problem, level(SessionState.Closed(NotTrusted(FailureFacts.Retry.NotAsIs))))
+        assertEquals(Level.Problem, level(SessionState.Closed(End.Lost(LossKind(0x9000_7)))))
         assertEquals(Level.Warning, level(SessionState.Waiting(1.minutes, End.Lost(LossKind.Other))))
         assertEquals(Level.Info, level(SessionState.Closed(End.WeFinished)))
     }
@@ -151,36 +176,6 @@ class ReconnectRefusedForGoodTests {
     /** The count starts afresh with a dial for a network hint: the first wait after it is the shortest again. */
     @Test
     fun theFirstSuchEndAfterAHintWaitsAsBefore() {
-        assertTrue(dialsAfter(1, SaysNotAsIs()).single().raw <= 250_000_000L)
-    }
-
-    /** A recording keeps the advice: a replay gives up where the live session did. */
-    @Test
-    fun aRecordedLossKeepsItsAdvice() {
-        val ends =
-            listOf(End.Lost(LossKind.NetworkGone), End.Lost.refusedForGood(LossKind.NetworkGone), SaysNotAsIs(), object : Unavailable {}) +
-                listOf(
-                    FailureFacts.Retry.OnNetworkChange,
-                    FailureFacts.Retry.NotAsIs,
-                ).flatMap { listOf(NotTrusted(it), NotTrusted(it).asEnd()) }
-        for (end in ends) {
-            val bytes = BufferFactory.managed().allocate(256.bytes)
-            val sink =
-                object : FileSink() {
-                    override fun byte(v: Int) {
-                        bytes.writeByte(v.toByte())
-                    }
-
-                    override fun content(
-                        size: Int,
-                        fill: (WriteBuffer) -> Unit,
-                    ) = fill(bytes)
-                }
-            FailureCodec.write(sink, end)
-            bytes.resetForRead()
-            val read = FailureCodec.read(Cursor(bytes, 0, bytes.remaining()), RecordingFile.VERSION)
-            assertEquals(end.toString(), read.toString())
-            for (attempt in listOf(1, 20)) assertEquals(decided(end, attempt), decided(read, attempt), "$end")
-        }
+        assertTrue(dialsAfter(1, sameAnswer).single().raw <= 250_000_000L)
     }
 }

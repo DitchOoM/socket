@@ -9,8 +9,9 @@ import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Disclosure
@@ -163,7 +164,10 @@ class SessionLinkFactsTests {
         fun links(): List<String> = told.map { it.at.toString() }.distinct()
     }
 
-    private object Refused : Unavailable {
+    @OptIn(ProtocolAuthor::class)
+    private object Refused : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+
         override fun toString(): String = "Refused"
     }
 

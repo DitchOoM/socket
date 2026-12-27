@@ -12,7 +12,7 @@ import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
@@ -80,7 +80,7 @@ class AcceptedConnectionFailureTests {
             assertEquals(1, closed, "what failed was given the one chance to close what it held")
             val fact = assertIs<AcceptFailed>(withTimeout(10.seconds) { events.receive() })
             assertEquals(4242, fact.remotePort)
-            assertIs<Unavailable>(fact.failure)
+            assertEquals<FailureKind>(FailureKind.unexpected, fact.failure.kind)
             assertEquals("ok", config.preparingAccepted(remotePort = 4243, serverPort = { 7000 }) { "ok" })
         }
 

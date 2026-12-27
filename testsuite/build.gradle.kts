@@ -224,6 +224,11 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
 val blockHoundVersion = providers.gradleProperty("blockHoundVersion").get()
 kotlin.sourceSets.named("jvmTest") {
     dependencies {
+        // The tables of every failure (`failures/`): the modules whose failures no suite here needs, and reflection to make one of each.
+        implementation(project(":file"))
+        implementation(project(":http"))
+        implementation(project(":http-tunnel"))
+        implementation(kotlin("reflect"))
         implementation("io.projectreactor.tools:blockhound:$blockHoundVersion")
         // CoroutinesBlockHoundIntegration: teaches BlockHound the coroutine scheduler's own parking.
         implementation(libs.kotlinx.coroutines.debug)

@@ -303,6 +303,7 @@ public class CoreDefaultsCheck {
             findings.addAll(checkHttpMachine(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
         }
         findings.addAll(httpServerContractFindings(Path.of(root)));
+        findings.addAll(tlsEngineFindings(Path.of(root)));
         findings.forEach(System.out::println);
         if (all) {
             Map<String, Integer> perRule = new TreeMap<>();
@@ -421,6 +422,7 @@ public class CoreDefaultsCheck {
         names.add("DC");
         names.add("X");
         names.add("BW");
+        names.add("KE");
         names.add("ML");
         names.add("Reflect");
         names.add("B");
@@ -761,6 +763,28 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             Matcher m = BLOCKING_WAIT.matcher(code[i]);
             while (m.find()) out.add(new Finding(path, i + 1, "BW", raw[i].strip()));
+        }
+        return out;
+    }
+
+    // ─── Rule KE: a failure's kind compared with a value ──────────────────────────────────────────────────────────────────────
+    //
+    // `kind == FailureKind.noConnection` is false for a finer case that a later version puts under NoConnection, and nothing says so. A kind is
+    // asked with `is FailureKind.NoConnection`. The one that must tell the plain case from a finer one (what a recording keeps) is allow-listed.
+    // Read over the whole source, not line by line: a condition may be wrapped, and the arrow of a `when` with several values stands on a line of its own.
+    static final String KIND_VALUE = "\\bFailureKind\\.[a-z]\\w*(?:\\((?:[^()]|\\([^()]*\\))*\\))?";
+    static final Pattern KIND_COMPARED = Pattern.compile("(?:(?:[!=]==?|\\bequals\\s*\\(|\\bin\\s+\\w+\\()\\s*" + KIND_VALUE + ")|(?:" + KIND_VALUE + "(?:\\s*[!=]==?|[ \\t]+!?in\\b|\\s*,?\\s*->))");
+
+    static List<Finding> ruleKindCompared(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher compared = KIND_COMPARED.matcher(code);
+        while (compared.find()) {
+            // The line of the value: what a reader looks for, also where the comparison began on the line before.
+            int value = code.indexOf("FailureKind.", compared.start());
+            int line = (int) code.substring(0, value).chars().filter(c -> c == '\n').count();
+            out.add(new Finding(path, line + 1, "KE", raw[line].strip()));
         }
         return out;
     }
@@ -1449,6 +1473,7 @@ public class CoreDefaultsCheck {
                 hits.addAll(ruleNonCancellable(path, text));
                 hits.addAll(ruleFoldReturn(path, text));
                 hits.addAll(ruleBlockingWait(path, text));
+                hits.addAll(ruleKindCompared(path, text));
                 hits.addAll(ruleMainDelivery(path, text));
                 hits.addAll(ruleCauseDropped(path, text));
                 // Everywhere, the engines and the test kits too: a kit that hides memory tests another machine than the real lane runs.
@@ -1919,6 +1944,22 @@ public class CoreDefaultsCheck {
         if (!ruleMainDelivery(prod, "// DnsResolver\nval t = Looper.getMainLooper().thread\nval u = Looper\n    .getMainLooper()\n    ?.thread\n"
             + "context.registerReceiver(null, filter)\nmanager.registerDefaultNetworkCallback(callback)\nval p = HandlerPool()\n").isEmpty()) {
             System.err.println("SELFTEST: rule ML hits a question about the main thread, or an answer that comes elsewhere");
+            failures++;
+        }
+        if (ruleKindCompared(prod, "if (kind == FailureKind.noConnection) a()\nif (k !== FailureKind.busy(wait)) b()\nif (FailureKind.busy(w) == k) c()\nif (FailureKind.declined in said) d()\n").size() != 4) {
+            System.err.println("SELFTEST: rule KE misses a kind compared with a value");
+            failures++;
+        }
+        if (ruleKindCompared(prod, "when (kind) {\n    FailureKind.offline -> a()\n    FailureKind.tooSlow,\n    FailureKind.busy,\n    -> b()\n    else -> c()\n}\nif (kind ==\n    FailureKind.stopped\n) d()\nkind.equals(FailureKind.declined)\nkind in setOf(FailureKind.offline)\nif (FailureKind.busy(Wait.AtLeast(t)) == kind) e()\n").size() != 6) {
+            System.err.println("SELFTEST: rule KE misses a kind matched with a value in a `when`, in a wrapped condition, with equals or in a set");
+            failures++;
+        }
+        if (!ruleKindCompared(prod, "val k = when (n) {\n    1 -> FailureKind.offline\n    in 10..19 -> FailureKind.declined\n    2, 3 -> FailureKind.busy(wait)\n    in 4..9 -> FailureKind.stopped\n    !in KNOWN -> FailureKind.tooSlow\n    else -> FailureKind.unexpected\n}\nfun f(): FailureKind =\n    FailureKind.declined\n").isEmpty()) {
+            System.err.println("SELFTEST: rule KE hits a kind that a `when` gives");
+            failures++;
+        }
+        if (!ruleKindCompared(prod, "if (kind is FailureKind.NoConnection) FailureKind.declined else FailureKind.busy\nval kind get() = FailureKind.noConnection\n// kind == FailureKind.busy\n").isEmpty()) {
+            System.err.println("SELFTEST: rule KE hits a kind asked with `is`, or given");
             failures++;
         }
         if (!ruleBlockingWait(prod, "// runBlocking { }\nval s = \"runBlocking { }\"\nfun f() = x.runBlockingWork { }\n").isEmpty()) {
@@ -3509,14 +3550,14 @@ public class CoreDefaultsCheck {
     }
 
     // ------------------------------------------------------------------------------------------------------------
-    // failure: every concrete type that is a `Failure` (directly, or through a sealed parent such as `HttpUnavailable`)
+    // failure: every concrete type that is a `Failure` (directly, or through a sealed parent such as `HttpFailure`)
     // prints itself: a fact prints a failure through its toString, so a leaf without one prints `Name@1f3a`, and a toString
     // that interpolates a message or a cause prints whatever that text names. Production sources only. A leaf that holds
     // foreign text implements `Described` and puts it as a `Foreign`, which the line's disclosure decides.
     // ------------------------------------------------------------------------------------------------------------
 
-    static final Set<String> FAILURE_ROOTS = Set.of("Failure", "Unavailable", "Rejected");
-    static final Pattern FAILURE_IMPORT = Pattern.compile("(?m)^import\\s+com\\.ditchoom\\.outcome\\.(Failure|Unavailable|Rejected)\\s*$");
+    static final Set<String> FAILURE_ROOTS = Set.of("Failure", "RefusedDial");
+    static final Pattern FAILURE_IMPORT = Pattern.compile("(?m)^import\\s+com\\.ditchoom\\.outcome\\.(Failure|RefusedDial)\\s*$");
     static final Pattern OUTCOME_PACKAGE = Pattern.compile("(?m)^package\\s+com\\.ditchoom\\.outcome\\s*$");
     static final Pattern TEXT_IN_TO_STRING = Pattern.compile("\\$\\{?\\w*(message|cause|detail|raw)\\b(?!::)|\\.message\\b");
 
@@ -3617,22 +3658,22 @@ public class CoreDefaultsCheck {
 
     static int selfTestFailures() {
         int failures = 0;
-        String outcome = "import com.ditchoom.outcome.Unavailable\n";
+        String outcome = "import com.ditchoom.outcome.Failure\n";
         String path = "http/src/commonMain/kotlin/F.kt";
         List<List<Source>> planted = List.of(
-            List.of(new Source(path, outcome + "class Bare : Unavailable")),
-            List.of(new Source(path, outcome + "sealed interface HttpUnavailable : Unavailable\n\nclass Leaf(val a: Int) : HttpUnavailable {\n}")),
-            List.of(new Source(path, "import com.ditchoom.outcome.Rejected\nclass Leaf(val cause: Throwable) : Rejected {\n    override fun toString(): String = \"Failure/Leaf(cause=$cause)\"\n}")),
+            List.of(new Source(path, outcome + "class Bare : Failure")),
+            List.of(new Source(path, outcome + "sealed interface HttpFailure : Failure\n\nclass Leaf(val a: Int) : HttpFailure {\n}")),
+            List.of(new Source(path, "import com.ditchoom.outcome.RefusedDial\nclass Leaf(val cause: Throwable) : RefusedDial {\n    override fun toString(): String = \"Failure/Leaf(cause=$cause)\"\n}")),
             List.of(new Source("outcome/src/commonMain/kotlin/O.kt", "package com.ditchoom.outcome\nclass Leaf : Failure")),
-            List.of(new Source(path, outcome + "@Value\nclass Gone(val n: Int) : Unavailable\nclass Leaf(val n: Int) : Unavailable")));
+            List.of(new Source(path, outcome + "@Value\nclass Gone(val n: Int) : Failure\nclass Leaf(val n: Int) : Failure")));
         List<List<Source>> clean = List.of(
-            List.of(new Source(path, outcome + "class Leaf(val n: Int) : Unavailable {\n    override fun toString(): String = \"Failure/Leaf(n=$n)\"\n}")),
-            List.of(new Source(path, "class Leaf : Unavailable")),
-            List.of(new Source("http/src/commonTest/kotlin/F.kt", outcome + "class Bare : Unavailable")),
-            List.of(new Source(path, outcome + "interface Parent : Unavailable")),
-            List.of(new Source(path, outcome + "sealed interface P : Unavailable\n\nobject Leaf : P {\n    override fun toString(): String = \"Failure/Leaf\"\n}")),
-            List.of(new Source(path, outcome + "@Value\nclass Leaf(val n: Int) : Unavailable")),
-            List.of(new Source(path, outcome + "@Value\n@ConsistentCopyVisibility\nclass Leaf internal constructor(val n: Int) : Unavailable")));
+            List.of(new Source(path, outcome + "class Leaf(val n: Int) : Failure {\n    override fun toString(): String = \"Failure/Leaf(n=$n)\"\n}")),
+            List.of(new Source(path, "class Leaf : Failure")),
+            List.of(new Source("http/src/commonTest/kotlin/F.kt", outcome + "class Bare : Failure")),
+            List.of(new Source(path, outcome + "interface Parent : Failure")),
+            List.of(new Source(path, outcome + "sealed interface P : Failure\n\nobject Leaf : P {\n    override fun toString(): String = \"Failure/Leaf\"\n}")),
+            List.of(new Source(path, outcome + "@Value\nclass Leaf(val n: Int) : Failure")),
+            List.of(new Source(path, outcome + "@Value\n@ConsistentCopyVisibility\nclass Leaf internal constructor(val n: Int) : Failure")));
         for (int i = 0; i < planted.size(); i++) {
             if (ruleFailures(planted.get(i)).isEmpty()) {
                 System.err.println("SELFTEST: rule failure missed " + planted.get(i));
@@ -4570,6 +4611,66 @@ public class CoreDefaultsCheck {
         return both;
     }
 
+    /** The only production source that makes a JSSE engine or shakes hands with a JSSE socket: its client side settles on a `CheckedServer` alone. */
+    static final String TLS_ENGINE_MAKER = "tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt";
+
+    static final Pattern TLS_ENGINE_MADE = Pattern.compile("\\bcreateSSLEngine\\b|\\bstartHandshake\\b");
+
+    /**
+     * The other ways to TLS on the JVM and Android: a socket shakes hands at its first read or write with no call of `startHandshake`, and the
+     * platform's HTTP clients make their own.
+     */
+    static final Pattern TLS_SOCKET_MADE = Pattern.compile("\\bSSL(?:Certificate)?SocketFactory\\b|\\bSSLSocket\\b|\\bHttpsURLConnection\\b"
+        + "|\\bopenConnection\\b|\\bjava\\.net\\.(?:http|URL)\\b");
+
+    /** Compares an app's socket factory with the platform's, and opens no connection with either. */
+    static final String TLS_FACTORY_READER = "http-okhttp/src/commonJvmMain/kotlin/com/ditchoom/http/okhttp/Settings.kt";
+
+    /** The only production source that dials Node's `tls`: with the options a `NodeServerCheck` makes. Its module is declared in NetSocket.kt. */
+    static final String NODE_TLS_DIALLER = "tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketExtensions.kt";
+
+    static final Pattern NODE_TLS_DIALLED = Pattern.compile("(?<!fun )\\bnodeTls\\s*\\(");
+
+    static final Pattern NODE_TLS_BY_NAME = Pattern.compile("[\"'](?:node:)?(?:https|http2)[\"']|[\"'](?:node:)?tls[\"']\\s*\\)\\s*\\.\\s*connect\\b");
+
+    /** TLS made outside [TLS_ENGINE_MAKER] and [NODE_TLS_DIALLER]: nothing there holds the server's certificate to the name dialled. */
+    static List<Finding> checkTlsEngine(String path, String source) {
+        List<Finding> findings = new ArrayList<>();
+        if (path.equals(TLS_ENGINE_MAKER)) return findings;
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            boolean js = path.contains("/jsMain/");
+            boolean made = js
+                // The module's name is a string, which [strip] takes out of the code: read from the raw line where the code has any.
+                ? NODE_TLS_DIALLED.matcher(code[i]).find() && !path.equals(NODE_TLS_DIALLER)
+                    || !code[i].isBlank() && NODE_TLS_BY_NAME.matcher(raw[i]).find()
+                : TLS_ENGINE_MADE.matcher(code[i]).find() || TLS_SOCKET_MADE.matcher(code[i]).find() && !path.equals(TLS_FACTORY_READER);
+            if (made) findings.add(new Finding(path, i + 1, "tls-engine-elsewhere", raw[i]));
+        }
+        return findings;
+    }
+
+    static List<Finding> tlsEngineFindings(Path root) throws IOException {
+        List<Finding> findings = new ArrayList<>();
+        boolean maker = false;
+        List<String> modules = new ArrayList<>(List.of(""));
+        try (Stream<Path> dirs = Files.list(root)) {
+            dirs.filter(Files::isDirectory).map(p -> p.getFileName().toString())
+                .filter(m -> !m.startsWith(".") && !UNPUBLISHED.contains(m)).sorted().forEach(modules::add);
+        }
+        for (String module : modules) {
+            for (Path file : mainSources(root, module)) {
+                String path = root.relativize(file).toString().replace('\\', '/');
+                String source = Files.readString(file);
+                maker |= path.equals(TLS_ENGINE_MAKER) && TLS_ENGINE_MADE.matcher(source).find();
+                findings.addAll(checkTlsEngine(path, source));
+            }
+        }
+        if (!maker) findings.add(new Finding(TLS_ENGINE_MAKER, 0, "tls-engine-elsewhere", "makes no TLS engine any more: name the source that does"));
+        return findings;
+    }
+
     /**
      * http1, http2 and the machine side of http-core: kotlinx-coroutines is on their classpath (http-core's `api(:io)`), and no
      * source names it. This replaced the classpath check `verifyNoCoroutines`, which can no longer hold.
@@ -4642,6 +4743,23 @@ public class CoreDefaultsCheck {
             || checkHttpMachine("http2/src/commonMain/kotlin/A.kt", "val x = kotlinx.coroutines.Job()\n").size() != 1
             || !checkHttpMachine("http-core/src/commonMain/kotlin/A.kt", "// kotlinx.coroutines\ndata object B\n").isEmpty()) {
             System.err.println("SELFTEST: http-machine-coroutines must catch a planted kotlinx.coroutines name and nothing else");
+            failures++;
+        }
+        if (checkTlsEngine("http/src/jvmMain/kotlin/A.kt", "val e = context.createSSLEngine(host, 443)\n").size() != 1
+            || checkTlsEngine("http/src/jvmMain/kotlin/A.kt", "socket.startHandshake()\n").size() != 1
+            || !checkTlsEngine("http/src/jvmMain/kotlin/A.kt", "// createSSLEngine\nval s = client.sslSocketFactory\n").isEmpty()
+            || !checkTlsEngine(TLS_ENGINE_MAKER, "val e = context.createSSLEngine(host, 443)\n").isEmpty()
+            || checkTlsEngine("http/src/jvmMain/kotlin/A.kt", "val s = SSLSocketFactory.getDefault().createSocket(host, 443)\n").size() != 1
+            || checkTlsEngine("http/src/androidMain/kotlin/A.kt", "val s = URL(text).openConnection()\n").size() != 1
+            || checkTlsEngine("http/src/jvmMain/kotlin/A.kt", "import java.net.http.HttpClient\n").size() != 1
+            || !checkTlsEngine(TLS_FACTORY_READER, "val sockets: SSLSocketFactory,\n").isEmpty()
+            || checkTlsEngine(TLS_FACTORY_READER, "(s as SSLSocket).startHandshake()\n").size() != 1
+            || checkTlsEngine("http/src/jsMain/kotlin/A.kt", "val s = nodeTls().connect(dial)\n").size() != 1
+            || checkTlsEngine("http/src/jsMain/kotlin/A.kt", "val s = nodeModule(\"tls\").connect(options)\n").size() != 1
+            || checkTlsEngine("http/src/jsMain/kotlin/A.kt", "val h = nodeModule(\"https\")\n").size() != 1
+            || !checkTlsEngine("tcp/src/jsMain/kotlin/A.kt", "val c = nodeModule(\"tls\").createSecureContext(options)\n// nodeTls()\n").isEmpty()
+            || !checkTlsEngine(NODE_TLS_DIALLER, "val s = nodeTls().connect(dial)\n").isEmpty()) {
+            System.err.println("SELFTEST: tls-engine-elsewhere must catch an engine, a TLS socket or a dial of Node's tls outside their one source, and nothing else");
             failures++;
         }
         Map<String, String> serverMain = Map.of(

@@ -68,7 +68,7 @@ when (why) {
 }
 ```
 
-```kotlin given="why: Failure"
+```kotlin skip="alpha12 API: since alpha16 ask why.kind"
 // alpha12: name it if you want to stop for it
 when (why) {
     is NoCommonProtocol -> println("no protocol in common: ${why.offered}")
@@ -80,7 +80,7 @@ when (why) {
 ## A server that refuses your certificate
 
 A server you verified that refuses your client certificate, or that you have none, ends the connection for good: `End.Lost` has a new field,
-`retry`, which is `NotAsIs` then and `Transient` otherwise, and `Reconnect.Exponential` stops on it. On a QUIC connection the end is the
+`retry`, which is `NotAsIs` then and `Transient` otherwise (since alpha16 its `kind`: `Declined.LoginNeeded`, or `NoConnection`), and `Reconnect.Exponential` stops on it. On a QUIC connection the end is the
 new case `QuicConnectionEnd.Refused.ClientCertificate`, with the `alert` and the server's `reason`. Give it a branch where a `when` over
 `QuicConnectionEnd` or `QuicConnectionEnd.Refused` has no `else`.
 

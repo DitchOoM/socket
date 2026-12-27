@@ -6,8 +6,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -155,7 +155,10 @@ class FactTests {
 
     @Test
     fun aFailureWhoseTextDoesNotNameItsPathPrintsAsItsTypeNotItsText() {
-        class Careless : Rejected {
+        @OptIn(ProtocolAuthor::class)
+        class Careless : Failure {
+            override val kind: FailureKind get() = FailureKind.wrongCall
+
             override fun toString(): String = planted
         }
         val line = Disclosure.Everything.print(Failed(Careless()))
@@ -164,9 +167,12 @@ class FactTests {
 
     @Test
     fun aFailureThatDescribesItselfPutsItsTypedPartsAndItsForeignTextAsTheModeSays() {
+        @OptIn(ProtocolAuthor::class)
         class Unreachable :
-            Unavailable,
+            Failure,
             Described {
+            override val kind: FailureKind get() = FailureKind.noConnection
+
             override fun describe(out: FactWriter) {
                 out.put("port", 443)
                 out.put("platform", Foreign(planted))

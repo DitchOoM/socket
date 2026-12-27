@@ -152,10 +152,12 @@ abstract interface com.ditchoom.file/WriteScope : com.ditchoom.file/ReadScope { 
     open suspend fun write(com.ditchoom.file/FilePosition, kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ByteCount> // com.ditchoom.file/WriteScope.write|write(com.ditchoom.file.FilePosition;kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
 }
 
-sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure|null[0]
-    final class AccessDenied : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.AccessDenied|null[0]
+sealed interface com.ditchoom.file/FileFailure : com.ditchoom.outcome/Failure { // com.ditchoom.file/FileFailure|null[0]
+    final class AccessDenied : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.AccessDenied|null[0]
         constructor <init>(com.ditchoom.file/FilePath) // com.ditchoom.file/FileFailure.AccessDenied.<init>|<init>(com.ditchoom.file.FilePath){}[0]
 
+        final val kind // com.ditchoom.file/FileFailure.AccessDenied.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.AccessDenied.kind.<get-kind>|<get-kind>(){}[0]
         final val path // com.ditchoom.file/FileFailure.AccessDenied.path|{}path[0]
             final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.AccessDenied.path.<get-path>|<get-path>(){}[0]
 
@@ -164,9 +166,11 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.AccessDenied.toString|toString(){}[0]
     }
 
-    final class AlreadyExists : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.AlreadyExists|null[0]
+    final class AlreadyExists : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.AlreadyExists|null[0]
         constructor <init>(com.ditchoom.file/FilePath) // com.ditchoom.file/FileFailure.AlreadyExists.<init>|<init>(com.ditchoom.file.FilePath){}[0]
 
+        final val kind // com.ditchoom.file/FileFailure.AlreadyExists.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.AlreadyExists.kind.<get-kind>|<get-kind>(){}[0]
         final val path // com.ditchoom.file/FileFailure.AlreadyExists.path|{}path[0]
             final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.AlreadyExists.path.<get-path>|<get-path>(){}[0]
 
@@ -175,11 +179,13 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.AlreadyExists.toString|toString(){}[0]
     }
 
-    final class AppendFailed : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.AppendFailed|null[0]
+    final class AppendFailed : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.AppendFailed|null[0]
         constructor <init>(com.ditchoom.file/FilePosition, com.ditchoom.buffer/ByteCount, com.ditchoom.outcome/Failure) // com.ditchoom.file/FileFailure.AppendFailed.<init>|<init>(com.ditchoom.file.FilePosition;com.ditchoom.buffer.ByteCount;com.ditchoom.outcome.Failure){}[0]
 
         final val at // com.ditchoom.file/FileFailure.AppendFailed.at|{}at[0]
             final fun <get-at>(): com.ditchoom.file/FilePosition // com.ditchoom.file/FileFailure.AppendFailed.at.<get-at>|<get-at>(){}[0]
+        final val kind // com.ditchoom.file/FileFailure.AppendFailed.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.AppendFailed.kind.<get-kind>|<get-kind>(){}[0]
         final val stored // com.ditchoom.file/FileFailure.AppendFailed.stored|{}stored[0]
             final fun <get-stored>(): com.ditchoom.buffer/ByteCount // com.ditchoom.file/FileFailure.AppendFailed.stored.<get-stored>|<get-stored>(){}[0]
         final val why // com.ditchoom.file/FileFailure.AppendFailed.why|{}why[0]
@@ -190,11 +196,13 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.AppendFailed.toString|toString(){}[0]
     }
 
-    final class CrossDevice : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.CrossDevice|null[0]
+    final class CrossDevice : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.CrossDevice|null[0]
         constructor <init>(com.ditchoom.file/FilePath, com.ditchoom.file/FilePath) // com.ditchoom.file/FileFailure.CrossDevice.<init>|<init>(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
 
         final val from // com.ditchoom.file/FileFailure.CrossDevice.from|{}from[0]
             final fun <get-from>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.CrossDevice.from.<get-from>|<get-from>(){}[0]
+        final val kind // com.ditchoom.file/FileFailure.CrossDevice.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.CrossDevice.kind.<get-kind>|<get-kind>(){}[0]
         final val to // com.ditchoom.file/FileFailure.CrossDevice.to|{}to[0]
             final fun <get-to>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.CrossDevice.to.<get-to>|<get-to>(){}[0]
 
@@ -203,9 +211,11 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.CrossDevice.toString|toString(){}[0]
     }
 
-    final class InvalidPath : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.InvalidPath|null[0]
+    final class InvalidPath : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.InvalidPath|null[0]
         constructor <init>(com.ditchoom.file/PathProblem) // com.ditchoom.file/FileFailure.InvalidPath.<init>|<init>(com.ditchoom.file.PathProblem){}[0]
 
+        final val kind // com.ditchoom.file/FileFailure.InvalidPath.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.InvalidPath.kind.<get-kind>|<get-kind>(){}[0]
         final val why // com.ditchoom.file/FileFailure.InvalidPath.why|{}why[0]
             final fun <get-why>(): com.ditchoom.file/PathProblem // com.ditchoom.file/FileFailure.InvalidPath.why.<get-why>|<get-why>(){}[0]
 
@@ -214,9 +224,11 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.InvalidPath.toString|toString(){}[0]
     }
 
-    final class Locked : com.ditchoom.file/FileFailure, com.ditchoom.file/FileUnavailable { // com.ditchoom.file/FileFailure.Locked|null[0]
+    final class Locked : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.Locked|null[0]
         constructor <init>(com.ditchoom.file/FilePath) // com.ditchoom.file/FileFailure.Locked.<init>|<init>(com.ditchoom.file.FilePath){}[0]
 
+        final val kind // com.ditchoom.file/FileFailure.Locked.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.Locked.kind.<get-kind>|<get-kind>(){}[0]
         final val path // com.ditchoom.file/FileFailure.Locked.path|{}path[0]
             final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.Locked.path.<get-path>|<get-path>(){}[0]
 
@@ -225,9 +237,11 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.Locked.toString|toString(){}[0]
     }
 
-    final class NameNotDurable : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.NameNotDurable|null[0]
+    final class NameNotDurable : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.NameNotDurable|null[0]
         constructor <init>(com.ditchoom.file/FilePath, com.ditchoom.outcome/Failure) // com.ditchoom.file/FileFailure.NameNotDurable.<init>|<init>(com.ditchoom.file.FilePath;com.ditchoom.outcome.Failure){}[0]
 
+        final val kind // com.ditchoom.file/FileFailure.NameNotDurable.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.NameNotDurable.kind.<get-kind>|<get-kind>(){}[0]
         final val path // com.ditchoom.file/FileFailure.NameNotDurable.path|{}path[0]
             final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.NameNotDurable.path.<get-path>|<get-path>(){}[0]
         final val why // com.ditchoom.file/FileFailure.NameNotDurable.why|{}why[0]
@@ -238,9 +252,11 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NameNotDurable.toString|toString(){}[0]
     }
 
-    final class NewFileLeftBehind : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.NewFileLeftBehind|null[0]
+    final class NewFileLeftBehind : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.NewFileLeftBehind|null[0]
         constructor <init>(com.ditchoom.file/FilePath, com.ditchoom.outcome/Failure, com.ditchoom.outcome/Failure) // com.ditchoom.file/FileFailure.NewFileLeftBehind.<init>|<init>(com.ditchoom.file.FilePath;com.ditchoom.outcome.Failure;com.ditchoom.outcome.Failure){}[0]
 
+        final val kind // com.ditchoom.file/FileFailure.NewFileLeftBehind.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.NewFileLeftBehind.kind.<get-kind>|<get-kind>(){}[0]
         final val left // com.ditchoom.file/FileFailure.NewFileLeftBehind.left|{}left[0]
             final fun <get-left>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.NewFileLeftBehind.left.<get-left>|<get-left>(){}[0]
         final val removal // com.ditchoom.file/FileFailure.NewFileLeftBehind.removal|{}removal[0]
@@ -253,9 +269,11 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NewFileLeftBehind.toString|toString(){}[0]
     }
 
-    final class NoSpace : com.ditchoom.file/FileFailure, com.ditchoom.file/FileUnavailable { // com.ditchoom.file/FileFailure.NoSpace|null[0]
+    final class NoSpace : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.NoSpace|null[0]
         constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.file/FileFailure.NoSpace.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
+        final val kind // com.ditchoom.file/FileFailure.NoSpace.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.NoSpace.kind.<get-kind>|<get-kind>(){}[0]
         final val written // com.ditchoom.file/FileFailure.NoSpace.written|{}written[0]
             final fun <get-written>(): com.ditchoom.buffer/ByteCount // com.ditchoom.file/FileFailure.NoSpace.written.<get-written>|<get-written>(){}[0]
 
@@ -264,11 +282,13 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NoSpace.toString|toString(){}[0]
     }
 
-    final class NotDurable : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.NotDurable|null[0]
+    final class NotDurable : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.NotDurable|null[0]
         constructor <init>(com.ditchoom.file/Durability, com.ditchoom.file/Durability) // com.ditchoom.file/FileFailure.NotDurable.<init>|<init>(com.ditchoom.file.Durability;com.ditchoom.file.Durability){}[0]
 
         final val asked // com.ditchoom.file/FileFailure.NotDurable.asked|{}asked[0]
             final fun <get-asked>(): com.ditchoom.file/Durability // com.ditchoom.file/FileFailure.NotDurable.asked.<get-asked>|<get-asked>(){}[0]
+        final val kind // com.ditchoom.file/FileFailure.NotDurable.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.NotDurable.kind.<get-kind>|<get-kind>(){}[0]
         final val reached // com.ditchoom.file/FileFailure.NotDurable.reached|{}reached[0]
             final fun <get-reached>(): com.ditchoom.file/Durability // com.ditchoom.file/FileFailure.NotDurable.reached.<get-reached>|<get-reached>(){}[0]
 
@@ -277,9 +297,11 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NotDurable.toString|toString(){}[0]
     }
 
-    final class NotEmpty : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.NotEmpty|null[0]
+    final class NotEmpty : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.NotEmpty|null[0]
         constructor <init>(com.ditchoom.file/FilePath) // com.ditchoom.file/FileFailure.NotEmpty.<init>|<init>(com.ditchoom.file.FilePath){}[0]
 
+        final val kind // com.ditchoom.file/FileFailure.NotEmpty.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.NotEmpty.kind.<get-kind>|<get-kind>(){}[0]
         final val path // com.ditchoom.file/FileFailure.NotEmpty.path|{}path[0]
             final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.NotEmpty.path.<get-path>|<get-path>(){}[0]
 
@@ -288,9 +310,11 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NotEmpty.toString|toString(){}[0]
     }
 
-    final class NotFound : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.NotFound|null[0]
+    final class NotFound : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.NotFound|null[0]
         constructor <init>(com.ditchoom.file/FilePath) // com.ditchoom.file/FileFailure.NotFound.<init>|<init>(com.ditchoom.file.FilePath){}[0]
 
+        final val kind // com.ditchoom.file/FileFailure.NotFound.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.NotFound.kind.<get-kind>|<get-kind>(){}[0]
         final val path // com.ditchoom.file/FileFailure.NotFound.path|{}path[0]
             final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.NotFound.path.<get-path>|<get-path>(){}[0]
 
@@ -299,20 +323,24 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NotFound.toString|toString(){}[0]
     }
 
-    final class Os : com.ditchoom.file/FileFailure, com.ditchoom.file/FileUnavailable { // com.ditchoom.file/FileFailure.Os|null[0]
+    final class Os : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.Os|null[0]
         constructor <init>(com.ditchoom.io/OsCode) // com.ditchoom.file/FileFailure.Os.<init>|<init>(com.ditchoom.io.OsCode){}[0]
 
         final val code // com.ditchoom.file/FileFailure.Os.code|{}code[0]
             final fun <get-code>(): com.ditchoom.io/OsCode // com.ditchoom.file/FileFailure.Os.code.<get-code>|<get-code>(){}[0]
+        final val kind // com.ditchoom.file/FileFailure.Os.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.Os.kind.<get-kind>|<get-kind>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.Os.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.Os.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.Os.toString|toString(){}[0]
     }
 
-    final class OutOfDescriptors : com.ditchoom.file/FileFailure, com.ditchoom.file/FileUnavailable { // com.ditchoom.file/FileFailure.OutOfDescriptors|null[0]
+    final class OutOfDescriptors : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.OutOfDescriptors|null[0]
         constructor <init>(com.ditchoom.io/DescriptorExhaustion) // com.ditchoom.file/FileFailure.OutOfDescriptors.<init>|<init>(com.ditchoom.io.DescriptorExhaustion){}[0]
 
+        final val kind // com.ditchoom.file/FileFailure.OutOfDescriptors.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.OutOfDescriptors.kind.<get-kind>|<get-kind>(){}[0]
         final val why // com.ditchoom.file/FileFailure.OutOfDescriptors.why|{}why[0]
             final fun <get-why>(): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.file/FileFailure.OutOfDescriptors.why.<get-why>|<get-why>(){}[0]
 
@@ -321,20 +349,24 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.OutOfDescriptors.toString|toString(){}[0]
     }
 
-    final class PlatformSaid : com.ditchoom.file/FileFailure, com.ditchoom.file/FileUnavailable { // com.ditchoom.file/FileFailure.PlatformSaid|null[0]
+    final class PlatformSaid : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.PlatformSaid|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.file/FileFailure.PlatformSaid.<init>|<init>(kotlin.String){}[0]
 
         final val detail // com.ditchoom.file/FileFailure.PlatformSaid.detail|{}detail[0]
             final fun <get-detail>(): kotlin/String // com.ditchoom.file/FileFailure.PlatformSaid.detail.<get-detail>|<get-detail>(){}[0]
+        final val kind // com.ditchoom.file/FileFailure.PlatformSaid.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.PlatformSaid.kind.<get-kind>|<get-kind>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.PlatformSaid.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.PlatformSaid.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.PlatformSaid.toString|toString(){}[0]
     }
 
-    final class SyncFailed : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.SyncFailed|null[0]
+    final class SyncFailed : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.SyncFailed|null[0]
         constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.file/FileFailure.SyncFailed.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
 
+        final val kind // com.ditchoom.file/FileFailure.SyncFailed.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.SyncFailed.kind.<get-kind>|<get-kind>(){}[0]
         final val why // com.ditchoom.file/FileFailure.SyncFailed.why|{}why[0]
             final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.file/FileFailure.SyncFailed.why.<get-why>|<get-why>(){}[0]
 
@@ -343,9 +375,11 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.SyncFailed.toString|toString(){}[0]
     }
 
-    final class Unsupported : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.Unsupported|null[0]
+    final class Unsupported : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.Unsupported|null[0]
         constructor <init>(com.ditchoom.file/FileFeature) // com.ditchoom.file/FileFailure.Unsupported.<init>|<init>(com.ditchoom.file.FileFeature){}[0]
 
+        final val kind // com.ditchoom.file/FileFailure.Unsupported.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.Unsupported.kind.<get-kind>|<get-kind>(){}[0]
         final val what // com.ditchoom.file/FileFailure.Unsupported.what|{}what[0]
             final fun <get-what>(): com.ditchoom.file/FileFeature // com.ditchoom.file/FileFailure.Unsupported.what.<get-what>|<get-what>(){}[0]
 
@@ -354,11 +388,13 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.Unsupported.toString|toString(){}[0]
     }
 
-    final class WrongKind : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.WrongKind|null[0]
+    final class WrongKind : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.WrongKind|null[0]
         constructor <init>(com.ditchoom.file/FilePath, com.ditchoom.file/FileKind) // com.ditchoom.file/FileFailure.WrongKind.<init>|<init>(com.ditchoom.file.FilePath;com.ditchoom.file.FileKind){}[0]
 
         final val found // com.ditchoom.file/FileFailure.WrongKind.found|{}found[0]
             final fun <get-found>(): com.ditchoom.file/FileKind // com.ditchoom.file/FileFailure.WrongKind.found.<get-found>|<get-found>(){}[0]
+        final val kind // com.ditchoom.file/FileFailure.WrongKind.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.WrongKind.kind.<get-kind>|<get-kind>(){}[0]
         final val path // com.ditchoom.file/FileFailure.WrongKind.path|{}path[0]
             final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.WrongKind.path.<get-path>|<get-path>(){}[0]
 
@@ -367,28 +403,33 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.WrongKind.toString|toString(){}[0]
     }
 
-    final object Busy : com.ditchoom.file/FileFailure, com.ditchoom.file/FileUnavailable { // com.ditchoom.file/FileFailure.Busy|null[0]
+    final object Busy : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.Busy|null[0]
+        final val kind // com.ditchoom.file/FileFailure.Busy.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.Busy.kind.<get-kind>|<get-kind>(){}[0]
+
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.Busy.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.Busy.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.Busy.toString|toString(){}[0]
     }
 
-    final object Closed : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.Closed|null[0]
+    final object Closed : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.Closed|null[0]
+        final val kind // com.ditchoom.file/FileFailure.Closed.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.Closed.kind.<get-kind>|<get-kind>(){}[0]
+
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.Closed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.Closed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.Closed.toString|toString(){}[0]
     }
 
-    final object ReadOnlyVolume : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.ReadOnlyVolume|null[0]
+    final object ReadOnlyVolume : com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure.ReadOnlyVolume|null[0]
+        final val kind // com.ditchoom.file/FileFailure.ReadOnlyVolume.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.file/FileFailure.ReadOnlyVolume.kind.<get-kind>|<get-kind>(){}[0]
+
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.ReadOnlyVolume.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.ReadOnlyVolume.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.ReadOnlyVolume.toString|toString(){}[0]
     }
 }
-
-sealed interface com.ditchoom.file/FileRejected : com.ditchoom.outcome/Rejected // com.ditchoom.file/FileRejected|null[0]
-
-sealed interface com.ditchoom.file/FileUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.file/FileUnavailable|null[0]
 
 final class com.ditchoom.file/DurabilityFollower { // com.ditchoom.file/DurabilityFollower|null[0]
     constructor <init>(com.ditchoom.file/DurabilityPolicy = ..., com.ditchoom.file/PowerSource = ..., kotlin.time/Duration = ..., com.ditchoom.sansio/Clock = ..., kotlin/Function2<com.ditchoom.file/DurabilityState, com.ditchoom.file/DurabilityState, kotlin/Unit> = ...) // com.ditchoom.file/DurabilityFollower.<init>|<init>(com.ditchoom.file.DurabilityPolicy;com.ditchoom.file.PowerSource;kotlin.time.Duration;com.ditchoom.sansio.Clock;kotlin.Function2<com.ditchoom.file.DurabilityState,com.ditchoom.file.DurabilityState,kotlin.Unit>){}[0]

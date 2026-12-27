@@ -11,9 +11,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Compiles small sources against the built sans-io, as a module outside it would: a class may implement a group
- * (`Unavailable`), never `Failure`, `End` or a group of `End` directly. The accepted source is the control: it proves the
- * refusals are the sealed rule and not a broken classpath.
+ * Compiles small sources against the built sans-io, as a module outside it would: a class that opts in as a protocol's author may implement
+ * `Failure`, and must say its kind; none may implement `End`, a group of it, or a kind. The accepted source is the control: it proves the
+ * refusals are the rule and not a broken classpath.
  */
 class SealedAcrossModulesTest {
     private fun compile(source: String): Pair<ExitCode, String> {
@@ -41,21 +41,26 @@ class SealedAcrossModulesTest {
         }
     }
 
-    private fun assertRefusedAsSealed(source: String) {
+    private fun assertRefusedAsSealed(source: String) = assertRefused(source, "sealed")
+
+    private fun assertRefused(
+        source: String,
+        because: String,
+    ) {
         val (code, errors) = compile(source)
         assertEquals(ExitCode.COMPILATION_ERROR, code, "compiled, but must not:\n$source")
-        assertTrue("sealed" in errors, "refused for another reason than the sealed rule:\n$errors")
+        assertTrue(because in errors, "refused for another reason than '$because':\n$errors")
     }
 
     @Test
-    fun aGroupCanBeImplementedOutsideItsModule() {
+    fun aProtocolOutsideTheModuleHasItsOwnFailures() {
         val (code, errors) =
             compile(
                 """
                 import com.ditchoom.outcome.*
                 import com.ditchoom.sansio.*
-                class QueueFull : Unavailable
-                fun next(f: Failure): Int = when (f) { is Unavailable -> 0; is Rejected -> 1; is End -> 2 }
+                @OptIn(ProtocolAuthor::class) class QueueFull : Failure { override val kind: FailureKind get() = FailureKind.noConnection }
+                fun next(k: FailureKind): Int = when (k) { is FailureKind.Offline, is FailureKind.NoConnection, is FailureKind.TooSlow, is FailureKind.Busy -> 0; is FailureKind.NotSecure, is FailureKind.NeedsUser -> 1; is FailureKind.Declined, is FailureKind.PeerBroken, is FailureKind.WrongCall, is FailureKind.Stopped, is FailureKind.Unexpected -> 2 }
                 sealed class Code(override val wire: Long, override val name: String) : WireCode { object A : Code(1, "A"); class Unknown(wire: Long) : Code(wire, "UNKNOWN") }
                 fun who(e: End): Int = when (e) { is End.ByPeer -> 0; is End.ByUs -> 1; is End.Broke -> 2 }
                 val policy = ReconnectDecide { end, _, now -> when (end) { is End.PeerReset -> when (val c = end.code) { EndCode.None -> ReconnectDecision.GiveUp; is Code -> when (c) { Code.A -> ReconnectDecision.GiveUp; is Code.Unknown -> ReconnectDecision.retryAt(now) }; is WireCode -> ReconnectDecision.GiveUp }; else -> ReconnectDecision.GiveUp } }
@@ -65,8 +70,22 @@ class SealedAcrossModulesTest {
     }
 
     @Test
-    fun failureCannotBeImplementedOutsideItsModule() {
-        assertRefusedAsSealed("import com.ditchoom.outcome.*\nclass Fourth : Failure")
+    fun aFailureWithoutAKindDoesNotCompile() {
+        assertRefused("import com.ditchoom.outcome.*\n@OptIn(ProtocolAuthor::class) class Mute : Failure", "val kind: FailureKind")
+    }
+
+    @Test
+    fun onlyAProtocolsAuthorAddsAFailure() {
+        assertRefused(
+            "import com.ditchoom.outcome.*\nclass Mine : Failure { override val kind: FailureKind get() = FailureKind.unexpected }",
+            "A failure family belongs to a protocol",
+        )
+    }
+
+    @Test
+    fun aKindCannotBeAdded() {
+        assertRefusedAsSealed("import com.ditchoom.outcome.*\nobject Twelfth : FailureKind")
+        assertRefusedAsSealed("import com.ditchoom.outcome.*\nobject Finer : FailureKind.Declined")
     }
 
     @Test
@@ -79,6 +98,6 @@ class SealedAcrossModulesTest {
 
     @Test
     fun sansIosOwnFailuresAreSealed() {
-        assertRefusedAsSealed("import com.ditchoom.sansio.*\nobject Mine : SessionUnavailable")
+        assertRefusedAsSealed("import com.ditchoom.sansio.*\nobject Mine : SessionFailure")
     }
 }

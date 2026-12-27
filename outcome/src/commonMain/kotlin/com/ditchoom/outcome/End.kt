@@ -8,20 +8,26 @@ package com.ditchoom.outcome
  * never a new leaf. A bug is not an outcome of the network: code on our side that threw ends everything waiting with
  * [Threw], never with a clean end.
  *
- * The tree's third branch, called "Ended" in the design, is this type.
+ * It has a [kind] like every failure. Ask for the ends that are no trouble by name first: [PeerFinished] is [FailureKind.NoConnection], which
+ * is right for who wanted more and nothing for who had it all.
  */
+@OptIn(ProtocolAuthor::class)
 public sealed interface End : Failure {
     /** The peer ended it. */
     public sealed interface ByPeer : End
 
     /** This side ended it. */
-    public sealed interface ByUs : End
+    public sealed interface ByUs : End {
+        override val kind: FailureKind get() = FailureKind.stopped
+    }
 
     /** Nobody chose it: the path below, the bytes, one of our own bounds, or a bug broke it. */
     public sealed interface Broke : End
 
     /** The peer finished in order: TCP FIN, END_STREAM, a QUIC FIN. */
     public object PeerFinished : ByPeer {
+        override val kind: FailureKind get() = FailureKind.noConnection
+
         override fun toString(): String = "Failure/End/ByPeer/PeerFinished"
     }
 
@@ -30,6 +36,9 @@ public sealed interface End : Failure {
         public val code: EndCode,
         public val reason: PeerReason,
     ) : ByPeer {
+        /** What the protocol says of its [code]. */
+        override val kind: FailureKind get() = code.kind
+
         override fun toString(): String = "Failure/End/ByPeer/PeerClosed(code=${code.describe()}, reason=$reason)"
     }
 
@@ -37,6 +46,9 @@ public sealed interface End : Failure {
     public class PeerReset(
         public val code: EndCode,
     ) : ByPeer {
+        /** What the protocol says of its [code]. */
+        override val kind: FailureKind get() = code.kind
+
         override fun toString(): String = "Failure/End/ByPeer/PeerReset(code=${code.describe()})"
     }
 
@@ -61,22 +73,28 @@ public sealed interface End : Failure {
 
     /**
      * There was a link and it went away, or cannot be read on, for [why]; neither side ended it in order. [cause] is the failure that ended
-     * it, where there was one that is no [End] itself: a file's read that failed, a full lane. [retry] is what dialing again
-     * promises: what the [cause] says ([LossCause.redial], [FailureFacts.Retry.Transient] for none), or, with no cause to say it,
-     * [FailureFacts.Retry.NotAsIs] when the peer said that it will refuse again ([refusedForGood]: a TLS alert about our
-     * certificate). No [why] says so by its number.
+     * it, where there was one: a file's read that failed, a full lane. Its [kind] is the [cause]'s; with no cause it is what [why] says, or
+     * [FailureKind.Declined.LoginNeeded] when the proven peer said that it will refuse again ([refusedForGood]: a TLS alert about our
+     * certificate).
      */
     public class Lost private constructor(
         public val why: LossKind,
         public val cause: LossCause,
-        public val retry: FailureFacts.Retry,
+        override val kind: FailureKind,
     ) : Broke {
-        public constructor(why: LossKind, cause: LossCause = LossCause.Unnamed) : this(why, cause, cause.redial)
+        public constructor(why: LossKind, cause: LossCause = LossCause.Unnamed) : this(
+            why,
+            cause,
+            when (cause) {
+                LossCause.Unnamed -> kindOf(why)
+                is LossCause.Failed -> cause.failure.kind
+            },
+        )
 
         override fun toString(): String =
             when (cause) {
                 LossCause.Unnamed ->
-                    if (retry === FailureFacts.Retry.NotAsIs) {
+                    if (kind is FailureKind.Declined.LoginNeeded) {
                         "Failure/End/Broke/Lost(why=$why, refusedForGood)"
                     } else {
                         "Failure/End/Broke/Lost(why=$why)"
@@ -87,7 +105,7 @@ public sealed interface End : Failure {
         public companion object {
             /** A link the authenticated peer ended for a reason that stays the same on every try. */
             @InternalOutcomeApi
-            public fun refusedForGood(why: LossKind): Lost = Lost(why, LossCause.Unnamed, FailureFacts.Retry.NotAsIs)
+            public fun refusedForGood(why: LossKind): Lost = Lost(why, LossCause.Unnamed, FailureKind.loginNeeded)
         }
     }
 
@@ -115,6 +133,9 @@ public sealed interface End : Failure {
 
         /** The offending bytes, bounded and owned; [Evidence.None] where there are none. */
         override val evidence: Evidence
+
+        /** [FailureKind.PeerBroken]: a leaf that is no broken rule of the peer says what it is instead. */
+        override val kind: FailureKind get() = FailureKind.peerBroken
     }
 
     /** The stream ended inside a frame of kind [at]: [receivedBytes] of [expectedBytes] arrived. */
@@ -123,14 +144,22 @@ public sealed interface End : Failure {
         public val expectedBytes: Long,
         public val receivedBytes: Long,
     ) : Broke {
+        override val kind: FailureKind get() = FailureKind.noConnection
+
         override fun toString(): String = "Failure/End/Broke/Truncated(at=$at, expectedBytes=$expectedBytes, receivedBytes=$receivedBytes)"
     }
 
-    /** A byte or count bound, [which], passed [bound] where the peer cannot be held to it. */
+    /**
+     * A byte or count bound, [which], of [bound] was passed. Its [kind] says who can do something: a bound that the caller of any protocol gives,
+     * as [Limit.MessageBytes], or on what this side sends, is [FailureKind.WrongCall]; one a protocol holds what arrives to is
+     * [FailureKind.PeerBroken].
+     */
     public class Overrun(
         public val which: Limit,
         public val bound: Long,
     ) : Broke {
+        override val kind: FailureKind get() = if (which.isOfTheCaller) FailureKind.wrongCall else FailureKind.peerBroken
+
         override fun toString(): String = "Failure/End/Broke/Overrun(which=$which, bound=$bound)"
     }
 
@@ -142,106 +171,46 @@ public sealed interface End : Failure {
     public class Threw(
         public val cause: Throwable,
     ) : Broke {
+        override val kind: FailureKind get() = FailureKind.unexpected
+
         override fun toString(): String = "Failure/End/Broke/Threw(cause=${cause::class.simpleName})"
     }
 }
 
 /** What is known of the failure behind an [End.Lost]. */
 public sealed interface LossCause {
-    /** What dialing again promises after this cause: what [End.Lost.retry] is, unless the peer refused for good. */
-    public val redial: FailureFacts.Retry
-
     /** Nothing but the [LossKind] is known, or it says all there is. */
     public object Unnamed : LossCause {
-        override val redial: FailureFacts.Retry get() = FailureFacts.Retry.Transient
-
         override fun toString(): String = "LossCause.Unnamed"
     }
 
-    /**
-     * The call that ended it failed with [failure], which is no [End]: the type has two leaves, one for each branch of [Failure] that
-     * is not an end, so a cause cannot hold an end, and a loss takes its [redial] from what its cause says, in this one place.
-     */
-    public sealed interface Failed : LossCause {
+    /** The call that ended it failed with [failure], which is no [End.Lost]: a loss behind a loss is the loss it began with. */
+    public class Failed private constructor(
         /** The failure that ended it. */
-        public val failure: Failure
+        public val failure: Failure,
+    ) : LossCause {
+        override fun toString(): String = "LossCause.Failed($failure)"
 
         public companion object {
-            /** [failure] as a cause, taking its advice on dialing again from its facts when it has them. */
-            public operator fun invoke(failure: Unavailable): Failed = ByUnavailable(failure)
-
-            /** [failure] as a cause: what cannot work as sent is not dialed again, unless its facts say that another network may answer. */
-            public operator fun invoke(failure: Rejected): Failed = ByRejected(failure)
+            /** [failure] as a cause; for an [End.Lost], its own cause. */
+            public operator fun invoke(failure: Failure): LossCause = if (failure is End.Lost) failure.cause else Failed(failure)
         }
     }
-
-    /**
-     * The call failed with [failure], which might work later: [redial] is what [failure] itself says of dialing again,
-     * [FailureFacts.Retry.NotAsIs] or [FailureFacts.Retry.Transient].
-     */
-    public class ByUnavailable(
-        override val failure: Unavailable,
-    ) : Failed {
-        @OptIn(InternalOutcomeApi::class)
-        override val redial: FailureFacts.Retry
-            get() =
-                if (failure.redialAdvice === FailureFacts.Retry.NotAsIs) FailureFacts.Retry.NotAsIs else FailureFacts.Retry.Transient
-
-        override fun toString(): String = "LossCause.Failed($failure)"
-    }
-
-    /**
-     * The call failed with [failure], which cannot work as sent: [redial] is [FailureFacts.Retry.NotAsIs], or
-     * [FailureFacts.Retry.OnNetworkChange] when [failure] says that of itself.
-     */
-    public class ByRejected(
-        override val failure: Rejected,
-    ) : Failed {
-        @OptIn(InternalOutcomeApi::class)
-        override val redial: FailureFacts.Retry get() = failure.redialAdvice
-
-        override fun toString(): String = "LossCause.Failed($failure)"
-    }
-}
-
-/** An [Unavailable] read back from a recording: no facts of its own, but the [advice] on dialing again the live one gave. */
-@InternalOutcomeApi
-public interface ReplayedUnavailable : Unavailable {
-    /** What the live failure said of dialing again. */
-    public val advice: FailureFacts.Retry
-}
-
-/** A [Rejected] read back from a recording: no facts of its own, but the [advice] on dialing again the live one gave. */
-@InternalOutcomeApi
-public interface ReplayedRejected : Rejected {
-    /** What the live failure said of dialing again. */
-    public val advice: FailureFacts.Retry
 }
 
 /**
- * What dialing again after this promises: [FailureFacts.Retry.OnNetworkChange] when its own facts, or what a recording kept of them, say
- * so, else [FailureFacts.Retry.NotAsIs]. A rejection promises no more than that, whatever else its facts say.
+ * Whether what this link was for can go on over another one. A link that is lost for what passes is that, and one that nobody can say more of
+ * than that it is gone; not one whose peer refused us, or was not proven, nor one that was wrong from the start. A file whose writing failed for
+ * what nobody can name (a sync that failed, say) is not written to again: what is in it is not known.
  */
 @InternalOutcomeApi
-public val Rejected.redialAdvice: FailureFacts.Retry
-    get() {
-        val said =
-            when (this) {
-                is FailureFacts -> retry
-                is ReplayedRejected -> advice
-                else -> FailureFacts.Retry.NotAsIs
-            }
-        return if (said === FailureFacts.Retry.OnNetworkChange) said else FailureFacts.Retry.NotAsIs
-    }
-
-/** What dialing again after this promises, as far as it says: its own facts, or what a recording kept of them. */
-@InternalOutcomeApi
-public val Unavailable.redialAdvice: FailureFacts.Retry
+public val End.Lost.anotherLinkMayDo: Boolean
     get() =
-        when (this) {
-            is FailureFacts -> retry
-            is ReplayedUnavailable -> advice
-            else -> FailureFacts.Retry.Transient
+        when (kind) {
+            is FailureKind.Offline, is FailureKind.NoConnection, is FailureKind.TooSlow, is FailureKind.Busy -> true
+            is FailureKind.Unexpected -> !why.isOfAFile
+            is FailureKind.NotSecure, is FailureKind.NeedsUser, is FailureKind.Declined -> false
+            is FailureKind.PeerBroken, is FailureKind.WrongCall, is FailureKind.Stopped -> cause === LossCause.Unnamed
         }
 
 /** The log line of a [End.Violated]: the full path, the code, the spec reference and the evidence size. */

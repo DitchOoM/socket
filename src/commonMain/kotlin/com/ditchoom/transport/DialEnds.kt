@@ -6,6 +6,8 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.ExperimentalSansIoApi
 
@@ -22,7 +24,7 @@ fun dialEnd(
         End.Threw(e)
     } else {
         when (val failure = e.failure) {
-            // A certificate that is not trusted is its own leaf: it ends the one dial, and says of a session's next what its reason does ([redial]).
+            // A certificate that is not trusted is its own leaf: it ends the one dial, and a session looks again, slowly.
             is TransportFailure.Tls.ServerCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
             is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Pin(failure.failure))
             is TransportFailure.Tls.ClientCertificateRejected, is TlsFault.CertificateInvalid ->
@@ -53,7 +55,7 @@ fun acceptEnd(e: Throwable): Failure =
 /**
  * How a link that threw [e] while open ended. Only an I/O failure ([TransportException]) is the link's; anything else
  * thrown is a bug here: `End.Threw` holding it. A TLS alert of the peer on the open link ends it as [TlsLoss] says:
- * the kind names the alert, and the end what trying again promises (TLS 1.3 sends a refused client certificate only after the dial returned).
+ * `why` names the alert, and the kind what it means (TLS 1.3 sends a refused client certificate only after the dial returned).
  * Every branch is listed, the TLS ones too: a failure added to the tree is a compile error here, not a quiet `Lost(Other)`.
  */
 @InternalSocketApi
@@ -70,16 +72,17 @@ fun linkEnd(e: Throwable): End =
             is TransportFailure.Timeout,
             is TransportFailure.Resource,
             is TransportFailure.Io,
-            -> End.Lost(LossKind.Other)
+            -> End.Lost(LossKind.Other, LossCause.Failed(failure))
         }
     }
 
 private fun closedEnd(failure: TransportFailure.Closed): End =
     when (failure) {
         is TransportFailure.Closed.ConnectionReset, is TransportFailure.Closed.BrokenPipe -> LinkFailures.peerReset
-        is TransportFailure.Closed.LinkLost -> End.Lost(failure.kind)
+        is TransportFailure.Closed.LinkLost -> End.Lost(failure.why)
         TransportFailure.Closed.EndUnconfirmed -> End.Lost(LossKind.EndUnconfirmed)
-        else -> End.Lost(LossKind.Other)
+        // Closed under its reader: to the reader the link is gone, and nothing is wrong with it.
+        else -> if (failure.kind is FailureKind.Stopped) End.Lost(LossKind.Other) else End.Lost(LossKind.Other, LossCause.Failed(failure))
     }
 
 internal fun tlsEnd(failure: TransportFailure.Tls): End =
@@ -104,5 +107,5 @@ internal fun tlsEnd(failure: TransportFailure.Tls): End =
         is TransportFailure.Tls.ServerCertificateRejected,
         is TransportFailure.Tls.ClientCertificateRejected,
         is TransportFailure.Tls.IdentityUnusable,
-        -> End.Lost(LossKind.Other)
+        -> End.Lost(LossKind.Other, LossCause.Failed(failure))
     }

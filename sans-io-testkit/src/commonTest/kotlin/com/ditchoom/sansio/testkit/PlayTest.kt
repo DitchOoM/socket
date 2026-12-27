@@ -9,8 +9,10 @@ import com.ditchoom.buffer.pool.openSegmentCount
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Handed
 import com.ditchoom.sansio.Mark
@@ -35,8 +37,11 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-private object NoRoute : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/NoRoute"
+@OptIn(ProtocolAuthor::class)
+private object NoRoute : Failure {
+    override val kind: FailureKind get() = FailureKind.noConnection
+
+    override fun toString(): String = "Failure/NoRoute"
 }
 
 private val RetryAfter50 = Reconnect.with(ReconnectDecide { _, _, now -> ReconnectDecision.retryAt(Nanos(now.raw + 50)) })

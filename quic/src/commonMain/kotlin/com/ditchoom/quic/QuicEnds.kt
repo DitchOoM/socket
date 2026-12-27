@@ -2,6 +2,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.WireCode
@@ -64,6 +65,9 @@ class QuicErrorCode internal constructor(
 ) : WireCode {
     override val wire: Long get() = error.code
     override val name: String get() = error.describe()
+
+    /** A server that takes no more connections says so (`CONNECTION_REFUSED`); any other close is no connection. */
+    override val kind: FailureKind get() = if (error is QuicError.ConnectionRefused) FailureKind.busy else FailureKind.noConnection
 
     override fun equals(other: Any?): Boolean = other is QuicErrorCode && other.error == error
 

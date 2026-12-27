@@ -12,10 +12,9 @@ import com.ditchoom.outcome.EvidenceReleased
 import com.ditchoom.outcome.Evidenced
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.describe
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.FieldIndexOutOfRange
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Limits
@@ -184,22 +183,19 @@ class HttpCoreTest {
         assertSame(HeadLimits.Default, HeadLimits.Default.within(Limits.Default))
     }
 
-    /** Compile tests: each `when` is an expression with no `else`. */
-    private fun later(why: HttpUnavailable): String =
+    /** A compile test: the `when` is an expression with no `else`. */
+    private fun said(why: HttpFailure): String =
         when (why) {
             is NotProcessed -> "not processed ${why.code.describe()}"
             is Later -> "${why.status} ${why.hint}"
             is NeitherConnected -> "neither ${why.http3} nor ${why.tcp}"
             is Silent -> "silent ${why.wait}"
-        }
-
-    private fun never(why: HttpRejected): String =
-        when (why) {
             is Refused -> "refused ${why.status}"
             is HeadTooLarge -> "head ${why.asked} > ${why.allowed}"
             is ResponseTooLarge -> "content > ${why.allowed.inWholeBytes}"
             is Undecodable -> "${why.cause}"
             is Unsupported -> "${why.version}"
+            is VersionNotSpoken -> "no ${why.version} there"
             is FieldNotAllowed -> "field ${why.name.text}"
             is LengthMismatch -> "length ${why.declared} != ${why.sent}"
             ExtendedConnectNotEnabled -> "extended CONNECT not enabled"
@@ -211,24 +207,19 @@ class HttpCoreTest {
         }
 
     @Test
-    fun failuresLandInOutcomesGroupsAndBranchExhaustively() {
-        fun text(f: Failure): String =
-            when (f) {
-                is Unavailable -> "later: ${if (f is HttpUnavailable) later(f) else "another's"}"
-                is Rejected -> "never: ${if (f is HttpRejected) never(f) else "another's"}"
-                is End -> "ended: $f"
-            }
-        assertEquals("later: not processed NONE", text(NotProcessed(EndCode.None)))
-        assertEquals("later: 503 After(2s)", text(Later(Status.ServiceUnavailable, RetryHint.After(2.seconds), Evidence.None)))
-        assertEquals("never: refused 404", text(Refused(Status.NotFound, Evidence.None)))
-        assertEquals("never: head 9 > 8", text(HeadTooLarge(HttpLimit.HeadBytes, 9, 8)))
-        assertEquals("never: content > 8", text(ResponseTooLarge(8.bytes, Evidence.None)))
-        assertEquals("never: interims > 100", text(TooManyInterimHeads(100)))
-        assertEquals("never: HTTP/1.0", text(Unsupported(HttpVersion.Http10)))
-        assertEquals("never: extended CONNECT not enabled", text(ExtendedConnectNotEnabled))
+    fun failuresHaveTheirKindAndBranchExhaustively() {
+        fun text(f: Failure): String = "${f.kind.retry}: ${if (f is HttpFailure) said(f) else "$f"}"
+        assertEquals("Soon: not processed NONE", text(NotProcessed(EndCode.None)))
+        assertEquals("After(2s): 503 After(2s)", text(Later(Status.ServiceUnavailable, RetryHint.After(2.seconds), Evidence.None)))
+        assertEquals("NotAsIs: refused 404", text(Refused(Status.NotFound, Evidence.None)))
+        assertEquals("NotAsIs: head 9 > 8", text(HeadTooLarge(HttpLimit.HeadBytes, 9, 8)))
+        assertEquals("NotAsIs: content > 8", text(ResponseTooLarge(8.bytes, Evidence.None)))
+        assertEquals("NotAsIs: interims > 100", text(TooManyInterimHeads(100)))
+        assertEquals("NotAsIs: HTTP/1.0", text(Unsupported(HttpVersion.Http10)))
+        assertEquals("NotAsIs: extended CONNECT not enabled", text(ExtendedConnectNotEnabled))
         val refused = IllegalArgumentException("not JSON")
-        assertEquals("never: $refused", text(Undecodable.WrongFormat(refused, Evidence.None)))
-        assertEquals("ended: ${End.WeFinished}", text(End.WeFinished))
+        assertEquals("NotAsIs: $refused", text(Undecodable.WrongFormat(refused, Evidence.None)))
+        assertEquals("NotAsIs: ${End.WeFinished}", text(End.WeFinished))
         assertEquals("Not Found(0x194)", Status.NotFound.describe())
     }
 

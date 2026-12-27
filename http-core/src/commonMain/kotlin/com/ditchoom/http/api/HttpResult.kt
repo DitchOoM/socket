@@ -15,12 +15,14 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.Undecodable
 import com.ditchoom.http.allowed
 import com.ditchoom.http.challenges
+import com.ditchoom.http.kindOf
 import com.ditchoom.http.location
 import com.ditchoom.http.retryAfter
+import com.ditchoom.http.wait
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Fields
 
@@ -37,7 +39,13 @@ public sealed interface HttpAnswered {
  * over it is exhaustive.
  */
 @ExperimentalHttpApi
-public sealed interface Unsuccessful
+public sealed interface Unsuccessful {
+    /**
+     * What to do about it, and what to say, in the words of every failure of the library. It does not say whether the server may have acted on
+     * the request: the case does ([HttpResult.NotSent] means no, [HttpResult.NoResponse] and an answer mean perhaps).
+     */
+    public val kind: FailureKind
+}
 
 /**
  * An [Unsuccessful] case that came from a response. It keeps the response's [head] (a copy in managed memory, valid for as long
@@ -59,6 +67,9 @@ public sealed interface HttpFailed :
 
     /** When the response said to ask again (`Retry-After`); [RetryHint.Unstated] when it did not say. Read from [head]. */
     public val retryAfter: RetryHint get() = head.retryAfter()
+
+    /** What the [status] says, with [retryAfter]. */
+    override val kind: FailureKind get() = kindOf(status, retryAfter.wait)
 }
 
 /**
@@ -86,7 +97,7 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
     public sealed interface Redirection :
         HttpResult<Nothing>,
         HttpFailed {
-        /** 304: the copy you hold is current. No move. */
+        /** 304: the copy you hold is current. No move, and nothing failed: its [kind] is `Declined` only because no new content came. */
         @Value
         public class NotModified internal constructor(
             override val head: ResponseHead,
@@ -112,6 +123,18 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
                     when (chain) {
                         is RedirectChain.Stopped -> chain.why
                         RedirectChain.None, is RedirectChain.Followed -> com.ditchoom.http.NotFollowed.TurnedOff
+                    }
+
+            override val kind: FailureKind
+                get() =
+                    when (val why = why) {
+                        com.ditchoom.http.NotFollowed.TurnedOff, com.ditchoom.http.NotFollowed.NotAutomatic -> FailureKind.declined
+                        com.ditchoom.http.NotFollowed.ToCleartext -> FailureKind.notSecure
+                        com.ditchoom.http.NotFollowed.RetryAfterTooLong -> FailureKind.busy(retryAfter.wait)
+                        com.ditchoom.http.NotFollowed.ContentNotRepeatable -> FailureKind.wrongCall
+                        com.ditchoom.http.NotFollowed.NoUsableLocation, com.ditchoom.http.NotFollowed.LocationRefused,
+                        com.ditchoom.http.NotFollowed.Loop, is com.ditchoom.http.NotFollowed.LimitReached,
+                        -> FailureKind.peerBroken
                     }
 
             // Not the location: it may hold a token, and a result is logged.
@@ -498,6 +521,9 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
     ) : HttpResult<Nothing>,
         HttpFailed {
         override val content: Evidence get() = why.evidence
+
+        /** [why]'s: the status was a success. */
+        override val kind: FailureKind get() = why.kind
     }
 
     /**
@@ -517,19 +543,22 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
             HttpAnswered,
             Unsuccessful {
             override val status: Status get() = head.status
+
+            /** [why]'s. */
+            override val kind: FailureKind get() = why.kind
         }
 
     /**
      * The request never left (nothing was written, or the peer said it did not act on it): sending it again is safe, whatever the method.
-     * Whether it is any use is [retry]: a text that is no URL, a client that was shut down or a refused address stay what they are.
+     * Whether it is any use is `kind.retry`: a text that is no URL, a client that was shut down or a refused address stay what they are.
      */
     @Value
     public class NotSent internal constructor(
         public val why: Failure,
     ) : HttpResult<Nothing>,
         Unsuccessful {
-        /** Whether, and when, the same call can succeed: [FailureFacts.Retry.NotAsIs] for one that never will as it is. */
-        public val retry: FailureFacts.Retry get() = retryOf(why)
+        /** [why]'s. */
+        override val kind: FailureKind get() = why.kind
     }
 
     /** The request left and no usable response came; the server may have acted on it, so sending it again may do it twice. */
@@ -538,8 +567,8 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         public val why: Failure,
     ) : HttpResult<Nothing>,
         Unsuccessful {
-        /** Whether, and when, the same call can get an answer. It does not say that sending it again is safe: that is the request's to say. */
-        public val retry: FailureFacts.Retry get() = retryOf(why)
+        /** [why]'s. It does not say that sending it again is safe: that is the request's to say. */
+        override val kind: FailureKind get() = why.kind
     }
 
     public companion object {
@@ -689,6 +718,9 @@ public sealed interface HttpResultOr<out T, out E> {
         HttpAnswered,
         Unsuccessful {
         override val status: Status get() = head.status
+
+        /** What the [status] says, with the answer's `Retry-After`. [error] says what it means to your service. */
+        override val kind: FailureKind get() = kindOf(status, head.retryAfter().wait)
     }
 }
 

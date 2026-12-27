@@ -8,7 +8,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts.Retry
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TlsAlert
@@ -28,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * A server that answers the client's hello with one fatal alert: on every platform the dial ends in [TlsFault.RefusedByPeer] with that
- * alert as a number, and trying again is what the one table (`TlsAlert.retryAfter`) says, the same as QUIC says of the same alert.
+ * alert as a number, and trying again is what the one table (`TlsAlert.kindIn`) says, the same as QUIC says of the same alert.
  * The class of the exception an engine puts around an alert decides nothing.
  */
 class TlsAlertContractTests {
@@ -48,7 +49,7 @@ class TlsAlertContractTests {
             Row(45, "expired certificate", Retry.NotAsIs),
             Row(70, "protocol version", Retry.NotAsIs),
             Row(40, "handshake failure", Retry.NotAsIs),
-            Row(80, "internal error of the peer", Retry.Transient),
+            Row(80, "internal error of the peer", Retry.Soon),
         )
 
     @Test
@@ -59,9 +60,9 @@ class TlsAlertContractTests {
                 val refused = assertIs<Unreachable>(dialToAServerAnsweringWith(row.alert), row.meaning)
                 val fault = assertIs<TlsFault.RefusedByPeer>(refused.why, "${row.meaning}: ${refused.why}")
                 assertEquals(TlsAlert(row.alert), fault.alert, row.meaning)
-                assertEquals<Retry>(row.retry, fault.retry, row.meaning)
+                assertEquals<Retry>(row.retry, fault.kind.retry, row.meaning)
                 // What the dial says of trying again is what the fault says.
-                assertEquals<Retry>(row.retry, refused.retry, row.meaning)
+                assertEquals<Retry>(row.retry, refused.kind.retry, row.meaning)
             }
         }
 }

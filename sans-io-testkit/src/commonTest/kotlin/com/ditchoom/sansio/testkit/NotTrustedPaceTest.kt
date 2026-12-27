@@ -4,9 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
@@ -26,10 +26,9 @@ import kotlin.test.assertTrue
  * and when the app asks. A clock the test holds, no network.
  */
 class NotTrustedPaceTest {
-    private object LoginPage : Rejected, FailureFacts {
-        override val state: FailureFacts.State get() = FailureFacts.State.NeverOpened
-        override val cause: FailureFacts.Cause get() = FailureFacts.Cause.Trust
-        override val retry: FailureFacts.Retry get() = FailureFacts.Retry.OnNetworkChange
+    @OptIn(ProtocolAuthor::class)
+    private object LoginPage : Failure {
+        override val kind: FailureKind get() = FailureKind.notSecure
     }
 
     private object Silent : MachineFactory {

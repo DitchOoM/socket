@@ -1,10 +1,11 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalOutcomeApi::class)
 
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.InternalOutcomeApi
+import com.ditchoom.outcome.anotherLinkMayDo
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LayerLane
 import kotlin.concurrent.atomics.AtomicBoolean
@@ -60,7 +61,7 @@ internal fun connectionEndOf(end: End): ConnectionEnd =
     when (end) {
         End.PeerFinished -> ConnectionEnd.PeerFinished
         is End.PeerReset, is End.PeerClosed -> ConnectionEnd.PeerReset
-        is End.Lost -> if (end.retry === FailureFacts.Retry.NotAsIs) ConnectionEnd.LostForGood(end.why) else ConnectionEnd.Lost(end.why)
+        is End.Lost -> if (end.anotherLinkMayDo) ConnectionEnd.Lost(end.why) else ConnectionEnd.LostForGood(end.why)
         is End.WeClosed, End.WeFinished, is End.WeReset -> ConnectionEnd.WeClosed
         else -> ConnectionEnd.Other
     }

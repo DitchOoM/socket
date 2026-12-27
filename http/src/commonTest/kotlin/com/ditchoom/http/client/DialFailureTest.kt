@@ -4,8 +4,8 @@ import com.ditchoom.http.NotProcessed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
@@ -20,9 +20,15 @@ import kotlin.test.assertSame
 @OptIn(ExperimentalCoroutinesApi::class)
 class DialFailureTest {
     /** A transport's own dial failures, as a transport declares them. */
-    private object Unreachable : Unavailable
+    @OptIn(ProtocolAuthor::class)
+    private object Unreachable : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 
-    private object Untrusted : Rejected
+    @OptIn(ProtocolAuthor::class)
+    private object Untrusted : Failure {
+        override val kind: FailureKind get() = FailureKind.declined
+    }
 
     private suspend fun TestScope.failureOf(
         end: Failure,

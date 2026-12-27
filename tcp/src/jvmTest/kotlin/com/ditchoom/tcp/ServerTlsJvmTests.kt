@@ -7,7 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -220,7 +220,7 @@ class ServerTlsJvmTests {
                 val refused = events.next<HandshakeRefused>()
                 val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(refused.failure).failure)
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
-                assertEquals(FailureFacts.Cause.Trust, why.cause)
+                assertEquals<FailureKind>(FailureKind.notSecure, why.kind)
                 jsse(server, presenting = client).dial(port).use { assertEquals("ok", it.roundTrip("ok")) }
             }
         }

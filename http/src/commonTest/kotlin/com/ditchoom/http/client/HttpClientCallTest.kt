@@ -29,9 +29,11 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.EvidenceLimits
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.TransferProgress
 import com.ditchoom.sansio.TransferState
 import com.ditchoom.sansio.TransferTotal
@@ -55,7 +57,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /** One call of the client from its request to its result: redirects, the stages, content lent to a block, content written beside the call. */
 class HttpClientCallTest {
-    private object Unreachable : Unavailable
+    @OptIn(ProtocolAuthor::class)
+    private object Unreachable : Failure {
+        override val kind: FailureKind get() = FailureKind.noConnection
+    }
 
     private class Oops : RuntimeException()
 

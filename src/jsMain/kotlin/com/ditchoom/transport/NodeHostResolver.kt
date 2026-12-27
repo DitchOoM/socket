@@ -31,7 +31,9 @@ private fun failureOf(code: String?): ResolveFailure =
     when (code) {
         "ENOTFOUND", "ENODATA" -> ResolveFailure.Unexplained
         "ETIMEOUT", "ETIMEDOUT", "EAI_AGAIN" -> ResolveFailure.TimedOut
-        "ECONNREFUSED", "ENETUNREACH" -> ResolveFailure.NoNetwork
+        "ENETUNREACH" -> ResolveFailure.NoNetwork
+        // The DNS server, or what stands in for it, refused: this device's network is there.
+        "ECONNREFUSED" -> ResolveFailure.Unexplained
         else -> ResolveFailure.Os(-1)
     }
 
@@ -42,3 +44,17 @@ private fun lookupAll(
 ) {
     nodeModule("dns").lookup(host, js("({ all: true, verbatim: true })"), callback)
 }
+
+/** The addresses of this host's interfaces that lead beyond it and its link; a browser does not tell. */
+internal actual suspend fun networkNow(): AskedOn {
+    if (!isNodeJs) return AskedOn.Unseen
+    val interfaces = nodeModule("os").networkInterfaces()
+    val literals =
+        (js("Object").values(interfaces) as Array<Array<dynamic>>)
+            .flatMap { it.asIterable() }
+            .filter { it.internal != true && !isLinkLocal(it.address as String) }
+            .map { it.address as String }
+    return AskedOn.DefaultNetwork(ipAddressesOf(literals).toSet())
+}
+
+private fun isLinkLocal(literal: String): Boolean = literal.startsWith("169.254.") || literal.lowercase().startsWith("fe80:")

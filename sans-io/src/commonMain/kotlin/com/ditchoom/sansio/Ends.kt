@@ -6,8 +6,6 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
 
 /**
  * How a stream over a link ends when the link came to [this]: the [End] itself, or an [End.Lost] that has the failure as its cause, for a
@@ -17,8 +15,7 @@ import com.ditchoom.outcome.Unavailable
 public fun Failure.asEnd(kind: LossKind = LossKind.Other): End =
     when (this) {
         is End -> this
-        is Unavailable -> End.Lost(kind, LossCause.Failed(this))
-        is Rejected -> End.Lost(kind, LossCause.Failed(this))
+        else -> End.Lost(kind, LossCause.Failed(this))
     }
 
 /**

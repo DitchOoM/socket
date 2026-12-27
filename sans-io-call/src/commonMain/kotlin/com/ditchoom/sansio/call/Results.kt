@@ -1,8 +1,9 @@
 package com.ditchoom.sansio.call
 
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.ExperimentalSansIoApi
 
 /**
@@ -72,12 +73,15 @@ public sealed class CallResult<out T> {
     }
 }
 
-/** Why a call of any protocol may work later, decided on this side. */
+/** Why a call of any protocol was not made, decided on this side. */
+@OptIn(ProtocolAuthor::class)
 @ExperimentalSansIoApi
-public sealed interface CallUnavailable : Unavailable
+public sealed interface CallFailure : Failure
 
 /** The call failed and was not retried: the [RetryBudget] its calls share is spent. */
 @ExperimentalSansIoApi
-public object RetryBudgetSpent : CallUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Call/RetryBudgetSpent"
+public object RetryBudgetSpent : CallFailure {
+    override val kind: FailureKind get() = FailureKind.busy
+
+    override fun toString(): String = "Failure/Call/RetryBudgetSpent"
 }

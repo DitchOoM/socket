@@ -287,7 +287,7 @@ when (failure) {
 The socket exceptions and `ConnectionFailureReason` are replaced by one sealed tree, `TransportFailure`, nested coarse to fine
 (`Closed`, `Connect`, `UnknownHost`, `Timeout`, `Resource`, `Tls`, `Io`), and one final exception that carries a leaf:
 `TransportException(failure)`. TCP's own cases are `TcpFailure` inside `TcpException`. Every leaf answers three facts
-(`FailureFacts` in `com.ditchoom.outcome`):
+(`FailureFacts` in `com.ditchoom.outcome`; **since 5.0.0-alpha16 one `kind` in their place**, see [Error handling](../core-concepts/error-handling.md)):
 
 - `state`: `NeverOpened`, `Ended(delivery)` or `StillUsable(delivery)`, with `delivery` one of `NotSent`, `SentNoAck`, `Acked`;
 - `cause`: `Peer`, `Network`, `Trust`, `Time`, `Caller`, `Local` or `Defect`;

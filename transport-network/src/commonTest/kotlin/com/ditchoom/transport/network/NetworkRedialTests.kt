@@ -17,9 +17,9 @@ import com.ditchoom.network.networkId
 import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Driven
@@ -199,10 +199,9 @@ class NetworkRedialTests {
         }
 
     /** What answers with a wrong certificate: a login page, on this network. */
-    private object LoginPage : Rejected, FailureFacts {
-        override val state: FailureFacts.State get() = FailureFacts.State.NeverOpened
-        override val cause: FailureFacts.Cause get() = FailureFacts.Cause.Trust
-        override val retry: FailureFacts.Retry get() = FailureFacts.Retry.OnNetworkChange
+    @OptIn(ProtocolAuthor::class)
+    private object LoginPage : Failure {
+        override val kind: FailureKind get() = FailureKind.notSecure
     }
 
     /** The first dial after [ms], and how long the session waited after it. */

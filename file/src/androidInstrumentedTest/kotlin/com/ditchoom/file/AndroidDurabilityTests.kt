@@ -68,7 +68,7 @@ class AndroidDurabilityTests {
             val dir = freshDir()
             val (process, said) = child(dir)
             try {
-                assertEquals("CHILD FileLock(path=$dir) / Failure/Unavailable/FileFailure.Locked(path=$dir)", said)
+                assertEquals("CHILD FileLock(path=$dir) / Failure/FileFailure.Locked(path=$dir)", said)
                 assertIs<FileFailure.Locked>(ask(dir))
             } finally {
                 process.destroyForcibly().waitFor()
@@ -77,7 +77,7 @@ class AndroidDurabilityTests {
             val (other, refused) = child(dir)
             other.destroyForcibly().waitFor()
             assertEquals(
-                "CHILD Failure/Unavailable/FileFailure.Locked(path=$dir) / Failure/Unavailable/FileFailure.Locked(path=$dir)",
+                "CHILD Failure/FileFailure.Locked(path=$dir) / Failure/FileFailure.Locked(path=$dir)",
                 refused,
             )
             mine.release()

@@ -4,9 +4,8 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
-import com.ditchoom.outcome.FailureFacts.Retry
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
@@ -20,8 +19,8 @@ import com.ditchoom.transport.sentByPeer
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /**
  * What a QUIC connect that ended on one TLS alert promises about trying again. The rows are this test's own copy of the rule (the
@@ -46,19 +45,19 @@ class QuicTlsAdviceTests {
             val dial = assertIs<Unreachable>(peerSent(alert), "alert $alert")
             val fault = assertIs<TlsFault.RefusedByPeer>(dial.why, "alert $alert")
             assertEquals(TlsAlert(alert), fault.alert)
-            val expected: Retry = if (alert in refusedForGood) Retry.NotAsIs else Retry.Transient
-            assertEquals<Retry>(expected, dial.retry, "peer alert $alert")
+            val expected: Retry = if (alert in refusedForGood) Retry.NotAsIs else Retry.Soon
+            assertEquals<Retry>(expected, dial.kind.retry, "peer alert $alert")
         }
     }
 
     @Test
     fun anAlertThisSideSentSaysWhatTheTableSaysToo() {
         for (alert in refusedForGood + mayPass) {
-            val expected: Retry = if (alert in refusedForGood) Retry.NotAsIs else Retry.Transient
+            val expected: Retry = if (alert in refusedForGood) Retry.NotAsIs else Retry.Soon
             when (val dial = weSent(alert)) {
                 // A certificate our library refused is the trust failure: never worth another try.
                 is Untrusted -> assertEquals(true, alert in listOf(42, 43, 44, 45, 46, 48), "alert $alert")
-                is Unreachable -> assertEquals<Retry>(expected, (dial as FailureFacts).retry, "local alert $alert")
+                is Unreachable -> assertEquals<Retry>(expected, dial.kind.retry, "local alert $alert")
                 else -> error("alert $alert: $dial")
             }
         }
@@ -72,15 +71,18 @@ class QuicTlsAdviceTests {
             val dial = assertIs<Unreachable>(peerSent(number), "alert $number")
             val fault = assertIs<TlsFault.RefusedByPeer>(dial.why, "alert $number")
             assertEquals(TlsAlert(number), fault.alert)
-            assertEquals<Retry>(TlsAlert(number).retryAfter(com.ditchoom.transport.TlsIoPhase.Handshake), dial.retry, "alert $number")
+            assertEquals(TlsAlert(number).kindIn(com.ditchoom.transport.TlsIoPhase.Handshake), dial.kind, "alert $number")
             assertEquals(TlsAlert(number).sentByPeer(com.ditchoom.transport.TlsIoPhase.Handshake), fault, "alert $number")
         }
     }
 
-    /** The peer's alert is no verdict that ends a session while the peer is not known: a connect answers no [Rejected] for any byte. */
+    /** The peer's alert is no verdict that ends a session while the peer is not known: a session dials on after any byte. */
     @Test
-    fun noAlertOfThePeerRejectsAConnect() {
-        for (number in 1..255) assertFalse(peerSent(number) is Rejected, "alert $number: ${peerSent(number)}")
+    fun noAlertOfThePeerEndsASession() {
+        for (number in 1..255) {
+            val dial = peerSent(number)
+            assertTrue(Reconnect.Exponential.decide(dial, 1, Nanos(0)).fold({ false }, { true }), "alert $number: $dial")
+        }
     }
 
     /** The refusal of our certificate by the server we checked: whether it came inside the dial or after it, a session decides the same. */
@@ -101,7 +103,7 @@ class QuicTlsAdviceTests {
     fun aRefusedClientCertificateEndsAStreamForGoodAsOnTcp() {
         for (number in listOf(42, 43, 44, 45, 46, 48, 49, 116)) {
             val end = assertIs<End.Lost>(QuicConnectionEnd.Refused.ClientCertificate(TlsAlert(number), "").asEnd(), "alert $number")
-            assertEquals<Retry>(Retry.NotAsIs, end.retry, "alert $number")
+            assertEquals<Retry>(Retry.NotAsIs, end.kind.retry, "alert $number")
             assertEquals(TlsAlert(number), assertIs<HeardAlert.Told>(TlsLoss.alertOf(end.why)).alert)
         }
         // The peer's close as it came, not known to be the server's word, is the ordinary close.

@@ -3,8 +3,10 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
@@ -23,10 +25,13 @@ import kotlinx.coroutines.withContext
  * Why no session was made: [failure] says. The session is the owner's: a connect that failed holds nothing. A failure of the
  * connection itself (unreachable, an untrusted certificate, an owner that ended) is the connection's own `Failure`, not this.
  */
+@OptIn(ProtocolAuthor::class)
 class WebTransportRejected(
     val failure: WebTransportFailure,
-) : Rejected {
-    override fun toString(): String = "Failure/Rejected/WebTransportRejected(failure=$failure)"
+) : Failure {
+    override val kind: FailureKind get() = failure.kind
+
+    override fun toString(): String = "Failure/WebTransportRejected(failure=$failure)"
 }
 
 /**

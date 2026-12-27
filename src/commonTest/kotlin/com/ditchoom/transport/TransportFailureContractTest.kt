@@ -15,10 +15,13 @@ import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
-import com.ditchoom.outcome.Delivery
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.UserAction
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
@@ -26,75 +29,24 @@ import com.ditchoom.sansio.testkit.contract.FailureTreeContract
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
-/** The shared failure-tree contract over every leaf of [TransportFailure], plus what each family's facts promise. */
+/** The shared failure-tree contract over every leaf of [TransportFailure], plus what each family's kinds promise. */
 class TransportFailureContractTest : FailureTreeContract() {
-    override val leaves: List<FailureFacts> = allLeaves()
+    override val leaves: List<Failure> = allLeaves()
 
-    override fun isOpenPhase(leaf: FailureFacts): Boolean {
-        val failure = leaf as TransportFailure
-        return when (failure) {
-            is TransportFailure.Connect,
-            is TransportFailure.Listen,
-            is TransportFailure.UnknownHost,
-            is TransportFailure.Timeout.Connect,
-            is TransportFailure.Timeout.CheckingAddress,
-            is TransportFailure.Timeout.Handshake,
-            is TransportFailure.Tls.NoApplicationProtocol,
-            is TransportFailure.Tls.CertificateHashPinning,
-            is TransportFailure.Tls.ServerCertificateRejected,
-            is TransportFailure.Tls.ClientCertificateRejected,
-            is TransportFailure.Tls.IdentityUnusable,
-            ClosedFault.NotConnected,
-            is IoFault.ConnectCancelled,
-            is IoFault.NoEphemeralPort,
-            is IoFault.PortUnavailable,
-            is IoFault.InvalidAddress,
-            IoFault.ConnectionNotCreated,
-            IoFault.ListenerNotConfigured,
-            is TlsFault.HandshakeFailed,
-            is TlsFault.CertificateInvalid,
-            is TlsFault.HandshakeTimedOut,
-            is TlsFault.SetupFailed,
-            is TlsFault.TrustStoreNotLoaded,
-            is TlsFault.ApplicationProtocolNotOffered,
-            TlsFault.ApplicationProtocolUnrecognised,
-            is TlsFault.NotATlsVersion,
-            is TlsFault.NotATlsWireVersion,
-            is TlsFault.CertificateTooLarge,
-            is TlsFault.ServerNameNotTaken,
-            -> true
-            // An alert of the peer in the handshake leaves no connection; on an open one it ends it.
-            is TlsFault.RefusedByPeer -> failure.phase == TlsIoPhase.Handshake
-            is TlsFault.RefusedByPeerAs -> failure.phase == TlsIoPhase.Handshake
-            is IoFault.Unmapped -> failure.site.isOpenPhase()
-            is IoFault.CallRejected -> failure.operation.isOpenPhase()
-            else -> false
-        }
-    }
+    override fun exceptionOf(leaf: Failure): Throwable = TransportException(leaf as TransportFailure)
 
-    override fun exceptionOf(leaf: FailureFacts): Throwable = TransportException(leaf as TransportFailure)
-
-    override fun messageOf(leaf: FailureFacts): String = (leaf as TransportFailure).description
+    override fun messageOf(leaf: Failure): String = (leaf as TransportFailure).description
 
     @Test
-    fun aResetThatRacesTheConnectNeverOpenedAndIsThePeers() {
-        val leaf = TransportFailure.Connect.ResetWhileConnecting(DIALED)
-        assertEquals(FailureFacts.State.NeverOpened, leaf.state)
-        assertEquals(FailureFacts.Cause.Peer, leaf.cause)
-        assertEquals(FailureFacts.Retry.Transient, leaf.retry)
-    }
-
-    @Test
-    fun aResetOfAnOpenConnectionEndedAndMayHaveBeenDelivered() {
-        val state = assertIs<FailureFacts.State.Ended>(TransportFailure.Closed.ConnectionReset().state)
-        assertEquals(Delivery.Undelivered.SentNoAck, state.delivery)
+    fun aResetSaysThatThereIsNoConnectionWheneverItCame() {
+        assertEquals<FailureKind>(FailureKind.noConnection, TransportFailure.Connect.ResetWhileConnecting(DIALED).kind)
+        assertEquals<FailureKind>(FailureKind.noConnection, TransportFailure.Closed.ConnectionReset().kind)
     }
 
     private fun notAllowed(why: DialRefusal) = TransportFailure.Connect.NotAllowed(ENDPOINT, why)
@@ -105,14 +57,16 @@ class TransportFailureContractTest : FailureTreeContract() {
             DialRefusal.NotPublic(IpKind.Private),
             DialRefusal.CloudInternal,
             DialRefusal.Stated("no"),
-            DialRefusal.CheckThrew(IllegalStateException()),
         )) {
-            assertEquals<FailureFacts.Cause>(FailureFacts.Cause.Local, notAllowed(why).cause, "$why")
-            assertEquals<FailureFacts.Retry>(FailureFacts.Retry.NotAsIs, notAllowed(why).retry, "$why")
+            assertEquals<FailureKind>(FailureKind.declined, notAllowed(why).kind, "$why")
         }
+        assertEquals<FailureKind>(
+            FailureKind.unexpected,
+            notAllowed(DialRefusal.CheckThrew(IllegalStateException())).kind,
+            "a check that threw said nothing",
+        )
         val unheard = notAllowed(DialRefusal.TranslationUnknown(ResolveFailure.TimedOut))
-        assertEquals<FailureFacts.Cause>(FailureFacts.Cause.Network, unheard.cause)
-        assertEquals<FailureFacts.Retry>(FailureFacts.Retry.OnNetworkChange, unheard.retry)
+        assertEquals<FailureKind>(FailureKind.noConnection, unheard.kind)
     }
 
     /** A session's plan dials on at its usual pace, 30 seconds at the most, after a refusal the network caused, and more and more slowly after the check's own. */
@@ -127,33 +81,34 @@ class TransportFailureContractTest : FailureTreeContract() {
         assertTrue(longest(DialRefusal.CloudInternal) in 5.minutes..10.minutes)
     }
 
+    /** Why a lookup had no answer: only the device itself says that it is offline. */
     @Test
-    fun aNameThatWasNeverAskedForIsWorthAnotherTryAndTheRestWaitsForTheNetwork() {
-        fun retry(why: ResolveFailure) = TransportFailure.UnknownHost.ResolveFailed(NAME, why).retry
-        assertEquals(FailureFacts.Retry.Transient, retry(ResolveFailure.NotAsked))
-        for (why in listOf(ResolveFailure.Unexplained, ResolveFailure.NoNetwork, ResolveFailure.TimedOut, ResolveFailure.Os(1))) {
-            assertEquals(FailureFacts.Retry.OnNetworkChange, retry(why), "$why")
+    fun aNameWithoutAnAnswerSaysWhatIsKnown() {
+        fun kind(why: ResolveFailure) = TransportFailure.UnknownHost.ResolveFailed(NAME, why).kind
+        assertEquals<FailureKind>(FailureKind.busy, kind(ResolveFailure.NotAsked))
+        assertEquals<FailureKind>(FailureKind.offline, kind(ResolveFailure.NoNetwork))
+        for (why in listOf(ResolveFailure.NotFound, ResolveFailure.Unexplained, ResolveFailure.TimedOut, ResolveFailure.Os(1))) {
+            assertEquals<FailureKind>(FailureKind.noConnection, kind(why), "$why")
         }
     }
 
+    /** A platform without a resolver has none tomorrow either: waiting for another network would be waiting for ever. */
     @Test
-    fun aLostLinkWaitsForTheNetworkOrABackoff() {
-        assertEquals(FailureFacts.Retry.OnNetworkChange, TransportFailure.Closed.LinkLost(LossKind.NetworkGone).retry)
+    fun aPlatformWithoutAResolverIsNoReasonToWaitForANetwork() {
+        val none = TransportFailure.UnknownHost.ResolveFailed(NAME, ResolveFailure.Unsupported)
+        assertEquals<FailureKind>(FailureKind.wrongCall, none.kind)
+        assertEquals<Retry>(Retry.NotAsIs, none.kind.retry)
     }
 
+    /** The network of this link went, and another may be there already (Wi-Fi to mobile data): the next dial says whether the device is offline. */
     @Test
-    fun aLostLinkOfEveryKindEndedWithItsCauseDerivedFromTheKind() {
-        listOf(LossKind.PeerUnanswered, LossKind.DestroyedByOs).forEach { kind ->
-            val leaf = TransportFailure.Closed.LinkLost(kind)
-            val cause = if (kind == LossKind.DestroyedByOs) FailureFacts.Cause.Local else FailureFacts.Cause.Network
-            assertEquals(cause, leaf.cause)
-            assertEquals(cause, TransportFailure.Connect.LinkLost(DIALED, kind).cause)
-            assertEquals(FailureFacts.Retry.OnNetworkChange, leaf.retry)
-            assertEquals(Delivery.Undelivered.SentNoAck, assertIs<FailureFacts.State.Ended>(leaf.state).delivery)
+    fun aLostLinkIsNoConnectionWhicheverWayItWasLost() {
+        for (why in listOf(LossKind.NetworkGone, LossKind.PeerUnanswered, LossKind.DestroyedByOs)) {
+            assertEquals<FailureKind>(FailureKind.noConnection, TransportFailure.Closed.LinkLost(why).kind, "$why")
+            assertEquals<FailureKind>(FailureKind.noConnection, TransportFailure.Connect.LinkLost(DIALED, why).kind, "$why")
         }
         assertEquals("PeerUnanswered", LossKind.PeerUnanswered.toString())
         assertEquals("DestroyedByOs", LossKind.DestroyedByOs.toString())
-        assertTrue(LossKind.PeerUnanswered != LossKind.DestroyedByOs)
     }
 
     @Test
@@ -164,23 +119,27 @@ class TransportFailureContractTest : FailureTreeContract() {
     }
 
     @Test
-    fun aConnectLinkLostIsThisDevicesWhenTheSystemDestroyedItAndIsRetriedWhenTheNetworkChanges() {
+    fun aConnectLinkLostIsEqualByItsKindAndKeepsThePlatformsWords() {
         val leaf = TransportFailure.Connect.LinkLost(DIALED, LossKind.DestroyedByOs, PlatformDetail.Text("errno=103"))
-        assertEquals(FailureFacts.State.NeverOpened, leaf.state)
-        assertEquals(FailureFacts.Cause.Local, leaf.cause)
-        assertEquals(FailureFacts.Cause.Network, TransportFailure.Connect.LinkLost(DIALED, LossKind.PeerUnanswered).cause)
-        assertEquals(FailureFacts.Retry.OnNetworkChange, leaf.retry)
         assertEquals(leaf, TransportFailure.Connect.LinkLost(DIALED, LossKind.DestroyedByOs, PlatformDetail.Text("errno=103")))
         assertTrue("errno=103" in leaf.description, leaf.description)
     }
 
+    /** Each names the switch, where there is one, and nothing of ours asks again before a person changed it. */
     @Test
-    fun everyWithheldAccessIsOursAndNeverRetriedAsItIs() {
+    fun everyWithheldAccessNamesWhatAPersonCanDo() {
+        val actions =
+            mapOf(
+                NetworkAccess.LocalNetwork to UserAction.AllowLocalNetwork,
+                NetworkAccess.CellularData to UserAction.AllowCellular,
+                NetworkAccess.WifiData to UserAction.AllowWifi,
+                NetworkAccess.SystemPolicy to UserAction.ChangeSystemPolicy,
+                NetworkAccess.RoutePolicy to UserAction.ChangeSystemPolicy,
+            )
         NetworkAccess.entries.forEach { access ->
             val leaf = TransportFailure.Connect.AccessDenied(DIALED, access)
-            assertEquals(FailureFacts.Cause.Local, leaf.cause, "$access")
-            assertEquals(FailureFacts.State.NeverOpened, leaf.state, "$access")
-            assertEquals(FailureFacts.Retry.NotAsIs, leaf.retry, "$access")
+            assertEquals<FailureKind>(FailureKind.needsUser(actions.getValue(access)), leaf.kind, "$access")
+            assertEquals<Retry>(Retry.AfterUser, leaf.kind.retry, "$access")
         }
     }
 
@@ -191,41 +150,13 @@ class TransportFailureContractTest : FailureTreeContract() {
         assertTrue(said.all { it.isNotBlank() })
     }
 
+    /** What nobody has named yet is the app's to report, never the user's to wait for. */
     @Test
-    fun anUntrustedCertificateIsNeverRetriedAsItIs() {
-        assertEquals(FailureFacts.Cause.Trust, TlsFault.CertificateInvalid(PlatformDetail.None).cause)
-        assertEquals(FailureFacts.Retry.NotAsIs, TlsFault.CertificateInvalid(PlatformDetail.None).retry)
-    }
-
-    @Test
-    fun theNewLeavesCarryTheFactsTheErrorMapNames() {
-        fun facts(
-            leaf: TransportFailure,
-            state: FailureFacts.State,
-            cause: FailureFacts.Cause,
-            retry: FailureFacts.Retry,
-        ) {
-            assertEquals(state, leaf.state, "$leaf")
-            assertEquals(cause, leaf.cause, "$leaf")
-            assertEquals(retry, leaf.retry, "$leaf")
-        }
-        val never = FailureFacts.State.NeverOpened
-        val at80 = LocalPort.At(Port(80))
-        facts(TransportFailure.Connect.OsTimedOut(DIALED), never, FailureFacts.Cause.Network, FailureFacts.Retry.Transient)
-        facts(TransportFailure.Connect.NoLocalPort(DIALED), never, FailureFacts.Cause.Local, FailureFacts.Retry.Transient)
-        facts(TransportFailure.Listen.AddressInUse(at80), never, FailureFacts.Cause.Local, FailureFacts.Retry.Transient)
-        facts(TransportFailure.Listen.AddressNotLocal(), never, FailureFacts.Cause.Local, FailureFacts.Retry.OnNetworkChange)
-        facts(TransportFailure.Listen.PermissionDenied(at80), never, FailureFacts.Cause.Local, FailureFacts.Retry.NotAsIs)
+    fun whatNobodyNamedIsUnexpectedWhereverItHappened() {
         SocketOperation.entries.forEach { site ->
-            val unmapped = IoFault.Unmapped(site, PlatformCode.Errno(1))
-            assertEquals(FailureFacts.Cause.Unknown, unmapped.cause, "$site")
-            assertEquals(FailureFacts.Retry.NotAsIs, unmapped.retry, "$site")
-            val rejected = IoFault.CallRejected(site, PlatformCode.Errno(1))
-            assertEquals(FailureFacts.Cause.Defect, rejected.cause, "$site")
-            assertEquals(FailureFacts.Retry.NotAsIs, rejected.retry, "$site")
-            assertEquals(unmapped.state, rejected.state, "$site")
+            assertEquals<FailureKind>(FailureKind.unexpected, IoFault.Unmapped(site, PlatformCode.Errno(1)).kind, "$site")
+            assertEquals<FailureKind>(FailureKind.unexpected, IoFault.CallRejected(site, PlatformCode.Errno(1)).kind, "$site")
         }
-        assertEquals(FailureFacts.State.NeverOpened, IoFault.Unmapped(SocketOperation.Connect, PlatformCode.Errno(1)).state)
         assertEquals(
             IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5)),
             IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5)),
@@ -240,10 +171,6 @@ class TransportFailureContractTest : FailureTreeContract() {
         assertEquals("Connection refused by peer: $DIALED", TransportException(TransportFailure.Connect.Refused(DIALED)).message)
     }
 }
-
-/** The calls that happen before a connection or a listener exists. */
-private fun SocketOperation.isOpenPhase(): Boolean =
-    this == SocketOperation.Connect || this == SocketOperation.Listen || this == SocketOperation.Open
 
 private val DIALED = Dialed.Target(Dial("h", 443))
 private val ENDPOINT = Dialed.Endpoint(SocketAddress(IpAddress("192.0.2.1"), Port(443)), Dial("h", 443))
