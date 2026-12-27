@@ -19,6 +19,7 @@ import com.ditchoom.buffer.pool.segmentsRunTotal
 import com.ditchoom.buffer.pool.segmentsRunWindow
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.io.chunk.KeptSlice
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
@@ -283,15 +284,15 @@ class PieceSource(
      * A reader that keeps [bytes] past its block gets the piece's own memory, not a copy, and the peer's credit for it goes back now:
      * a body kept whole must not hold shut the window it is still arriving through (RFC 9113 section 5.2). The run stays pinned, in a
      * slice of its own, until the segments are closed; the piece's [CreditedRun] pays its credit once, here, and its release later pays
-     * nothing. A piece that cannot pay early (no credit to pay, or memory not from a counted slice) is not handed over: the reader copies
-     * it, as before.
+     * nothing. A piece that cannot pay early (no credit to pay, or memory not from a counted slice) is not handed over, nor is one of a
+     * connection of whose read buffers readers keep so many already that it might have none left to read on: the reader copies it.
      */
     override fun handOver(bytes: ReadBuffer): ByteSegments? {
         if (bytes !is CreditedRun) return null
         val at = lentAt(bytes)
         if (at < 0) return null
         val unread = bytes.remaining()
-        if (unread == 0) return null
+        if (unread == 0 || (bytes is KeptSlice && !bytes.mayBeKept())) return null
         val handle = lentHandles[at]
         val index = lentRuns[at]
         val consumed = segmentsRunBytes(handle, index) - unread

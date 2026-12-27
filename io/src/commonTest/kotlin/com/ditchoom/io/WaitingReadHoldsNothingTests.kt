@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.chunk.ChunkMemory
 import com.ditchoom.io.chunk.FactoryChunkMemory
@@ -72,6 +73,36 @@ class WaitingReadHoldsNothingTests {
         ) = Unit
     }
 
+    /** Keeps every byte offered. */
+    private class Keeps : Machine {
+        val kept = ArrayList<ByteSegments>()
+
+        override fun onBytes(
+            input: Inlet,
+            mark: Mark,
+            now: Nanos,
+        ): Want {
+            kept.add(input.keep(input.bytes.remaining()))
+            return Want.More
+        }
+
+        override fun onFlush(
+            out: Outlet,
+            now: Nanos,
+        ): Next = Next.Idle
+
+        override fun onEnd(
+            end: Failure,
+            now: Nanos,
+        ) = Unit
+
+        fun text(at: Int): String {
+            var all = ""
+            kept[at].forEachRun { run -> for (i in run.position() until run.limit()) all += run[i].toInt().toChar() }
+            return all
+        }
+    }
+
     private class LazyLink : ByteLink {
         override val info: LinkInfo get() = LinkInfo.ByteStream
         override val readsWithoutBuffer: Boolean get() = true
@@ -95,11 +126,13 @@ class WaitingReadHoldsNothingTests {
         override suspend fun close() = Unit
     }
 
-    private class Rig {
+    private class Rig(
+        machine: Machine = ReadsAll,
+    ) {
         val memory = Counting(FactoryChunkMemory(BufferFactory.Default))
         val bounds = DriveBounds(chunkBytes = 1024, chunks = 4, maxMessageBytes = 4096, stagingBytes = 1024, maxQueuedSendBytes = 4096)
         val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory) { }
-        val lane = DriverLane(ReadsAll, LazyLink(), pool, memory, bounds, LaneWake { })
+        val lane = DriverLane(machine, LazyLink(), pool, memory, bounds, LaneWake { })
 
         /** The driver's timer on virtual time: every wake the lane asked for up to [to] happens, at its own time. */
         fun advanceTo(to: Long) {
@@ -107,11 +140,14 @@ class WaitingReadHoldsNothingTests {
         }
 
         /** One message of three bytes at [at]: the read is granted, its bytes arrive, the lane consumes them. */
-        fun message(at: Long) {
+        fun message(
+            at: Long,
+            text: String = "abc",
+        ) {
             advanceTo(at)
             assertEquals(DriverLane.Grant.Go, lane.grantRead(Nanos(at)))
-            lane.room.take().writeText("abc")
-            lane.reads.bytes(3)
+            lane.room.take().writeText(text)
+            lane.reads.bytes(text.length)
             lane.turn(DriverLane.READ, Nanos(at))
         }
 
@@ -139,6 +175,37 @@ class WaitingReadHoldsNothingTests {
         rig.lane.reads.bytes(3)
         rig.lane.turn(DriverLane.READ, Nanos(2))
         assertEquals(true, rig.pool.allHome, "every byte was consumed: the chunk went back")
+        rig.close()
+    }
+
+    /** What a machine keeps of many reads shares chunks. */
+    @Test
+    fun readsWhoseBytesAreKeptShareAChunk() {
+        val machine = Keeps()
+        val rig = Rig(machine)
+        rig.lane.start(Nanos(0))
+        // 100 bytes a read, 1024 a chunk: ten and a part fit, and less than a sixteenth is not read into.
+        for (i in 0 until 30) rig.message(i + 1L, "${i % 10}".repeat(100))
+        assertEquals(3, rig.memory.live, "3000 bytes kept in chunks of 1024")
+        for (i in 0 until 30) assertEquals("${i % 10}".repeat(100), machine.text(i), "read $i is as it came")
+        for (kept in machine.kept) kept.close()
+        assertEquals(true, rig.pool.allHome, "the lane holds none of them while it waits")
+        rig.close()
+    }
+
+    /** Once what was kept goes back, the chunk is the pool's: a read after that begins at its front. */
+    @Test
+    fun aChunkThatWentHomeIsReadIntoFromItsFront() {
+        val machine = Keeps()
+        val rig = Rig(machine)
+        rig.lane.start(Nanos(0))
+        rig.message(1, "a".repeat(600))
+        machine.kept[0].close()
+        assertEquals(true, rig.pool.allHome)
+        rig.message(2, "b".repeat(1024))
+        assertEquals(1, rig.memory.live)
+        assertEquals("b".repeat(1024), machine.text(1))
+        machine.kept[1].close()
         rig.close()
     }
 

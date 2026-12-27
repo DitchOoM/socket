@@ -2,6 +2,7 @@
     com.ditchoom.buffer.InternalBufferApi::class,
     InternalHttpApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.sansio.InternalSansIoApi::class,
     ExperimentalHttpApi::class,
 )
 
@@ -225,7 +226,7 @@ internal fun H2Server.beginData(
     return STEP_ON
 }
 
-// [n] octets of the frame's content: handed up as a kept piece, or dropped (credited already: when the frame began, or when its
+// [n] octets of the frame's content: handed up as kept pieces, or dropped (credited already: when the frame began, or when its
 // stream was reset).
 internal fun H2Server.readData(
     input: Inlet,
@@ -238,12 +239,13 @@ internal fun H2Server.readData(
         if (slot.expected.fitAfter(slot.received) == BodyFit.Exceeds) {
             b.position(b.position() + n)
             link.connConsumed += n
-            link.dataLeft -= n
             streamError(slot, H2Violation.Message.ContentLength)
             return H2Link.DATA_STOPPED
         }
-        slot.flow.held += n
-        slot.events.piece(input.keep(n, slot.flow.credit))
+        val flow = slot.flow
+        flow.handUp(input, n, offers) { slot.events.piece(it) }
+        // Reset by whoever took a piece: the exchange was told its end, and what came after goes back.
+        if (slot.reset == Owed.Yes) flow.handUpRest { it.close() }
     } else {
         b.position(b.position() + n)
     }
@@ -253,6 +255,8 @@ internal fun H2Server.readData(
 internal fun H2Server.endData(flags: Int): Int {
     val slot = dataSlot
     dataSlot = NoServerSlot
+    // The client's window is used up: whoever holds all of it may wait for just these.
+    if (slot.receiveWindow == 0L) slot.flow.handUpRest { slot.events.piece(it) }
     if (flags and END_STREAM != 0 && slot !== NoServerSlot && slot.receive == Receive.Body && slot.reset == Owed.No) {
         if (slot.expected.fitAtEnd(slot.received) != BodyFit.Fits) {
             streamError(slot, H2Violation.Message.ContentLength)

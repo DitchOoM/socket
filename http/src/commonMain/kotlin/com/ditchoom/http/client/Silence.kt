@@ -20,11 +20,19 @@ import kotlin.time.Duration.Companion.seconds
  * How long a call may see no progress before the client gives up on it. Silence, not total time: a call waits for the response head, for the
  * next piece of the response content, and for the server to take more of the request content, and every byte of THIS call that moves
  * restarts the wait (on HTTP/2 and HTTP/3 other calls' traffic, pings and a frame header that is not whole do not). Time in which the
- * application itself does not read, or does not give the next piece of its request, does not count; on HTTP/2 and HTTP/3
- * neither does time in which the answers it does not read fill the connection's window, for no call on that connection: it goes on once
- * some of them is read, and a call's silence is what adds up. The end is `HttpResult.NoResponse` of [com.ditchoom.http.Silent] (or, for content
+ * application itself does not read, or does not give the next piece of its request, does not count. Neither does time in which the answers
+ * it does not read keep the server from sending on the connection at all, for no call on it: on HTTP/3 when they fill the connection's
+ * window, on HTTP/2 only when they fill the memory the owner allows one (`TransportConfig.heldBytes`, lowered), on HTTP/1.1 when the call's own does
+ * while its request still goes out. It goes on once some of them
+ * is read, and a call's silence is what adds up. The end is `HttpResult.NoResponse` of [com.ditchoom.http.Silent] (or, for content
  * already begun, an incomplete one ending in `End.Lost(LossKind.CallSilent)`); HTTP/1.1 ends the connection, HTTP/2 and HTTP/3 reset only the
- * stream. After an upgrade or a CONNECT the protocol that took over sets its own. Connecting has its own budget.
+ * stream. After an upgrade or a CONNECT the protocol that took over sets its own.
+ *
+ * The clock starts when the request has its stream (HTTP/1.1: its connection), not before: a call that waits for a free connection, for the
+ * dial or for a stream another call has was never sent, and no server is silent about it. Those waits are bounded by
+ * [PoolLimits.wait], [ConnectLimit] and the application's own `withTimeout`. One wait before the stream is the server's: on HTTP/2 and HTTP/3,
+ * when no call has a stream of the connection and the server allows none all the same. After the limit such a call is
+ * `NotSent(Busy(HttpBusy.Streams))`: nothing of it was sent.
  *
  * An HTTP/3 server that stops the request's content (STOP_SENDING) still owes the answer, whatever its code, unless it says that the request
  * was not processed: the wait for it counts from the stop, as the client meets it at its next write, and goes silent as
@@ -128,6 +136,12 @@ internal sealed interface Wait {
 
     /** The application's next piece of the request. */
     object App : Wait
+
+    /**
+     * A stream of a connection it shares. No clock runs while another call has one, which ends one day. With none, only the server can end the
+     * wait, by allowing a stream: that is its silence, though nothing was sent.
+     */
+    object Stream : Wait
 
     /** The network, to take what there is of the request. */
     object Upload : Wait

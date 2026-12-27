@@ -1,4 +1,9 @@
-@file:OptIn(InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(
+    InternalHttpApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.sansio.InternalSansIoApi::class,
+    com.ditchoom.buffer.InternalBufferApi::class,
+)
 
 package com.ditchoom.http.h2
 
@@ -14,8 +19,10 @@ import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Backlog
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
@@ -26,27 +33,66 @@ internal enum class Send { Head, Content, Done }
 
 internal enum class Receive { Head, Body, Done }
 
-/** Where a flow's released octets go for the connection: credited as released, or already given back. */
-internal enum class ConnCredit { OnRelease, Returned }
-
 /**
  * One stream's octets handed up and not yet seen released. The caller's releases add to [credit] on any thread; the
  * lane takes them. Outlives its stream while pieces are held, so a late release never credits the stream after it.
  */
-internal class Flow {
+internal open class Flow {
     val credit = Credit()
     var held = 0L
-    var connection = ConnCredit.OnRelease
 
-    // Lane: gives back to the connection, once, every octet still held or released and not taken; later releases
-    // only count down [held].
-    fun returnAll(): Long {
-        if (connection == ConnCredit.Returned) return 0
-        connection = ConnCredit.Returned
-        // Handed up and not yet credited: released and untaken, or still held.
-        val owed = held
-        held -= credit.take().inWholeBytes
-        return owed
+    /** What of [held] the reader has had time to read, said to the inlet with each piece. */
+    val backlog = Backlog()
+    private var offer = 0
+    private var ofOffer = 0L
+
+    /** [n] octets that came in the lane's offer number [offer] are about to be handed up. */
+    fun grows(
+        n: Int,
+        offer: Int,
+    ) {
+        if (this.offer != offer) {
+            this.offer = offer
+            ofOffer = 0
+        }
+        backlog.unread = maxOf(0, held - credit.waiting.inWholeBytes - ofOffer)
+        held += n
+        ofOffer += n
+    }
+
+    /**
+     * The next [n] octets at the front of [input], which came in the lane's offer number [offer], go to [to] in pieces. The last of them may lie
+     * [gathered][Backlog.gathered] until more come, the reader has read on ([handUpDue]), or the content ends ([handUpRest]).
+     */
+    inline fun handUp(
+        input: Inlet,
+        n: Int,
+        offer: Int,
+        to: (ByteSegments) -> Unit,
+    ) {
+        grows(n, offer)
+        var left = n
+        while (left > 0) {
+            val taken = input.gather(left, backlog)
+            if (taken > 0) {
+                left -= taken
+                handUpDue(to)
+                continue
+            }
+            handUpRest(to)
+            val piece = input.keep(left, credit, backlog)
+            left -= piece.size.inWholeBytes.toInt()
+            to(piece)
+        }
+    }
+
+    inline fun handUpDue(to: (ByteSegments) -> Unit) {
+        if (backlog.isDue) to(backlog.handUp(credit))
+    }
+
+    /** Before anything else is said of the flow. */
+    inline fun handUpRest(to: (ByteSegments) -> Unit) {
+        if (backlog.gathered > 0) to(backlog.handUp(credit))
     }
 }
 

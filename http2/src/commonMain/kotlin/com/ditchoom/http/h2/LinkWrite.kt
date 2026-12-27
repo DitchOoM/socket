@@ -98,8 +98,8 @@ internal fun H2Link.writeControl(
         pongCount--
     }
     if (ping == PingState.Owed && !writeProbe(out, now)) return false
-    // Half the window owed back, as usual; or, once held pieces pin part of the window, as much owed as the peer has
-    // left, so the part they pin never stops the other streams.
+    // Half the window owed back, as usual; or, once pieces a server's handlers hold pin part of the window, as much owed as the peer
+    // has left, so the part they pin never stops the other streams.
     if (connConsumed > 0 && connConsumed >= minOf(settings.connectionWindow.inWholeBytes / 2L, connReceive)) {
         val w = out.buffer()
         if (w.remaining() < FRAME_HEADER + 4) return false

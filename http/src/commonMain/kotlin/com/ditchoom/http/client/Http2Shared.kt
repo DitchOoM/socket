@@ -112,6 +112,7 @@ internal class Http2Shared(
 
     // Lane only: the calls waiting for a stream, oldest first, and the requests whose head never left when the link ended.
     private val waiting = ArrayDeque<Call>()
+    private val lineQuiet = LineQuiet(quietFor)
     private var unsent: List<RequestUnfinished> = emptyList()
 
     private val quiet = Quiet(quietFor)
@@ -168,27 +169,11 @@ internal class Http2Shared(
 
     override suspend fun awaitSign() = sign.load().join()
 
-    private val room = AtomicReference<Room>(Room.Given(0))
+    private val room = ServersRoom()
 
-    /** Whether the server may send content on this connection at all, and how long in all it might not before that. */
-    private sealed interface Room {
-        class Given(
-            val shutFor: Long,
-        ) : Room
+    override fun peersTime(now: Nanos): Nanos = Nanos(room.serversTime(now.raw))
 
-        /** The calls' readers have not read a whole connection window: the server's time stands at [stands] since. */
-        class Shut(
-            val stands: Long,
-        ) : Room
-    }
-
-    override fun peersTime(now: Nanos): Nanos =
-        when (val room = room.load()) {
-            is Room.Given -> Nanos(now.raw - room.shutFor)
-            is Room.Shut -> Nanos(room.stands)
-        }
-
-    override fun givesRoom(): Boolean = room.load() is Room.Given
+    override fun givesRoom(): Boolean = room.isGiven()
 
     /**
      * Runs the connection in [scope] until its link ends; answers once the link is up, or why it never was.
@@ -275,15 +260,6 @@ internal class Http2Shared(
         takesNoMore()
     }
 
-    // The lane alone moves it.
-    private fun giveRoom(at: Nanos) {
-        val isShut = client.holdsServerBack()
-        when (val before = room.load()) {
-            is Room.Given -> if (isShut) room.store(Room.Shut(at.raw - before.shutFor))
-            is Room.Shut -> if (!isShut) room.store(Room.Given(at.raw - before.stands))
-        }
-    }
-
     private fun takesNoMore() {
         when (now.load()) {
             ConnectionStanding.Open, is ConnectionStanding.Suspect -> stands(ConnectionStanding.Draining)
@@ -300,10 +276,25 @@ internal class Http2Shared(
 
     /**
      * A call gives up on the server at [at]: when that said nothing for too long, it is asked for a sign of life, and nothing is lent until
-     * then. It is asked once until it sends a response's frame again, or [ASK_AGAIN] has passed ([Asking]).
+     * then. It is asked once until it sends a response's frame again, or [ASK_AGAIN] has passed ([Asking]). Not while nothing it sends is
+     * read: its answer would not be either.
      */
     private fun gaveUp(at: Nanos) {
+        if (!givesRoom()) return
         if (!asking.mayAsk(at) || !quiet.isTooLong(at)) return
+        askForSign(at)
+    }
+
+    /**
+     * Calls wait for a stream and the server says nothing: no limit of theirs runs, and those that have the streams may have none, so the
+     * connection itself asks whether the server is there. The waiting calls stay: they go on with its answer, or elsewhere without one.
+     */
+    private fun askForTheLine(at: Nanos) {
+        if (waiting.isEmpty() || !givesRoom() || !asking.mayAsk(at) || at.raw < lineQuiet.tooLongAt.raw) return
+        askForSign(at)
+    }
+
+    private fun askForSign(at: Nanos) {
         when (now.load()) {
             ConnectionStanding.Open -> {
                 asking = Asking.Asked(at)
@@ -317,6 +308,7 @@ internal class Http2Shared(
     /** Octets of any kind are a sign of life; only a response's frames allow another PING ([answeredSome]). */
     private fun heard(at: Nanos) {
         quiet.heard(at)
+        lineQuiet.from(at)
         when (now.load()) {
             is ConnectionStanding.Suspect -> stands(ConnectionStanding.Open)
             ConnectionStanding.Open, ConnectionStanding.Draining, is ConnectionStanding.Ended -> Unit
@@ -330,7 +322,7 @@ internal class Http2Shared(
     private fun takeAsks(at: Nanos) {
         while (true) {
             when (val ask = asks.tryReceive().getOrNull() ?: return) {
-                is Ask.Waits -> waiting.addLast(ask.call)
+                is Ask.Waits -> lineUp(ask.call)
                 is Ask.Leaves -> ask.call.givenUp(at)
                 Ask.Goodbye -> protocol.goodbye(session)
             }
@@ -366,11 +358,21 @@ internal class Http2Shared(
         }
     }
 
-    /** [next], and no later than the time the calls that wait on a suspect connection leave it. */
+    private fun lineUp(call: Call) {
+        if (waiting.isEmpty()) lineQuiet.from(turnAt)
+        waiting.addLast(call)
+    }
+
+    /** [next], and no later than the time the calls that wait leave a suspect connection, or ask an open one whether its server is there. */
     private fun orUntilTheyLeave(next: Next): Next {
-        val stands = now.load()
-        if (stands !is ConnectionStanding.Suspect || waiting.isEmpty()) return next
-        return protocol.noLaterThan(session, next, turnAt, stands.worthWaiting)
+        if (waiting.isEmpty()) return next
+        return when (val stands = now.load()) {
+            is ConnectionStanding.Suspect -> protocol.noLaterThan(session, next, turnAt, stands.worthWaiting)
+            // While this side holds the server back nothing is due: the next turn is the one that gives it room.
+            ConnectionStanding.Open ->
+                if (givesRoom()) protocol.noLaterThan(session, next, turnAt, asking.notBefore(lineQuiet.tooLongAt)) else next
+            ConnectionStanding.Draining, is ConnectionStanding.Ended -> next
+        }
     }
 
     private fun refuseWaiting() {
@@ -420,6 +422,19 @@ internal class Http2Shared(
         fun isTooLong(now: Nanos): Boolean = before + (if (owed == 0) 0 else now.raw - since) >= most
     }
 
+    /** Since when the server says nothing while calls wait for a stream: from the first of them, or its last word if that is later. Lane only. */
+    private class LineQuiet(
+        private val limit: Duration,
+    ) {
+        private var since = Nanos(0)
+
+        fun from(at: Nanos) {
+            since = at
+        }
+
+        val tooLongAt: Nanos get() = since.after(limit)
+    }
+
     /**
      * Whether the server may be asked for a sign of life: one PING until it sends HEADERS or DATA again, and then no sooner than
      * [ASK_AGAIN] after the PING that was sent. The first keeps a server that counts the PINGs that come with none of its own response
@@ -429,8 +444,13 @@ internal class Http2Shared(
     private sealed interface Asking {
         fun mayAsk(at: Nanos): Boolean
 
+        /** [time], or when it may be asked again if that is later. */
+        fun notBefore(time: Nanos): Nanos
+
         object May : Asking {
             override fun mayAsk(at: Nanos): Boolean = true
+
+            override fun notBefore(time: Nanos): Nanos = time
         }
 
         /** The PING of [since] was sent, and no HEADERS or DATA came since. */
@@ -438,6 +458,8 @@ internal class Http2Shared(
             private val since: Nanos,
         ) : Asking {
             override fun mayAsk(at: Nanos): Boolean = at.raw - since.raw >= ASK_AGAIN.inWholeNanoseconds
+
+            override fun notBefore(time: Nanos): Nanos = Nanos(maxOf(time.raw, since.after(ASK_AGAIN).raw))
         }
     }
 
@@ -460,7 +482,6 @@ internal class Http2Shared(
             turnAt = now
             if (input.bytes.hasRemaining()) heard(now)
             val want = inner.onBytes(input, mark, now)
-            giveRoom(now)
             stand()
             return want
         }
@@ -470,12 +491,14 @@ internal class Http2Shared(
             now: Nanos,
         ): Next {
             turnAt = now
+            // No window says this: an unread answer fills its own stream's and no other ([H2Client]).
+            room.look(out, now)
             if (!up.isCompleted) up.complete(Outcome.Ok)
             takeAsks(now)
             while (halfDone.isNotEmpty()) protocol.cancel(session, halfDone.removeAt(halfDone.lastIndex))
             admit(now)
+            askForTheLine(now)
             val next = inner.onFlush(out, now)
-            giveRoom(now)
             stand()
             return orUntilTheyLeave(next)
         }
@@ -577,6 +600,8 @@ internal class Http2Shared(
                 Phase.Placing, Phase.Admitted -> {
                     // The server owes something and nothing came: a call that never ran is as good a witness as one that did.
                     gaveUp(at)
+                    // It owes a stream: the line may be empty from here on, and nobody else would ask.
+                    askForTheLine(at)
                     waiting.remove(this).let { }
                     refused(NOT_PROCESSED)
                 }
@@ -594,6 +619,7 @@ internal class Http2Shared(
             HttpCalls.describe(into, Http2Protocol.SEND, request, content !== MessageContent.None, hiding)
 
         override fun run(now: Nanos) {
+            turnAt = now
             if (phase == Phase.Over) return passOver()
             // Only a call the line gave a place goes back to its head: one that came by itself is the newest and goes to the end.
             val fromHead = phase == Phase.Admitted
@@ -609,7 +635,7 @@ internal class Http2Shared(
             if (!fromHead && waiting.isNotEmpty()) {
                 // A stream freed since the line last looked is the line's, not the newcomer's.
                 passOver()
-                waiting.addLast(this)
+                lineUp(this)
                 return session.laneWake.wake()
             }
             val why =
@@ -644,7 +670,7 @@ internal class Http2Shared(
         /** The place of a call that asked nothing of the machine goes back: a replay asks nothing for it either. */
         private fun passOver() = session.giveBack(seq).let { }
 
-        private fun line(fromHead: Boolean) = if (fromHead) waiting.addFirst(this) else waiting.addLast(this)
+        private fun line(fromHead: Boolean) = if (fromHead) waiting.addFirst(this) else lineUp(this)
 
         override fun settled(outcome: OpResult) = Unit
 

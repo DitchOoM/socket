@@ -12,6 +12,10 @@ import kotlin.time.Duration.Companion.seconds
  * for a stream slot ([slotWait]), how long a body write waits for the peer's flow-control window ([writePolicy]), how long a call waits for
  * its response ([readPolicy]), and where the connection is pumped ([dispatcher]). Built from [Default] with one
  * `with…` per field.
+ *
+ * Answers that are not read hold up only their own streams: the connection's transport may hold what the windows of [settings] need, 130 MiB
+ * with the defaults. A `TransportConfig.heldBytes` its caller set below that stays the bound: once unread answers fill it, nothing of the
+ * connection is read until some of them is.
  */
 @ExperimentalHttpApi
 public class Http2Options private constructor(

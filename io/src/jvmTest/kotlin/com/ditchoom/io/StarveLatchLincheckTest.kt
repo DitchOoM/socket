@@ -1,7 +1,12 @@
+@file:OptIn(InternalBufferApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.sansio.InternalSansIoApi::class)
+
 package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.isolateSegmentTable
 import com.ditchoom.io.chunk.FactoryChunkMemory
 import com.ditchoom.io.chunk.ReceiveChunk
 import com.ditchoom.io.chunk.ReceiveChunkPool
@@ -11,6 +16,7 @@ import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertFailsWith
@@ -107,6 +113,53 @@ class AskOnceModel : StarveModel() {
     }
 }
 
+/**
+ * As [StarveLatchModel] for a lane that reads no more because too many pieces are unread: two are, one may be, and each is let go of on a
+ * thread of its own. No chunk comes back that the lane waits for.
+ */
+class PiecesStarveModel {
+    init {
+        isolateSegmentTable()
+    }
+
+    private val signal = LaneSignal()
+    private val latch = StarveLatch(signal)
+    private val pool = ReceiveChunkPool(1024, 1, FactoryChunkMemory(BufferFactory.managed())) { latch.recycled() }
+    private val chunk: ReceiveChunk = pool.acquire({ it }, { error("exhausted") }, { error("closed") })
+    private val pieces = List(2) { AtomicReference<ByteSegments?>(chunk.keepUnread(it, 1)) }
+    private val starved = AtomicBoolean()
+    private val parked = AtomicBoolean()
+    private val roused = AtomicInteger()
+    private val rouse = Rouse { roused.incrementAndGet() }
+    private val ask = GrantAsk { if (pool.takesPieces()) DriverLane.Grant.Go else DriverLane.Grant.Starved }
+
+    @Operation
+    fun readFirst() {
+        pieces[0].getAndSet(null)?.close()
+    }
+
+    @Operation
+    fun readSecond() {
+        pieces[1].getAndSet(null)?.close()
+    }
+
+    @Operation(nonParallelGroup = StarveModel.LANE)
+    fun lane() {
+        if (parked.get() && roused.get() == 0) return
+        parked.set(false)
+        roused.set(0)
+        starved.set(latch.ask(ask) == DriverLane.Grant.Starved)
+        if (starved.get() && signal.takeOrPark(rouse) == 0) parked.set(true)
+    }
+
+    @Validate
+    fun aStarvedLaneIsParkedOnlyWhileTooManyPiecesAreUnread() {
+        if (parked.get() && roused.get() == 0 && starved.get()) {
+            check(!pool.takesPieces()) { "lost wake-up: the lane is parked with ${pool.unreadNow} of ${pool.mostUnread} pieces unread" }
+        }
+    }
+}
+
 private fun starveOptions(): ModelCheckingOptions =
     ModelCheckingOptions()
         .iterations(0)
@@ -126,6 +179,23 @@ class StarveLatchLincheckTest {
     @Test
     fun aReleaseNeverLeavesAStarvedLaneParked() {
         starveOptions().check(StarveLatchModel::class.java)
+    }
+
+    @Test
+    fun aPieceReadNeverLeavesALaneParkedThatMayReadOn() {
+        ModelCheckingOptions()
+            .iterations(0)
+            .invocationsPerIteration(2000)
+            .addCustomScenario {
+                parallel {
+                    thread {
+                        actor(PiecesStarveModel::lane)
+                        actor(PiecesStarveModel::lane)
+                    }
+                    thread { actor(PiecesStarveModel::readFirst) }
+                    thread { actor(PiecesStarveModel::readSecond) }
+                }
+            }.check(PiecesStarveModel::class.java)
     }
 
     @Test

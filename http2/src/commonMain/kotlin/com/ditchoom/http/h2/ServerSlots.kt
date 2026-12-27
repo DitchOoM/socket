@@ -39,7 +39,7 @@ internal class ServerSlot : SendSide() {
     var resetCode: H2Code = H2Code.NoError
     var receiveWindow = 0L
     var consumed = 0L
-    var flow = Flow()
+    var flow = UploadFlow()
     var expected = BodyBound.None
     var received = 0L
 
@@ -51,6 +51,25 @@ internal class ServerSlot : SendSide() {
 
     // When the response began to wait for a window of a useful size, on the connection's clock; [NOT_STALLED] when it does not.
     var heldAt = NOT_STALLED
+}
+
+/** Where an [UploadFlow]'s released octets go for the connection: credited as released, or already given back. */
+internal enum class ConnCredit { OnRelease, Returned }
+
+/** The [Flow] of a request's content, whose octets count against the connection's window until they are released ([H2Link.connConsumed]). */
+internal class UploadFlow : Flow() {
+    var connection = ConnCredit.OnRelease
+
+    // Lane: gives back to the connection, once, every octet still held or released and not taken; later releases
+    // only count down [held].
+    fun returnAll(): Long {
+        if (connection == ConnCredit.Returned) return 0
+        connection = ConnCredit.Returned
+        // Handed up and not yet credited: released and untaken, or still held.
+        val owed = held
+        held -= credit.take().inWholeBytes
+        return owed
+    }
 }
 
 /** Whether the call layer's handler of one stream has returned. */

@@ -14,7 +14,9 @@ import com.ditchoom.http.RedirectChain
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.UrlParse
+import com.ditchoom.http.UrlProblem
 import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
@@ -22,6 +24,7 @@ import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.TransferProgress
@@ -118,7 +121,7 @@ public fun ConnectionScope.httpClient(settings: HttpSettings = HttpSettings.Defa
 public fun ConnectionScope.httpClientOn(
     settings: HttpSettings,
     reach: Reach,
-): HttpClient = httpClientOver(SocketDials(settings.connect.applyTo(config), settings.tls, reach, settings.heldBytes), settings)
+): HttpClient = httpClientOver(SocketDials(settings.connect.applyTo(config), settings.tls, reach, settings), settings)
 
 /** As [httpClient], each connection on a transport [to] makes, given where and with what TLS: what a test kit's run of an app gives it. HTTP/1.1. */
 @ExperimentalHttpApi
@@ -148,13 +151,46 @@ internal sealed interface Writing {
 
     class By(
         val writer: Writer,
-    ) : Writing
+        private val told: CallMeter,
+    ) : Writing {
+        private var came: Came = Came.Nothing
+
+        fun has(result: HttpResultOr<*, *>) {
+            came = Came.Result(result)
+        }
+
+        /** The writer is gone: the call's end is told now, what it came to or what the writer threw, whichever its caller gets. */
+        fun tell(how: Wrote) {
+            val came = came
+            if (how is Wrote.Threw) {
+                told.threw(how.error)
+            } else if (came is Came.Result) {
+                told.answered(came.result)
+            }
+        }
+    }
+
+    /** What the call that is written came to, until its writer is gone. */
+    sealed interface Came {
+        object Nothing : Came
+
+        class Result(
+            val result: HttpResultOr<*, *>,
+        ) : Came
+    }
+
+    /** The call has [result], which [told] hears at once, or as the writer [end]s. */
+    fun answered(
+        told: CallMeter,
+        result: HttpResultOr<*, *>,
+    ) = if (this is By) has(result) else told.answered(result)
 
     /** The call is over: the writer is gone when this returns, and what it threw is thrown here. */
     suspend fun end() {
         if (this !is By) return
         writer.end()
         val how = writer.wrote
+        tell(how)
         if (how is Wrote.Threw) throw how.error
     }
 }
@@ -227,23 +263,38 @@ internal class LentResponse(
 
     /** The block returned [value]: the call's success, unless a read of its content saw it cut. The call is given back; [finishWriting] follows. */
     fun <T> finished(value: T): HttpResult<T> {
-        val seen = exchange.content.seen
         writing = exchange.writing
-        val result =
-            if (seen is PieceInbox.Peer.Over &&
-                seen.end != End.PeerFinished
-            ) {
-                exchange.incomplete(seen.end)
-            } else {
-                HttpResult.Success(value, exchange.lentStatus)
-            }
+        val told = exchange.tracking
+        val result = resultOf(value)
         exchange.lentOver()
+        // The look stays here: nothing of a call nobody follows leaves this function but its result.
+        if (told !== CallMeter.Off) writing.answered(told, result)
         return result
+    }
+
+    private fun <T> resultOf(value: T): HttpResult<T> {
+        val seen = exchange.content.seen
+        return if (seen is PieceInbox.Peer.Over &&
+            seen.end != End.PeerFinished
+        ) {
+            exchange.incomplete(seen.end)
+        } else {
+            HttpResult.Success(value, exchange.lentStatus)
+        }
+    }
+
+    /** The block threw [error], or was cancelled with it: told before [left], which follows. */
+    fun threw(error: Throwable) {
+        val told = exchange.tracking
+        if (told !== CallMeter.Off) told.threw(error)
     }
 
     /** The block threw, was cancelled, or returned from the function around the call. As [finished]. */
     fun left() {
         writing = exchange.writing
+        val told = exchange.tracking
+        // Unless it threw, which was told: a block that returns from the function around the call ends it as one that returns its value does.
+        if (told !== CallMeter.Off) writing.answered(told, resultOf(Unit))
         exchange.lentOver()
     }
 
@@ -269,6 +320,9 @@ internal suspend inline fun <T> OpenedCall.reading(read: HttpResponse.() -> T): 
             val value =
                 try {
                     read(this).also { ran() }
+                } catch (e: Throwable) {
+                    threw(e)
+                    throw e
                 } finally {
                     if (!hasRun()) {
                         left()
@@ -287,7 +341,7 @@ private fun Caller.exchangeOf(
     to: Origin,
     target: RequestTarget,
     asked: Asked,
-    track: CallProgress,
+    track: CallMeter,
 ): Exchange {
     val by = if (asked.steps.isEmpty()) this else asked.steps.fold(this) { caller, step -> caller.after(step) }
     val exchange = by.begin(Routes.of(method), to)
@@ -309,7 +363,7 @@ private fun Caller.exchangeOf(
 private suspend fun Caller.filled(
     exchange: Exchange,
     content: HttpContent,
-    track: CallProgress,
+    track: CallMeter,
 ): Writing =
     when (content) {
         HttpContent.None -> Writing.Not
@@ -320,7 +374,7 @@ private suspend fun Caller.filled(
         is HttpContent.Streamed -> {
             val flow = Outflow(core.pipes.factory, core.dials.clock, track, content.total)
             exchange.building { exchange.streams(flow, content.contentType) }
-            Writing.By(Writer(flow, currentCoroutineContext(), content.write))
+            Writing.By(Writer(flow, currentCoroutineContext(), content.write), track)
         }
     }
 
@@ -335,7 +389,7 @@ internal suspend fun <T : Any> Caller.whole(
 ): HttpResult<T> {
     val content = asked.content
     // A content that is written says how far it is ([RequestBody.upload]), so its call counts even when nobody is told.
-    val progress = if (content is HttpContent.Streamed) track.counted() else track.follow()
+    val progress = if (content is HttpContent.Streamed) track.counted(core.dials.clock) else track.follow(core.dials.clock)
     val exchange = exchangeOf(method, to, target, asked, progress)
     // The common call has nothing beside it: one frame, one wait.
     if (content === HttpContent.None) return BuiltRequest(exchange).readResult(decoder)
@@ -347,6 +401,7 @@ internal suspend fun <T : Any> Caller.whole(
             writing.end()
             throw e
         }
+    if (writing is Writing.By) writing.has(result)
     writing.end()
     return result
 }
@@ -361,7 +416,7 @@ internal suspend fun Caller.open(
     track: CallTracking,
 ): OpenedCall {
     // A content that is written says how far it is ([RequestBody.upload]), so its call counts even when nobody is told.
-    val tracking = if (asked.content is HttpContent.Streamed) track.counted() else track.follow()
+    val tracking = if (asked.content is HttpContent.Streamed) track.counted(core.dials.clock) else track.follow(core.dials.clock)
     val exchange = exchangeOf(method, to, target, asked, tracking)
     // The common call sends nothing: no frame for it.
     val writing = if (asked.content === HttpContent.None) Writing.Not else filled(exchange, asked.content, tracking)
@@ -373,7 +428,10 @@ internal suspend fun Caller.open(
         throw e
     }
     val opened = exchange.lentOrOver(writing)
-    if (opened is OpenedCall.Over) writing.end()
+    if (opened is OpenedCall.Over) {
+        if (writing is Writing.By) writing.has(opened.result)
+        writing.end()
+    }
     return opened
 }
 
@@ -384,7 +442,7 @@ internal suspend fun Caller.open(
 ): OpenedCall =
     when (val url = request.url) {
         is UrlParse.Parsed -> open(request.method, url.url.origin, url.url.target, request.asked, track)
-        is UrlParse.Invalid -> OpenedCall.Over(HttpResult.notSent(BadUrl(url.problem)))
+        is UrlParse.Invalid -> OpenedCall.Over(notACall(url.problem, track))
     }
 
 internal suspend fun <T : Any> Caller.whole(
@@ -394,5 +452,23 @@ internal suspend fun <T : Any> Caller.whole(
 ): HttpResult<T> =
     when (val url = request.url) {
         is UrlParse.Parsed -> whole(request.method, url.url.origin, url.url.target, request.asked, decoder, track)
-        is UrlParse.Invalid -> HttpResult.notSent(BadUrl(url.problem))
+        is UrlParse.Invalid -> notACall(url.problem, track)
     }
+
+/** The result of a request whose URL is none, which whoever follows the call is told too. */
+private fun Caller.notACall(
+    why: UrlProblem,
+    track: CallTracking,
+): HttpResult<Nothing> = notSent(BadUrl(why), track)
+
+/** The result of a call that ends in [why] before it is one, which whoever follows it is told too. */
+internal fun Caller.notSent(
+    why: Failure,
+    track: CallTracking,
+): HttpResult<Nothing> {
+    val result = HttpResult.notSent(why)
+    val told = track.follow(core.dials.clock)
+    told.over(End.WeFinished)
+    told.answered(result)
+    return result
+}

@@ -69,7 +69,7 @@ internal interface H2Streams {
     /** A GOAWAY named [last]: the streams above it were not processed and end now. How many were cut. */
     fun goAwayCut(last: Int): Int
 
-    /** Takes the octets callers released since the last flush, before the connection's own credit is written. */
+    /** Takes the octets callers released since the last flush, before any credit is written. */
     fun collectCredit()
 
     /** The control frames the streams owe (RST_STREAM, stream WINDOW_UPDATE); false when [out] has no room yet. */

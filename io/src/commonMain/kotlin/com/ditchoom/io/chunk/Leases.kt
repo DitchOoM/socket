@@ -4,6 +4,7 @@ package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReleasedWhileInUse
 import com.ditchoom.buffer.StrictBorrows
@@ -92,6 +93,19 @@ class LeaseTable(
         val kept = slot.keeper.keep(bytes)
         slot.bytes = ReadBuffer.EMPTY_BUFFER
         return kept
+    }
+
+    /** As [retain], added to [kept], when the lender hands its memory over; false, and the bytes stay lent, when it would copy them. */
+    internal fun handOver(
+        lease: Long,
+        kept: MutableList<ByteSegments>,
+    ): Boolean {
+        val slot = slots.load()[indexOf(lease)]
+        if (slot.open != lease) throw LentAfterScope()
+        val keeper = slot.keeper
+        if (keeper !is HandsOver || !keeper.handOverTo(kept)) return false
+        slot.bytes = ReadBuffer.EMPTY_BUFFER
+        return true
     }
 
     fun end(lease: Long) {
@@ -225,17 +239,50 @@ fun interface LentKeeper {
     fun keep(bytes: ReadBuffer): ByteSegments
 }
 
+/** A lender that hands its memory over when it can. */
+internal interface HandsOver : LentKeeper {
+    /** Adds the unread bytes of what it lent to [kept] as they are; false, and nothing changes, when [keep] would copy them. */
+    fun handOverTo(kept: MutableList<ByteSegments>): Boolean
+}
+
 /**
- * A lender that cannot hand its memory over: the kept bytes are a copy, one buffer a piece from [memory], the link's injected
- * factory, and closing the segments gives that buffer back to it.
+ * A lender that cannot hand its memory over: the kept bytes are a copy in memory of the link's injected factory, and closing the segments gives
+ * that back. Where a factory answers more than was asked (a pool of 64 KiB runs), several copies are put into
+ * one buffer. One reader at a time.
  */
-internal fun copiesInto(memory: BufferFactory): LentKeeper =
-    LentKeeper { bytes ->
-        val copy = memory.allocate(bytes.remaining().bytes)
+internal class CopiesInto(
+    private val memory: BufferFactory,
+) : LentKeeper {
+    private var last: LastRun = LastRun.Nothing
+
+    private sealed interface LastRun {
+        data object Nothing : LastRun
+
+        class Of(
+            val run: SharedRun,
+        ) : LastRun
+    }
+
+    override fun keep(bytes: ReadBuffer): ByteSegments {
+        val copy = room(bytes.remaining())
         copy.write(bytes)
         copy.resetForRead()
-        byteSegmentsOfChunk(copy)
+        return byteSegmentsOfChunk(copy)
     }
+
+    private fun room(size: Int): PlatformBuffer {
+        val now = last
+        if (now is LastRun.Of) {
+            val at = now.run.next(size)
+            if (at != SharedRun.NONE) return now.run.part(at, size)
+        }
+        val whole = memory.allocate(size.bytes)
+        if (size > whole.capacity / 2) return whole
+        val run = SharedRun(whole, size)
+        last = LastRun.Of(run)
+        return run.part(0, size)
+    }
+}
 
 /** A lender that cannot hand its memory over and has no factory of its own: the kept bytes are a copy, in a heap buffer. */
 internal val CopiesLent: LentKeeper =

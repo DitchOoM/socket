@@ -132,6 +132,14 @@ internal class H2Link(
 
     // Flow control: what the peer may still send us, what we may still send it.
     var connReceive = settings.connectionWindow.inWholeBytes
+
+    /**
+     * Octets owed back to the peer for the connection. The two roles owe them at different times:
+     * - A client as the octets arrive ([H2Client.beginData]). Back pressure is each stream's own window, so an answer nobody reads never
+     *   stops another call; what is held is bounded by the windows of the streams this side opens ([H2Settings.mostHeld]).
+     * - A server as its handlers release them ([H2Server.collectCredit]). The peer opens the streams, so uploads nobody reads are at most
+     *   one connection window, and they stop the other uploads of that connection.
+     */
     var connConsumed = 0L
     var connSend = H2Settings.DEFAULT_WINDOW.toLong()
 

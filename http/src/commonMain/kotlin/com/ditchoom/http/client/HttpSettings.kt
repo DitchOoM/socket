@@ -196,7 +196,8 @@ public class HttpSettings private constructor(
     /** The most content one response may carry into a decoded value, in unpacked bytes when it came compressed. */
     public val maxContentBytes: ByteCount,
     /**
-     * The most memory an HTTP/1.1 connection fills ahead of a block that does not read; then the server waits. The owner's
+     * The most memory an HTTP/1.1 connection fills ahead of a block that does not read; then the server waits. An answer larger than that is
+     * kept all the same (`retainAll`, `retain()`): what a block keeps is its own to bound, by the limit it gives. The owner's
      * `TransportConfig.heldBytes` counts too when it is smaller. An HTTP/2 connection carries many calls, so each has its own bound there:
      * [H2Settings.streamWindow].
      */
@@ -344,8 +345,8 @@ public class HttpSettings private constructor(
     }
 
     /**
-     * These settings with an HTTP/1.1 connection holding at most [bytes] of memory for a slow block ([heldBytes]). It is held in whole reads
-     * (`IoTuning.readBufferSize`, 64 KiB), two at least: where little comes with each read, the content in it is less.
+     * These settings with an HTTP/1.1 connection holding at most [bytes] of memory for a slow block ([heldBytes]). It is held in read buffers
+     * (`IoTuning.readBufferSize`, 64 KiB), two at least.
      *
      * @throws HttpSettingOutOfRange when [bytes] is below 1.
      */

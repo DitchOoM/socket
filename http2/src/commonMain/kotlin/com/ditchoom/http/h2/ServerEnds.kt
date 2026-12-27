@@ -28,6 +28,8 @@ internal fun H2Server.completeRequest(
     slot: ServerSlot,
     trailers: Fields,
 ) {
+    slot.flow.handUpRest { slot.events.piece(it) }
+    if (slot.reset == Owed.Yes) return
     slot.receive = Receive.Done
     link.notePeerClosed(slot.id, reset = false)
     slot.contentEnded = Owed.Yes
@@ -77,8 +79,8 @@ internal fun H2Server.onReset(
     release(slot)
 }
 
-// The exchange did not go on: what the caller still holds of the request is the connection's again now (as the client's rule
-// on a stream's close), so a reset stream's pieces never hold the connection's window; their releases credit nothing.
+// The exchange did not go on: what the caller still holds of the request is the connection's again now (Netty's rule on a
+// stream's close), so a reset stream's pieces never hold the connection's window; their releases credit nothing.
 internal fun H2Server.endExchange(
     slot: ServerSlot,
     end: End,
@@ -89,6 +91,7 @@ internal fun H2Server.endExchange(
     watch.tell(Http2, Level.Warning) { link -> H2StreamEnded(Where.Stream(link, slot.id.toLong()), end, slot.received.bytes) }
     if (slot.contentEnded == Owed.No) {
         slot.contentEnded = Owed.Yes
+        slot.flow.handUpRest { to.piece(it) }
         to.contentEnded(end, Fields.Empty)
     }
     to.ended(end)
@@ -100,6 +103,8 @@ internal fun H2Server.collectCredit() {
         if (slot.id == 0) continue
         val flow = slot.flow
         val released = flow.credit.take().inWholeBytes
+        // After the credit was taken: a release that this does not see has the lane woken again.
+        flow.handUpDue { slot.events.piece(it) }
         if (released == 0L) continue
         flow.held -= released
         if (flow.connection == ConnCredit.OnRelease) link.connConsumed += released
@@ -159,7 +164,7 @@ internal fun H2Server.clear(slot: ServerSlot) {
     if (slot.flow.held != 0L) {
         // Pieces of this stream are still out: their flow waits for them, and the place takes a free one.
         heldFlows.add(slot.flow)
-        slot.flow = if (spareFlows.isEmpty()) Flow() else spareFlows.removeAt(spareFlows.size - 1)
+        slot.flow = if (spareFlows.isEmpty()) UploadFlow() else spareFlows.removeAt(spareFlows.size - 1)
     }
     slot.events = NoRequestEvents
     slot.content = MessageContent.None

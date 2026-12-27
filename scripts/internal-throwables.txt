@@ -53,6 +53,7 @@ tcp/StacklessFailure.jvm.kt:StacklessFailure defect never thrown itself, only as
 tcp/StacklessFailure.kt:StacklessFailure defect never thrown itself, only as the two above
 tcp/StacklessFailure.linux.kt:StacklessFailure defect never thrown itself, only as the two above
 tcp/AcceptedHandOff.kt:HandshakeTimedOut caught AcceptedHandOff.kt the accept answers a handshake that took too long
+root/CertificateNames.kt:NotForServer caught ChainVerdict.jvm.kt the connect answers that the certificate is not for the host
 tcp/JvmChainRejection.kt:RefusedChain carried JvmChainRejection.kt the peer's chain, suppressed inside the typed refusal
 tcp/NwStateTrace.kt:NwStateTimeline carried NWTcpConnection.kt the states of the connect, suppressed inside its typed failure
 tcp/ReadState.kt:ConcurrentRead defect a second reader on one connection
@@ -96,6 +97,8 @@ sans-io/RecordingReader.kt:TooBig caught RecordingReader.kt the reader answers a
 sans-io/FailureCodec.kt:RecordedCause carried FailureCodec.kt the words of a cause read back from a recording
 sans-io/LinkLane.kt:NoOfferToKeep defect bytes kept outside an offer
 sans-io/LinkLane.kt:NoTurnToWrite defect room asked for outside a turn
+sans-io/Backlog.kt:NothingGathered defect bytes handed up that no host gathered
+
 trace/TraceFormat.kt:TraceKindMalformed defect parse says IllegalArgumentException for a line it cannot read
 trace/TraceFormat.kt:TraceLineFieldCount defect parse says IllegalArgumentException for a line it cannot read
 trace/TraceFormat.kt:TracePathFamilyMalformed defect parse says IllegalArgumentException for a line it cannot read

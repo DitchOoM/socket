@@ -245,8 +245,13 @@ class NettyInteropTest {
         private val session: Session,
         private val head: RequestHead,
         private val content: MessageContent,
+        /** Until it is complete the pieces are held. */
+        private val reads: CompletableDeferred<Unit> = CompletableDeferred(Unit),
     ) : Op(),
         ResponseEvents<ReceivedHead> {
+        private val held = ConcurrentLinkedQueue<ByteSegments>()
+        val windowHeld = CompletableDeferred<Unit>()
+
         override fun save(into: CallBuilder) = Unit
 
         var seq = Seq(-1)
@@ -287,7 +292,13 @@ class NettyInteropTest {
             val b = content.view()
             bytes += b.remaining()
             if (body.length < 4096) body.append(b.readText(b.remaining()))
-            content.close()
+            held.add(content)
+            if (bytes >= H2Settings.Default.streamWindow.inWholeBytes) windowHeld.complete(Unit)
+            if (reads.isCompleted) letGo()
+        }
+
+        fun letGo() {
+            while (true) (held.poll() ?: return).close()
         }
     }
 
@@ -323,8 +334,9 @@ class NettyInteropTest {
         fun exchange(
             head: RequestHead,
             content: MessageContent = MessageContent.None,
+            reads: CompletableDeferred<Unit> = CompletableDeferred(Unit),
         ): Exchange {
-            val op = Exchange(factory, session, head, content)
+            val op = Exchange(factory, session, head, content, reads)
             session.reserve(op, { error("full") }, { error("ended $it") }) { op.seq = it }
             check(session.submit(op.seq) == Submit.Queued)
             return op
@@ -464,6 +476,22 @@ class NettyInteropTest {
             }
             val again = withTimeout(30.seconds) { c.exchange(get("/big")).done.await() }
             assertEquals(BIG.toLong(), again.bodyBytes, "a whole transfer after the cancelled one")
+            val last = c.close()
+            assertTrue(last !is End.Broke, "closed in order: $last")
+        }
+
+    @Test
+    fun aRequestBesideTwentyAnswersNobodyReadsIsAnsweredAndEachOfThemComesWhole() =
+        runBlocking {
+            val c = Connection(port)
+            val reads = CompletableDeferred<Unit>()
+            val paused = List(20) { c.exchange(get("/big"), reads = reads) }
+            for (one in paused) withTimeout(10.seconds) { one.windowHeld.await() }
+            val hello = withTimeout(10.seconds) { c.exchange(get("/hello")).done.await() }
+            assertEquals("hello", hello.body, "ended ${hello.end}")
+            reads.complete(Unit)
+            for (one in paused) one.letGo()
+            for (one in paused) assertEquals(BIG.toLong(), withTimeout(30.seconds) { one.done.await() }.bodyBytes)
             val last = c.close()
             assertTrue(last !is End.Broke, "closed in order: $last")
         }

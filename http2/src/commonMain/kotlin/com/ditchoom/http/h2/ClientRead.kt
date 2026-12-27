@@ -2,6 +2,7 @@
     com.ditchoom.buffer.InternalBufferApi::class,
     InternalHttpApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.sansio.InternalSansIoApi::class,
     ExperimentalHttpApi::class,
 )
 
@@ -83,45 +84,36 @@ internal fun H2Client.beginData(
     padded: Boolean,
     pad: Int,
 ): Int {
+    // The connection's credit for the frame, padding included: here, once, whatever becomes of its stream ([H2Link.connConsumed]).
+    link.connConsumed += length
     val slot = find(stream)
     var target: Slot = NoSlot
     val closed = closedKind(stream, slot)
     if (slot !== NoSlot && slot.receive != Receive.Done && slot.reset == Owed.No) {
         when {
-            slot.receive == Receive.Head -> {
-                link.connConsumed += length
-                streamError(slot, H2Violation.Message.UnexpectedData)
-            }
-            length > slot.receiveWindow -> {
-                link.connConsumed += length
-                streamError(slot, H2Violation.Flow.WindowExceeded)
-            }
+            slot.receive == Receive.Head -> streamError(slot, H2Violation.Message.UnexpectedData)
+            length > slot.receiveWindow -> streamError(slot, H2Violation.Flow.WindowExceeded)
             else -> {
                 slot.receiveWindow -= length
                 target = slot
             }
         }
     } else {
-        // A closed stream's DATA still spends the connection's window: credit it back as it is read (§6.9). That holds for a
-        // stream this side reset too (§5.1: frames in flight when it did are ignored), which is why only the streams the
-        // peer ended are answered below.
-        link.connConsumed += length
+        // Frames in flight when this side reset a stream are ignored (§5.1): only the streams the peer ended are answered.
         if (closed != CLOSED_NOT) {
             val step = closedFrame(stream, slot, closed)
             if (step != STEP_ON) return step
         }
     }
     if (target !== NoSlot && padded) {
-        // The pad-length octet and the padding are never handed up: credit them now.
-        link.connConsumed += 1 + pad
+        // The pad-length octet and the padding are never handed up: the stream's credit for them is owed now.
         target.consumed += 1 + pad
     }
     dataSlot = target
     return STEP_ON
 }
 
-// [n] octets of the frame's content: handed up as a kept piece, or dropped (credited already: when the frame began, or when its
-// stream was reset).
+// [n] octets of the frame's content: handed up as a kept piece, whose release credits the stream, or dropped.
 internal fun H2Client.readData(
     input: Inlet,
     n: Int,
@@ -132,13 +124,13 @@ internal fun H2Client.readData(
         slot.received += n
         if (slot.expected.fitAfter(slot.received) == BodyFit.Exceeds) {
             b.position(b.position() + n)
-            link.connConsumed += n
-            link.dataLeft -= n
             streamError(slot, H2Violation.Message.ContentLength)
             return H2Link.DATA_STOPPED
         }
-        slot.flow.held += n
-        slot.events.piece(input.keep(n, slot.flow.credit))
+        val flow = slot.flow
+        flow.handUp(input, n, offers) { slot.events.piece(it) }
+        // Reset by whoever took a piece: the exchange was told its end, and what came after goes back.
+        if (slot.reset == Owed.Yes) flow.handUpRest { it.close() }
     } else {
         b.position(b.position() + n)
     }
@@ -148,6 +140,8 @@ internal fun H2Client.readData(
 internal fun H2Client.endData(flags: Int): Int {
     val slot = dataSlot
     dataSlot = NoSlot
+    // The server's window is used up: whoever holds all of it may wait for just these.
+    if (slot.receiveWindow == 0L) slot.flow.handUpRest { slot.events.piece(it) }
     if (flags and END_STREAM != 0 && slot !== NoSlot && slot.receive == Receive.Body && slot.reset == Owed.No) {
         if (slot.expected.fitAtEnd(slot.received) != BodyFit.Fits) {
             streamError(slot, H2Violation.Message.ContentLength)

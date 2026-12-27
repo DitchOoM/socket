@@ -68,11 +68,23 @@ internal interface Placement {
     /** The request content has something new to offer. */
     fun contentReady()
 
-    /** The server's time at [now], as [com.ditchoom.http.ClientConnection.peersTime]: a connection of its own never holds it back. */
+    /** The server's time at [now], as [com.ditchoom.http.ClientConnection.peersTime]. */
     fun serversTime(now: Long): Long = now
 
     /** Whether the server has room, as [com.ditchoom.http.ClientConnection.givesRoom]. */
     fun givesRoom(): Boolean = true
+
+    /** Whether the attempt still needs a stream of a connection it shares: one of its own is its stream. */
+    fun needsStream(): Boolean = false
+
+    /** Whether another call has a stream of the connection: it ends one day, and this attempt goes on. */
+    fun othersRun(): Boolean = false
+
+    /** The server's time at which the last stream of another call ended. */
+    fun othersRanUntil(): Long = 0L
+
+    /** Ends an attempt that has no stream yet, as one that was never sent. */
+    fun noStreamCame() = Unit
 }
 
 /** The attempt has no connection yet. */
@@ -128,8 +140,11 @@ internal class Conn(
     private val protocol = Http1Session(settings.h1, memory, watch, hiding)
     val machine: H1Calls = protocol.client
 
+    /** Whether the server's answer is read: not while its block leaves it unread and the connection holds no more. */
+    val room = ServersRoom()
+
     /** Made with its recorder, when it has one, so a call made before the link is up is kept too. */
-    val session: Session = Session(protocol, replaying)
+    val session: Session = Session(RoomWatched(protocol, room), replaying)
     val lease = AtomicLong(FIRST_LEASE)
     val line = Line(this, pool).also { session.watchMoves(it) }
 
@@ -337,6 +352,7 @@ internal class Pool(
             if (isClosed) return CLOSED
             if (!permits.tryAcquire()) {
                 val call = into.id.raw
+                into.tracking.waits(CallWord.FOR_CONNECTION)
                 state.waiting.add(call)
                 try {
                     when (val w = limits.wait) {
@@ -416,6 +432,7 @@ internal class Pool(
                     }
                 if (slot.compareAndSet(current, conn)) {
                     dialled.incrementAndFetch()
+                    into.tracking.waits(CallWord.CONNECTING)
                     pumped(conn, transport)
                     into.lease.given(conn, Conn.FIRST_LEASE, FRESH)
                     conn.watch.tell(Http1, Level.Info) { link -> H1Lent(link, H1Reuse.Dialled) }

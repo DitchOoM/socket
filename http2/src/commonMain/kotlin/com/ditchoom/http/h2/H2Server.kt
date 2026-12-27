@@ -41,8 +41,8 @@ import com.ditchoom.sansio.Want
  * Its commands run on the lane; they only record what is owed, and [onFlush] writes it.
  *
  * - A well-formed request goes to [H2Requests.request], which answers where its content and its end go ([com.ditchoom.http.RequestEvents]);
- *   a malformed one is reset with PROTOCOL_ERROR (§8.1.1) and no handler is called. Content comes as kept pieces, no copy, and
- *   its credit goes back to the peer when the holder releases the piece.
+ *   a malformed one is reset with PROTOCOL_ERROR (§8.1.1) and no handler is called. Content comes as kept pieces, copied only when a
+ *   handler that does not read leaves the link short of memory, and its credit goes back to the peer when the holder releases the piece.
  * - [respond] gives the response (HEADERS, then the content as DATA as the peer's windows and the link's room allow, then its
  *   trailers); [interim] an informational head first; [reset] ends the stream with RST_STREAM instead of an answer.
  * - The server never pushes (RFC 9113 §8.4): no PUSH_PROMISE is sent, a client's SETTINGS_ENABLE_PUSH of 0 or 1 is accepted and
@@ -141,8 +141,11 @@ public class H2Server(
     internal var lastHandled = 0
     internal var turn = 0
 
-    internal val heldFlows = ArrayList<Flow>()
-    internal val spareFlows = ArrayList<Flow>()
+    internal val heldFlows = ArrayList<UploadFlow>()
+    internal val spareFlows = ArrayList<UploadFlow>()
+
+    // How often the lane offered bytes: what came in an earlier offer its handler has had time for ([Flow.grows]).
+    internal var offers = 0
 
     // The DATA frame being read: the stream its octets go to, [NoServerSlot] when they are dropped.
     internal var dataSlot: ServerSlot = NoServerSlot
@@ -274,7 +277,10 @@ public class H2Server(
         input: Inlet,
         mark: Mark,
         now: Nanos,
-    ): Want = link.onBytes(input, mark, now)
+    ): Want {
+        offers++
+        return link.onBytes(input, mark, now)
+    }
 
     override fun onFlush(
         out: Outlet,

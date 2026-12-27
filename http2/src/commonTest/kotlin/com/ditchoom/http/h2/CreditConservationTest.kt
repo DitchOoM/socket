@@ -22,8 +22,9 @@ import kotlin.test.assertTrue
 
 /**
  * Flow-control credit is conserved (RFC 9113 sections 5.2 and 6.9): after every step of any sequence of DATA (padded or not, whole or cut
- * anywhere), resets of either side, releases, and GOAWAY with DATA after it, what the peer may still send plus what is owed back to it plus
- * what the application holds is the window, on the connection and on every stream that still runs. And the peer, counting only what it
+ * anywhere), resets of either side (ours also from inside the call that hands a piece up), releases, and GOAWAY with DATA after it, what the peer may still send plus what is owed back to it plus
+ * what the application holds is the window, on every stream that still runs and on a server's connection. A client's connection counts
+ * nothing the application holds. And the peer, counting only what it
  * sent and the WINDOW_UPDATEs it read, has the same number.
  *
  * Each sequence is drawn from its seed, which a failure names.
@@ -204,8 +205,7 @@ class CreditConservationTest {
                 ) = Unit
             }
 
-        override fun heldOfConnection(): Long =
-            (client.slots.map { it.flow } + client.heldFlows).filter { it.connection == ConnCredit.OnRelease }.sumOf { it.held } + unread()
+        override fun heldOfConnection(): Long = 0
 
         private fun unread(): Long = if (link.inData != 0 && client.dataSlot !== NoSlot) link.dataLeft.toLong() else 0L
 
@@ -250,8 +250,12 @@ class CreditConservationTest {
         private inner class Content(
             private val stream: H2Stream,
         ) : RequestEvents {
+            // Now and then with the frame's content in hand, so while the machine is still in it.
             override fun piece(content: ByteSegments) {
                 held.add(content)
+                if (random.nextInt(20) != 0) return
+                said = "our reset of $stream as its piece came, after $said"
+                server.reset(stream, H2Code.Cancel)
             }
 
             override fun contentEnded(

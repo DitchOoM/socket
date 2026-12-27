@@ -1,8 +1,10 @@
 @file:OptIn(
+    com.ditchoom.sansio.InternalSansIoApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.io.InternalIoApi::class,
     com.ditchoom.transport.InternalSocketApi::class,
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+    InternalOutcomeApi::class,
 )
 
 package com.ditchoom.http.h2.client
@@ -34,8 +36,9 @@ import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.anotherLinkMayDo
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
@@ -50,6 +53,7 @@ import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.sansio.Unread
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.asEnd
@@ -287,7 +291,7 @@ internal class Http2Core(
             when {
                 end is End.PeerClosed -> NotProcessed(end.code)
                 // A peer that refused us for good refuses the next connection too: told as it is, so the request is not sent again.
-                end is End.Lost && end.retry !== FailureFacts.Retry.Transient -> end
+                end is End.Lost && !end.anotherLinkMayDo -> end
                 end === End.PeerFinished || end is End.Lost -> NotProcessed(EndCode.None)
                 else -> end
             }
@@ -304,6 +308,8 @@ internal class Http2Machines(
         session: Session,
         link: LinkAttempt,
     ): Machine = Http2LaneMachine(H2Client(core.options.settings, core.origin.scheme, core.memory, core.watch), core)
+
+    override val unread: Unread get() = core.options.settings.unreadOfClient
 
     override fun verdict(end: Failure): Failure = end
 }

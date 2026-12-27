@@ -75,7 +75,9 @@ value class Lent
         /**
          * Keeps every unread byte past the block, as [ByteSegments] the caller owns and must close (or write, which takes
          * them over). The link's own memory is handed over when it can let it go, so nothing is copied; otherwise the bytes
-         * are copied once. Lends nothing more after.
+         * are copied once. What is kept is the caller's to bound, never the link's: it reads on however much that is. So a link that holds
+         * its unread bytes in a bounded number of read buffers (HTTP/1.1, HTTP/2, a tunnel) hands over as many as half of those, and copies
+         * from then on until some are closed. Lends nothing more after.
          *
          * ```
          * val kept = socket.read { retain() }.orReturn { why -> return why }
@@ -83,6 +85,9 @@ value class Lent
          * ```
          */
         fun retain(): ByteSegments = Leases.retain(lease)
+
+        /** As [retain], added to [kept], when that copies nothing; false, and the bytes stay lent, when it would. */
+        internal fun handOverTo(kept: MutableList<ByteSegments>): Boolean = Leases.handOver(lease, kept)
 
         override fun toString(): String = if (Leases.isOpen(lease)) "Lent($remaining bytes)" else "Lent(over)"
 

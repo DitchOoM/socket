@@ -311,8 +311,9 @@ internal fun H2Link.readData(
     if (dataLeft > 0) {
         val n = minOf(dataLeft, b.remaining())
         if (n == 0) return STEP_MORE
-        if (streams.dataBytes(input, n) == DATA_STOPPED) return STEP_ON
+        // Counted before it is handed up: whoever resets the stream meanwhile gives back what is left of the frame, and these are the flow's.
         dataLeft -= n
+        if (streams.dataBytes(input, n) == DATA_STOPPED) return STEP_ON
         if (dataLeft > 0) return STEP_MORE
     }
     if (padLeft > 0) {

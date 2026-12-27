@@ -1,10 +1,11 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class, com.ditchoom.sansio.InternalSansIoApi::class)
 
 package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.chunk.FactoryChunkMemory
+import com.ditchoom.io.chunk.KeptMemory
 import com.ditchoom.io.chunk.ReceiveChunkPool
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
@@ -31,7 +32,7 @@ import kotlin.coroutines.resume
 
 /**
  * Pumps [session] over [link] until the link ends, and answers how. The link is closed when this returns, and on
- * cancellation, which is rethrown. Bounds come from [limits] and [chunkBytes] (one read's room), and all
+ * cancellation, which is rethrown. Bounds come from [limits] (what is held also from the session's windows, [KeptMemory]) and [chunkBytes] (one read's room), and all
  * of its memory from [memory], the transport's own.
  *
  * Three coroutines: the lane runs every turn of the machine and never waits on I/O; one reads, one writes, each
@@ -51,7 +52,14 @@ suspend fun drive(
     val bounds =
         DriveBounds(
             chunkBytes = chunk,
-            chunks = (limits.maxHeldBytes.inWholeBytes / chunk).coerceIn(2L, ReceiveChunkPool.MAX_CAPACITY.toLong()).toInt(),
+            chunks =
+                (
+                    KeptMemory.boundFor(
+                        limits,
+                        session.unread,
+                        chunk.toLong(),
+                    ) / chunk
+                ).coerceIn(2L, ReceiveChunkPool.MAX_CAPACITY.toLong()).toInt(),
             maxMessageBytes = minOf(limits.maxMessageBytes.inWholeBytes, Int.MAX_VALUE.toLong()),
             stagingBytes = STAGING_BYTES,
             maxQueuedSendBytes = limits.maxQueuedSendBytes.inWholeBytes,

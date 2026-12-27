@@ -1,4 +1,5 @@
 @file:OptIn(
+    com.ditchoom.sansio.InternalSansIoApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.io.InternalIoApi::class,
     com.ditchoom.transport.InternalSocketApi::class,
@@ -49,6 +50,7 @@ import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.sansio.Unread
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.after
@@ -316,6 +318,8 @@ internal class ServedMachines(
         session: Session,
         link: LinkAttempt,
     ): Machine = ServedMachine(H2Server(core.options.settings, core.memory, core.watch, core), core)
+
+    override val unread: Unread get() = core.options.settings.unread
 
     override fun verdict(end: Failure): Failure = end
 }

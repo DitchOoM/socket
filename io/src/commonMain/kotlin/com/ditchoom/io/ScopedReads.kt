@@ -1,8 +1,10 @@
 package com.ditchoom.io
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.managed
 import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.Failure
@@ -19,6 +21,9 @@ import kotlinx.coroutines.yield
 abstract class ScopedReads
     @InternalIoApi
     constructor() {
+        /** Where a verb of these reads joins small pieces it keeps: the factory [Lent.retain] copies into on this link, its injected one where it has one. */
+        open val keepsIn: BufferFactory get() = BufferFactory.managed()
+
         /** The bytes lent to the read that has the turn. */
         abstract val lent: Lent
 

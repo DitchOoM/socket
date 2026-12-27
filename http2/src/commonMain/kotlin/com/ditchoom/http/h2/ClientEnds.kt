@@ -30,7 +30,6 @@ internal fun H2Client.completeResponse(
 ) {
     slot.receive = Receive.Done
     link.notePeerClosed(slot.id, reset = false)
-    // The response is whole: what the caller still holds of it is credited to the connection as it is released.
     tellEnd(slot, End.PeerFinished, trailers)
     if (slot.stopped == Owed.Yes) {
         // RFC 9113 §8.1: the response is whole and the request is not: only this stream ends, without error.
@@ -70,8 +69,7 @@ internal fun H2Client.resetStream(
     slot.reset = Owed.Yes
     slot.resetCode = code
     if (dataSlot === slot) {
-        // The rest of the frame in progress is read and dropped: its window goes back to the connection now.
-        link.connConsumed += link.dataLeft
+        // The rest of the frame in progress is read and dropped.
         dataSlot = NoSlot
     }
 }
@@ -88,15 +86,11 @@ internal fun H2Client.dropContent(
     content.gone(end)
 }
 
-// The response did not complete: what the caller still holds of it is the connection's again now (Netty's rule on
-// a stream's close), so a reset stream's pieces never hold the connection's window; their releases credit nothing.
+// The response did not complete.
 internal fun H2Client.endExchange(
     slot: Slot,
     end: End,
-) {
-    link.connConsumed += slot.flow.returnAll()
-    tellEnd(slot, end, Fields.Empty)
-}
+) = tellEnd(slot, end, Fields.Empty)
 
 internal fun H2Client.tellEnd(
     slot: Slot,
@@ -107,18 +101,21 @@ internal fun H2Client.tellEnd(
     slot.receive = Receive.Done
     slot.events = NoEvents
     watch.tell(Http2, Level.Warning) { link -> H2StreamEnded(Where.Stream(link, slot.id.toLong()), end, slot.received.bytes) }
+    slot.flow.handUpRest { to.piece(it) }
     to.ended(end, trailers)
 }
 
-// Takes the octets callers released since the last flush: to the stream still reading them and to the connection.
+// Takes the octets callers released since the last flush, and gives them to the stream still reading them.
 internal fun H2Client.collectCredit() {
+    val placesBefore = placesOfEnded()
     for (slot in slots) {
         if (slot.id == 0) continue
         val flow = slot.flow
         val released = flow.credit.take().inWholeBytes
+        // After the credit was taken: a release that this does not see has the lane woken again.
+        flow.handUpDue { slot.events.piece(it) }
         if (released == 0L) continue
         flow.held -= released
-        if (flow.connection == ConnCredit.OnRelease) link.connConsumed += released
         if (slot.receive == Receive.Body && slot.reset == Owed.No) slot.consumed += released
     }
     var i = 0
@@ -126,7 +123,7 @@ internal fun H2Client.collectCredit() {
         val flow = heldFlows[i]
         val released = flow.credit.take().inWholeBytes
         flow.held -= released
-        if (flow.connection == ConnCredit.OnRelease) link.connConsumed += released
+        endedHeld -= released
         if (flow.held == 0L) {
             heldFlows[i] = heldFlows[heldFlows.size - 1]
             heldFlows.removeAt(heldFlows.size - 1)
@@ -135,7 +132,15 @@ internal fun H2Client.collectCredit() {
             i++
         }
     }
+    if (placesOfEnded() < placesBefore) placeFreed = Owed.Yes
 }
+
+// Answers that are over and not read take a stream's place for each whole window they hold: with that, what callers hold of a connection
+// stays under one window more than its streams could.
+private fun H2Client.placesOfEnded(): Long = endedHeld / settings.streamWindow.inWholeBytes
+
+/** Whether every stream the connection may run at once is taken. */
+internal fun H2Client.isFull(): Boolean = active + placesOfEnded() >= settings.maxConcurrentStreams || active >= link.peerMaxStreams
 
 internal fun H2Client.endAll(end: End) {
     for (slot in slots) {
@@ -155,6 +160,7 @@ internal fun H2Client.release(slot: Slot) {
     if (slot.flow.held != 0L) {
         // Pieces of this stream are still out: their flow waits for them, and the place takes a free one.
         heldFlows.add(slot.flow)
+        endedHeld += slot.flow.held
         slot.flow = if (spareFlows.isEmpty()) Flow() else spareFlows.removeAt(spareFlows.size - 1)
     }
     slot.id = 0

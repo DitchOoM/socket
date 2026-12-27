@@ -165,6 +165,9 @@ internal class Http2Peer(
 
     fun finish() = link.finish()
 
+    /** Whether the client's link has no memory left to read into, because of what its callers hold: the test sends nothing meanwhile. */
+    fun readsStarve(starved: Boolean) = link.starveReads(starved)
+
     /**
      * [count] frames built once, to be fed again and again ([feed]) with nothing allocated per feed: DATA of [bytes] octets on [stream]
      * when [type] is [DATA], WINDOW_UPDATE of [bytes] when it is [WINDOW_UPDATE].

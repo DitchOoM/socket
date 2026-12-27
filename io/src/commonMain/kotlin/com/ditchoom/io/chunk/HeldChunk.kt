@@ -59,6 +59,22 @@ internal class HeldChunk(
         }
     }
 
+    /**
+     * The reader waits for more behind what it holds. A read buffer of a connection that has a bounded number of them goes back first: the bytes the
+     * reader waits for may need it. They are copied, as they would be with the next bytes.
+     */
+    fun waitsForMore() {
+        val now = held
+        if (now !is Held.FromLink || now.bytes !is KeptSlice) return
+        val left = remaining
+        if (left == 0) return drop()
+        val own = staging.take(left * 2)
+        own.write(now.bytes)
+        own.resetForRead()
+        drop()
+        held = Held.Staged(own)
+    }
+
     private fun append(chunk: ReadBuffer) {
         val needed = remaining + chunk.remaining()
         val now = held

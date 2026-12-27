@@ -24,6 +24,7 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Lane
+import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.server.serveHttp3
@@ -344,6 +345,70 @@ class HeldContentVirtualTest {
             unread.forEach { it.reads() }
             pair.until { unread.all { it.over.isCompleted } }
         }
+    }
+
+    /**
+     * What unread answers do to the calls beside them today, with a first connection window of ten stream windows, as the defaults have it:
+     * nine leave room, and from the tenth on no call of the connection is answered until one of them is read. Over HTTP/2 they stop nobody.
+     */
+    @Test
+    fun tenUnreadAnswersInSmallWindowsStopTheConnectionUntilOneIsRead() {
+        val options = options(stream = 64.KiB, connection = 640.KiB)
+        connected(options, answers(256.KiB)) { pair, connection ->
+            val lane = lane(connection, options)
+            val unread = ArrayList<App>()
+            repeat(10) {
+                assertTrue(lane.givesRoom(), "beside $it unread answers the server may send")
+                unread.add(App().also { lane.begin(get("/"), MessageContent.None, it).let { } })
+                pair.runs(1.seconds)
+            }
+            assertFalse(lane.givesRoom())
+            val app = App().also { it.reads() }
+            lane.begin(get("/"), MessageContent.None, app).let { }
+            // Less than the minute after which this library's server gives up an answer nobody takes, which gives its credit back.
+            pair.runs(30.seconds)
+            assertEquals(0L, app.got, "nothing of it came")
+            unread[0].reads()
+            pair.until { app.over.isCompleted }
+            unread.forEach { it.reads() }
+            pair.until { unread.all { it.over.isCompleted } }
+        }
+    }
+
+    /** With the default windows of QUIC the connection's grows as the answers come, and twenty of them (20 MiB, twice the first window) stop nobody. */
+    @Test
+    fun twentyUnreadAnswersInTheDefaultWindowsStopNobody() = unreadAnswersStopNobody(20, options(), 2.MiB)
+
+    /** The windows an HTTP/3 client gets when its owner set none: the connection's is a stream's for each of a hundred calls from the start. */
+    @Test
+    fun ninetyEightUnreadAnswersInAClientsDefaultWindowsStopNobody() {
+        val clients = options().forHttp3Client()
+        assertEquals(100.MiB, clients.flowControl.initialMaxData)
+        assertEquals(1.MiB, clients.flowControl.initialMaxStreamDataBidiLocal)
+        unreadAnswersStopNobody(98, clients, 2.MiB)
+    }
+
+    /** A first connection window of a stream window for each of a hundred calls does not depend on that: the same small windows, 98 answers. */
+    @Test
+    fun aConnectionWindowForEveryStreamKeepsUnreadAnswersFromStoppingOthers() =
+        unreadAnswersStopNobody(98, options(stream = 64.KiB, connection = 6400.KiB), 256.KiB)
+
+    private fun unreadAnswersStopNobody(
+        count: Int,
+        options: QuicOptions,
+        content: ByteCount,
+    ) = connected(options, answers(content)) { pair, connection ->
+        val lane = lane(connection, options)
+        val unread = List(count) { App().also { lane.begin(get("/"), MessageContent.None, it).let { } } }
+        pair.runs(5.seconds)
+        assertEquals(count, unread.count { it.began.isCompleted }, "each has its stream")
+        val app = App().also { it.reads() }
+        lane.begin(get("/"), MessageContent.None, app).let { }
+        pair.until { app.over.isCompleted }
+        assertEquals(content.inWholeBytes, app.got)
+        assertTrue(lane.givesRoom())
+        unread.forEach { it.reads() }
+        pair.until { unread.all { it.over.isCompleted } }
     }
 
     /** What `ClientConnection.peersTime` says: it stands still while unread answers fill the connection's window, and goes on from there. */

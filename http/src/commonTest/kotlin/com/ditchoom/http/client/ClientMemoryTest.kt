@@ -520,10 +520,14 @@ internal class CountedMemory(
     var made = 0
         private set
 
+    /** The memory of the buffers [held]. */
+    var heldBytes = 0L
+        private set
+
     override fun allocate(
         size: ByteCount,
         byteOrder: ByteOrder,
-    ): PlatformBuffer = Counted(inner.allocate(size, byteOrder)).also { held++ }.also { made++ }
+    ): PlatformBuffer = Counted(inner.allocate(size, byteOrder)).also { held++ }.also { made++ }.also { heldBytes += it.capacity }
 
     private inner class Counted(
         private val buffer: PlatformBuffer,
@@ -534,7 +538,10 @@ internal class CountedMemory(
         override fun wrapped(): PlatformBuffer = buffer
 
         override fun freeNativeMemory() {
-            if (!freed) held--
+            if (!freed) {
+                held--
+                heldBytes -= buffer.capacity
+            }
             freed = true
             buffer.freeNativeMemory()
         }

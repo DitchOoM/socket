@@ -55,35 +55,61 @@ A call never throws because of the network. It answers an `HttpResult`:
 | `NoResponse` | the server may have acted on it: only you know whether to send it again |
 
 **Safe to send again and useful to send again are two things.** A text that is no URL is `NotSent`, and stays so however often you send it.
-`retry` on `NotSent` and `NoResponse` says whether asking again can help: `NotAsIs` when the same call fails the same way.
+Every result that is no success has a `kind`, one of eleven for the whole library: what to do, and what to say (see
+[Error handling](../core-concepts/error-handling.md)). `kind.retry` says whether asking again can help: `NotAsIs` when the same call fails the same way.
+**The kind never says that sending twice is safe; `NotSent` does.** For a payment read [the payment example](../core-concepts/error-handling.md#the-payment-ask-the-result-first) first.
 
 ```kotlin
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpClient
 import com.ditchoom.http.client.get
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 
 suspend fun greetingWithOneMoreTry(http: HttpClient): HttpResult<String> {
     val url = "https://api.example.com/greeting"
     val first = http.get(url, Bodies.Text)
-    if (first !is HttpResult.NotSent || first.retry == FailureFacts.Retry.NotAsIs) return first
+    if (first !is HttpResult.NotSent || first.kind.retry == Retry.NotAsIs) return first
     delay(1.seconds)
     return http.get(url, Bodies.Text)
 }
 ```
+
+What a status means, as a kind:
+
+| Status | `kind` |
+|---|---|
+| 401 | `Declined.LoginNeeded` |
+| 407, 511 | `NeedsUser(SignInToNetwork)`: the proxy's or the network's login, not your service's |
+| 408, 504 | `TooSlow` |
+| 423, 425, 429, 503, and 413 with a `Retry-After` | `Busy(wait)`: `Wait.AtLeast(time)` from `Retry-After`, `Wait.Unstated` without one |
+| 502 | `NoConnection`: the gateway has no connection to the server behind it |
+| 501, 505, 507, 510 | `Declined`: it cannot, or will not, do this |
+| 500 and every other 5xx | `PeerBroken` |
+| 404 and every other 4xx, and a redirect that was not followed | `Declined` |
 
 **Time.** A call on which nothing moves for 10 seconds ends as `Silent`: the server sent no byte of its answer, and the network took none of
 your request. It is not a limit for the whole call: an upload or a download may take any time while it moves, however large the buffer it was
 handed over in (at least 64 KiB must go within the limit). Change it with `HttpSettings.withSilence(Silence.After.of(…))`, or for one request
 with `HttpRequest.withSilence(…)`; `Silence.Off` switches it off. For a limit on the whole call put `withTimeout` around it: it throws
 `TimeoutCancellationException`, and does not say whether the request had left. Connecting has its own limit, of the owner's configuration
-(`TransportConfig.withConnectTimeout`). Cancelling a call ends only that call.
+(`TransportConfig.withConnectTimeout`), and so has the wait for a turn: the clock starts when the request has its connection and, on HTTP/2 and HTTP/3,
+its stream. Cancelling a call ends only that call.
 
 Only the server's time counts: while your block does something other than read, or your upload has not given its next piece, no clock runs. A
-call that waits for a free connection (six to one server on HTTP/1.1) has not begun: it waits until one is free, also when that takes longer than
-the silence limit. On HTTP/2 and HTTP/3, answers you hold without reading them can fill the window that all calls of a connection share (16 MiB
-on HTTP/2, 10 MiB at first on HTTP/3, with 1 MiB or more for each answer): the server then may send nothing to the other calls either, and no clock runs for them until you read on. Then it goes on from where it stood: a call ends once the server had room for the whole limit, in one go or in parts, and said nothing to it. If you keep bodies open for long, bound that wait with `PoolLimits.withWait` (see [Limits](#limits)) or put `withTimeout`
-around the call.
+call that waits for a free connection (six to one server on HTTP/1.1), or for a server that allows no more requests at once (HTTP/2, HTTP/3), has not begun: it waits
+until it is its turn, also when that takes longer than the silence limit. The one exception is a server that allows no request at all although none runs: nobody but the server
+can end that wait, so after the limit the call is `NotSent(Busy(HttpBusy.Streams))`. [`onState`](./transfer-progress.md#what-a-call-is-doing) shows such a call as `Queued`.
+
+An answer of any size can be kept whole with `body.retainAll(limit)`, or piece by piece with `retain()`: what you keep is yours, bounded by the limit
+you give, and the connection reads on.
+
+On HTTP/2 and HTTP/3 an answer you hold without reading it stops only its own call: the other calls of the connection go on, and
+their clocks run as always. Two things can still stop all calls of a connection until you read on. On HTTP/3, answers you read fast at first and
+then held: each may bring up to 64 MiB, and all of a connection 128 MiB. On HTTP/2, a `heldBytes` of your own that is less than the windows
+need. No clock runs for the other calls meanwhile. Then it goes on from where it stood: a call ends once the server had room for the whole limit, in one go or in parts, and said nothing to it. If you keep bodies open for long,
+bound that wait with `PoolLimits.withWait` (see [Limits](#limits)) or put `withTimeout` around the call.
 
 **Exceptions** come from your side only: what your block or your upload throws, a cancelled caller, and a request built wrongly
 (`HttpRequest.withField` with a line end in the value).
@@ -309,8 +335,8 @@ A request with a `Range` does not ask for compression, and an encoding the clien
 |---|---|---|
 | Content a decoder reads (`Bodies.Text`, JSON) | 8 MiB; more is `Unreadable(ResponseTooLarge)`, and the client stops reading there | `HttpSettings.withMaxContentBytes`, or a block, which has no limit |
 | Memory held for a block that does not read, HTTP/1.1 | 1 MiB for each connection, up to six to one server; then the server waits | `HttpSettings.withHeldBytes` |
-| The same, HTTP/2 | 1 MiB for each call, 16 MiB for each connection | `H2Settings.withStreamWindow`, `withConnectionWindow` |
-| The same, HTTP/3 | 1 MiB for each call and 10 MiB for each connection at first. QUIC gives more to those that read fast enough to need it, up to 64 MiB and 128 MiB, and a block that stops reading then holds that much | `QuicOptions.withFlowControl`: `withInitialMaxStreamDataBidiLocal`, `withInitialMaxData` at first, `withMaxStreamWindow`, `withMaxConnectionWindow` at the most |
+| The same, HTTP/2 | 1 MiB for each call, 101 MiB for each connection: `maxConcurrentStreams` (100) times `streamWindow` (1 MiB), and up to 1 MiB of answers that are whole. With the read buffers they lie in it is at most 130 MiB. The product follows your settings: a window of 8 MiB makes it 800 MiB, unless you allow fewer streams. At most 130,000 parts wait to be read: before that, small ones are joined, one copy of each. A whole answer you do not read keeps a call's place for each full MiB of it | `H2Settings.withStreamWindow`, `withMaxConcurrentStreams`; a `TransportConfig.withHeldBytes` below its default of 64 MiB bounds the connection too, and once held answers fill it, all its calls wait until you read |
+| The same, HTTP/3 | 1 MiB for each call and 100 MiB for each connection at first. QUIC gives more to those that read fast enough to need it, up to 64 MiB and 128 MiB, and a block that stops reading then holds that much | `QuicOptions.withFlowControl`: `withInitialMaxStreamDataBidiLocal`, `withInitialMaxData` at first, `withMaxStreamWindow`, `withMaxConnectionWindow` at the most |
 | Unpacked ahead of blocks that read a compressed answer | in addition to the packed bytes above: 32 KiB for each call, and 8 MiB for all calls of the client together, of which one call takes at most 1 MiB. Past that the next bytes stay packed until the block has read | `HttpSettings.withHeldBytes` for less than 1 MiB a call; the rest is fixed |
 | Compressed bytes in a row that unpack to nothing, read by a block | 1 MiB; more ends its `body` with `End.Overrun(HeldBytes, 1 MiB)`. `withHeldBytes` does not change it | fixed |
 | Work between two points of cancellation, unpacking | 64 KiB of packed bytes that become less, or 4 MiB of unpacked bytes: then others get a turn and a cancel or a timeout is seen | fixed |

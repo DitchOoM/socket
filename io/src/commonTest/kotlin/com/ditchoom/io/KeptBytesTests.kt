@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -348,5 +349,53 @@ class KeptBytesTests {
                 link(Pieces(ArrayDeque(listOf(piece(4, 1), piece(4, 5))))).readAll(6.bytes) { ran = true }.fold({ error("ran") }, { it })
             assertIs<End.Overrun>(failure)
             assertTrue(!ran)
+        }
+
+    /** The small pieces of a body are joined once it brought many. */
+    @Test
+    fun smallPiecesOfABodyAreJoined() =
+        runTest {
+            val open = openSegmentCount()
+            for (hands in listOf(true, false)) {
+                val memory = CountingFactory()
+                val kept =
+                    link(
+                        Pieces(ArrayDeque(List(4000) { piece(1, it) }), hands),
+                        memory,
+                    ).retainAll(1.MiB).fold({ it }, { error("$it") })
+                assertTrue(openSegmentCount() - open <= 32 + 4 + 1, "${openSegmentCount() - open} pieces hold 4000 octets")
+                assertTrue(memory.bytesAsked <= 3 * 4000, "${memory.bytesAsked} bytes hold 4000 octets")
+                assertEquals(List(4000) { it.toByte().toInt() }, kept.bytesRead(), "in order")
+                kept.close()
+                assertEquals(open, openSegmentCount(), "closing gave everything back")
+            }
+        }
+
+    /** Large and small ones in turn: nothing is out of order, what is joined fills its buffers, and a large one costs its size at most twice. */
+    @Test
+    fun smallPiecesBetweenLargeOnesAreJoinedInOrderAndWasteNothing() =
+        runTest {
+            val open = openSegmentCount()
+            val memory = CountingFactory()
+            val sizes = List(600) { if (it % 3 == 0) 1500 else 1 + it % 5 }
+            var at = 0
+            val all = sizes.map { size -> piece(size, at).also { at += size } }
+            val kept = link(Pieces(ArrayDeque(all)), memory).retainAll(1.MiB).fold({ it }, { error("$it") })
+            assertEquals(List(at) { it.toByte().toInt() }, kept.bytesRead(), "in order")
+            assertTrue(openSegmentCount() - open <= 32 + 2 * at / 1024, "${openSegmentCount() - open} pieces hold $at octets")
+            assertTrue(memory.bytesAsked <= 2 * at, "${memory.bytesAsked} bytes were copied into for $at octets")
+            kept.close()
+            assertEquals(open, openSegmentCount())
+        }
+
+    /** What was joined is let go of with the rest when the body does not fit. */
+    @Test
+    fun joinedPiecesGoBackWhenTheBodyIsOverTheLimit() =
+        runTest {
+            val open = openSegmentCount()
+            val large = link(Pieces(ArrayDeque(List(3000) { piece(1, it) })))
+            assertIs<End.Overrun>(large.retainAll(2000.bytes).fold({ error("kept") }, { it }))
+            assertEquals(open, openSegmentCount())
+            assertSame(PartAlreadyRead, large.retainAll(4000.bytes).fold({ error("the rest was told as everything") }, { it }))
         }
 }

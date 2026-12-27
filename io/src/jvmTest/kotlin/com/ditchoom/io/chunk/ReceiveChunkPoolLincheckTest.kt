@@ -51,6 +51,9 @@ abstract class PoolModel {
 
     protected abstract fun lendAndKeep(): String
 
+    /** The lane, which let go of [chunk], reads on into it: whether somebody still held it. */
+    protected abstract fun holdsAgain(chunk: Any): Boolean
+
     protected abstract fun releaseHolder(holder: Any)
 
     protected abstract fun releaseSlice(slice: Any)
@@ -66,6 +69,21 @@ abstract class PoolModel {
 
     @Operation(nonParallelGroup = LANE)
     fun acquire(): String = lendAndKeep()
+
+    /** The lane's last chunk, as [lendAndKeep] left it here. */
+    protected var last: Any? = null
+
+    // No answer, as below. Only for a chunk the lane let go of: while it holds it there is nothing to take again.
+    @Operation(nonParallelGroup = LANE)
+    fun readOn(
+        @Param(name = "chunk") chunk: Int,
+    ) {
+        val it = last ?: return
+        if (indexOf(it) != chunk || holders.get(chunk) != null) return
+        if (holdsAgain(it)) holders.set(chunk, it)
+    }
+
+    protected abstract fun indexOf(chunk: Any): Int
 
     // No answer: whether a holder was there to release depends on when the lane stored it, which is the model's
     // bookkeeping, not the pool's behaviour.
@@ -124,11 +142,16 @@ class ReceiveChunkPoolModel : PoolModel() {
                 buffers.compareAndSet(chunk.index, null, chunk.buffer)
                 slices.set(chunk.index, chunk.keep(0, 1))
                 holders.set(chunk.index, chunk)
+                last = chunk
                 "lent ${chunk.index}"
             },
             exhausted = { "exhausted" },
             closed = { "closed" },
         )
+
+    override fun holdsAgain(chunk: Any): Boolean = (chunk as ReceiveChunk).retainIfHeld()
+
+    override fun indexOf(chunk: Any): Int = (chunk as ReceiveChunk).index
 
     override fun releaseHolder(holder: Any) = (holder as ReceiveChunk).release()
 
@@ -179,6 +202,10 @@ class NaiveCloseModel : PoolModel() {
             }
         }
     }
+
+    override fun holdsAgain(chunk: Any): Boolean = false
+
+    override fun indexOf(chunk: Any): Int = (chunk as Chunk).index
 
     override fun releaseHolder(holder: Any) = drop(holder as Chunk)
 

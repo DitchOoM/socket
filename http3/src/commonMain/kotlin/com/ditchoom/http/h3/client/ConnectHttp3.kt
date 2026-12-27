@@ -7,6 +7,7 @@
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.address.Dialed
+import com.ditchoom.buffer.MiB
 import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -27,6 +28,7 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.ConnectionScope
@@ -50,14 +52,31 @@ import kotlinx.coroutines.withContext
  * stream the library resets itself carries an HTTP/3 code. A caller's own [IncomingStreams.Accept] and
  * [QuicAbortCodes] are kept. For [WebTransportTransport.On] datagrams are on and the client accepts bidirectional
  * streams too, which a server opens for a WebTransport session.
+ *
+ * The connection may bring [CALLS_WINDOW] before anything is read, unless the caller chose a window: a stream's window for each of 100 calls,
+ * so an answer nobody reads stops no other call. Not with WebTransport, whose server opens streams of its own: how many of those are
+ * unread is the server's doing, and the connection's window is what bounds them, as on a server.
  */
 internal fun QuicOptions.forHttp3Client(transport: WebTransportTransport = WebTransportTransport.Off): QuicOptions =
-    withHttp3AbortCodes().withWebTransportDatagrams(transport).let {
+    withHttp3AbortCodes().withWebTransportDatagrams(transport).withCallsWindow(transport).let {
         when (it.incomingStreams) {
             is IncomingStreams.Accept -> it
             IncomingStreams.ByRole, IncomingStreams.Refuse ->
                 it.withIncomingStreams(IncomingStreams.Accept(bidirectional = transport.clientBidirectionalLimit()))
         }
+    }
+
+private val CALLS_WINDOW = 100.MiB
+
+private fun QuicOptions.withCallsWindow(transport: WebTransportTransport): QuicOptions =
+    when (transport) {
+        WebTransportTransport.On -> this
+        WebTransportTransport.Off ->
+            if (flowControl.initialMaxData == FlowControl.Default.initialMaxData) {
+                withFlowControl(flowControl.withInitialMaxData(minOf(CALLS_WINDOW, flowControl.maxConnectionWindow.size)))
+            } else {
+                this
+            }
     }
 
 /**

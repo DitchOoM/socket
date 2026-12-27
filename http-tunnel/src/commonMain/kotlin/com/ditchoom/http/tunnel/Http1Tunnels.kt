@@ -1,4 +1,5 @@
 @file:OptIn(
+    com.ditchoom.sansio.InternalSansIoApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.io.InternalIoApi::class,
     com.ditchoom.buffer.InternalBufferApi::class,
@@ -288,7 +289,7 @@ internal class Tunnelled(
         now: Nanos,
     ): Want {
         val n = input.bytes.remaining()
-        if (n > 0) pipe.deliver(input.keep(n))
+        if (n > 0) pipe.deliver(input.keepForReader(n))
         if (mark == Mark.Finished) pipe.readsEnded(End.PeerFinished)
         return Want.More
     }

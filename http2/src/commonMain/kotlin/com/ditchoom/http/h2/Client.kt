@@ -75,11 +75,11 @@ import kotlin.time.Duration.Companion.nanoseconds
  *   [MessageContent] as the server's flow-control windows and the link's room allow, as DATA, and its trailers as a
  *   last HEADERS. The response goes to [ResponseEvents]: interim heads, the final head, content as kept pieces (no
  *   copy), then [End.PeerFinished] with its trailers.
- * - Flow control (§5.2, §6.9) follows the caller: a piece's octets are credited back to its stream and the connection
- *   when the caller releases it, or keeps it past its read (`CreditedRun.payCreditNow`, which the release then does not repeat), on any
- *   thread, not when it is handed up. A caller holding one stream's pieces stops
- *   that stream at its window; the others run on. A stream reset or refused with pieces still held gives their
- *   connection credit back at once; a response read whole gives it back as its pieces are released.
+ * - Flow control (§5.2, §6.9) follows the caller on each stream: a piece's octets are credited back to its stream when the caller
+ *   releases it, or keeps it past its read (`CreditedRun.payCreditNow`, which the release then does not repeat), on any thread, not when
+ *   it is handed up. A caller holding one stream's pieces stops that stream at its window. The connection's credit goes back as octets
+ *   arrive, so no caller stops another's stream. What callers hold is below [H2Settings.mostHeld]: a response that ended and is still
+ *   held takes a stream's place for each whole window of it.
  * - Streams run at once up to the server's SETTINGS_MAX_CONCURRENT_STREAMS and [H2Settings.maxConcurrentStreams];
  *   beyond that [send] answers [H2Open.Busy]. Server push is refused (SETTINGS_ENABLE_PUSH = 0).
  * - A GOAWAY ends every stream above its last-stream-id with `End.PeerReset(H2Code.RefusedStream)`: the server
@@ -193,6 +193,13 @@ public class H2Client(
     internal val heldFlows = ArrayList<Flow>()
     internal val spareFlows = ArrayList<Flow>()
 
+    // The octets still held in [heldFlows], and whether so many of them came back that a stream's place is free again.
+    internal var endedHeld = 0L
+    internal var placeFreed = Owed.No
+
+    // How often the lane offered bytes: what came in an earlier offer its reader has had time for ([Flow.grows]).
+    internal var offers = 0
+
     // The DATA frame being read: the stream its octets go to, [NoSlot] when they are dropped.
     internal var dataSlot: Slot = NoSlot
 
@@ -301,7 +308,7 @@ public class H2Client(
         // The peer finished its direction: no answer will come, so nothing is written (the finish frees every place before the lane is told).
         if (link.peerFinished == Owed.Yes) return H2Open.Closed
         if (nextId > MAX_STREAM_ID) return H2Open.Closed
-        if (active >= settings.maxConcurrentStreams || active >= link.peerMaxStreams) return H2Open.Busy
+        if (isFull()) return H2Open.Busy
         val slot = freeSlot()
         val id = nextId
         nextId += 2
@@ -323,7 +330,6 @@ public class H2Client(
                 maxOf(settings.streamWindow.toIntClamped(), H2Settings.DEFAULT_WINDOW).toLong()
             }
         slot.consumed = 0
-        slot.flow.connection = ConnCredit.OnRelease
         slot.declared = declared
         slot.offered = 0
         slot.upload = upload
@@ -388,12 +394,9 @@ public class H2Client(
         when {
             link.conn != Conn.Preface && link.conn != Conn.Open -> LaneStart.Closed
             nextId > MAX_STREAM_ID -> LaneStart.Closed
-            active >= settings.maxConcurrentStreams || active >= link.peerMaxStreams -> LaneStart.Busy
+            isFull() -> LaneStart.Busy
             else -> LaneStart.Started
         }
-
-    @InternalHttpApi
-    override fun holdsServerBack(): Boolean = link.connReceive == 0L && link.connConsumed == 0L && link.inData == 0
 
     /**
      * How long a caller should wait for the sign of life a probe asks for: [floor], or twice the round trip of the last probe's PING
@@ -450,12 +453,21 @@ public class H2Client(
         input: Inlet,
         mark: Mark,
         now: Nanos,
-    ): Want = link.onBytes(input, mark, now)
+    ): Want {
+        offers++
+        return link.onBytes(input, mark, now)
+    }
 
     override fun onFlush(
         out: Outlet,
         now: Nanos,
-    ): Next = link.onFlush(out, now)
+    ): Next {
+        val next = link.onFlush(out, now)
+        if (placeFreed == Owed.No) return next
+        placeFreed = Owed.No
+        // No stream ended, so nothing else tells whoever has a request waiting for a place: another turn at once does.
+        return next.fold({ Next.wakeAt(now) }, { Next.wakeAt(now) }, { next }, { next })
+    }
 
     override fun onEnd(
         end: Failure,

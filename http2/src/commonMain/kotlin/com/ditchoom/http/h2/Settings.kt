@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.InternalSansIoApi::class)
+
 package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.ByteCount
@@ -6,9 +8,11 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HeadLimits
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.LimitOutOfRange
+import com.ditchoom.sansio.Unread
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -19,11 +23,21 @@ import kotlin.time.Duration.Companion.seconds
  */
 @ExperimentalHttpApi
 public class H2Settings private constructor(
-    /** The streams this side runs at once, whatever the server allows: the size of its stream table. */
+    /**
+     * The streams this side runs at once, whatever the server allows: the size of its stream table. Times [streamWindow] it is what a client
+     * connection holds when none of its answers is read.
+     */
     public val maxConcurrentStreams: Int,
-    /** SETTINGS_INITIAL_WINDOW_SIZE: the bytes of response content the server may send on one stream before credit. */
+    /**
+     * SETTINGS_INITIAL_WINDOW_SIZE: the bytes of content the peer may send on one stream before credit, and so what this side holds of one
+     * that is not read. A client connection holds as much for each of its streams at worst: [maxConcurrentStreams] times this, 100 MiB with
+     * [Default] and 800 MiB with a window of 8 MiB. Raise one and lower the other to keep the product.
+     */
     public val streamWindow: ByteCount,
-    /** The bytes of response content the server may send on the connection before credit (raised by WINDOW_UPDATE). */
+    /**
+     * The bytes of content the peer may send on the connection before credit (raised by WINDOW_UPDATE). A client gives the credit back as
+     * content arrives, so this bounds what is under way and not what its callers hold ([mostHeld]); a server as its handlers read.
+     */
     public val connectionWindow: ByteCount,
     /** SETTINGS_MAX_FRAME_SIZE: the largest frame payload this side reads. */
     public val maxFrameSize: ByteCount,
@@ -41,6 +55,17 @@ public class H2Settings private constructor(
     /** How long after this side's GOAWAY with an error the link may stay before it is aborted. */
     public val closeWait: Duration,
 ) {
+    /**
+     * What the callers of one client connection hold of answers they do not read, at most: [streamWindow] for each of
+     * [maxConcurrentStreams], and less than one more of answers that are over. 101 MiB with [Default].
+     */
+    @InternalHttpApi
+    public val mostHeld: ByteCount get() = ((maxConcurrentStreams + 1L) * streamWindow.inWholeBytes).bytes
+
+    /** [mostHeld], of [maxConcurrentStreams] streams: what a client connection's transport must be able to hold. */
+    @InternalHttpApi
+    public val unreadOfClient: Unread get() = Unread.AtMost(mostHeld, maxConcurrentStreams)
+
     /** @throws LimitOutOfRange when [streams] is less than one. */
     public fun withMaxConcurrentStreams(streams: Int): H2Settings {
         if (streams < 1) throw LimitOutOfRange(H2Limit.ConcurrentStreams, streams.toLong())
@@ -57,7 +82,12 @@ public class H2Settings private constructor(
         )
     }
 
-    /** @throws LimitOutOfRange when [bytes] is less than one (2^31−1 is the most an Int holds, and the RFC's bound). */
+    /**
+     * These settings with [bytes] for each stream. Memory follows it: a client connection may hold [maxConcurrentStreams] times [bytes] of
+     * answers that are not read ([streamWindow]).
+     *
+     * @throws LimitOutOfRange when [bytes] is less than one (2^31−1 is the most an Int holds, and the RFC's bound).
+     */
     public fun withStreamWindow(bytes: ByteCount): H2Settings {
         if (bytes < 1.bytes) throw LimitOutOfRange(H2Limit.StreamWindow, bytes.inWholeBytes)
         return H2Settings(

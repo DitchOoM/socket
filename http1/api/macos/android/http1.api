@@ -384,6 +384,7 @@ public abstract class com/ditchoom/http/h1/H1Violation : com/ditchoom/outcome/En
 	public fun getAt-Sj986dQ ()I
 	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
 	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getPath ()Ljava/lang/String;
 	public fun getSpec-DIBllUo ()Ljava/lang/String;
 	public final fun getStatus-kktcdmY ()I
@@ -643,6 +644,7 @@ public final class com/ditchoom/http/h1/Http1Session : com/ditchoom/sansio/Proto
 	public fun getLimits ()Lcom/ditchoom/sansio/Limits;
 	public fun getReconnect ()Lcom/ditchoom/sansio/Reconnect;
 	public fun getStore ()Lcom/ditchoom/sansio/SessionStore;
+	public fun getUnread ()Lcom/ditchoom/sansio/Unread;
 	public final fun goodbye (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/CloseAsker;)Lcom/ditchoom/http/h1/Http1Goodbye;
 	public fun handled-nWT6wp8 (Lcom/ditchoom/sansio/Session;IJI)I
 	public fun machine (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/LinkAttempt;)Lcom/ditchoom/sansio/Machine;

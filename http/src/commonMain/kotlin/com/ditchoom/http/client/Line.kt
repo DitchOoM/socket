@@ -95,6 +95,10 @@ internal class Line(
 
     override fun contentReady() = conn.session.laneWake.wake()
 
+    override fun serversTime(now: Long): Long = conn.room.serversTime(now)
+
+    override fun givesRoom(): Boolean = conn.room.isGiven()
+
     // ── Op ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
     /** Says what the attempt that has the place asks, as a recording keeps it: the request, so a replay sends it again. */
@@ -111,6 +115,7 @@ internal class Line(
         servingLease = placedLease
         servingSeq = placedSeq
         sending = if (r.hasContent) Sending.Content else Sending.Idle
+        r.started(servingTurn)
         val begun = conn.machine.send(r.head, if (r.hasContent) this else MessageContent.None, this)
         if (begun == Begun.Started) return
         // The connection is closing: nothing of this request was written.

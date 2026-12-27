@@ -59,7 +59,9 @@ import kotlin.time.Duration.Companion.seconds
  * - [dialCheck]: which addresses a connect may dial ([DialCheck], [withDialCheck]): any by default.
  * - [io]: platform I/O knobs ([IoTuning]). TCP's own (its options, its TLS, its test network) are typed parameters of `connectTcp` and `bindTcp`.
  * - [heldBytes]: the most bytes a sans-io session's connection holds read and not yet released; past it the connection
- *   stops reading, so a slow consumer holds the peer back at this bound. 64 MiB by default.
+ *   stops reading, so a slow consumer holds the peer back at this bound. What a consumer keeps past its read (`retain()`, `retainAll`) is its
+ *   own to bound and does not count: up to half as much again is kept as it came, the rest is copied. 64 MiB by default. An HTTP/2 connection is
+ *   bounded by its windows instead, which come to more for a client and to less for a server, unless this is set to another value.
  * - [maxFrameBytes]: the most unread bytes a read keeps, and the largest message `receive` takes, unless the call names its
  *   own bound. 4 MiB by default. Separate from [heldBytes], which holds a sans-io session back.
  * - [observing]: who is told what its connections do, and what a recorder keeps, by layers and levels ([observe]);
@@ -248,7 +250,7 @@ class TransportConfig private constructor(
     fun withDialCheck(check: DialCheck): TransportConfig = with(dialling = diallingBy(check))
 
     /**
-     * This configuration holding at most [bytes] read and not yet released per connection ([heldBytes]).
+     * This configuration holding at most [bytes] that came and are not read yet per connection ([heldBytes]).
      *
      * @throws LimitOutOfRange when [bytes] is less than one.
      */

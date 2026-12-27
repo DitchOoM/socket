@@ -8,6 +8,7 @@
 
 package com.ditchoom.http.h2.server
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Decoder
@@ -495,6 +496,8 @@ private class RequestBodyView(
         maxFrameBytes: ByteCount,
         policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector = reads.frameWaiting(decoder, maxFrameBytes, bounded(policy))
+
+    override val keepsIn: BufferFactory get() = reads.keepsIn
 
     override val lent: Lent get() = reads.lent
 

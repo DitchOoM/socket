@@ -4,7 +4,6 @@ package com.ditchoom.http.client
 
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.Origin
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Droppable
@@ -158,14 +157,13 @@ internal class SocketDials(
     private val config: TransportConfig,
     private val tls: TlsByOrigin,
     private val reach: Reach,
-    held: ByteCount,
+    settings: HttpSettings,
 ) : Dials {
-    /**
-     * What an HTTP/1.1 connection holds for a block that does not read. An HTTP/2 connection has its windows instead: held back as a whole,
-     * one slow block would stall every other call on it.
-     */
-    private val held = minOf(held, config.heldBytes)
-    private val http11 = config.withHeldBytes(this.held)
+    /** What an HTTP/1.1 connection holds for a block that does not read. */
+    private val http11Holds = minOf(settings.heldBytes, config.heldBytes)
+
+    // An HTTP/2 connection holds what its windows allow for all its blocks together: its session says so to the transport.
+    private val http11 = config.withHeldBytes(http11Holds)
 
     // Reads the config as a connection through [reach] would: a test's network brings its own clocks. It never dials.
     private val probe = transportTo(Origin.Http("localhost"), ClientTls.Plaintext, Http1Alpn)
@@ -224,7 +222,7 @@ internal class SocketDials(
                 ) {
                     Picked.Http2(it.transport, it)
                 } else {
-                    Picked.Http11(it.transportHolding(held), it)
+                    Picked.Http11(it.transportHolding(http11Holds), it)
                 }
             }, { Picked.Failed(it) })
 

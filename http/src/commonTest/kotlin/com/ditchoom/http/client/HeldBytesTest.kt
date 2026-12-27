@@ -53,7 +53,7 @@ class HeldBytesTest {
                                 if (!isFirst) return@readEach
                                 isFirst = false
                                 this@serve.write { writeText("HTTP/1.1 200 OK\r\ncontent-length: ${size.inWholeBytes}\r\n\r\n") }.let { }
-                                // As big as one read: a read holds its whole buffer, however little came.
+                                // As big as one read.
                                 val block = "x".repeat(64 * 1024)
                                 repeat((size.inWholeBytes / block.length).toInt()) { this@serve.write { writeText(block) }.let { } }
                             }.let { }

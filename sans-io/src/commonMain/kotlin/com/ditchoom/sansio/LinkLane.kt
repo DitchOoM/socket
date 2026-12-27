@@ -257,12 +257,28 @@ internal class KeepingLink(
 
         override fun keep(length: Int): ByteSegments = over.keep(length)
 
+        override fun keepForReader(length: Int): ByteSegments = over.keepForReader(length)
+
+        override fun gather(
+            length: Int,
+            backlog: Backlog,
+        ): Int = over.gather(length, backlog)
+
         override fun keep(
             length: Int,
             credit: Credit,
         ): ByteSegments {
             val _ = numbered(credit)
             return over.keep(length, credit)
+        }
+
+        override fun keep(
+            length: Int,
+            credit: Credit,
+            backlog: Backlog,
+        ): ByteSegments {
+            val _ = numbered(credit)
+            return over.keep(length, credit, backlog)
         }
     }
 

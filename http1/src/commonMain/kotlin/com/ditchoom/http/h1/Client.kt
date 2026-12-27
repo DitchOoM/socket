@@ -1,4 +1,9 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(
+    com.ditchoom.buffer.InternalBufferApi::class,
+    InternalHttpApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.sansio.InternalSansIoApi::class,
+)
 
 package com.ditchoom.http.h1
 
@@ -275,7 +280,7 @@ public class H1Client(
                 S_LENGTH -> {
                     val n = if (bodyLeft < b.remaining()) bodyLeft.toInt() else b.remaining()
                     if (n == 0) break
-                    events.piece(input.keep(n))
+                    events.piece(input.keepForReader(n))
                     responseBytes += n
                     bodyLeft -= n
                     if (bodyLeft == 0L) complete(Fields.Empty)
@@ -284,7 +289,7 @@ public class H1Client(
                     val at = b.position()
                     val step =
                         chunks.decode(b, { length ->
-                            events.piece(input.keep(length))
+                            events.piece(input.keepForReader(length))
                             STEP_ON
                         }, { STEP_MORE }, { _ -> STEP_DONE }, { failed -> return fail(failed) })
                     responseBytes += b.position() - at
@@ -295,7 +300,7 @@ public class H1Client(
                 else -> {
                     val n = b.remaining()
                     if (n == 0) break
-                    events.piece(input.keep(n))
+                    events.piece(input.keepForReader(n))
                     responseBytes += n
                 }
             }

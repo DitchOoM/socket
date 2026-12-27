@@ -9,6 +9,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Limit
@@ -18,9 +19,9 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * Every byte [retainAll] kept, as the pieces the link delivered, in order and never joined: each held with [Lent.retain], so a
+ * Every byte [retainAll] kept, as the pieces the link delivered, in order: each held with [Lent.retain], so a
  * link that can let its buffers go (a socket, a file, an in-memory stream) lends the very buffers the bytes arrived in and nothing
- * is copied. The caller owns them: [close] gives every piece back (once; a second close does nothing, and any thread may make it).
+ * is copied. What is copied, once, is a body's many pieces of less than 1 KiB, and what is more than its connection lets go of ([Lent.retain]). The caller owns them: [close] gives every piece back (once; a second close does nothing, and any thread may make it).
  * A use after [close] throws [KeptBytesClosed].
  *
  * Read them in place with [forEachRun], or join them with [contiguous] when a library needs one buffer: that is one copy, and
@@ -102,13 +103,20 @@ class KeptBytesClosed
  * A flow-controlled link whose pieces are the transport's own receive memory (HTTP/3's QUIC stream) copies once per piece: the
  * peer's send credit is paid back when that memory is released (RFC 9000 section 4.1), so holding the pieces would hold the
  * credit, and a body larger than the window would stall for good. The copy is what lets the credit flow back as each piece is read.
- * An HTTP/2 stream (RFC 9113 section 5.2) does not copy: keeping a piece pays its credit at once (`CreditedRun`) and pins its memory
- * until you close the [KeptBytes], so the peer's window reopens while the body is held, and the held memory is bounded by [limit]
- * and by the connection's held-bytes limit (`Limits.maxHeldBytes`).
+ * An HTTP/2 stream (RFC 9113 section 5.2) does not wait for that: keeping a piece pays its credit at once (`CreditedRun`), so the peer's
+ * window reopens while the body is held.
+ *
+ * A connection that holds unread bytes in read buffers of its own up to a bound (`heldBytes`: HTTP/1.1, HTTP/2, a tunnel) lends those, and
+ * lets go of as many as half of that bound at once: a body up to that size is kept in them, and what comes after is copied. HTTP/2 may have copied a
+ * piece once before, to have it lie with others of its stream ([com.ditchoom.io.chunk.KeptMemory]). What is held is the
+ * caller's and bounded by [limit] alone: it takes nothing from what the connection may hold, which therefore reads on.
  *
  * ```
  * response.body.retainAll(1.MiB).orReturn { why -> return why }.use { kept -> library.parse(kept.contiguous()) }
  * ```
+ *
+ * A body may bring 32 pieces and one more for each KiB of it. Past that, what comes in less than 1 KiB is copied, once, behind the last into a
+ * buffer of the link's factory.
  *
  * [limit] bounds what is held, and growth stops there: the piece that would take the total past it (or past [Int.MAX_VALUE], which
  * the kept bytes' size cannot pass) fails the read with [End.Overrun] on [Limit.MessageBytes] before it is held, and what was held
@@ -126,40 +134,105 @@ class KeptBytesClosed
 suspend fun ByteIn.retainAll(limit: ByteCount): Outcome<KeptBytes> {
     val reads = scopedReads
     if (!reads.hasAll()) return Outcome.failed(PartAlreadyRead)
-    val parts = ArrayList<ByteSegments>()
     val bound = minOf(limit.inWholeBytes, Int.MAX_VALUE.toLong())
-    var held = 0L
+    val kept = Keeping(reads)
     try {
         val end =
             readEach {
-                val n = remaining
-                if (n > 0) {
-                    if (held + n > bound) {
-                        if (parts.isNotEmpty()) reads.partDropped()
-                        releaseAll(parts)
+                if (remaining > 0) {
+                    if (kept.held + remaining > bound) {
+                        kept.letGo()
                         return Outcome.failed(End.Overrun(Limit.MessageBytes, bound))
                     }
-                    held += n
-                    parts += retain()
+                    kept.keep(this)
                 }
             }
         if (end != End.PeerFinished) {
             // Any other end is the link's for good, and every later read answers it.
-            if (end is End.Lost && parts.isNotEmpty()) reads.partDropped()
-            releaseAll(parts)
+            if (end is End.Lost) kept.letGo() else kept.release()
             return Outcome.failed(end)
         }
-        return Outcome.ok(KeptBytes(parts))
+        return Outcome.ok(KeptBytes(kept.all()))
     } catch (thrown: Throwable) {
-        if (parts.isNotEmpty()) reads.partDropped()
-        releaseAll(parts)
+        kept.letGo()
         throw thrown
     }
 }
 
-private fun releaseAll(parts: ArrayList<ByteSegments>) {
-    for (part in parts) part.close()
-    parts.clear()
+/** What a [retainAll] of [reads] holds so far. */
+private class Keeping(
+    private val reads: ScopedReads,
+) {
+    /** The buffer that small pieces are joined in, one behind the other. */
+    private sealed interface Joining {
+        data object Nothing : Joining
+
+        class Into(
+            val buffer: PlatformBuffer,
+        ) : Joining
+    }
+
+    private val parts = ArrayList<ByteSegments>()
+    private var joining: Joining = Joining.Nothing
+
+    /** How many bytes. */
+    var held = 0L
+        private set
+
+    fun keep(lent: Lent) {
+        held += lent.remaining
+        val open = joining
+        if (open is Joining.Into) {
+            // Whatever its size: the buffer is filled before anything comes after it, so no part of one is wasted.
+            lent.readInto(open.buffer).let { }
+            if (open.buffer.hasRemaining()) return
+            joined(open.buffer)
+        }
+        val left = lent.remaining
+        if (left == 0) return
+        if (parts.size < FEW) {
+            parts += lent.retain()
+            return
+        }
+        if ((left >= PIECE || parts.size < FEW + held / PIECE) && lent.handOverTo(parts)) return
+        // As large as what is held already, so what is not filled at the end is never more than that.
+        val buffer = reads.keepsIn.allocate(maxOf(left.toLong(), held.coerceIn(PIECE.toLong(), MOST_JOINED)).bytes)
+        joining = Joining.Into(buffer)
+        lent.readInto(buffer).let { }
+    }
+
+    private fun joined(buffer: PlatformBuffer) {
+        joining = Joining.Nothing
+        buffer.resetForRead()
+        parts += byteSegmentsOfChunk(buffer)
+    }
+
+    /** All of it, which is the caller's now. */
+    fun all(): List<ByteSegments> {
+        val open = joining
+        if (open is Joining.Into) joined(open.buffer)
+        return parts
+    }
+
+    fun release() {
+        for (part in all()) part.close()
+        parts.clear()
+    }
+
+    /** As [release], and no later read of everything has it all. */
+    fun letGo() {
+        if (held > 0) reads.partDropped()
+        release()
+    }
+
+    private companion object {
+        /** What is smaller is joined. */
+        const val PIECE = 1024
+
+        /** So many pieces are kept as they came however small they are: the bodies of ordinary messages. */
+        const val FEW = 32
+        const val MOST_JOINED = 65_536L
+    }
 }
 
 /**
