@@ -55,13 +55,16 @@ class LinuxQuicCertificateHashPinningTests : QuicCertificateHashPinningTestSuite
             }
         }
 
-    override fun fixtureTlsConfig(name: String) = QuicTlsConfig.of(pemIdentity(pathOf(certPath("$name.crt")), pathOf(certPath("$name.key"))))
+    override fun fixtureTlsConfig(name: String) =
+        QuicTlsConfig.of(pemIdentity(pathOf(certPath("$name.crt")), pathOf(certPath("$name.key"))))
 
     override fun fixtureLeafHash(name: String): CertificateHash {
         // The build writes `<name>.sha256` (lowercase hex of the leaf DER, computed by java.security —
         // an impl independent of the verifier under test) alongside the cert, so the K/N test reads the
         // expected pin from disk rather than hard-coding a hash that drifts every regeneration.
-        return CertificateHash.sha256(BufferFactory.deterministic().fromHexString(readFileText(certPath("$name.sha256")).trim())).fold({ it }, { error("$it") })
+        return CertificateHash.sha256(BufferFactory.deterministic().fromHexString(readFileText(certPath("$name.sha256")).trim())).fold({
+            it
+        }, { error("$it") })
     }
 
     // Linux enforces the W3C constraints via its BoringSSL-cinterop parser ([parsePinnedLeafFieldsLinux]),

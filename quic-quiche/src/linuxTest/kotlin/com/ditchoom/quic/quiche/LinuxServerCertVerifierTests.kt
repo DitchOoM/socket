@@ -26,7 +26,8 @@ class LinuxServerCertVerifierTests : ServerCertVerifierTestSuite() {
             ?: error("Test cert not found: $name (tried $candidates)")
     }
 
-    override fun twoCertificateChainTlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(certPath("two-cert-chain.crt")), pathOf(certPath("cert.key"))))
+    override fun twoCertificateChainTlsConfig() =
+        QuicTlsConfig.of(pemIdentity(pathOf(certPath("two-cert-chain.crt")), pathOf(certPath("cert.key"))))
 
     override fun twoCertificateChainPem(): String =
         memScoped {

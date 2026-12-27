@@ -14,7 +14,8 @@ import platform.posix.F_OK
 import platform.posix.access
 
 /** The committed test identity, found from the module's or the repository's directory. */
-internal actual fun nativeCoreTls(): QuicTlsConfig = QuicTlsConfig.of(pemIdentity(pathOf(nativeCertPath("cert.crt")), pathOf(nativeCertPath("cert.key"))))
+internal actual fun nativeCoreTls(): QuicTlsConfig =
+    QuicTlsConfig.of(pemIdentity(pathOf(nativeCertPath("cert.crt")), pathOf(nativeCertPath("cert.key"))))
 
 internal actual fun nativeCertPath(name: String): String {
     val candidates = listOf("testcerts/$name", "quic-quiche/testcerts/$name")
