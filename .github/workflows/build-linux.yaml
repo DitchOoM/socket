@@ -2691,9 +2691,9 @@ jobs:
           echo "::error::Android SDK license acceptance failed after $attempts attempts"
           exit 1
 
-      - name: checkKotlinAbi (jvm, android, js, wasm, linuxX64, linuxArm64)
+      - name: checkKotlinAbi and every runtime-graph.txt (jvm, android, js, wasm, linuxX64, linuxArm64)
         id: check
-        run: ./gradlew checkKotlinAbi --no-scan --continue
+        run: ./gradlew checkKotlinAbi verifyRuntimeGraph --no-scan --continue
 
       - name: Hand compile outputs on to later runs
         if: ${{ !cancelled() && steps.check.outcome == 'success' }}

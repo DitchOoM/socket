@@ -14,3 +14,11 @@ metadataApiElements io
 metadataApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 releaseRuntimeElements io
 releaseRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+tvosArm64ApiElements io
+tvosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+tvosSimulatorArm64ApiElements io
+tvosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+watchosDeviceArm64ApiElements io
+watchosDeviceArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+watchosSimulatorArm64ApiElements io
+watchosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core

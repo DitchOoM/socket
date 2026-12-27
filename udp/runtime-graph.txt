@@ -1,9 +1,11 @@
 iosArm64ApiElements com.ditchoom:buffer
 iosArm64ApiElements com.ditchoom:buffer-codec
+iosArm64ApiElements io-loop
 iosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 iosArm64ApiElements transport
 iosSimulatorArm64ApiElements com.ditchoom:buffer
 iosSimulatorArm64ApiElements com.ditchoom:buffer-codec
+iosSimulatorArm64ApiElements io-loop
 iosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 iosSimulatorArm64ApiElements transport
 jsRuntimeElements com.ditchoom:buffer
@@ -28,6 +30,7 @@ linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxX64ApiElements transport
 macosArm64ApiElements com.ditchoom:buffer
 macosArm64ApiElements com.ditchoom:buffer-codec
+macosArm64ApiElements io-loop
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements transport
 metadataApiElements com.ditchoom:buffer
@@ -41,10 +44,12 @@ releaseRuntimeElements transport
 releaseRuntimeElements udp-natives
 tvosArm64ApiElements com.ditchoom:buffer
 tvosArm64ApiElements com.ditchoom:buffer-codec
+tvosArm64ApiElements io-loop
 tvosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 tvosArm64ApiElements transport
 tvosSimulatorArm64ApiElements com.ditchoom:buffer
 tvosSimulatorArm64ApiElements com.ditchoom:buffer-codec
+tvosSimulatorArm64ApiElements io-loop
 tvosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 tvosSimulatorArm64ApiElements transport
 wasmJsRuntimeElements com.ditchoom:buffer
@@ -53,9 +58,11 @@ wasmJsRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 wasmJsRuntimeElements transport
 watchosDeviceArm64ApiElements com.ditchoom:buffer
 watchosDeviceArm64ApiElements com.ditchoom:buffer-codec
+watchosDeviceArm64ApiElements io-loop
 watchosDeviceArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 watchosDeviceArm64ApiElements transport
 watchosSimulatorArm64ApiElements com.ditchoom:buffer
 watchosSimulatorArm64ApiElements com.ditchoom:buffer-codec
+watchosSimulatorArm64ApiElements io-loop
 watchosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 watchosSimulatorArm64ApiElements transport
