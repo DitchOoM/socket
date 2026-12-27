@@ -5,7 +5,9 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -35,6 +37,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** The client's quiche writes its TLS secrets to [path], which the injector reads. */
@@ -139,6 +142,62 @@ class QuicViolationEndToEndTests {
         val seen = violatedBy(PacketInjector.Edit(payload = cutShort))
         val fact = assertIs<QuicPeerViolated>(seen.single { it is QuicPeerViolated })
         assertEquals(0x7L, assertIs<QuicViolation.EngineClosed>(fact.violation).transportErrorCode)
+    }
+
+    /**
+     * A stream with more gaps than our limit (`0127-received-pieces-are-bounded.patch`): the observer is told it was the peer, with
+     * INTERNAL_ERROR (no rule of the protocol is broken), and what another stream had received before is still read.
+     */
+    @Test
+    fun aStreamWithTooManyGapsClosesTheConnectionOverThePeerAndAnotherStreamsDataIsStillRead() {
+        val dir = scratchDirectory("quic-gaps-e2e")
+        val keyLog = "client.keys"
+        val seen = ArrayList<Observed>()
+        VirtualPair.with(options, clientApi = { KeyLogging(it, "$dir/$keyLog") }) { pair ->
+            val served = pair.accept()
+            val on = Watch.of(Observer { seen += it }, DrainStart { it.drain() })
+            assertIs<Watch.On>(on)
+            served.edge.watch.observe(on, Where.Link("quic#server"), BufferPool.io)
+            val first = pair.sent.first { it.from == End.Client }.bytes
+            val injector = PacketInjector(listOf(first), QUIC_ISSUED_CONN_ID_LEN) { filesByName(dir)[keyLog].orEmpty() }
+
+            val whole = pair.client.connection.openStream()
+            launch { whole.writeAvailable(ping(), 1.seconds) }
+            pair.runFor(1.seconds)
+            val received = served.acceptStream()
+
+            // Each packet that carries more of the second stream brings 150 pieces of it with gaps instead.
+            val gappy = pair.client.connection.openStream()
+            var next = 1L
+            pair.forge = { end, bytes ->
+                if (end == End.Client && (bytes[0].toInt() and 0x80) == 0) {
+                    val pieces = { _: ByteArray ->
+                        (0 until 150).fold(ByteArray(0)) { all, n ->
+                            all + QuicWire.stream(gappy.streamId.id, next + 2 * n, byteArrayOf(1))
+                        }
+                    }
+                    injector.reseal(bytes, PacketInjector.Level.OneRtt, PacketInjector.Edit(payload = pieces)).also { next += 300 }
+                } else {
+                    bytes
+                }
+            }
+            repeat(5) {
+                launch { runCatching { gappy.writeAvailable(ping(), 1.seconds) } }
+                pair.runFor(100.milliseconds)
+            }
+            pair.runUntil { served.end() is EdgeEnd.Ended }
+
+            var got = -1
+            launch {
+                val read = received.read(1.seconds)
+                got = read.bufferOrNull()?.remaining() ?: -2
+                read.bufferOrNull()?.freeIfNeeded()
+            }
+            pair.runUntil { got != -1 }
+            assertEquals(4, got, "what the other stream had received")
+        }
+        val fact = assertIs<QuicPeerViolated>(seen.single { it is QuicPeerViolated })
+        assertEquals(QuicError.InternalError.code, assertIs<QuicViolation.EngineClosed>(fact.violation).transportErrorCode)
     }
 
     @Test

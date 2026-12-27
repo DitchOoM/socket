@@ -1,0 +1,552 @@
+Patch:  received-pieces-are-bounded
+For:    Stream and CRYPTO data that waits to be read: small neighbours are joined into blocks of at most 1 KiB, and a stream has
+        at most 512 pieces beside one for each 256 octets of the window it uses (looked at when a quarter more are there than the last
+        time). Past that the connection closes with INTERNAL_ERROR, "too many gaps in the data of a stream", or CRYPTO_BUFFER_EXCEEDED.
+Proof:  cargo test -p quiche --lib: small_neighbours_are_joined, full_size_frames_are_not_copied, pieces_with_gaps_have_a_limit,
+        pieces_that_were_read_leave_no_room_for_more, waiting_pieces_are_visited_a_few_times,
+        a_repeated_frame_is_not_kept_for_its_last_octet, joined_pieces_read_as_sent,
+        too_many_gaps_in_a_stream_close_the_connection, many_small_frames_without_gaps_are_read,
+        too_many_gaps_in_crypto_data_close_the_connection; QuicViolationEndToEndTests
+Kind:   a rule of ours: the pieces of a stream that wait to be read are bounded
+Order:  Applied after 0125-receive-room-ffi.patch, which edits recv_buf.rs too, at other places.
+
+Details:
+
+  quiche keeps the data of a stream in pieces, one for each frame, until it is read. This joins small ones and gives their number a limit.
+
+  - Joining. Nothing happens while there are at most 64 pieces beside one for each KiB: full-size packets never pass that line, so their data is neither
+    copied nor visited, only counted. Past it, and when a quarter more pieces (at least 64) are there than the last time left, neighbours without a
+    gap are joined: each piece is visited about five times. Of a frame that brings less than half of its octets new, those are copied out at once, so
+    the others are not kept with them.
+  - The limit. A piece that joining leaves has a gap beside it or is a block. A gap is room of the window too, so with a wide window many are
+    allowed: ngtcp2 has the same rule with 128 in place of 512, and quinn (1,024), quic-go (4,096) and Chromium (10,000) a fixed number; all of them close
+    the connection past it.
+  - What loss and reordering use of it (simulated: one path, a lost packet is sent again after a round trip): at most 6 % with full-size packets, 100 MiB in
+    flight and 30 % lost or half of them late; 52 % with 40 octets in a packet, 1 MiB in flight and 10 % lost; 92 % with 10,000
+    packets of one octet each in one round trip and 5 % lost.
+  - The close. No rule of the protocol is broken, so the code is INTERNAL_ERROR (RFC 9000 section 20.1) with the reason in words. quiche's own call answers
+    InvalidState: no new error in the C API.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -9875,7 +9875,15 @@ impl<F: BufFactory> Connection<F> {
+                 }
+ 
+                 // Push the data to the stream so it can be re-ordered.
+-                self.crypto_ctx[epoch].crypto_stream.recv.write(data)?;
++                self.crypto_ctx[epoch]
++                    .crypto_stream
++                    .recv
++                    .write(data)
++                    .map_err(|e| match e {
++                        // socket-received-pieces-are-bounded
++                        Error::InvalidState => Error::CryptoBufferExceeded,
++                        e => e,
++                    })?;
+ 
+                 // Feed crypto data to the TLS state, if there's data
+                 // available at the expected offset.
+@@ -9951,7 +9959,20 @@ impl<F: BufFactory> Connection<F> {
+ 
+                 let was_draining = stream.recv.is_draining();
+ 
+-                stream.recv.write(data)?;
++                if let Err(e) = stream.recv.write(data) {
++                    // socket-received-pieces-are-bounded: no rule of the protocol
++                    // is broken, so the peer is told which limit of ours it met.
++                    if e == Error::InvalidState {
++                        self.close(
++                            false,
++                            WireErrorCode::InternalError as u64,
++                            b"too many gaps in the data of a stream",
++                        )
++                        .ok();
++                    }
++
++                    return Err(e);
++                }
+ 
+                 // The receive side can complete without the stream becoming
+                 // readable, so no later read would collect it.
+diff --git a/quiche/src/stream/recv_buf.rs b/quiche/src/stream/recv_buf.rs
+--- a/quiche/src/stream/recv_buf.rs
++++ b/quiche/src/stream/recv_buf.rs
+@@ -41,6 +41,23 @@ use crate::flowcontrol;
+ 
+ use crate::range_buf::RangeBuf;
+ 
++// socket-received-pieces-are-bounded: small pieces are joined, and their
++// number has a limit.
++/// Neighbouring pieces are joined into blocks of at most this many octets.
++/// Below what a full-size packet brings, so an ordinary frame is never copied.
++const JOINED_PIECE: usize = 1024;
++
++/// The pieces kept as they came before their number is looked at.
++const PIECES_AS_THEY_CAME: usize = 64;
++
++/// The pieces (with a gap before each) a stream may have beside one for every
++/// [`OCTETS_PER_PIECE`]: more than the loss and the reordering of packets that
++/// carry very little make.
++const FREE_PIECES: usize = 512;
++
++/// The octets of the window that pay for one more piece.
++const OCTETS_PER_PIECE: usize = 256;
++
+ /// Receive-side stream buffer.
+ ///
+ /// Stream data received by the peer is buffered in a list of data chunks
+@@ -69,6 +86,10 @@ pub struct RecvBuf {
+ 
+     /// Whether incoming data is validated but not buffered.
+     drain: bool,
++
++    /// How many pieces there have to be before neighbours are joined again: a
++    /// quarter more than the last time left, so each is visited a few times.
++    join_at: usize,
+ }
+ 
+ impl RecvBuf {
+@@ -198,6 +219,12 @@ impl RecvBuf {
+             self.len = cmp::max(self.len, buf.max_off());
+ 
+             if !self.drain {
++                // A small rest of a frame whose other octets are here already
++                // does not keep the whole frame.
++                if buf.len() < buf.data.as_ref().len() / 2 {
++                    buf = RangeBuf::from(&buf, buf.off(), buf.fin());
++                }
++
+                 self.data.insert(buf.max_off(), buf);
+             } else {
+                 // we are not storing any data, off == len
+@@ -205,9 +232,79 @@ impl RecvBuf {
+             }
+         }
+ 
++        self.bound_pieces()
++    }
++
++    /// Keeps the number of pieces in proportion to the octets of the window that
++    /// are used.
++    ///
++    /// Pieces of a full-size packet each are too few for their octets to get
++    /// past the first line.
++    #[inline]
++    fn bound_pieces(&mut self) -> Result<()> {
++        let pieces = self.data.len();
++        let span = (self.len - self.off) as usize;
++
++        if pieces <= PIECES_AS_THEY_CAME + span / JOINED_PIECE {
++            Ok(())
++        } else {
++            self.bound_many_pieces(pieces, span)
++        }
++    }
++
++    #[cold]
++    fn bound_many_pieces(&mut self, pieces: usize, span: usize) -> Result<()> {
++        // Fewer than the last time: some were read since.
++        self.join_at = cmp::min(self.join_at, next_join(pieces - 1));
++
++        if pieces < self.join_at {
++            return Ok(());
++        }
++
++        self.join_pieces();
++        self.join_at = next_join(self.data.len());
++
++        if self.data.len() > FREE_PIECES + span / OCTETS_PER_PIECE {
++            return Err(Error::InvalidState);
++        }
++
+         Ok(())
+     }
+ 
++    /// Joins neighbours without a gap between them into blocks of at most
++    /// [`JOINED_PIECE`] octets.
++    fn join_pieces(&mut self) {
++        let mut joined: Vec<(u64, RangeBuf)> = Vec::new();
++        let mut block: Vec<u8> = Vec::with_capacity(JOINED_PIECE);
++
++        for (_, buf) in std::mem::take(&mut self.data) {
++            if let Some((end, last)) = joined.last_mut() {
++                let len = cmp::max(block.len(), last.len());
++
++                if *end == buf.off() && len + buf.len() <= JOINED_PIECE {
++                    if block.is_empty() {
++                        block.extend_from_slice(last);
++                    }
++
++                    block.extend_from_slice(&buf);
++                    *end = buf.max_off();
++                    last.fin |= buf.fin();
++                    continue;
++                }
++
++                end_block(last, *end, &mut block);
++            }
++
++            joined.push((buf.max_off(), buf));
++        }
++
++        if let Some((end, last)) = joined.last_mut() {
++            end_block(last, *end, &mut block);
++        }
++
++        self.data = joined.into_iter().collect();
++    }
++
+     /// Reads contiguous data from the receive buffer.
+     ///
+     /// Data is written into the given `out` buffer, up to the length of `out`.
+@@ -480,6 +577,20 @@ impl RecvBuf {
+     }
+ }
+ 
++/// How many pieces there may be, `now` being left, before neighbours are joined.
++fn next_join(now: usize) -> usize {
++    now + cmp::max(PIECES_AS_THEY_CAME, now / 4)
++}
++
++/// Puts what was collected in `block`, if anything, in the place of `piece`.
++fn end_block(piece: &mut RangeBuf, end: u64, block: &mut Vec<u8>) {
++    if !block.is_empty() {
++        let off = end - block.len() as u64;
++        *piece = RangeBuf::from(block, off, piece.fin());
++        block.clear();
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -1421,4 +1532,217 @@ mod tests {
+         assert_emit_discard_done(&mut recv, true);
+         assert_emit_discard_done(&mut recv, false);
+     }
++
++    /// A window that the tests of the pieces below never fill.
++    const WIDE: u64 = 128 * 1024 * 1024;
++
++    fn wide() -> RecvBuf {
++        RecvBuf::new(WIDE, WIDE, WIDE)
++    }
++
++    /// The octet every test writes at `off`.
++    fn octet(off: u64) -> u8 {
++        (off ^ (off >> 8) ^ (off >> 16)) as u8
++    }
++
++    fn piece(off: u64, len: u64) -> RangeBuf {
++        let data: Vec<u8> = (off..off + len).map(octet).collect();
++        RangeBuf::from(&data, off, false)
++    }
++
++    /// An estimate of the memory of the pieces.
++    fn held(recv: &RecvBuf) -> usize {
++        recv.data.values().map(|b| 160 + b.data.as_ref().len()).sum()
++    }
++
++    /// Reads what is there and checks each octet.
++    fn read_all(recv: &mut RecvBuf) -> u64 {
++        let mut out = [0; 4096];
++        let from = recv.off;
++        while let Ok((len, _)) = recv.emit(&mut out) {
++            let at = recv.off - len as u64;
++            for (i, b) in out[..len].iter().enumerate() {
++                assert_eq!(*b, octet(at + i as u64), "at {}", at + i as u64);
++            }
++        }
++        recv.off - from
++    }
++
++    #[rstest]
++    /// Small pieces beside each other hold less than twice their octets, in
++    /// whatever order they came, and are read as they were sent.
++    fn small_neighbours_are_joined(
++        #[values(1, 7, 100, 500)] len: u64,
++        #[values("rising", "falling", "evens first")] order: &str,
++    ) {
++        // With every second one left out, few enough for the limit of the gaps.
++        let run = 256;
++        let count = (65_536 / len).next_multiple_of(run);
++        let mut recv = wide();
++        for n in 0..count {
++            let at = match order {
++                "rising" => n,
++                "falling" => n / run * run + (run - 1 - n % run),
++                _ => n / run * run + (n % run * 2) % run + (n % run * 2) / run,
++            };
++            assert_eq!(recv.write(piece(at * len, len)), Ok(()));
++            let octets = ((n + 1) * len) as usize;
++            assert!(
++                held(&recv) < 2 * octets + 640 * 161,
++                "{} pieces hold {} for {octets}",
++                recv.data.len(),
++                held(&recv)
++            );
++        }
++        assert!(
++            held(&recv) < 2 * (count * len) as usize,
++            "{} pieces hold {}",
++            recv.data.len(),
++            held(&recv)
++        );
++        assert_eq!(read_all(&mut recv), recv.len);
++        assert_eq!(recv.data.len(), 0);
++    }
++
++    #[test]
++    /// Frames of a full-size packet stay where they came, however many nobody
++    /// reads and with every third one lost.
++    fn full_size_frames_are_not_copied() {
++        let mut recv = wide();
++        let mut came = Vec::new();
++        for n in (0..9_000).filter(|n| n % 3 != 1) {
++            let buf = piece(n * 1160, 1160);
++            came.push(buf.data.as_ref().as_ptr());
++            assert_eq!(recv.write(buf), Ok(()));
++        }
++        let kept: Vec<_> =
++            recv.data.values().map(|b| b.data.as_ref().as_ptr()).collect();
++        assert_eq!(kept, came);
++        assert_eq!(recv.join_at, 0, "nothing was joined");
++
++        for n in (0..9_000).filter(|n| n % 3 == 1) {
++            assert_eq!(recv.write(piece(n * 1160, 1160)), Ok(()));
++        }
++        assert_eq!(read_all(&mut recv), 9_000 * 1160);
++    }
++
++    /// Writes pieces of `len` octets with a gap of `gap` before each until one
++    /// is refused, or `most` are there.
++    fn pieces_with_gaps(recv: &mut RecvBuf, len: u64, gap: u64, most: u64) -> u64 {
++        let from = recv.len;
++        for n in 0..most {
++            let off = from + n * (len + gap) + gap;
++            if let Err(e) = recv.write(piece(off, len)) {
++                assert_eq!(e, Error::InvalidState);
++                return n;
++            }
++        }
++        most
++    }
++
++    #[test]
++    /// A piece that brings too few octets of the window has a limit in number.
++    fn pieces_with_gaps_have_a_limit() {
++        // Every second octet: 512 and one for each 128 of the pieces, looked at
++        // when a quarter more are there than the last time.
++        let taken = pieces_with_gaps(&mut wide(), 1, 1, 100_000);
++        assert!((512..=640).contains(&taken), "{taken} were taken");
++
++        // The octets of the gap are room the peer has used as well.
++        assert_eq!(pieces_with_gaps(&mut wide(), 1, 255, 100_000), 100_000);
++        assert_eq!(pieces_with_gaps(&mut wide(), 256, 1, 100_000), 100_000);
++    }
++
++    #[test]
++    /// The number is that of the octets that wait now, not of those that did.
++    fn pieces_that_were_read_leave_no_room_for_more() {
++        let mut recv = wide();
++        assert_eq!(pieces_with_gaps(&mut recv, 1, 255, 100_000), 100_000);
++        for n in 0..100_000 {
++            assert_eq!(recv.write(piece(n * 256, 255)), Ok(()));
++        }
++        assert_eq!(read_all(&mut recv), 100_000 * 256);
++
++        let taken = pieces_with_gaps(&mut recv, 1, 1, 100_000);
++        assert!((512..=640).contains(&taken), "{taken} were taken");
++    }
++
++    #[test]
++    /// A piece is visited a few times in all, however many wait: what a frame
++    /// costs does not grow with the frames before it.
++    fn waiting_pieces_are_visited_a_few_times() {
++        const PIECES: u64 = 4_000;
++        let mut recv = wide();
++        let mut visited = 0;
++        for n in 0..PIECES {
++            let join_at = recv.join_at;
++            assert_eq!(recv.write(piece(n * 256 + 255, 1)), Ok(()));
++            if recv.join_at != join_at {
++                visited += recv.data.len() as u64;
++            }
++        }
++        assert_eq!(recv.data.len() as u64, PIECES);
++        assert!(visited <= 6 * PIECES, "{visited} visits of {PIECES} pieces");
++    }
++
++    #[test]
++    /// A frame that brings one new octet does not keep the others it repeats.
++    fn a_repeated_frame_is_not_kept_for_its_last_octet() {
++        let mut recv = wide();
++        for end in 1..=2_000u64 {
++            let from = end.saturating_sub(1160);
++            assert_eq!(recv.write(piece(from, end - from)), Ok(()));
++            assert!(held(&recv) < 2 * end as usize + 128 * 161);
++        }
++        assert_eq!(read_all(&mut recv), 2_000);
++    }
++
++    #[rstest]
++    /// Frames of random places and lengths, repeated, overlapping, in random
++    /// order, between reads of random lengths (a fixed sequence of each seed),
++    /// are read as if every octet was kept by itself.
++    fn joined_pieces_read_as_sent(#[values(1, 2, 3, 4, 5, 6, 7, 8)] seed: u64) {
++        let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
++        let mut random = |below: u64| {
++            x ^= x << 13;
++            x ^= x >> 7;
++            x ^= x << 17;
++            x % below
++        };
++        const SIZE: u64 = 40_000;
++        let longest = [2, 5, 30, 1_500][seed as usize % 4];
++        let mut there = vec![false; SIZE as usize];
++        let mut recv = wide();
++        let mut out = vec![0; 3_000];
++
++        while !recv.is_fin() {
++            // Near what is read next, so that gaps close again.
++            let off = recv.off + random(200.min(SIZE - recv.off));
++            let len = random(longest).min(SIZE - off);
++            let mut buf = piece(off, len);
++            buf.fin = off + len == SIZE;
++            assert_eq!(recv.write(buf), Ok(()));
++            there[off as usize..(off + len) as usize].fill(true);
++
++            let run = there[recv.off as usize..]
++                .iter()
++                .take_while(|there| **there)
++                .count();
++            assert_eq!(recv.readable_len(usize::MAX), run);
++            assert_eq!(recv.ready(), run > 0);
++
++            if random(100) == 0 {
++                let want = random(3_000) as usize;
++                let from = recv.off;
++                if let Ok((read, fin)) = recv.emit(&mut out[..want]) {
++                    assert_eq!(read, want.min(run));
++                    assert_eq!(fin, recv.off == SIZE && recv.fin_off.is_some());
++                    for (i, b) in out[..read].iter().enumerate() {
++                        assert_eq!(*b, octet(from + i as u64));
++                    }
++                }
++            }
++        }
++        assert_eq!(recv.data.len(), 0);
++    }
+ }
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -16345,3 +16345,106 @@ fn a_client_is_followed_through_random_address_changes(
+         );
+     }
+ }
++
++/// Small pieces, from `next` on, `step` apart, as many as one packet
++/// carries: written by the client or the server, taken by the other.
++fn small_pieces(
++    pipe: &mut test_utils::Pipe, to_server: bool, next: &mut u64, step: u64,
++    frame: impl Fn(RangeBuf) -> frame::Frame,
++) -> Result<usize> {
++    let frames: Vec<_> = (0..100)
++        .map(|n| frame(RangeBuf::from(b"a", *next + n * step, false)))
++        .collect();
++    *next += 100 * step;
++    let mut buf = [0; 1500];
++    let (from, to) = if to_server {
++        (&mut pipe.client, &mut pipe.server)
++    } else {
++        (&mut pipe.server, &mut pipe.client)
++    };
++    let written =
++        test_utils::encode_pkt(from, Type::Short, &frames, &mut buf).unwrap();
++    test_utils::recv_send(to, &mut buf, written)
++}
++
++fn pipe_with_a_wide_window() -> test_utils::Pipe {
++    let mut config = test_utils::Pipe::default_config("cubic").unwrap();
++    config.set_initial_max_data(10_000_000);
++    config.set_initial_max_stream_data_bidi_remote(10_000_000);
++    config.set_initial_max_stream_data_uni(10_000_000);
++    let mut pipe = test_utils::Pipe::with_config(&mut config).unwrap();
++    assert_eq!(pipe.handshake(), Ok(()));
++    pipe
++}
++
++#[rstest]
++/// A stream with more gaps than the limit closes the connection, and the peer is
++/// told which limit it met: a server's and a client's.
++fn too_many_gaps_in_a_stream_close_the_connection(
++    #[values(true, false)] to_server: bool,
++) {
++    let mut pipe = pipe_with_a_wide_window();
++    let stream_id = if to_server { 0 } else { 3 };
++    let mut next = 1;
++    let mut taken = 0;
++    while small_pieces(&mut pipe, to_server, &mut next, 2, |data| {
++        frame::Frame::Stream { stream_id, data }
++    })
++    .map_err(|e| assert_eq!(e, Error::InvalidState))
++    .is_ok()
++    {
++        taken += 100;
++        assert!(taken < 1_000);
++    }
++    assert!(taken >= 500, "{taken} were taken");
++
++    let (receiver, peer) = if to_server {
++        (&mut pipe.server, &mut pipe.client)
++    } else {
++        (&mut pipe.client, &mut pipe.server)
++    };
++    let flight = test_utils::emit_flight(receiver).unwrap();
++    test_utils::process_flight(peer, flight).unwrap();
++    let told = peer.peer_error().unwrap();
++    assert!(!told.is_app);
++    assert_eq!(told.error_code, WireErrorCode::InternalError as u64);
++    assert_eq!(told.reason, b"too many gaps in the data of a stream");
++}
++
++#[rstest]
++/// The same number of pieces without gaps is no reason to close.
++fn many_small_frames_without_gaps_are_read(
++    #[values(true, false)] to_server: bool,
++) {
++    let mut pipe = pipe_with_a_wide_window();
++    let stream_id = if to_server { 0 } else { 3 };
++    let mut next = 0;
++    for _ in 0..200 {
++        assert!(small_pieces(&mut pipe, to_server, &mut next, 1, |data| {
++            frame::Frame::Stream { stream_id, data }
++        })
++        .is_ok());
++    }
++    let reader = if to_server { &mut pipe.server } else { &mut pipe.client };
++    let mut out = vec![0; 30_000];
++    assert_eq!(reader.stream_recv(stream_id, &mut out), Ok((20_000, false)));
++    assert!(out[..20_000].iter().all(|b| *b == b'a'));
++}
++
++#[rstest]
++/// The handshake's data has the same limit, and an error of its own.
++fn too_many_gaps_in_crypto_data_close_the_connection(
++    #[values(true, false)] to_server: bool,
++) {
++    let mut pipe = pipe_with_a_wide_window();
++    // Past what the handshake brought, with a gap.
++    let mut next = 10_000;
++    let mut end = Ok(0);
++    while end.is_ok() && next < 14_000 {
++        end = small_pieces(&mut pipe, to_server, &mut next, 2, |data| {
++            frame::Frame::Crypto { data }
++        });
++    }
++    assert_eq!(end, Err(Error::CryptoBufferExceeded));
++    assert!(next >= 11_000);
++}
