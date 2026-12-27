@@ -11,7 +11,7 @@ import kotlin.test.assertIs
 class MessageTypesDoNotCompileTest {
     private val prelude =
         "@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class, " +
-            "com.ditchoom.sansio.ExperimentalSansIoApi::class)\n" +
+            "com.ditchoom.sansio.EngineApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)\n" +
             "package probe\nimport com.ditchoom.io.*\nimport com.ditchoom.io.message.*\nimport com.ditchoom.io.datagram.*\n"
 
     private fun compiles(body: String) {

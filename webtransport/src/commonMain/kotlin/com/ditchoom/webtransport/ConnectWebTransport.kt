@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, InternalIoApi::class, ExperimentalHttpApi::class)
+@file:OptIn(InternalSocketApi::class, EngineApi::class, InternalIoApi::class, ExperimentalHttpApi::class)
 
 package com.ditchoom.webtransport
 
@@ -13,6 +13,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow

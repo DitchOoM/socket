@@ -1,14 +1,14 @@
 package com.ditchoom.io.datagram
 
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 import kotlin.jvm.JvmInline
 
 /** The three ECN codepoints a sender may set (RFC 3168). Closed. */
-@InternalIoApi
+@EngineApi
 enum class SendMark { NotEct, Ect0, Ect1 }
 
 /** Whether a router on the way may cut one datagram (IPv4 DF bit; IPv6 routers never cut). Closed. */
-@InternalIoApi
+@EngineApi
 enum class SendFragmentation {
     /** The don't-fragment bit is set: a datagram larger than the path takes is refused or lost. */
     Forbidden,
@@ -21,7 +21,7 @@ enum class SendFragmentation {
 }
 
 /** A DSCP codepoint, 0..63. */
-@InternalIoApi
+@EngineApi
 @JvmInline
 value class Dscp(
     val codepoint: Int,
@@ -40,7 +40,7 @@ value class Dscp(
  * limit, 11-17 the DSCP, 18-19 fragmentation, 32-63 the interface. An unset field means the link's own default. A link that does not
  * honour a field ignores it; its [LinkInfo] says which it honours.
  */
-@InternalIoApi
+@EngineApi
 @JvmInline
 value class SendOptions private constructor(
     internal val raw: Long,
@@ -92,7 +92,7 @@ value class SendOptions private constructor(
 
     override fun toString(): String = "SendOptions(${mark()}, ${hopLimit()}, ${dscp()}, ${fragmentation()}, ${via()})"
 
-    @InternalIoApi
+    @EngineApi
     companion object {
         /** Nothing asked: the link's defaults. */
         val Plain: SendOptions = SendOptions(0L)

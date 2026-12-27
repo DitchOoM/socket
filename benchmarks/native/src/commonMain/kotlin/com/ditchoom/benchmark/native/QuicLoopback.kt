@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class)
+@file:OptIn(InternalSocketApi::class, EngineApi::class, InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class)
 
 package com.ditchoom.benchmark.native
 
@@ -39,6 +39,7 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.write
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig

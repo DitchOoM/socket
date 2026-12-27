@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, InternalIoApi::class, InternalQuicApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(InternalSocketApi::class, EngineApi::class, InternalIoApi::class, InternalQuicApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -19,6 +19,7 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.ScopeEnd

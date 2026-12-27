@@ -1,3 +1,5 @@
+@file:OptIn(EngineApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.address.BindTo
@@ -37,6 +39,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.AllocationWindows

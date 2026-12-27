@@ -1,6 +1,6 @@
 package com.ditchoom.io.datagram
 
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 import kotlin.jvm.JvmInline
 
 /**
@@ -9,7 +9,7 @@ import kotlin.jvm.JvmInline
  * another MTU, mark packets differently or add other overhead (a relay), so what was learned about it starts again.
  * Holds a bare `Int`, so reading one costs no object.
  */
-@InternalIoApi
+@EngineApi
 @JvmInline
 value class PathEpoch private constructor(
     private val raw: Int,
@@ -19,7 +19,7 @@ value class PathEpoch private constructor(
 
     override fun toString(): String = "PathEpoch($raw)"
 
-    @InternalIoApi
+    @EngineApi
     companion object {
         /** Where every link starts, and what one whose route never changes keeps answering. */
         val First: PathEpoch = PathEpoch(0)

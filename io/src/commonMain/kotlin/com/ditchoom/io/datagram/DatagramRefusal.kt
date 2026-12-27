@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Value
+import com.ditchoom.sansio.EngineApi
 
 /**
  * Why a datagram engine refused a call, in one vocabulary for every platform: an engine maps its own error once (a
@@ -24,7 +25,7 @@ import com.ditchoom.outcome.Value
  * A refusal an engine cannot name keeps what the platform said ([LinkRefusal.Broken.Os], [LinkRefusal.Broken.Platform]), so nothing
  * is lost and nothing is guessed.
  */
-@InternalIoApi
+@EngineApi
 sealed interface DatagramRefusal {
     /**
      * A refusal that is about one peer and not about the socket: the datagram for that peer is consumed with it, and the
@@ -155,7 +156,7 @@ sealed interface DatagramRefusal {
             class Os private constructor(
                 val errno: Int,
             ) : Failed {
-                @InternalIoApi
+                @EngineApi
                 companion object {
                     /** The error of number [errno], or [Unnamed] for one that is no number of an error (zero, or a negative one). */
                     fun of(errno: Int): Failed = if (errno > 0) Os(errno) else Unnamed
@@ -247,7 +248,7 @@ sealed interface DatagramRefusal {
         class Os private constructor(
             val errno: Int,
         ) : Group {
-            @InternalIoApi
+            @EngineApi
             companion object {
                 /** The error of number [errno], or [Unnamed] for one that is no number of an error (zero, or a negative one). */
                 fun of(errno: Int): Group = if (errno > 0) Os(errno) else Unnamed
@@ -337,7 +338,7 @@ private class MayGrow private constructor() :
 private class MayGrowAtOpen private constructor() : DatagramRefusal.OpenRefusal
 
 /** The batched calls a link steps down from when a kernel refuses one. */
-@InternalIoApi
+@EngineApi
 enum class BatchCall {
     SendSeveral,
     SendSegmented,
@@ -346,7 +347,7 @@ enum class BatchCall {
 }
 
 /** A platform's own error space, other than POSIX errno. */
-@InternalIoApi
+@EngineApi
 enum class PlatformDomain {
     NetworkFramework,
     Dns,

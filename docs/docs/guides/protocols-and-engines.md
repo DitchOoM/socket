@@ -1,0 +1,161 @@
+---
+sidebar_position: 2
+title: "Writing a Protocol or an Engine: @EngineApi"
+---
+
+# Writing a Protocol or an Engine: `@EngineApi`
+
+An application never needs this page. `connectTcp`, `bindUdp`, `connectQuic`, `HttpClient` and everything they answer ask for no opt-in to it.
+
+## Who needs it
+
+| You write | You build on | Markers to opt in to |
+|---|---|---|
+| an application | the connections, streams and datagram flows | none of these |
+| a protocol over datagrams (DNS, STUN, your own) | `DatagramMachine`, `DatagramOutlet`, `DatagramLoops` | `EngineApi`, `ExperimentalSansIoApi` |
+| a protocol over a byte stream (MQTT, WebSocket) | `Machine` and `Session` of `:sans-io`; `Owned` and `ConnectionScope.admit` where your client belongs to an owner | `ExperimentalSansIoApi`, and `EngineApi` for `Owned` |
+| something that carries bytes or datagrams (a relay, a tunnel, a test network) | `ByteLink`, `DatagramLink` | `EngineApi`, `ExperimentalSansIoApi` |
+
+`EngineApi` is in `com.ditchoom:sans-io`, which every module of the library brings along: nothing new to depend on.
+
+```kotlin skip="Gradle build script"
+// build.gradle.kts, in the module that has the protocol
+kotlin {
+    compilerOptions {
+        optIn.add("com.ditchoom.sansio.EngineApi")
+        optIn.add("com.ditchoom.sansio.ExperimentalSansIoApi")
+    }
+}
+```
+
+## What it promises
+
+- **Within a minor line (5.0.x) nothing under `@EngineApi` is removed or changes its shape.** A protocol compiled against one release runs with the next.
+- **An interface you implement gets no new member without a body.** A `sealed` type or an enum gets no new case in a minor release either, unless its KDoc says that it may
+  grow (`DatagramRefusal`'s leaves, `LinkWaits`): there keep an `else`.
+- **Until the beta an alpha may still change it.** The release note then has a table of what to write instead.
+- **Some interfaces are yours to use and not to implement**: `DatagramEngine`, `DatagramLoops`, `DatagramLoop`, `LinkPaths`, `LinkGroups`. The compiler asks for an
+  internal marker when a class implements one, so that they can grow.
+
+The `Internal…Api` markers (`InternalIoApi`, `InternalSocketApi`, `InternalDatagramLoopApi`, …) promise nothing, in no release. They are for this library's own modules. If
+your protocol needs something behind one of them, say so: it is missing from `@EngineApi`.
+
+## A whole protocol over datagrams
+
+The echo service: it sends every datagram back to who sent it. The protocol is a *machine*. It has no socket, no clock and no coroutine; it is told what arrived and writes what
+it owes when it is asked. That is why a test can drive it with a list of datagrams.
+
+```kotlin top
+import com.ditchoom.io.datagram.Arrived
+import com.ditchoom.io.datagram.DatagramMachine
+import com.ditchoom.io.datagram.DatagramOutlet
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.DatagramWake
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.sansio.EngineApi
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Put
+
+@OptIn(EngineApi::class, ExperimentalSansIoApi::class)
+class Echo(private val memory: BufferFactory) : DatagramMachine {
+    private class Owed(val to: PeerKey, val on: PeerKey, val bytes: PlatformBuffer)
+
+    private val owed = ArrayDeque<Owed>()
+
+    override fun onReady(peer: PeerKey, on: PeerKey, info: LinkInfo, now: Nanos) = Unit
+
+    /** The payload is lent for this call: what is needed later is copied. Beyond 64 waiting answers a datagram is dropped, as a network does. */
+    override fun onDatagram(d: Arrived, now: Nanos) {
+        if (owed.size == 64 || d.payload.remaining() == 0) return
+        val copy = memory.allocate(d.payload.remaining().bytes)
+        copy.write(d.payload)
+        copy.resetForRead()
+        owed.addLast(Owed(d.from, d.on, copy))
+    }
+
+    override fun onCut(from: PeerKey, on: PeerKey, now: Nanos) = Unit
+
+    override fun onPeerRefused(peer: PeerKey, on: PeerKey, why: DatagramRefusal.PeerRefusal, now: Nanos) = Unit
+
+    override fun onLinkLost(on: PeerKey, why: DatagramRefusal.LinkRefusal, now: Nanos) {
+        val gone = owed.filter { it.on == on }
+        owed.removeAll(gone)
+        for (answer in gone) answer.bytes.freeIfNeeded()
+    }
+
+    /** The only place that writes. What finds no room stays first in line; the host asks again when there is room. */
+    override fun onFlush(out: DatagramOutlet, now: Nanos): DatagramWake {
+        while (owed.isNotEmpty()) {
+            val next = owed.first()
+            if (out.put(next.to, next.on, next.bytes) == Put.Full) break
+            owed.removeFirst().bytes.freeIfNeeded()
+        }
+        return DatagramWake.Idle
+    }
+}
+```
+
+A loop runs it. The library opens the socket, waits, reads and writes; one thread serves as many machines as you give it.
+
+```kotlin top
+import com.ditchoom.io.MonotonicClock
+import com.ditchoom.io.datagram.DatagramHost
+import com.ditchoom.io.datagram.LinkAdded
+import com.ditchoom.sansio.EngineApi
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.udp.DatagramEngines
+import com.ditchoom.udp.DatagramLoops
+import com.ditchoom.udp.EngineFound
+import com.ditchoom.udp.LinkBind
+import com.ditchoom.udp.LinkSpec
+import com.ditchoom.udp.LoopCommand
+import com.ditchoom.udp.LoopEnd
+import com.ditchoom.udp.Opened
+import com.ditchoom.udp.WildcardStack
+
+/** Serves [Echo] on [port] until the answer is closed. */
+@OptIn(EngineApi::class, ExperimentalSansIoApi::class)
+suspend fun serveEcho(port: Int, memory: BufferFactory = BufferPool.io): DatagramLoops {
+    val loops =
+        when (val found = DatagramEngines.ofThisHost(memory)) {
+            is EngineFound.Ready -> found.loops(MonotonicClock)
+            is EngineFound.Unavailable -> error("no UDP on this platform: ${found.why}")
+        }
+    val session = loops.host(Echo(memory))
+    val spec = LinkSpec.of(LinkBind.Wildcard.of(WildcardStack.Dual).withPort(port))
+    // An open may wait for the system: never on the loop's thread, nor on the main thread.
+    when (val opened = withContext(Dispatchers.Default) { loops.engine.open(spec) }) {
+        is Opened.Link ->
+            session.post(
+                object : LoopCommand {
+                    override fun run(host: DatagramHost, now: Nanos) {
+                        if (host.add(opened.local, opened.link) != LinkAdded.Added) opened.link.close()
+                    }
+
+                    // The machine ended before this ran: the socket is still ours to close.
+                    override fun gone(how: LoopEnd) {
+                        opened.link.close()
+                    }
+                },
+            )
+        is Opened.Refused -> {
+            loops.close()
+            error("port $port: ${opened.refusal}")
+        }
+    }
+    return loops
+}
+```
+
+What this did not need: an `Internal…Api` marker, a thread of your own, or a receive buffer per session.
+
+## A link of your own
+
+Implement `DatagramLink` when *you* are what carries the datagrams: a relay (TURN), a tunnel, a network that loses what it is told to lose. A link never suspends and never
+blocks. `send` takes what there is room for and says what became of each record; `receive` hands over what waits; `waits` says how the loop learns of news. A link that is called
+back answers `LinkWaits.Callbacks(wake)` and calls `wake.fire()` from any thread. A host (`DatagramHost`) then runs any machine over it, the ones of this library included.
+
+`ByteLink` is the same for a byte stream: it suspends, and one call at a time is made in each direction.

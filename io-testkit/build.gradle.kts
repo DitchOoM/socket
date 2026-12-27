@@ -89,6 +89,7 @@ kotlin {
             languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
             languageSettings.optIn("com.ditchoom.io.InternalIoApi")
             languageSettings.optIn("com.ditchoom.io.datagram.InternalLinkLoopApi")
+            languageSettings.optIn("com.ditchoom.sansio.EngineApi")
         }
         commonMain.dependencies {
             api(project(":io"))

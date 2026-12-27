@@ -1,5 +1,6 @@
 @file:OptIn(
     com.ditchoom.io.InternalIoApi::class,
+    EngineApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.transport.InternalSocketApi::class,
 )
@@ -25,6 +26,7 @@ import com.ditchoom.io.within
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.Transport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.OnThrow

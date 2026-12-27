@@ -9,6 +9,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.readText
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.sansio.EngineApi
 import kotlin.jvm.JvmInline
 
 /**
@@ -19,7 +20,7 @@ import kotlin.jvm.JvmInline
 @LentDsl
 @JvmInline
 value class Lent
-    @InternalIoApi
+    @EngineApi
     constructor(
         @InternalIoApi val lease: Long,
     ) {
@@ -91,8 +92,8 @@ value class Lent
 
         override fun toString(): String = if (Leases.isOpen(lease)) "Lent($remaining bytes)" else "Lent(over)"
 
-        /** The bytes themselves, for the library's own parsers; nothing guards a use of them after the block. */
-        @InternalIoApi
+        /** The bytes themselves, for a protocol's own parser; nothing guards a use of them after the block. */
+        @EngineApi
         fun unguarded(): ReadBuffer = bytes()
 
         private fun bytes(): ReadBuffer = Leases.bytes(lease)

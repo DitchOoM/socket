@@ -6,9 +6,10 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Zone
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 
 /** Which address family a [PeerKey] holds. */
-@InternalIoApi
+@EngineApi
 enum class PeerFamily {
     /** No address: the key of a socket not yet bound, or of a sockaddr in a family this library does not carry. */
     Unknown,
@@ -32,7 +33,7 @@ enum class PeerFamily {
  * costs one small object where it is made: an engine makes the key of a peer once and hands the same object for every datagram
  * of that peer (an engine that made one per datagram would allocate per datagram).
  */
-@InternalIoApi
+@EngineApi
 class PeerKey private constructor(
     val family: PeerFamily,
     val port: Int,
@@ -88,7 +89,7 @@ class PeerKey private constructor(
             "PeerKey($family port=$port hi=$hi lo=$lo scope=$scope)"
         }
 
-    @InternalIoApi
+    @EngineApi
     companion object {
         /** The key of no address. */
         val Unknown: PeerKey = PeerKey(PeerFamily.Unknown, 0, 0L, 0L, 0)
@@ -169,7 +170,7 @@ class UnresolvedZone(
 ) : IllegalArgumentException("the zone '$name' is an interface name; a key holds its index")
 
 /** What a [PeerKey] names as an endpoint. */
-@InternalIoApi
+@EngineApi
 sealed interface PeerAddress {
     /** The key names no endpoint: no address ([PeerFamily.Unknown]), or port 0 (a socket not yet bound). */
     data object NoEndpoint : PeerAddress
@@ -181,7 +182,7 @@ sealed interface PeerAddress {
 }
 
 /** This key as an endpoint, made once, off the per-packet paths. */
-@InternalIoApi
+@EngineApi
 fun PeerKey.endpoint(): PeerAddress =
     if (port == 0) {
         PeerAddress.NoEndpoint

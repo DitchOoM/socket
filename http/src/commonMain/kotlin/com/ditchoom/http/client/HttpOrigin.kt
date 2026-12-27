@@ -1,5 +1,5 @@
 @file:MustUseReturnValues
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, EngineApi::class)
 
 package com.ditchoom.http.client
 
@@ -20,6 +20,7 @@ import com.ditchoom.http.tell
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EvidenceBudget
 import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.FieldsWriter
 import com.ditchoom.sansio.Level

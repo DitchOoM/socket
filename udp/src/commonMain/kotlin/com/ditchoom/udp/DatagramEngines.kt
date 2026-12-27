@@ -5,10 +5,11 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 
 /** Where common code gets its datagram engine. */
-@InternalDatagramLoopApi
+@EngineApi
 object DatagramEngines {
     /**
      * The engine of the platform this runs on: qnet's batched calls on Linux, macOS and Android, the JDK's channel where a JVM has no qnet
@@ -22,7 +23,7 @@ object DatagramEngines {
 }
 
 /** Whether this platform has a datagram engine. Closed. */
-@InternalDatagramLoopApi
+@EngineApi
 sealed interface EngineFound {
     /** This platform has [engine]. */
     sealed interface Ready : EngineFound {
@@ -42,13 +43,13 @@ sealed interface EngineFound {
 }
 
 /** Why a platform has no datagram engine. A value and not a closed set: compare it with the ones named here, and expect others. */
-@InternalDatagramLoopApi
+@EngineApi
 class NoEngine private constructor(
     private val name: String,
 ) {
     override fun toString(): String = "NoEngine.$name"
 
-    @InternalDatagramLoopApi
+    @EngineApi
     companion object {
         /** A browser gives a page no UDP socket. */
         val Browser: NoEngine = NoEngine("Browser")

@@ -6,6 +6,7 @@ import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.Via
 import com.ditchoom.outcome.Value
+import com.ditchoom.sansio.EngineApi
 
 /**
  * The multicast groups of an open link: which it hears, on which interface. Membership changes as interfaces come and go, so it is a call
@@ -15,7 +16,7 @@ import com.ditchoom.outcome.Value
  * group and interface it was ([com.ditchoom.io.datagram.LinkTells]). A link re-opened in place joins its groups again by itself.
  * [com.ditchoom.io.datagram.LinkFacts.Groups] says what else the platform wants of the application before a group's datagrams arrive.
  */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class)
 @SubclassOptInRequired(InternalDatagramLoopApi::class)
 @MustUseReturnValues
@@ -39,7 +40,7 @@ interface LinkGroups {
     ): GroupChange
 
     /** The groups of a link that has none: every change answers [GroupChange.NotAGroupLink]. */
-    @InternalDatagramLoopApi
+    @EngineApi
     companion object None : LinkGroups {
         override fun join(
             group: PeerKey,
@@ -56,7 +57,7 @@ interface LinkGroups {
 }
 
 /** Whose datagrams to a group are heard. */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class)
 sealed interface GroupSource {
     /** Every sender's. */
@@ -70,7 +71,7 @@ sealed interface GroupSource {
 }
 
 /** What a [LinkGroups] change did. Closed. */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class)
 sealed interface GroupChange {
     data object Done : GroupChange

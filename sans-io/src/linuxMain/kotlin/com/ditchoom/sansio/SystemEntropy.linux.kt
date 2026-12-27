@@ -27,7 +27,7 @@ import platform.posix.read
  * the Kotlin/Native x64 sysroot is glibc 2.19, which declares neither it nor `getentropy`. A `read` on a shared descriptor is
  * atomic per call and takes no lock in this process, so concurrent draws never share bytes and one instance serves every owner.
  */
-@InternalSansIoApi
+@EngineApi
 public actual class SystemEntropy private actual constructor() {
     private val descriptor: Int = openUrandom()
 

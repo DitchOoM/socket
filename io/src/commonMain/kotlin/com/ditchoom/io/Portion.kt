@@ -1,6 +1,7 @@
 package com.ditchoom.io
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.sansio.EngineApi
 
 /**
  * The bytes of one [ByteLink.write]: at most [MOST_BYTES] of what is to go out. Only this module makes them, by cutting, so a link cannot
@@ -9,7 +10,7 @@ import com.ditchoom.buffer.ReadBuffer
  * The bound is OkHttp's: its socket sink times each write of at most `TIMEOUT_WRITE_SIZE` = 64 KiB on its own
  * (okio, `AsyncTimeout.sink`), so a large body on a slow link may take any time while it moves.
  */
-@InternalIoApi
+@EngineApi
 class Portion internal constructor() {
     internal val cut = ArrayList<ReadBuffer>(INITIAL_SEGMENTS)
 

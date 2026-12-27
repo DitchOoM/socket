@@ -16,7 +16,7 @@ private fun nodeCryptoInt(): Int =
 private fun drawInt(): Int = if (hasWebCrypto()) webCryptoInt() else nodeCryptoInt()
 
 /** `crypto.getRandomValues`: the platform's CSPRNG. */
-@InternalSansIoApi
+@EngineApi
 public actual class SystemEntropy private actual constructor() {
     public actual fun nextInt(): Int = drawInt()
 

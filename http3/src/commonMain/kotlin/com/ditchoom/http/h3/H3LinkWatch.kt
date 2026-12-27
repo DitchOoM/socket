@@ -1,8 +1,9 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, EngineApi::class)
 
 package com.ditchoom.http.h3
 
 import com.ditchoom.http.HttpWatch
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames

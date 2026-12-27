@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.sansio.EngineApi
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicInt
@@ -12,7 +13,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * The slot an [Owned] holds in its owner's table: its place, and the order it came in. One small object per connection,
  * and the table reuses the slot after the connection leaves, so a steady server allocates none after warm-up.
  */
-@InternalSocketApi
+@EngineApi
 class Placed internal constructor(
     internal val owned: Owned,
     internal val sequence: Long,

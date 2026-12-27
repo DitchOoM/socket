@@ -1,5 +1,7 @@
 package com.ditchoom.transport
 
+import com.ditchoom.sansio.EngineApi
+
 /**
  * Which network a socket rides, whatever the operating system's default route is at the moment. One type for every
  * platform; what a platform needs to honour it is in the leaf:
@@ -12,7 +14,7 @@ package com.ditchoom.transport
  * binding is a value: it is made from a network identity by `NetworkId.binding()` (in `transport.network`), and held
  * for as long as the socket should stay on that network.
  */
-@InternalSocketApi
+@EngineApi
 sealed interface NetworkBinding {
     /** No binding: the operating system's default route. */
     data object DefaultRoute : NetworkBinding
@@ -52,5 +54,5 @@ sealed interface NetworkBinding {
 }
 
 /** The kinds of interface a [NetworkBinding.Kind] names. */
-@InternalSocketApi
+@EngineApi
 enum class InterfaceKind { Wifi, Cellular, Wired }

@@ -217,6 +217,8 @@ connectTcp(Dial(host, port)) {
 }.orReturn { return Outcome.failed(it) }
 ```
 
+Your protocol runs over datagrams, or you carry the bytes yourself? See [Writing a protocol or an engine](./protocols-and-engines).
+
 ## Server Side: Accept + Echo
 
 The same APIs work for servers:

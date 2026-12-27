@@ -1,7 +1,7 @@
 package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 
 /**
  * One datagram, lent for one [DatagramMachine.onDatagram] call. A host (or a layer that passes datagrams up) owns one instance and fills it
@@ -16,7 +16,7 @@ import com.ditchoom.io.InternalIoApi
  * [payload] is the host's block, windowed. Read forward from its position to its limit: the first byte is at `position()`, not at index 0.
  * Do not move the position below where it was lent, raise the limit, write, or keep it after the call: keeping the bytes means copying them.
  */
-@InternalIoApi
+@EngineApi
 class Arrived {
     var from: PeerKey = PeerKey.Unknown
         private set

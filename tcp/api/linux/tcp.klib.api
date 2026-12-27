@@ -1134,7 +1134,7 @@ final class com.ditchoom.tcp/LinuxTcpConnection : com.ditchoom.tcp/KernelAcks, c
     final val scopedReads // com.ditchoom.tcp/LinuxTcpConnection.scopedReads|{}scopedReads[0]
         final fun <get-scopedReads>(): com.ditchoom.io/ScopedReads // com.ditchoom.tcp/LinuxTcpConnection.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
     final val scopedSends // com.ditchoom.tcp/LinuxTcpConnection.scopedSends|{}scopedSends[0]
-        final fun <get-scopedSends>(): com.ditchoom.io/ScopedSends // com.ditchoom.tcp/LinuxTcpConnection.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
+        final fun <get-scopedSends>(): com.ditchoom.io/ChunkedSends // com.ditchoom.tcp/LinuxTcpConnection.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
     final val tls // com.ditchoom.tcp/LinuxTcpConnection.tls|{}tls[0]
         final fun <get-tls>(): com.ditchoom.transport.tls/Tls // com.ditchoom.tcp/LinuxTcpConnection.tls.<get-tls>|<get-tls>(){}[0]
     final val writePolicy // com.ditchoom.tcp/LinuxTcpConnection.writePolicy|{}writePolicy[0]
@@ -1144,11 +1144,9 @@ final class com.ditchoom.tcp/LinuxTcpConnection : com.ditchoom.tcp/KernelAcks, c
     final fun unackedBytes(): kotlin/Long // com.ditchoom.tcp/LinuxTcpConnection.unackedBytes|unackedBytes(){}[0]
     final suspend fun close() // com.ditchoom.tcp/LinuxTcpConnection.close|close(){}[0]
     final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.tcp/LinuxTcpConnection.closeWrite|closeWrite(){}[0]
-    final suspend fun localPort(): kotlin/Int // com.ditchoom.tcp/LinuxTcpConnection.localPort|localPort(){}[0]
+    final suspend fun localPort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.tcp/LinuxTcpConnection.localPort|localPort(){}[0]
     final suspend fun open(com.ditchoom.address/Dial) // com.ditchoom.tcp/LinuxTcpConnection.open|open(com.ditchoom.address.Dial){}[0]
-    final suspend fun remotePort(): kotlin/Int // com.ditchoom.tcp/LinuxTcpConnection.remotePort|remotePort(){}[0]
-    final suspend fun writeAvailable(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io/WriteResult // com.ditchoom.tcp/LinuxTcpConnection.writeAvailable|writeAvailable(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
-    final suspend fun writeGathered(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration): com.ditchoom.outcome/Outcome<com.ditchoom.io/BytesWritten> // com.ditchoom.tcp/LinuxTcpConnection.writeGathered|writeGathered(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;kotlin.time.Duration){}[0]
+    final suspend fun remotePort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.tcp/LinuxTcpConnection.remotePort|remotePort(){}[0]
 }
 
 // Targets: [linux]
@@ -1160,5 +1158,3 @@ final class com.ditchoom.tcp/LinuxTcpListener : com.ditchoom.tcp/PlatformTcpList
     final suspend fun bind(com.ditchoom.address/BindTo, com.ditchoom.address/Backlog): kotlinx.coroutines.flow/Flow<com.ditchoom.tcp/TcpConnection> // com.ditchoom.tcp/LinuxTcpListener.bind|bind(com.ditchoom.address.BindTo;com.ditchoom.address.Backlog){}[0]
     final suspend fun close() // com.ditchoom.tcp/LinuxTcpListener.close|close(){}[0]
 }
-
-// Targets: [linux]

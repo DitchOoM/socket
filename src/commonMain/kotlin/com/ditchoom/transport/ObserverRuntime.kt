@@ -9,6 +9,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.DrainStart
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.ObserverLane
@@ -83,7 +84,7 @@ private class DispatcherDrains(
 internal expect fun uncaughtOnThisThread(failure: Throwable)
 
 /** Names the links events are about, process-wide: `tcp#1`, `quic#2`. Called only when an observer watches. */
-@InternalSocketApi
+@EngineApi
 object LinkNames {
     private val next = AtomicLong(1L)
 

@@ -274,6 +274,7 @@ kotlin {
         // The seams :socket exposes to its own transport modules (the byte-verb engine, the observer's constructors).
         optIn.add("com.ditchoom.transport.InternalSocketApi")
         optIn.add("com.ditchoom.io.InternalIoApi")
+        optIn.add("com.ditchoom.sansio.EngineApi")
     }
 
     androidTarget {

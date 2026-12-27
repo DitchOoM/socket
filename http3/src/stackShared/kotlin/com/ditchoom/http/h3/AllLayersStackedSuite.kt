@@ -2,6 +2,7 @@
     com.ditchoom.http.InternalHttpApi::class,
     ExperimentalSansIoApi::class,
     InternalSocketApi::class,
+    EngineApi::class,
     InternalIoApi::class,
     com.ditchoom.io.ExperimentalIoApi::class,
     com.ditchoom.http.client.HttpBindingApi::class,
@@ -54,6 +55,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Quic
 import com.ditchoom.quic.QuicConnected
 import com.ditchoom.sansio.AllLayers
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Layer
 import com.ditchoom.sansio.LinkInfo

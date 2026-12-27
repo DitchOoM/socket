@@ -2,13 +2,13 @@
 
 package com.ditchoom.io.datagram
 
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkKey
 import kotlin.jvm.JvmInline
 
 /** The facts datagram links state in their [com.ditchoom.sansio.LinkInfo]. Each is an object so a link and its reader share one key. */
-@InternalIoApi
+@EngineApi
 object LinkFacts {
     /** The one peer a link is connected to; [PeerKey.Unknown] for a link of any peer. */
     val Peer: LinkKey<PeerKey> = LinkKey("peer", PeerKey.Unknown)
@@ -33,7 +33,7 @@ object LinkFacts {
 }
 
 /** The per-datagram facts a link fills. May grow: test with `in`, never `when`. */
-@InternalIoApi
+@EngineApi
 enum class LinkTells {
     ArrivalAddress,
     ArrivalInterface,
@@ -43,7 +43,7 @@ enum class LinkTells {
 }
 
 /** The send options and record fields a link obeys. May grow: test with `in`, never `when`. */
-@InternalIoApi
+@EngineApi
 enum class LinkHonours {
     Source,
     Mark,
@@ -66,7 +66,7 @@ enum class LinkHonours {
  * Whether a link can join multicast groups. May grow: match the ones you handle and use `else`. What a platform wants of the application is said here and not by a refusal where the platform
  * itself says nothing: it takes the join and lets no datagram through.
  */
-@InternalIoApi
+@EngineApi
 enum class LinkGroupReach {
     /** The link was not opened as one that joins groups, or its engine has none. */
     NotAGroupLink,
@@ -88,7 +88,7 @@ enum class LinkGroupReach {
 }
 
 /** The address families a link's socket takes. Closed. */
-@InternalIoApi
+@EngineApi
 enum class LinkFamilies {
     /** The link does not say. */
     Unsaid,
@@ -104,7 +104,7 @@ enum class LinkFamilies {
  * dead peer is noticed is the timeout of whatever sits above the link, which every engine meets the same way. A hint only lets the layer
  * above give up earlier, so a platform that keeps it to itself loses nothing but that head start.
  */
-@InternalIoApi
+@EngineApi
 sealed interface EarlyRefusal {
     /** The socket reports the error: a send after it is refused as [DatagramRefusal.PeerRefusal.Unreachable.Port]. */
     data object OnALaterSend : EarlyRefusal
@@ -123,7 +123,7 @@ sealed interface EarlyRefusal {
  * A set of the entries of one enum, as a bare `Int`: the type of the [LinkKey]s that list what a link tells or obeys, so no raw collection
  * is in the shape. The entries of an enum that grows are appended, so a bit stays what it was.
  */
-@InternalIoApi
+@EngineApi
 @JvmInline
 value class EntrySet<E : Enum<E>> private constructor(
     private val bits: Int,
@@ -134,7 +134,7 @@ value class EntrySet<E : Enum<E>> private constructor(
 
     override fun toString(): String = "EntrySet($bits)"
 
-    @InternalIoApi
+    @EngineApi
     companion object {
         fun <E : Enum<E>> none(): EntrySet<E> = EntrySet(0)
 

@@ -8,6 +8,7 @@ import com.ditchoom.io.datagram.DatagramSlots
 import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.datagram.OutOfRange
 import com.ditchoom.io.datagram.RangedValue
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
@@ -46,7 +47,7 @@ import com.ditchoom.transport.ShutdownReport
  * }
  * ```
  */
-@InternalDatagramLoopApi
+@EngineApi
 @SubclassOptInRequired(InternalDatagramLoopApi::class)
 interface DatagramLoops {
     val engine: DatagramEngine
@@ -77,7 +78,7 @@ interface DatagramLoops {
 }
 
 /** How [DatagramLoops] are made. */
-@InternalDatagramLoopApi
+@EngineApi
 class LoopsOptions private constructor(
     /** At most this many threads run. */
     val threads: Int,
@@ -96,7 +97,7 @@ class LoopsOptions private constructor(
 
     fun withName(name: String): LoopsOptions = LoopsOptions(threads, slots, name)
 
-    @InternalDatagramLoopApi
+    @EngineApi
     companion object {
         private val THREADS = 1L..1_024L
 

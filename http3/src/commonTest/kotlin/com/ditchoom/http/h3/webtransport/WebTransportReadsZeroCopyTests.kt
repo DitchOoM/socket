@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class, EngineApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -23,6 +23,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.WaitEnd
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.testshared.FixtureBuffers

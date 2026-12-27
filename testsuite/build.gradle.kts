@@ -88,6 +88,7 @@ kotlin {
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
             languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi")
             languageSettings.optIn("com.ditchoom.io.InternalIoApi")
+            languageSettings.optIn("com.ditchoom.sansio.EngineApi")
         }
         commonMain.dependencies {
             // The suites drive QUIC through the public entry points (connectQuic/serveQuic),

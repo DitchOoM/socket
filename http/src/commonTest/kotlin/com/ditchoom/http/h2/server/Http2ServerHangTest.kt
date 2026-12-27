@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class, EngineApi::class)
 
 package com.ditchoom.http.h2.server
 
@@ -17,6 +17,7 @@ import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Transport

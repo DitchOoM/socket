@@ -1,6 +1,6 @@
 package com.ditchoom.io.datagram
 
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 
 /**
  * Whether a router on the way may cut a datagram: the don't-fragment bit of IPv4. Routers never cut IPv6; there it is the sender that does
@@ -15,7 +15,7 @@ enum class Fragmentation {
 }
 
 /** What a link's socket was set to for a datagram that asks for nothing itself ([LinkFacts.Fragmentation]). Closed. */
-@InternalIoApi
+@EngineApi
 enum class LinkFragmentation {
     /**
      * The link cannot find out: a JDK channel on a runtime without the `IP_DONTFRAGMENT` option (it came with JDK 19), where the system

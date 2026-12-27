@@ -6,8 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoops
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Nanos
@@ -22,7 +22,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 
 /** What [DatagramHost.add] did. */
-@InternalIoApi
+@EngineApi
 sealed interface LinkAdded {
     /** The link is hosted under its local end; the next turn tells the machine so ([DatagramMachine.onReady]). */
     data object Added : LinkAdded
@@ -55,7 +55,7 @@ sealed interface LinkAdded {
  * Memory: each link gets a [DatagramInbox] and a [DatagramOutbox] of its slots ([HostOptions]) from its factory, and nothing else is allocated per
  * datagram. One thread calls a host at a time, the loop's; the machine is called from it only.
  */
-@InternalIoApi
+@EngineApi
 @MustUseReturnValues
 class DatagramHost private constructor(
     private val machine: DatagramMachine,
@@ -808,7 +808,7 @@ class DatagramHost private constructor(
         fun free() = none.freeNativeMemory()
     }
 
-    @InternalIoApi
+    @EngineApi
     companion object {
         private const val MAX_RECEIVE_PASSES = 16
         private const val READ_AGAIN = -1

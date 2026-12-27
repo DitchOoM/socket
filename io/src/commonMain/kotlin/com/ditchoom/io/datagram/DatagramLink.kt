@@ -7,6 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 import kotlin.concurrent.atomics.AtomicReference
@@ -27,8 +28,7 @@ import kotlin.jvm.JvmInline
  * [DatagramRefusal.PeerRefusal.Unreachable.Port], and a platform may keep that answer to itself until its connection ends, so a layer that acts on
  * the hint only gives up sooner; it never relies on getting one.
  */
-@InternalIoApi
-@SubclassOptInRequired(InternalLinkLoopApi::class)
+@EngineApi
 interface DatagramLink {
     /** What this link is, stated once when it opened: what it tells, what it obeys, how its socket reacts. Fixed for the life of the link. */
     val info: LinkInfo
@@ -37,7 +37,6 @@ interface DatagramLink {
     val capability: LinkCapability
 
     /** What the loop waits on to learn this link has something to do. */
-    @InternalLinkLoopApi
     val waits: LinkWaits
 
     /** How the loop learns that a send which would block can be tried again; see [RoomWake]. Fixed for the life of the link. */
@@ -81,14 +80,14 @@ interface DatagramLink {
 }
 
 /** How many datagrams one call of a link carries, in each direction. */
-@InternalIoApi
+@EngineApi
 class LinkCapability(
     val send: SendBatching,
     val receive: ReceiveBatching,
 )
 
 /** How a link sends. */
-@InternalIoApi
+@EngineApi
 sealed interface SendBatching {
     /** One datagram per call. */
     data object OneByOne : SendBatching
@@ -106,7 +105,7 @@ sealed interface SendBatching {
 }
 
 /** How a link receives. */
-@InternalIoApi
+@EngineApi
 sealed interface ReceiveBatching {
     /** One datagram per call. */
     data object OneByOne : ReceiveBatching
@@ -123,7 +122,7 @@ sealed interface ReceiveBatching {
 }
 
 /** Why a link's sends wait now, and so what ends the wait. */
-@InternalIoApi
+@EngineApi
 enum class SendWait {
     /** Nothing waits: the last send took its records. */
     Open,
@@ -139,7 +138,7 @@ enum class SendWait {
 }
 
 /** How a send that would block is tried again. */
-@InternalIoApi
+@EngineApi
 enum class RoomWake {
     /** The link says nothing when room appears: whoever drives it tries again on a timer. */
     Poll,
@@ -148,9 +147,8 @@ enum class RoomWake {
     Signalled,
 }
 
-/** What wakes the loop for a link. */
-@InternalIoApi
-@InternalLinkLoopApi
+/** What wakes the loop for a link. It may grow: a system that waits another way adds a case, so whoever drives links itself keeps an `else`. */
+@EngineApi
 sealed interface LinkWaits {
     /** The loop waits on the link's descriptor [fd] becoming ready. */
     class Readiness(
@@ -180,7 +178,7 @@ sealed interface LinkWaits {
  * once, before it first passes over the link. A fire before an install is lost, which costs nothing: a loop passes over a link when
  * it installs.
  */
-@InternalIoApi
+@EngineApi
 @OptIn(ExperimentalAtomicApi::class)
 class LoopWake {
     private val target = AtomicReference<() -> Unit>(NOBODY)
@@ -202,7 +200,7 @@ class LoopWake {
 
 /** How much payload one datagram carries: a byte count, or [Unknown] where neither the path nor the link says. */
 @ExperimentalIoApi
-@InternalIoApi
+@EngineApi
 @JvmInline
 value class PayloadLimit private constructor(
     @PublishedApi internal val raw: Int,
@@ -215,7 +213,7 @@ value class PayloadLimit private constructor(
 
     override fun toString(): String = fold({ "PayloadLimit($it)" }, { "PayloadLimit.Unknown" })
 
-    @InternalIoApi
+    @EngineApi
     companion object {
         @PublishedApi
         internal const val UNKNOWN_RAW: Int = -1
@@ -232,7 +230,7 @@ value class PayloadLimit private constructor(
 }
 
 /** What happened to one record of a send pass, written by the link into the caller's storage with [SendRecords.settle]. */
-@InternalIoApi
+@EngineApi
 sealed interface RecordOutcome {
     /** The network took the record. */
     data object Sent : RecordOutcome
@@ -264,7 +262,7 @@ sealed interface RecordOutcome {
  * The datagrams a pass has to send, in order, in one block of [memory]: record `i` is [length] bytes at [offset].
  * A pass settles each record it tries ([settle]); records it did not reach, and one that would block, stay for the next pass.
  */
-@InternalIoApi
+@EngineApi
 interface SendRecords {
     /** How many records are pending. */
     val count: Int
@@ -302,7 +300,7 @@ interface SendRecords {
  * [memory] that start at `i * slotBytes`; a datagram larger than a slot does not fit it, and the link drops it rather than
  * cut it. A link writes into [memory] at absolute offsets and leaves its position and limit alone.
  */
-@InternalIoApi
+@EngineApi
 interface ReceiveRecords {
     /** How many records the slots take. */
     val capacity: Int
@@ -396,8 +394,8 @@ fun ReceiveRecords.from(
 ) = from(index, peer.family, peer.port, peer.hi, peer.lo, peer.scope)
 
 /** [ReceiveRecords.truncated] for a link that holds the sender as a key. */
-@InternalIoApi
-fun ReceiveRecords.truncated(from: PeerKey) = truncated(from.family, from.port, from.hi, from.lo, from.scope)
+@EngineApi
+fun ReceiveRecords.truncated(from: PeerKey): Unit = truncated(from.family, from.port, from.hi, from.lo, from.scope)
 
 /** [ReceiveRecords.arrivedOn] for a link that holds the local end as a key. */
 @InternalIoApi
@@ -414,7 +412,7 @@ fun ReceiveRecords.group(
 ) = group(index, group.family, group.port, group.hi, group.lo, group.scope)
 
 /** What a [DatagramLink.send] did. */
-@InternalIoApi
+@EngineApi
 sealed interface SendResult {
     /**
      * The first [count] records are consumed: each was settled [RecordOutcome.Sent] or [RecordOutcome.Refused], and the
@@ -432,7 +430,7 @@ sealed interface SendResult {
 }
 
 /** What a [DatagramLink.receive] did. */
-@InternalIoApi
+@EngineApi
 sealed interface ReceiveResult {
     /** [count] slots are filled. */
     class Got(
@@ -465,7 +463,7 @@ sealed interface ReceiveResult {
 }
 
 /** What a [DatagramLink.close] did. */
-@InternalIoApi
+@EngineApi
 sealed interface LinkClosed {
     data object Closed : LinkClosed
 

@@ -229,6 +229,7 @@ kotlin {
             languageSettings.optIn("com.ditchoom.io.InternalIoApi")
             languageSettings.optIn("com.ditchoom.io.datagram.InternalLinkLoopApi")
             languageSettings.optIn("com.ditchoom.udp.InternalDatagramLoopApi")
+            languageSettings.optIn("com.ditchoom.sansio.EngineApi")
         }
         commonMain.dependencies {
             // api: the SocketAddress family (SocketAddress, SocketAddressResolver, AddressFamily, LocalAddress,

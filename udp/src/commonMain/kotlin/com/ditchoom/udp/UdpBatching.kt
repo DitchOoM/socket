@@ -1,10 +1,12 @@
 package com.ditchoom.udp
 
+import com.ditchoom.sansio.EngineApi
+
 /**
  * How many datagrams one system call of a datagram engine may carry. Each socket probes what its kernel offers once,
  * when it opens, and uses the newest of that this setting allows.
  */
-@InternalDatagramLoopApi
+@EngineApi
 enum class UdpBatching {
     /**
      * The newest the kernel offers: on Linux and Android, `UDP_SEGMENT` (GSO) groups, else `sendmmsg`/`recvmmsg`; on

@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, EngineApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -18,6 +18,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig

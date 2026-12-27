@@ -3,8 +3,7 @@
     InternalIoApi::class,
     InternalSocketApi::class,
     ExperimentalIoApi::class,
-    DelicateCoroutinesApi::class,
-)
+    DelicateCoroutinesApi::class, EngineApi::class)
 
 package com.ditchoom.jsslice
 
@@ -18,6 +17,7 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TlsConfig

@@ -93,6 +93,7 @@ kotlin {
             languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
             languageSettings.optIn("com.ditchoom.io.InternalIoApi")
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
+            languageSettings.optIn("com.ditchoom.sansio.EngineApi")
             languageSettings.optIn("com.ditchoom.sansio.ExperimentalSansIoApi")
         }
         commonMain.dependencies {

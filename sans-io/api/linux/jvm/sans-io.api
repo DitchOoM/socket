@@ -519,6 +519,9 @@ public final class com/ditchoom/sansio/EndsKt {
 	public static final fun peerReasonOf (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/outcome/PeerReason;
 }
 
+public abstract interface annotation class com/ditchoom/sansio/EngineApi : java/lang/annotation/Annotation {
+}
+
 public abstract interface class com/ditchoom/sansio/EntropyFailure {
 }
 

@@ -3,6 +3,7 @@
 package com.ditchoom.io
 
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.after
@@ -79,7 +80,7 @@ suspend inline fun <T> Clock.within(
 }
 
 /** A clock whose waits are the dispatcher's own timer: `within` on it is `withTimeoutOrNull`, with nothing between. */
-@InternalIoApi
+@EngineApi
 interface TimerClock : Clock
 
 /** What [within] returns for a budget that ran out. */

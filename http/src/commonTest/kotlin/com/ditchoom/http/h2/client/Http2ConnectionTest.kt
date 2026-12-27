@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, EngineApi::class)
 
 package com.ditchoom.http.h2.client
 
@@ -33,6 +33,7 @@ import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.testkit.MachineHarness

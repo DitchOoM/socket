@@ -55,6 +55,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'guides/connecting-to-untrusted-addresses',
         'guides/building-a-protocol',
+        'guides/protocols-and-engines',
         'guides/testing-with-a-fake-socket',
         'guides/shrinking-and-multi-release-jars',
       ],

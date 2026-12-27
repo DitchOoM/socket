@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 
 /**
  * The receive side of one link, ready to use: [capacity] slots of [slotBytes] bytes in one block of memory from [factory]
@@ -21,7 +22,7 @@ import com.ditchoom.io.InternalIoApi
  * datagram's first byte and its limit the byte after its last. The window is valid until the next [view] or [release], which leave it
  * empty; the bytes are valid until the next pass. A reader that keeps a datagram copies it. One thread uses an inbox at a time.
  */
-@InternalIoApi
+@EngineApi
 class DatagramInbox(
     factory: BufferFactory,
     override val capacity: Int,
@@ -111,7 +112,7 @@ class DatagramInbox(
         hi: Long,
         lo: Long,
         scope: Int,
-    ) = senders.set(index, family, port, hi, lo, scope)
+    ): Unit = senders.set(index, family, port, hi, lo, scope)
 
     override fun arrivedOn(
         index: Int,
@@ -120,7 +121,7 @@ class DatagramInbox(
         hi: Long,
         lo: Long,
         scope: Int,
-    ) = arrivals.set(index, family, port, hi, lo, scope)
+    ): Unit = arrivals.set(index, family, port, hi, lo, scope)
 
     override fun group(
         index: Int,
@@ -129,7 +130,7 @@ class DatagramInbox(
         hi: Long,
         lo: Long,
         scope: Int,
-    ) = groups.set(index, family, port, hi, lo, scope)
+    ): Unit = groups.set(index, family, port, hi, lo, scope)
 
     override fun via(
         index: Int,
@@ -167,6 +168,7 @@ class DatagramInbox(
     fun peer(index: Int): PeerKey = peer(index, keys)
 
     /** As [peer], for a reader that keeps its own cache: an inbox several readers share remembers none of their peers. */
+    @InternalIoApi
     fun peer(
         index: Int,
         keys: PeerKeys,
@@ -175,6 +177,7 @@ class DatagramInbox(
     /** The local end slot [index]'s datagram arrived on, or [PeerKey.Unknown] where the link did not tell. */
     fun arrivedOn(index: Int): PeerKey = arrivedOn(index, keys)
 
+    @InternalIoApi
     fun arrivedOn(
         index: Int,
         keys: PeerKeys,
@@ -183,6 +186,7 @@ class DatagramInbox(
     /** The multicast group slot [index]'s datagram was sent to, or [PeerKey.Unknown] for a unicast datagram or a link that does not tell. */
     fun group(index: Int): PeerKey = group(index, keys)
 
+    @InternalIoApi
     fun group(
         index: Int,
         keys: PeerKeys,
@@ -222,10 +226,10 @@ class DatagramInbox(
     }
 
     /** Ends the last [view]. */
-    fun release() = shut()
+    fun release(): Unit = shut()
 
     /** Frees the block. The inbox is not used afterwards. */
-    fun free() = memory.freeNativeMemory()
+    fun free(): Unit = memory.freeNativeMemory()
 
     private companion object {
         const val ABSENT = -1

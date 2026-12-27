@@ -7,7 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Put
 
@@ -21,7 +21,7 @@ import com.ditchoom.sansio.Put
  * [consume] the ones the link took. Records the link did not take stay, in order, for the next pass. One thread uses an
  * outbox at a time.
  */
-@InternalIoApi
+@EngineApi
 class DatagramOutbox private constructor(
     private val link: DatagramLink,
     val capacity: Int,

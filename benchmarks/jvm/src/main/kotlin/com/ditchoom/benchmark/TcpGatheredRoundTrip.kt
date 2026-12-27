@@ -1,4 +1,4 @@
-@file:OptIn(InternalBufferApi::class, InternalIoApi::class, InternalSocketApi::class)
+@file:OptIn(InternalBufferApi::class, InternalIoApi::class, InternalSocketApi::class, EngineApi::class)
 
 package com.ditchoom.benchmark
 
@@ -18,6 +18,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection

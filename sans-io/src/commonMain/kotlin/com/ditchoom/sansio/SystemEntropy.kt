@@ -1,9 +1,8 @@
 package com.ditchoom.sansio
 
 /**
- * Marks what the library's own modules share and an application must not call: the platform's entropy source
- * ([SystemEntropy]). It is public only so the transports (QUIC, the HTTP machines) can reach one source instead of each carrying a
- * copy; it is not part of the stable API, and the compiler asks for the opt-in so a use shows in review.
+ * Marks what the library's own modules share and nobody else must call. It is public only because they are separate modules; it is not part
+ * of the stable API, and the compiler asks for the opt-in so a use shows in review. What the author of a protocol builds on is [EngineApi].
  */
 @RequiresOptIn(level = RequiresOptIn.Level.ERROR)
 @Retention(AnnotationRetention.BINARY)
@@ -29,7 +28,7 @@ public annotation class InternalSansIoApi
  * Any thread may draw, with no lock of ours: `SecureRandom` synchronises itself, and every native draw is its own system call. A
  * source that cannot produce bytes throws [EntropyUnavailableException]; nothing falls back to a weaker one.
  */
-@InternalSansIoApi
+@EngineApi
 public expect class SystemEntropy private constructor() {
     /** 32 fresh random bits. */
     public fun nextInt(): Int

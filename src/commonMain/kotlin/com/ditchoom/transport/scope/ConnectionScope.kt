@@ -5,6 +5,7 @@ package com.ditchoom.transport
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
@@ -141,7 +142,7 @@ class ConnectionScope private constructor(
     // ---- the seam the transports open through ---------------------------------------------------------------------
 
     /** Why an open must not go on, or null while this owner is open: checked before anything is dialled. Lock-free. */
-    @InternalSocketApi
+    @EngineApi
     fun refusal(): ScopeEnded? =
         when (val now = current.load()) {
             ScopeState.Open -> null
@@ -154,14 +155,14 @@ class ConnectionScope private constructor(
      * the owner began ending since the open's first check. Then the owner never ends it, and [refuse] answers the open. With a place it is
      * the owner's to end, which may be under way already: whatever its end waits for must run.
      */
-    @InternalSocketApi
+    @EngineApi
     fun admit(owned: Owned): Placed? = table.add(owned)
 
     /**
      * Ends [owned], which [admit] refused, at once, and answers what the open answers: [ScopeEnded]. Nobody else ends it, and nothing
      * waits for it.
      */
-    @InternalSocketApi
+    @EngineApi
     suspend fun refuse(owned: Owned): ScopeEnded {
         val by = refusal()?.by ?: ScopeEnd.ShutdownCalled
         try {
@@ -187,7 +188,7 @@ class ConnectionScope private constructor(
     }
 
     /** [held] ended on its own: its place is free again. Nothing when the owner's end already took it. */
-    @InternalSocketApi
+    @EngineApi
     fun leave(held: Placed) {
         table.leave(held)
     }

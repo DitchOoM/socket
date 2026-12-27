@@ -12,6 +12,7 @@ import com.ditchoom.io.datagram.LinkFragmentation
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.Value
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -22,7 +23,7 @@ import com.ditchoom.transport.NetworkBinding
  * What opens [DatagramLink]s on one platform: one engine per platform, behind the one seam QUIC and plain UDP both run
  * on. An engine is chosen explicitly by whoever opens the link; nothing falls back from one engine to another.
  */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class)
 @SubclassOptInRequired(InternalDatagramLoopApi::class)
 @MustUseReturnValues
@@ -47,7 +48,7 @@ interface DatagramEngine {
      * sends by are looked up again too; without this word only when a group is joined on one, or the system refuses it. An engine that keeps
      * nothing has nothing to do.
      */
-    fun networkChanged() = Unit
+    fun networkChanged(): Unit = Unit
 }
 
 /** What a loop watches an engine's links by. A link that calls back (Network.framework) needs neither, and runs on either loop. Closed. */
@@ -62,7 +63,7 @@ enum class LinksWaitBy {
 }
 
 /** What a [DatagramEngine.open] did. */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class)
 sealed interface Opened {
     /**
@@ -86,7 +87,7 @@ sealed interface Opened {
 }
 
 /** What a [DatagramEngine.openWithoutWaiting] did. */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class)
 sealed interface Opening {
     /** The socket is open or refused: nothing was waited for. */
@@ -103,7 +104,7 @@ sealed interface Opening {
 }
 
 /** A socket the platform is still making. Its owner asks [settle] until it answers [Opening.Settled], or gives it up with [abandon]. */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class)
 @SubclassOptInRequired(InternalDatagramLoopApi::class)
 interface LinkInTheMaking {
@@ -121,7 +122,7 @@ interface LinkInTheMaking {
  * What one socket is to be: where it binds, what it talks to, which network it rides, and how it batches. [of] has a choice for everything
  * but where the socket binds, and each `with` changes one.
  */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
 class LinkSpec private constructor(
     val bind: LinkBind,
@@ -168,7 +169,7 @@ class LinkSpec private constructor(
         hopLimit: HopLimit = this.hopLimit,
     ): LinkSpec = LinkSpec(bind, peering, binding, buffers, batching, fragmentation, watch, at, hopLimit)
 
-    @InternalDatagramLoopApi
+    @EngineApi
     companion object {
         /** Bound at [bind], for any peer, on the default route, batching as the kernel offers, watched by nobody. */
         fun of(bind: LinkBind): LinkSpec =
@@ -187,7 +188,7 @@ class LinkSpec private constructor(
 }
 
 /** Who a socket talks to. */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class)
 sealed interface Peering {
     /** Any peer: each send names its target, each receive names its sender. */
@@ -201,7 +202,7 @@ sealed interface Peering {
 }
 
 /** The kernel buffers a socket asks for. */
-@InternalDatagramLoopApi
+@EngineApi
 sealed interface SocketBufferSizes {
     /** The platform's own. */
     data object PlatformDefault : SocketBufferSizes
@@ -218,7 +219,7 @@ sealed interface SocketBufferSizes {
  * The second socket a client opens beside the carrying one while it moves to another network: the mechanics every
  * user of a link gets. The protocol decides which network, when, and whether to move; the link only carries it out.
  */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class)
 @SubclassOptInRequired(InternalDatagramLoopApi::class)
 interface LinkPaths {
@@ -242,7 +243,7 @@ interface LinkPaths {
 }
 
 /** What an [LinkPaths.openBeside] did. */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class)
 sealed interface Beside {
     /** A second socket is bound to [local]; the carrying one is unchanged. */
@@ -268,7 +269,7 @@ sealed interface Beside {
 }
 
 /** What a [LinkPaths.reopen] did. */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class)
 sealed interface Reopened {
     /** A new socket holds the same local address and port. */

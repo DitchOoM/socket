@@ -11,7 +11,7 @@ import java.security.SecureRandom
  * for a server is its receive loop. Android has no `DRBG`; its default is Conscrypt over BoringSSL's `RAND_bytes`, which does no
  * file I/O. The first draw, which seeds, is made when this is created.
  */
-@InternalSansIoApi
+@EngineApi
 public actual class SystemEntropy private actual constructor() {
     private val secure: SecureRandom = seededSecureRandom()
 

@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, EngineApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h3
 
@@ -18,6 +18,7 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.quiche.allocation.Rig
 import com.ditchoom.quic.quiche.allocation.countOnArt
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertTrue

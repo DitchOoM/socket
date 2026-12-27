@@ -6,6 +6,10 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:sans-io>
+open annotation class com.ditchoom.sansio/EngineApi : kotlin/Annotation { // com.ditchoom.sansio/EngineApi|null[0]
+    constructor <init>() // com.ditchoom.sansio/EngineApi.<init>|<init>(){}[0]
+}
+
 open annotation class com.ditchoom.sansio/ExperimentalSansIoApi : kotlin/Annotation { // com.ditchoom.sansio/ExperimentalSansIoApi|null[0]
     constructor <init>() // com.ditchoom.sansio/ExperimentalSansIoApi.<init>|<init>(){}[0]
 }

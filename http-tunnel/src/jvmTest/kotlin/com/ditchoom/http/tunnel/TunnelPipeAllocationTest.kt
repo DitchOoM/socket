@@ -1,5 +1,6 @@
 @file:OptIn(
     com.ditchoom.io.InternalIoApi::class,
+    EngineApi::class,
     com.ditchoom.buffer.InternalBufferApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
 )
@@ -21,6 +22,7 @@ import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.io.read
 import com.ditchoom.io.write
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.CoroutineScope

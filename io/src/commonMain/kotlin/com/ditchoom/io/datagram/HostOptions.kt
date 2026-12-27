@@ -4,7 +4,7 @@ package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 
@@ -12,7 +12,7 @@ import com.ditchoom.sansio.Watch
  * The memory datagrams are received into and written from, in each direction: [count] slots of [bytes]. A datagram larger than a slot is
  * dropped and told ([DatagramMachine.onCut]).
  */
-@InternalIoApi
+@EngineApi
 class DatagramSlots private constructor(
     val count: Int,
     val bytes: ByteCount,
@@ -25,7 +25,7 @@ class DatagramSlots private constructor(
 
     override fun toString(): String = "DatagramSlots($count of $bytes)"
 
-    @InternalIoApi
+    @EngineApi
     companion object {
         private val COUNTS = 1L..32_768L
 
@@ -48,7 +48,7 @@ class DatagramSlots private constructor(
 }
 
 /** Whose memory a host's datagrams use. */
-@InternalIoApi
+@EngineApi
 sealed interface HostSlots {
     /** [DatagramSlots.Standard] for each link of a host of its own; on a shared loop the loop's memory, which every host there uses in turn. */
     data object Given : HostSlots
@@ -60,7 +60,7 @@ sealed interface HostSlots {
 }
 
 /** How a [DatagramHost] runs its machine. */
-@InternalIoApi
+@EngineApi
 class HostOptions private constructor(
     val slots: HostSlots,
     /** How many peers' keys the host keeps. A datagram of a peer it keeps makes nothing; one of another makes a key of 40 bytes. */
@@ -79,7 +79,7 @@ class HostOptions private constructor(
 
     fun withWatch(watch: Watch): HostOptions = HostOptions(slots, cachedPeers, watch)
 
-    @InternalIoApi
+    @EngineApi
     companion object {
         private val PEERS = 1L..1_048_576L
 

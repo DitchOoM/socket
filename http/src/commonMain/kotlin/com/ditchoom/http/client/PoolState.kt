@@ -6,6 +6,7 @@ import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
@@ -73,7 +74,7 @@ internal class PoolState(
     }
 
     /** What a call made on a closed client fails with: the owner's end when the owner is ending or ended, else a plain close. */
-    @OptIn(InternalSocketApi::class)
+    @OptIn(InternalSocketApi::class, EngineApi::class)
     fun refusal(): Failure =
         when (val now = owner.state) {
             ScopeState.Open -> End.WeClosed(EndCode.None)

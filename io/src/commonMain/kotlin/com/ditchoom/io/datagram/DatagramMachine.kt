@@ -4,7 +4,7 @@ package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
@@ -39,7 +39,7 @@ import kotlin.jvm.JvmInline
  * Any method added here later has a body, so a machine written before it still runs. **A machine that carries another one is a [PassingLayer]**,
  * which passes such news on; one written with `by` or by hand would swallow it.
  */
-@InternalIoApi
+@EngineApi
 @MustUseReturnValues
 interface DatagramMachine {
     /**
@@ -108,7 +108,7 @@ interface DatagramMachine {
  * Where [DatagramMachine.onFlush] writes. A datagram is written into the host's own memory, one slot of it, and ended with
  * [cut] (written in place) or [put] (copied in): either way the host sends it from the one block with no further copy.
  */
-@InternalIoApi
+@EngineApi
 @MustUseReturnValues
 interface DatagramOutlet {
     /**
@@ -174,11 +174,11 @@ interface DatagramOutlet {
 }
 
 /** Whether a local end can be sent from. Closed. */
-@InternalIoApi
+@EngineApi
 enum class EndCarried { Yes, NoSuchEnd }
 
 /** When a [DatagramMachine] wants its next call after a flush: only on news, or at a time. */
-@InternalIoApi
+@EngineApi
 @JvmInline
 value class DatagramWake private constructor(
     private val raw: Long,
@@ -209,7 +209,7 @@ value class DatagramWake private constructor(
 
     override fun toString(): String = if (isIdle) "DatagramWake.Idle" else "DatagramWake.at($raw)"
 
-    @InternalIoApi
+    @EngineApi
     companion object {
         private const val IDLE_RAW = -1L
 

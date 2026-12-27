@@ -13,9 +13,10 @@ import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.RangedValue
 import com.ditchoom.outcome.Value
+import com.ditchoom.sansio.EngineApi
 
 /** The address stack a wildcard bind takes. Closed. */
-@InternalDatagramLoopApi
+@EngineApi
 enum class WildcardStack {
     /** One socket for IPv4 and IPv6 where the host has both, else IPv4. It owns its port in both, or the open is refused. */
     Dual,
@@ -28,11 +29,11 @@ enum class WildcardStack {
 }
 
 /** The one address family of a link that joins multicast groups. Closed: a group is of one family, and so is the socket that joins it. */
-@InternalDatagramLoopApi
+@EngineApi
 enum class GroupStack { V4, V6 }
 
 /** Whether a link that joins groups has its port to itself. Closed. */
-@InternalDatagramLoopApi
+@EngineApi
 enum class GroupPort {
     /** The socket is the only one on the port. */
     Alone,
@@ -46,7 +47,7 @@ enum class GroupPort {
 }
 
 /** Whether what a link sends to a group is also heard on this host. Closed. */
-@InternalDatagramLoopApi
+@EngineApi
 enum class GroupLoop {
     /** Members of the group on this host hear it, this link too if it is one. */
     HearOwn,
@@ -59,7 +60,7 @@ enum class GroupLoop {
 }
 
 /** Where a link's socket binds, and what kind of socket that makes it. There is no key that means "wildcard" by being empty. */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class)
 sealed interface LinkBind {
     /** Every local address of [stack] on [port] (zero: the system draws). */
@@ -71,7 +72,7 @@ sealed interface LinkBind {
         /** @throws OutOfRange for a [port] outside 0 to 65,535. */
         fun withPort(port: Int): Wildcard = Wildcard(stack, checkedPort(port))
 
-        @InternalDatagramLoopApi
+        @EngineApi
         companion object {
             /** On a port of the system's choice. */
             fun of(stack: WildcardStack): Wildcard = Wildcard(stack, 0)
@@ -102,7 +103,7 @@ sealed interface LinkBind {
 
         fun withLoop(loop: GroupLoop): Group = Group(stack, port, sharing, loop)
 
-        @InternalDatagramLoopApi
+        @EngineApi
         companion object {
             /** On a port of the system's choice, held alone; what it sends is heard on this host too. */
             fun of(stack: GroupStack): Group = Group(stack, 0, GroupPort.Alone, GroupLoop.HearOwn)

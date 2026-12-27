@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, EngineApi::class)
 
 package com.ditchoom.webtransport
 
@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Lent
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.sansio.EngineApi
 
 /**
  * Lends the bytes a JavaScript `Uint8Array` delivered ([this], the one copy of the browser boundary) to [block], then frees

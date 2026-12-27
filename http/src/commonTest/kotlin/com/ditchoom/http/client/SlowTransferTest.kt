@@ -1,4 +1,9 @@
-@file:OptIn(ExperimentalCoroutinesApi::class, com.ditchoom.io.InternalIoApi::class, com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(
+    ExperimentalCoroutinesApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+    EngineApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+)
 
 package com.ditchoom.http.client
 
@@ -26,6 +31,7 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.TransferTotal

@@ -15,7 +15,7 @@ class RefusalsMayGrowTest {
         branches: String,
     ) = CompileProbe.compile(
         """
-        @file:OptIn(com.ditchoom.io.InternalIoApi::class)
+        @file:OptIn(com.ditchoom.sansio.EngineApi::class)
         import com.ditchoom.io.datagram.DatagramRefusal
         import com.ditchoom.io.datagram.DatagramRefusal.*
         import com.ditchoom.io.datagram.DatagramRefusal.LinkRefusal.*

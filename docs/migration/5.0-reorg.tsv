@@ -2509,3 +2509,8 @@ member	com.ditchoom.io.writeFully	com.ditchoom.io.write (ByteOut.write(buffer, D
 member	com.ditchoom.io.ByteSink.writeGathered	com.ditchoom.io.write (ByteOut.write { } for a header and a body built as one message; two buffers of your own: two writes)
 member	com.ditchoom.io.testkit.wroteBytes	(deleted in alpha17 with WriteResult)
 member	com.ditchoom.testkit.echo.writeEcho	(deleted in alpha17 with ByteSink: write(buffer) answers DeadlinePassed with the connection still usable when nothing went)
+report	com.ditchoom.io.InternalIoApi	com.ditchoom.sansio.EngineApi (alpha17: for ByteLink, the com.ditchoom.io.datagram types, MonotonicClock, Leases, Lent(lease) and unguarded(); the rest keeps InternalIoApi)
+report	com.ditchoom.io.datagram.InternalLinkLoopApi	com.ditchoom.sansio.EngineApi (alpha17: for DatagramLink and LinkWaits; HostMemory and LinkSeats keep InternalLinkLoopApi)
+report	com.ditchoom.udp.InternalDatagramLoopApi	com.ditchoom.sansio.EngineApi (alpha17: for using DatagramEngines, DatagramLoops, LinkSpec and what they show; implementing them keeps InternalDatagramLoopApi)
+report	com.ditchoom.transport.InternalSocketApi	com.ditchoom.sansio.EngineApi (alpha17: for NetworkBinding, Owned, OwnedEnd, Placed, LinkNames, ConnectionScope.refusal, admit, refuse and leave(held); the rest keeps InternalSocketApi)
+report	com.ditchoom.sansio.InternalSansIoApi	com.ditchoom.sansio.EngineApi (alpha17: for SystemEntropy; the rest keeps InternalSansIoApi)

@@ -13,7 +13,7 @@ class LayersWriteWhatCarriesBytesTest {
     private fun layer(vararg members: String) =
         CompileProbe.compile(
             """
-            @file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+            @file:OptIn(com.ditchoom.sansio.EngineApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
             import com.ditchoom.io.datagram.*
             import com.ditchoom.sansio.Nanos
             class Layer(upper: DatagramMachine) : PassingLayer(upper) { ${members.joinToString("; ")} }

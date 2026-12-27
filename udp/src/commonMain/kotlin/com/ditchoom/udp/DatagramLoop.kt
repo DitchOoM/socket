@@ -4,6 +4,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 
@@ -13,7 +14,7 @@ import com.ditchoom.sansio.Nanos
  *
  * Any thread may call both functions.
  */
-@InternalDatagramLoopApi
+@EngineApi
 @SubclassOptInRequired(InternalDatagramLoopApi::class)
 interface DatagramLoop {
     /**
@@ -35,7 +36,7 @@ interface DatagramLoop {
 }
 
 /** What [DatagramLoop.post] runs: on the loop's thread, never during a call of the machine. It must not block: every other machine of the loop waits for it. */
-@InternalDatagramLoopApi
+@EngineApi
 @OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
 fun interface LoopCommand {
     fun run(
@@ -44,11 +45,11 @@ fun interface LoopCommand {
     )
 
     /** The machine ended, as [how] says, before this could run. On the loop's thread, or the poster's where the loop is gone. */
-    fun gone(how: LoopEnd) = Unit
+    fun gone(how: LoopEnd): Unit = Unit
 }
 
 /** How a hosted machine ended. Closed. */
-@InternalDatagramLoopApi
+@EngineApi
 sealed interface LoopEnd {
     /** [DatagramLoop.close], or the loops it was on were closed. */
     data object Closed : LoopEnd
@@ -70,11 +71,11 @@ sealed interface LoopEnd {
  * Told once, on the loop's thread, after the last call of the machine and with every link closed. A machine that came when the loop was already
  * gone is told on the thread that called [DatagramLoops.host].
  */
-@InternalDatagramLoopApi
+@EngineApi
 fun interface LoopEnded {
     fun ended(how: LoopEnd)
 
-    @InternalDatagramLoopApi
+    @EngineApi
     companion object {
         /** Nobody waits for the end. */
         val Untold: LoopEnded = LoopEnded { }

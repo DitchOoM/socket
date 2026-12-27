@@ -1,8 +1,8 @@
 package com.ditchoom.io.datagram
 
 /**
- * How a loop waits on links and shares memory among hosts: between this library's own modules. It is no part of the datagram API that
- * keeps its shape: a system that waits another way (Windows) adds a case here.
+ * How a loop shares its wait and its memory among hosts ([LinkSeats], [HostMemory]): between this library's own modules. It is no part of the
+ * datagram API that keeps its shape, which is marked [com.ditchoom.sansio.EngineApi].
  */
 @RequiresOptIn(
     level = RequiresOptIn.Level.ERROR,

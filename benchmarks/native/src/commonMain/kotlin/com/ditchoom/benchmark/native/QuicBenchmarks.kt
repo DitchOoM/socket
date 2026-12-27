@@ -1,4 +1,4 @@
-@file:OptIn(InternalQuicApi::class, com.ditchoom.io.InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class)
+@file:OptIn(InternalQuicApi::class, com.ditchoom.io.InternalIoApi::class, EngineApi::class, com.ditchoom.io.ExperimentalIoApi::class)
 
 package com.ditchoom.benchmark.native
 
@@ -15,6 +15,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.read
 import com.ditchoom.quic.write
+import com.ditchoom.sansio.EngineApi
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** benchmarks/jvm's QuicLongLivedStreamRoundTrip: one open bidirectional stream, [size] bytes written and read back. */

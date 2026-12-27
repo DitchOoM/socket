@@ -17,7 +17,7 @@ import platform.posix.arc4random_buf
  * `arc4random_buf`, the system's CSPRNG. It is thread-safe, never blocks and cannot fail, so this source never throws
  * [EntropyUnavailableException], and it takes no lock a caller can see, so one instance serves every owner.
  */
-@InternalSansIoApi
+@EngineApi
 public actual class SystemEntropy private actual constructor() {
     public actual fun nextInt(): Int =
         memScoped {

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalIoApi::class, InternalIoApi::class, InternalQuicApi::class)
+@file:OptIn(ExperimentalIoApi::class, InternalIoApi::class, EngineApi::class, InternalQuicApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -24,6 +24,7 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.sansio.EngineApi
 
 // The WebTransport half of the one place HTTP/3 touches QUIC (QuicSeam.kt is the other): a stream handed past HTTP/3's
 // framing, and the connection's datagrams.

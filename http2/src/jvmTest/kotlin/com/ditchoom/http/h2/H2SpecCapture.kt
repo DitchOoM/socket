@@ -2,6 +2,7 @@
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.sansio.RecordsRealBytes::class,
     com.ditchoom.transport.InternalSocketApi::class,
+    EngineApi::class,
     com.ditchoom.io.InternalIoApi::class,
 )
 
@@ -21,6 +22,7 @@ import com.ditchoom.sansio.ConformanceCase
 import com.ditchoom.sansio.ConformanceEnds
 import com.ditchoom.sansio.ConformanceTool
 import com.ditchoom.sansio.Connections
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.Licence
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos

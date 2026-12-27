@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Unfinished
@@ -16,7 +17,7 @@ import kotlin.time.Duration
  * transport's own `Unfinished` type. Each end may be called more than once, also at the same time (the app closes the
  * connection while the owner ends it): the first one does the work, a later one answers [OwnedEnd.Clean].
  */
-@InternalSocketApi
+@EngineApi
 interface Owned {
     /** What the connection's facts are named by (`tcp#12`). */
     val at: Where.Link
@@ -49,7 +50,7 @@ interface Owned {
 }
 
 /** What one [Owned] left behind when it ended: [Clean] for the usual case, one shared object. */
-@InternalSocketApi
+@EngineApi
 class OwnedEnd private constructor(
     val unfinished: List<Unfinished>,
     val unseen: Int,

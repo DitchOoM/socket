@@ -89,6 +89,7 @@ kotlin {
     sourceSets {
         all {
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
+            languageSettings.optIn("com.ditchoom.sansio.EngineApi")
         }
         commonMain.dependencies {
             api(project(":"))

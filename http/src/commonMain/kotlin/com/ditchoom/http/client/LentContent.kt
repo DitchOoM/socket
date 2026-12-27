@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class, EngineApi::class)
 
 package com.ditchoom.http.client
 
@@ -26,6 +26,7 @@ import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.io.pipe.ReadTurns
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields

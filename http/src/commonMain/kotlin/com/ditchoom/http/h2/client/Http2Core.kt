@@ -1,5 +1,6 @@
 @file:OptIn(
     com.ditchoom.sansio.InternalSansIoApi::class,
+    EngineApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.io.InternalIoApi::class,
     com.ditchoom.transport.InternalSocketApi::class,
@@ -39,6 +40,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.anotherLinkMayDo
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt

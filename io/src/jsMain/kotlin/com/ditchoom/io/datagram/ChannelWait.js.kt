@@ -1,9 +1,9 @@
 package com.ditchoom.io.datagram
 
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 
 /** This platform has no selectable channel: no value of this type exists. */
-@InternalIoApi
+@EngineApi
 actual class ChannelWait private constructor(
     private val impossible: Nothing,
 )

@@ -3,6 +3,7 @@
 package com.ditchoom.io
 
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Nanos
@@ -44,7 +45,7 @@ fun kotlin.time.Clock.epochMillis(): Long = if (this === kotlin.time.Clock.Syste
 internal expect fun systemEpochMillis(): Long
 
 /** The process's monotonic clock: what every socket transport's pump reads. */
-@InternalIoApi
+@EngineApi
 object MonotonicClock : TimerClock {
     private val origin = TimeSource.Monotonic.markNow()
 

@@ -2,6 +2,7 @@
     InternalQuicApi::class,
     ExperimentalSansIoApi::class,
     InternalIoApi::class,
+    EngineApi::class,
     ExperimentalAtomicApi::class,
     InternalSocketApi::class,
 )
@@ -43,6 +44,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.takenOnto
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.ScopeEnd

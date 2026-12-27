@@ -5,6 +5,7 @@ package com.ditchoom.io
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 
@@ -15,7 +16,7 @@ import com.ditchoom.sansio.LinkInfo
  * The pump calls [read] from one coroutine and [write]/[finish] from another, each one call at a time; [stop] and
  * [abort] from its lane; [close] once, last, after every other call returned.
  */
-@InternalIoApi
+@EngineApi
 interface ByteLink {
     /** What this link offers its session. */
     val info: LinkInfo
@@ -43,7 +44,7 @@ interface ByteLink {
     suspend fun read(
         room: ReadRoom,
         to: LinkReads,
-    ) = read(room.take(), to)
+    ): Unit = read(room.take(), to)
 
     /**
      * Writes every byte of [portion], in order, then tells [to] once: written, or how the link ended. The segments
@@ -72,7 +73,7 @@ interface ByteLink {
 }
 
 /** Where a [ByteLink.read] reports. Exactly one call per read. */
-@InternalIoApi
+@EngineApi
 interface LinkReads {
     fun bytes(count: Int)
 
@@ -82,7 +83,7 @@ interface LinkReads {
 }
 
 /** Where a [ByteLink.write] or [ByteLink.finish] reports. Exactly one call per write. */
-@InternalIoApi
+@EngineApi
 interface LinkWrites {
     fun written()
 
@@ -90,7 +91,7 @@ interface LinkWrites {
 }
 
 /** Where a [ByteLink.read] gets its buffer, so a link that can wait without one asks for it only when it has bytes. The idle chunk memory of such a link goes back on the lane's own idle timer. */
-@InternalIoApi
+@EngineApi
 interface ReadRoom {
     /** The buffer to read into, from its position up to its limit. Once per read. */
     fun take(): WriteBuffer

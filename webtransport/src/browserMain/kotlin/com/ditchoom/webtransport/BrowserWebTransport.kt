@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(InternalSocketApi::class, EngineApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.webtransport
 
@@ -6,6 +6,7 @@ import com.ditchoom.http.Url
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy

@@ -19,6 +19,7 @@ import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
+import com.ditchoom.sansio.EngineApi
 
 /**
  * One received datagram, lent to the block of [receive] / [receiveEach]: the endpoint's own receive memory, valid only while the
@@ -64,8 +65,8 @@ class ReceivedDatagram
         /** Keeps the datagram past the block as segments the caller owns and must close. */
         fun retain(): ByteSegments = payload.retain()
 
-        /** The bytes themselves, for the library's own parsers; nothing guards a use of them after the block. */
-        @InternalIoApi
+        /** The bytes themselves, for a protocol's own parser; nothing guards a use of them after the block. */
+        @EngineApi
         fun unguarded(): ReadBuffer = payload.unguarded()
 
         /** Engine side: the next datagram, [bytes] being its readable window, until [end]. */

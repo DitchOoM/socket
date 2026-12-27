@@ -445,6 +445,7 @@ kotlin {
         // The seams this module exposes to its own transport modules are used by its own byte-verb engine.
         optIn.add("com.ditchoom.transport.InternalSocketApi")
         optIn.add("com.ditchoom.io.InternalIoApi")
+        optIn.add("com.ditchoom.sansio.EngineApi")
     }
 
     androidTarget {

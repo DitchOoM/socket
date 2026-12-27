@@ -1,6 +1,7 @@
 @file:OptIn(
     com.ditchoom.io.ExperimentalIoApi::class,
     com.ditchoom.io.InternalIoApi::class,
+    EngineApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.http.ExperimentalHttpApi::class,
     ExperimentalCoroutinesApi::class,
@@ -19,6 +20,7 @@ import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.EngineApi
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async

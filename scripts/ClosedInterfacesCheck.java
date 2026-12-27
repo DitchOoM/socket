@@ -18,14 +18,15 @@ import java.util.stream.Stream;
  *
  * An interface an app may implement can never get a member without breaking that app. So every public interface in the production source sets of
  * the modules in MODULES that is neither `sealed` nor `fun` must say how it is closed or why it is open:
- * `@SubclassOptInRequired(...)`, or an `@Internal...` marker on it, or a line `Name reason` in scripts/open-interfaces.txt (an app is meant
- * to implement it; the reason says so). An entry that names no open interface any more fails too, so the list cannot rot.
+ * `@SubclassOptInRequired(...)`, or an `@Internal...` marker on it, or `@EngineApi` (its implementers are authors of protocols and engines, who
+ * opted in), or a line `Name reason` in scripts/open-interfaces.txt (an app is meant to implement it; the reason says so). An entry that names no open interface any more fails too, so the list cannot rot.
  * Finding no interface at all is a failure: a scan that matched nothing must not look like a clean one.
  */
 public class ClosedInterfacesCheck {
     static final List<String> MODULES = List.of("quic", "http3", "webtransport", "tcp", "udp", "http", "http-core", "http1", "http2", "io", "sans-io");
     static final String ALLOW = "scripts/open-interfaces.txt";
     static final Pattern DECL = Pattern.compile("^(\\s*)((?:[a-z]+\\s+)*)interface\\s+`?(\\w+)`?");
+    static final Pattern CLOSING_MARKER = Pattern.compile("@(Internal\\w*|EngineApi\\b)");
     static final Pattern CONTAINER = Pattern.compile("^(\\s*)((?:[a-z]+\\s+)*)(?:class|object|interface)\\s+`?(\\w+)`?");
 
     public static void main(String[] args) throws IOException {
@@ -84,7 +85,7 @@ public class ClosedInterfacesCheck {
                     seen++;
                     String name = m.group(3);
                     String notes = annotations(lines, i);
-                    if (notes.contains("@SubclassOptInRequired") || Pattern.compile("@Internal\\w*").matcher(notes).find()) continue;
+                    if (notes.contains("@SubclassOptInRequired") || CLOSING_MARKER.matcher(notes).find()) continue;
                     openNames.add(name);
                     if (!allow.containsKey(name)) {
                         failures.add(rel + ":" + (i + 1) + ": public interface " + name
@@ -117,7 +118,7 @@ public class ClosedInterfacesCheck {
         for (int i = at - 1; i >= 0 && want > 0; i--) {
             Matcher m = CONTAINER.matcher(lines[i]);
             if (m.find() && m.group(1).length() < want) {
-                if (hidden(m.group(2)) || Pattern.compile("@Internal\\w*").matcher(annotations(lines, i)).find()) return true;
+                if (hidden(m.group(2)) || CLOSING_MARKER.matcher(annotations(lines, i)).find()) return true;
                 want = m.group(1).length();
             }
         }
@@ -142,7 +143,7 @@ public class ClosedInterfacesCheck {
         String closed = "package b\n\n@SubclassOptInRequired(X::class)\ninterface Closed3\n";
         write(tmp, "quic/src/commonMain/kotlin/A.kt",
             "package a\n\n@SubclassOptInRequired(InternalSocketApi::class)\ninterface Closed\n\n@IoDsl\n@SubclassOptInRequired(X::class)\npublic interface ClosedToo {\n}\n\n"
-                + "sealed interface S\n\nfun interface F { fun f() }\n\ninternal interface Hidden\n\n@InternalQuicApi\ninterface Marked\n\n"
+                + "sealed interface S\n\nfun interface F { fun f() }\n\ninternal interface Hidden\n\n@InternalQuicApi\ninterface Marked\n\n@EngineApi\ninterface ForAuthors\n\n"
                 + "internal class Inner {\n    interface NestedHidden\n}\n\n@InternalQuicApi\nclass Marked2 {\n    interface NestedBehindMarker\n}\n\n/** doc */\ninterface Allowed\n");
         write(tmp, "http3/src/commonMain/kotlin/B.kt", closed);
         write(tmp, "webtransport/src/commonMain/kotlin/C.kt", "package c\n\n@SubclassOptInRequired(X::class)\ninterface Closed4\n");
@@ -160,6 +161,8 @@ public class ClosedInterfacesCheck {
         Files.delete(tmp.resolve("io/src/androidMain/kotlin/P.kt"));
         write(tmp, "http3/src/commonMain/kotlin/B.kt", closed + "\nclass Holder {\n    interface Nested\n}\n");
         expect(tmp, "a nested open interface", 1, "public interface Nested is open to implementers");
+        write(tmp, "http3/src/commonMain/kotlin/B.kt", closed + "\n@EngineApiLike\ninterface AlmostMarked\n");
+        expect(tmp, "a marker that only begins like @EngineApi", 1, "public interface AlmostMarked is open to implementers");
         write(tmp, "http3/src/commonMain/kotlin/B.kt", closed + "\ninterface Planted {\n    fun f()\n}\n");
         expect(tmp, "a planted open interface", 1, "public interface Planted is open to implementers");
         write(tmp, "http3/src/commonMain/kotlin/B.kt", closed);

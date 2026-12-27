@@ -3654,6 +3654,7 @@ kotlin {
             languageSettings.optIn("com.ditchoom.sansio.ExperimentalSansIoApi")
             // The platform's entropy source (SystemEntropy), the one the library shares.
             languageSettings.optIn("com.ditchoom.sansio.InternalSansIoApi")
+            languageSettings.optIn("com.ditchoom.sansio.EngineApi")
         }
 
         // The source sets, beside the default template's. The engine's, below the API's of every target:

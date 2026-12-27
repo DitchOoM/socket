@@ -39,6 +39,14 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-27 the finished streams' native row reads what stays, not a moment of the JVM's
+
+No change of the library. The row read 132 and 143.5 native bytes a finished stream, and -172 once, against a gate of 128. A reading every 500 to 5,000 streams up to 25,000 on one connection,
+each after 11 s of rest, has no trend: 14.23 MB before the first, then 13.71 to 14.18, once 15.11 (at 5,000, where the row took its second reading), 13.77 MB at 25,000. The same readings follow
+what the JVM itself has allocated (81 to 86 MB): the allocator rounds the JVM's blocks up, and the JVM's account, which is taken off, does not know it. Without the rest a reading was up to 36 MB, while the compiler worked.
+- The row takes the least of five readings, between 10,000 and 25,000 streams: 0.1 B a finished stream. The gate goes from 128 to 64.
+- Red: 96 B kept a stream reads 109.6; a finished stream's idle read buffer not given back reads 135,164 (and 538 B heap).
+
 ## 2026-12-26: the native memory of an idle connection is gated again
 
 No change of the library. The retained-memory gates read the JDK's direct buffers, and the pool makes none: the row said 0 for every connection and could not fail.

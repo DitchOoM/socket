@@ -64,6 +64,20 @@ internal object RetainedMeter {
         )
     }
 
+    /**
+     * [settled] five times, with the least native memory seen. A reading takes the JVM's own C memory off by the JVM's account, which holds no
+     * rounding of the allocator: while the compiler works, that rounding is 0.3 to 20 MB on top of what is ours. It comes and goes; what is
+     * ours and kept is in every reading.
+     */
+    fun settledLeast(): Reading {
+        var least = settled()
+        repeat(4) {
+            val next = settled()
+            if (next.nativeBytes < least.nativeBytes) least = next
+        }
+        return least
+    }
+
     fun rssKb(pid: Long): Long =
         try {
             val status = File("/proc/$pid/status")

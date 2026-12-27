@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, EngineApi::class)
 
 package com.ditchoom.http.tunnel
 
@@ -15,6 +15,7 @@ import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.testkit.VirtualClock

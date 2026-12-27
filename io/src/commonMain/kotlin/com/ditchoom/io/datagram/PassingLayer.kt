@@ -2,7 +2,7 @@
 
 package com.ditchoom.io.datagram
 
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
@@ -19,7 +19,7 @@ import com.ditchoom.sansio.Nanos
  *   with what it learned added to the [LinkInfo].
  * - A layer that ends for a reason of its own tells it as [DatagramRefusal.LinkRefusal.Layer].
  */
-@InternalIoApi
+@EngineApi
 abstract class PassingLayer(
     protected val upper: DatagramMachine,
 ) : DatagramMachine {
@@ -45,30 +45,30 @@ abstract class PassingLayer(
         on: PeerKey,
         info: LinkInfo,
         now: Nanos,
-    ) = passOn(peer, on) { p, o -> upper.onReady(p, o, info, now) }
+    ): Unit = passOn(peer, on) { p, o -> upper.onReady(p, o, info, now) }
 
     override fun onCut(
         from: PeerKey,
         on: PeerKey,
         now: Nanos,
-    ) = passOn(from, on) { p, o -> upper.onCut(p, o, now) }
+    ): Unit = passOn(from, on) { p, o -> upper.onCut(p, o, now) }
 
     override fun onPeerRefused(
         peer: PeerKey,
         on: PeerKey,
         why: DatagramRefusal.PeerRefusal,
         now: Nanos,
-    ) = passOn(peer, on) { p, o -> upper.onPeerRefused(p, o, why, now) }
+    ): Unit = passOn(peer, on) { p, o -> upper.onPeerRefused(p, o, why, now) }
 
     override fun onLinkLost(
         on: PeerKey,
         why: DatagramRefusal.LinkRefusal,
         now: Nanos,
-    ) = passOn(PeerKey.Unknown, on) { _, o -> upper.onLinkLost(o, why, now) }
+    ): Unit = passOn(PeerKey.Unknown, on) { _, o -> upper.onLinkLost(o, why, now) }
 }
 
 /** What the machine above a [PassingLayer] calls a peer and an end of the layer below. Closed. */
-@InternalIoApi
+@EngineApi
 sealed interface NameAbove {
     /** The same names. */
     data object Same : NameAbove

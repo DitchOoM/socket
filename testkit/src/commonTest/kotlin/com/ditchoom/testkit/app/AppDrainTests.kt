@@ -1,11 +1,13 @@
 @file:OptIn(
     com.ditchoom.transport.InternalSocketApi::class,
+    EngineApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     kotlinx.coroutines.ExperimentalCoroutinesApi::class,
 )
 
 package com.ditchoom.testkit.app
 
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where

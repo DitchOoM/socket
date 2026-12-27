@@ -176,13 +176,13 @@ class QuicRetainedMemoryTest {
                 val connection = connectEchoed(port, echoed = false)
                 try {
                     repeat(WARM_UP * 10) { echoStream(connection) }
-                    val base = RetainedMeter.settled()
+                    val base = RetainedMeter.settledLeast()
                     repeat(STREAMS_FEW) { echoStream(connection) }
                     Thread.sleep(IDLE_MS)
-                    val atFew = RetainedMeter.settled()
+                    val atFew = RetainedMeter.settledLeast()
                     repeat(STREAMS_MANY - STREAMS_FEW) { echoStream(connection) }
                     Thread.sleep(IDLE_MS)
-                    val atMany = RetainedMeter.settled()
+                    val atMany = RetainedMeter.settledLeast()
                     val span = (STREAMS_MANY - STREAMS_FEW).toDouble()
                     val heap = (atMany.heapBytes - atFew.heapBytes) / span
                     val native = (atMany.nativeBytes - atFew.nativeBytes) / span
@@ -335,8 +335,11 @@ class QuicRetainedMemoryTest {
         // taken at 4,000 reads 47 KB on both 97aa0e7f7 and its successor, against the 41 - 43 KB the gates hold at 10,000.
         const val MANY = 10_000
         const val WARM_UP = 20
-        const val STREAMS_FEW = 1_000
-        const val STREAMS_MANY = 5_000
+
+        // From 10,000 on, when the code that opens and ends a stream is compiled, and over 15,000 streams: what a reading of the native memory
+        // is off by (up to 0.5 MB) is then 33 B a stream at most, and was 132 and 144 B between 1,000 and 5,000.
+        const val STREAMS_FEW = 10_000
+        const val STREAMS_MANY = 25_000
 
         // A connection gives its idle read memory back five to ten seconds after its last read (IdleMemory): before that it is not idle, and what it
         // still held at the first count hid as much growth at the second (6 KB a connection was seen).
@@ -357,7 +360,7 @@ class QuicRetainedMemoryTest {
         private const val GATE_SERVER_ENDED_HEAP = 16_670L // measured 16,503, x64 Linux 16,557
         private const val GATE_SERVER_ENDED_NATIVE = 2_048L // measured 9 and 864, and 61
         private const val GATE_STREAM_HEAP = 128L // measured 6 - 9 B a finished stream on one connection (2026-12-12)
-        private const val GATE_STREAM_NATIVE = 128L // measured 7 and 13
+        private const val GATE_STREAM_NATIVE = 64L // measured 0.1 (2026-12-27)
         private const val GATE_CLIENT_NS_HEAP = 35_510L // measured 34,958, x64 Linux 35,159
         private val GATE_CLIENT_NS_NATIVE = onMacOrLinux(60_430L, 54_760L) // measured 59,828 and 53,679
         private const val GATE_SERVER_NS_HEAP = 22_790L // measured 22,548, x64 Linux 22,560

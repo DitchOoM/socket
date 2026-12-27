@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, InternalBufferApi::class, ExperimentalCoroutinesApi::class)
+@file:OptIn(InternalIoApi::class, EngineApi::class, InternalBufferApi::class, ExperimentalCoroutinesApi::class)
 
 package com.ditchoom.http.h3.client
 
@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.TrackingBuffers
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job

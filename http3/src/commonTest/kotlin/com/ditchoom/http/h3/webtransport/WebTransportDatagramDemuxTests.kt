@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, ExperimentalIoApi::class)
+@file:OptIn(InternalIoApi::class, EngineApi::class, ExperimentalIoApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -24,6 +24,7 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.asEnd
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig

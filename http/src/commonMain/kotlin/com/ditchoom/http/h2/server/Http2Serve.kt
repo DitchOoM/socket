@@ -1,6 +1,7 @@
 @file:OptIn(
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.io.InternalIoApi::class,
+    EngineApi::class,
     com.ditchoom.transport.InternalSocketApi::class,
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
 )
@@ -31,6 +32,7 @@ import com.ditchoom.io.startOwed
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.UnfinishedWhy

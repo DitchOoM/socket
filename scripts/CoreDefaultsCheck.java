@@ -4125,11 +4125,11 @@ public class CoreDefaultsCheck {
         return false;
     }
 
-    /** Whether [d] is marked `@InternalSocketApi or @InternalIoApi` in the three lines above it (or on its own line). */
+    /** Whether [d] is marked `@InternalSocketApi`, `@InternalIoApi` or `@EngineApi` in the three lines above it (or on its own line). */
     static boolean internalSeam(TypeDecl d, Map<String, String> texts) {
         String[] lines = texts.getOrDefault(d.path(), "").split("\\n", -1);
         for (int i = Math.max(0, d.line() - 4); i < Math.min(lines.length, d.line()); i++) {
-            if (lines[i].contains("@InternalSocketApi") || lines[i].contains("@InternalIoApi")) return true;
+            if (lines[i].contains("@InternalSocketApi") || lines[i].contains("@InternalIoApi") || lines[i].contains("@EngineApi")) return true;
         }
         return false;
     }
@@ -4178,7 +4178,8 @@ public class CoreDefaultsCheck {
             parents.retainAll(sealed.keySet());
             parents.removeAll(fromOutcome.getOrDefault(d.path(), Set.of()));
             if (parents.isEmpty() || THROWABLE.matcher(d.supers()).find() || throwableAncestor(parents, sealed, new HashSet<>())) continue;
-            // An opt-in internal API between :socket and :tcp is never a result an application compares: K's equality promise is not its to keep.
+            // An opt-in API between our modules (`@Internal...`) or for authors of engines (`@EngineApi`) is never a result an application compares:
+            // K's equality promise is not its to keep.
             if (internalSeam(d, texts) || parents.stream().anyMatch(p -> sealed.get(p).stream().anyMatch(s -> internalSeam(s, texts)))) continue;
             if (d.kind().equals("object") ? d.has("data") : !d.has("data") && (d.has("value") || annotatedWith(d, texts, "Value"))) continue;
             if (isHandle(d, texts) || annotatedWith(d, texts, "ProtocolMessage") || annotatedWith(d, texts, "UnknownVariant")) continue;

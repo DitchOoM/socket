@@ -1,14 +1,14 @@
 package com.ditchoom.io.datagram
 
 import com.ditchoom.address.InterfaceIndex
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.EngineApi
 import kotlin.jvm.JvmInline
 
 /**
  * The network interface a datagram arrived on or is to leave by, as the interface index the system gives it, or [Unknown] where the link
  * does not say (or the sender leaves the choice to the system). Holds a bare `Int`, so a slot costs no object.
  */
-@InternalIoApi
+@EngineApi
 @JvmInline
 value class Via private constructor(
     @PublishedApi internal val raw: Int,
@@ -21,7 +21,7 @@ value class Via private constructor(
 
     override fun toString(): String = fold({ "Via(${it.value})" }, { "Via.Unknown" })
 
-    @InternalIoApi
+    @EngineApi
     companion object {
         @PublishedApi
         internal const val UNKNOWN_RAW: Int = 0
