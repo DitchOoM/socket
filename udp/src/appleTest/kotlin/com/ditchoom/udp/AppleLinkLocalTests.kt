@@ -29,7 +29,7 @@ class AppleLinkLocalTests {
                 assertEquals(indexed, server.localAddress.ip, "the bound address lost its interface")
                 val payload = BufferFactory.Default.allocate(1.bytes).apply { writeByte(7) }
                 payload.resetForRead()
-                client.send(UdpSocket.resolve(Host.Literal(here), server.localAddress.port), payload)
+                client.send(resolved(Host.Literal(here), server.localAddress.port), payload)
                 assertEquals(client.localAddress, assertIs<CopiedReceive.Received>(server.receiveCopied()).datagram.peer)
             } finally {
                 client.close()

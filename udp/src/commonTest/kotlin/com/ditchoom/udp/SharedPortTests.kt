@@ -14,6 +14,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -21,6 +22,7 @@ import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.receiveEach
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.testkit.udp.CopiedDatagram
 import com.ditchoom.testkit.udp.CopiedReceive
@@ -28,6 +30,7 @@ import com.ditchoom.testkit.udp.Rfc9443Claims
 import com.ditchoom.testkit.udp.lendAndFree
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -37,6 +40,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -120,7 +124,7 @@ class SharedPortTests {
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val took = inbound.receiveCatching()
             if (took.isSuccess) consumed++
-            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else DatagramReceipt.Closed()
+            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else DatagramReceipt.Closed(end)
         }
 
         override fun send(
@@ -134,6 +138,9 @@ class SharedPortTests {
             payload.position(start) // a send must not consume the caller's buffer
             return DatagramSend.Sent
         }
+
+        /** How the socket ends; a test makes it the system's doing. */
+        var end: End = LinkFailures.weClosed
 
         override fun close() {
             open = false
@@ -450,6 +457,25 @@ class SharedPortTests {
             assertIs<CopiedReceive.Closed>(shared.handles.quic.receiveCopied())
             assertTrue(factory.made.isNotEmpty() && factory.made.all { it.freed }, "every slot of every handle was freed")
             assertEquals(DatagramSend.Dropped.Closed, shared.handles.stun.send(peer, buffer(0x01)))
+        }
+
+    /** A socket the system took back says so on every handle, as it does on a channel nobody shares; a handle closed before was closed by us. */
+    @Test
+    fun everyHandleAnswersTheEndTheSocketHad() =
+        runTest {
+            val channel = FakeChannel(local)
+            val shared = shareQuicAndStun(channel)
+            val parked = async { shared.handles.stun.receiveEach { } }
+            shared.handles.quic.close()
+            runCurrent()
+
+            channel.end = LinkFailures.takenByOs
+            channel.close()
+            runCurrent()
+
+            assertSame(LinkFailures.takenByOs, parked.await().end)
+            assertSame(LinkFailures.takenByOs, assertIs<CopiedReceive.Closed>(shared.handles.stun.receiveCopied()).end)
+            assertIs<End.WeClosed>(assertIs<CopiedReceive.Closed>(shared.handles.quic.receiveCopied()).end)
         }
 
     // ---- backpressure ----

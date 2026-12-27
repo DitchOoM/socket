@@ -189,7 +189,6 @@ network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/JvmNetworkState.kt
 src/commonJvmMain/kotlin/com/ditchoom/transport/JvmHostResolver.kt|U|2|a route probe opens a datagram socket to ask the OS which address it would send from; it carries no data
 network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/internal/JvmNetworkId.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/internal/JvmNetworkId.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
-network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkInterfaceInfo.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkMonitor.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkMonitorScript.kt|Z:message-exception|8|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/ObservationRelay.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
@@ -963,16 +962,14 @@ udp/src/commonMain/kotlin/com/ditchoom/udp/LastOutHandoff.kt|Z:message-exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOpen.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOwned.kt|N|1|(b) the immediate end drops the queue and closes sockets (finish): no wait; the finishing throw is bounded (a), see threw()
 udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOwned.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/MulticastDatagramChannel.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpBindError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpConnectError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpOpen.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonTest/kotlin/com/ditchoom/udp/HostLoopback.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 udp/src/commonTest/kotlin/com/ditchoom/udp/sim/ImpairedDatagramPipe.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 udp/src/commonTest/kotlin/com/ditchoom/udp/sim/MulticastFabric.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
-udp/src/jsMain/kotlin/com/ditchoom/udp/Dgram.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+udp/src/jsMain/kotlin/com/ditchoom/udp/Dgram.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 udp/src/jsMain/kotlin/com/ditchoom/udp/UdpSocket.js.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 udp/src/jsMain/kotlin/com/ditchoom/udp/UdpSocket.js.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception

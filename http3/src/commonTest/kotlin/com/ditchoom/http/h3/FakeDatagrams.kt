@@ -13,7 +13,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -24,10 +24,11 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.EncodedDatagrams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.quicError
+import com.ditchoom.quic.asEnd
 import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.channels.Channel
 import kotlin.concurrent.atomics.AtomicInt
@@ -48,7 +49,7 @@ internal open class FakeDatagrams(
     private val inbox = Channel<ReadBuffer>(Channel.UNLIMITED)
     private val receiving = AtomicInt(0)
     protected val lender = DatagramLender()
-    private var ending: DatagramCloseReason? = null
+    private var ending: End? = null
     private val queued = mutableListOf<List<Byte>>()
 
     override val peer: SocketAddress = SocketAddress(IpAddress("10.0.0.2"), Port(443))
@@ -63,14 +64,14 @@ internal open class FakeDatagrams(
         inbox.trySend(datagram)
     }
 
-    /** The connection ends with [reason]: a receive answers it once the datagrams that arrived are taken. */
-    fun endWith(reason: DatagramCloseReason) {
-        ending = reason
+    /** The connection ends as [how]: a receive answers it once the datagrams that arrived are taken. */
+    fun endWith(how: End) {
+        ending = how
         inbox.close()
     }
 
-    /** The connection ends with [end]: a receive answers its [quicError] once the datagrams that arrived are taken. */
-    fun endWith(end: QuicConnectionEnd) = endWith(end.quicError)
+    /** The connection ends with [end]: a receive answers it once the datagrams that arrived are taken. */
+    fun endWith(end: QuicConnectionEnd) = endWith(end.asEnd())
 
     override fun send(payload: ReadBuffer): DatagramSend {
         val answer = nextSend
@@ -92,7 +93,7 @@ internal open class FakeDatagrams(
         if (!receiving.compareAndSet(0, 1)) return ReceiveStep.Overlapped
         try {
             val next = inbox.receiveCatching()
-            if (!next.isSuccess) return DatagramReceipt.Closed(ending ?: error("closed without a reason"))
+            if (!next.isSuccess) return DatagramReceipt.Closed(ending ?: error("closed without an end"))
             return lender.lend(next.getOrThrow(), peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
         } finally {
             receiving.store(0)
@@ -100,7 +101,7 @@ internal open class FakeDatagrams(
     }
 
     override fun close() {
-        if (ending == null) endWith(DatagramCloseReason.Normal)
+        if (ending == null) endWith(LinkFailures.weClosed)
     }
 
     private fun bytesOf(buffer: ReadBuffer): List<Byte> {

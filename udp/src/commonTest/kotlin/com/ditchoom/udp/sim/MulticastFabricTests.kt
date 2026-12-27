@@ -20,17 +20,18 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.DatagramCapability
 import com.ditchoom.udp.HopLimitPreference
 import com.ditchoom.udp.MulticastDatagramChannel
-import com.ditchoom.udp.MulticastException
 import com.ditchoom.udp.MulticastInterface
 import com.ditchoom.udp.MulticastLoopback
 import com.ditchoom.udp.MulticastMembership
+import com.ditchoom.udp.MulticastRefused
 import com.ditchoom.udp.Support
+import com.ditchoom.udp.refusal
+import com.ditchoom.udp.value
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -90,7 +91,7 @@ class MulticastFabricTests {
             val sender = fabric.open(addr(1))
             val joined = fabric.open(addr(2))
             val notJoined = fabric.open(addr(3))
-            joined.joinGroup(membership(group))
+            joined.joinGroup(membership(group)).value()
 
             sender.sendText("hello-group", group)
 
@@ -108,8 +109,8 @@ class MulticastFabricTests {
             val sender = fabric.open(addr(1))
             val a = fabric.open(addr(2))
             val b = fabric.open(addr(3))
-            a.joinGroup(membership(group))
-            b.joinGroup(membership(group))
+            a.joinGroup(membership(group)).value()
+            b.joinGroup(membership(group)).value()
 
             sender.sendText("fanout", group)
 
@@ -125,8 +126,8 @@ class MulticastFabricTests {
             val sender = fabric.open(addr(1))
             val onGroup = fabric.open(addr(2))
             val onOther = fabric.open(addr(3))
-            onGroup.joinGroup(membership(group))
-            onOther.joinGroup(membership(otherGroup))
+            onGroup.joinGroup(membership(group)).value()
+            onOther.joinGroup(membership(otherGroup)).value()
 
             sender.sendText("for-group", group)
 
@@ -142,12 +143,12 @@ class MulticastFabricTests {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val sender = fabric.open(addr(1))
             val member = fabric.open(addr(2))
-            member.joinGroup(membership(group))
+            member.joinGroup(membership(group)).value()
 
             sender.sendText("first", group)
             assertEquals("first", member.recvText())
 
-            member.leaveGroup(membership(group))
+            member.leaveGroup(membership(group)).value()
             sender.sendText("second", group)
 
             member.close()
@@ -162,9 +163,9 @@ class MulticastFabricTests {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val sender = fabric.open(addr(1))
             val member = fabric.open(addr(2))
-            member.joinGroup(membership(group))
-            member.leaveGroup(membership(group))
-            member.joinGroup(membership(group)) // rejoin is legal after a clean leave
+            member.joinGroup(membership(group)).value()
+            member.leaveGroup(membership(group)).value()
+            member.joinGroup(membership(group)).value() // rejoin is legal after a clean leave
 
             sender.sendText("again", group)
             assertEquals("again", member.recvText())
@@ -176,7 +177,7 @@ class MulticastFabricTests {
         runTest {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val sender = fabric.open(addr(1))
-            sender.joinGroup(membership(group)) // sender is also a member
+            sender.joinGroup(membership(group)).value() // sender is also a member
             sender.sendText("echo", group)
             assertEquals("echo", sender.recvText()) // loopback default on → self-copy delivered
             fabric.close()
@@ -188,9 +189,9 @@ class MulticastFabricTests {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val sender = fabric.open(addr(1))
             val other = fabric.open(addr(2))
-            sender.joinGroup(membership(group))
-            other.joinGroup(membership(group))
-            sender.setLoopback(MulticastLoopback.Suppressed)
+            sender.joinGroup(membership(group)).value()
+            other.joinGroup(membership(group)).value()
+            sender.setLoopback(MulticastLoopback.Suppressed).value()
 
             sender.sendText("no-self", group)
 
@@ -208,7 +209,7 @@ class MulticastFabricTests {
             val senderAddr = addr(7)
             val sender = fabric.open(senderAddr)
             val member = fabric.open(addr(2))
-            member.joinGroup(membership(group))
+            member.joinGroup(membership(group)).value()
 
             sender.sendText("who-sent-this", group)
 
@@ -225,7 +226,7 @@ class MulticastFabricTests {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val sender = fabric.open(addr(1))
             val member = fabric.open(addr(2))
-            member.joinGroup(membership(group))
+            member.joinGroup(membership(group)).value()
 
             repeat(5) { sender.sendText("m$it", group) }
 
@@ -242,8 +243,8 @@ class MulticastFabricTests {
             val sender = fabric.open(addr(1))
             val onV6 = fabric.open(addr(2))
             val onV4 = fabric.open(addr(3))
-            onV6.joinGroup(membership(v6Group))
-            onV4.joinGroup(membership(group)) // an IPv4 group, must not receive the ff02:: send
+            onV6.joinGroup(membership(v6Group)).value()
+            onV4.joinGroup(membership(group)).value() // an IPv4 group, must not receive the ff02:: send
 
             sender.sendText("v6-only", v6Group)
 
@@ -260,13 +261,13 @@ class MulticastFabricTests {
         runTest {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val sender = fabric.open(addr(1))
-            sender.setOutboundInterface(eth0)
+            sender.setOutboundInterface(eth0).value()
             val onEth0 = fabric.open(addr(2))
             val onEth1 = fabric.open(addr(3))
             val onDefault = fabric.open(addr(4))
-            onEth0.joinGroup(membership(group, eth0))
-            onEth1.joinGroup(membership(group, eth1))
-            onDefault.joinGroup(membership(group, MulticastInterface.Default))
+            onEth0.joinGroup(membership(group, eth0)).value()
+            onEth1.joinGroup(membership(group, eth1)).value()
+            onDefault.joinGroup(membership(group, MulticastInterface.Default)).value()
 
             sender.sendText("scoped", group)
 
@@ -283,7 +284,7 @@ class MulticastFabricTests {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val sender = fabric.open(addr(1)) // egress stays Default (wildcard)
             val onEth0 = fabric.open(addr(2))
-            onEth0.joinGroup(membership(group, eth0))
+            onEth0.joinGroup(membership(group, eth0)).value()
 
             sender.sendText("wildcard-egress", group)
 
@@ -299,7 +300,7 @@ class MulticastFabricTests {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val sender = fabric.open(addr(1))
             val member = fabric.open(addr(2), faults = FaultSchedule { drop(nth = 0) })
-            member.joinGroup(membership(group))
+            member.joinGroup(membership(group)).value()
 
             sender.sendText("dropped", group) // unit 0 on this member's link → dropped
             sender.sendText("kept", group) // unit 1 → delivered
@@ -314,7 +315,7 @@ class MulticastFabricTests {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val sender = fabric.open(addr(1))
             val member = fabric.open(addr(2), faults = FaultSchedule { duplicate(nth = 0) })
-            member.joinGroup(membership(group))
+            member.joinGroup(membership(group)).value()
 
             sender.sendText("twice", group)
             advanceUntilIdle() // the duplicate trails by a spacing delay
@@ -330,7 +331,7 @@ class MulticastFabricTests {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val sender = fabric.open(addr(1))
             val member = fabric.open(addr(2), faults = FaultSchedule { delay(50.milliseconds) })
-            member.joinGroup(membership(group))
+            member.joinGroup(membership(group)).value()
 
             sender.sendText("later", group)
             // receiveCopied() suspends; the test scheduler auto-advances virtual time to fire the held delivery.
@@ -346,7 +347,7 @@ class MulticastFabricTests {
             val sender = fabric.open(addr(1))
             val member =
                 fabric.open(addr(2), faults = FaultSchedule { corrupt(nth = 0, offset = 1, flipMask = 0xFF) })
-            member.joinGroup(membership(group))
+            member.joinGroup(membership(group)).value()
 
             sender.sendText("AAAA", group)
 
@@ -367,7 +368,7 @@ class MulticastFabricTests {
         runTest {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val e = fabric.open(addr(1))
-            assertFailsWith<MulticastException.LeaveFailed> { e.leaveGroup(membership(group)) }
+            assertIs<MulticastRefused.Membership.NotJoined>(e.leaveGroup(membership(group)).refusal())
             fabric.close()
         }
 
@@ -376,8 +377,8 @@ class MulticastFabricTests {
         runTest {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val member = fabric.open(addr(1))
-            member.joinGroup(membership(group))
-            assertFailsWith<MulticastException.JoinFailed> { member.joinGroup(membership(group)) }
+            member.joinGroup(membership(group)).value()
+            assertIs<MulticastRefused.Membership.AlreadyJoined>(member.joinGroup(membership(group)).refusal())
             fabric.close()
         }
 
@@ -387,8 +388,8 @@ class MulticastFabricTests {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val e = fabric.open(addr(1))
             assertTrue((e.capabilities[DatagramCapability.Multicast] == Support.Present))
-            e.setTimeToLive((HopLimitPreference.Hops.of(4) as HopLimitPreference.Hops.Made.Ok).hops)
-            e.setOutboundInterface(MulticastInterface.ByName("lo"))
+            e.setTimeToLive((HopLimitPreference.Hops.of(4) as HopLimitPreference.Hops.Made.Ok).hops).value()
+            e.setOutboundInterface(MulticastInterface.ByName("lo")).value()
             assertIs<HopLimitPreference.Hops.Made.OutOfRange>(HopLimitPreference.Hops.of(999))
             fabric.close()
         }
@@ -403,9 +404,9 @@ class MulticastFabricTests {
             val reader = fabric.open(addr(2))
             val duplicating = fabric.open(addr(3), faults = FaultSchedule { duplicate(nth = 0) })
             val neverReads = fabric.open(addr(4))
-            reader.joinGroup(membership(group))
-            duplicating.joinGroup(membership(group))
-            neverReads.joinGroup(membership(group))
+            reader.joinGroup(membership(group)).value()
+            duplicating.joinGroup(membership(group)).value()
+            neverReads.joinGroup(membership(group)).value()
             val sender = fabric.open(addr(1))
 
             sender.sendText("lifecycle", group) // reader:1 copy, duplicating:2 copies, neverReads:1 copy

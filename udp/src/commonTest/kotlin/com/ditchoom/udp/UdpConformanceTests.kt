@@ -126,7 +126,7 @@ class UdpConformanceTests {
         udpTest {
             val a = bind()
             // Nothing bound at this loopback port — unreliable drop, must not throw.
-            a.send(UdpSocket.resolve(Host("127.0.0.1"), Port(1)), payload("void"))
+            a.send(resolved(Host("127.0.0.1"), Port(1)), payload("void"))
         }
 
     @Test

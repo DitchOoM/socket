@@ -13,6 +13,9 @@ object LinkFailures {
     val peerReset = End.PeerReset(EndCode.None)
     val weClosed = End.WeClosed(EndCode.None)
     val lost = End.Lost(LossKind.Other)
+
+    /** The system took the socket from its process: it does not come back, and the owner opens a new one. */
+    val takenByOs = End.Lost(LossKind.DestroyedByOs)
     val unconfirmed = End.Lost(LossKind.EndUnconfirmed)
     val networkGone = End.Lost(LossKind.NetworkGone)
 

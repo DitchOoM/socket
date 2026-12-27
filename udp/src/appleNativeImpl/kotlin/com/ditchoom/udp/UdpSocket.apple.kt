@@ -16,6 +16,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.nw.nw_udp_cancel
@@ -214,7 +215,7 @@ actual object UdpSocket {
         trace: NwConnectTrace = NwConnectTrace(),
         /** The peer's address once the connection is ready; a seam so a test can make this step throw. */
         peerOf: suspend (platform.Network.nw_connection_t) -> SocketAddress = { ready ->
-            copyConnectionSockaddr(ready, local = false) ?: resolve(to.host, to.port)
+            copyConnectionSockaddr(ready, local = false) ?: AppleSocketAddressResolver.resolve(to.host, to.port)
         },
         create: () -> platform.Network.nw_connection_t,
     ): OnePeerDatagramChannel {
@@ -301,7 +302,7 @@ actual object UdpSocket {
     actual suspend fun resolve(
         host: Host,
         port: Port,
-    ): SocketAddress = AppleSocketAddressResolver.resolve(host, port)
+    ): Outcome<SocketAddress> = lookedUp(host, port) { AppleSocketAddressResolver.resolve(host, port) }
 
     /**
      * `SO_REUSEADDR` is for [bindMulticast] **only** — never a unicast [bind] or [connect].

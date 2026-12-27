@@ -15,7 +15,6 @@ import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
@@ -27,7 +26,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.hours
@@ -79,7 +77,7 @@ class UdpNameTests {
     fun aNameThePlatformHasNoAddressForIsTheTypedFailure() =
         runTest {
             // RFC 6761 section 6.4: no resolver has an address for it, with a network or without one.
-            val raised = assertFailsWith<TransportException> { UdpSocket.resolve(Host("nosuch.invalid"), Port(443)) }
-            assertEquals(Host("nosuch.invalid"), assertIs<TransportFailure.UnknownHost>(raised.failure).name)
+            val none = assertIs<Unreachable>(UdpSocket.resolve(Host("nosuch.invalid"), Port(443)).refusal())
+            assertEquals(Host("nosuch.invalid"), assertIs<TransportFailure.UnknownHost>(none.why).name)
         }
 }

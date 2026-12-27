@@ -32,7 +32,9 @@ import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
+import com.ditchoom.outcome.End
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.linux.IPV6_DONTFRAG
 import com.ditchoom.udp.linux.IPV6_HOPLIMIT
@@ -384,7 +386,7 @@ internal abstract class LinuxDatagramChannelCore(
 
     /** The loop this channel waited on ended with [cause], and the channel with it. */
     internal fun endedBy(cause: Throwable) {
-        closedAs.value = DatagramReceipt.Closed(LoopFailed(cause))
+        closedAs.value = DatagramReceipt.Closed(End.Threw(cause))
         close()
     }
 
@@ -477,7 +479,7 @@ internal abstract class LinuxDatagramChannelCore(
                                                 null
                                             }
                                             // The descriptor is gone, or the system took the socket.
-                                            is ReadSays.Ends -> DatagramReceipt.Closed(says.closeReason(landed))
+                                            is ReadSays.Ends -> DatagramReceipt.Closed(says.end(PlatformCode.Errno(-landed)))
                                         }
                                 }
                             }

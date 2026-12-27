@@ -13,7 +13,7 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.CallerSide
-import com.ditchoom.quic.quicError
+import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.Datagrams
 import com.ditchoom.quic.quiche.core.conn.HeldDatagrams
@@ -149,7 +149,7 @@ internal class BatchReceives(
     ): ReceiveStep {
         batch.clear()
         val count = held.takeUpTo(1, batch::add)
-        if (count == 0) return DatagramReceipt.Closed(publicEndOf(end).quicError)
+        if (count == 0) return DatagramReceipt.Closed(publicEndOf(end).asEnd())
         batch.show()
         try {
             return lender.lend(batch[0], peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)

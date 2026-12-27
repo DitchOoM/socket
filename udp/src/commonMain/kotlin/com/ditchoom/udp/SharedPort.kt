@@ -8,8 +8,10 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Begins
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.io.startOwed
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
@@ -18,7 +20,9 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CoroutineScope
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Shares this bound UDP port between protocols (RFC 7983 / RFC 9443): each protocol [claim][ShareBuilder.claim]s the first bytes
@@ -173,7 +177,8 @@ private class ClaimedLane(
 
 /**
  * A port shared between protocols, as [share] opened it: the [handles] its block made, and the port's end. The port ends with
- * [close], or when its [CoroutineScope] is cancelled, or when the socket ends; every handle then answers closed.
+ * [close], or when its [CoroutineScope] is cancelled, or when the socket ends; every handle then
+ * answers the end the socket had.
  */
 @ExperimentalDatagramApi
 class SharedPort<out R> internal constructor(
@@ -184,6 +189,9 @@ class SharedPort<out R> internal constructor(
     private val lanes: Array<Lane>,
     private val memory: PortCore,
 ) {
+    /** How the socket ended; closed by this side where its reader was cancelled. */
+    private val over = AtomicReference(DatagramReceipt.Closed())
+
     /** The bound local endpoint every handle shares (ICE local-candidate gathering). */
     val localAddress: SocketAddress get() = channel.localAddress
 
@@ -196,7 +204,14 @@ class SharedPort<out R> internal constructor(
     }
 
     internal suspend fun read(source: AnyPeerDatagramChannel) {
-        source.receiveEach { datagram -> router.route(datagram) }.let { }
+        try {
+            over.store(source.receiveEach { datagram -> router.route(datagram) })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (thrown: Throwable) {
+            over.store(DatagramReceipt.Closed(End.Threw(thrown)))
+            throw thrown
+        }
     }
 
     /**
@@ -204,7 +219,8 @@ class SharedPort<out R> internal constructor(
      * on one would wait for ever.
      */
     internal fun readsOver() {
-        lanes.forEach { it.end() }
+        val how = over.load()
+        lanes.forEach { it.end(how) }
         memory.retire()
     }
 }

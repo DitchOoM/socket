@@ -12,6 +12,7 @@ import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
@@ -232,7 +233,7 @@ class CoreDatagramCreditVirtualTests {
         VirtualPair.with(options(QUEUE, DatagramSupport.Disabled)) { pair ->
             val receiver = pair.accept()
             val closed = assertIs<DatagramReceipt.Closed>(receiver.coreDatagrams.receiveStep(DatagramHandler { }))
-            assertEquals(com.ditchoom.io.datagram.DatagramCloseReason.Normal, closed.reason)
+            assertIs<End.WeClosed>(closed.end)
         }
 
     @Test

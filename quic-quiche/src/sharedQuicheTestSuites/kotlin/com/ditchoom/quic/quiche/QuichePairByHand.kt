@@ -11,6 +11,7 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
@@ -966,8 +967,14 @@ internal class QuichePairByHand private constructor(
         ): QuichePairByHand =
             QuichePairByHand(
                 env,
-                (0 until CLIENT_ENDPOINTS).map { UdpSocket.resolve(Host(clientHost(it)), Port(CLIENT_PORT + it)) },
-                UdpSocket.resolve(Host("127.0.0.1"), Port(SERVER_PORT)),
+                (0 until CLIENT_ENDPOINTS).map {
+                    UdpSocket
+                        .resolve(
+                            Host(clientHost(it)),
+                            Port(CLIENT_PORT + it),
+                        ).getOrElse { error("$it") }
+                },
+                UdpSocket.resolve(Host("127.0.0.1"), Port(SERVER_PORT)).getOrElse { error("$it") },
                 options,
                 serverOptions,
                 configureClient,

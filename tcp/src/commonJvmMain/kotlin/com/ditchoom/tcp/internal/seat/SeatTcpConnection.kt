@@ -30,6 +30,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.tcp.AdaptiveReadSize
 import com.ditchoom.tcp.CiphertextRoom
+import com.ditchoom.tcp.ConnectionPort
 import com.ditchoom.tcp.FeedPort
 import com.ditchoom.tcp.FrameFeed
 import com.ditchoom.tcp.LoopReceivable
@@ -38,6 +39,7 @@ import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TcpReceiving
 import com.ditchoom.tcp.WRITE_EXPIRED
+import com.ditchoom.tcp.connectionPortOf
 import com.ditchoom.tcp.endWrites
 import com.ditchoom.tcp.internal.nio.moveInto
 import com.ditchoom.tcp.internal.nio.util.remoteAddressOrNull
@@ -136,7 +138,7 @@ internal abstract class SeatTcpConnection(
     /** The connection's channel, for a test that must know what the kernel holds for it. */
     internal val nioChannel: SocketChannel get() = socket
 
-    override suspend fun remotePort() = (socket.remoteAddressOrNull() as? InetSocketAddress)?.port ?: -1
+    override suspend fun remotePort(): ConnectionPort = connectionPortOf((socket.remoteAddressOrNull() as? InetSocketAddress)?.port ?: 0)
 
     final override val scopedReads = TcpReads(SeatChunks(), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 

@@ -18,6 +18,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.testkit.net.FakeDatagramPort
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -54,7 +55,7 @@ internal class FakeDatagramChannel private constructor(
             val bytes = BufferPool.io.allocate(arrived.payload.remaining().bytes)
             bytes.write(arrived.payload)
             bytes.resetForRead()
-            val from = UdpSocket.resolve(Host(net.addressOf(arrived.fromHost)), Port(arrived.fromPort))
+            val from = UdpSocket.resolve(Host(net.addressOf(arrived.fromHost)), Port(arrived.fromPort)).getOrElse { error("$it") }
             try {
                 lender.lend(bytes, from, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
             } finally {
@@ -86,6 +87,13 @@ internal class FakeDatagramChannel private constructor(
         suspend fun over(
             net: FakeNetwork,
             port: FakeDatagramPort,
-        ): FakeDatagramChannel = FakeDatagramChannel(net, port, UdpSocket.resolve(Host(net.addressOf(port.host)), Port(port.port)))
+        ): FakeDatagramChannel =
+            FakeDatagramChannel(
+                net,
+                port,
+                UdpSocket.resolve(Host(net.addressOf(port.host)), Port(port.port)).getOrElse {
+                    error("$it")
+                },
+            )
     }
 }

@@ -12,6 +12,7 @@ import com.ditchoom.buffer.toHexString
 import com.ditchoom.buffer.use
 import com.ditchoom.io.Deadline
 import com.ditchoom.network.networkId
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnectionIdentity
@@ -105,7 +106,10 @@ internal suspend fun OnSetupLane.connectOnLane(
     try {
         val keyLogDirectory = keyLogDirectory()
         val serverName = identity.certificateHost
-        val peer = UdpSocket.resolve(Host.Literal(peerIp), Port(port))
+        val peer =
+            UdpSocket.resolve(Host.Literal(peerIp), Port(port)).getOrElse {
+                raise(Raised.ConnEnded(ConnEnd.NoUsablePath), QuicCloseCircumstance.HandshakeFailed)
+            }
         // The zone names an interface this host does not have: no path leads there, and without the zone it would be another address.
         if (peer.ip.hasNamedZone()) raise(Raised.ConnEnded(ConnEnd.NoUsablePath), QuicCloseCircumstance.HandshakeFailed)
         val peerKey = peer.toPathKey()

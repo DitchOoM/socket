@@ -303,7 +303,9 @@ internal fun appleLinkAddresses(
             .filter { it.index != 0u }
             .associate { link ->
                 appleNetworkId(link.type, link.index, link.name, usesTypes) to
-                    linkAddressesOf(interfaces.filter { it.index.value == link.index.toLong() }.flatMap { it.addresses })
+                    interfaces.filter { it.index.value == link.index.toLong() }.flatMap { it.addresses }.mapTo(
+                        LinkedHashSet(),
+                    ) { it.asLinkAddress() }
             },
     )
 

@@ -104,7 +104,7 @@ object FullDescriptorTableChild {
         launch(Dispatchers.Default) {
             try {
                 flow.collect { connection ->
-                    println("SERVED ${connection.remotePort()}")
+                    println("SERVED ${connection.remotePort().number()}")
                     connection.close()
                 }
             } catch (ended: Throwable) {

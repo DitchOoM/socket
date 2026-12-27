@@ -75,11 +75,9 @@ class MulticastControlPlaneAdmissionTests {
             try {
                 val control =
                     async(Dispatchers.Default) {
-                        runCatching {
-                            bound.channel.setTimeToLive(
-                                (HopLimitPreference.Hops.of(ATTEMPTED_TTL) as HopLimitPreference.Hops.Made.Ok).hops,
-                            )
-                        }
+                        bound.channel.setTimeToLive(
+                            (HopLimitPreference.Hops.of(ATTEMPTED_TTL) as HopLimitPreference.Hops.Made.Ok).hops,
+                        )
                     }
                 withTimeout(WAIT) { parked.await() }
                 bound.channel.close()
@@ -104,12 +102,12 @@ class MulticastControlPlaneAdmissionTests {
                     multicastTtl(victim),
                     "fresh socket fd=$victim (the channel's recycled number ${bound.fd}) had its multicast TTL " +
                         "rewritten by setTimeToLive($ATTEMPTED_TTL) on a channel that was already closed; that call " +
-                        "reported ${describe(outcome)}",
+                        "reported $outcome",
                 )
-                assertIs<MulticastException.ChannelClosed>(
-                    outcome.exceptionOrNull(),
+                assertIs<MulticastRefused.ChannelClosed>(
+                    outcome.refusal(),
                     "a control call racing close() is owed ChannelClosed; channel fd=${bound.fd} was recycled as the " +
-                        "fresh socket fd=$victim, and setTimeToLive($ATTEMPTED_TTL) reported ${describe(outcome)}",
+                        "fresh socket fd=$victim, and setTimeToLive($ATTEMPTED_TTL) reported $outcome",
                 )
             } finally {
                 fresh.forEach { close(it) }
@@ -134,11 +132,9 @@ class MulticastControlPlaneAdmissionTests {
             try {
                 val control =
                     async(Dispatchers.Default) {
-                        runCatching {
-                            bound.channel.setTimeToLive(
-                                (HopLimitPreference.Hops.of(ATTEMPTED_TTL) as HopLimitPreference.Hops.Made.Ok).hops,
-                            )
-                        }
+                        bound.channel.setTimeToLive(
+                            (HopLimitPreference.Hops.of(ATTEMPTED_TTL) as HopLimitPreference.Hops.Made.Ok).hops,
+                        )
                     }
                 withTimeout(WAIT) { parked.await() }
                 bound.channel.close()
@@ -152,8 +148,8 @@ class MulticastControlPlaneAdmissionTests {
                 // A `setsockopt` that returns 0 is itself proof the descriptor was live — and it was this
                 // channel's, because nothing here ever recycled the number.
                 assertTrue(
-                    outcome.isSuccess,
-                    "an admitted control call applies to its own socket, closed channel or not: ${describe(outcome)}",
+                    outcome.fold({ true }, { false }),
+                    "an admitted control call applies to its own socket, closed channel or not: $outcome",
                 )
                 // Released by the control call, not by close(): it was the last party out.
                 assertFalse(isOpenDescriptor(bound.fd), "the control call, last out, must release fd ${bound.fd}")
@@ -162,12 +158,6 @@ class MulticastControlPlaneAdmissionTests {
                 bound.channel.close()
             }
         }
-
-    private fun describe(outcome: Result<Unit>): String =
-        outcome.fold(
-            onSuccess = { "a clean return (the setsockopt ran)" },
-            onFailure = { "${it::class.simpleName}: ${it.message}" },
-        )
 
     /** An unbound IPv4 datagram socket — enough to carry `IP_MULTICAST_TTL`, and it takes the lowest free fd. */
     private fun openDatagramSocket(): Int {

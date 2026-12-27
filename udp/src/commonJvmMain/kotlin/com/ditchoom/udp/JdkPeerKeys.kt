@@ -24,7 +24,7 @@ internal fun InetSocketAddress.toPeerKey(): PeerKey {
 }
 
 /** The interface index of an IPv6 address that has one, else 0. */
-private fun scopeOf(ip: InetAddress): Int = if (ip is Inet6Address) ip.scopeId else 0
+internal fun scopeOf(ip: InetAddress): Int = if (ip is Inet6Address) ip.scopeId else 0
 
 /**
  * The bits of the sender a channel named last. The JDK answers the same address object for as long as the same peer sends, and gives its

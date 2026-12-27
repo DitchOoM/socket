@@ -22,6 +22,7 @@ import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
@@ -74,7 +75,7 @@ class UdpMainThreadSafetyTest {
     @Test
     fun resolveAName() =
         runOnMainLike {
-            UdpSocket.resolve(Host("localhost"), Port(9))
+            UdpSocket.resolve(Host("localhost"), Port(9)).getOrElse { error("$it") }
             assertOnMainLike("UdpSocket.resolve")
         }
 

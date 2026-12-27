@@ -17,6 +17,8 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.write
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
@@ -439,7 +441,7 @@ private class Relay private constructor(
                 }
             val upstreamAddress =
                 try {
-                    UdpSocket.resolve(Host(host), Port(port))
+                    UdpSocket.resolve(Host(host), Port(port)).getOrElse { throw UpstreamNotResolved(it) }
                 } catch (e: Throwable) {
                     clientFacing.close()
                     upstreamSocket.close()
@@ -483,3 +485,8 @@ fun main() {
         UdpToxiServer.serve(bind, port)
     }
 }
+
+/** A relay's upstream has no address, for [why]. */
+private class UpstreamNotResolved(
+    val why: Failure,
+) : IllegalStateException(why.toString())

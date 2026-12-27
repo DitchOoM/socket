@@ -235,9 +235,9 @@ internal abstract class EpollTcpConnection(
         call: (fd: Int) -> T,
     ): T = if (::descriptor.isInitialized) descriptor.use(gone) { fd -> call(fd) } else gone
 
-    override suspend fun localPort(): Int = withDescriptorOr(-1) { getLocalPort(it) }
+    override suspend fun localPort(): ConnectionPort = connectionPortOf(withDescriptorOr(0) { getLocalPort(it) })
 
-    override suspend fun remotePort(): Int = withDescriptorOr(-1) { getRemotePort(it) }
+    override suspend fun remotePort(): ConnectionPort = connectionPortOf(withDescriptorOr(0) { getRemotePort(it) })
 
     override fun unackedBytes(): Long =
         withDescriptorOr(-1L) { fd ->

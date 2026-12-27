@@ -230,7 +230,7 @@ class AppleReplySourceTests {
     private suspend fun resolve(
         host: String,
         port: Int,
-    ): SocketAddress = UdpSocket.resolve(Host(host), Port(port))
+    ): SocketAddress = resolved(Host(host), Port(port))
 
     private fun payload() = factory.allocate(4.bytes).also { it.writeInt(0x51554943) }.also { it.resetForRead() }
 

@@ -9,7 +9,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceipt
@@ -19,6 +19,7 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -49,7 +50,7 @@ sealed interface CopiedReceive {
     /** The source is closed. */
     @Value
     class Closed(
-        val reason: DatagramCloseReason = DatagramCloseReason.Normal,
+        val end: End = LinkFailures.weClosed,
     ) : CopiedReceive
 }
 
@@ -73,7 +74,7 @@ fun CopiedReceive.lendTo(
 ): ReceiveStep =
     when (this) {
         is CopiedReceive.Received -> lender.lendAndFree(datagram, handler)
-        is CopiedReceive.Closed -> DatagramReceipt.Closed(reason)
+        is CopiedReceive.Closed -> DatagramReceipt.Closed(end)
     }
 
 /** One [receive] whose datagram is copied into a buffer from [factory], readable, which the caller owns. For tests and benchmarks. */
@@ -86,5 +87,5 @@ suspend fun DatagramReceiver.receiveCopied(factory: BufferFactory = BufferFactor
             }
     ) {
         is DatagramReceipt.Received -> CopiedReceive.Received(got.value)
-        is DatagramReceipt.Closed -> CopiedReceive.Closed(got.reason)
+        is DatagramReceipt.Closed -> CopiedReceive.Closed(got.end)
     }

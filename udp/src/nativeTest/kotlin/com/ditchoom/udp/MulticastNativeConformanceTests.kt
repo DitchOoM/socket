@@ -11,6 +11,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -25,7 +26,6 @@ import kotlin.native.Platform
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -35,7 +35,7 @@ import kotlin.test.assertTrue
  *
  * - **Control plane** (deterministic, both platforms) — a `bindMulticast` channel advertises
  *   `multicast == true`; TTL/loopback `setsockopt`s succeed; a bad TTL / missing interface fails with the
- *   typed [MulticastException] / [IllegalArgumentException]. None of these need a routable multicast path.
+ *   typed [MulticastRefused] / [IllegalArgumentException]. None of these need a routable multicast path.
  * - **End-to-end** ([senderReachesJoinedReceiverOnSameHost]) — a datagram to a joined group loops back on
  *   the same host. Real kernel delivery is OS-gated: macOS **Local Network Privacy** denies an unattended
  *   `test.kexe` (the CI case; the prompt can't be answered), and a bare Linux container may have no
@@ -103,10 +103,10 @@ class MulticastNativeConformanceTests {
     fun ttlAndLoopbackOptionsApplyWithoutThrowing() =
         mcTest {
             val ch = bindMc(0)
-            ch.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
-            ch.setLoopback(MulticastLoopback.Delivered)
-            ch.setLoopback(MulticastLoopback.Suppressed)
-            ch.setOutboundInterface(MulticastInterface.Default)
+            ch.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
+            ch.setLoopback(MulticastLoopback.Delivered).value()
+            ch.setLoopback(MulticastLoopback.Suppressed).value()
+            ch.setOutboundInterface(MulticastInterface.Default).value()
         }
 
     @Test
@@ -120,11 +120,12 @@ class MulticastNativeConformanceTests {
     fun joinOnMissingInterfaceIsTypedFailure() =
         mcTest {
             val ch = bindMc(0)
-            val group = UdpSocket.resolve(Host("239.60.60.60"), Port(9))
+            val group = resolved(Host("239.60.60.60"), Port(9))
             // A missing named interface is resolved (getifaddrs) before the join syscall → NoSuchInterface.
-            assertFailsWith<MulticastException.NoSuchInterface> {
-                ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName("nonexistent-nic-xyz")))
-            }
+            val missing = MulticastInterface.ByName("nonexistent-nic-xyz")
+            assertIs<MulticastRefused.Interface.NotFound>(
+                ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(missing)).refusal(),
+            )
         }
 
     // ---- end-to-end (same host) ----
@@ -204,15 +205,11 @@ class MulticastNativeConformanceTests {
         val receiver = bindMc(port, family)
         val sender = bindMc(0, family)
         return try {
-            val group = UdpSocket.resolve(Host(groupHost), Port(port))
-            try {
-                receiver.joinGroup(MulticastMembership.of(group).withNetworkInterface(iface))
-            } catch (_: MulticastException) {
-                return null // this interface cannot join (no route / blocked) — try the next candidate
-            }
-            runCatching { sender.setOutboundInterface(iface) }
-            sender.setLoopback(MulticastLoopback.Delivered)
-            sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
+            val group = resolved(Host(groupHost), Port(port))
+            receiver.joinGroup(MulticastMembership.of(group).withNetworkInterface(iface)).orReturn { return null }
+            sender.setOutboundInterface(iface)
+            sender.setLoopback(MulticastLoopback.Delivered).value()
+            sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
             val got = CompletableDeferred<String?>()
             val job =
                 launch {

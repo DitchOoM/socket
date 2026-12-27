@@ -1691,10 +1691,10 @@ public abstract interface class com/ditchoom/testkit/udp/CopiedReceive {
 
 public final class com/ditchoom/testkit/udp/CopiedReceive$Closed : com/ditchoom/testkit/udp/CopiedReceive {
 	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/io/datagram/DatagramCloseReason;)V
-	public synthetic fun <init> (Lcom/ditchoom/io/datagram/DatagramCloseReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public synthetic fun <init> (Lcom/ditchoom/outcome/End;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getReason ()Lcom/ditchoom/io/datagram/DatagramCloseReason;
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

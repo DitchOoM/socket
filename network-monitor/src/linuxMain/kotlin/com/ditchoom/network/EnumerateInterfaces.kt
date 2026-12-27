@@ -68,9 +68,8 @@ private class InterfaceAccumulator(
             name = name,
             index = InterfaceIndex(if_nametoindex(name).toLong()),
             kind = LinuxNetworkMonitor.classifyLinkKind(name),
-            addresses = addresses.toList(),
-            isUp = (flags and IFF_UP) != 0,
-            isLoopback = (flags and IFF_LOOPBACK) != 0,
+            addresses = addressesOf(addresses),
+            state = interfaceStateOf(up = (flags and IFF_UP) != 0, loopback = (flags and IFF_LOOPBACK) != 0),
         )
 }
 

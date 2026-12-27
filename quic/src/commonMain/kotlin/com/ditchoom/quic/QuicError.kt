@@ -1,19 +1,15 @@
 package com.ditchoom.quic
 
-import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.outcome.Value
-import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlin.time.Duration
 
 /**
  * All possible QUIC errors modeled as a sealed hierarchy.
  * No stringly-typed errors — every error has a concrete type.
  * Maps to RFC 9000 §20 transport error codes and application/platform errors.
- * Participates in udp's open [DatagramCloseReason] so a QUIC datagram flow's
- * `Closed.reason` IS the structured close error and `reason as? QuicError` is the downcast.
+ * An end by a side carries it: `End.PeerClosed` and `End.WeClosed` with a [QuicErrorCode], for streams and datagrams alike.
  */
-@OptIn(ExperimentalDatagramApi::class) // OptIn (not propagate) so QuicError use sites stay non-experimental
-sealed interface QuicError : DatagramCloseReason {
+sealed interface QuicError {
     /** The error code as defined by RFC 9000, or -1 for non-transport errors. */
     val code: Long
 
@@ -229,5 +225,4 @@ sealed interface QuicError : DatagramCloseReason {
  * An error a transport CONNECTION_CLOSE (type 0x1c) can carry: a code from RFC 9000 §20.1, a TLS alert, or a code this
  * library does not name. Never a [QuicError.ApplicationError], which travels in a type-0x1d frame.
  */
-@OptIn(ExperimentalDatagramApi::class)
 sealed interface QuicTransportError : QuicError

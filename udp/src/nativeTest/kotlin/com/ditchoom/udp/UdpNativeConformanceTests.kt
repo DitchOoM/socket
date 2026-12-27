@@ -120,7 +120,7 @@ class UdpNativeConformanceTests {
         udpTest {
             val a = bind()
             // Nothing bound at this loopback port — unreliable drop, must not throw.
-            a.send(UdpSocket.resolve(Host("127.0.0.1"), Port(1)), payload("void"))
+            a.send(resolved(Host("127.0.0.1"), Port(1)), payload("void"))
         }
 
     @Test
@@ -239,7 +239,7 @@ class UdpNativeConformanceTests {
     fun sendTargetOfManyDistinctPeersIsAFieldReadNotReconstruction() =
         udpTest {
             val a = bind()
-            val peers = (0 until 64).map { UdpSocket.resolve(Host("127.0.0.1"), Port(20_000 + it)) }
+            val peers = (0 until 64).map { resolved(Host("127.0.0.1"), Port(20_000 + it)) }
             // Sending to each distinct (unbound) peer is a non-throwing drop; the owned sockaddr
             // materialization is zero-alloc regardless of how many distinct destinations there are.
             peers.forEach { a.send(it, payload("x")) }

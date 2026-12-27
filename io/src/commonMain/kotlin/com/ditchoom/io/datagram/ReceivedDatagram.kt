@@ -15,7 +15,9 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.LentDsl
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
 
 /**
@@ -105,7 +107,7 @@ class ReceivedDatagram
 
 /**
  * What one block-form receive came to: no outcome is an exception. [Received] carries what the block made of the datagram;
- * [Closed] says the endpoint will deliver no more, with a typed [Closed.reason].
+ * [Closed] says the endpoint will deliver no more, and how it ended.
  */
 @ExperimentalIoApi
 sealed interface DatagramReceipt<out R> {
@@ -118,16 +120,24 @@ sealed interface DatagramReceipt<out R> {
     }
 
     /**
-     * The endpoint is closed and will produce no further datagrams. [reason] is typed: [DatagramCloseReason.Normal] for an
-     * orderly close, [DatagramCloseReason.OsError] for a raw platform failure, or a downstream taxonomy arm (e.g. a QUIC
-     * error). Implementations cache their terminal instance; repeated post-close receives return the same object.
+     * The endpoint will produce no further datagrams: it ended as [end] says, the same [End] a stream, a message channel or a
+     * connection ends with, on every transport.
+     *
+     * - [End.ByUs]: this side closed it.
+     * - [End.ByPeer]: the peer ended the connection under it (QUIC, WebTransport), with its code. A UDP socket has no such end.
+     * - [End.Lost]: the system took the socket ([com.ditchoom.outcome.LossKind.DestroyedByOs]: open a new one), the connection was
+     *   lost, or the platform failed it, with the failure as its cause: no file descriptor left for the socket is
+     *   `TransportFailure.Resource.DescriptorsExhausted`, whose kind is [com.ditchoom.outcome.FailureKind.Busy].
+     * - [End.Threw]: code on this side threw, which is a bug.
+     *
+     * Every later receive answers the same end.
      */
     @Value
     class Closed(
-        val reason: DatagramCloseReason = DatagramCloseReason.Normal,
+        val end: End = LinkFailures.weClosed,
     ) : DatagramReceipt<Nothing>,
         ReceiveStep {
-        override fun toString(): String = "Closed($reason)"
+        override fun toString(): String = "Closed($end)"
     }
 }
 
@@ -192,7 +202,7 @@ class DatagramLender {
  * ```
  * when (val r = channel.receive { it.payload.readInt() }) {
  *     is DatagramReceipt.Received -> use(r.value)
- *     is DatagramReceipt.Closed -> stop(r.reason)
+ *     is DatagramReceipt.Closed -> stop(r.end)
  * }
  * ```
  */

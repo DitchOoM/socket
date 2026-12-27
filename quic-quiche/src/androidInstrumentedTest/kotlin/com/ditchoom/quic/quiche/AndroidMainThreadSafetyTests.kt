@@ -209,7 +209,7 @@ class AndroidMainThreadSafetyTests {
     fun resolveAHostname() =
         onMainThread {
             HostResolver.platform().resolve(Host("localhost") as Host.Name)
-            UdpSocket.resolve(Host("localhost"), Port(9))
+            UdpSocket.resolve(Host("localhost"), Port(9)).getOrElse { error("$it") }
         }
 
     @Test

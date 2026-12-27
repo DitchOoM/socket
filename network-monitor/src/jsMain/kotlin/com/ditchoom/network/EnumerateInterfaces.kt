@@ -25,16 +25,17 @@ internal actual fun platformNetworkInterfaces(): List<NetworkInterfaceInfo> {
             for (i in 0 until count) {
                 val record = records[i]
                 val address = record.address as? String
-                if (address != null && address.isNotEmpty()) addresses.add(address)
+                // Only a link-local address has a scope that is not 0: the interface's index, without which it names no link.
+                val scoped = jsTypeOf(record.scopeid) == "number" && record.scopeid > 0
+                if (address != null) addresses.add(if (scoped) "$address%${record.scopeid}" else address)
                 if (record.internal as? Boolean == true) loopback = true
             }
             NetworkInterfaceInfo(
                 name = name,
                 index = InterfaceIndex(0L), // Node exposes no OS interface index
                 kind = NetworkKind.Other(name),
-                addresses = addresses,
-                isUp = true, // Node lists only interfaces that are up
-                isLoopback = loopback,
+                addresses = addressesOf(addresses),
+                state = interfaceStateOf(up = true, loopback), // Node lists only interfaces that are up
             )
         }
     } catch (_: Throwable) {

@@ -371,7 +371,7 @@ abstract class DatagramsContract {
             val result = withTimeoutOrNull(RECEIVE_TIMEOUT_MS) { rig.receiver.receive { block(it) } } ?: fail("no datagram arrived")
             when (result) {
                 is DatagramReceipt.Received -> result.value
-                is DatagramReceipt.Closed -> fail("the receiver closed before the datagram arrived: ${result.reason}")
+                is DatagramReceipt.Closed -> fail("the receiver closed before the datagram arrived: ${result.end}")
             }
         }
 

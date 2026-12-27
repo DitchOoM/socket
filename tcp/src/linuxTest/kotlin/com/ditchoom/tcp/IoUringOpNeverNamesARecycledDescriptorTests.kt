@@ -87,7 +87,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
     fun aReadQueuedWhenItsClientClosesNeverReadsTheSocketThatTookItsNumber() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withConnection { client, _ ->
-                val number = descriptorOf(local = client.localPort(), peer = client.remotePort())
+                val number = descriptorOf(local = client.localPort().number(), peer = client.remotePort().number())
                 assertAReadQueuedAtCloseEndsClosed(number, read = {
                     client.read(Deadline.Within(10.seconds)) { consume() }
                 }, close = { client.close() })
@@ -98,7 +98,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
     fun aReadQueuedWhenItsAcceptedSocketClosesNeverReadsTheSocketThatTookItsNumber() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withConnection { client, serverSide ->
-                val number = descriptorOf(local = client.remotePort(), peer = client.localPort())
+                val number = descriptorOf(local = client.remotePort().number(), peer = client.localPort().number())
                 assertAReadQueuedAtCloseEndsClosed(
                     number,
                     read = { serverSide.read(Deadline.Within(10.seconds)) { consume() } },
@@ -111,7 +111,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
     fun aWriteQueuedWhenItsClientClosesNeverSendsDownTheSocketThatTookItsNumber() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withConnection { client, _ ->
-                val number = descriptorOf(local = client.localPort(), peer = client.remotePort())
+                val number = descriptorOf(local = client.localPort().number(), peer = client.remotePort().number())
                 val hold = PollerHold.engage()
                 val (impostor, write) =
                     try {

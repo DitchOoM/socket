@@ -3672,8 +3672,8 @@ kotlin {
             // test/field-walk harness, which must never reach a production consumer's classpath).
             // QuicTraceCapture's public surface exposes TraceSink, so re-export it via api.
             api(project(":trace"))
-            // api: the shared-port connect and serve take an AnyPeerDatagramChannel, and QuicError is a
-            // DatagramCloseReason. The engine's UDP datapath is its UdpSocket; the API is @ExperimentalDatagramApi.
+            // api: the shared-port connect and serve take an AnyPeerDatagramChannel, and a connection's
+            // datagrams answer a DatagramReceipt. The engine's UDP datapath is its UdpSocket; the API is @ExperimentalDatagramApi.
             api(project(":udp"))
             implementation(libs.kotlinx.coroutines.core)
             // secure(): buffers that wipe their whole backing on free, for the minted private key, the session ticket

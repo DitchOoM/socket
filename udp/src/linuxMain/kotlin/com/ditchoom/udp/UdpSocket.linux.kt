@@ -18,6 +18,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.loop.EpollFailure
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.linux.socket_bind
@@ -143,7 +144,7 @@ actual object UdpSocket {
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): OnePeerDatagramChannel {
-        val peer = resolve(to.host, to.port) as LinuxSocketAddress
+        val peer = LinuxSocketAddressResolver.resolve(to.host, to.port) as LinuxSocketAddress
         // Every refusal on the way to a connected socket is reported typed, with the errno read at the
         // failing call, so a sealed reason is constructible on Linux.
         val fd = socket(if (peer.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM or SOCK_CLOEXEC, IPPROTO_UDP)
@@ -225,7 +226,7 @@ actual object UdpSocket {
     actual suspend fun resolve(
         host: Host,
         port: Port,
-    ): SocketAddress = LinuxSocketAddressResolver.resolve(host, port)
+    ): Outcome<SocketAddress> = lookedUp(host, port) { LinuxSocketAddressResolver.resolve(host, port) }
 
     /** A datagram socket of [local]'s family, or a typed refusal carrying `socket(2)`'s errno (no descriptor left, no such family here). */
     private fun openDatagramSocket(local: LinuxEndpoint): Int {

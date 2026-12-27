@@ -251,7 +251,8 @@ try {
 ```
 
 `negotiated.receive { it.payload.readString() }` (on the `Negotiated.datagrams` endpoint) receives one datagram and answers `DatagramReceipt.Received(value)`, or
-`DatagramReceipt.Closed(reason)` once the datagram flow or the connection ended (the reason is the connection's `QuicError`).
+`DatagramReceipt.Closed(end)` once the datagram flow or the connection ended. `end` is the `End` the connection's streams have too: `End.ByPeer` with the peer's code,
+`End.ByUs`, or `End.Lost`; `end.kind` says in one word what to do about it.
 The datagram is lent to the block: it is valid only inside it, and a use after throws `LentAfterScope`. `it.copy()` keeps the bytes.
 A second receive at the same time is a `ConcurrentReceiveException`.
 

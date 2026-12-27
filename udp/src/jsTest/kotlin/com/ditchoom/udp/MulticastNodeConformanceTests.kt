@@ -1,6 +1,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.Host
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
@@ -20,7 +21,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -81,9 +81,9 @@ class MulticastNodeConformanceTests {
     fun ttlAndLoopbackOptionsApplyWithoutThrowing() =
         mcTest {
             val ch = bindMc(0)
-            ch.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
-            ch.setLoopback(MulticastLoopback.Delivered)
-            ch.setLoopback(MulticastLoopback.Suppressed)
+            ch.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
+            ch.setLoopback(MulticastLoopback.Delivered).value()
+            ch.setLoopback(MulticastLoopback.Suppressed).value()
         }
 
     @Test
@@ -97,11 +97,11 @@ class MulticastNodeConformanceTests {
     fun interfaceByIndexIsTypedUnsupported() =
         mcTest {
             val ch = bindMc(0)
-            val group = UdpSocket.resolve(Host("239.61.61.61"), Port(9))
+            val group = resolved(Host("239.61.61.61"), Port(9))
             // Node names interfaces by address, never by index → the precise UnsupportedInterface subtype.
-            assertFailsWith<MulticastException.UnsupportedInterface> {
-                ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByIndex(1)))
-            }
+            assertIs<MulticastRefused.Interface.NotSelectable>(
+                ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByIndex(InterfaceIndex(1)))).refusal(),
+            )
         }
 
     // ---- end-to-end (same host) ----
@@ -118,10 +118,10 @@ class MulticastNodeConformanceTests {
             val sender = bindMc(0)
             val got =
                 try {
-                    val group = UdpSocket.resolve(Host("239.59.59.59"), Port(port))
-                    receiver.joinGroup(MulticastMembership.of(group))
-                    sender.setLoopback(MulticastLoopback.Delivered)
-                    sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
+                    val group = resolved(Host("239.59.59.59"), Port(port))
+                    receiver.joinGroup(MulticastMembership.of(group)).value()
+                    sender.setLoopback(MulticastLoopback.Delivered).value()
+                    sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
                     sender.send(group, payload("mc-node"))
                     withTimeoutOrNull(2_000) { receiver.receiveCopied() }
                 } catch (_: Throwable) {
@@ -151,10 +151,10 @@ class MulticastNodeConformanceTests {
             val sender = bindMc(0, IpFamily.V6)
             val got =
                 try {
-                    val group = UdpSocket.resolve(Host("ff02::114"), Port(port)) // unassigned link-local group
-                    receiver.joinGroup(MulticastMembership.of(group))
-                    sender.setLoopback(MulticastLoopback.Delivered)
-                    sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
+                    val group = resolved(Host("ff02::114"), Port(port)) // unassigned link-local group
+                    receiver.joinGroup(MulticastMembership.of(group)).value()
+                    sender.setLoopback(MulticastLoopback.Delivered).value()
+                    sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
                     sender.send(group, payload("mc-node-v6"))
                     withTimeoutOrNull(2_000) { receiver.receiveCopied() }
                 } catch (_: Throwable) {

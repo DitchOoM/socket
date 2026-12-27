@@ -20,7 +20,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.quicError
+import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -100,7 +100,7 @@ class DatagramsAfterEndVirtualTests {
                     answered(pair) {
                         datagrams.receiveDatagram()
                     },
-                ).let { DatagramReceipt.Closed(it.reason) },
+                ).let { DatagramReceipt.Closed(it.end) },
             )
         }
 
@@ -194,7 +194,7 @@ class DatagramsAfterEndVirtualTests {
         got: DatagramReceipt.Closed,
     ) {
         val end = assertIs<EdgeEnd.Ended>(receiver.end()).end
-        assertEquals(publicEndOf(end).quicError, got.reason, "the receive answers with the end other operations report")
+        assertEquals("${publicEndOf(end).asEnd()}", "${got.end}", "the receive answers with the end other operations report")
     }
 
     /** The client sends one datagram numbered by each of [numbers], and the link carries them. */

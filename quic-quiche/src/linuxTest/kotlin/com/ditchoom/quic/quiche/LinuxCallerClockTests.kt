@@ -10,6 +10,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.cinterop.quiche.QUICHE_PROTOCOL_VERSION
@@ -62,8 +63,8 @@ class LinuxCallerClockTests {
             val api = CinteropQuicheApi
             val codec = SocketAddressCodec(linuxSockAddrLayout)
             // Numeric literals → no DNS; no socket is opened, the sockaddrs only seed quiche's path state.
-            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(4433))
-            val local = UdpSocket.resolve(Host("127.0.0.1"), Port(55555))
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(4433)).getOrElse { error("$it") }
+            val local = UdpSocket.resolve(Host("127.0.0.1"), Port(55555)).getOrElse { error("$it") }
             val peerSA = codec.encodeToNative(peer, bufferFactory)
             val localSA = codec.encodeToNative(local, bufferFactory)
             val scid = testScid(bufferFactory, Random(42))

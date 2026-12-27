@@ -1,6 +1,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.InterfaceIndex
+import com.ditchoom.address.InternalAddressApi
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -19,21 +20,17 @@ import java.net.InetSocketAddress
  * `lastDest` cache the quiche `NioUdpChannel` had to carry. Proven zero-alloc for 1000 distinct
  * destinations by `SocketAddressAllocationTest`.
  */
+@OptIn(InternalAddressApi::class)
 @ExperimentalDatagramApi
 internal class InternedJvmSocketAddress(
     val inet: InetSocketAddress,
-) : SocketAddress {
-    /** The address, made once from the interned [InetAddress] on the first read (connection setup or a new source, never per packet). */
-    override val ip: IpAddress by lazy { ipOf(inet.address ?: error("InternedJvmSocketAddress requires a resolved address")) }
+) : SocketAddress() {
+    /** Made with the wrapper, so once per source and never per packet: it is what a claim or a map compares. */
+    override val ip: IpAddress = ipOf(inet.address ?: error("InternedJvmSocketAddress requires a resolved address"))
     override val port: Port get() = Port(inet.port)
 
-    // Value semantics: a demux routing table keys by peer. InetSocketAddress compares by resolved
-    // address + port, so two InternedJvmSocketAddress over equal endpoints are equal.
-    override fun equals(other: Any?): Boolean = other is InternedJvmSocketAddress && inet == other.inet
-
-    override fun hashCode(): Int = inet.hashCode()
-
-    override fun toString(): String = inet.toString()
+    /** Whether this is [sender] already. The JDK compares two addresses without their scope, which names the link of a link-local one. */
+    fun isOf(sender: InetSocketAddress): Boolean = inet === sender || (inet == sender && scopeOf(inet.address) == scopeOf(sender.address))
 }
 
 /** The address of [address], read from its bytes: a platform boundary, so the one copy of them is allowed. */
@@ -41,7 +38,7 @@ private fun ipOf(address: InetAddress): IpAddress {
     @Suppress("NoByteArrayInProd") // java.net.InetAddress.getAddress() boundary
     val b = address.address
     if (address !is Inet6Address) return IpAddress.V4(bigEndian(b, 0, 4).toInt())
-    val scope = address.scopeId
+    val scope = scopeOf(address)
     val zone = if (scope > 0) Zone.Index(InterfaceIndex(scope.toLong())) else Zone.None
     return IpAddress.V6(bigEndian(b, 0, 8), bigEndian(b, 8, 8), zone)
 }

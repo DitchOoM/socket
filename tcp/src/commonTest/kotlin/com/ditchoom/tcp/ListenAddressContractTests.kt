@@ -163,7 +163,7 @@ class ListenAddressContractTests {
                         async {
                             val connection = accepted.first()
                             try {
-                                connection.remotePort()
+                                connection.remotePort().number()
                             } finally {
                                 connection.close()
                             }
@@ -173,7 +173,11 @@ class ListenAddressContractTests {
                     val own = TcpConnection.connect(Dial("127.0.0.1", port), TransportConfig.Default.leaked())
                     val connection = own.getOrElse { fail("no connection to 127.0.0.1: $it") }
                     try {
-                        assertEquals(connection.localPort(), firstAccepted.await(), "the listener got the attempt on $lan ($notReached)")
+                        assertEquals(
+                            connection.localPort().number(),
+                            firstAccepted.await(),
+                            "the listener got the attempt on $lan ($notReached)",
+                        )
                     } finally {
                         connection.close()
                     }

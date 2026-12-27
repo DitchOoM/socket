@@ -149,9 +149,9 @@ class LinuxTcpConnection internal constructor(
 
     override val writePolicy: Deadline get() = config.writePolicy
 
-    override suspend fun localPort(): Int = descriptor.withOpenNowOr(-1, ::getLocalPort)
+    override suspend fun localPort(): ConnectionPort = connectionPortOf(descriptor.withOpenNowOr(0, ::getLocalPort))
 
-    override suspend fun remotePort(): Int = descriptor.withOpenNowOr(-1, ::getRemotePort)
+    override suspend fun remotePort(): ConnectionPort = connectionPortOf(descriptor.withOpenNowOr(0, ::getRemotePort))
 
     override suspend fun open(to: Dial) {
         val timeout = config.connectTimeout

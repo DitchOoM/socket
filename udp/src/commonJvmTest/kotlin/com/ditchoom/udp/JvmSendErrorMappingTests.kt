@@ -311,13 +311,13 @@ class JvmSendErrorRealSocketTests {
                                     AnyPeerNioDatagramChannel(nio, InternedJvmSocketAddress(nio.localAddress as InetSocketAddress))
                                 }
                             try {
-                                s.send(UdpSocket.resolve(Host("2001:db8::1"), Port(9)), payload())
+                                s.send(resolved(Host("2001:db8::1"), Port(9)), payload())
                             } finally {
                                 s.close()
                             }
                         },
                         "write0: bound ::1, connected write to 2001:db8::1" to {
-                            val peer = UdpSocket.resolve(Host("2001:db8::1"), Port(9))
+                            val peer = resolved(Host("2001:db8::1"), Port(9))
                             val s =
                                 v6LoopbackChannel { nio ->
                                     nio.connect(InetSocketAddress("2001:db8::1", 9))
@@ -344,7 +344,7 @@ class JvmSendErrorRealSocketTests {
                         "addressed send to 240.0.0.1" to {
                             val s = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral))
                             try {
-                                s.send(UdpSocket.resolve(Host("240.0.0.1"), Port(9)), payload())
+                                s.send(resolved(Host("240.0.0.1"), Port(9)), payload())
                             } finally {
                                 s.close()
                             }

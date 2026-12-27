@@ -1,6 +1,8 @@
 package com.ditchoom.testkit.osnet
 
 import com.ditchoom.address.InterfaceIndex
+import com.ditchoom.address.IpAddress
+import com.ditchoom.network.InterfaceState
 import com.ditchoom.network.NetworkInterfaceInfo
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.net.TracedInternetAccess
@@ -167,23 +169,21 @@ class OsNetworkFactsTests {
             name: String,
             index: Long,
             addresses: List<String>,
-            isUp: Boolean,
-            isLoopback: Boolean,
+            state: InterfaceState,
         ) = NetworkInterfaceInfo(
             name,
             InterfaceIndex(index),
             com.ditchoom.network.NetworkKind
                 .Other("scan"),
-            addresses,
-            isUp,
-            isLoopback,
+            addresses.map { IpAddress(it) },
+            state,
         )
 
         val interfaces =
             listOf(
-                scanned("lo", 1, listOf("127.0.0.1", "::1"), isUp = true, isLoopback = true),
-                scanned("wlan0", 4, listOf("192.168.1.6", "fe80::1%wlan0"), isUp = true, isLoopback = false),
-                scanned("rmnet1", 9, listOf("10.1.2.3"), isUp = false, isLoopback = false),
+                scanned("lo", 1, listOf("127.0.0.1", "::1"), InterfaceState.Up.Loopback),
+                scanned("wlan0", 4, listOf("192.168.1.6", "fe80::1%wlan0"), InterfaceState.Up.Linked),
+                scanned("rmnet1", 9, listOf("10.1.2.3"), InterfaceState.Down),
             )
 
         assertEquals(listOf(OsLink("wlan0", listOf("192.168.1.6", "fe80::1"))), osLinksFrom(interfaces))

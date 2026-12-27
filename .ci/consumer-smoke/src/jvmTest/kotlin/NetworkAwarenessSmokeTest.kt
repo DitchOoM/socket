@@ -1,5 +1,6 @@
 package consumer.smoke
 
+import com.ditchoom.network.InterfaceState
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.listNetworkInterfaces
@@ -34,7 +35,7 @@ class NetworkAwarenessSmokeTest {
         runTest {
             val interfaces = listNetworkInterfaces()
             assertTrue(
-                interfaces.any { it.isLoopback },
+                interfaces.any { it.state == InterfaceState.Up.Loopback },
                 "every host has a loopback interface; enumerate returned ${interfaces.map { it.name }}",
             )
 

@@ -7,6 +7,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -19,7 +20,7 @@ import java.net.NetworkInterface
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -27,7 +28,7 @@ import kotlin.test.assertTrue
  *
  * - **Control plane** (deterministic, runs everywhere) — a `bindMulticast` channel advertises
  *   `multicast == true`; TTL / loopback / outbound-interface `setsockopt`s and join/leave on a concrete
- *   interface all succeed or fail with a typed [MulticastException]. These are pure socket options and IGMP
+ *   interface all succeed or fail with a typed [MulticastRefused]. These are pure socket options and IGMP
  *   state, independent of whether any datagram actually routes.
  * - **End-to-end** (same host) — a sender's datagram to a joined group loops back to a receiver on the same
  *   interface. JVM CI runners (ubuntu `eth0`, macOS `en0`/`lo0`) route this; if the box genuinely has no
@@ -84,11 +85,11 @@ class MulticastConformanceTests {
     fun ttlLoopbackAndInterfaceOptionsApplyWithoutThrowing() =
         mcTest {
             val ch = bindMc()
-            ch.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
-            ch.setLoopback(MulticastLoopback.Delivered)
-            ch.setLoopback(MulticastLoopback.Suppressed)
+            ch.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
+            ch.setLoopback(MulticastLoopback.Delivered).value()
+            ch.setLoopback(MulticastLoopback.Suppressed).value()
             val nif = usableMulticastInterface()
-            if (nif != null) ch.setOutboundInterface(MulticastInterface.ByName(nif.name))
+            if (nif != null) ch.setOutboundInterface(MulticastInterface.ByName(nif.name)).value()
         }
 
     @Test
@@ -96,21 +97,22 @@ class MulticastConformanceTests {
         mcTest {
             val nif = usableMulticastInterface() ?: return@mcTest logSkip("no multicast interface")
             val ch = bindMc()
-            val group = UdpSocket.resolve(Host("239.7.7.7"), Port(9))
+            val group = resolved(Host("239.7.7.7"), Port(9))
             val membership = MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName(nif.name))
-            ch.joinGroup(membership)
-            ch.leaveGroup(membership)
+            ch.joinGroup(membership).value()
+            ch.leaveGroup(membership).value()
         }
 
     @Test
     fun joinOnMissingInterfaceIsTypedFailure() =
         mcTest {
             val ch = bindMc()
-            val group = UdpSocket.resolve(Host("239.7.7.8"), Port(9))
+            val group = resolved(Host("239.7.7.8"), Port(9))
             // A missing named interface is resolved before any join syscall → the precise NoSuchInterface.
-            assertFailsWith<MulticastException.NoSuchInterface> {
-                ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName("nonexistent-nic-xyz")))
-            }
+            val missing = MulticastInterface.ByName("nonexistent-nic-xyz")
+            assertIs<MulticastRefused.Interface.NotFound>(
+                ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(missing)).refusal(),
+            )
         }
 
     @Test
@@ -118,10 +120,10 @@ class MulticastConformanceTests {
         mcTest {
             val nif = usableMulticastInterface() ?: return@mcTest logSkip("no multicast interface")
             val ch = bindMc()
-            val group = UdpSocket.resolve(Host("239.7.7.9"), Port(9))
-            assertFailsWith<MulticastException.LeaveFailed> {
-                ch.leaveGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName(nif.name)))
-            }
+            val group = resolved(Host("239.7.7.9"), Port(9))
+            assertIs<MulticastRefused.Membership.NotJoined>(
+                ch.leaveGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName(nif.name))).refusal(),
+            )
         }
 
     // ---- end-to-end (same host, loopback) ----
@@ -136,17 +138,15 @@ class MulticastConformanceTests {
             // range, so a socket that did not ask may already own it and refuse this bind.
             val receiver = bindMc()
             val port = receiver.localAddress.port.number
-            val group = UdpSocket.resolve(Host("239.42.42.42"), Port(port))
-            try {
-                receiver.joinGroup(MulticastMembership.of(group).withNetworkInterface(iface))
-            } catch (e: MulticastException) {
-                return@mcTest logSkip("join failed on ${nif.name}: ${e.message}")
+            val group = resolved(Host("239.42.42.42"), Port(port))
+            receiver.joinGroup(MulticastMembership.of(group).withNetworkInterface(iface)).orReturn {
+                return@mcTest logSkip("join failed on ${nif.name}: $it")
             }
 
             val sender = bindMc()
-            runCatching { sender.setOutboundInterface(iface) }
-            sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
-            sender.setLoopback(MulticastLoopback.Delivered)
+            sender.setOutboundInterface(iface)
+            sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
+            sender.setLoopback(MulticastLoopback.Delivered).value()
             sender.sendForMulticastE2e(payload("multicast-hello"), group)?.let { refusal ->
                 return@mcTest logSkip("send refused on ${nif.name} — $refusal")
             }
@@ -181,17 +181,15 @@ class MulticastConformanceTests {
                         bufferFactory = datagramMemory(),
                     ).also { opened.add(it) }
             val port = receiver.localAddress.port.number
-            val group = UdpSocket.resolve(Host("ff02::114"), Port(port)) // an unassigned link-local group, same-host scope
-            try {
-                receiver.joinGroup(MulticastMembership.of(group).withNetworkInterface(iface))
-            } catch (e: MulticastException) {
-                return@mcTest logSkip("IPv6 join failed on ${nif.name}: ${e.message}")
+            val group = resolved(Host("ff02::114"), Port(port)) // an unassigned link-local group, same-host scope
+            receiver.joinGroup(MulticastMembership.of(group).withNetworkInterface(iface)).orReturn {
+                return@mcTest logSkip("IPv6 join failed on ${nif.name}: $it")
             }
 
             val sender = UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V6, bufferFactory = datagramMemory()).also { opened.add(it) }
-            runCatching { sender.setOutboundInterface(iface) }
-            sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
-            sender.setLoopback(MulticastLoopback.Delivered)
+            sender.setOutboundInterface(iface)
+            sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
+            sender.setLoopback(MulticastLoopback.Delivered).value()
             sender.sendForMulticastE2e(payload("multicast-hello-v6"), group)?.let { refusal ->
                 return@mcTest logSkip("IPv6 send refused on ${nif.name} — $refusal")
             }

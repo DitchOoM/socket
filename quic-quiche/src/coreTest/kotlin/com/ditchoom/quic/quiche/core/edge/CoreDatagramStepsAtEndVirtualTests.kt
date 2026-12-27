@@ -20,7 +20,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.quicError
+import com.ditchoom.quic.asEnd
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,7 +65,7 @@ class CoreDatagramStepsAtEndVirtualTests {
             assertEquals((1..COUNT).toList(), read, "every datagram the connection held, in order, none lost at the end")
             val end = assertIs<DatagramReceipt.Closed>(receiver.receiveStep(handler))
             assertEquals(0L, serverSide.counts.datagramsUnheldAtEnd, "nothing was left unread")
-            assertEquals(publicEndOf(assertIs<EdgeEnd.Ended>(serverSide.end()).end).quicError, end.reason)
+            assertEquals("${publicEndOf(assertIs<EdgeEnd.Ended>(serverSide.end()).end).asEnd()}", "${end.end}")
         }
 
     @Test

@@ -7,11 +7,12 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -21,7 +22,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -157,33 +157,18 @@ class DatagramChannelConformanceTests {
         }
 
     @Test
-    fun closedReasonDefaultsToNormal() {
-        // A bare Closed() carries the shared typed Normal arm — never null, never untyped.
-        assertSame(DatagramCloseReason.Normal, CopiedReceive.Closed().reason)
+    fun anEndWithNothingSaidIsOurOwnClose() {
+        assertIs<End.WeClosed>(CopiedReceive.Closed().end)
     }
 
     @Test
-    fun closeWithTypedReasonPropagatesToReceive() =
+    fun aReceiveAnswersTheEndTheChannelHad() =
         runTest {
             val net = MemoryDatagramNetwork()
             val a = net.bind(addrA)
-            a.close(DatagramCloseReason.OsError(-9))
-            val r = a.receiveCopied()
-            assertEquals(DatagramCloseReason.OsError(-9), assertIs<CopiedReceive.Closed>(r).reason)
-        }
-
-    @Test
-    fun closeReasonIsDownstreamExtensibleViaSupertyping() =
-        runTest {
-            // The whole reason DatagramCloseReason is an open interface, not sealed: a transport
-            // module this one cannot import (quic's QuicError) participates by supertyping
-            // and its consumers downcast with `as?`. FakeTransportError stands in for that module.
-            val net = MemoryDatagramNetwork()
-            val a = net.bind(addrA)
-            a.close(FakeTransportError)
-            val reason = assertIs<CopiedReceive.Closed>(a.receiveCopied()).reason
-            assertSame(FakeTransportError, reason as? FakeTransportError)
-            assertNull(reason as? DatagramCloseReason.OsError)
+            val taken = End.Lost(LossKind.DestroyedByOs)
+            a.close(taken)
+            assertSame(taken, assertIs<CopiedReceive.Closed>(a.receiveCopied()).end)
         }
 
     @Test
@@ -315,14 +300,4 @@ class DatagramChannelConformanceTests {
         }
 
     // ---- batching hooks (§10.5) ----
-}
-
-/**
- * A downstream transport's close reason, as a module this one cannot import would declare it —
- * the stand-in that pins [DatagramCloseReason]'s open-interface supertyping contract (quic's
- * `QuicError : DatagramCloseReason` is the real instance of this shape).
- */
-@OptIn(ExperimentalDatagramApi::class)
-private object FakeTransportError : DatagramCloseReason {
-    override fun toString(): String = "FakeTransportError"
 }

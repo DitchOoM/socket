@@ -161,15 +161,11 @@ udp/src/appleTest/kotlin/com/ditchoom/udp/AppleRequiredInterfaceConnectTests.kt|
 udp/src/appleTest/kotlin/com/ditchoom/udp/AppleRequiredInterfaceConnectTests.kt|runCatching {
 udp/src/appleTest/kotlin/com/ditchoom/udp/AppleRequiredInterfaceConnectTests.kt|runCatching { withTimeout(CALLERS_TIMEOUT) { connect(DOC_PEER, 9, NwRequiredInterface.Cellular) } }
 udp/src/appleTest/kotlin/com/ditchoom/udp/AppleUnreachableConnectTests.kt|runCatching {
-udp/src/appleTest/kotlin/com/ditchoom/udp/MulticastControlPlaneAdmissionTests.kt|runCatching {
-udp/src/appleTest/kotlin/com/ditchoom/udp/MulticastControlPlaneAdmissionTests.kt|runCatching {
 udp/src/appleTest/kotlin/com/ditchoom/udp/NwConnectSettleTests.kt|runCatching {
 udp/src/appleTest/kotlin/com/ditchoom/udp/NwReadyConnectionOwnershipTests.kt|runCatching {
 udp/src/commonJvmTest/kotlin/com/ditchoom/udp/HostLoopback.jvm.kt|runCatching { receiver.receiveBufferSize = maxOf(receiver.receiveBufferSize, size) }
 udp/src/commonJvmTest/kotlin/com/ditchoom/udp/HostLoopback.jvm.kt|runCatching { sender.sendBufferSize = maxOf(sender.sendBufferSize, size) }
 udp/src/commonJvmTest/kotlin/com/ditchoom/udp/MulticastConformanceTests.kt|runCatching {
-udp/src/commonJvmTest/kotlin/com/ditchoom/udp/MulticastConformanceTests.kt|runCatching { sender.setOutboundInterface(iface) }
-udp/src/commonJvmTest/kotlin/com/ditchoom/udp/MulticastConformanceTests.kt|runCatching { sender.setOutboundInterface(iface) }
 udp/src/commonTest/kotlin/com/ditchoom/udp/SendVisibility.kt|runCatching {
 udp/src/jsTest/kotlin/com/ditchoom/udp/MulticastNodeConformanceTests.kt|} catch (_: Throwable) {
 udp/src/jsTest/kotlin/com/ditchoom/udp/MulticastNodeConformanceTests.kt|} catch (_: Throwable) {
@@ -178,5 +174,4 @@ udp/src/jsTest/kotlin/com/ditchoom/udp/RefusedSetupLeavesNothingOpenTests.kt|run
 udp/src/jsTest/kotlin/com/ditchoom/udp/RefusedSetupLeavesNothingOpenTests.kt|runCatching { attempt() }
 udp/src/jvmTest/kotlin/com/ditchoom/udp/OpenDescriptors.kt|runCatching { Files.readSymbolicLink(File(procFd, fd).toPath()).toString() }
 udp/src/jvmTest/kotlin/com/ditchoom/udp/RefusedSetupLeavesNothingOpenTests.kt|runCatching { UdpSocket.connect(Dial(peer, DISCARD_PORT), BindTo.at(IpAddress(source), LocalPort.Ephemeral)) }
-udp/src/nativeTest/kotlin/com/ditchoom/udp/MulticastNativeConformanceTests.kt|runCatching { sender.setOutboundInterface(iface) }
 udp/src/nativeTest/kotlin/com/ditchoom/udp/MulticastNativeConformanceTests.kt|} catch (_: Throwable) {

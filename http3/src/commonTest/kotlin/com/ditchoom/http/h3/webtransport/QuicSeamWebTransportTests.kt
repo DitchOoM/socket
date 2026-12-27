@@ -25,8 +25,8 @@ import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.quicError
 import com.ditchoom.quic.readKeeping
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
@@ -155,7 +155,7 @@ class QuicSeamWebTransportTests {
             assertEquals(2, lent.size)
             assertSame(first, lent[0], "the zero-copy receiver is shown the core's buffer before any copy")
             assertSame(second, lent[1])
-            assertEquals(DatagramReceipt.Closed(end.quicError), ended)
+            assertEquals("${end.asEnd()}", "${ended.end}")
         }
 
     @Test

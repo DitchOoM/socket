@@ -4,6 +4,7 @@ import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.PathKey
@@ -22,9 +23,10 @@ private val ANY_PORT = Port(1)
 internal suspend fun serveBindOf(at: BindTo): PathKey {
     val wanted = at.address
     if (wanted !is BindAddress.At || !wanted.address.hasNamedZone()) return at.toPathKey()
-    val address = UdpSocket.resolve(Host.Literal(wanted.address), ANY_PORT).ip
-    if (address.hasNamedZone()) {
-        raise(Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EAddrNotAvail)), QuicCloseCircumstance.HandshakeFailed)
-    }
+    val address = UdpSocket.resolve(Host.Literal(wanted.address), ANY_PORT).getOrElse { notHeld() }.ip
+    if (address.hasNamedZone()) notHeld()
     return BindTo.at(address, at.port).toPathKey()
 }
+
+private fun notHeld(): Nothing =
+    raise(Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EAddrNotAvail)), QuicCloseCircumstance.HandshakeFailed)

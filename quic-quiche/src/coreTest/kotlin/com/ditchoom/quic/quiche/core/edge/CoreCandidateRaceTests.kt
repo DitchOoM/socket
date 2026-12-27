@@ -11,6 +11,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
@@ -145,7 +146,7 @@ class CoreCandidateRaceTests {
                     )
                 val race = assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were offered, so this was a race")
                 assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "the blackhole was still handshaking when loopback won")
-                val blackhole = UdpSocket.resolve(Host(BLACKHOLE), Port(listener.port.number)).toPathKey()
+                val blackhole = UdpSocket.resolve(Host(BLACKHOLE), Port(listener.port.number)).getOrElse { error("$it") }.toPathKey()
                 val ended = withTimeoutOrNull(ABANDON_BOUND) { while (!endedSendingTo(blackhole)) delay(10) }
                 assertTrue(ended != null, "the abandoned candidate's connection was still open $ABANDON_BOUND after the race")
                 connected.value.close(Shutdown.Immediate)

@@ -24,7 +24,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.quicError
+import com.ditchoom.quic.asEnd
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
@@ -88,7 +88,7 @@ class WebTransportDatagramDemuxTests {
 
             val end = rig.demux.run()
 
-            assertEquals(DatagramReceipt.Closed(ended.quicError), assertIs<DatagramDemuxEnd.Stopped>(end).why)
+            assertEquals("${ended.asEnd()}", "${assertIs<DatagramDemuxEnd.Stopped>(end).why.end}")
             assertEquals(listOf(listOf<Byte>(20)), lent)
             val first = queued.take()
             val second = queued.take()
@@ -180,7 +180,7 @@ class WebTransportDatagramDemuxTests {
             advanceUntilIdle()
             val end = WebTransportSessionEnd.ByPeer(WebTransportClose.Clean)
             core.settle(end)
-            assertEquals(end, assertIs<DatagramReceipt.Closed>(reading.await()).reason)
+            assertEquals("${end.toEnd()}", "${assertIs<DatagramReceipt.Closed>(reading.await()).end}")
         }
 
     @Test
@@ -278,5 +278,5 @@ class WebTransportDatagramDemuxTests {
 private suspend fun SessionDatagrams.Queued.take(): List<Byte> =
     when (val got = receive { datagram -> datagram.unguarded().let { bytes -> List(bytes.remaining()) { bytes.readByte() } } }) {
         is DatagramReceipt.Received -> got.value
-        is DatagramReceipt.Closed -> error("closed: ${got.reason}")
+        is DatagramReceipt.Closed -> error("closed: ${got.end}")
     }

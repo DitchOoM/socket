@@ -19,6 +19,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -171,7 +172,7 @@ class MainThreadSendInstrumentedTest {
             val sender = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral))
             val data = payload(5)
             try {
-                val to = UdpSocket.resolve(Host("240.0.0.1"), Port(9))
+                val to = UdpSocket.resolve(Host("240.0.0.1"), Port(9)).getOrElse { error("$it") }
                 val elsewhere = outcomeOf { sender.send(to, data) }
                 val onMain = onMain { outcomeOf { sender.send(to, data) } }
                 assertEquals("main and a background thread must see the same answer", elsewhere, onMain)

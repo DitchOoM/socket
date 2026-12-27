@@ -32,10 +32,10 @@ interface TcpConnection :
     }
 
     /** The local port this connection is bound to. */
-    suspend fun localPort(): Int
+    suspend fun localPort(): ConnectionPort
 
     /** The port of the peer. */
-    suspend fun remotePort(): Int
+    suspend fun remotePort(): ConnectionPort
 
     /** The TLS this connection carries: [Tls.Negotiated] once a handshake completed, else [Tls.None]. */
     val tls: Tls

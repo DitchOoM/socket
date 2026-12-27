@@ -390,7 +390,7 @@ private suspend fun datagramRoundTrip(
     channel.send(payload)
     when (val result = channel.receive { datagram -> datagram.unguarded().remaining() }) {
         is DatagramReceipt.Received -> Unit
-        is DatagramReceipt.Closed -> fail("the echo ended early: ${result.reason}")
+        is DatagramReceipt.Closed -> fail("the echo ended early: ${result.end}")
     }
 }
 

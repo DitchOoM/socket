@@ -126,7 +126,8 @@ class CoreSharedPortTests {
     fun theRfc9443FamilyAndQuicShareOnePortEndToEnd() =
         recordedBlocking<Unit> {
             val prober = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
-            val relays = setOf(prober.localAddress)
+            // As an app writes a TURN server: its address and port, no object of the platform's.
+            val relays = setOf(SocketAddress(IpAddress(LOOPBACK), prober.localAddress.port))
             val shared =
                 UdpSocket
                     .bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())

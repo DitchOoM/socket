@@ -9,7 +9,9 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.DescriptorErrno
+import com.ditchoom.io.DescriptorExhaustion
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -19,7 +21,15 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.descriptorErrnoOf
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossCause
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformCode
+import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.nw.nw_udp_send
 import kotlinx.cinterop.ByteVar
@@ -77,8 +87,15 @@ internal class NwUdpDatagramChannel(
 
     override val cut = CutDatagrams(receiveBufferSize)
 
-    private val conn = NwUdpConnection(ready, ::changed) {}
+    // What [changed] reads stands before the connection that calls it: the connection is live, on its own queue, before this constructor ends.
     private val closedFlag = AtomicInt(0)
+    private val closedByUs = DatagramReceipt.Closed()
+
+    /** What every receive after the end answers. */
+    private val closedAs = AtomicReference(closedByUs)
+    private val closedResult: DatagramReceipt.Closed get() = closedAs.value
+
+    private val conn = NwUdpConnection(ready, ::changed) {}
 
     override val isOpen: Boolean get() = closedFlag.value == 0 && !terminal.isCompleted
 
@@ -105,14 +122,18 @@ internal class NwUdpDatagramChannel(
         unsatisfiedReason: Int,
     ) {
         // The one wait that nothing ends: no descriptor left for the connection's socket (the connect's rule, [noDescriptorLeft]).
-        // The end carries the errno, the one typed word [DatagramCloseReason] has for it; a dedicated reason would be a public API change.
-        if (code == NW_STATE_WAITING && noDescriptorLeft(domain, errorCode)) {
-            endReason.compareAndSet(DatagramCloseReason.Normal, DatagramCloseReason.OsError(errorCode))
-            terminal.complete(Unit)
-            return
+        if (code == NW_STATE_WAITING && domain == NW_ERROR_DOMAIN_POSIX) {
+            when (val errno = descriptorErrnoOf(errorCode)) {
+                is DescriptorErrno.Exhausted -> {
+                    closedAs.compareAndSet(closedByUs, DatagramReceipt.Closed(withoutDescriptor(errno.exhaustion)))
+                    terminal.complete(Unit)
+                    return
+                }
+                DescriptorErrno.Other -> Unit
+            }
         }
         if (code != NW_STATE_FAILED && code != NW_STATE_CANCELLED) return
-        terminal.complete(Unit)
+        endedByItself(domain, errorCode)
         if (code == NW_STATE_CANCELLED) gone.tell()
     }
 
@@ -145,12 +166,35 @@ internal class NwUdpDatagramChannel(
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
     private val scratch = ScratchCell(bufferFactory.stagedIfManaged(), receiveBufferSize)
     private val lender = DatagramLender()
-    private val endReason = AtomicReference<DatagramCloseReason>(DatagramCloseReason.Normal)
-    private val closedNormally = DatagramReceipt.Closed()
 
-    /** What every receive after the end answers: the reason the end was told with, [DatagramCloseReason.Normal] when it came with none. */
-    private val closedResult: DatagramReceipt.Closed
-        get() = endReason.value.let { if (it === DatagramCloseReason.Normal) closedNormally else DatagramReceipt.Closed(it) }
+    /** The connection is over, with Network.framework's error [code] of [domain] (0: none). It is this side's end only once [close] was called. */
+    private fun endedByItself(
+        domain: Int,
+        code: Int,
+    ) {
+        if (closedFlag.value == 0) closedAs.compareAndSet(closedByUs, DatagramReceipt.Closed(failedWith(domain, code)))
+        terminal.complete(Unit)
+    }
+
+    /** [endedByItself], made once: a receive is armed per datagram. */
+    private val connectionOver: (Int, Int) -> Unit = ::endedByItself
+
+    private fun failedWith(
+        domain: Int,
+        code: Int,
+    ): End {
+        val said =
+            when (domain) {
+                0 -> return LinkFailures.lost
+                NW_ERROR_DOMAIN_POSIX -> PlatformCode.Errno(code)
+                else -> PlatformCode.Nw(domain, code)
+            }
+        return End.Lost(LossKind.Other, LossCause.Failed(IoFault.CallRejected(SocketOperation.Read, said)))
+    }
+
+    /** The end of a channel whose socket got none, [exhaustion] says why. */
+    private fun withoutDescriptor(exhaustion: DescriptorExhaustion): End =
+        End.Lost(LossKind.Other, LossCause.Failed(TransportFailure.Resource.DescriptorsExhausted(exhaustion)))
 
     private sealed interface Armed {
         data object None : Armed
@@ -162,7 +206,7 @@ internal class NwUdpDatagramChannel(
         class Receive(
             private val payload: PlatformBuffer,
             private val conn: NwUdpConnection,
-            private val terminal: CompletableDeferred<Unit>,
+            private val over: (domain: Int, code: Int) -> Unit,
             private val cut: CutDatagrams,
         ) : Armed,
             NwReceiveSink {
@@ -187,7 +231,7 @@ internal class NwUdpDatagramChannel(
                 domain: Int,
                 code: Int,
             ) {
-                terminal.complete(Unit)
+                over(domain, code)
                 end()
             }
 
@@ -212,7 +256,7 @@ internal class NwUdpDatagramChannel(
 
     /** Arms one receive of the connection that copies its datagram into [payload]. */
     private fun armedReceive(payload: PlatformBuffer): Armed.Receive {
-        val receive = Armed.Receive(payload, conn, terminal, cut)
+        val receive = Armed.Receive(payload, conn, connectionOver, cut)
         // Stored before the end is read, and an end is stored before it takes the receive: one of the two sees the other.
         last.value = receive
         conn.receive(receive)

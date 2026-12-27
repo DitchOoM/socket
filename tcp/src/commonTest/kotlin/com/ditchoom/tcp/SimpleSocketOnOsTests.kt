@@ -97,7 +97,7 @@ class SimpleSocketOnOsTests {
             acceptedClientFlow.collect { serverToClient ->
                 serverToClient.closeAfter {
                     acceptedSocket = serverToClient
-                    serverToClientPort = serverToClient.localPort()
+                    serverToClientPort = serverToClient.localPort().number()
                     assertTrue(serverToClientPort > 0, "No port number: serverToClientPort")
                     serverToClient.write(Deadline.Within(1.seconds)) { writeText(text) }.orThrow()
                     delay(5)
@@ -111,7 +111,7 @@ class SimpleSocketOnOsTests {
         assertTrue(serverPort > 0, "No port number from server")
         val clientToServer = TcpConnection.allocate()
         clientToServer.open(Dial("localhost", serverPort))
-        val clientToServerPort = clientToServer.localPort()
+        val clientToServerPort = clientToServer.localPort().number()
         assertTrue(clientToServerPort > 0, "No port number from clientToServerPort")
         val stream = clientToServer.byteStream(StreamProcessor.builder(BufferPool()).buildSuspending(), Deadline.Within(1.seconds))
         serverToClientMutex.lockWithTimeout()

@@ -10,8 +10,8 @@ import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.Unclaimed
-import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -127,7 +127,7 @@ internal abstract class NodeDatagramChannelCore(
                 is ReadSays.Ends -> {
                     // Said before the close, which wakes a parked receive: it answers with the reason.
                     if (says.refusal == DatagramRefusal.LinkRefusal.Broken.Aborted) {
-                        closedResult = DatagramReceipt.Closed(DatagramCloseReason.TakenBySystem)
+                        closedResult = DatagramReceipt.Closed(LinkFailures.takenByOs)
                     }
                     close()
                 }

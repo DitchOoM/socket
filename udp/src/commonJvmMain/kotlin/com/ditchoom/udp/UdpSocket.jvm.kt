@@ -15,6 +15,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.toInetSocketAddress
@@ -144,7 +145,7 @@ actual object UdpSocket {
     ): OnePeerDatagramChannel {
         // Resolve the peer out of band (numeric literal → no DNS), then pin it as the channel's fixed
         // peer. A `connect()`ed UDP socket only receives from — and `write()`s to — this address.
-        val peer = resolve(to.host, to.port)
+        val peer = JvmSocketAddressResolver.resolve(to.host, to.port)
         // A refusal anywhere on the way — open, bind, connect — reports typed: the JDK's own
         // BindException / NoRouteToHostException / SocketException phrase is classified onto
         // UdpConnectError and kept as the cause, so a caller can branch on the reason on every backend.
@@ -217,7 +218,7 @@ actual object UdpSocket {
     actual suspend fun resolve(
         host: Host,
         port: Port,
-    ): SocketAddress = JvmSocketAddressResolver.resolve(host, port)
+    ): Outcome<SocketAddress> = lookedUp(host, port) { JvmSocketAddressResolver.resolve(host, port) }
 
     /**
      * Turns a freshly opened channel into the [setup] result, and closes the channel if anything in

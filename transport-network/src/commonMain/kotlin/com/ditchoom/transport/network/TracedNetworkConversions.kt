@@ -1,6 +1,7 @@
 package com.ditchoom.transport.network
 
 import com.ditchoom.network.BlockReason
+import com.ditchoom.network.InterfaceState
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.MonitorMechanism
@@ -148,8 +149,8 @@ public fun TracedResolution.toResolution(): ReachResolution =
  */
 public fun osLinksFrom(interfaces: List<NetworkInterfaceInfo>): List<OsLink> =
     interfaces
-        .filter { it.isUp && !it.isLoopback }
-        .map { info -> OsLink(info.name, info.addresses.map { it.substringBefore('%') }) }
+        .filter { it.state == InterfaceState.Up.Linked }
+        .map { info -> OsLink(info.name, info.addresses.map { it.withoutZone().toString() }) }
 
 /** The trace event for the monitor emitting [state] at [at]. */
 public fun netEvent(

@@ -203,9 +203,13 @@ val config = TransportConfig.Default.withBufferFactory(BufferFactory.determinist
 
 ```kotlin given="socket: TcpConnection"
 val isOpen: Boolean = socket.isOpen
-val localPort: Int = socket.localPort()
-val remotePort: Int = socket.remotePort()
+when (val local = socket.localPort()) {
+    is ConnectionPort.Known -> println("from port ${local.port}")
+    ConnectionPort.Unknown -> println("not open yet, or not any more")
+}
 ```
+
+`remotePort()` answers the same for the peer's side.
 
 ## Counting what a connection moved
 

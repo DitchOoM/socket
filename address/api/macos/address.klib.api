@@ -63,17 +63,6 @@ final enum class com.ditchoom.address/Stack : kotlin/Enum<com.ditchoom.address/S
     final fun values(): kotlin/Array<com.ditchoom.address/Stack> // com.ditchoom.address/Stack.values|values#static(){}[0]
 }
 
-abstract interface com.ditchoom.address/SocketAddress { // com.ditchoom.address/SocketAddress|null[0]
-    abstract val ip // com.ditchoom.address/SocketAddress.ip|{}ip[0]
-        abstract fun <get-ip>(): com.ditchoom.address/IpAddress // com.ditchoom.address/SocketAddress.ip.<get-ip>|<get-ip>(){}[0]
-    abstract val port // com.ditchoom.address/SocketAddress.port|{}port[0]
-        abstract fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.address/SocketAddress.port.<get-port>|<get-port>(){}[0]
-
-    final object Companion { // com.ditchoom.address/SocketAddress.Companion|null[0]
-        final fun invoke(com.ditchoom.address/IpAddress, com.ditchoom.address/Port): com.ditchoom.address/SocketAddress // com.ditchoom.address/SocketAddress.Companion.invoke|invoke(com.ditchoom.address.IpAddress;com.ditchoom.address.Port){}[0]
-    }
-}
-
 sealed interface com.ditchoom.address/Backlog { // com.ditchoom.address/Backlog|null[0]
     final class AtMost : com.ditchoom.address/Backlog { // com.ditchoom.address/Backlog.AtMost|null[0]
         final val connections // com.ditchoom.address/Backlog.AtMost.connections|{}connections[0]
@@ -655,6 +644,23 @@ sealed interface com.ditchoom.address/Zone { // com.ditchoom.address/Zone|null[0
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Zone.None.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/Zone.None.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/Zone.None.toString|toString(){}[0]
+    }
+}
+
+abstract class com.ditchoom.address/SocketAddress { // com.ditchoom.address/SocketAddress|null[0]
+    constructor <init>() // com.ditchoom.address/SocketAddress.<init>|<init>(){}[0]
+
+    abstract val ip // com.ditchoom.address/SocketAddress.ip|{}ip[0]
+        abstract fun <get-ip>(): com.ditchoom.address/IpAddress // com.ditchoom.address/SocketAddress.ip.<get-ip>|<get-ip>(){}[0]
+    abstract val port // com.ditchoom.address/SocketAddress.port|{}port[0]
+        abstract fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.address/SocketAddress.port.<get-port>|<get-port>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/SocketAddress.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.address/SocketAddress.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.address/SocketAddress.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.address/SocketAddress.Companion|null[0]
+        final fun invoke(com.ditchoom.address/IpAddress, com.ditchoom.address/Port): com.ditchoom.address/SocketAddress // com.ditchoom.address/SocketAddress.Companion.invoke|invoke(com.ditchoom.address.IpAddress;com.ditchoom.address.Port){}[0]
     }
 }
 

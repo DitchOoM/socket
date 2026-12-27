@@ -1,6 +1,10 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
 
 /**
@@ -12,8 +16,8 @@ import com.ditchoom.transport.PlatformDetail
  *
  * Node names an interface by a **string** of its own ([nodeInterfaceText]), not by OS name/index — so [MulticastInterface.ByName]
  * is looked up in `os.networkInterfaces()`, [MulticastInterface.Default] omits it (kernel
- * default), and [MulticastInterface.ByIndex] is an honest typed [MulticastException] (Node has no v4
- * interface-index API). A synchronous Node throw from any control call is wrapped as [MulticastException].
+ * default), and [MulticastInterface.ByIndex] answers [MulticastRefused.Interface.NotSelectable] (Node has no v4
+ * interface-index API). What Node throws from a control call is answered as a [MulticastRefused].
  */
 @ExperimentalDatagramApi
 internal class MulticastNodeDatagramChannel(
@@ -25,69 +29,128 @@ internal class MulticastNodeDatagramChannel(
     TellsWhenGone by base {
     override val capabilities: DatagramCapabilities = base.capabilities.withMulticast()
 
-    override suspend fun joinGroup(membership: MulticastMembership) {
-        val iface = interfaceAddress(membership.networkInterface)
-        try {
-            socket.addMembership(membership.group.ip.toString(), iface)
+    override suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit> =
+        membership(MulticastOperation.JoinGroup, membership) { group, on ->
+            when (on) {
+                NodeInterface.OfTheKernel -> socket.addMembership(group)
+                is NodeInterface.Given -> socket.addMembership(group, on.text)
+            }
+        }
+
+    override suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit> =
+        membership(MulticastOperation.LeaveGroup, membership) { group, on ->
+            when (on) {
+                NodeInterface.OfTheKernel -> socket.dropMembership(group)
+                is NodeInterface.Given -> socket.dropMembership(group, on.text)
+            }
+        }
+
+    private fun membership(
+        operation: MulticastOperation,
+        membership: MulticastMembership,
+        call: (group: String, on: NodeInterface) -> Unit,
+    ): Outcome<Unit> {
+        if (!base.isOpen) return Outcome.failed(MulticastRefused.ChannelClosed(operation))
+        if (!membership.isGroupOf(if (ipv6) IpFamily.V6 else IpFamily.V4)) {
+            return Outcome.failed(MulticastRefused.Membership.NotAGroup(membership))
+        }
+        return nodeInterface(membership.networkInterface).fold(
+            { on ->
+                try {
+                    call(membership.group.ip.toString(), on)
+                    Outcome.Ok
+                } catch (t: Throwable) {
+                    val code = nodeCodeOf(t)
+                    Outcome.failed(nodeGroupRefusal(code, operation).of(membership, operation, code, PlatformDetail.of(t.message)))
+                }
+            },
+            { Outcome.failed(it) },
+        )
+    }
+
+    override suspend fun setTimeToLive(hops: HopLimitPreference.Hops): Outcome<Unit> =
+        option(MulticastOperation.SetTimeToLive) { socket.setMulticastTTL(hops.value) }
+
+    override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit> =
+        option(MulticastOperation.SetLoopback) { socket.setMulticastLoopback(loopback == MulticastLoopback.Delivered) }
+
+    override suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit> {
+        if (!base.isOpen) return Outcome.failed(MulticastRefused.ChannelClosed(MulticastOperation.SetOutboundInterface))
+        return nodeInterface(networkInterface).fold(
+            { on ->
+                when (on) {
+                    // Nothing to set: the kernel picks as long as nobody named one.
+                    NodeInterface.OfTheKernel -> Outcome.Ok
+                    is NodeInterface.Given ->
+                        option(MulticastOperation.SetOutboundInterface) { socket.setMulticastInterface(on.text) }
+                }
+            },
+            { Outcome.failed(it) },
+        )
+    }
+
+    private inline fun option(
+        operation: MulticastOperation,
+        call: () -> Unit,
+    ): Outcome<Unit> {
+        if (!base.isOpen) return Outcome.failed(MulticastRefused.ChannelClosed(operation))
+        return try {
+            call()
+            Outcome.Ok
         } catch (t: Throwable) {
-            throw MulticastException.JoinFailed(
-                membership.group,
-                membership.networkInterface,
-                MulticastFault.Rejected(PlatformDetail.of(t.message)),
-                t,
-            )
+            Outcome.failed(MulticastRefused.OptionFailed(operation, nodeCodeOf(t), PlatformDetail.of(t.message)))
         }
     }
 
-    override suspend fun leaveGroup(membership: MulticastMembership) {
-        val iface = interfaceAddress(membership.networkInterface)
-        try {
-            socket.dropMembership(membership.group.ip.toString(), iface)
-        } catch (t: Throwable) {
-            throw MulticastException.LeaveFailed(
-                membership.group,
-                membership.networkInterface,
-                MulticastFault.Rejected(PlatformDetail.of(t.message)),
-                t,
-            )
-        }
-    }
-
-    override suspend fun setTimeToLive(hops: HopLimitPreference.Hops) {
-        val ttl = hops.value
-        try {
-            socket.setMulticastTTL(ttl)
-        } catch (t: Throwable) {
-            throw MulticastException.OptionFailed(MulticastOperation.SetTimeToLive, PlatformDetail.of(t.message), t)
-        }
-    }
-
-    override suspend fun setLoopback(loopback: MulticastLoopback) {
-        try {
-            socket.setMulticastLoopback(loopback == MulticastLoopback.Delivered)
-        } catch (t: Throwable) {
-            throw MulticastException.OptionFailed(MulticastOperation.SetLoopback, PlatformDetail.of(t.message), t)
-        }
-    }
-
-    override suspend fun setOutboundInterface(networkInterface: MulticastInterface) {
-        // Default = kernel default: on Node that means leaving IP_MULTICAST_IF unset (a no-op), not an error.
-        val iface = interfaceAddress(networkInterface) ?: return
-        try {
-            socket.setMulticastInterface(iface)
-        } catch (t: Throwable) {
-            throw MulticastException.OptionFailed(MulticastOperation.SetOutboundInterface, PlatformDetail.of(t.message), t)
-        }
-    }
-
-    /** Resolve a [MulticastInterface] to the string Node wants, or `null` for the kernel default. */
-    private fun interfaceAddress(iface: MulticastInterface): String? =
+    private fun nodeInterface(iface: MulticastInterface): Outcome<NodeInterface> =
         when (iface) {
-            MulticastInterface.Default -> null
-            is MulticastInterface.ByName ->
-                nodeInterfaceText(iface.name, wantV6 = ipv6)
-                    ?: throw MulticastException.NoSuchInterface(iface)
-            is MulticastInterface.ByIndex ->
-                throw MulticastException.UnsupportedInterface(iface)
+            MulticastInterface.Default -> Outcome.ok(NodeInterface.OfTheKernel)
+            is MulticastInterface.ByName -> {
+                val text = nodeInterfaceText(iface.name, wantV6 = ipv6)
+                if (text == null) Outcome.failed(MulticastRefused.Interface.NotFound(iface)) else Outcome.ok(NodeInterface.Given(text))
+            }
+            is MulticastInterface.ByIndex -> Outcome.failed(MulticastRefused.Interface.NotSelectable(iface))
         }
 }
+
+/** What Node is told of an interface. */
+private sealed interface NodeInterface {
+    /** Nothing: the kernel picks. */
+    data object OfTheKernel : NodeInterface
+
+    /** The [text] Node names one by ([nodeInterfaceText]). */
+    class Given(
+        val text: String,
+    ) : NodeInterface
+}
+
+private fun nodeCodeOf(thrown: Throwable): PlatformCode.Node {
+    val code = thrown.asDynamic().code
+    return if (jsTypeOf(code) == "string") PlatformCode.Node.Code(code as String) else PlatformCode.Node.NoCode
+}
+
+/** Why Node took no join or no leave, by the name libuv gives the system's errno. */
+private fun nodeGroupRefusal(
+    code: PlatformCode.Node,
+    operation: MulticastOperation,
+): DatagramRefusal.Group =
+    when (code) {
+        PlatformCode.Node.NoCode -> DatagramRefusal.Group.Unnamed
+        is PlatformCode.Node.Code ->
+            when (code.name) {
+                "ENODEV", "ENXIO", "ENETUNREACH", "EHOSTUNREACH" -> DatagramRefusal.Group.NoSuchInterface
+                "EADDRINUSE" -> DatagramRefusal.Group.AlreadyJoined
+                "EADDRNOTAVAIL" ->
+                    if (operation ==
+                        MulticastOperation.JoinGroup
+                    ) {
+                        DatagramRefusal.Group.NoSuchInterface
+                    } else {
+                        DatagramRefusal.Group.NotJoined
+                    }
+                "EINVAL", "EAFNOSUPPORT" -> DatagramRefusal.Group.NotAGroup
+                "ENOBUFS", "ENOMEM" -> DatagramRefusal.Group.TooMany
+                "EPERM", "EACCES" -> DatagramRefusal.Group.NotPermitted
+                else -> DatagramRefusal.Group.Unnamed
+            }
+    }

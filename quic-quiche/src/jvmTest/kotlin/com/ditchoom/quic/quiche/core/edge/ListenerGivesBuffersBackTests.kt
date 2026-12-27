@@ -17,6 +17,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.PeerVerification
@@ -210,7 +211,12 @@ class ListenerGivesBuffersBackTests {
         val server = UdpSocket.bind(BindTo.at(IpAddress(dialled), LocalPort.Ephemeral))
         val sender = UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral))
         try {
-            if (!sender.reaches(UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)))) return null
+            if (!sender.reaches(
+                    UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)).getOrElse { error("$it") },
+                )
+            ) {
+                return null
+            }
             val got = withTimeoutOrNull(2.seconds) { server.receiveCopied() } as? CopiedReceive.Received ?: return null
             got.datagram.payload.freeIfNeeded()
             server.send(got.datagram.peer, probe())
@@ -295,7 +301,10 @@ class ListenerGivesBuffersBackTests {
             val server = UdpSocket.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
             val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             try {
-                val reached = sender.reaches(UdpSocket.resolve(Host(host), Port(server.localAddress.port.number)))
+                val reached =
+                    sender.reaches(
+                        UdpSocket.resolve(Host(host), Port(server.localAddress.port.number)).getOrElse { error("$it") },
+                    )
                 val got = if (reached) withTimeoutOrNull(5.seconds) { server.receiveCopied() } else null
                 (got as? CopiedReceive.Received)?.datagram?.payload?.freeIfNeeded()
                 step("received")

@@ -72,6 +72,28 @@ sealed interface com.ditchoom.network/BlockReason { // com.ditchoom.network/Bloc
     }
 }
 
+sealed interface com.ditchoom.network/InterfaceState { // com.ditchoom.network/InterfaceState|null[0]
+    sealed interface Up : com.ditchoom.network/InterfaceState { // com.ditchoom.network/InterfaceState.Up|null[0]
+        final object Linked : com.ditchoom.network/InterfaceState.Up { // com.ditchoom.network/InterfaceState.Up.Linked|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/InterfaceState.Up.Linked.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.network/InterfaceState.Up.Linked.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.network/InterfaceState.Up.Linked.toString|toString(){}[0]
+        }
+
+        final object Loopback : com.ditchoom.network/InterfaceState.Up { // com.ditchoom.network/InterfaceState.Up.Loopback|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/InterfaceState.Up.Loopback.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.network/InterfaceState.Up.Loopback.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.network/InterfaceState.Up.Loopback.toString|toString(){}[0]
+        }
+    }
+
+    final object Down : com.ditchoom.network/InterfaceState { // com.ditchoom.network/InterfaceState.Down|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/InterfaceState.Down.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.network/InterfaceState.Down.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.network/InterfaceState.Down.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.network/InternetAccess { // com.ditchoom.network/InternetAccess|null[0]
     sealed interface Observed : com.ditchoom.network/InternetAccess { // com.ditchoom.network/InternetAccess.Observed|null[0]
         final class Blocked : com.ditchoom.network/InternetAccess.Observed { // com.ditchoom.network/InternetAccess.Observed.Blocked|null[0]
@@ -404,20 +426,18 @@ final class com.ditchoom.network/MonitorCapability { // com.ditchoom.network/Mon
 }
 
 final class com.ditchoom.network/NetworkInterfaceInfo { // com.ditchoom.network/NetworkInterfaceInfo|null[0]
-    constructor <init>(kotlin/String, com.ditchoom.address/InterfaceIndex, com.ditchoom.network/NetworkKind, kotlin.collections/List<kotlin/String>, kotlin/Boolean, kotlin/Boolean) // com.ditchoom.network/NetworkInterfaceInfo.<init>|<init>(kotlin.String;com.ditchoom.address.InterfaceIndex;com.ditchoom.network.NetworkKind;kotlin.collections.List<kotlin.String>;kotlin.Boolean;kotlin.Boolean){}[0]
+    constructor <init>(kotlin/String, com.ditchoom.address/InterfaceIndex, com.ditchoom.network/NetworkKind, kotlin.collections/List<com.ditchoom.address/IpAddress>, com.ditchoom.network/InterfaceState) // com.ditchoom.network/NetworkInterfaceInfo.<init>|<init>(kotlin.String;com.ditchoom.address.InterfaceIndex;com.ditchoom.network.NetworkKind;kotlin.collections.List<com.ditchoom.address.IpAddress>;com.ditchoom.network.InterfaceState){}[0]
 
     final val addresses // com.ditchoom.network/NetworkInterfaceInfo.addresses|{}addresses[0]
-        final fun <get-addresses>(): kotlin.collections/List<kotlin/String> // com.ditchoom.network/NetworkInterfaceInfo.addresses.<get-addresses>|<get-addresses>(){}[0]
+        final fun <get-addresses>(): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.network/NetworkInterfaceInfo.addresses.<get-addresses>|<get-addresses>(){}[0]
     final val index // com.ditchoom.network/NetworkInterfaceInfo.index|{}index[0]
         final fun <get-index>(): com.ditchoom.address/InterfaceIndex // com.ditchoom.network/NetworkInterfaceInfo.index.<get-index>|<get-index>(){}[0]
-    final val isLoopback // com.ditchoom.network/NetworkInterfaceInfo.isLoopback|{}isLoopback[0]
-        final fun <get-isLoopback>(): kotlin/Boolean // com.ditchoom.network/NetworkInterfaceInfo.isLoopback.<get-isLoopback>|<get-isLoopback>(){}[0]
-    final val isUp // com.ditchoom.network/NetworkInterfaceInfo.isUp|{}isUp[0]
-        final fun <get-isUp>(): kotlin/Boolean // com.ditchoom.network/NetworkInterfaceInfo.isUp.<get-isUp>|<get-isUp>(){}[0]
     final val kind // com.ditchoom.network/NetworkInterfaceInfo.kind|{}kind[0]
         final fun <get-kind>(): com.ditchoom.network/NetworkKind // com.ditchoom.network/NetworkInterfaceInfo.kind.<get-kind>|<get-kind>(){}[0]
     final val name // com.ditchoom.network/NetworkInterfaceInfo.name|{}name[0]
         final fun <get-name>(): kotlin/String // com.ditchoom.network/NetworkInterfaceInfo.name.<get-name>|<get-name>(){}[0]
+    final val state // com.ditchoom.network/NetworkInterfaceInfo.state|{}state[0]
+        final fun <get-state>(): com.ditchoom.network/InterfaceState // com.ditchoom.network/NetworkInterfaceInfo.state.<get-state>|<get-state>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkInterfaceInfo.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkInterfaceInfo.hashCode|hashCode(){}[0]

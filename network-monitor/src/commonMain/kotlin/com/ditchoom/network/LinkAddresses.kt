@@ -1,7 +1,6 @@
 package com.ditchoom.network
 
 import com.ditchoom.address.IpAddress
-import com.ditchoom.address.IpParse
 import com.ditchoom.outcome.Value
 
 /**
@@ -62,9 +61,4 @@ fun IpAddress.asLinkAddress(): IpAddress = unmapped().withoutZone()
 
 /** The IP addresses among [literals], each as [asLinkAddress]; a literal that is none (a host name, or malformed) names no address and is left out. */
 internal fun linkAddressesOf(literals: Iterable<String>): Set<IpAddress> =
-    literals.mapNotNullTo(LinkedHashSet()) {
-        when (val parsed = IpAddress.parse(it)) {
-            is IpParse.Parsed -> parsed.address.asLinkAddress()
-            is IpParse.Invalid -> null
-        }
-    }
+    addressesOf(literals).mapTo(LinkedHashSet()) { it.asLinkAddress() }

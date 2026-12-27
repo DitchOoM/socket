@@ -12,12 +12,13 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -129,7 +130,7 @@ class UdpNodeConformanceTests {
         udpTest {
             val a = bind()
             // Nothing bound at this loopback port — unreliable drop, must not throw.
-            a.send(UdpSocket.resolve(Host("127.0.0.1"), Port(1)), payload("void"))
+            a.send(resolved(Host("127.0.0.1"), Port(1)), payload("void"))
         }
 
     /** Port 0 is no address a caller could answer: such a datagram is passed over, and the ones after it are delivered. */
@@ -155,7 +156,7 @@ class UdpNodeConformanceTests {
             val parked = async { a.recv() }
             yield()
             socket.asDynamic().emit("error", js("({ code: 'ENOTCONN' })"))
-            assertEquals(DatagramCloseReason.TakenBySystem, assertIs<CopiedReceive.Closed>(parked.await()).reason)
+            assertEquals(LossKind.DestroyedByOs, assertIs<End.Lost>(assertIs<CopiedReceive.Closed>(parked.await()).end).why)
             assertFalse(a.isOpen)
         }
 
@@ -320,7 +321,7 @@ class UdpNodeConformanceTests {
     fun sendTargetOfManyDistinctPeersIsAFieldReadNotReconstruction() =
         udpTest {
             val a = bind()
-            val peers = (0 until 64).map { UdpSocket.resolve(Host("127.0.0.1"), Port(20_000 + it)) }
+            val peers = (0 until 64).map { resolved(Host("127.0.0.1"), Port(20_000 + it)) }
             // Sending to each distinct (unbound) peer is a non-throwing drop; the owned numeric
             // host:port is read straight off each SocketAddress, no reconstruction per destination.
             peers.forEach { a.send(it, payload("x")) }

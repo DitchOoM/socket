@@ -21,6 +21,7 @@ import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.CloseNotifyEnd
+import com.ditchoom.tcp.ConnectionPort
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.KernelBuffer
 import com.ditchoom.tcp.OurDirection
@@ -32,6 +33,7 @@ import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsSide
+import com.ditchoom.tcp.connectionPortOf
 import com.ditchoom.tcp.endingOurDirection
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.localAddressOrNull
@@ -126,7 +128,7 @@ internal abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                 false
             }
 
-    override suspend fun localPort(): Int = (socket.localAddressOrNull() as? InetSocketAddress)?.port ?: -1
+    override suspend fun localPort(): ConnectionPort = connectionPortOf((socket.localAddressOrNull() as? InetSocketAddress)?.port ?: 0)
 
     abstract suspend fun read(
         buffer: BaseJvmBuffer,

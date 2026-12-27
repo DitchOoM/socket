@@ -18,6 +18,7 @@ import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -120,7 +121,7 @@ class RouteProbeConcurrencyTests {
     fun probesAliveTogetherAimAtDistinctPortsNeverThePeers() =
         recordedBlocking {
             for (peerPort in listOf(PEER_PORT, 9, 20_000, 20_007, 24_096)) {
-                val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(peerPort))
+                val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(peerPort)).getOrElse { error("$it") }
                 val opener = OverlapCountingOpener(peer.port.number)
                 val factory = factoryFor(peer, opener)
 
@@ -149,7 +150,7 @@ class RouteProbeConcurrencyTests {
     fun manyConcurrentRealProbesAllResolveOnLoopback() =
         recordedBlocking {
             for (host in listOf("127.0.0.1", "::1")) {
-                val peer = UdpSocket.resolve(Host(host), Port(PEER_PORT))
+                val peer = UdpSocket.resolve(Host(host), Port(PEER_PORT)).getOrElse { error("$it") }
                 val factory = factoryFor(peer, ConnectedUdpOpener.Platform)
                 val outcomes =
                     withContext(Dispatchers.Default) {
@@ -178,7 +179,7 @@ class RouteProbeConcurrencyTests {
     @Test
     fun aRealProbeStormLosesNoDraws() =
         recordedBlocking {
-            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT))
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT)).getOrElse { error("$it") }
             val factory = factoryFor(peer, ConnectedUdpOpener.Platform)
             val each = realProbesEach()
 
@@ -259,7 +260,11 @@ class RouteProbeConcurrencyTests {
     fun aProbeThatCollidesIsRedrawn() =
         recordedBlocking {
             val opener = RefusingOpener(refusals = 2, refusal = ::collision)
-            val source = factoryFor(UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT)), opener).routeSourceAddress()
+            val source =
+                factoryFor(
+                    UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT)).getOrElse { error("$it") },
+                    opener,
+                ).routeSourceAddress()
 
             assertIs<RouteSource.Resolved>(source, "two collided draws then a free one must resolve; got $source")
             assertEquals(3, opener.calls)
@@ -270,7 +275,11 @@ class RouteProbeConcurrencyTests {
     fun aProbeThatCollidesOnEveryDrawIsRefusedCarryingEveryCollision() =
         recordedBlocking {
             val opener = RefusingOpener(refusals = Int.MAX_VALUE, refusal = ::collision)
-            val source = factoryFor(UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT)), opener).routeSourceAddress()
+            val source =
+                factoryFor(
+                    UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT)).getOrElse { error("$it") },
+                    opener,
+                ).routeSourceAddress()
 
             val refused = assertIs<RouteProbeFailure.ProbeRefused>(assertIs<RouteSource.Unresolved>(source).reason)
             val last = assertIs<UdpConnectException>(refused.cause)
@@ -283,7 +292,11 @@ class RouteProbeConcurrencyTests {
     fun aRefusalThatIsNotACollisionIsNotRedrawn() =
         recordedBlocking {
             val opener = RefusingOpener(refusals = 1) { UdpConnectException(UdpConnectError.Unreachable(ERRNO_NOT_SURFACED)) }
-            val source = factoryFor(UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT)), opener).routeSourceAddress()
+            val source =
+                factoryFor(
+                    UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT)).getOrElse { error("$it") },
+                    opener,
+                ).routeSourceAddress()
 
             assertIs<RouteProbeFailure.ProbeRefused>(assertIs<RouteSource.Unresolved>(source).reason)
             assertEquals(1, opener.calls)

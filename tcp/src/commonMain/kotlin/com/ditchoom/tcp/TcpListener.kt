@@ -180,7 +180,7 @@ internal class SocketServer(
         val reads = socket.scopedReads as? TcpReads
         if (watch !is Watch.On) return LinkNames.next("tcp")
         val at = LinkNames.next("tcp")
-        val remotePort = socket.remotePort()
+        val remotePort = socket.remotePort().numberInFacts()
         watch.tell { Accepted(remotePort, at) }
         reads?.observe(watch, at, Tcp, slowStep)
         return at

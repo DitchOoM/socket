@@ -2,6 +2,7 @@
 
 package com.ditchoom.testkit
 
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -19,6 +20,7 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.ConnectionPort
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.transport.InternalSocketApi
@@ -136,12 +138,12 @@ open class FakeTcpConnection internal constructor(
         link.abort()
     }
 
-    override suspend fun localPort(): Int = LOCAL_PORT
+    override suspend fun localPort(): ConnectionPort = ConnectionPort.Known(LOCAL_PORT)
 
-    override suspend fun remotePort(): Int = REMOTE_PORT
+    override suspend fun remotePort(): ConnectionPort = ConnectionPort.Known(REMOTE_PORT)
 
     private companion object {
-        const val LOCAL_PORT = 50_000
-        const val REMOTE_PORT = 80
+        val LOCAL_PORT = Port(50_000)
+        val REMOTE_PORT = Port(80)
     }
 }

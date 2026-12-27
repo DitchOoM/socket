@@ -69,16 +69,22 @@ internal external interface DgramSocket {
     /** The kernel's receive buffer (`SO_RCVBUF`), once bound. */
     fun getRecvBufferSize(): Int
 
-    /** Join a multicast group; [multicastInterface] is an interface *address* (undefined = kernel default). */
+    /** Join a multicast group on the interface the kernel picks. */
+    fun addMembership(multicastAddress: String)
+
+    /** Join a multicast group; [multicastInterface] is an interface *address*. */
     fun addMembership(
         multicastAddress: String,
-        multicastInterface: String?,
+        multicastInterface: String,
     )
 
     /** Leave a multicast group joined via [addMembership]. */
+    fun dropMembership(multicastAddress: String)
+
+    /** Leave a multicast group joined via [addMembership] on [multicastInterface]. */
     fun dropMembership(
         multicastAddress: String,
-        multicastInterface: String?,
+        multicastInterface: String,
     )
 
     /** Set the outbound multicast hop limit (`IP_MULTICAST_TTL`). */

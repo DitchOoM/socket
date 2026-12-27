@@ -35,8 +35,8 @@ internal class AcceptLog {
 
     /** The two ports of one connection, as its client has them. A connection answers no address; every one here is on this host. */
     private data class Ports(
-        val client: Int,
-        val server: Int,
+        val client: ConnectionPort,
+        val server: ConnectionPort,
     )
 
     private fun at() = "+${origin.elapsedNow()}"

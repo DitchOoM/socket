@@ -5,6 +5,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.InterfaceIndex
+import com.ditchoom.address.InternalAddressApi
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
@@ -43,11 +44,12 @@ import platform.posix.socklen_t
  * single-byte `sa_family` (byte 1, `AF_INET`=2 / `AF_INET6`=30) vs Linux's uint16 `sa_family` at
  * offset 0. Port and address bytes are identical (network order at offsets 2 / 4 / 8).
  */
+@OptIn(InternalAddressApi::class)
 @ExperimentalDatagramApi
 internal class AppleSocketAddress(
     override val ip: IpAddress,
     override val port: Port,
-) : SocketAddress {
+) : SocketAddress() {
     /** The family, read off [ip]. */
     val family: IpFamily get() = ip.family
 
@@ -66,16 +68,6 @@ internal class AppleSocketAddress(
                 is IpAddress.V4 -> address.bits.toLong() and IPV4_MASK
                 is IpAddress.V6 -> address.lo
             }
-
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is AppleSocketAddress) return false
-        return port == other.port && ip == other.ip
-    }
-
-    override fun hashCode(): Int = 31 * ip.hashCode() + port.number
-
-    override fun toString(): String = if (family == IpFamily.V6) "[$ip]:${port.number}" else "$ip:${port.number}"
 }
 
 /**

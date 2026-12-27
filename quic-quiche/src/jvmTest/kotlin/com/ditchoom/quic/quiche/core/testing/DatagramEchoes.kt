@@ -93,7 +93,7 @@ internal class DatagramEchoes(
                     }
                     late.incrementAndGet()
                 }
-                is CopiedReceive.Closed -> fail("the echo ended early: ${result.reason}; $this")
+                is CopiedReceive.Closed -> fail("the echo ended early: ${result.end}; $this")
             }
         }
     }

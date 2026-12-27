@@ -4,7 +4,12 @@ package com.ditchoom.udp
 
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossCause
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformCode
+import com.ditchoom.transport.SocketOperation
 import platform.posix.EBADF
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNREFUSED
@@ -24,14 +29,15 @@ class PosixReadDecisionTests {
     fun everyErrnoOfASocketThatCannotComeBackEndsItAsTakenBySystem() {
         for (code in listOf(ECONNABORTED, ENOTCONN, ESHUTDOWN, EPIPE)) {
             val ends = assertIs<ReadSays.Ends>(posixReadRefusal(code).onARead(), "errno $code")
-            assertEquals(DatagramCloseReason.TakenBySystem, ends.closeReason(-code), "errno $code")
+            assertEquals(LossKind.DestroyedByOs, assertIs<End.Lost>(ends.end(PlatformCode.Errno(code))).why, "errno $code")
         }
     }
 
     @Test
     fun aSocketThatIsClosedEndsWithItsErrnoAndAPathsAnswerLeavesItOpen() {
         val closed = assertIs<ReadSays.Ends>(posixReadRefusal(EBADF).onARead())
-        assertEquals(DatagramCloseReason.OsError(-EBADF), closed.closeReason(-EBADF))
+        val lost = assertIs<End.Lost>(closed.end(PlatformCode.Errno(EBADF)))
+        assertEquals(IoFault.CallRejected(SocketOperation.Read, PlatformCode.Errno(EBADF)), assertIs<LossCause.Failed>(lost.cause).failure)
         assertIs<ReadSays.Notice>(posixReadRefusal(ECONNREFUSED).onARead())
     }
 }

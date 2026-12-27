@@ -161,7 +161,7 @@ class ClosedWhileDialingTests {
                 while (true) {
                     val peer = accepted.receive()
                     opened += peer
-                    if (peer.remotePort() == marker.localPort()) break
+                    if (peer.remotePort().number() == marker.localPort().number()) break
                     assertDialClosedItsSocket(peer)
                 }
             } finally {

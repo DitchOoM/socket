@@ -30,8 +30,7 @@ internal actual fun platformNetworkInterfaces(): List<NetworkInterfaceInfo> {
                             index = InterfaceIndex(index.toLong()),
                             kind = NetworkKind.Other(name),
                             addresses = emptyList(),
-                            isUp = isUp != 0,
-                            isLoopback = isLoopback != 0,
+                            state = interfaceStateOf(up = isUp != 0, loopback = isLoopback != 0),
                         ),
                     )
                 }
@@ -48,5 +47,5 @@ private class InterfaceAccumulator(
 ) {
     val addresses = mutableListOf<String>()
 
-    fun toInfo() = NetworkInterfaceInfo(base.name, base.index, base.kind, addresses.toList(), base.isUp, base.isLoopback)
+    fun toInfo() = NetworkInterfaceInfo(base.name, base.index, base.kind, addressesOf(addresses), base.state)
 }

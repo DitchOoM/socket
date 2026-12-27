@@ -969,7 +969,7 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportServerRefusal { /
     }
 }
 
-sealed interface com.ditchoom.http.h3.webtransport/WebTransportSessionEnd : com.ditchoom.io.datagram/DatagramCloseReason { // com.ditchoom.http.h3.webtransport/WebTransportSessionEnd|null[0]
+sealed interface com.ditchoom.http.h3.webtransport/WebTransportSessionEnd { // com.ditchoom.http.h3.webtransport/WebTransportSessionEnd|null[0]
     final class AbortedByLocal : com.ditchoom.http.h3.webtransport/WebTransportSessionEnd { // com.ditchoom.http.h3.webtransport/WebTransportSessionEnd.AbortedByLocal|null[0]
         constructor <init>(com.ditchoom.http.h3.webtransport/WebTransportAbort) // com.ditchoom.http.h3.webtransport/WebTransportSessionEnd.AbortedByLocal.<init>|<init>(com.ditchoom.http.h3.webtransport.WebTransportAbort){}[0]
 

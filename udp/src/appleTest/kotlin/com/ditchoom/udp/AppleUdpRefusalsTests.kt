@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
@@ -34,12 +35,18 @@ class AppleUdpRefusalsTests {
             val channel = UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V4)
             try {
                 val group = SocketAddress(IpAddress("239.7.7.7"), Port(9))
-                assertFailsWith<MulticastException.NoSuchInterface> {
-                    channel.joinGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByIndex(NO_INTERFACE)))
-                }
-                assertFailsWith<MulticastException.NoSuchInterface> {
-                    channel.setOutboundInterface(MulticastInterface.ByIndex(NO_INTERFACE))
-                }
+                assertIs<MulticastRefused.Interface.NotFound>(
+                    channel
+                        .joinGroup(
+                            MulticastMembership
+                                .of(
+                                    group,
+                                ).withNetworkInterface(MulticastInterface.ByIndex(InterfaceIndex(NO_INTERFACE.toLong()))),
+                        ).refusal(),
+                )
+                assertIs<MulticastRefused.Interface.NotFound>(
+                    channel.setOutboundInterface(MulticastInterface.ByIndex(InterfaceIndex(NO_INTERFACE.toLong()))).refusal(),
+                )
             } finally {
                 channel.close()
             }

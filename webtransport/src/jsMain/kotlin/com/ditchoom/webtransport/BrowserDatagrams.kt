@@ -11,7 +11,7 @@ import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -22,6 +22,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.outcome.End
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.await
 import org.khronos.webgl.Uint8Array
@@ -89,9 +90,9 @@ internal class BrowserDatagrams(
                 } catch (c: CancellationException) {
                     throw c
                 } catch (_: Throwable) {
-                    return DatagramReceipt.Closed(SessionLost)
+                    return DatagramReceipt.Closed(LinkFailures.lost)
                 }
-            if (chunk.done) return DatagramReceipt.Closed()
+            if (chunk.done) return DatagramReceipt.Closed(if (flow.load() == Flow.Closed) LinkFailures.weClosed else End.PeerFinished)
             val bytes: ReadBuffer = chunk.value.unsafeCast<Uint8Array>().asReadBuffer()
             return lender.lend(bytes, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
         } finally {
@@ -116,6 +117,3 @@ private sealed interface Flow {
 
     data object Closed : Flow
 }
-
-/** The browser's datagram stream failed under a read: the session is gone. */
-internal data object SessionLost : DatagramCloseReason

@@ -11,6 +11,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.quiche.LocalEndpointSupport
 import com.ditchoom.quic.quiche.PathKey
@@ -153,7 +154,7 @@ class RouteAnswersTests {
 
     private suspend fun route() =
         UdpSocketChannelFactory(
-            UdpSocket.resolve(Host(LOOPBACK), Port(PEER.port)),
+            UdpSocket.resolve(Host(LOOPBACK), Port(PEER.port)).getOrElse { error("$it") },
             SocketAddressCodec(hostSockAddrLayout),
             BufferFactory.Default,
             BufferFactory.Default,

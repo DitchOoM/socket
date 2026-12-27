@@ -39,7 +39,7 @@ class UdpWitnessTests {
         runBlocking(Dispatchers.IO) {
             // Hostname resolution through the installed platform resolver (localhost is always resolvable
             // offline). The result owns its InetSocketAddress — zero-alloc reuse as a send target.
-            val loopback = UdpSocket.resolve(Host("localhost"), Port(4711))
+            val loopback = resolved(Host("localhost"), Port(4711))
             assertEquals(4711, loopback.port.number)
             assertIs<InternedJvmSocketAddress>(loopback)
             assertTrue(
@@ -47,11 +47,11 @@ class UdpWitnessTests {
                 "localhost should resolve to a loopback literal, got ${loopback.ip}",
             )
 
-            val numeric = UdpSocket.resolve(Host("127.0.0.1"), Port(53))
+            val numeric = resolved(Host("127.0.0.1"), Port(53))
             assertEquals("127.0.0.1", numeric.ip.toString())
             assertEquals(53, numeric.port.number)
 
-            val again = UdpSocket.resolve(Host("localhost"), Port(80))
+            val again = resolved(Host("localhost"), Port(80))
             assertTrue(InetAddress.getByName(again.ip.toString()).isLoopbackAddress)
         }
 

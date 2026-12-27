@@ -70,15 +70,14 @@ class NetnsRouteResolutionTest {
         val interfaces = runBlocking { listNetworkInterfaces() }
         val names = interfaces.map { it.name }
 
-        val loopback = interfaces.firstOrNull { it.isLoopback }
+        val loopback = interfaces.firstOrNull { it.state == InterfaceState.Up.Loopback }
         assertTrue(loopback != null, "enumerate must expose the loopback interface; got $names")
 
         val nif = interfaces.firstOrNull { it.name == iface }
         assertTrue(nif != null, "enumerate must include the harness interface '$iface'; got $names")
         nif!!
         assertEquals(expectIdx, nif.index.value, "'$iface' index must match if_nametoindex")
-        assertTrue(nif.isUp, "'$iface' is up in the namespace but enumerate reported it down")
-        assertTrue(!nif.isLoopback, "'$iface' must not be flagged loopback")
+        assertEquals(InterfaceState.Up.Linked, nif.state, "'$iface' is up in the namespace and leads to its other end")
         assertTrue(nif.addresses.isNotEmpty(), "'$iface' must carry at least one address, had ${nif.addresses}")
         env("NETMON_EXPECT_KIND")?.let { expectKind ->
             assertEquals(expectKind, nif.kind::class.simpleName, "enumerate: classified kind for '$iface'")

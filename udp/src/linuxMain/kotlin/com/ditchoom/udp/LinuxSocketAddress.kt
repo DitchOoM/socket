@@ -5,6 +5,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.InterfaceIndex
+import com.ditchoom.address.InternalAddressApi
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
@@ -45,11 +46,12 @@ import platform.posix.socklen_t
  * server whose only addresses are link-local depends on it surviving. Always 0 for IPv4. A zone by name has no index here
  * and reads as 0 until a dial turns it into one.
  */
+@OptIn(InternalAddressApi::class)
 @ExperimentalDatagramApi
 internal class LinuxSocketAddress(
     override val ip: IpAddress,
     override val port: Port,
-) : SocketAddress {
+) : SocketAddress() {
     /** The family, read off [ip]. */
     val family: IpFamily get() = ip.family
 
@@ -80,18 +82,6 @@ internal class LinuxSocketAddress(
                         Zone.None, is Zone.Named -> 0
                     }
             }
-
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is LinuxSocketAddress) return false
-        return port == other.port && ip == other.ip
-    }
-
-    override fun hashCode(): Int = 31 * ip.hashCode() + port.number
-
-    // The zone is part of the address (RFC 4007): two link-locals that differ only by interface are different endpoints, and
-    // IpAddress prints it, so a rendering never shows two unequal addresses identically.
-    override fun toString(): String = if (family == IpFamily.V6) "[$ip]:${port.number}" else "$ip:${port.number}"
 }
 
 /**

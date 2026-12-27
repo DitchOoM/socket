@@ -48,8 +48,8 @@ class ZonedBindTests {
     fun aResolvedLiteralKeepsItsZone() =
         runTest {
             val byIndex = IpAddress("fe80::1%1")
-            assertEquals(byIndex, UdpSocket.resolve(Host.Literal(byIndex), Port(443)).ip)
+            assertEquals(byIndex, resolved(Host.Literal(byIndex), Port(443)).ip)
             // No index to put in its place: whoever reads the answer sees the name.
-            assertEquals(nowhere.first(), UdpSocket.resolve(Host.Literal(nowhere.first()), Port(443)).ip)
+            assertEquals(nowhere.first(), resolved(Host.Literal(nowhere.first()), Port(443)).ip)
         }
 }

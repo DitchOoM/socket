@@ -219,15 +219,11 @@ internal open class NWSocketWrapper(
 
     override val isOpen: Boolean get() = !closedLocally && connectionReady
 
-    override suspend fun localPort(): Int =
-        connection?.let {
-            nw_helper_local_port(it).toInt()
-        } ?: -1
+    override suspend fun localPort(): ConnectionPort =
+        connection?.let { connectionPortOf(nw_helper_local_port(it).toInt()) } ?: ConnectionPort.Unknown
 
-    override suspend fun remotePort(): Int =
-        connection?.let {
-            nw_helper_remote_port(it).toInt()
-        } ?: -1
+    override suspend fun remotePort(): ConnectionPort =
+        connection?.let { connectionPortOf(nw_helper_remote_port(it).toInt()) } ?: ConnectionPort.Unknown
 
     private val chunks = OwnedChunks(::readForScopes, arrivals = true)
     private val linkReads =

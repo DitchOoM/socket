@@ -20,13 +20,13 @@ internal actual fun platformNetworkInterfaces(): List<NetworkInterfaceInfo> =
                     index = InterfaceIndex(if (idx >= 0) idx.toLong() else nif.name.hashCode().toLong()),
                     kind = NetworkKind.Other(nif.name),
                     addresses =
-                        nif.inetAddresses
-                            .asSequence()
-                            .mapNotNull { it.hostAddress }
-                            .filter { it.isNotEmpty() }
-                            .toList(),
-                    isUp = flagOrGone { nif.isUp },
-                    isLoopback = flagOrGone { nif.isLoopback },
+                        addressesOf(
+                            nif.inetAddresses
+                                .asSequence()
+                                .mapNotNull { it.hostAddress }
+                                .asIterable(),
+                        ),
+                    state = interfaceStateOf(up = flagOrGone { nif.isUp }, loopback = flagOrGone { nif.isLoopback }),
                 )
             }?.toList()
             ?: emptyList()

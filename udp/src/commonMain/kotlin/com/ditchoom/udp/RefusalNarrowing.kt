@@ -1,10 +1,16 @@
 package com.ditchoom.udp
 
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossCause
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformCode
+import com.ditchoom.transport.SocketOperation
 
 // An engine's error mapper answers in the whole vocabulary: one code, one leaf. The place that uses the answer knows which family it
 // can carry (a read, a record, a pass, a close, an open), and these say what the leaves of the other families mean there. A leaf the place
@@ -55,10 +61,17 @@ internal fun DatagramRefusal.onARead(): ReadSays =
             ReadSays.NotNow(DatagramRefusal.NotNow.ReadFailed(DatagramRefusal.LinkRefusal.Broken.Unnamed))
     }
 
-/** What the owner of a socket that this answer ended is told: the system took it ([DatagramCloseReason.TakenBySystem]), or the platform's own [code]. */
+/** How a channel ends that this answer ended: the system took its socket, or a layer or the socket itself failed, by the platform's own [code]. */
 @OptIn(InternalIoApi::class)
-internal fun ReadSays.Ends.closeReason(code: Int): DatagramCloseReason =
-    if (refusal is DatagramRefusal.LinkRefusal.Broken.Taken) DatagramCloseReason.TakenBySystem else DatagramCloseReason.OsError(code)
+internal fun ReadSays.Ends.end(code: PlatformCode): End =
+    when (val refusal = refusal) {
+        is DatagramRefusal.LinkRefusal.Broken.Taken -> LinkFailures.takenByOs
+        is DatagramRefusal.LinkRefusal.Layer -> End.Lost(LossKind.Other, LossCause.Failed(refusal.why))
+        DatagramRefusal.LinkRefusal.NetworkGone -> LinkFailures.networkGone
+        // The descriptor was no socket of ours, or the platform has no such call: neither is the network's doing.
+        DatagramRefusal.LinkRefusal.Closed, is DatagramRefusal.LinkRefusal.Broken ->
+            End.Lost(LossKind.Other, LossCause.Failed(IoFault.CallRejected(SocketOperation.Read, code)))
+    }
 
 /** This answer to a link's read, on a socket connected to [peer]; a socket of any peer cannot say whose a notice is ([PeerKey.Unknown]), and reads nothing. */
 @OptIn(InternalIoApi::class)

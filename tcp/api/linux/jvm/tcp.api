@@ -148,6 +148,24 @@ public final class com/ditchoom/tcp/ConnectionEnd$WeClosed : com/ditchoom/tcp/Co
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/tcp/ConnectionPort {
+}
+
+public final class com/ditchoom/tcp/ConnectionPort$Known : com/ditchoom/tcp/ConnectionPort {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPort-w_eRqFc ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/ConnectionPort$Unknown : com/ditchoom/tcp/ConnectionPort {
+	public static final field INSTANCE Lcom/ditchoom/tcp/ConnectionPort$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/tcp/DialledAhead : com/ditchoom/io/TakeOnce {
 	public final fun getTls ()Lcom/ditchoom/transport/tls/Tls;
 	public final fun getTransport ()Lcom/ditchoom/sansio/Transport;

@@ -4,10 +4,10 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
-import com.ditchoom.address.IpParse
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.Zone
+import com.ditchoom.network.InterfaceState
 import com.ditchoom.network.NetworkInterfaceInfo
 import com.ditchoom.network.listNetworkInterfaces
 import com.ditchoom.outcome.getOrElse
@@ -48,13 +48,13 @@ class ZonedAddressDialTests {
     /** A link-local address of this host that it reaches itself on: Darwin's loopback has one; elsewhere an interface's own. */
     private suspend fun linkLocal(): Pair<IpAddress.V6, NetworkInterfaceInfo>? =
         listNetworkInterfaces()
-            .filter { it.isUp }
+            .filter { it.state is InterfaceState.Up }
             // A VPN's or a peer-to-peer radio's interface does not carry what this host sends itself.
             .filterNot { it.name.startsWith("utun") || it.name.startsWith("awdl") || it.name.startsWith("llw") }
-            .sortedByDescending { it.isLoopback }
+            .sortedByDescending { it.state == InterfaceState.Up.Loopback }
             .firstNotNullOfOrNull { found ->
                 found.addresses
-                    .mapNotNull { (IpAddress.parse(it) as? IpParse.Parsed)?.address?.withoutZone() as? IpAddress.V6 }
+                    .mapNotNull { it.withoutZone() as? IpAddress.V6 }
                     .firstOrNull { (it.hi ushr 54) == 0x3FAL }
                     ?.let { it to found }
             }

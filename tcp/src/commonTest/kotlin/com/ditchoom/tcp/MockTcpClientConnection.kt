@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -120,9 +121,9 @@ class MockTcpClientConnection(
         readQueue.close()
     }
 
-    override suspend fun localPort() = 12345
+    override suspend fun localPort(): ConnectionPort = ConnectionPort.Known(Port(12345))
 
-    override suspend fun remotePort() = 80
+    override suspend fun remotePort(): ConnectionPort = ConnectionPort.Known(Port(80))
 
     fun verifyWriteCount(expected: Int) {
         assertEquals(expected, writtenBuffers.size, "Expected $expected writes, got ${writtenBuffers.size}")

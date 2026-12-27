@@ -8,7 +8,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -18,6 +18,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.outcome.End
 import com.ditchoom.testkit.udp.CopiedDatagram
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.channels.Channel
@@ -92,7 +93,7 @@ internal class MemoryDatagramCore(
     val capabilities: DatagramCapabilities,
 ) {
     private var closed = false
-    private var closeReason: DatagramCloseReason = DatagramCloseReason.Normal
+    private var closedAs: End = LinkFailures.weClosed
 
     val isOpen: Boolean get() = !closed && !inbound.isClosedForReceive
 
@@ -105,7 +106,7 @@ internal class MemoryDatagramCore(
 
     suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         val result = inbound.receiveCatching()
-        if (!result.isSuccess) return DatagramReceipt.Closed(closeReason)
+        if (!result.isSuccess) return DatagramReceipt.Closed(closedAs)
         val datagram = result.getOrThrow()
         try {
             return lender.lend(datagram.payload, datagram.peer, datagram.ecn, datagram.localAddress, datagram.hopLimit, handler)
@@ -166,9 +167,9 @@ internal class MemoryDatagramCore(
         )
     }
 
-    fun close(reason: DatagramCloseReason = DatagramCloseReason.Normal) {
+    fun close(how: End = LinkFailures.weClosed) {
         closed = true
-        closeReason = reason
+        closedAs = how
         inbound.close()
     }
 }
@@ -198,8 +199,8 @@ internal class MemoryAnyPeerDatagramChannel(
 
     override fun close() = core.close()
 
-    /** Test hook: close with an explicit typed [reason] so reason propagation can be asserted. */
-    fun close(reason: DatagramCloseReason) = core.close(reason)
+    /** Test hook: ends the channel as [how], which a receive then answers. */
+    fun close(how: End) = core.close(how)
 }
 
 /** The connected memory endpoint: one fixed [peer], sends take no address. */
@@ -228,8 +229,8 @@ internal class MemoryOnePeerDatagramChannel(
 
     override fun close() = core.close()
 
-    /** Test hook: close with an explicit typed [reason] so reason propagation can be asserted. */
-    fun close(reason: DatagramCloseReason) = core.close(reason)
+    /** Test hook: ends the channel as [how], which a receive then answers. */
+    fun close(how: End) = core.close(how)
 }
 
 /** A full-capability in-memory endpoint: every control-plane field round-trips through memory. */

@@ -2,6 +2,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
@@ -10,8 +11,11 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.dialEnd
 
 /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IPv4). The default per-datagram staging size. */
 val MAX_UDP_DATAGRAM_SIZE: ByteCount = 65507.bytes
@@ -41,16 +45,12 @@ internal expect val defaultDatagramBufferFactory: BufferFactory
  * - [connect] opens a **connected** channel (single fixed peer) — a [OnePeerDatagramChannel]: the
  *   QUIC-datagram / `connect()`ed-UDP shape, where `send(payload)` targets the fixed peer and
  *   `localAddress` is the typed maybe-known [com.ditchoom.io.datagram.LocalAddress].
- * - [resolve] is the DNS entry point; it also installs a platform hostname resolver as [SocketAddress.resolve]'s so
- *   [SocketAddress.resolve] works process-wide (resolved-only model, RFC §10.1).
+ * - [resolve] is the DNS entry point: a name to one address of it.
  *
  * **Owned.** [bind], [connect] and [bindMulticast] are the platform openers, an internal seam (`@InternalSocketApi`) that opens a
  * channel nobody owns. The public openers are `ConnectionScope.bindUdp`, `connectUdp` and `bindUdpMulticast` (and
  * `openDatagramLink` for a datagram link), each in three forms: the channel ends with its owner, gracefully or immediately, and
  * the owner's report says what it left. [resolve] stays here.
- *
- * Touching [UdpSocket] at all installs the platform resolver, so [SocketAddress.resolve] is live for
- * downstream code (ICE, quiche) the moment this module is on the classpath and first used.
  */
 @ExperimentalDatagramApi
 expect object UdpSocket {
@@ -94,7 +94,8 @@ expect object UdpSocket {
     ): OnePeerDatagramChannel
 
     /**
-     * Open a **multicast-capable** UDP channel bound to the wildcard address of [family] X     * binds the group's well-known port, or takes [LocalPort.Ephemeral] and reads the port the system chose from `localAddress`).
+     * Open a **multicast-capable** UDP channel bound to the wildcard address of [family] on [port]: the group's
+     * well-known one, or [LocalPort.Ephemeral], and `localAddress` has the port the system chose.
      * The returned [MulticastDatagramChannel] is bound and configured but **not yet joined to any group** —
      * call [MulticastDatagramChannel.joinGroup] to start receiving one. Sending to a group is an ordinary
      * `send(groupAddress, payload)`.
@@ -117,12 +118,25 @@ expect object UdpSocket {
     /**
      * Resolve [host] on [port] to a [SocketAddress] that owns its platform representation (zero-alloc reuse
      * as a send target, RFC §4). Numeric literals resolve without a DNS lookup; a name is looked up off the caller's thread, by the
-     * resolver every connect uses, for as long as the caller waits. A name without an address throws
-     * [TransportException][com.ditchoom.transport.TransportException] with
-     * [UnknownHost][com.ditchoom.transport.TransportFailure.UnknownHost], on every platform.
+     * resolver every connect uses, for as long as the caller waits. A name without an address answers
+     * [Unreachable][com.ditchoom.transport.Unreachable] with [UnknownHost][com.ditchoom.transport.TransportFailure.UnknownHost], on every
+     * platform. An interface a literal's zone names stays a name when this host has none of it.
      */
     suspend fun resolve(
         host: Host,
         port: Port,
-    ): SocketAddress
+    ): Outcome<SocketAddress>
 }
+
+/** What [lookup] answers for [host] on [port]: a name that did not resolve is the caller's answer and no exception. */
+@OptIn(InternalSocketApi::class)
+internal suspend inline fun lookedUp(
+    host: Host,
+    port: Port,
+    lookup: () -> SocketAddress,
+): Outcome<SocketAddress> =
+    try {
+        Outcome.ok(lookup())
+    } catch (e: TransportException) {
+        Outcome.failed(dialEnd(e, Dialed.Target(Dial(host, port))))
+    }

@@ -6,6 +6,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.quiche.LocalEndpointSupport
 import com.ditchoom.quic.quiche.PathKey
@@ -205,7 +206,7 @@ class RouteQuestionsVirtualTests {
 
     private suspend fun routeTo(peer: PathKey) =
         UdpSocketChannelFactory(
-            UdpSocket.resolve(Host("192.0.2.1"), Port(peer.port)),
+            UdpSocket.resolve(Host("192.0.2.1"), Port(peer.port)).getOrElse { error("$it") },
             SocketAddressCodec(hostSockAddrLayout),
             BufferFactory.Default,
             BufferFactory.Default,

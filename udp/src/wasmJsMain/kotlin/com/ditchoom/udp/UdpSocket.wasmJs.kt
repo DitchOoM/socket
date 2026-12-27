@@ -10,6 +10,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 
@@ -44,7 +45,7 @@ actual object UdpSocket {
     actual suspend fun resolve(
         host: Host,
         port: Port,
-    ): SocketAddress = unsupported()
+    ): Outcome<SocketAddress> = withoutLookup(host, port)
 
     private fun unsupported(): Nothing = throw UnsupportedOperationException("UDP is not supported on wasmJs")
 }

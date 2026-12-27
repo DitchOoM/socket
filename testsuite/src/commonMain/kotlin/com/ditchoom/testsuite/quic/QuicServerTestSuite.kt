@@ -573,7 +573,10 @@ abstract class QuicServerTestSuite {
             val sender = UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral))
             try {
                 try {
-                    sender.send(UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)), probePayload())
+                    sender.send(
+                        SocketAddress(IpAddress(dialled), server.localAddress.port),
+                        probePayload(),
+                    )
                 } catch (e: Exception) {
                     return PairProbe.NotCarried("the send to $dialled failed: $e")
                 }

@@ -244,7 +244,7 @@ sealed class SessionDatagrams(
         }
 
         private suspend fun closedReceipt(): DatagramReceipt.Closed =
-            if (flowClosed()) DatagramReceipt.Closed() else DatagramReceipt.Closed(core.awaitEnd())
+            if (flowClosed()) DatagramReceipt.Closed() else DatagramReceipt.Closed(core.awaitEnd().toEnd())
 
         override fun deliver(lent: ReadBuffer): DatagramHandoff {
             when (core.state()) {

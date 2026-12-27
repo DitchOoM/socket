@@ -3433,7 +3433,7 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportSessionCore {
 	public final fun state ()Lcom/ditchoom/http/h3/webtransport/SessionState;
 }
 
-public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd : com/ditchoom/io/datagram/DatagramCloseReason {
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd {
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd$AbortedByLocal : com/ditchoom/http/h3/webtransport/WebTransportSessionEnd {

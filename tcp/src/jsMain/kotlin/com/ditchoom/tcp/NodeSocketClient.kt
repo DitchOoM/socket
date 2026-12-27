@@ -239,9 +239,9 @@ internal open class NodeSocket(
     override val isOpen: Boolean
         get() = netSocket != null && !isClosed
 
-    override suspend fun localPort() = netSocket?.localPort ?: -1
+    override suspend fun localPort(): ConnectionPort = connectionPortOf(netSocket?.localPort ?: 0)
 
-    override suspend fun remotePort() = netSocket?.remotePort ?: -1
+    override suspend fun remotePort(): ConnectionPort = connectionPortOf(netSocket?.remotePort ?: 0)
 
     private val linkReads =
         TcpReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory).also {

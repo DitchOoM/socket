@@ -597,27 +597,6 @@ abstract interface com.ditchoom.io.chunk/WriteTally { // com.ditchoom.io.chunk/W
     }
 }
 
-abstract interface com.ditchoom.io.datagram/DatagramCloseReason { // com.ditchoom.io.datagram/DatagramCloseReason|null[0]
-    final class OsError : com.ditchoom.io.datagram/DatagramCloseReason { // com.ditchoom.io.datagram/DatagramCloseReason.OsError|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.io.datagram/DatagramCloseReason.OsError.<init>|<init>(kotlin.Int){}[0]
-
-        final val code // com.ditchoom.io.datagram/DatagramCloseReason.OsError.code|{}code[0]
-            final fun <get-code>(): kotlin/Int // com.ditchoom.io.datagram/DatagramCloseReason.OsError.code.<get-code>|<get-code>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramCloseReason.OsError.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramCloseReason.OsError.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramCloseReason.OsError.toString|toString(){}[0]
-    }
-
-    final object Normal : com.ditchoom.io.datagram/DatagramCloseReason { // com.ditchoom.io.datagram/DatagramCloseReason.Normal|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramCloseReason.Normal.toString|toString(){}[0]
-    }
-
-    final object TakenBySystem : com.ditchoom.io.datagram/DatagramCloseReason { // com.ditchoom.io.datagram/DatagramCloseReason.TakenBySystem|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramCloseReason.TakenBySystem.toString|toString(){}[0]
-    }
-}
-
 abstract interface com.ditchoom.io.datagram/DatagramLink { // com.ditchoom.io.datagram/DatagramLink|null[0]
     abstract val capability // com.ditchoom.io.datagram/DatagramLink.capability|{}capability[0]
         abstract fun <get-capability>(): com.ditchoom.io.datagram/LinkCapability // com.ditchoom.io.datagram/DatagramLink.capability.<get-capability>|<get-capability>(){}[0]
@@ -880,10 +859,10 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.io.datagram/DatagramReceipt 
     }
 
     final class Closed : com.ditchoom.io.datagram/DatagramReceipt<kotlin/Nothing>, com.ditchoom.io.datagram/ReceiveStep { // com.ditchoom.io.datagram/DatagramReceipt.Closed|null[0]
-        constructor <init>(com.ditchoom.io.datagram/DatagramCloseReason = ...) // com.ditchoom.io.datagram/DatagramReceipt.Closed.<init>|<init>(com.ditchoom.io.datagram.DatagramCloseReason){}[0]
+        constructor <init>(com.ditchoom.outcome/End = ...) // com.ditchoom.io.datagram/DatagramReceipt.Closed.<init>|<init>(com.ditchoom.outcome.End){}[0]
 
-        final val reason // com.ditchoom.io.datagram/DatagramReceipt.Closed.reason|{}reason[0]
-            final fun <get-reason>(): com.ditchoom.io.datagram/DatagramCloseReason // com.ditchoom.io.datagram/DatagramReceipt.Closed.reason.<get-reason>|<get-reason>(){}[0]
+        final val end // com.ditchoom.io.datagram/DatagramReceipt.Closed.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.io.datagram/DatagramReceipt.Closed.end.<get-end>|<get-end>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramReceipt.Closed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramReceipt.Closed.hashCode|hashCode(){}[0]
@@ -3854,6 +3833,8 @@ final object com.ditchoom.io/LinkFailures { // com.ditchoom.io/LinkFailures|null
         final fun <get-networkGone>(): com.ditchoom.outcome/End.Lost // com.ditchoom.io/LinkFailures.networkGone.<get-networkGone>|<get-networkGone>(){}[0]
     final val peerReset // com.ditchoom.io/LinkFailures.peerReset|{}peerReset[0]
         final fun <get-peerReset>(): com.ditchoom.outcome/End.PeerReset // com.ditchoom.io/LinkFailures.peerReset.<get-peerReset>|<get-peerReset>(){}[0]
+    final val takenByOs // com.ditchoom.io/LinkFailures.takenByOs|{}takenByOs[0]
+        final fun <get-takenByOs>(): com.ditchoom.outcome/End.Lost // com.ditchoom.io/LinkFailures.takenByOs.<get-takenByOs>|<get-takenByOs>(){}[0]
     final val unconfirmed // com.ditchoom.io/LinkFailures.unconfirmed|{}unconfirmed[0]
         final fun <get-unconfirmed>(): com.ditchoom.outcome/End.Lost // com.ditchoom.io/LinkFailures.unconfirmed.<get-unconfirmed>|<get-unconfirmed>(){}[0]
     final val weClosed // com.ditchoom.io/LinkFailures.weClosed|{}weClosed[0]

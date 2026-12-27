@@ -135,8 +135,8 @@ abstract interface com.ditchoom.tcp/TcpConnection : com.ditchoom.io/BidiStream, 
         abstract fun <get-tls>(): com.ditchoom.transport.tls/Tls // com.ditchoom.tcp/TcpConnection.tls.<get-tls>|<get-tls>(){}[0]
 
     abstract fun abort() // com.ditchoom.tcp/TcpConnection.abort|abort(){}[0]
-    abstract suspend fun localPort(): kotlin/Int // com.ditchoom.tcp/TcpConnection.localPort|localPort(){}[0]
-    abstract suspend fun remotePort(): kotlin/Int // com.ditchoom.tcp/TcpConnection.remotePort|remotePort(){}[0]
+    abstract suspend fun localPort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.tcp/TcpConnection.localPort|localPort(){}[0]
+    abstract suspend fun remotePort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.tcp/TcpConnection.remotePort|remotePort(){}[0]
     open fun stats(): com.ditchoom.tcp/LinkStats // com.ditchoom.tcp/TcpConnection.stats|stats(){}[0]
     open suspend fun afterMessage() // com.ditchoom.tcp/TcpConnection.afterMessage|afterMessage(){}[0]
 
@@ -258,6 +258,25 @@ sealed interface com.ditchoom.tcp/ConnectionEnd { // com.ditchoom.tcp/Connection
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/ConnectionEnd.WeClosed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.tcp/ConnectionEnd.WeClosed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.tcp/ConnectionEnd.WeClosed.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.tcp/ConnectionPort { // com.ditchoom.tcp/ConnectionPort|null[0]
+    final class Known : com.ditchoom.tcp/ConnectionPort { // com.ditchoom.tcp/ConnectionPort.Known|null[0]
+        constructor <init>(com.ditchoom.address/Port) // com.ditchoom.tcp/ConnectionPort.Known.<init>|<init>(com.ditchoom.address.Port){}[0]
+
+        final val port // com.ditchoom.tcp/ConnectionPort.Known.port|{}port[0]
+            final fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.tcp/ConnectionPort.Known.port.<get-port>|<get-port>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/ConnectionPort.Known.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/ConnectionPort.Known.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/ConnectionPort.Known.toString|toString(){}[0]
+    }
+
+    final object Unknown : com.ditchoom.tcp/ConnectionPort { // com.ditchoom.tcp/ConnectionPort.Unknown|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/ConnectionPort.Unknown.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/ConnectionPort.Unknown.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/ConnectionPort.Unknown.toString|toString(){}[0]
     }
 }
 

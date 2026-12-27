@@ -4,8 +4,13 @@ package com.ditchoom.udp
 
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossCause
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformCode
+import com.ditchoom.transport.SocketOperation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -22,13 +27,14 @@ class ReadDecisionTests {
                 DatagramRefusal.LinkRefusal.Broken.Aborted
                     .onARead(),
             )
-        assertEquals(DatagramCloseReason.TakenBySystem, ends.closeReason(57))
+        assertEquals(LossKind.DestroyedByOs, assertIs<End.Lost>(ends.end(PlatformCode.Errno(57))).why)
     }
 
     @Test
     fun aSocketThatIsClosedEndsWithTheSystemsNumber() {
         val ends = assertIs<ReadSays.Ends>(DatagramRefusal.LinkRefusal.Closed.onARead())
-        assertEquals(DatagramCloseReason.OsError(9), ends.closeReason(9))
+        val lost = assertIs<End.Lost>(ends.end(PlatformCode.Errno(9)))
+        assertEquals(IoFault.CallRejected(SocketOperation.Read, PlatformCode.Errno(9)), assertIs<LossCause.Failed>(lost.cause).failure)
     }
 
     @Test

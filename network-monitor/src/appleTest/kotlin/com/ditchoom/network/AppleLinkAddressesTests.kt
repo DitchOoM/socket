@@ -26,10 +26,8 @@ class AppleLinkAddressesTests {
         name,
         InterfaceIndex(index),
         NetworkKind.Other(name),
-        addresses.toList(),
-        isUp = true,
-        isLoopback =
-            name == "lo0",
+        addresses.map { IpAddress(it) },
+        if (name == "lo0") InterfaceState.Up.Loopback else InterfaceState.Up.Linked,
     )
 
     private fun address(literal: String) = (IpAddress.parse(literal) as IpParse.Parsed).address.asLinkAddress()

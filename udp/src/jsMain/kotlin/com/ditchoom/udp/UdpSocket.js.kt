@@ -13,6 +13,7 @@ import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -98,7 +99,7 @@ actual object UdpSocket {
         ensureNode()
         // Resolve the peer out of band (numeric literal → no DNS), then pin it as the channel's fixed
         // peer. The socket family follows the resolved remote, so a v6 peer opens a udp6 socket.
-        val peer = resolve(to.host, to.port)
+        val peer = NodeSocketAddressResolver.resolve(to.host, to.port)
         val sixes = peer.ip.family == IpFamily.V6
         val wildcard = if (sixes) WILDCARD_V6 else WILDCARD_V4
         val host = if (from.dgramKind() == DgramKind.Dual) wildcard else from.hostText()
@@ -133,10 +134,14 @@ actual object UdpSocket {
     actual suspend fun resolve(
         host: Host,
         port: Port,
-    ): SocketAddress {
-        ensureNode()
-        return NodeSocketAddressResolver.resolve(host, port)
-    }
+    ): Outcome<SocketAddress> =
+        if (isNode()) {
+            lookedUp(host, port) {
+                NodeSocketAddressResolver.resolve(host, port)
+            }
+        } else {
+            withoutLookup(host, port)
+        }
 
     private const val WILDCARD_V4 = "0.0.0.0"
     private const val WILDCARD_V6 = "::"

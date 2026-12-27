@@ -74,7 +74,7 @@ class CoreSharedPortDatagramTests {
                         val got =
                             when (val result = withTimeout(WAIT) { channel.receiveCopied() }) {
                                 is CopiedReceive.Received -> result.datagram.payload
-                                is CopiedReceive.Closed -> fail("echo $n ended: ${result.reason}")
+                                is CopiedReceive.Closed -> fail("echo $n ended: ${result.end}")
                             }
                         assertContentEquals(sent, got.readByteArray(got.remaining()), "echo $n")
                         got.freeIfNeeded()

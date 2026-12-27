@@ -16,6 +16,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
@@ -29,11 +30,11 @@ import com.ditchoom.udp.DatagramCapability
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.HopLimitPreference
 import com.ditchoom.udp.MulticastDatagramChannel
-import com.ditchoom.udp.MulticastException
-import com.ditchoom.udp.MulticastFault
 import com.ditchoom.udp.MulticastInterface
 import com.ditchoom.udp.MulticastLoopback
 import com.ditchoom.udp.MulticastMembership
+import com.ditchoom.udp.MulticastOperation
+import com.ditchoom.udp.MulticastRefused
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -210,31 +211,29 @@ class MulticastFabric(
             if (inbound.trySend(datagram).isFailure) datagram.payload.freeNativeMemory()
         }
 
-        override suspend fun joinGroup(membership: MulticastMembership) {
+        override suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit> {
             if (!isOpen) {
-                throw MulticastException.JoinFailed(membership.group, membership.networkInterface, MulticastFault.ChannelGone)
+                return Outcome.failed(MulticastRefused.ChannelClosed(MulticastOperation.JoinGroup))
             }
             val key = GroupOnInterface(membership.group.ip.toString(), membership.networkInterface)
-            if (!joined.add(key)) {
-                throw MulticastException.JoinFailed(membership.group, membership.networkInterface, MulticastFault.AlreadyJoined)
-            }
+            return if (joined.add(key)) Outcome.Ok else Outcome.failed(MulticastRefused.Membership.AlreadyJoined(membership))
         }
 
-        override suspend fun leaveGroup(membership: MulticastMembership) {
+        override suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit> {
             val key = GroupOnInterface(membership.group.ip.toString(), membership.networkInterface)
-            if (!joined.remove(key)) {
-                throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, MulticastFault.NotJoined)
-            }
+            return if (joined.remove(key)) Outcome.Ok else Outcome.failed(MulticastRefused.Membership.NotJoined(membership))
         }
 
-        override suspend fun setTimeToLive(hops: HopLimitPreference.Hops) = Unit
+        override suspend fun setTimeToLive(hops: HopLimitPreference.Hops): Outcome<Unit> = Outcome.Ok
 
-        override suspend fun setLoopback(loopback: MulticastLoopback) {
+        override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit> {
             this.loopback = loopback
+            return Outcome.Ok
         }
 
-        override suspend fun setOutboundInterface(networkInterface: MulticastInterface) {
+        override suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit> {
             outboundInterface = networkInterface
+            return Outcome.Ok
         }
 
         override fun close() {

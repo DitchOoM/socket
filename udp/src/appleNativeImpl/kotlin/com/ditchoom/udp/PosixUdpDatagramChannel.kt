@@ -16,7 +16,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -26,7 +26,9 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.outcome.End
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.nw.UDP_RECV_CUT
 import com.ditchoom.udp.nw.udp_recv_with_destination
@@ -79,6 +81,7 @@ import platform.posix.read
 import platform.posix.sendto
 import platform.posix.sockaddr_storage
 import platform.posix.write
+import kotlin.concurrent.AtomicReference
 
 /**
  * Apple (K/N) [AnyPeerDatagramChannel] backed by blocking POSIX `recvmsg`/`sendto`/`sendmsg` — the
@@ -193,7 +196,10 @@ internal class PosixUdpDatagramChannel(
 
     private val lender = DatagramLender()
     private val failedReads = FailedReads()
-    private val closedResult = DatagramReceipt.Closed()
+
+    /** How the channel ended, which every receive after that answers. */
+    private val closedAs = AtomicReference(DatagramReceipt.Closed())
+    private val closedResult: DatagramReceipt.Closed get() = closedAs.value
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         when (scratch.acquire()) {
@@ -295,18 +301,18 @@ internal class PosixUdpDatagramChannel(
     }
 
     /** The system took the socket: the channel is closed, and its owner told so. */
-    private fun endedByTheSystem(): ReceiveStep {
-        close()
-        return DatagramReceipt.Closed(DatagramCloseReason.TakenBySystem)
-    }
+    private fun endedByTheSystem(): ReceiveStep = ended(LinkFailures.takenByOs)
 
     /** The socket's own word ended it. */
     private fun endedBy(
         says: ReadSays.Ends,
         errno: Int,
-    ): ReceiveStep {
+    ): ReceiveStep = ended(says.end(PlatformCode.Errno(errno)))
+
+    private fun ended(how: End): ReceiveStep {
+        closedAs.value = DatagramReceipt.Closed(how)
         close()
-        return DatagramReceipt.Closed(says.closeReason(-errno))
+        return closedResult
     }
 
     /**

@@ -162,7 +162,9 @@ internal class Lane(
 
     /** The datagrams taken in a row that were in the ring already. */
     private val inline = InlineRun()
-    private val closed = DatagramReceipt.Closed()
+
+    /** How the handle ended: closed by its owner, until the port ends first. */
+    private val closedAs = AtomicReference(DatagramReceipt.Closed())
 
     val phase = AtomicReference(LanePhase.Unopened)
     val outbox = Outbox(factory, limits)
@@ -208,11 +210,11 @@ internal class Lane(
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         if (!receiving.compareAndSet(0, 1)) return ReceiveStep.Overlapped
         try {
-            if (!core.enter()) return closed
+            if (!core.enter()) return closedAs.load()
             try {
                 while (true) {
                     if (inline.owesTurn()) inline.giveTurn()
-                    if (phase.load() != LanePhase.Open) return closed
+                    if (phase.load() != LanePhase.Open) return closedAs.load()
                     val h = head.load()
                     if (h < tail.load()) {
                         inline.answered()
@@ -268,8 +270,9 @@ internal class Lane(
         phase.store(LanePhase.Open)
     }
 
-    /** The port ended. */
-    fun end() {
+    /** The port ended as [how]; a handle that was closed before keeps its own end. */
+    fun end(how: DatagramReceipt.Closed) {
+        if (phase.load() != LanePhase.Detached) closedAs.store(how)
         phase.store(LanePhase.Ended)
         wake()
     }

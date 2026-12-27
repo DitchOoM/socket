@@ -121,7 +121,7 @@ class PosixUdpCloseNeverUnderAReaderTests {
                 val payload = result.datagram.payload
                 "Received(${payload.readText(payload.remaining())} from ${result.datagram.peer})"
             }
-            is CopiedReceive.Closed -> "Closed(${result.reason})"
+            is CopiedReceive.Closed -> "Closed(${result.end})"
         }
 
     /** A bound loopback datagram socket that has sent itself exactly one datagram carrying [payload]. */

@@ -121,22 +121,23 @@ internal sealed interface JdkMulticast {
 
         private fun PeerKey.address() = toInetSocketAddress()?.address
 
-        private fun refusalOfJoin(e: IOException): DatagramRefusal.Group {
-            val said = e.message.orEmpty()
-            return when {
-                "No such device" in said || "assign requested address" in said || "not configured" in said ->
-                    DatagramRefusal.Group.NoSuchInterface
-                "in use" in said -> DatagramRefusal.Group.AlreadyJoined
-                "No buffer space" in said || "Too many" in said -> DatagramRefusal.Group.TooMany
-                "not permitted" in said || "Permission denied" in said -> DatagramRefusal.Group.NotPermitted
-                else -> DatagramRefusal.Group.Unnamed
-            }
-        }
-
         private companion object {
             /** What every system sends to a group with unless told otherwise (RFC 1112 section 6.1). */
             const val SYSTEM_HOPS = 1
         }
+    }
+}
+
+/** Why the JDK took no join: it gives its errno in words only. */
+internal fun refusalOfJoin(e: IOException): DatagramRefusal.Group {
+    val said = e.message.orEmpty()
+    return when {
+        "No such device" in said || "assign requested address" in said || "not configured" in said ->
+            DatagramRefusal.Group.NoSuchInterface
+        "in use" in said -> DatagramRefusal.Group.AlreadyJoined
+        "No buffer space" in said || "Too many" in said -> DatagramRefusal.Group.TooMany
+        "not permitted" in said || "Permission denied" in said -> DatagramRefusal.Group.NotPermitted
+        else -> DatagramRefusal.Group.Unnamed
     }
 }
 

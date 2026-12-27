@@ -57,7 +57,7 @@ class LinkLocalListenTests {
                     async {
                         val connection = accepted.first()
                         try {
-                            connection.remotePort()
+                            connection.remotePort().number()
                         } finally {
                             connection.close()
                         }
@@ -70,7 +70,7 @@ class LinkLocalListenTests {
                         fail("no connection to $dialled: $it")
                     }
                 try {
-                    assertEquals(reached.localPort(), firstAccepted.await(), "127.0.0.1 reached a listener on $asked")
+                    assertEquals(reached.localPort().number(), firstAccepted.await(), "127.0.0.1 reached a listener on $asked")
                 } finally {
                     reached.close()
                 }

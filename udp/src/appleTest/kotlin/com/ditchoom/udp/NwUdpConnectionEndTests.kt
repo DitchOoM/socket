@@ -7,11 +7,18 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.LossCause
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformCode
+import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +32,7 @@ import platform.Foundation.NSData
 import platform.Network.nw_connection_t
 import platform.posix.EADDRINUSE
 import platform.posix.EMFILE
+import platform.posix.ENETDOWN
 import platform.posix.ENFILE
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -95,9 +103,9 @@ class NwUdpConnectionEndTests {
             assertClosed(waiting)
         }
 
-    /** The replacement waits for a socket the process has no descriptor for: nothing frees one, so the channel ends, with the errno as its reason. */
+    /** The replacement waits for a socket the process has no descriptor for: nothing frees one, so the channel ends, and an app can tell this end from any other. */
     @Test
-    fun aReplacementThatWaitsForNoDescriptorIsTheEndWithItsErrno() =
+    fun aReplacementThatWaitsForNoDescriptorIsTheEndThatSaysSo() =
         played {
             replaceNow()
             val waiting = receiving()
@@ -105,13 +113,13 @@ class NwUdpConnectionEndTests {
             first.next.says(NW_STATE_WAITING, NW_ERROR_DOMAIN_POSIX, EMFILE)
             yield()
             assertTrue(waiting.isCompleted, "the receive still waits")
-            assertEquals(DatagramCloseReason.OsError(EMFILE), assertIs<CopiedReceive.Closed>(waiting.await()).reason)
+            assertNoDescriptor(DescriptorTable.Process, waiting.await())
             assertFalse(channel.isOpen)
             assertEquals(1, first.next.cancels)
             val after = receiving()
             yield()
             assertTrue(after.isCompleted)
-            assertEquals(DatagramCloseReason.OsError(EMFILE), assertIs<CopiedReceive.Closed>(after.await()).reason)
+            assertNoDescriptor(DescriptorTable.Process, after.await())
         }
 
     @Test
@@ -121,7 +129,33 @@ class NwUdpConnectionEndTests {
             first.says(NW_STATE_WAITING, NW_ERROR_DOMAIN_POSIX, ENFILE)
             yield()
             assertTrue(waiting.isCompleted, "the receive still waits")
-            assertEquals(DatagramCloseReason.OsError(ENFILE), assertIs<CopiedReceive.Closed>(waiting.await()).reason)
+            assertNoDescriptor(DescriptorTable.System, waiting.await())
+        }
+
+    /** The system failed the connection and nobody here closed it: the end says so, with its code, and says it again. */
+    @Test
+    fun aConnectionThatFailedIsLostAndNotClosedByUs() =
+        played {
+            val waiting = receiving()
+            first.says(NW_STATE_FAILED, NW_ERROR_DOMAIN_POSIX, ENETDOWN)
+            yield()
+            assertTrue(waiting.isCompleted, "the receive still waits")
+            for (answer in listOf(waiting.await(), receiving().await())) {
+                val cause = assertIs<LossCause.Failed>(assertIs<End.Lost>(assertIs<CopiedReceive.Closed>(answer).end).cause)
+                assertEquals(IoFault.CallRejected(SocketOperation.Read, PlatformCode.Errno(ENETDOWN)), cause.failure)
+            }
+        }
+
+    /** Network.framework speaks on its own queue, so the connection can fail while the channel is still being made. */
+    @Test
+    fun aConnectionThatFailsWhileItsChannelIsMadeIsLostToo() =
+        runBlocking {
+            val wire = Wire()
+            wire.whenHeard = { wire.says(NW_STATE_FAILED, NW_ERROR_DOMAIN_POSIX, ENETDOWN) }
+            val channel = Play(this, wire).channel
+            assertFalse(channel.isOpen)
+            assertIs<End.Lost>(assertIs<CopiedReceive.Closed>(channel.receiveCopied()).end)
+            channel.close()
         }
 
     @Test
@@ -297,8 +331,8 @@ private fun played(test: suspend Play.() -> Unit) = runBlocking { Play(this).tes
 
 private class Play(
     private val scope: CoroutineScope,
+    val first: Wire = Wire(),
 ) {
-    val first = Wire()
     val failed = CompletableDeferred<Unit>()
     val channel =
         NwUdpDatagramChannel(
@@ -381,6 +415,9 @@ private class Wire : NwUdpWire {
         private set
     var whenStarted: () -> Unit = {}
 
+    /** Runs as soon as somebody hears its state. */
+    var whenHeard: () -> Unit = {}
+
     /** Runs while its replacement is made, before that takes over. */
     var whenReplaced: () -> Unit = {}
     val asked = ArrayList<Asked>()
@@ -399,6 +436,7 @@ private class Wire : NwUdpWire {
     override fun onState(handler: NwStateHandler) {
         handlers++
         state = handler
+        whenHeard()
     }
 
     override fun onPath(handler: (Long) -> Unit) {
@@ -436,4 +474,15 @@ private class Wire : NwUdpWire {
     ) {
         timers += Timer(nanos, then)
     }
+}
+
+/** The end is of a kind an app can act on, and names whose table was full. */
+private fun assertNoDescriptor(
+    table: DescriptorTable,
+    answer: CopiedReceive,
+) {
+    val end = assertIs<CopiedReceive.Closed>(answer).end
+    assertIs<FailureKind.Busy>(end.kind)
+    val cause = assertIs<LossCause.Failed>(assertIs<End.Lost>(end).cause)
+    assertEquals(table, assertIs<TransportFailure.Resource.DescriptorsExhausted>(cause.failure).exhaustion.table)
 }

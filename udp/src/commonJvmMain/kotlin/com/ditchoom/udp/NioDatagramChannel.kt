@@ -11,8 +11,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.chunk.InlineRun
-import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -28,6 +28,7 @@ import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.io.loop.interruptPutAside
+import com.ditchoom.outcome.End
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -82,7 +83,7 @@ internal abstract class NioDatagramChannelCore(
 
     override val cut = CutDatagrams(receiveBufferSize)
 
-    /** Open, or closed and why: [DatagramCloseReason.Normal] by [close], [LoopFailed] when the loop died under it. */
+    /** Open, or closed and why: [End.WeClosed] by [close], [End.Threw] when the loop died under it. */
     private val life = AtomicReference<Life>(Life.Open)
 
     private val closed: Boolean get() = life.get() !== Life.Open
@@ -98,7 +99,7 @@ internal abstract class NioDatagramChannelCore(
 
     /** Where a receive or a send waits for readiness. A process that can have no loop has no channel: its opener closes the socket and types why. */
     private val loop = ChannelLoopGroup.shared.next { throw it }
-    private val seat = ReadinessSeat(channel, loop) { stopped -> end(LoopFailed(stopped.cause)) }
+    private val seat = ReadinessSeat(channel, loop) { stopped -> end(End.Threw(stopped.cause)) }
 
     val isOpen: Boolean get() = !closed && channel.isOpen
 
@@ -255,7 +256,7 @@ internal abstract class NioDatagramChannelCore(
                 // Expose exactly the received datagram as the readable window [0, length).
                 buffer.position(0)
                 buffer.setLimit(length)
-                if (lastPeer.inet != sender) lastPeer = InternedJvmSocketAddress(sender)
+                if (!lastPeer.isOf(sender)) lastPeer = InternedJvmSocketAddress(sender)
                 return lender.lend(buffer, lastPeer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
             } catch (_: ClosedChannelException) {
                 // close() races a receive: the channel (or its key on the loop) can be gone by the time the receive reads or
@@ -348,11 +349,11 @@ internal abstract class NioDatagramChannelCore(
      * same port again at once can see `BindException`; `RegisteredChannelCloseTests` pins that JDK behaviour.
      * [gone] tells when it is free.
      */
-    fun close() = end(DatagramCloseReason.Normal)
+    fun close() = end(LinkFailures.weClosed)
 
     /** Any thread, first call only: waits end, the loop lets go of the key, and the channel closes. */
-    private fun end(reason: DatagramCloseReason) {
-        if (!life.compareAndSet(Life.Open, Life.Closed(DatagramReceipt.Closed(reason)))) return
+    private fun end(how: End) {
+        if (!life.compareAndSet(Life.Open, Life.Closed(DatagramReceipt.Closed(how)))) return
         seat.close()
         failedReads.close()
         socketCalls.close()

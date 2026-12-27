@@ -182,6 +182,33 @@ public final class com/ditchoom/network/CellularStandbyState$Requesting : com/di
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/network/InterfaceState {
+}
+
+public final class com/ditchoom/network/InterfaceState$Down : com/ditchoom/network/InterfaceState {
+	public static final field INSTANCE Lcom/ditchoom/network/InterfaceState$Down;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/network/InterfaceState$Up : com/ditchoom/network/InterfaceState {
+}
+
+public final class com/ditchoom/network/InterfaceState$Up$Linked : com/ditchoom/network/InterfaceState$Up {
+	public static final field INSTANCE Lcom/ditchoom/network/InterfaceState$Up$Linked;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/network/InterfaceState$Up$Loopback : com/ditchoom/network/InterfaceState$Up {
+	public static final field INSTANCE Lcom/ditchoom/network/InterfaceState$Up$Loopback;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface annotation class com/ditchoom/network/InternalStandbyApi : java/lang/annotation/Annotation {
 }
 
@@ -360,15 +387,14 @@ public final class com/ditchoom/network/NetworkId$Unidentified : com/ditchoom/ne
 }
 
 public final class com/ditchoom/network/NetworkInterfaceInfo {
-	public synthetic fun <init> (Ljava/lang/String;JLcom/ditchoom/network/NetworkKind;Ljava/util/List;ZZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;JLcom/ditchoom/network/NetworkKind;Ljava/util/List;Lcom/ditchoom/network/InterfaceState;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAddresses ()Ljava/util/List;
 	public final fun getIndex-SyN4c30 ()J
 	public final fun getKind ()Lcom/ditchoom/network/NetworkKind;
 	public final fun getName ()Ljava/lang/String;
+	public final fun getState ()Lcom/ditchoom/network/InterfaceState;
 	public fun hashCode ()I
-	public final fun isLoopback ()Z
-	public final fun isUp ()Z
 	public fun toString ()Ljava/lang/String;
 }
 

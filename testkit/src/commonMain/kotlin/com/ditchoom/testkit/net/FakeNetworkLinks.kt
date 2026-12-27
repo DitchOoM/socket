@@ -17,6 +17,7 @@ import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.ClientRecording
+import com.ditchoom.tcp.ConnectionPort
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.RecordableClient
@@ -345,9 +346,9 @@ internal class NetSocket private constructor(
         wire.leg.load()?.aborted()
     }
 
-    override suspend fun localPort(): Int = local
+    override suspend fun localPort(): ConnectionPort = ConnectionPort.Known(Port(local))
 
-    override suspend fun remotePort(): Int = remote
+    override suspend fun remotePort(): ConnectionPort = ConnectionPort.Known(Port(remote))
 }
 
 internal class Listener(

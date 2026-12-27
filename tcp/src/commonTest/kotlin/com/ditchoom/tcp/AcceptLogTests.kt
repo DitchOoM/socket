@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -48,7 +49,7 @@ class AcceptLogTests {
                 assertContains(message, "#1 is NOT this test's client", message = message)
                 assertContains(
                     message,
-                    "this test's client connected from local port ${client.localPort()} to ${elsewhere.port()}",
+                    "this test's client connected from local port ${client.localPort().number()} to ${elsewhere.port()}",
                     message = message,
                 )
                 assertContains(message, "server handler for #1 threw", message = message)
@@ -92,9 +93,9 @@ class AcceptLogTests {
         private val local: Int,
         private val remote: Int,
     ) : TcpConnection by MockTcpClientConnection() {
-        override suspend fun localPort() = local
+        override suspend fun localPort(): ConnectionPort = ConnectionPort.Known(Port(local))
 
-        override suspend fun remotePort() = remote
+        override suspend fun remotePort(): ConnectionPort = ConnectionPort.Known(Port(remote))
     }
 
     private companion object {

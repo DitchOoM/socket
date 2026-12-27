@@ -11,6 +11,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
@@ -184,7 +185,10 @@ class CoreDialCheckTests {
                 client.awaitMigrations(1)
                 val peers = quiche.peers.value
                 assertTrue(peers.size >= 2, "a probe and a migration were seen: $peers")
-                assertEquals(setOf(UdpSocket.resolve(Host("127.0.0.1"), Port(server.port)).toPathKey()), peers.toSet())
+                assertEquals(
+                    setOf(UdpSocket.resolve(Host("127.0.0.1"), Port(server.port)).getOrElse { error("$it") }.toPathKey()),
+                    peers.toSet(),
+                )
                 client.connection.close(QuicError.NoError)
             }
         }

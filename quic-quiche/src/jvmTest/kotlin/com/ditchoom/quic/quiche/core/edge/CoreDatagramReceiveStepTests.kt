@@ -10,13 +10,13 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
-import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.ReceivedDatagram
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
@@ -127,14 +127,14 @@ class CoreDatagramReceiveStepTests {
             receiver.close()
             pair.runUntil { parked.isCompleted }
             val closed = assertIs<DatagramReceipt.Closed>(parked.await())
-            assertSame(DatagramCloseReason.Normal, closed.reason)
+            assertIs<End.WeClosed>(closed.end)
             assertFalse(receiver.isOpen)
             val late = payloadOf(1)
             assertSame(DatagramSend.Dropped.Closed, receiver.send(late))
             late.freeIfNeeded()
             assertIs<EdgeEnd.Open>(serverSide.end(), "the connection goes on")
             assertTrue(
-                assertIs<DatagramReceipt.Closed>(receiver.receive { }).reason === DatagramCloseReason.Normal,
+                assertIs<DatagramReceipt.Closed>(receiver.receive { }).end is End.WeClosed,
                 "every later receive is closed",
             )
         }

@@ -15,7 +15,8 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -39,6 +40,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -82,7 +84,8 @@ class SystemTookTheSocketTests {
             delay(200)
             takeEverySocket()
             val closed = assertIs<CopiedReceive.Closed>(withTimeout(10.seconds) { read.await() })
-            assertEquals(DatagramCloseReason.TakenBySystem, closed.reason)
+            assertEquals(LossKind.DestroyedByOs, assertIs<End.Lost>(closed.end).why)
+            assertSame(closed.end, assertIs<CopiedReceive.Closed>(socket.receiveCopied()).end, "and says it again")
             assertFalse(socket.isOpen, "the owner can tell that it must open a new socket")
         }
 

@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 
 /**
  * What a datagram path does with an address it already holds allocates nothing: a [Port] (a value class), a held [IpAddress]
- * compared and hashed, a held [SocketAddress] read. The smallest of several windows must be 0 B. Holds with
+ * compared and hashed, a held [SocketAddress] read, compared and looked up. The smallest of several windows must be 0 B. Holds with
  * `-XX:TieredStopAtLevel=1` too.
  */
 class AddressAllocationTest {
@@ -14,6 +14,9 @@ class AddressAllocationTest {
     private val sameV4: IpAddress = IpAddress("192.0.2.7")
     private val v6: IpAddress = IpAddress("2001:db8::1")
     private val endpoint: SocketAddress = SocketAddress(v6, Port(4433))
+    private val mapped: SocketAddress = SocketAddress(IpAddress("::ffff:192.0.2.7"), Port(4433))
+    private val unmapped: SocketAddress = SocketAddress(v4, Port(4433))
+    private val known: Set<SocketAddress> = setOf(unmapped, endpoint)
     private var sink = 0L
 
     private fun round() {
@@ -24,6 +27,8 @@ class AddressAllocationTest {
             sink += v6.hashCode()
             sink += endpoint.port.number + endpoint.ip.family.ordinal
             if (v4.unmapped() === v4) sink++
+            if (endpoint == mapped) sink++
+            if (mapped in known) sink++
         }
     }
 

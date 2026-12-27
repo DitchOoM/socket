@@ -50,7 +50,10 @@ public sealed interface IpAddress {
     ) : IpAddress {
         override val family: IpFamily get() = IpFamily.V6
 
-        override fun unmapped(): IpAddress = if (hi == 0L && (lo ushr MAPPED_SHIFT) == MAPPED_PREFIX) V4(lo.toInt()) else this
+        /** Whether this is an IPv4 address as IPv6 writes it, `::ffff:a.b.c.d`. */
+        internal val isMapped: Boolean get() = hi == 0L && (lo ushr MAPPED_SHIFT) == MAPPED_PREFIX
+
+        override fun unmapped(): IpAddress = if (isMapped) V4(lo.toInt()) else this
 
         override fun withoutZone(): IpAddress = if (zone == Zone.None) this else V6(hi, lo, Zone.None)
 

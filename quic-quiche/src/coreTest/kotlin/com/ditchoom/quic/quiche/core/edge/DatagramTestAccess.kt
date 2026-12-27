@@ -7,9 +7,9 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.datagram.ConcurrentReceiveException
-import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.DatagramRefusal
 import com.ditchoom.quic.quiche.QuicDatagramRefused
@@ -46,9 +46,9 @@ internal sealed interface SingleDatagramReceive {
         val buffer: PlatformBuffer,
     ) : SingleDatagramReceive
 
-    /** The endpoint answered `Closed` with [reason]: no datagram will arrive. */
+    /** The endpoint answered `Closed` with [end]: no datagram will arrive. */
     class Closed(
-        val reason: DatagramCloseReason,
+        val end: End,
     ) : SingleDatagramReceive
 
     /** Another receive of the endpoint was under way. */
@@ -60,7 +60,7 @@ internal suspend fun CoreDatagramChannel.receiveDatagram(): SingleDatagramReceiv
     try {
         when (val received = receive { it.copy(BufferFactory.Default) }) {
             is DatagramReceipt.Received -> SingleDatagramReceive.Received(received.value)
-            is DatagramReceipt.Closed -> SingleDatagramReceive.Closed(received.reason)
+            is DatagramReceipt.Closed -> SingleDatagramReceive.Closed(received.end)
         }
     } catch (_: ConcurrentReceiveException) {
         SingleDatagramReceive.Overlapped

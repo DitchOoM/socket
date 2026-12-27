@@ -2,8 +2,10 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.udp.linux.socket_if_index
 import com.ditchoom.udp.linux.socket_if_ipv4_be
 import com.ditchoom.udp.linux.socket_mc_join
@@ -15,17 +17,14 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
-import kotlinx.cinterop.toKString
-import platform.posix.errno
 import platform.posix.sockaddr_storage
-import platform.posix.strerror
 
 /**
  * Linux/K-N [MulticastDatagramChannel]. Data plane (`receive`/`send`/`close`/`localAddress`) delegates to
  * an [AnyPeerLinuxDatagramChannel] over the same [fd] (`by base` — a group send is an ordinary
  * addressed `send(groupAddress, payload)`); this class adds the POSIX multicast control plane via
  * the struct-free `socket_mc_*` cinterop shims (see `UdpSockets.def`). Every control op maps a failing
- * `setsockopt` to a typed [MulticastException] carrying `errno`.
+ * `setsockopt` to a [MulticastRefused].
  */
 @ExperimentalDatagramApi
 internal class MulticastLinuxDatagramChannel(
@@ -43,107 +42,73 @@ internal class MulticastLinuxDatagramChannel(
     DropsWhatIsCut by base {
     override val capabilities: DatagramCapabilities = base.capabilities.withMulticast()
 
-    override suspend fun joinGroup(membership: MulticastMembership) = membership(join = true, membership)
+    /** The `ipv6` flag the `socket_mc_*` shims take. */
+    private val v6: Int = if (ipv6) 1 else 0
 
-    override suspend fun leaveGroup(membership: MulticastMembership) = membership(join = false, membership)
+    override suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit> = membership(MulticastOperation.JoinGroup, membership)
+
+    override suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit> = membership(MulticastOperation.LeaveGroup, membership)
 
     private suspend fun membership(
-        join: Boolean,
+        operation: MulticastOperation,
         membership: MulticastMembership,
-    ) {
-        val iface = resolveInterface(membership.networkInterface)
-        val operation = if (join) MulticastOperation.JoinGroup else MulticastOperation.LeaveGroup
-        control(operation, { detail ->
-            if (join) {
-                MulticastException.JoinFailed(membership.group, membership.networkInterface, MulticastFault.Rejected(detail))
-            } else {
-                MulticastException.LeaveFailed(membership.group, membership.networkInterface, MulticastFault.Rejected(detail))
+    ): Outcome<Unit> =
+        control(operation) { fd ->
+            // Asked inside the borrow, not before it: a closed channel is refused ahead of every other answer.
+            if (!membership.isGroupOf(if (ipv6) IpFamily.V6 else IpFamily.V4)) {
+                return@control Outcome.failed(MulticastRefused.Membership.NotAGroup(membership))
             }
-        }) { fd ->
+            val iface = resolveInterface(membership.networkInterface).orReturn { return@control Outcome.failed(it) }
             memScoped {
                 val addr = alloc<sockaddr_storage>()
                 membership.group.writeSockaddr(addr)
                 // Bare reinterpret(): the cinterop C funcs take the def's OWN `sockaddr` (UdpSockets.def has
                 // no headerFilter, so it generates its own type) — let inference pick it, as socket_bind does.
-                if (join) {
-                    socket_mc_join(fd, addr.ptr.reinterpret(), iface.ipv4Be, iface.ifindex)
-                } else {
-                    socket_mc_leave(fd, addr.ptr.reinterpret(), iface.ipv4Be, iface.ifindex)
-                }
+                val result =
+                    if (operation == MulticastOperation.JoinGroup) {
+                        socket_mc_join(fd, addr.ptr.reinterpret(), iface.ipv4Be, iface.ifindex)
+                    } else {
+                        socket_mc_leave(fd, addr.ptr.reinterpret(), iface.ipv4Be, iface.ifindex)
+                    }
+                membershipAnswer(result, membership, operation)
             }
         }
-    }
 
-    override suspend fun setTimeToLive(hops: HopLimitPreference.Hops) {
-        val ttl = hops.value
-        option(MulticastOperation.SetTimeToLive) { fd -> socket_mc_set_ttl(fd, if (ipv6) 1 else 0, ttl) }
-    }
-
-    override suspend fun setLoopback(loopback: MulticastLoopback) {
-        option(MulticastOperation.SetLoopback) { fd ->
-            socket_mc_set_loop(fd, if (ipv6) 1 else 0, if (loopback == MulticastLoopback.Delivered) 1 else 0)
+    override suspend fun setTimeToLive(hops: HopLimitPreference.Hops): Outcome<Unit> =
+        control(MulticastOperation.SetTimeToLive) { fd ->
+            optionAnswer(socket_mc_set_ttl(fd, v6, hops.value), MulticastOperation.SetTimeToLive)
         }
-    }
 
-    override suspend fun setOutboundInterface(networkInterface: MulticastInterface) {
-        val iface = resolveInterface(networkInterface)
-        option(MulticastOperation.SetOutboundInterface) { fd -> socket_mc_set_if(fd, if (ipv6) 1 else 0, iface.ipv4Be, iface.ifindex) }
-    }
+    override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit> =
+        control(MulticastOperation.SetLoopback) { fd ->
+            optionAnswer(socket_mc_set_loop(fd, v6, if (loopback == MulticastLoopback.Delivered) 1 else 0), MulticastOperation.SetLoopback)
+        }
 
-    private suspend fun option(
-        operation: MulticastOperation,
-        syscall: (fd: Int) -> Int,
-    ) = control(operation, { detail -> MulticastException.OptionFailed(operation, detail) }, syscall)
+    override suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit> =
+        control(MulticastOperation.SetOutboundInterface) { fd ->
+            val iface = resolveInterface(networkInterface).orReturn { return@control Outcome.failed(it) }
+            optionAnswer(socket_mc_set_if(fd, v6, iface.ipv4Be, iface.ifindex), MulticastOperation.SetOutboundInterface)
+        }
 
     /**
      * Runs one `socket_mc_*` call on [base]'s descriptor, borrowed through the admission every other user
      * of that descriptor passes. Three outcomes and no fourth: applied, refused because the
      * channel is closed (no syscall ran, so no recycled descriptor number was ever named), or attempted
-     * and failed with an `errno` — read inside the borrow, before anything on the way out can overwrite it.
+     * and failed with an `errno`, read by [call] inside the borrow, before anything on the way out can overwrite it.
      *
      * This class holds no descriptor number of its own: a field copy would be the one user of that
      * number that `close()` could not see coming.
      */
     private suspend fun control(
         operation: MulticastOperation,
-        failed: (detail: PlatformDetail) -> MulticastException,
-        syscall: (fd: Int) -> Int,
-    ) {
+        call: (fd: Int) -> Outcome<Unit>,
+    ): Outcome<Unit> {
         beforeAdmission()
-        val use =
-            base.withDescriptor { fd ->
-                if (syscall(fd) ==
-                    0
-                ) {
-                    Control.Applied
-                } else {
-                    Control.Failed(PlatformDetail.Text(errnoMessage()))
-                }
-            }
-        val outcome =
-            when (use) {
-                LinuxDatagramChannelCore.DescriptorUse.Refused -> Control.Refused
-                is LinuxDatagramChannelCore.DescriptorUse.Ran -> use.value
-            }
-        when (outcome) {
-            Control.Applied -> Unit
-            Control.Refused -> throw MulticastException.ChannelClosed(operation)
-            is Control.Failed -> throw failed(outcome.detail)
+        val use = base.withDescriptor(call)
+        return when (use) {
+            LinuxDatagramChannelCore.DescriptorUse.Refused -> Outcome.failed(MulticastRefused.ChannelClosed(operation))
+            is LinuxDatagramChannelCore.DescriptorUse.Ran -> use.value
         }
-    }
-
-    /** What one control-plane call produced. */
-    private sealed interface Control {
-        /** The `setsockopt` returned 0. */
-        data object Applied : Control
-
-        /** The channel was closed before this call was admitted: no descriptor was named, no syscall ran. */
-        data object Refused : Control
-
-        /** The `setsockopt` ran on this channel's own descriptor and failed; [detail] is its `errno`. */
-        data class Failed(
-            val detail: PlatformDetail,
-        ) : Control
     }
 
     private class ResolvedInterface(
@@ -151,19 +116,23 @@ internal class MulticastLinuxDatagramChannel(
         val ifindex: UInt,
     )
 
-    private fun resolveInterface(iface: MulticastInterface): ResolvedInterface =
+    private fun resolveInterface(iface: MulticastInterface): Outcome<ResolvedInterface> =
         when (iface) {
-            MulticastInterface.Default -> ResolvedInterface(ipv4Be = 0u, ifindex = 0u)
+            MulticastInterface.Default -> Outcome.ok(ResolvedInterface(ipv4Be = 0u, ifindex = 0u))
             is MulticastInterface.ByName -> {
                 val idx = socket_if_index(iface.name)
-                if (idx == 0u) throw MulticastException.NoSuchInterface(iface)
-                ResolvedInterface(ipv4Be = socket_if_ipv4_be(idx), ifindex = idx)
+                if (idx == 0u) Outcome.failed(MulticastRefused.Interface.NotFound(iface)) else named(iface, idx)
             }
-            is MulticastInterface.ByIndex -> {
-                val idx = iface.index.toUInt()
-                ResolvedInterface(ipv4Be = socket_if_ipv4_be(idx), ifindex = idx)
-            }
+            is MulticastInterface.ByIndex -> named(iface, iface.index.value.toUInt())
         }
 
-    private fun errnoMessage(): String = "errno=$errno ${strerror(errno)?.toKString() ?: ""}"
+    /** An IPv4 socket's own option takes an address, and the address 0 is the kernel's word for its default interface, not for the one named here. */
+    private fun named(
+        iface: MulticastInterface,
+        index: UInt,
+    ): Outcome<ResolvedInterface> {
+        val ipv4Be = socket_if_ipv4_be(index)
+        if (index == 0u || (v6 == 0 && ipv4Be == 0u)) return Outcome.failed(MulticastRefused.Interface.NotFound(iface))
+        return Outcome.ok(ResolvedInterface(ipv4Be, index))
+    }
 }
