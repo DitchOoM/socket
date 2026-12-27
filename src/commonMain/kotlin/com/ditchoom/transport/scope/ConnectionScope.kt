@@ -151,14 +151,15 @@ class ConnectionScope private constructor(
 
     /**
      * Takes [owned] onto this owner after it was dialled: its place, which it must [leave] when it ends on its own, or null when
-     * the owner began ending since the open's first check. Then [refuse] answers the open.
+     * the owner began ending since the open's first check. Then the owner never ends it, and [refuse] answers the open. With a place it is
+     * the owner's to end, which may be under way already: whatever its end waits for must run.
      */
     @InternalSocketApi
     fun admit(owned: Owned): Placed? = table.add(owned)
 
     /**
-     * Ends [owned], which [admit] refused, at once, and answers what the open answers: [ScopeEnded]. The owner's own end may
-     * be ending it too, so a transport's end must give way to a second one. Nothing waits for it.
+     * Ends [owned], which [admit] refused, at once, and answers what the open answers: [ScopeEnded]. Nobody else ends it, and nothing
+     * waits for it.
      */
     @InternalSocketApi
     suspend fun refuse(owned: Owned): ScopeEnded {

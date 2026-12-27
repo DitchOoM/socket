@@ -62,7 +62,9 @@ internal class SlotTable(
     /**
      * Holds [owned] in a free slot, or answers null when the owner's end has sealed the table: [owned] is then not held, and
      * nothing will end it for the table. The slot is written before the seal is read; [takeAll] seals before it scans, so an
-     * [add] the scan missed sees the seal, and one that sees no seal is scanned.
+     * [add] the scan missed sees the seal, and one that sees no seal is scanned. Exactly one of the two holds for every [owned]: it is
+     * refused, or it has a place and the owner's end ends it. One that was told both would be ended by the owner while whoever opened it
+     * gave it up, and an end that only its run can tell would never come.
      */
     fun add(owned: Owned): Placed? {
         val slot = popFree().let { if (it >= 0) it else bump.fetchAndAdd(1) }
@@ -71,9 +73,9 @@ internal class SlotTable(
         chunk.slots.storeAt(slot and chunkMask, placed)
         live.fetchAndAdd(1)
         if (!sealed.load()) return placed
-        // The end began: take the slot back unless its scan took it first, in which case the end ends [owned] as well.
-        leave(placed)
-        return null
+        // The end began. Whoever gets the slot decides: taken back here, [owned] is refused; taken by the scan, it is the end's, as one that
+        // came a moment earlier is.
+        return if (leave(placed)) null else placed
     }
 
     /** Frees [held]'s slot because its connection ended on its own. False when the owner's end already took it. */

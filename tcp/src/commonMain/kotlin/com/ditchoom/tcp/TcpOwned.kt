@@ -79,8 +79,8 @@ private class Owing(
 )
 
 /**
- * A TCP connection as its owner holds it. Every end may come twice or at once (a refused open ends the connection while the owner's
- * end may too, and a handler may close it): the first graceful end issues the close, the immediate end resets, and each answers from
+ * A TCP connection as its owner holds it. Every end may come twice or at once (a handler may close it while the owner
+ * ends it): the first graceful end issues the close, the immediate end resets, and each answers from
  * what the connection owed when it began.
  */
 internal class OwnedTcp(

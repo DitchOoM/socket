@@ -35,6 +35,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
@@ -61,6 +62,7 @@ import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
+import com.ditchoom.transport.ScopeEnded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -115,7 +117,7 @@ internal class ServedCore(
     val watch: HttpWatch = HttpWatch.of(transport.watch(), at)
     val session = Session(ServedMachines(this), Limits.Default, Reconnect.Never)
 
-    /** Set by [serve]'s caller side ([close]) and read by the lane: the connection says its goodbye. */
+    /** Set by [serveOn]'s caller side ([close]) and read by the lane: the connection says its goodbye. */
     val closing = AtomicBoolean(false)
 
     /** What the lane saw unanswered when the link ended. */
@@ -135,18 +137,21 @@ internal class ServedCore(
     /** Whether this connection no longer has a place in its owner: it left when it ended (or was never placed). */
     fun leftItsOwner(): Boolean = held.load() === Placement.Nowhere
 
-    /** Puts this connection on [owner]: false when the owner began ending, which closed it at once. */
-    fun takenOnto(owner: ConnectionScope): Boolean {
-        val place = owner.admit(this) ?: return false
+    /**
+     * Puts this connection on [owner] and runs it until its link ends: how it ended, or `ScopeEnded` when the owner began to end first, and
+     * then nothing of it ran. One step, because the owner's end waits for what only the run tells: a connection with a place is always run.
+     */
+    suspend fun serveOn(owner: ConnectionScope): Outcome<ServedConnection> {
+        val place = owner.admit(this) ?: return Outcome.failed(owner.refusal() ?: ScopeEnded(ScopeEnd.ShutdownCalled))
         held.store(Placement.Held(owner, place))
-        return true
+        return Outcome.ok(serve())
     }
 
     /** Runs the session on the transport until its link ends, and answers how it ended. */
-    suspend fun serve(): ServedConnection {
+    private suspend fun serve(): ServedConnection {
         var end: Failure = End.WeFinished
-        watchIdle()
         try {
+            watchIdle()
             end = withContext(pumpOf(options.dispatcher)) { session.runOn(transport).last }
         } catch (e: CancellationException) {
             over.store(Over.Yes(End.Lost(LossKind.Other)))

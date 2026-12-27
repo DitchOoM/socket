@@ -18,10 +18,13 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Replaying
+import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -208,8 +211,7 @@ class Http2ServerHangTest {
                     },
                     owner.onThrow,
                 )
-            assertTrue(core.takenOnto(owner))
-            CoroutineScope(Dispatchers.Unconfined).launch { core.serve() }
+            CoroutineScope(Dispatchers.Unconfined).launch { core.serveOn(owner).let { } }
             val peer = Http2ClientPeer(net.open())
             peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
             peer.request(1, "GET", end = true)
@@ -222,6 +224,29 @@ class Http2ServerHangTest {
             assertTrue(core.leftItsOwner(), "the connection left its owner")
         }
 
+    // The owner's end asks between the connection's place and its session's first look: the end waits for the run, which must tell it.
+    @Test
+    fun anEndAskedBeforeTheSessionLooksIsToldByTheRunThatFollows() =
+        runTest {
+            for (how in listOf(Shutdown.Immediate, Shutdown.Graceful(30.seconds))) {
+                val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+                val ending = CompletableDeferred<ShutdownReport>()
+                val net = VirtualTransport(VirtualClock())
+                val asksWhenBegun =
+                    object : Transport by net {
+                        override fun replay(): Replaying {
+                            CoroutineScope(Dispatchers.Unconfined).launch { ending.complete(owner.shutdown(how)) }
+                            assertTrue(!ending.isCompleted, "$how: the connection has its place, so the end waits for its run")
+                            return net.replay()
+                        }
+                    }
+                val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
+                val served = owner.serveHttp2(asksWhenBegun, options) { respond(ok()) }
+                assertTrue(served.fold({ true }, { false }), "$how: it ran, and its run answered")
+                assertTrue(ending.isCompleted, "$how: the owner's end came back")
+            }
+        }
+
     // A graceful end whose asker was cancelled while it waited for the link: the connection must still leave its owner when the link ends.
     @Test
     fun aGracefulEndCancelledWhileItWaitsStillLeavesTheOwnerWhenTheLinkEnds() =
@@ -231,8 +256,7 @@ class Http2ServerHangTest {
             val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
             val core =
                 ServedCore(net, options, { respond(ok()) { write { writeText("held back by the window") } } }, owner.onThrow)
-            assertTrue(core.takenOnto(owner))
-            CoroutineScope(Dispatchers.Unconfined).launch { core.serve() }
+            CoroutineScope(Dispatchers.Unconfined).launch { core.serveOn(owner).let { } }
             val peer = Http2ClientPeer(net.open())
             peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
             peer.request(1, "GET", end = true)

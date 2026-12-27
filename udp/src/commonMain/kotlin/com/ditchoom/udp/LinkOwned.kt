@@ -111,8 +111,8 @@ internal interface UdpBody {
 }
 
 /**
- * One datagram socket (a link, or a `UdpSocket` channel) as its owner holds it. Every end may come twice or at once (a refused open
- * ends it while the owner's end may too, and the app may close it): the first end that gets in does the work, a later one answers
+ * One datagram socket (a link, or a `UdpSocket` channel) as its owner holds it. Every end may come twice or at once (the app
+ * may close it while the owner ends it): the first end that gets in does the work, a later one answers
  * [OwnedEnd.Clean]. The graceful end sends what is queued and then closes; the immediate end drops the queue and closes, and says how
  * many datagrams per peer it dropped.
  *

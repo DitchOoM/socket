@@ -76,9 +76,7 @@ public suspend fun ConnectionScope.serveHttp2(
     onRequest: suspend Http2ServerExchange.() -> Responded,
 ): Outcome<ServedConnection> {
     refusal()?.let { return Outcome.failed(it) }
-    val core = ServedCore(transport, options, onRequest, onThrow)
-    if (!core.takenOnto(this)) return Outcome.failed(refusal() ?: ScopeEnded(ScopeEnd.ShutdownCalled))
-    return Outcome.ok(core.serve())
+    return ServedCore(transport, options, onRequest, onThrow).serveOn(this)
 }
 
 /**
@@ -230,8 +228,7 @@ internal class ServedServer(
         serving.launch {
             listener.serve(group = { sockets }) {
                 val transport = this.transport(config)
-                val core = ServedCore(transport, options, handler, onThrow)
-                if (core.takenOnto(members)) core.serve().let { }
+                ServedCore(transport, options, handler, onThrow).serveOn(members).let { }
             }
         }
     }

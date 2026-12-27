@@ -34,7 +34,7 @@ import kotlin.time.Duration
 /**
  * A QUIC connection as its owner holds it: the owner ends it through [QuicConnection.closeAs], so a close the owner asks for
  * is told as the owner's, and what it left undelivered is the connection's own [QuicUnfinished]. Every end may come twice
- * (a refused open ends the connection while the owner's end may too); the connection's close is one close, and a later call
+ * (the app closes the connection while the owner ends it); the connection's close is one close, and a later call
  * answers the same report.
  */
 internal class OwnedQuic(

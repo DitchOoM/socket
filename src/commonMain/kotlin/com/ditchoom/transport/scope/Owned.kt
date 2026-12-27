@@ -13,8 +13,8 @@ import kotlin.time.Duration
  * What an owner needs of a connection, server, link or pool it owns. Each transport implements it for its own connections
  * (TCP, QUIC, the datagram link, the HTTP pool); the owner never learns what they are. The owner calls these on its own
  * background scope, never from a read, a write or a handler, and each call answers what it left undelivered in the
- * transport's own `Unfinished` type. Each end may be called more than once, also at the same time (a refused open ends the
- * connection while the owner's end may too): the first one does the work, a later one answers [OwnedEnd.Clean].
+ * transport's own `Unfinished` type. Each end may be called more than once, also at the same time (the app closes the
+ * connection while the owner ends it): the first one does the work, a later one answers [OwnedEnd.Clean].
  */
 @InternalSocketApi
 interface Owned {

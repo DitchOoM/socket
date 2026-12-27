@@ -39,8 +39,9 @@ private class Stub(
 /**
  * The owner's registry against its own end: connections arrive and leave while the end scans. [Validate]: no slot is held
  * by two connections at once, the end never takes one twice, a connection that was taken or left is never both, a
- * connection the table accepted and did not give back is always in what the end took (so the end ends it), and nothing is
- * accepted once the end has finished its scan.
+ * connection the table accepted and did not give back is always in what the end took (so the end ends it), one it refused is
+ * never in it (whoever opened it gave it up, and the end would wait for a connection nobody runs), and nothing is accepted
+ * once the end has finished its scan.
  *
  * [CheckThenAddModel] is the control: it reads the seal before it writes its slot, so a connection can pass the check, the
  * end can seal and scan, and the connection lands in a slot nobody ends. It MUST fail.
@@ -53,14 +54,20 @@ abstract class RegistryModel {
     protected val taken = ConcurrentHashMap.newKeySet<Any>()
     protected val scanned = AtomicBoolean()
 
+    /** Answered as not held: whoever opened it gives it up. */
+    private val refused = ConcurrentLinkedQueue<Owned>()
+
     /** Could not leave because the end's scan took it: must be in [taken] once the scan has returned. */
     private val pendingTaken = ConcurrentLinkedQueue<Any>()
 
     @Operation
     fun open() {
         val afterScan = scanned.get()
-        val accepted = add()
-        if (accepted != null) {
+        val owned = Stub()
+        val accepted = add(owned)
+        if (accepted == null) {
+            refused += owned
+        } else {
             if (afterScan) problems += "accepted after the end's scan finished"
             unsettled += accepted
         }
@@ -82,7 +89,9 @@ abstract class RegistryModel {
         scanned.set(true)
     }
 
-    protected abstract fun add(): Any?
+    protected abstract fun add(owned: Owned): Any?
+
+    protected abstract fun ownedBy(placed: Any): Owned
 
     protected abstract fun leave(placed: Any): Boolean
 
@@ -92,6 +101,8 @@ abstract class RegistryModel {
     fun everyAcceptedOneIsLeftOrTaken() {
         check(problems.isEmpty()) { "$problems" }
         if (scanned.get()) check(pendingTaken.all { it in taken }) { "a connection that could not leave was not taken either" }
+        val endedAnyway = refused.toSet()
+        check(taken.none { ownedBy(it) in endedAnyway }) { "refused and taken: the end waits for a connection its opener gave up" }
         if (scanned.get()) {
             val missed = unsettled.filter { it !in taken }
             check(missed.isEmpty()) { "${missed.size} accepted but neither left nor taken: nobody would end them" }
@@ -103,7 +114,9 @@ class SlotTableModel : RegistryModel() {
     // Two slots a chunk: the model walks chunk growth and the free list with a few connections.
     private val table = SlotTable(chunkShift = 1)
 
-    override fun add(): Any? = table.add(Stub())
+    override fun add(owned: Owned): Any? = table.add(owned)
+
+    override fun ownedBy(placed: Any): Owned = (placed as Placed).owned
 
     override fun leave(placed: Any): Boolean = table.leave(placed as Placed)
 
@@ -116,10 +129,16 @@ class CheckThenAddModel : RegistryModel() {
     private val bump = AtomicInteger()
     private val slots = AtomicReferenceArray<Any?>(16)
 
-    override fun add(): Any? {
+    private class Held(
+        val owned: Owned,
+    )
+
+    override fun ownedBy(placed: Any): Owned = (placed as Held).owned
+
+    override fun add(owned: Owned): Any? {
         if (sealed.get()) return null
         val slot = bump.getAndIncrement()
-        val placed = Any()
+        val placed = Held(owned)
         slots.set(slot, placed)
         return placed
     }
