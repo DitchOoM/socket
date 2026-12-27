@@ -7,6 +7,8 @@ package sample
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.CallTracking
 import com.ditchoom.http.client.HttpBindingApi
 import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.HttpResponse
@@ -14,8 +16,10 @@ import com.ditchoom.http.client.Route
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.call.ReplaySafety
+import kotlin.Int
 import kotlin.Long
 import kotlin.OptIn
+import kotlin.String
 import kotlin.Suppress
 
 /**
@@ -36,9 +40,27 @@ private class FeedApiImpl(
     segment(id)
   }.readLent { read() }
 
+  override suspend fun <T> photo(
+    id: Long,
+    track: CallTracking,
+    read: suspend HttpResponse.() -> T,
+  ): HttpResult<T> = http.call(route2_photo, track) {
+    path("/photos/")
+    segment(id)
+  }.readLent { read() }
+
+  override suspend fun photos(page: Int, track: CallTracking): HttpResult<String> = http.call(route3_photos, track) {
+    path("/photos")
+    query("page", page.toLong())
+  }.readResult(Bodies.Text)
+
   private companion object {
     public val route0_export: Route = Route(Method.Get, ReplaySafety.Safe)
 
     public val route1_logs: Route = Route(Method.Get, ReplaySafety.Safe)
+
+    public val route2_photo: Route = Route(Method.Get, ReplaySafety.Safe)
+
+    public val route3_photos: Route = Route(Method.Get, ReplaySafety.Safe)
   }
 }

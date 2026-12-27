@@ -117,21 +117,29 @@ public class HttpOrigin internal constructor(
      *
      * [build] runs in place, once. However it is left before its end (a field that is refused, an encoder that throws, a cancelled caller, a
      * `return`), what the call held goes back to the client. The answer is for one read, at once: a request nobody
-     * reads is not sent, and what it holds never goes back to the client.
+     * reads is not sent, and what it holds never goes back to the client. [track] is told what the call does, from before [build] on.
      */
     @HttpBindingApi
     public inline fun call(
         route: Route,
+        track: CallTracking = CallTracking.Default,
         build: RequestBuilding.() -> Unit,
     ): BuiltRequest {
-        val exchange = begin(route)
+        val exchange = begin(route, track)
         exchange.building { RequestBuilding(exchange).build() }
         return BuiltRequest(exchange)
     }
 
     /** Begins a call of [route]: a pooled exchange, to be filled in [building] and then read. */
     @PublishedApi
-    internal fun begin(route: Route): Exchange = caller.begin(route, origin)
+    internal fun begin(
+        route: Route,
+        track: CallTracking = CallTracking.Default,
+    ): Exchange {
+        val exchange = caller.begin(route, origin)
+        if (track !== CallTracking.Default) exchange.followedBy(track.follow(clock))
+        return exchange
+    }
 
     override fun toString(): String = "HttpOrigin($origin, ${caller.layers.size} interceptors)"
 }

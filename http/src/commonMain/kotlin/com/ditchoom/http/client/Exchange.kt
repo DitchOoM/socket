@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, InternalOutcomeApi::class)
 
 package com.ditchoom.http.client
 
@@ -23,6 +23,7 @@ import com.ditchoom.http.Silent
 import com.ditchoom.http.Status
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.valueBytes
 import com.ditchoom.io.Begins
@@ -32,11 +33,11 @@ import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.anotherLinkMayDo
+import com.ditchoom.outcome.passes
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.TransferProgress
@@ -66,6 +67,9 @@ internal inline fun Exchange.building(build: () -> Unit) {
     try {
         build()
         built()
+    } catch (e: Throwable) {
+        threw(e)
+        throw e
     } finally {
         // Nothing is kept across [build] to know it by: a caller that waits in there has no larger frame for it.
         dropUnbuilt()
@@ -126,7 +130,10 @@ internal class Exchange(
     internal var versions: Versions = settings.versions
         private set
     private var redirects: Redirects = settings.redirects
-    private var tracking: CallProgress = CallProgress.Off
+
+    /** Who is told what the call does; [CallMeter.Off] when nobody is. */
+    internal var tracking: CallMeter = CallMeter.Off
+        private set
 
     /** How long the call may see no progress, in nanoseconds; 0 for no limit. */
     private var silence = settings.silence.nanos()
@@ -206,6 +213,10 @@ internal class Exchange(
         step = Built.Whole
     }
 
+    /** The application's code threw [error] as the request was built, or its caller was cancelled there. */
+    @PublishedApi
+    internal fun threw(error: Throwable): Unit = tracking.threw(error)
+
     /** [building] was left. */
     @PublishedApi
     internal fun dropUnbuilt() {
@@ -215,8 +226,15 @@ internal class Exchange(
 
     /** No attempt was made and nobody reads this: its memory goes back, and no other call has it. */
     private fun neverSent() {
+        // No connection had it: nobody else writes its counters.
+        tracking.over(NOTHING_MORE)
         core.exchanges.drop(this)
         dispose()
+    }
+
+    /** [meter] is told what this call does, from before its request is built. */
+    internal fun followedBy(meter: CallMeter) {
+        tracking = meter
     }
 
     internal fun begin(
@@ -237,7 +255,7 @@ internal class Exchange(
         silence = settings.silence.nanos()
         resend = core.resend
         refusals = RefusalKept.Start
-        tracking = CallProgress.Off
+        tracking = CallMeter.Off
         last = HopEnd.NotMade
         acted = false
         answeredStatus = 0
@@ -248,7 +266,7 @@ internal class Exchange(
     internal fun asks(
         versions: Versions,
         redirects: Redirects,
-        tracking: CallProgress,
+        tracking: CallMeter,
         silence: Silence = settings.silence,
     ) {
         this.versions = versions
@@ -392,21 +410,34 @@ internal class Exchange(
         withHead: Boolean,
         declared: Map<Int, DeclaredStatus<Any>>,
     ): Any {
+        val told = if (isWritten()) CallMeter.Off else tracking
+        val came = resultedOf(withHead, declared)
+        if (told !== CallMeter.Off) told.answered(came as HttpResultOr<*, *>)
+        return came
+    }
+
+    /** Whether something writes the request's content beside the call, which is over only with that: [Writing] tells how it ended. */
+    private fun isWritten(): Boolean = draft.content is RequestContent.Written
+
+    private fun resultedOf(
+        withHead: Boolean,
+        declared: Map<Int, DeclaredStatus<Any>>,
+    ): Any {
         val named = answeredStatus
         // What an interceptor named for its own answer wins over the status of an attempt it did not use.
         val status = if (named != 0) named else answeredWith()
         val sent = acted
         val succeeded = result is CallResult.Ok<*>
-        if (status == 0) return unansweredResultOf(take(), sent)
-        if (status in 200..299 && !withHead && succeeded) return plainSuccessOf(take(), status)
+        if (status == 0) return unansweredResultOf(taken(), sent)
+        if (status in 200..299 && !withHead && succeeded) return plainSuccessOf(taken(), status)
         if (named == 0 && status in 200..299 && last === HopEnd.Cut && !succeeded && !answers.wasTooLarge) {
-            return answers.incomplete(reception).also { take().let { } }
+            return answers.incomplete(reception).also { taken().let { } }
         }
-        // The head is read from the attempt, which take() gives back to its pool.
+        // The head is read from the attempt, which taken() gives back to its pool.
         val head = if (named != 0) namedHead(named) else answers.headOf(reception)
         val read = answers.declaredValue
         val chain = journey.chain
-        return httpResultOf(take(), head, withHead, declared, read, chain)
+        return httpResultOf(taken(), head, withHead, declared, read, chain)
     }
 
     /** The status of the last attempt when a final head came, whole or cut after it; 0 when none did. */
@@ -432,6 +463,7 @@ internal class Exchange(
                 attire()
             } catch (e: Throwable) {
                 // A step is the application's code, and nothing was sent.
+                tracking.threw(e)
                 neverSent()
                 throw e
             }
@@ -469,7 +501,7 @@ internal class Exchange(
                 }
                 if (reception.packing !== Packing.None) answers.result(reception, decoder) else answers.read(reception, decoder)
             } catch (e: Throwable) {
-                unread()
+                unread(e)
                 throw e
             }
         return true
@@ -489,7 +521,7 @@ internal class Exchange(
                     Stage.Refused -> result
                 }
         } catch (e: Throwable) {
-            unread()
+            unread(e)
             throw e
         }
     }
@@ -498,18 +530,28 @@ internal class Exchange(
      * The call is over and nobody reads its answer: an interceptor, a step or a stage threw, or its caller was cancelled, before any attempt,
      * in one or between two. Whatever had begun for the caller's block is left, and what the call holds goes back.
      */
-    private fun unread() {
+    private fun unread(why: Throwable) {
         giveUpLent()
         answers.dropUnpacked()
+        tracking.threw(why)
         // Of an attempt that ended, the content is the call's: one that was left gave it up.
         if (life.isOver) reception.releaseContent()
         result = NO_RESULT
         recycle()
     }
 
-    /** The call's answer; the exchange goes back to its pool. */
+    /** The call's answer as an outcome, which whoever follows it is told; the exchange goes back to its pool. */
     @PublishedApi
     internal fun take(): Outcome<Any> {
+        val told = tracking
+        if (told === CallMeter.Off) return taken()
+        val status = if (answeredStatus != 0) answeredStatus else answeredWith()
+        val answer = taken()
+        told.answered(answer, status)
+        return answer
+    }
+
+    private fun taken(): Outcome<Any> {
         val answered = result
         result = NO_RESULT
         recycle()
@@ -541,18 +583,21 @@ internal class Exchange(
 
     // ── Attempt ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** Sent again whatever the method when the server did not act on it; when replay-safe if it may have, or never heard. */
+    /**
+     * Sent again whatever the method when the server did not act on it; when replay-safe if it may have, or never heard, and only when that is
+     * known to pass: the kind says it, and nothing here goes by the kind alone.
+     */
     override fun repeat(why: Failure): Repeat =
         when (why) {
-            is NotProcessed -> Repeat.Always
+            // The last hop. Another run is the call's own request again, so what a server may have acted on before it (the POST that a
+            // redirect answered) would be done twice.
+            is NotProcessed -> if (acted) Repeat.WhenSafe else Repeat.Always
             // Went silent after the request left: the server may be acting on it still; asking again is the application's word.
-            is Silent -> Repeat.Never
-            // A failure whose own facts say the same call fails the same way (a peer's alert about our certificate, say) is not tried again.
-            is Unavailable -> if (why is FailureFacts && why.retry === FailureFacts.Retry.NotAsIs) Repeat.Never else Repeat.WhenSafe
-            is End.ByUs -> Repeat.Never
-            is End.Lost -> if (why.retry === FailureFacts.Retry.Transient) Repeat.WhenSafe else Repeat.Never
+            is Silent, is End.ByUs -> Repeat.Never
+            is End.Lost -> if (why.anotherLinkMayDo) Repeat.WhenSafe else Repeat.Never
+            // Another connection may do better, whatever this one ended with.
             is End.ByPeer, is End.Broke -> Repeat.WhenSafe
-            is Rejected -> Repeat.Never
+            else -> if (why.kind.passes) Repeat.WhenSafe else Repeat.Never
         }
 
     /**
@@ -575,12 +620,15 @@ internal class Exchange(
             ran = GAVE_UP
             return attempts().also { ran = it }
         } finally {
+            // Its interceptors have it again: to answer, or to wait and run it once more. A success is on its way to the caller.
+            if (ran !is CallResult.Ok<*>) tracking.waits(CallWord.FOR_APP)
             if (life.endRun()) giveBack()
         }
     }
 
     /** Another run is the call's own request again, wherever redirects had led the one before. */
     private fun again() {
+        tracking.waits(CallWord.FOR_APP)
         journey.restart()
         draft.restart()
     }
@@ -806,7 +854,11 @@ internal class Exchange(
         if (on !is Carrier) return false
         if (!reception.isReusable) carry(freshReception(), draft.content)
         reception.silenceNs = silence
+        val shared = on is SharedConnection
+        tracking.placed(if (on is SharedConnection) on.connection.version else HttpVersion.Http11, shared, reception.hasContent)
         val turn = reception.begin(id.raw, lease.token)
+        val sends = draft.content
+        if (sends is RequestContent.Whole) tracking.sendsAgain(sends.bytes.remaining().toLong())
         if (on.place(reception, turn, lease.token)) return true
         reception.notPlaced()
         on.unplaced(lease.token)
@@ -819,7 +871,15 @@ internal class Exchange(
         return newReception().also { reception = it }
     }
 
-    private fun newReception(): Reception = Reception(state, buffers, maxContent) { leave() }
+    private fun newReception(): Reception =
+        Reception(state, buffers, maxContent) {
+            // Under interceptors the call may go on: how it ends is told where it does.
+            if (bound === this) {
+                tracking.cancelled()
+                tracking.over(CALLER_LEFT)
+            }
+            leave()
+        }
 
     /** Waits for the place [place] took: on the lane, the response's end, or the session's, resumes [cont]. */
     @PublishedApi
@@ -900,7 +960,7 @@ internal class Exchange(
     }
 
     /** How far the content lent has come. */
-    internal fun download(): TransferProgress = if (tracking === CallProgress.Off) content.progress() else tracking.download
+    internal fun download(): TransferProgress = if (tracking === CallMeter.Off) content.progress() else tracking.download
 
     private fun giveUpLent() {
         val to = delivery
@@ -934,6 +994,7 @@ internal class Exchange(
             readOn(content)
         } else {
             leave()
+            tracking.over(CALLER_LEFT)
         }
         journey.close()
     }
@@ -962,6 +1023,7 @@ internal class Exchange(
 
     private fun giveBack() {
         // An attempt the caller left may still be read by its lane, and a run may have outlived its call: never pooled again.
+        tracking.over(lastEnd())
         if (!life.isOver) {
             journey.close()
             if (life.hasLeft) return reception.discard()
@@ -970,8 +1032,7 @@ internal class Exchange(
         }
         lease.over()
         journey.close()
-        tracking.over(NOTHING_MORE)
-        tracking = CallProgress.Off
+        tracking = CallMeter.Off
         reception.rest()
         draft.rest()
         decoder = Bodies.Discard
@@ -981,6 +1042,14 @@ internal class Exchange(
         writing = Writing.Not
         core.exchanges.giveBack(this)
     }
+
+    /** How the call's transfers ended, for its counters: as the answer it was given did, or left, or with none. */
+    private fun lastEnd(): End =
+        when (last) {
+            HopEnd.Answered, HopEnd.Cut -> reception.end.asEnd()
+            HopEnd.Left -> CALLER_LEFT
+            HopEnd.Begun, HopEnd.Unanswered, HopEnd.NotMade, HopEnd.NotProcessed, is HopEnd.NoConnection -> NOTHING_MORE
+        }
 
     override fun toString(): String = "Exchange($draft, $reception)"
 
@@ -1015,6 +1084,7 @@ internal class Exchange(
 
         /** A call that ended with no connection's say in it. */
         val NOTHING_MORE: End = End.WeFinished
+        val CALLER_LEFT: End = End.WeReset(EndCode.None)
         val BUSY = Busy(HttpBusy.Connections)
     }
 }

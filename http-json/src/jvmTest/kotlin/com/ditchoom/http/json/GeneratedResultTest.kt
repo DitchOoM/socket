@@ -11,6 +11,9 @@ import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.SuccessStatus
 import com.ditchoom.http.api.WithHead
+import com.ditchoom.http.client.CallProgress
+import com.ditchoom.http.client.CallState
+import com.ditchoom.http.client.CallTracking
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.answered
 import com.ditchoom.http.client.http
@@ -25,6 +28,7 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
@@ -32,6 +36,7 @@ import kotlinx.serialization.json.Json
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -172,6 +177,26 @@ class GeneratedResultTest {
             assertIs<RetryHint.After>(hint)
             assertEquals(5.seconds, hint.delay)
             assertEquals(RetryHint.Unstated, (api.item(12) as HttpResult.ServerError.ServiceUnavailable).retryAfter)
+        }
+
+    @Test
+    fun aGeneratedMethodTellsWhatItsCallDoes() =
+        runBlocking {
+            for ((id, status) in listOf(7L to 200, 9L to 404, 12L to 503)) {
+                val ended = CompletableDeferred<Pair<CallProgress, CallState>>()
+                val first = AtomicReference<CallState>()
+                val track =
+                    CallTracking.Default.onState { call, state ->
+                        first.compareAndSet(null, state)
+                        if (state is CallState.Ended) ended.complete(call to state)
+                    }
+                api.followed(id, track).let { }
+                val (call, end) = ended.await()
+                assertEquals(CallState.Queued.ForApp, first.get())
+                assertEquals(Status(status), assertIs<CallState.Ended.Completed>(end).status)
+                assertEquals(1, call.attempts)
+            }
+            assertIs<HttpResult.Success<Item>>(api.followed(7)).let { }
         }
 
     @Test

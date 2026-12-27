@@ -23,6 +23,8 @@ internal class MethodModel(
     val body: BodyModel?,
     /** The `suspend HttpResponse.() -> T` parameter a 2xx answer is lent to (the method returns `HttpResult<T>`), or null for a decoded answer. */
     val stream: KSValueParameter?,
+    /** The `CallTracking` parameter that is told what the call does, or null when the method has none. */
+    val track: KSValueParameter?,
     val returns: ReturnModel,
     val safe: Boolean,
     val staticFields: List<Pair<String, String>>,

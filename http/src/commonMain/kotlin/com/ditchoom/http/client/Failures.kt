@@ -19,7 +19,10 @@ public object HttpBusy {
     /** Every connection of the origin was lent for as long as [PoolLimits.wait] allows. */
     public val Connections: BusyKind = BusyKind(0x4854_0001)
 
-    /** Every stream an HTTP/2 connection may run (the peer's and our concurrent-stream limits) was running for as long as `Http2Options.slotWait` allows. */
+    /**
+     * The call never had a stream: every one its connection may run (the peer's and our concurrent-stream limits) was running for as long as
+     * `Http2Options.slotWait` or [PoolLimits.wait] allows, or the server allowed none for as long as [Silence] does. Nothing of it was sent.
+     */
     public val Streams: BusyKind = BusyKind(0x4854_0002)
 }
 

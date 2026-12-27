@@ -14,6 +14,7 @@ import com.ditchoom.http.api.StaticHeader
 import com.ditchoom.http.api.StatusCode
 import com.ditchoom.http.api.UnprocessableContent
 import com.ditchoom.http.api.WithHead
+import com.ditchoom.http.client.CallTracking
 import com.ditchoom.http.client.HttpResponse
 import com.ditchoom.outcome.Outcome
 import kotlinx.serialization.Serializable
@@ -86,6 +87,13 @@ interface ResultApi {
     @Get("items/{id}")
     suspend fun itemOr(
         @Path id: Long,
+    ): HttpResultOr<Item, ItemRefused>
+
+    /** As [itemOr], and [track] is told what the call does. */
+    @Get("items/{id}")
+    suspend fun followed(
+        @Path id: Long,
+        track: CallTracking = CallTracking.Default,
     ): HttpResultOr<Item, ItemRefused>
 
     @Get("ping")

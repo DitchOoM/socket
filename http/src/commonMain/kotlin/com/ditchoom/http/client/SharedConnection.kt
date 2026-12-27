@@ -70,6 +70,10 @@ internal class SharedConnection(
     private val idleSince = AtomicLong(born)
     private val reaping = AtomicInt(0)
 
+    /** How many of its calls have their stream, and when, in the server's time, the last one gave it back. */
+    private val running = AtomicInt(0)
+    private val ranUntil = AtomicLong(0)
+
     /** Whether it carried a call that is over. */
     private val carried = AtomicInt(0)
 
@@ -80,6 +84,18 @@ internal class SharedConnection(
     fun idleNanos(): Long = if (answered.load() == 0) Pool.FRESH else ages.now().raw - idleSince.load()
 
     fun answeredOne() = answered.store(1)
+
+    fun streamBegan() = running.addAndFetch(1).let { }
+
+    fun streamOver() {
+        // The time first: who finds none running reads it.
+        ranUntil.store(connection.peersTime(clock.now()).raw)
+        running.addAndFetch(-1).let { }
+    }
+
+    fun hasStreams(): Boolean = running.load() != 0
+
+    fun streamsUntil(): Long = ranUntil.load()
 
     /** Whether it can take one more call now: one that can take none ever again is retired. */
     private fun fit(): Taken {
@@ -272,6 +288,9 @@ internal class SharedCall(
         object Started : Wait
 
         object TooLong : Wait
+
+        /** Its stream came as its time was up: some of the request may have gone out before the reset. */
+        object StartedLate : Wait
     }
 
     private val begun = AtomicReference<Begun>(Begun.NotYet)
@@ -300,6 +319,14 @@ internal class SharedCall(
 
     override fun givesRoom(): Boolean = on.connection.givesRoom()
 
+    override fun needsStream(): Boolean = wait.load() === Wait.Open
+
+    override fun othersRun(): Boolean = on.hasStreams()
+
+    override fun othersRanUntil(): Long = on.streamsUntil()
+
+    override fun noStreamCame() = waitedTooLong()
+
     override fun contentReady() {
         val now = begun.load()
         if (now is Begun.Is) now.call.contentReady()
@@ -312,8 +339,10 @@ internal class SharedCall(
     // ── the lane ─────────────────────────────────────────────────────────────────────────────────────────────────
 
     override fun started() {
-        wait.compareAndSet(Wait.Open, Wait.Started).let { }
+        on.streamBegan()
+        if (!wait.compareAndSet(Wait.Open, Wait.Started)) wait.store(Wait.StartedLate)
         unbound()
+        reception.started(turn)
     }
 
     override fun requestMoved() = reception.moved(turn)
@@ -332,6 +361,8 @@ internal class SharedCall(
         end: End,
         trailers: Fields,
     ) {
+        // A connection that only says that the call was given up: it had no stream, so nothing of it was sent.
+        if (wait.load() === Wait.TooLong) return notProcessed(BUSY)
         val complete = end == End.PeerFinished && reception.status != 0
         if (complete) on.answeredOne()
         if (!complete) {
@@ -345,8 +376,20 @@ internal class SharedCall(
     override fun notProcessed(why: Failure) {
         reception.cutByEnd(turn, headSent = false, contentSent = 0)
         on.wasCut(reception, End.WeFinished)
-        over(Reception.O_NOT_PROCESSED, if (wait.load() === Wait.TooLong) BUSY else why)
+        over(Reception.O_NOT_PROCESSED, if (gaveUpWaiting()) BUSY else why)
     }
+
+    private fun gaveUpWaiting(): Boolean =
+        when (wait.load()) {
+            Wait.TooLong, Wait.StartedLate -> true
+            Wait.Open, Wait.Started -> false
+        }
+
+    private fun hadStream(): Boolean =
+        when (wait.load()) {
+            Wait.Started, Wait.StartedLate -> true
+            Wait.Open, Wait.TooLong -> false
+        }
 
     private fun over(
         outcome: Int,
@@ -356,6 +399,7 @@ internal class SharedCall(
         reception.settle(turn, outcome, end)
         val into = reception.begun
         val caller = reception.finish(turn)
+        if (hadStream()) on.streamOver()
         // The connection first, the caller last: its next call finds this stream free.
         on.giveBack()
         caller.resume(Unit)

@@ -147,7 +147,7 @@ internal class Http3Race(
         var end: RaceEnd = RaceEnd.Closed
         makings.scope.startOwed(begins = Begins.WhileActive, work = {
             end =
-                coroutineScope { decide(async { quic.dialled() }, async(start = CoroutineStart.LAZY) { tcp() }) }
+                coroutineScope { decide(async { quic.dialled(CallMeter.Off) }, async(start = CoroutineStart.LAZY) { tcp() }) }
         }) {
             now.compareAndSet(race, Now.None).let { }
             race.end.complete(end)

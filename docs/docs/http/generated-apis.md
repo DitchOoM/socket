@@ -95,6 +95,26 @@ Credentials, retries and interceptors belong to the server you give it (`http.at
 [One server with its own credentials](./client.md#one-server-with-its-own-credentials). How much of a failed answer is kept is the client's
 setting (`HttpSettings.withEvidence`).
 
+### Following a call
+
+A method that has a parameter of the type `CallTracking` tells it [what the call does](./transfer-progress.md#what-a-call-is-doing). It needs no annotation, and with a default
+value nobody has to pass it:
+
+```kotlin
+import com.ditchoom.http.api.Get
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.api.Path
+import com.ditchoom.http.client.CallTracking
+
+interface PhotoApi {
+    @Get("photos/{id}")
+    suspend fun photo(@Path id: Long, track: CallTracking = CallTracking.Default): HttpResult<String>
+}
+
+suspend fun load(photos: PhotoApi, id: Long, show: (String) -> Unit): HttpResult<String> =
+    photos.photo(id, CallTracking.Default.onState { _, state -> show("$state") })
+```
+
 A method for a big answer takes a block: `suspend fun <T> export(read: suspend HttpResponse.() -> T): HttpResult<T>`. See
 [Slow consumers](./slow-consumers.md).
 

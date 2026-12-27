@@ -236,7 +236,7 @@ class LateEventTest {
             val conn = ex.lease.on as Conn
             val r = Reception(o.pool.state, BufferFactory.managed(), 1024)
             val content = LentContent(BufferFactory.managed(), VirtualClock())
-            r.serve(Delivery.ToBlock(content), CallProgress.Off, Redirects.Off)
+            r.serve(Delivery.ToBlock(content), CallMeter.Off, Redirects.Off)
             val over = r.begin(0L, ex.lease.token)
             r.settle(over, Reception.O_ENDED, End.WeFinished)
             r.finish(over).let { }

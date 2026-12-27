@@ -109,6 +109,89 @@ class SilentConnectionTest {
             rig.cut()
         }
 
+    /** A connection to a server that allows one stream, which a call with no limit has; the one that waits for it is answered. */
+    private suspend fun TestScope.taken(rig: ClientRig): Pair<Http2Peer, Deferred<HttpResult<String>>> {
+        val first = call(rig)
+        val peer = peer(rig, A, Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1)
+        peer.head(1, end = true)
+        runCurrent()
+        first.await().success()
+        poll(rig, Silence.Off).let { }
+        val waits = call(rig)
+        assertEquals(1, peer.wrote(Http2Peer.HEADERS).size - 1, "one runs, the other waits")
+        return peer to waits
+    }
+
+    @Test
+    fun aDeadServerIsNoticedWhileACallOnlyWaitsForAStream() =
+        runTest {
+            val rig = ClientRig()
+            val (dark, waits) = taken(rig)
+            // Nothing but the connection's own timer moves it: no call gives up, and nobody asks for its output.
+            rig.net(A).advance(10.seconds.inWholeNanoseconds)
+            runCurrent()
+            assertTrue(!waits.isCompleted, "it was never sent: the server's silence is not its end")
+            assertEquals(1, rig.net(A).dials, "a server that lives answers within a second")
+            rig.net(A).advance(1.seconds.inWholeNanoseconds)
+            runCurrent()
+            val alive = peer(rig, A)
+            assertEquals(1, dark.wrote(Http2Peer.PING).size)
+            assertEquals(2, rig.net(A).dials)
+            alive.head(1, end = true)
+            runCurrent()
+            waits.await().success()
+            rig.cut()
+        }
+
+    /** The last one of the line takes with it whom the connection would have asked for. */
+    @Test
+    fun aCallThatNoStreamCameForAsksWhetherTheServerIsThereAsItLeaves() =
+        runTest {
+            val rig = ClientRig()
+            val first = call(rig)
+            val dark = peer(rig, A, Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1)
+            dark.hello(Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 0)
+            dark.head(1, end = true)
+            runCurrent()
+            first.await().success()
+            val starved = call(rig)
+            // The client's clock alone: the call is before the connection's own timer.
+            pass(rig, 10.seconds)
+            assertIs<HttpResult.NotSent>(starved.await())
+            assertEquals(1, dark.wrote(Http2Peer.PING).size)
+            val next = call(rig)
+            pass(rig, 1.seconds)
+            val alive = peer(rig, A)
+            assertEquals(2, rig.net(A).dials)
+            alive.head(1, end = true)
+            runCurrent()
+            next.await().success()
+            rig.cut()
+        }
+
+    @Test
+    fun aServerThatOnlyTakesItsTimeAnswersThePingAndTheCallWaitsOn() =
+        runTest {
+            val rig = ClientRig()
+            val (slow, waits) = taken(rig)
+            pass(rig, 10.seconds)
+            slow.pong(slow.wrote(Http2Peer.PING).single())
+            runCurrent()
+            repeat(28) {
+                rig.net(A).advance(10.seconds.inWholeNanoseconds)
+                runCurrent()
+            }
+            assertTrue(slow.wrote(Http2Peer.PING).isEmpty(), "once in five minutes, or servers that count PINGs end the connection")
+            assertTrue(!waits.isCompleted)
+            slow.head(3, end = true)
+            runCurrent()
+            slow.head(5, end = true)
+            runCurrent()
+            waits.await().success()
+            assertEquals(1, rig.net(A).dials)
+            rig.cut()
+        }
+
     @Test
     fun aServerThatStillSaysSomethingToOthersIsNotSuspected() =
         runTest {

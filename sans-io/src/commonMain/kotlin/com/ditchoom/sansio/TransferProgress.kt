@@ -3,7 +3,7 @@ package com.ditchoom.sansio
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
-import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 
 /**
@@ -127,7 +127,10 @@ public class TransferProgress internal constructor(
     /** Bytes of a download that arrived. */
     public val received: ByteCount get() = meter.receivedBytes().bytes
 
-    /** The whole size when declared. Set once, when it is known (a response's size is known with its head). */
+    /**
+     * The whole size when declared, from when it is known (a response's size is known with its head). A transfer that begins again (an HTTP
+     * request sent again) counts again, and its total grows by as much.
+     */
     public val total: TransferTotal get() = meter.totalKnown()
 
     /** What is left to move: [total] less the bytes moved, [TransferTotal.Unknown] while [total] is. */
@@ -168,14 +171,30 @@ public class TransferProgress internal constructor(
 public class TransferMeter internal constructor(
     private val board: TransferBoard,
 ) : Queued {
-    private val sent = AtomicLong(0L)
-    private val acked = AtomicLong(0L)
-    private val tracksAcks = AtomicReference<Acked>(Acked.NotTracked)
-    private val received = AtomicLong(0L)
-    private val total = AtomicReference<TransferTotal>(TransferTotal.Unknown)
-    private val state = AtomicReference<TransferState>(TransferState.Moving)
+    // One writer each: a volatile field, no object of its own.
+    @Volatile
+    private var sent = 0L
+
+    @Volatile
+    private var acked = 0L
+
+    @Volatile
+    private var tracksAcks: Acked = Acked.NotTracked
+
+    @Volatile
+    private var received = 0L
+
+    @Volatile
+    private var total: TransferTotal = TransferTotal.Unknown
+
+    @Volatile
+    private var state: TransferState = TransferState.Moving
+
+    @Volatile
+    private var called: TransferCallback = TransferCallback.NotSet
+
+    // The loop and a subscriber both take it.
     private val change = AtomicReference<TransferChange>(NoChange)
-    private val called = AtomicReference<TransferCallback>(TransferCallback.NotSet)
 
     // The board's list of meters that moved this pass: [Idle] when not on it, else the next on it.
     internal var next: Queued = Idle
@@ -185,33 +204,33 @@ public class TransferMeter internal constructor(
 
     /** The connection took [n] more bytes of the upload. Loop only. */
     public fun sent(n: Long) {
-        sent.store(sent.load() + n)
+        sent += n
         moved()
     }
 
     /** The peer acknowledged [n] more bytes of the upload (a protocol that reports it). Loop only. */
     public fun acked(n: Long) {
         // Acked is a value read by the app: this allocation is the report of a protocol that acks, never of one that does not.
-        acked.store(acked.load() + n)
-        tracksAcks.store(ACKS_COUNTED)
+        acked += n
+        tracksAcks = ACKS_COUNTED
         moved()
     }
 
     /** [n] more bytes of the download arrived. Loop only. */
     public fun received(n: Long) {
-        received.store(received.load() + n)
+        received += n
         moved()
     }
 
-    /** The size is declared: [bytes]. Once, before or as the first bytes move. Loop only. */
+    /** The size is declared: [bytes], before or as the first bytes move; again, larger, when the content is sent again and counts again. Loop only. */
     public fun declared(bytes: Long) {
-        total.store(TransferTotal.Known(bytes.bytes))
+        total = TransferTotal.Known(bytes.bytes)
     }
 
     /** The transfer ended with [end]; its last callback is queued. Only the first end counts. Loop only. */
     public fun over(end: End) {
-        if (state.load() is TransferState.Over) return
-        state.store(TransferState.Over(end))
+        if (state is TransferState.Over) return
+        state = TransferState.Over(end)
         queue()
     }
 
@@ -225,23 +244,23 @@ public class TransferMeter internal constructor(
         board.head = this
     }
 
-    internal fun sentBytes(): Long = sent.load()
+    internal fun sentBytes(): Long = sent
 
-    internal fun receivedBytes(): Long = received.load()
+    internal fun receivedBytes(): Long = received
 
-    internal fun ackedBytes(): Acked = if (tracksAcks.load() === Acked.NotTracked) Acked.NotTracked else Acked.Bytes(acked.load().bytes)
+    internal fun ackedBytes(): Acked = if (tracksAcks === Acked.NotTracked) Acked.NotTracked else Acked.Bytes(acked.bytes)
 
-    internal fun totalKnown(): TransferTotal = total.load()
+    internal fun totalKnown(): TransferTotal = total
 
-    internal fun stateNow(): TransferState = state.load()
+    internal fun stateNow(): TransferState = state
 
-    internal fun callbackNow(): TransferCallback = called.load()
+    internal fun callbackNow(): TransferCallback = called
 
     internal fun subscribe(c: TransferChange): Subscribed = confirm(c, install(c))
 
     // Step one of a subscription: the callback is visible to the loop.
     internal fun install(c: TransferChange): TransferChange {
-        called.store(TransferCallback.Active)
+        called = TransferCallback.Active
         change.store(c)
         return c
     }
@@ -252,16 +271,16 @@ public class TransferMeter internal constructor(
         c: TransferChange,
         installed: TransferChange,
     ): Subscribed {
-        val s = state.load()
+        val s = state
         if (s !is TransferState.Over) return Subscribed.Live
         if (!change.compareAndSet(installed, NoChange)) return Subscribed.Live
-        called.store(TransferCallback.NotSet)
+        called = TransferCallback.NotSet
         return Subscribed.TooLate(s.end)
     }
 
     // The pass ended: tell the callback once for this pass. Loop only.
     internal fun deliver() {
-        val over = state.load() is TransferState.Over
+        val over = state is TransferState.Over
         // The end claims the callback, so a subscriber racing the end learns exactly whether it will be called.
         val c = if (over) change.exchange(NoChange) else change.load()
         if (c === NoChange) return
@@ -269,10 +288,10 @@ public class TransferMeter internal constructor(
             c.changed(progress)
         } catch (e: Throwable) {
             change.store(NoChange)
-            called.store(TransferCallback.Threw(e))
+            called = TransferCallback.Threw(e)
             return
         }
-        if (over) called.store(TransferCallback.Done)
+        if (over) called = TransferCallback.Done
     }
 
     override fun toString(): String = "TransferMeter($progress)"

@@ -136,12 +136,13 @@ internal class SharedSeat(
     /**
      * Waits for a connection that takes calls: the one there is, once it gave the sign of life it is asked for, the dial under way, or one
      * begun here; one that was given up is waited out, and dialled again. A suspect connection whose time is up is not given up: a dial is
-     * begun beside it, and whichever is ready first takes the calls (a late sign of life ends the dial).
+     * begun beside it, and whichever is ready first takes the calls (a late sign of life ends the dial). [told] hears which it waits for.
      */
-    suspend fun dialled(): Came {
+    suspend fun dialled(told: CallMeter): Came {
         while (true) {
             when (val at = now.load()) {
-                is Now.On ->
+                is Now.On -> {
+                    if (at.connection.connection.standing is ConnectionStanding.Suspect) told.waits(CallWord.FOR_CONNECTION)
                     when (at.connection.settled()) {
                         Taken.Got -> return Came.Up
                         Taken.Gone -> now.compareAndSet(at, Now.Vacant).let { }
@@ -150,24 +151,29 @@ internal class SharedSeat(
                             val next = Now.Dialling(Beside.Suspect(at.connection))
                             if (now.compareAndSet(at, next)) {
                                 begin(next)
-                                if (next.join()) return awaited(next)
+                                if (next.join()) return awaited(next, told)
                             }
                         }
                         Taken.NotNow -> Unit
                     }
-                is Now.Dialling -> if (at.join()) return awaited(at) else at.job.await().join()
+                }
+                is Now.Dialling -> if (at.join()) return awaited(at, told) else at.job.await().join()
                 Now.Vacant -> {
                     val next = Now.Dialling(Beside.Nothing)
                     if (now.compareAndSet(at, next)) {
                         begin(next)
-                        if (next.join()) return awaited(next)
+                        if (next.join()) return awaited(next, told)
                     }
                 }
             }
         }
     }
 
-    private suspend fun awaited(dialling: Now.Dialling): Came {
+    private suspend fun awaited(
+        dialling: Now.Dialling,
+        told: CallMeter,
+    ): Came {
+        told.waits(CallWord.CONNECTING)
         try {
             return dialling.came.await()
         } finally {

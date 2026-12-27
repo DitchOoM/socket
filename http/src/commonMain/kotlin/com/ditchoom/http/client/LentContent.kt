@@ -76,7 +76,7 @@ internal class LentContent(
 
     /** The declared length; [UNDECLARED] when the response does not say its length. */
     private val declared = AtomicLong(UNDECLARED)
-    private val counting = AtomicReference<CallProgress>(CallProgress.Off)
+    private val counting = AtomicReference<CallMeter>(CallMeter.Off)
     private val reporting = AtomicInt(0)
 
     // ── the lane ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -99,7 +99,7 @@ internal class LentContent(
         // Only the lane writes it.
         arrived.store(arrived.load() + piece.size.inWholeBytes)
         inbox.deliver(piece)
-        if (counting.load() !== CallProgress.Off) report()
+        if (counting.load() !== CallMeter.Off) report()
     }
 
     fun trailers(fields: Fields) {
@@ -114,7 +114,7 @@ internal class LentContent(
     fun ended(end: End) {
         // The counters first: once the end is told, the caller may be on its next call.
         val counted = counting.load()
-        if (counted !== CallProgress.Off) {
+        if (counted !== CallMeter.Off) {
             report()
             counted.over(end)
         }
@@ -147,8 +147,8 @@ internal class LentContent(
     /** The counters of a content nobody was tracking, made when the block first asks: they begin with what came already. */
     fun progress(): TransferProgress {
         val now = counting.load()
-        if (now !== CallProgress.Off) return now.download
-        val made = CallProgress()
+        if (now !== CallMeter.Off) return now.download
+        val made = CallMeter()
         val all = declared.load()
         if (all != UNDECLARED) made.downloads(all.bytes)
         counting.store(made)
@@ -188,7 +188,7 @@ internal class LentContent(
         state = State.Clean
         arrived.store(0)
         declared.store(UNDECLARED)
-        counting.store(CallProgress.Off)
+        counting.store(CallMeter.Off)
         return true
     }
 

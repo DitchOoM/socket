@@ -20,6 +20,7 @@ import com.ditchoom.http.h3.H3Wire
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.bootstrapClient
 import com.ditchoom.http.h3.clientUniIds
+import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.uniSinks
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
@@ -37,6 +38,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -100,15 +102,17 @@ class Http3LaneStreamLimitTest {
                                 .Settings(emptyList()),
                         ),
                 )
+                val over = CompletableDeferred<Unit>()
                 val wires = List(3) { PushedStream() }
                 val connection =
                     FakeQuicConnection(
                         ArrayDeque(uniSinks(*clientUniIds)),
                         incoming =
-                            listOf(
-                                com.ditchoom.http.h3
-                                    .peerStream(3, control),
-                            ),
+                            flow {
+                                emit(peerStream(3, control))
+                                // The connection lives until the test is over: an open that waits for credit ends with it.
+                                over.await()
+                            },
                         bidi = ArrayDeque(wires.mapIndexed { i, wire -> FakeStream(4L * i, wire) }),
                     )
                 connection.limitBidiStreamsTo(1)
@@ -146,6 +150,7 @@ class Http3LaneStreamLimitTest {
                     http3.close(com.ditchoom.transport.Shutdown.Immediate)
                     // The peer's control stream is the connection's life: its end lets the connection's scope finish.
                     control.finish()
+                    over.complete(Unit).let { }
                 }
             }
         }

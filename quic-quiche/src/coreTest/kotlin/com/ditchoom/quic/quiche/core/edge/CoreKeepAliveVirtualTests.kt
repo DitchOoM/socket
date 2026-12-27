@@ -56,6 +56,22 @@ class CoreKeepAliveVirtualTests {
             assertTrue(pair.sentBy(End.Client, from).isNotEmpty(), "a ping went out once the interval of silence passed")
         }
 
+    /** A call that only waits for a stream has no limit of its own while others run: the connection must not be kept by pings nobody answers. */
+    @Test
+    fun keepaliveDoesNotHoldAConnectionWhosePeerIsGone() =
+        VirtualPair.with(
+            options.withKeepAlive((KeepAlivePolicy.Every.of(500.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy),
+        ) { pair ->
+            pair.accept().let { }
+            pair.runFor(1.seconds)
+            pair.link.impair(End.Client) { drop(probability = 1.0) }
+            val from = pair.now()
+            pair.runUntil(within = idle * 3) { pair.client.connection.end() is EdgeEnd.Ended }
+            assertIs<ConnEnd.IdleTimeout>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
+            assertTrue(pair.sentBy(End.Client, from).size > 1, "it pinged on, and that did not count as life")
+            assertTrue(pair.now() - from <= (idle + 500.milliseconds).inWholeNanoseconds, "one ping restarts the timer, no later one does")
+        }
+
     @Test
     fun withoutKeepaliveAnIdleConnectionSendsNothingAndEndsAtItsIdleTimeout() =
         VirtualPair.with(options) { pair ->

@@ -42,9 +42,132 @@ public final class com/ditchoom/http/client/BuiltRequest {
 	public final synthetic fun unbox-impl ()Lcom/ditchoom/http/client/Exchange;
 }
 
+public abstract interface class com/ditchoom/http/client/CallChange {
+	public abstract fun changed (Lcom/ditchoom/http/client/CallProgress;Lcom/ditchoom/http/client/CallState;)V
+}
+
+public abstract interface class com/ditchoom/http/client/CallConnection {
+}
+
+public abstract interface class com/ditchoom/http/client/CallConnection$Carries : com/ditchoom/http/client/CallConnection {
+	public abstract fun getVersion-oZG0mM8 ()I
+}
+
+public final class com/ditchoom/http/client/CallConnection$New : com/ditchoom/http/client/CallConnection$Carries {
+	public fun getVersion-oZG0mM8 ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/client/CallConnection$None : com/ditchoom/http/client/CallConnection {
+	public static final field INSTANCE Lcom/ditchoom/http/client/CallConnection$None;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/client/CallConnection$Reused : com/ditchoom/http/client/CallConnection$Carries {
+	public fun getVersion-oZG0mM8 ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/client/CallProgress {
+	public final fun getAttempts ()I
+	public final fun getCallback ()Lcom/ditchoom/sansio/TransferCallback;
+	public final fun getConnection ()Lcom/ditchoom/http/client/CallConnection;
+	public final fun getDownload ()Lcom/ditchoom/sansio/TransferProgress;
+	public final fun getElapsed-UwyO8pc ()J
+	public final fun getState ()Lcom/ditchoom/http/client/CallState;
+	public final fun getStateSince-UwyO8pc ()J
+	public final fun getUpload ()Lcom/ditchoom/sansio/TransferProgress;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/client/CallState {
+}
+
+public abstract interface class com/ditchoom/http/client/CallState$Ended : com/ditchoom/http/client/CallState {
+}
+
+public final class com/ditchoom/http/client/CallState$Ended$Cancelled : com/ditchoom/http/client/CallState$Ended {
+	public static final field INSTANCE Lcom/ditchoom/http/client/CallState$Ended$Cancelled;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/client/CallState$Ended$Completed : com/ditchoom/http/client/CallState$Ended {
+	public final fun getStatus-kktcdmY ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/client/CallState$Ended$Failed : com/ditchoom/http/client/CallState$Ended {
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/client/CallState$Ended$Threw : com/ditchoom/http/client/CallState$Ended {
+	public final fun getError ()Ljava/lang/Throwable;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/client/CallState$InFlight : com/ditchoom/http/client/CallState {
+}
+
+public abstract interface class com/ditchoom/http/client/CallState$InFlight$AwaitingResponse : com/ditchoom/http/client/CallState$InFlight {
+}
+
+public final class com/ditchoom/http/client/CallState$InFlight$AwaitingResponse$Head : com/ditchoom/http/client/CallState$InFlight$AwaitingResponse {
+	public static final field INSTANCE Lcom/ditchoom/http/client/CallState$InFlight$AwaitingResponse$Head;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/client/CallState$InFlight$Connecting : com/ditchoom/http/client/CallState$InFlight {
+}
+
+public final class com/ditchoom/http/client/CallState$InFlight$Connecting$Dialling : com/ditchoom/http/client/CallState$InFlight$Connecting {
+	public static final field INSTANCE Lcom/ditchoom/http/client/CallState$InFlight$Connecting$Dialling;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/client/CallState$InFlight$Downloading : com/ditchoom/http/client/CallState$InFlight {
+}
+
+public final class com/ditchoom/http/client/CallState$InFlight$Downloading$Content : com/ditchoom/http/client/CallState$InFlight$Downloading {
+	public static final field INSTANCE Lcom/ditchoom/http/client/CallState$InFlight$Downloading$Content;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/client/CallState$InFlight$Downloading$WhileUploading : com/ditchoom/http/client/CallState$InFlight$Downloading {
+	public static final field INSTANCE Lcom/ditchoom/http/client/CallState$InFlight$Downloading$WhileUploading;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/client/CallState$InFlight$Uploading : com/ditchoom/http/client/CallState$InFlight {
+}
+
+public final class com/ditchoom/http/client/CallState$InFlight$Uploading$Content : com/ditchoom/http/client/CallState$InFlight$Uploading {
+	public static final field INSTANCE Lcom/ditchoom/http/client/CallState$InFlight$Uploading$Content;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/client/CallState$Queued : com/ditchoom/http/client/CallState {
+}
+
+public final class com/ditchoom/http/client/CallState$Queued$ForApp : com/ditchoom/http/client/CallState$Queued {
+	public static final field INSTANCE Lcom/ditchoom/http/client/CallState$Queued$ForApp;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/client/CallState$Queued$ForConnection : com/ditchoom/http/client/CallState$Queued {
+	public static final field INSTANCE Lcom/ditchoom/http/client/CallState$Queued$ForConnection;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/client/CallState$Queued$ForStream : com/ditchoom/http/client/CallState$Queued {
+	public static final field INSTANCE Lcom/ditchoom/http/client/CallState$Queued$ForStream;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/client/CallTracking {
 	public static final field Companion Lcom/ditchoom/http/client/CallTracking$Companion;
 	public final fun onDownload (Lcom/ditchoom/sansio/TransferChange;)Lcom/ditchoom/http/client/CallTracking;
+	public final fun onState (Lcom/ditchoom/http/client/CallChange;)Lcom/ditchoom/http/client/CallTracking;
 	public final fun onUpload (Lcom/ditchoom/sansio/TransferChange;)Lcom/ditchoom/http/client/CallTracking;
 	public fun toString ()Ljava/lang/String;
 }
@@ -151,6 +274,7 @@ public final class com/ditchoom/http/client/Exchange : com/ditchoom/sansio/call/
 	public final fun startLent ()Z
 	public final fun submit (Lkotlinx/coroutines/CancellableContinuation;)V
 	public final fun take-XNpLhso ()Ljava/lang/Object;
+	public final fun threw (Ljava/lang/Throwable;)V
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -231,8 +355,10 @@ public final class com/ditchoom/http/client/HttpContent$Whole : com/ditchoom/htt
 }
 
 public final class com/ditchoom/http/client/HttpOrigin {
-	public final fun begin (Lcom/ditchoom/http/client/Route;)Lcom/ditchoom/http/client/Exchange;
-	public final fun call-1Lb4wK4 (Lcom/ditchoom/http/client/Route;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/http/client/Exchange;
+	public final fun begin (Lcom/ditchoom/http/client/Route;Lcom/ditchoom/http/client/CallTracking;)Lcom/ditchoom/http/client/Exchange;
+	public static synthetic fun begin$default (Lcom/ditchoom/http/client/HttpOrigin;Lcom/ditchoom/http/client/Route;Lcom/ditchoom/http/client/CallTracking;ILjava/lang/Object;)Lcom/ditchoom/http/client/Exchange;
+	public final fun call-NORYQNU (Lcom/ditchoom/http/client/Route;Lcom/ditchoom/http/client/CallTracking;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/http/client/Exchange;
+	public static synthetic fun call-NORYQNU$default (Lcom/ditchoom/http/client/HttpOrigin;Lcom/ditchoom/http/client/Route;Lcom/ditchoom/http/client/CallTracking;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/http/client/Exchange;
 	public final fun getBuffers ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getCaller ()Lcom/ditchoom/http/client/Caller;
 	public final fun getClock ()Lcom/ditchoom/sansio/Clock;
@@ -334,29 +460,40 @@ public final class com/ditchoom/http/client/HttpSettings$Companion {
 public final class com/ditchoom/http/client/HttpVerbsKt {
 	public static final fun delete (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/http/Url;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun delete (Lcom/ditchoom/http/client/HttpClient;Ljava/lang/String;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun delete-h_1g8Lk (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun delete-TVjFUcM (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun delete-TVjFUcM$default (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun get (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/http/Url;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun get (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/http/Url;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun get (Lcom/ditchoom/http/client/HttpClient;Ljava/lang/String;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun get (Lcom/ditchoom/http/client/HttpClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun get-h_1g8Lk (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun get-h_1g8Lk (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun get-TVjFUcM (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun get-TVjFUcM (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/CallTracking;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun get-TVjFUcM$default (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun get-TVjFUcM$default (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/CallTracking;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun head (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/http/Url;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun head (Lcom/ditchoom/http/client/HttpClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun head-h_1g8Lk (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun openPlain-l3akN0w (Lcom/ditchoom/http/client/Caller;Ljava/lang/String;Lcom/ditchoom/http/Origin;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun head-TVjFUcM (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/CallTracking;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun head-TVjFUcM$default (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/CallTracking;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun notSent (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/http/client/CallTracking;)Lcom/ditchoom/http/api/HttpResult;
+	public static final fun notSent (Lcom/ditchoom/http/client/HttpOrigin;Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/http/client/CallTracking;)Lcom/ditchoom/http/api/HttpResult;
+	public static final fun openPlain-QKIF_kU (Lcom/ditchoom/http/client/Caller;Ljava/lang/String;Lcom/ditchoom/http/Origin;Ljava/lang/String;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun openPlain-QKIF_kU$default (Lcom/ditchoom/http/client/Caller;Ljava/lang/String;Lcom/ditchoom/http/Origin;Ljava/lang/String;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun patch (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/http/Url;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun patch (Lcom/ditchoom/http/client/HttpClient;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun patch-TVjFUcM (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun patch-41mQtwM (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun patch-41mQtwM$default (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun post (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/http/Url;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun post (Lcom/ditchoom/http/client/HttpClient;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun post-TVjFUcM (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun post-41mQtwM (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun post-41mQtwM$default (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun put (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/http/Url;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun put (Lcom/ditchoom/http/client/HttpClient;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun put-TVjFUcM (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun put-41mQtwM (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun put-41mQtwM$default (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun send (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/http/client/HttpRequest;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun send$default (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/http/client/HttpRequest;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun send-Ix2PaN4 (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun send-ZFuNcaY (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun send-ZFuNcaY$default (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/http/client/LentResponse : com/ditchoom/http/client/HttpResponse, com/ditchoom/http/client/OpenedCall, com/ditchoom/io/ReceiveStream {
@@ -374,6 +511,7 @@ public final class com/ditchoom/http/client/LentResponse : com/ditchoom/http/cli
 	public final fun hasWriter ()Z
 	public final fun left ()V
 	public final fun ran ()V
+	public final fun threw (Ljava/lang/Throwable;)V
 	public fun trailers ()Lcom/ditchoom/http/Trailers;
 }
 

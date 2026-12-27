@@ -129,6 +129,7 @@ class ProcessorTest {
                     package sample
 
                     import com.ditchoom.http.api.*
+                    import com.ditchoom.http.client.CallTracking
                     import com.ditchoom.http.client.HttpResponse
 
                     @OptIn(com.ditchoom.http.ExperimentalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
@@ -138,6 +139,12 @@ class ProcessorTest {
 
                         @Get("logs/{id}")
                         suspend fun <T> logs(@Path id: Long, read: suspend HttpResponse.() -> T): HttpResult<T>
+
+                        @Get("photos/{id}")
+                        suspend fun <T> photo(@Path id: Long, track: CallTracking, read: suspend HttpResponse.() -> T): HttpResult<T>
+
+                        @Get("photos")
+                        suspend fun photos(@Query page: Int, track: CallTracking = CallTracking.Default): HttpResult<String>
                     }
                     """.trimIndent(),
                 "Use.kt" to
@@ -145,11 +152,19 @@ class ProcessorTest {
                     package sample
 
                     import com.ditchoom.http.api.HttpResult
+                    import com.ditchoom.http.client.CallTracking
                     import com.ditchoom.http.client.HttpOrigin
 
                     @OptIn(com.ditchoom.http.ExperimentalHttpApi::class, com.ditchoom.io.ExperimentalIoApi::class)
                     // What an application writes: the block runs on a 2xx only, and reads the content in place.
                     suspend fun size(http: HttpOrigin): HttpResult<Int> = FeedApi(http).logs(7) { head.status.code }
+
+                    @OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+                    suspend fun page(http: HttpOrigin, show: (String) -> Unit): HttpResult<String> {
+                        val track = CallTracking.Default.onState { call, state -> show("${'$'}state, ${'$'}{call.attempts}") }
+                        FeedApi(http).photos(1).let { }
+                        return FeedApi(http).photos(2, track)
+                    }
                     """.trimIndent(),
             )
         assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
@@ -181,6 +196,23 @@ class ProcessorTest {
             interface A { @Get("a") suspend fun <T> a(read: suspend HttpResponse.() -> T): Outcome<String> }
             """.trimIndent(),
             "a reads its answer in read: it is `fun <T> ...(read: suspend HttpResponse.() -> T): HttpResult<T>`",
+        )
+
+    @Test
+    fun twoTrackingsOrOneThatMayBeNullAreRefused() =
+        assertRejected(
+            """
+            package sample
+            import com.ditchoom.http.api.*
+            import com.ditchoom.http.client.CallTracking
+            import com.ditchoom.outcome.Outcome
+            interface A {
+                @Get("a") suspend fun a(one: CallTracking, two: CallTracking): Outcome<String>
+                @Get("b") suspend fun b(track: CallTracking?): Outcome<String>
+            }
+            """.trimIndent(),
+            "only one CallTracking per method",
+            "a CallTracking cannot be null",
         )
 
     @Test

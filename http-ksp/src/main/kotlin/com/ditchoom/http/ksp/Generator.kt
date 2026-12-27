@@ -241,7 +241,12 @@ internal object Generator {
         }
         f.returns(fn.returnType!!.toTypeName())
         // An inline block: what is thrown while the request is said gives the exchange back.
-        f.addCode("return http.call(%N) {\n⇥", routeName)
+        val track = m.track
+        if (track == null) {
+            f.addCode("return http.call(%N) {\n⇥", routeName)
+        } else {
+            f.addCode("return http.call(%N, %N) {\n⇥", routeName, track.name!!.asString())
+        }
         val byHole = m.parameters.filter { it.place == Place.Path || it.place == Place.RawPath }.associateBy { it.name }
         for (part in m.template) {
             when (part) {

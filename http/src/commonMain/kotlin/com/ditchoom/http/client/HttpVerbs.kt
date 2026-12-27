@@ -8,6 +8,7 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Url
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.outcome.Failure
 
 // The verbs of a client and of one of its origins. Each is one line over the same call; what they do not cover is an [HttpRequest].
 
@@ -25,7 +26,8 @@ internal suspend fun Caller.openPlain(
     method: Method,
     to: Origin,
     target: RequestTarget,
-): OpenedCall = open(method, to, target, Asked.Nothing, CallTracking.Default)
+    track: CallTracking = CallTracking.Default,
+): OpenedCall = open(method, to, target, Asked.Nothing, track)
 
 /** GET [url]: a 2xx's content as [decoder] reads it, any other answer as its own case. */
 @ExperimentalHttpApi
@@ -135,6 +137,22 @@ public suspend inline fun <T> HttpClient.head(
     read: HttpResponse.() -> T,
 ): HttpResult<T> = caller.open(HttpRequest.of(Method.Head, url), CallTracking.Default).reading(read)
 
+/** The result of a call that a codec's module cannot send, because of [why]; [track] is told that it is over. */
+@ExperimentalHttpApi
+@InternalHttpApi
+public fun HttpClient.notSent(
+    why: Failure,
+    track: CallTracking,
+): HttpResult<Nothing> = caller.notSent(why, track)
+
+/** As [HttpClient.notSent], of a call on this origin. */
+@ExperimentalHttpApi
+@InternalHttpApi
+public fun HttpOrigin.notSent(
+    why: Failure,
+    track: CallTracking,
+): HttpResult<Nothing> = caller.notSent(why, track)
+
 /** One call on this origin, whatever its method: what a codec's module builds its verbs on. */
 @ExperimentalHttpApi
 @InternalHttpApi
@@ -143,58 +161,66 @@ public suspend fun <T : Any> HttpOrigin.send(
     target: RequestTarget,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(method, origin, target, Asked.content(content), decoder, CallTracking.Default)
+    track: CallTracking = CallTracking.Default,
+): HttpResult<T> = caller.whole(method, origin, target, Asked.content(content), decoder, track)
 
-/** GET [target] on this origin. */
+/** GET [target] on this origin; [track] is told what the call does, through the origin's interceptors too. */
 @ExperimentalHttpApi
 public suspend fun <T : Any> HttpOrigin.get(
     target: RequestTarget,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Get, origin, target, Asked.Nothing, decoder, CallTracking.Default)
+    track: CallTracking = CallTracking.Default,
+): HttpResult<T> = caller.whole(Method.Get, origin, target, Asked.Nothing, decoder, track)
 
-/** DELETE [target] on this origin. */
+/** DELETE [target] on this origin, told to [track]. */
 @ExperimentalHttpApi
 public suspend fun <T : Any> HttpOrigin.delete(
     target: RequestTarget,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Delete, origin, target, Asked.Nothing, decoder, CallTracking.Default)
+    track: CallTracking = CallTracking.Default,
+): HttpResult<T> = caller.whole(Method.Delete, origin, target, Asked.Nothing, decoder, track)
 
-/** POST [content] to [target] on this origin. */
+/** POST [content] to [target] on this origin, told to [track]. */
 @ExperimentalHttpApi
 public suspend fun <T : Any> HttpOrigin.post(
     target: RequestTarget,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Post, origin, target, Asked.content(content), decoder, CallTracking.Default)
+    track: CallTracking = CallTracking.Default,
+): HttpResult<T> = caller.whole(Method.Post, origin, target, Asked.content(content), decoder, track)
 
-/** PUT [content] to [target] on this origin. */
+/** PUT [content] to [target] on this origin, told to [track]. */
 @ExperimentalHttpApi
 public suspend fun <T : Any> HttpOrigin.put(
     target: RequestTarget,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Put, origin, target, Asked.content(content), decoder, CallTracking.Default)
+    track: CallTracking = CallTracking.Default,
+): HttpResult<T> = caller.whole(Method.Put, origin, target, Asked.content(content), decoder, track)
 
-/** PATCH [content] to [target] on this origin. */
+/** PATCH [content] to [target] on this origin, told to [track]. */
 @ExperimentalHttpApi
 public suspend fun <T : Any> HttpOrigin.patch(
     target: RequestTarget,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Patch, origin, target, Asked.content(content), decoder, CallTracking.Default)
+    track: CallTracking = CallTracking.Default,
+): HttpResult<T> = caller.whole(Method.Patch, origin, target, Asked.content(content), decoder, track)
 
-/** GET [target] on this origin, and runs [read] on a 2xx as it arrives (see [HttpClient.send]). */
+/** GET [target] on this origin, and runs [read] on a 2xx as it arrives (see [HttpClient.send]), told to [track]. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public suspend inline fun <T> HttpOrigin.get(
     target: RequestTarget,
+    track: CallTracking = CallTracking.Default,
     read: HttpResponse.() -> T,
-): HttpResult<T> = caller.openPlain(Method.Get, origin, target).reading(read)
+): HttpResult<T> = caller.openPlain(Method.Get, origin, target, track).reading(read)
 
 /** HEAD [target] on this origin, which has no content: [read] sees the head of a 2xx, `head.toHead(BufferFactory.managed())` keeps it. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public suspend inline fun <T> HttpOrigin.head(
     target: RequestTarget,
+    track: CallTracking = CallTracking.Default,
     read: HttpResponse.() -> T,
-): HttpResult<T> = caller.openPlain(Method.Head, origin, target).reading(read)
+): HttpResult<T> = caller.openPlain(Method.Head, origin, target, track).reading(read)

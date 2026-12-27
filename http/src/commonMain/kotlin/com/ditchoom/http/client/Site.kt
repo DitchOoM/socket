@@ -10,6 +10,7 @@ import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.Unsupported
+import com.ditchoom.http.VersionNotSpoken
 import com.ditchoom.http.Versions
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Droppable
@@ -117,7 +118,14 @@ internal class Site(
     }
 
     /** A TCP connection to the origin, dialled when there is none. */
-    private suspend fun overTcp(): Came = if (learns === Learns.ByAssumption || knowsHttp11()) Came.Http11 else picked.dialled()
+    private suspend fun overTcp(): Came =
+        if (learns === Learns.ByAssumption ||
+            knowsHttp11()
+        ) {
+            Came.Http11
+        } else {
+            picked.dialled(CallMeter.Off)
+        }
 
     private sealed interface Http3Seat {
         object None : Http3Seat
@@ -246,13 +254,20 @@ internal class Site(
             state.waiting.add(call)
             val came =
                 try {
-                    withinWait { seat.dialled() }
+                    withinWait { seat.dialled(into.tracking) }
                 } finally {
                     state.waiting.remove(call)
                 }
             when (came) {
                 Came.Up -> if (seat.tryTake(into)) return Acquired.Got
-                Came.Http11 -> return if (mayUse11(into.versions)) Acquired.Elsewhere else Acquired.Refused(Unsupported(HttpVersion.Http2))
+                Came.Http11 -> return if (mayUse11(
+                        into.versions,
+                    )
+                ) {
+                    Acquired.Elsewhere
+                } else {
+                    Acquired.Refused(VersionNotSpoken(HttpVersion.Http2))
+                }
                 Came.TooSlow -> return Acquired.Busy
                 Came.Closed, Came.NotYet -> {
                     state.refused.add(call)
@@ -274,6 +289,7 @@ internal class Site(
             if (state.isClosed) return Acquired.Closed
             if (http3.seat.tryTake(into)) return Acquired.Got
             val call = into.id.raw
+            into.tracking.waits(CallWord.CONNECTING)
             state.waiting.add(call)
             val end =
                 try {

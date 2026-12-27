@@ -29,6 +29,8 @@ private const val API_PACKAGE = "com.ditchoom.http.api"
 
 private const val HTTP_RESPONSE = "com.ditchoom.http.client.HttpResponse"
 
+private const val CALL_TRACKING = "com.ditchoom.http.client.CallTracking"
+
 private val methodAnnotations = listOf("Get", "Post", "Put", "Delete", "Patch", "Head", "Options")
 
 /** Every HTTP method annotation's qualified name, what the processor looks symbols up by. */
@@ -128,6 +130,7 @@ internal class Analyzer(
         val parameters = mutableListOf<ParameterModel>()
         var body: BodyModel? = null
         var stream: KSValueParameter? = null
+        var track: KSValueParameter? = null
         for (p in fn.parameters) {
             val placed = parameter(p)
             when {
@@ -138,6 +141,13 @@ internal class Analyzer(
                         error("only one `suspend HttpResponse.() -> T` reader per method: the content is read by one block", p)
                     }
                     stream = p
+                }
+                placed == null && isTracking(p) -> {
+                    if (track != null) error("only one CallTracking per method: one value has all three callbacks", p)
+                    if (p.type.resolve().isMarkedNullable) {
+                        error("a CallTracking cannot be null: `${p.name?.asString()}: CallTracking = CallTracking.Default` tells nobody", p)
+                    }
+                    track = p
                 }
                 placed == null && isFlowCollector(p) ->
                     error(
@@ -153,7 +163,7 @@ internal class Analyzer(
                 placed != null -> parameters.add(placed)
                 else ->
                     error(
-                        "${p.name?.asString()} has no @Path, @Query, @Header or @Body (and is not a `suspend HttpResponse.() -> T` reader)",
+                        "${p.name?.asString()} has no @Path, @Query, @Header or @Body (and is no `suspend HttpResponse.() -> T` reader and no CallTracking)",
                         p,
                     )
             }
@@ -170,7 +180,7 @@ internal class Analyzer(
         val safe =
             replayOf(fn) ?: (body == null && (token == "GET" || token == "HEAD" || token == "OPTIONS"))
         val fields = staticFields(fn)
-        return MethodModel(fn, token, template, parameters, body, stream, returns, safe, fields)
+        return MethodModel(fn, token, template, parameters, body, stream, track, returns, safe, fields)
     }
 
     /** One of our HTTP method annotations, by package and name; another library's `@GET` is not one. */
@@ -264,6 +274,15 @@ internal class Analyzer(
         if (!type.isSuspendFunctionType) return false
         val arguments = type.arguments.map { it.type?.resolve() }
         return arguments.size == 2 && arguments[0]?.declaration?.qualifiedName?.asString() == HTTP_RESPONSE
+    }
+
+    /** `CallTracking`, unannotated: who is told what the call does. */
+    private fun isTracking(p: KSValueParameter): Boolean {
+        if (p.annotations.any { a -> a.packageName() == API_PACKAGE }) return false
+        return p.type
+            .resolve()
+            .declaration.qualifiedName
+            ?.asString() == CALL_TRACKING
     }
 
     /** The return of a method that lends its answer to a block: `HttpResult<T>` where `T` is what the block answers. */

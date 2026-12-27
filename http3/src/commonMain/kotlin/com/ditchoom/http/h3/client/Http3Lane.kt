@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.io.InternalIoApi::class, InternalOutcomeApi::class)
 
 package com.ditchoom.http.h3.client
 
@@ -43,6 +43,7 @@ import com.ditchoom.http.TargetForm
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.UnreadableContentLength
 import com.ditchoom.http.Unsupported
+import com.ditchoom.http.h3.H3Code
 import com.ditchoom.http.h3.H3Fields
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3DataPiece
@@ -54,6 +55,8 @@ import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.SendsWatch
+import com.ditchoom.http.h3.StreamGiven
+import com.ditchoom.http.h3.asHttp3End
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.nameIs
 import com.ditchoom.http.stopsRequestContent
@@ -63,14 +66,18 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
 import com.ditchoom.io.read
 import com.ditchoom.io.startOwed
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.TooLarge
 import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.anotherLinkMayDo
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.asEnd
@@ -325,7 +332,7 @@ internal class Http3Lane(
     private fun Http3ConnectionEnd.asFailure(): Failure =
         when (this) {
             is Http3ConnectionEnd.ProtocolError -> error.violation
-            is Http3ConnectionEnd.Ended -> end.asEnd()
+            is Http3ConnectionEnd.Ended -> end.asHttp3End()
         }
 
     private fun declaredLength(fields: Fields): BodyBound {
@@ -379,6 +386,7 @@ internal class Http3Lane(
                         parts.path,
                         WithoutHost.of(request.fields),
                         sent,
+                        calls,
                     )
                 } catch (e: CancellationException) {
                     say(End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED)), Stage.Sent)
@@ -388,7 +396,6 @@ internal class Http3Lane(
                     say(t.asLaneEnd(Stage.Opening), Stage.Opening)
                     return
                 }
-            calls.started()
             try {
                 // RFC 9114 §5.2: a request on a stream at or above the GOAWAY's identifier was not processed. A request with no content is
                 // one coroutine, cancelled by the handler itself; one with content has its upload as a child, so a scope of its own.
@@ -637,8 +644,10 @@ internal class Http3Lane(
     private enum class Stage { Opening, Sent, Answered }
 
     /** Who hears an exchange's start and its refusals: nobody (the lane of the contract) or the pool's call. */
-    private sealed interface CallNotice : SendsWatch {
-        fun started() = Unit
+    private sealed interface CallNotice :
+        SendsWatch,
+        StreamGiven {
+        override fun streamGiven() = Unit
 
         override fun requestMoved() = Unit
 
@@ -653,7 +662,7 @@ internal class Http3Lane(
         class Pool(
             val events: CallEvents,
         ) : CallNotice {
-            override fun started() = events.started()
+            override fun streamGiven() = events.started()
 
             override fun requestMoved() = events.requestMoved()
 
@@ -688,10 +697,18 @@ internal class Http3Lane(
             is End.PeerClosed -> Refusal.Certain(NotProcessed(end.code))
             is End.WeClosed -> Refusal.Certain(NotProcessed(end.code))
             // A peer that refused us for good refuses the next connection too: told as it is, so the request is not sent again.
-            is End.Lost -> Refusal.Certain(if (end.retry === FailureFacts.Retry.Transient) NotProcessed(EndCode.None) else end)
+            is End.Lost -> Refusal.Certain(if (end.anotherLinkMayDo) NotProcessed(EndCode.None) else end)
             is End.Threw ->
                 when (val cause = end.cause) {
                     is Http3StreamException -> Refusal.Certain(cause.violation.asRejection())
+                    is NoAuthority -> Refusal.Certain(Unsupported(HttpVersion.Http3))
+                    is Http3TransportException ->
+                        when (val refused = cause.failure) {
+                            Http3TransportFailure.NotNow.OpenDeadlinePassed -> Refusal.Certain(Busy(BusyKind.Streams))
+                            is Http3TransportFailure.NeverThis.TooLarge ->
+                                Refusal.Certain(TooLarge(refused.neededBytes.inWholeBytes, refused.maxBytes.inWholeBytes))
+                            else -> Refusal.No
+                        }
                     else -> Refusal.No
                 }
             else -> Refusal.No
@@ -754,21 +771,21 @@ internal class Http3Lane(
 
     private class GoAwayRefused : CancellationException("the server's GOAWAY refused the request")
 
-    private val refusedEnd = End.PeerReset(RawCode(Http3ErrorCode.REQUEST_REJECTED))
+    private val refusedEnd = End.PeerReset(H3Code.RequestRejected)
 
     /** How a failure out of the exchange ends it, by [stage]: the peer's reset by its code, a lost connection by the connection's end. */
     private fun Throwable.asLaneEnd(stage: Stage): End =
         when (this) {
             is Http3StreamException ->
                 when (val v = violation) {
-                    is Http3Violation.StreamResetByPeer -> End.PeerReset(RawCode(v.resetCode))
+                    is Http3Violation.StreamResetByPeer -> End.PeerReset(H3Code.decode(v.resetCode))
                     is Http3Violation.Message.StreamEndedBeforeHeaders -> End.Truncated(com.ditchoom.outcome.FrameKind.None, 0, 0)
                     else -> if (stage == Stage.Opening) End.Threw(this) else v
                 }
             is Http3TransportException ->
                 when (val f = failure) {
-                    is Http3TransportFailure.Gone.ConnectionEnded -> f.end.asEnd()
-                    is Http3TransportFailure.Gone.PeerStopped -> End.PeerReset(f.code)
+                    is Http3TransportFailure.Gone.ConnectionEnded -> f.end.asHttp3End()
+                    is Http3TransportFailure.Gone.PeerStopped -> End.PeerReset(H3Code.decode(f.code.value))
                     is Http3TransportFailure.Gone.WriteDeadlinePassed -> End.Lost(LossKind.IdleTimeout)
                     is Http3TransportFailure.Gone.WriteCut, is Http3TransportFailure.Gone.ReadingStopped ->
                         End.WeReset(
