@@ -116,6 +116,33 @@ class StandbyReleaseTests {
             feed.cancel()
         }
 
+    /**
+     * The silent default route is given a fresh port, or taken back after a move that failed: until the peer is heard on it, it does not
+     * answer, and the radio claimed for its silence is kept.
+     */
+    @Test
+    fun aDefaultRouteNotHeardYetKeepsTheClaimedRadio() =
+        recordedTest {
+            val standby = ScriptedStandby()
+            val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.OnDemand), standby.source))
+            val monitor = ScriptedMonitor(STANDBY_WIFI)
+            val feed =
+                feedNetwork(monitor, target, {
+                    RouteSource.PlatformAssigned
+                }, OnMove.Migrate, monitor.heardSoFar(), coroutineContext.minusKey(Job), FeedTimer.OnClock(StillClock)) { KEY }
+            target.cell.tell(PathNews.Silent, Leave.Possible)
+            runCurrent()
+            assertEquals(1, standby.holds, "precondition: the radio was claimed")
+            target.cell.tell(PathNews.Unheard, Leave.Impossible)
+            target.cell.wake.poke()
+            runCurrent()
+            assertEquals(0, standby.releases, "let go for a path nobody was heard on")
+            target.cell.tell(PathNews.Answering, Leave.Impossible)
+            runCurrent()
+            assertEquals(1, standby.releases, "kept though the default route answers")
+            feed.cancel()
+        }
+
     private enum class Lands { NotYet, Armed, AtTheNextNews, Landed }
 
     private enum class Read { News, Socket }

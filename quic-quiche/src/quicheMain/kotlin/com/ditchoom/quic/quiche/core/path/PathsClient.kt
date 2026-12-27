@@ -291,9 +291,16 @@ internal class ClientPaths(
 
     /**
      * The OS said something at [now] that names no other network for the socket: the path under test is asked at once, at the first pace again.
-     * The validations that failed still count, as nothing says that they were of another network.
+     * The validations that failed still count, as nothing says that they were of another network. Without a socket the next one is asked for
+     * sooner ([Rebinds.spoke]).
      */
-    fun networkSpoke(now: Nanos) = run { move = move.paced { it.reported(now) } }
+    fun networkSpoke(now: Nanos) {
+        move = move.paced { it.reported(now) }
+        when (socket) {
+            is CarryingSocket.Open -> Unit
+            is CarryingSocket.Gone -> rebinds.spoke(now)
+        }
+    }
 
     /** The loop refused the socket [ticket] names: the move that asked for it ends, and the connection stays where it is. */
     fun refused(ticket: SocketTicket): SecondHeld =
@@ -521,7 +528,7 @@ internal class ClientPaths(
             Carrying.Alive ->
                 when (silence.now()) {
                     is PathNews.Silent -> OldPath.Dark(ears.arrivals())
-                    is PathNews.Answering, is PathNews.Late -> OldPath.Answering
+                    is PathNews.Answering, is PathNews.Unheard, is PathNews.Late -> OldPath.Answering
                 }
         }
 

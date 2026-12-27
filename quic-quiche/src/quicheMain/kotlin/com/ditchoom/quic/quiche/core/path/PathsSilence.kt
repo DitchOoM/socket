@@ -80,6 +80,9 @@ private fun peerTermsOf(params: PeerTransportParams): PeerTerms =
 
 private const val NANOS_PER_MILLI = 1_000_000L
 
+/** Whether an answer that is overdue on the active path was told of. */
+private enum class Overdue { No, Told }
+
 /** Whether what an [Owed] answer is owed to holds data of the application: a PING alone is never late, so an idle client asks no network. */
 private sealed interface DataOwed {
     data object PingsOnly : DataOwed
@@ -128,7 +131,6 @@ internal class PathSilence(
     private var quietSince = 0L
     private var interval = threshold.floor.nanos
     private var news: PathNews = PathNews.Answering
-    private var proven = Proven.Yes
     private var recorded: PathNews = PathNews.Answering
 
     /** The handshake completed, so the path is known good: the baseline is read. */
@@ -144,13 +146,14 @@ internal class PathSilence(
                 ActiveProbes(q.api.connActivePathProbes(q.handle)).fold(none = { progress = Progress.Unread }, read = { index, probes ->
                     rebase(index, probes)
                 })
+                if (news !is PathNews.Answering) tell(PathNews.Answering)
             }
         }
     }
 
     /**
      * The active path is new at [now], migrated to or reopened under the connection: it is judged afresh. A run, an owed
-     * answer and the probe's backoff of the old path end, and the edge is told [PathNews.Answering] in this pass.
+     * answer and the probe's backoff of the old path end, and it is [PathNews.Unheard] until a datagram arrives on it ([answered]).
      */
     fun newPath(now: Nanos) {
         quietSince = now.value
@@ -160,14 +163,7 @@ internal class PathSilence(
         run = Run.None
         progress = Progress.Unread
         ActiveProbes(q.api.connActivePathProbes(q.handle)).fold(none = { Unit }, read = { index, probes -> rebase(index, probes) })
-        if (news !is PathNews.Answering) tell(PathNews.Answering)
-        proves(Proven.NotYet)
-    }
-
-    private fun proves(now: Proven) {
-        if (now == proven) return
-        proven = now
-        cell.tell(now)
+        if (news !is PathNews.Unheard) tell(PathNews.Unheard)
     }
 
     /**
@@ -185,7 +181,7 @@ internal class PathSilence(
         if (run !is Run.SocketGone) return
         run = Run.None
         newPath(now)
-        if (news !is PathNews.Answering) tell(PathNews.Answering)
+        if (news !is PathNews.Unheard) tell(PathNews.Unheard)
     }
 
     /** What the watch says of the active path now. */
@@ -195,7 +191,6 @@ internal class PathSilence(
     fun answered(now: Nanos) {
         quietSince = now.value
         owed = Owed.None
-        proves(Proven.Yes)
         if (run is Run.SocketGone) return
         run = Run.None
         if (news !is PathNews.Answering) tell(PathNews.Answering)
@@ -256,10 +251,17 @@ internal class PathSilence(
                 is DataOwed.PingsOnly -> return
                 is DataOwed.Unanswered -> d
             }
-        if (news !is PathNews.Answering || now.value < since.due) return
+        if (overdue() == Overdue.Told || now.value < since.due) return
         since.due = since.at + threshold.late(roundTrip(), peer.ackDelay).nanos
         if (now.value >= since.due) tell(PathNews.Late)
     }
+
+    /** Whether an answer the active path owes was told to be late, or the path silent. */
+    private fun overdue(): Overdue =
+        when (news) {
+            is PathNews.Answering, is PathNews.Unheard -> Overdue.No
+            is PathNews.Late, is PathNews.Silent -> Overdue.Told
+        }
 
     /** How long an answer may take on the active path before it is late. */
     fun lateAfter(): Span = threshold.late(roundTrip(), peer.ackDelay)
@@ -313,7 +315,7 @@ internal class PathSilence(
         if (o !is Owed.Owing || progress !is Progress.Baselined) return
         sink.offer(Nanos(o.due))
         val data = o.data
-        if (data is DataOwed.Unanswered && news is PathNews.Answering) sink.offer(Nanos(data.due))
+        if (data is DataOwed.Unanswered && overdue() == Overdue.No) sink.offer(Nanos(data.due))
     }
 
     /** The news since it was last asked, taken once. */
@@ -321,8 +323,8 @@ internal class PathSilence(
         val now = news
         if (now === recorded) return Unrecorded.None
         return when (now) {
-            // Only late: the flight names the move it asks for, if any.
-            is PathNews.Late -> Unrecorded.None
+            // Neither stopped nor answered: the flight names the move that was made, or is asked for.
+            is PathNews.Unheard, is PathNews.Late -> Unrecorded.None
             is PathNews.Silent -> Unrecorded.Silent.also { recorded = now }
             is PathNews.Answering -> Unrecorded.Answering.also { recorded = now }
         }
@@ -400,7 +402,7 @@ internal class PathSilence(
         progress = read
         if (run is Run.SocketGone) return
         run = Run.None
-        if (news !is PathNews.Answering) tell(PathNews.Answering)
+        if (overdue() == Overdue.Told) tell(PathNews.Unheard)
     }
 
     private fun declare(at: Long) {
@@ -414,11 +416,11 @@ internal class PathSilence(
         cell.tell(now, leave(now))
     }
 
-    /** Whether the path could be left as it is told [now]. An answering one is not left, so nothing is read for it. */
+    /** Whether the path could be left as it is told [now]. One where nothing is overdue is not left, so nothing is read for it. */
     private fun leave(now: PathNews): Leave {
         val kept =
             when (now) {
-                is PathNews.Answering -> return Leave.Impossible
+                is PathNews.Answering, is PathNews.Unheard -> return Leave.Impossible
                 is PathNews.Late -> Rebinds.RESERVED_IDS
                 is PathNews.Silent -> 0L
             }

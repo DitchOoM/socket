@@ -16,8 +16,11 @@ internal enum class Silence { Off, On }
 
 /** What the data plane says of the active path. */
 internal sealed interface PathNews {
-    /** Something arrived since the path last went unanswered, or nothing is outstanding to be answered. */
+    /** The peer was heard on the path since quiche took it, and nothing has been overdue since. */
     data object Answering : PathNews
+
+    /** Quiche took the path and the peer was not heard on it yet: nothing is overdue, and nothing shows that it carries. */
+    data object Unheard : PathNews
 
     /**
      * An answer to the application's data is late for the path's round trip ([SilenceThreshold.late]): worth asking another
@@ -34,9 +37,6 @@ internal sealed interface PathNews {
  * is there, one more than that while the answer is only late ([Rebinds.RESERVED_IDS]).
  */
 internal enum class Leave { Impossible, Possible }
-
-/** Whether the peer was heard on the active path since quiche took it. One it was not heard on yet reads [PathNews.Answering], as nothing is overdue there. */
-internal enum class Proven { Yes, NotYet }
 
 /**
  * How the connection wakes its network feed: one wake pending at most, sent without waiting and without a lock. The
@@ -66,22 +66,19 @@ internal value class Told(
             when (bits and NEWS_MASK) {
                 SILENT -> PathNews.Silent
                 LATE -> PathNews.Late
+                UNHEARD -> PathNews.Unheard
                 else -> PathNews.Answering
             }
 
     val silences: Long get() = bits ushr NEWS_BITS
 
-    val proven: Proven get() = if ((bits and UNPROVEN) == 0L) Proven.Yes else Proven.NotYet
-
-    /** Whether what the platform says of its network may be the sign that the path carries again: it is silent, or was never heard. */
-    val hopes: HopesForNews get() = if (news is PathNews.Silent || proven == Proven.NotYet) HopesForNews.Yes else HopesForNews.No
-
-    /** This, of an active path [proven] or not. */
-    fun provenAs(proven: Proven): Told =
-        when (proven) {
-            Proven.Yes -> Told(bits and UNPROVEN.inv())
-            Proven.NotYet -> Told(bits or UNPROVEN)
-        }
+    /** Whether what the platform says of its network may be the sign that the path carries again: any path that does not answer in time, or not yet. */
+    val hopes: HopesForNews
+        get() =
+            when (news) {
+                is PathNews.Answering -> HopesForNews.No
+                is PathNews.Unheard, is PathNews.Late, is PathNews.Silent -> HopesForNews.Yes
+            }
 
     val leave: Leave get() = if ((bits and LEAVE) == 0L) Leave.Impossible else Leave.Possible
 
@@ -90,24 +87,29 @@ internal value class Told(
         now: PathNews,
         leave: Leave,
     ): Told {
-        val could = (if (leave == Leave.Possible) LEAVE else 0L) or (bits and UNPROVEN)
+        val could = if (leave == Leave.Possible) LEAVE else 0L
         return when (now) {
             is PathNews.Silent -> Told((stopped() shl NEWS_BITS) or could or SILENT)
             is PathNews.Late -> Told((stopped() shl NEWS_BITS) or could or LATE)
+            is PathNews.Unheard -> Told((silences shl NEWS_BITS) or could or UNHEARD)
             is PathNews.Answering -> Told((silences shl NEWS_BITS) or could)
         }
     }
 
     /** The count once the path does not answer: one more, unless it did not before. */
-    private fun stopped(): Long = if ((bits and NEWS_MASK) == 0L) silences + 1 else silences
+    private fun stopped(): Long =
+        when (news) {
+            is PathNews.Answering, is PathNews.Unheard -> silences + 1
+            is PathNews.Late, is PathNews.Silent -> silences
+        }
 
     private companion object {
         const val SILENT = 1L
         const val LATE = 2L
+        const val UNHEARD = 3L
         const val NEWS_MASK = 3L
         const val LEAVE = 4L
-        const val UNPROVEN = 8L
-        const val NEWS_BITS = 4
+        const val NEWS_BITS = 3
     }
 }
 
@@ -128,16 +130,17 @@ internal class PathNewsCell(
 
     fun told(): Told = Told(told.load())
 
+    /** The feed has nothing to do for a path not heard yet, and is not woken for it: it reads that with the platform's next word. */
     fun tell(
         now: PathNews,
         leave: Leave,
     ) {
         told.store(told().then(now, leave).bits)
-        wake.poke()
+        when (now) {
+            is PathNews.Unheard -> Unit
+            is PathNews.Answering, is PathNews.Late, is PathNews.Silent -> wake.poke()
+        }
     }
-
-    /** The active path is [proven] or not yet: read with the platform's next word, and no reason to wake the feed. */
-    fun tell(proven: Proven) = told.store(told().provenAs(proven).bits)
 }
 
 /**

@@ -173,7 +173,7 @@ class PathSilenceTests {
         while (f.news() != PathNews.Silent && expiries < 2 * threshold.floor.nanos / TICK) f.read(++expiries)
         assertEquals(PathNews.Silent, f.news(), "the run on path 0 never went silent")
         f.read(expiries + 100, active = 1, paths = 2)
-        assertEquals(PathNews.Answering, f.news(), "path 0's run was carried onto path 1")
+        assertEquals(PathNews.Unheard, f.news(), "path 0's run was carried onto path 1, or taken for an answer there")
     }
 
     /** A counter that goes back means another path behind the index: a baseline, and a fresh run can still declare. */

@@ -180,4 +180,4 @@ internal fun QuicheConnRef.questions(): Questions {
  * How long after a question a path is first asked again here: a little past the PTO of a new path, when quiche's own loss timer
  * asks, so that the two do not take turns.
  */
-private const val ASK_AGAIN_NANOS = CHALLENGE_INTERVAL_NANOS + CHALLENGE_INTERVAL_NANOS / 8
+internal const val ASK_AGAIN_NANOS = CHALLENGE_INTERVAL_NANOS + CHALLENGE_INTERVAL_NANOS / 8

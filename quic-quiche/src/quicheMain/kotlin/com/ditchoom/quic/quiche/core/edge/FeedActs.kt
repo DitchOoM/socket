@@ -19,7 +19,7 @@ import com.ditchoom.quic.quiche.hostLiteral
 
 // What the network feed asks of its connection for each step it judges: a move, a rehome, a rebind, or the way back.
 
-/** The platform, whose network is [state], said something: a path that is silent, or was not heard yet, is probed for it, as often as [probe] lets it. */
+/** The platform, whose network is [state], said something: a path that is late or silent, or was not heard yet, is probed for it, as often as [probe] lets it. */
 internal fun FeedTarget.newsProbed(
     state: NetworkState,
     probe: NewsProbe,

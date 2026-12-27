@@ -26,7 +26,7 @@ internal enum class Rebound {
     /** A second socket was asked on a fresh port. */
     Asked,
 
-    /** The path answered again since the edge read it silent: nothing moves. */
+    /** The path the edge read silent answered again, or another one carries since: nothing moves. */
     Stale,
 
     /** A move is open, from its ask on: it serves the silence, and nothing more is asked. */
@@ -102,6 +102,15 @@ private sealed interface LastId {
     ) : LastId
 }
 
+/** What the ladder's last ask came to, as far as it says what another one costs. */
+private enum class LastAsk {
+    /** None yet, or a socket was opened for it: probing a path from one takes a connection id of the peer's. */
+    Costs,
+
+    /** No socket was opened: the ask took nothing. */
+    Free,
+}
+
 /** Whether another attempt can be made in place of one that has not answered. */
 internal enum class Another {
     /** An id is held for it. */
@@ -119,8 +128,9 @@ internal enum class Another {
  * rung, and only network news, or a move the monitor asked for, starts it again at the first wait. Nothing more is
  * asked while a move is open ([moving]), which it is from the ask on. The carrying path answering while a
  * rebind's move is still open gives that move up: it was loss, not a dead path, and migrating would only restart the
- * path's recovery. Every ask goes through [MoveHold.moveNow], the one way a client's socket moves; a move the
- * connection cannot make leaves it on the socket it has. Inside the connection only.
+ * path's recovery. A path the peer was not heard on yet has not answered: quiche may just have gone back to the dead one,
+ * so it neither gives a move up nor rests the ladder. Every ask goes through [MoveHold.moveNow], the one way a client's
+ * socket moves; a move the connection cannot make leaves it on the socket it has. Inside the connection only.
  */
 @Confined
 internal class Rebinds(
@@ -137,6 +147,7 @@ internal class Rebinds(
     private var owner = Owner.Monitor
     private var busy = Busy.No
     private var lastId: LastId = LastId.Free
+    private var lastAsk = LastAsk.Costs
     private var flight: Flight = Flight.None
 
     /** The edge read the path silent and asks at [now] for a fresh port where [wanted] says. */
@@ -150,6 +161,7 @@ internal class Rebinds(
                 ladder = rest(ladder)
                 return Rebound.Stale
             }
+            is PathNews.Unheard -> return Rebound.Stale
             is PathNews.Late -> return askedLate(now, wanted, gate)
             is PathNews.Silent -> Unit
         }
@@ -194,6 +206,27 @@ internal class Rebinds(
         val owed = Ladder.Owed(wanted, now, FIRST_WAIT, NO_WAIT)
         ladder = owed
         return if (inFlight() == Busy.Yes) Rebound.Served else fire(now, owed, wanted, gate)
+    }
+
+    /**
+     * No socket carries, and the system said something at [now] that names no other network: one may be had again. Where the last ask was
+     * refused, the next one leaves now, a first wait after that one at the soonest; the ladder's own waits go on growing. Where the last ask
+     * had a socket the ladder is left alone: the next one may cost a connection id, of which there are few and which only a peer that is
+     * heard can replace.
+     */
+    fun spoke(now: Nanos) {
+        val owed =
+            when (val was = ladder) {
+                is Ladder.Fresh, is Ladder.Rested, is Ladder.Blocked -> return
+                is Ladder.Owed -> was
+            }
+        when (lastAsk) {
+            LastAsk.Costs -> return
+            LastAsk.Free -> Unit
+        }
+        val asked = owed.due + -owed.wait.nanos
+        val due = later(now, asked + FIRST_WAIT.nanos)
+        if (due < owed.due) ladder = Ladder.Owed(owed.wanted, due, owed.gap, Span(due - asked))
     }
 
     /** A socket carries again. */
@@ -291,9 +324,13 @@ internal class Rebinds(
                 Moving.Settled, Moving.Landing -> Unit
             }
         }
-        if (silence.now() !is PathNews.Silent) {
-            ladder = rest(ladder)
-            return Rebound.Rested
+        when (silence.now()) {
+            is PathNews.Answering -> {
+                ladder = rest(ladder)
+                return Rebound.Rested
+            }
+            is PathNews.Unheard, is PathNews.Late -> return Rebound.Rested
+            is PathNews.Silent -> Unit
         }
         val owed =
             when (val was = ladder) {
@@ -312,6 +349,12 @@ internal class Rebinds(
     /** The connection asked its loop for a second socket, whoever wanted it: a move is open. */
     fun opening() {
         busy = Busy.Yes
+    }
+
+    /** The loop refused an open at [now]: as [answered], and the ask took no connection id. */
+    fun refused(now: Nanos) {
+        lastAsk = LastAsk.Free
+        answered(now)
     }
 
     /**
@@ -470,6 +513,7 @@ internal class Rebinds(
         wanted: MoveWanted,
         by: Owner,
     ) {
+        lastAsk = LastAsk.Costs
         hold.moveNow(now, wanted)
         flight = Flight.Toward(wanted)
         owner = by

@@ -24,6 +24,8 @@ class SocketGoneSilenceTests {
         watch.newPath(Nanos(2 * SECOND))
         assertSame(PathNews.Silent, news.read())
         watch.carried(Nanos(3 * SECOND))
+        assertSame(PathNews.Unheard, news.read())
+        watch.answered(Nanos(4 * SECOND))
         assertSame(PathNews.Answering, news.read())
     }
 

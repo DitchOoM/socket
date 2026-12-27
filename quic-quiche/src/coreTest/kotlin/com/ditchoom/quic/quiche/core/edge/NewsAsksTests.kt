@@ -60,7 +60,7 @@ class NewsAsksTests {
 
     /**
      * A hundred reports a second for a minute, each kind there is: one question for each first wait, and never more than two in one. The feed
-     * passes on one word in two seconds, which has its own question and the timer's after it.
+     * passes on one word in two seconds, which has its own question and the timer's after it. The path that carries is probed as rarely.
      */
     @Test
     fun aSystemThatNeverStopsTalkingIsNotAskedForMoreThanAPaceAtItsFirstWait() {
@@ -84,6 +84,9 @@ class NewsAsksTests {
                 val sent = run.pair.sentBy(End.Client, from)
                 val asked = sent.filter { it.bytes.size == QUESTION }.map { it.at - from }
                 println("[news-asks] 100 ${speaker.name} a second: ${asked.size} questions in a minute, ${sent.size} datagrams in all")
+                // A report's question and its probes, of two datagrams at most (RFC 9002 section 6.2.4), and as many of the timers'.
+                val most = 6 * (1.minutes.inWholeNanoseconds / FIRST_WAIT + 1)
+                assertTrue(sent.size <= most, "${speaker.name}: ${sent.size} datagrams in a minute, not $most")
                 assertTrue(
                     asked.size <= 1.minutes.inWholeNanoseconds / speaker.apart + 2,
                     "${speaker.name}: ${asked.size} at ${asked.map { it / 1_000_000 }} ms",

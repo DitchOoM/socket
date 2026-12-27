@@ -140,9 +140,14 @@ internal fun Paths.established() =
 /**
  * Inside, each serve: reads the paths' news. A client that just migrated has quiche send its probes on the new path
  * at once, so what the old path lost is resent now rather than at its next timer. A client's silence watch is served
- * first ([watchSilence]).
+ * first ([watchSilence]), after the probes a report is owed ([ReportProbes]).
  */
-internal fun ConnParts.stepPaths(now: Nanos): PathStep =
+internal fun ConnParts.stepPaths(now: Nanos): PathStep {
+    if (network.probes.due(now) == Probes.Leave) probeNow()
+    return stepRole(now)
+}
+
+private fun ConnParts.stepRole(now: Nanos): PathStep =
     when (val paths = slots.paths) {
         is Paths.Client -> {
             watchSilence(now, paths.paths.silence)
@@ -179,11 +184,11 @@ internal fun ConnParts.stepPaths(now: Nanos): PathStep =
     }
 
 /**
- * Inside: the OS reports a usable network, another one or the same one back. Quiche sends its probes at once, and a
+ * Inside: the OS reports a usable network, another one or the same one back. Quiche sends its probes at once ([ReportProbes]), and a
  * client's unfinished move is followed afresh on it: the probes that failed before say nothing of this network.
  */
 internal fun ConnParts.networkUsable(now: Nanos) {
-    probeNow()
+    if (network.probes.reported(now) == Probes.Leave) probeNow()
     when (val paths = slots.paths) {
         is Paths.Client -> paths.paths.networkChanged(now).also { paths.paths.renewed(now, Rebind.Same) }
         is Paths.Server -> Unit
@@ -192,10 +197,11 @@ internal fun ConnParts.networkUsable(now: Nanos) {
 
 /**
  * Inside: the OS said something of the network that names no other for the socket. It may be the sign that a silent path carries again, or a
- * stale one: the path that carries is probed at once, and so is the one a client's move is testing. A pinned connection has none of these.
+ * stale one: the path that carries is probed at once ([ReportProbes]), and so is the one a client's
+ * move is testing. A pinned connection has none of these.
  */
 internal fun ConnParts.networkSpoke(now: Nanos) {
-    probeNow()
+    if (network.probes.reported(now) == Probes.Leave) probeNow()
     when (val paths = slots.paths) {
         is Paths.Client -> paths.paths.networkSpoke(now)
         is Paths.Server -> Unit

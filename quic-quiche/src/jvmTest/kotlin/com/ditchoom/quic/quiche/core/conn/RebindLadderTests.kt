@@ -454,9 +454,9 @@ class RebindLadderTests {
         assertTrue("OpenRefused" !in f.marks(), "the flight marked a refusal of a move still open: ${f.marks()}")
     }
 
-    /** A migration is a new path: the watch's run on the old one ends, and the edge is told the path answers, at once. */
+    /** A migration is a new path: the watch's run on the old one ends at once, and the path answers once the peer is heard on it. */
     @Test
-    fun aMigrationRebaselinesTheWatchAndAnswersAtOnce() {
+    fun aMigrationRebaselinesTheWatchAndAnswersOnceThePeerIsHeard() {
         val api = StubQuicheApi().apply { pathStats = listOf(stats(probes = 0L)) }
         val cell = PathNewsCell()
         val watch = PathSilence(QuicheConnRef(api, QuicheConn(1L)), SilenceRule(Silence.On, Span(30 * SECOND), cell))
@@ -472,8 +472,10 @@ class RebindLadderTests {
         assertEquals(PathNews.Silent, cell.read(), "precondition: the old path went silent")
         api.pathStats = listOf(stats(probes = probes))
         watch.newPath(Nanos(at))
-        assertEquals(PathNews.Answering, cell.read(), "the migration left the old path's silence standing")
-        assertEquals(PathNews.Answering, watch.now())
+        assertEquals(PathNews.Unheard, cell.read(), "the migration left the old path's silence standing, or took it for an answer")
+        assertEquals(PathNews.Unheard, watch.now())
+        watch.answered(Nanos(at))
+        assertEquals(PathNews.Answering, cell.read())
     }
 
     /**

@@ -89,6 +89,9 @@ internal class NetworkWatch(
     /** The idle timeout this side asked for. */
     val idle: IdleTimeout,
 ) {
+    /** How often what the system says has the carrying path probed. */
+    val probes = ReportProbes()
+
     private var watch = Watch.Usable
     private var heardAt = started.value
 

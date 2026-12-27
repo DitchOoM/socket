@@ -190,7 +190,10 @@ internal class StandbyWatch(
         target: FeedTarget,
         wake: () -> Unit,
     ) {
-        if (told.news is PathNews.Answering || told.leave == Leave.Impossible) return
+        when (told.news) {
+            is PathNews.Answering, is PathNews.Unheard -> return
+            is PathNews.Late, is PathNews.Silent -> if (told.leave == Leave.Impossible) return
+        }
         val beside =
             when (route) {
                 is DefaultRoute.Tunnel, is DefaultRoute.Unnamed, is DefaultRoute.Offline, is DefaultRoute.HeldBack -> return
@@ -211,7 +214,7 @@ internal class StandbyWatch(
         }
         if (waits(told.news, on)) return
         when (told.news) {
-            is PathNews.Answering, is PathNews.Silent -> Unit
+            is PathNews.Answering, is PathNews.Unheard, is PathNews.Silent -> Unit
             is PathNews.Late -> if (open.source.pace.lateClaim(timer.sleepless()) == LateClaim.Paused) return
         }
         val slot = slotFor(target.carried.read(), on)
@@ -388,7 +391,10 @@ internal class StandbyWatch(
                     unpin(target)
                 }
         }
-        if (told.news is PathNews.Answering || waits(told.news, on)) return Onto.Nothing
+        when (told.news) {
+            is PathNews.Answering, is PathNews.Unheard -> return Onto.Nothing
+            is PathNews.Late, is PathNews.Silent -> if (waits(told.news, on)) return Onto.Nothing
+        }
         val reopened = latch
         if (reopened is Latch.Reopened && reopened.silence == told.silences) return Onto.Nothing
         val onStandby =
