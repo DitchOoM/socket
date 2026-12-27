@@ -33,11 +33,10 @@ import com.ditchoom.tcp.MockTcpClientConnection
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpReads
-import com.ditchoom.tcp.TransportKind
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
-import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
+import com.ditchoom.tcp.tcpAvailable
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -144,7 +143,7 @@ class AcceptedPumpTests {
     /** A real loopback connection whose accepted end runs an echo on the shared pool; [test] has the other end and the run. */
     private fun onLoopback(test: suspend (TcpConnection, Deferred<Failure>, TcpConnection) -> Unit) =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
             val pool = CoroutineScope(Dispatchers.Default)

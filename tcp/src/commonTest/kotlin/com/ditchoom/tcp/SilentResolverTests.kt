@@ -25,7 +25,7 @@ class SilentResolverTests {
     @Test
     fun aConnectEndsAlthoughItsResolverNeverAnswers() =
         runTest {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTest
+            if (!tcpAvailable()) return@runTest
             val silent = NameResolution.Via { awaitCancellation() }
             val config =
                 TransportConfig.Default

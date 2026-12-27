@@ -49,8 +49,6 @@ class HostResolverTests {
     private val unreachable = IpAddress("192.0.2.1")
     private val loopback = IpAddress("127.0.0.1")
 
-    private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
-
     @Test
     fun familiesAreInterleavedStartingWithTheResolversFirst() {
         assertEquals(listOf(v6a, v4a, v6b, v4b), happyEyeballsOrder(listOf(v6a, v6b, v4a, v4b)))

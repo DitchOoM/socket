@@ -16,11 +16,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Uploads that no handler reads, on an HTTP/2 server connection: what it holds of them, and that they stop no other. */
+/** What uploads that no handler reads cost an HTTP/2 server connection: their octets, wherever the client put them. */
 class UnreadUploadsTest {
-    /** 20 uploads of 8 pieces of 256 octets, between the content of an upload that is read. */
+    /** 20 uploads of 8 pieces of 256 octets, each piece in a read buffer that an upload which is read fills but for that. */
     @Test
-    fun unreadUploadsAreHeldInTheBoundAndTheOneThatIsReadGoesOn() = unreadBesideALiveOne(uploads = 20, rounds = 160, octets = 256, 4096)
+    fun unreadUploadsTakeTheirOwnSizeAndTheOneThatIsReadGoesOn() = unreadBesideALiveOne(uploads = 20, rounds = 160, octets = 256, 4096)
 
     /**
      * A client that sends many small messages at once, in its windows, to a handler that answers before it reads them: the answer needs the
@@ -149,7 +149,7 @@ class UnreadUploadsTest {
     }
 
     private companion object {
-        /** 60,000 octets of the 65,535. */
+        /** Far more than a link of these windows may have pieces: 60,000 octets of the 65,535. */
         const val MESSAGES = 3000
     }
 }

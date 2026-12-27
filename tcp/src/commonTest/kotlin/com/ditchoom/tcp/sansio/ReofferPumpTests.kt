@@ -29,10 +29,8 @@ import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.Want
 import com.ditchoom.tcp.FAKE_SERVER
-import com.ditchoom.tcp.TransportKind
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.client
-import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.server
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.FakeNetwork
@@ -59,8 +57,6 @@ import kotlin.time.Duration.Companion.seconds
  * decision's flush runs, though the peer sends nothing more.
  */
 class ReofferPumpTests {
-    private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
-
     @Test
     fun bytesLeftUnreadDuringAUserWaitAreReadOnceItEndsWithNoNewByte() =
         runTest {

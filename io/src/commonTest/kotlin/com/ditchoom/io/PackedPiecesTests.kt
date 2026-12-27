@@ -36,7 +36,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * [KeptMemory] at the lane: what one flow does not read is moved together once kept pieces hold a good part of the link's read buffers.
+ * [KeptMemory] at the lane: what one flow does not read is moved together once kept pieces hold a good part of the link's read buffers, so
+ * it holds its own size and not that of what came between it.
  */
 class PackedPiecesTests {
     private class Flow {
@@ -166,7 +167,7 @@ class PackedPiecesTests {
         fun between(flow: Char): String = of(flow) + of(READ).repeat(CHUNK / UNIT - 1)
     }
 
-    /** 64 chunks: 4 may hold pieces where they arrived before what is not read is packed. */
+    /** 64 chunks: 4 may hold pieces where they arrived before what is not read is packed. Unpacked, the 64th read would have been the last. */
     @Test
     fun whatNobodyReadsTakesItsOwnSizeAndTheLinkReadsOn() {
         val rig = Rig()
@@ -237,10 +238,11 @@ class PackedPiecesTests {
     }
 
     /**
-     * A link reads on while few enough pieces are unread; one read's may come on top. Two of three octets are a piece each here.
+     * A piece is an object however small it is, so a link reads on while there are few enough: two of three octets here, each its own piece.
+     * One read's may come on top.
      */
     @Test
-    fun unreadPiecesStopTheReadsUntilSomeAreRead() {
+    fun piecesOfOneOctetStopTheReadsUntilSomeAreRead() {
         val rig = Rig(pieces = 1)
         assertEquals(CHUNKS * CHUNK / KeptMemory.PIECE, rig.pool.mostUnread)
         var reads = 0

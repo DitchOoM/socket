@@ -53,7 +53,7 @@ import kotlin.time.Duration.Companion.seconds
  * scripted connect that wins, one that fails, and a handler that throws.
  */
 class ObserverEventsTests {
-    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+    private fun tcp() = tcpAvailable()
 
     /** Every event the config's observer sees, as it sees them. */
     private class Seen {

@@ -12,6 +12,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.NoExchangeOutlet
 import com.ditchoom.http.h2.H2Wire.END_STREAM
 import com.ditchoom.http.h2.H2Wire.FRAME_HEADER
 import com.ditchoom.http.h2.H2Wire.RST_STREAM

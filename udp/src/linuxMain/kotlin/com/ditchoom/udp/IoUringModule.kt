@@ -5,26 +5,14 @@ package com.ditchoom.udp
 import com.ditchoom.io.loop.uring.IoUringFailure
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.SqePreparer
+import com.ditchoom.transport.IoUringUnavailableException
 
 // This module's side of the process's io_uring engine (IoUringManager, in :io-loop): the engine reports a ring the kernel refused
-// as its own IoUringFailure, and a UDP caller sees the exception this module's API names.
+// as its own IoUringFailure, and a UDP caller sees the same exception a TCP caller does, `com.ditchoom.transport.IoUringUnavailableException`.
 
 /**
- * Thrown when the io_uring ring cannot be set up: [errno] is the kernel's answer. The usual causes are a
- * container seccomp profile that blocks io_uring (Docker 25+ and Kubernetes `RuntimeDefault`), the
- * `kernel.io_uring_disabled` sysctl, or a kernel older than 5.13. The datagram substrate requires
- * io_uring; there is no epoll fallback in this module.
- */
-class IoUringUnavailableException(
-    val errno: Int,
-) : RuntimeException("") {
-    override val message: String
-        get() = "io_uring is unavailable (errno=$errno); native Linux TCP and UDP need kernel 5.13+ (or 5.10.162+), with io_uring allowed"
-}
-
-/**
- * [IoUringManager.submitAndWait] with a refused ring answered by [IoUringUnavailableException], the type UDP's callers
- * handle. Inline, so an operation costs no continuation object beyond its caller's (the engine is shared with :tcp, whose callers handle their own).
+ * [IoUringManager.submitAndWait] with a refused ring answered by [IoUringUnavailableException], the one type both TCP's and UDP's callers
+ * handle. Inline, so an operation costs no continuation object beyond its caller's (the engine is shared with :tcp).
  */
 internal suspend inline fun submitOnRing(
     noinline abandoned: (result: Int) -> Unit = {},

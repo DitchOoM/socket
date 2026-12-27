@@ -63,9 +63,9 @@ public class H1Server(
     private val requests: Requests,
 ) : Machine {
     private val ring = settings.maxInFlight
-    private val headNanos = nanosOf(settings.headWait)
-    private val idleNanos = nanosOf(settings.idleWait)
-    private val contentNanos = nanosOf(settings.contentWait)
+    private val headNanos = nanosOf(settings.headWait.toDuration())
+    private val idleNanos = nanosOf(settings.idleWait.toDuration())
+    private val contentNanos = nanosOf(settings.contentWait.toDuration())
     private val parser = RequestParser(settings.headLimits)
     private val chunks = ChunkedDecoder(settings.headLimits)
 

@@ -55,7 +55,7 @@ class TlsAlertContractTests {
     @Test
     fun aPeersAlertIsTypedByItsNumberWithTheTablesAdvice() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             for (row in rows) {
                 val refused = assertIs<Unreachable>(dialToAServerAnsweringWith(row.alert), row.meaning)
                 val fault = assertIs<TlsFault.RefusedByPeer>(refused.why, "${row.meaning}: ${refused.why}")

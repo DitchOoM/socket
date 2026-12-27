@@ -604,9 +604,3 @@ public class H2Client(
         override fun toString(): String = "ReceivedHead(HTTP/2 ${decoder.status}, fields=${decoder.fields.size})"
     }
 }
-
-/** A [ContentOutlet] was used outside the [MessageContent.writeTo] call that lent it. */
-@ExperimentalHttpApi
-public class NoExchangeOutlet : IllegalStateException() {
-    override fun toString(): String = "NoExchangeOutlet"
-}

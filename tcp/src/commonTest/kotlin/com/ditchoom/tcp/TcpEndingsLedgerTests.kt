@@ -43,7 +43,7 @@ class TcpEndingsLedgerTests {
         ServerStopsWhileHandlerWaits,
     }
 
-    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+    private fun tcp() = tcpAvailable()
 
     /** The server's accept and end are told by the library's own listener, which the simulated network runs as the system's does. */
     @Test

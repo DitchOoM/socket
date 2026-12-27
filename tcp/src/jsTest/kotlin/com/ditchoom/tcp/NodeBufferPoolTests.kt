@@ -35,7 +35,7 @@ class NodeBufferPoolTests {
     @Test
     fun smallBuffersNotCorruptedBySubsequentReads() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
 
             val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
@@ -117,7 +117,7 @@ class NodeBufferPoolTests {
     @Test
     fun tinyBurstMessagesPreserveIntegrity() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
 
             val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()

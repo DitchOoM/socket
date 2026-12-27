@@ -93,7 +93,13 @@ internal enum class HostNeed(
 
     /** Security.framework evaluating a certificate chain: a refusal asserted without it passes for the wrong reason. */
     TrustEvaluation("a trust daemon to evaluate certificate chains"),
+
+    /** Sockets of its own: a browser opens none; Node, the JVM and every native target do. TCP tests return where it is missing. */
+    Sockets("a process that opens sockets"),
 }
+
+/** A browser opens no sockets; Node, the JVM and every native target do. TCP tests return where this is false. */
+fun tcpAvailable(): Boolean = hostLacks(HostNeed.Sockets) == null
 
 /** Why this host cannot provide [need], or null when it can. Probed, not assumed from the platform's name. */
 internal expect fun hostLacks(need: HostNeed): String?
@@ -117,7 +123,7 @@ internal fun cannotRunHere(
         val why = hostLacks(need) ?: continue
         val reason =
             when (need) {
-                HostNeed.NodeTlsServer -> SkipReason.TransportUnavailable(why)
+                HostNeed.NodeTlsServer, HostNeed.Sockets -> SkipReason.TransportUnavailable(why)
                 HostNeed.TrustEvaluation -> SkipReason.SimulatorLacksNetworkServices(why)
             }
         // A lane that promised a trust daemon (a booted simulator) must run these; no lane can give a simulator node.
@@ -211,7 +217,7 @@ internal expect fun harnessHost(): String
  * Returns `false` immediately on browser/wasmJs (`WEBSOCKETS_ONLY`).
  */
 internal suspend fun isHarnessAvailable(): Boolean {
-    if (!networkCapabilities().transports.contains(TransportKind.TCP)) return false
+    if (!tcpAvailable()) return false
     return try {
         connectTcp(Dial(harnessHost(), HarnessConfig.echoPort), TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds)) {
             // immediate close — we just needed to know the listener is alive

@@ -22,10 +22,11 @@ The socket closes when the block returns, throws or is cancelled.
 
 ## The server's name
 
-The certificate must be for the host you dialled. That is decided by the connection's own `TlsConfig`. On Android, the
+The certificate must be for the host you dialled. That is decided by the connection's own `TlsConfig` and by nothing else. On Android, the
 JVM and Node.js the library checks the name itself, by one rule, for TLS over TCP (`connectTcp`, the HTTP client, the OkHttp adapter) and on the JVM
 and Android for QUIC, before the first byte of yours goes out. A session is
-resumed only by a connection to the same host that makes the same checks. The platform's
+resumed only by a connection to the same host that makes the same checks. What is set for the whole process does not switch it off:
+not `HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }`, and not another function in Node's `tls.checkServerIdentity`. The platform's
 other checks (the chain, pins, Android's network security configuration) are made as well. On Apple platforms and native Linux the system's TLS and
 BoringSSL check the name.
 

@@ -306,8 +306,8 @@ class HeldSectionTests {
         val connection = FakeQuicConnection(sinks, open(peerStream(6, encoder, config.clock), peerStream(0, peer, config.clock)))
         val options =
             Http3ServerOptions.Default
-                .withHeadWait(5.seconds)
-                .withContentWait(20.seconds)
+                .withHeadWait(Deadline.Within(5.seconds))
+                .withContentWait(Deadline.Within(20.seconds))
                 .withQpackCapacity(4096.bytes)
         coroutineScope {
             val serving =

@@ -9,6 +9,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.WaitOutOfRange
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.LimitOutOfRange
@@ -164,9 +165,9 @@ public class H2Settings private constructor(
             closeWait,
         )
 
-    /** @throws WaitNotPositive when [wait] is not above zero. */
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
     public fun withSettingsWait(wait: Duration): H2Settings {
-        if (!wait.isPositive()) throw WaitNotPositive(wait)
+        if (!wait.isPositive()) throw WaitOutOfRange(wait)
         return H2Settings(
             maxConcurrentStreams,
             streamWindow,
@@ -180,9 +181,9 @@ public class H2Settings private constructor(
         )
     }
 
-    /** @throws WaitNotPositive when [wait] is not above zero. */
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
     public fun withPingWait(wait: Duration): H2Settings {
-        if (!wait.isPositive()) throw WaitNotPositive(wait)
+        if (!wait.isPositive()) throw WaitOutOfRange(wait)
         return H2Settings(
             maxConcurrentStreams,
             streamWindow,
@@ -196,9 +197,9 @@ public class H2Settings private constructor(
         )
     }
 
-    /** @throws WaitNotPositive when [wait] is not above zero. */
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
     public fun withCloseWait(wait: Duration): H2Settings {
-        if (!wait.isPositive()) throw WaitNotPositive(wait)
+        if (!wait.isPositive()) throw WaitOutOfRange(wait)
         return H2Settings(
             maxConcurrentStreams,
             streamWindow,
@@ -263,14 +264,6 @@ public object H2Limit {
 
     /** [H2AbuseLimits.minDataFrame]. */
     public val MinDataFrame: Limit = Limit(0x4832_000A)
-}
-
-/** A wait of [H2Settings] was given [wait], which is not above zero. */
-@ExperimentalHttpApi
-public class WaitNotPositive(
-    public val wait: Duration,
-) : IllegalArgumentException() {
-    override fun toString(): String = "WaitNotPositive($wait)"
 }
 
 /** One stream of an HTTP/2 connection, by its id (odd: this side opened it). */

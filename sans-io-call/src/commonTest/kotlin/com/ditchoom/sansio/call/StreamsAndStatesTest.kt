@@ -66,17 +66,17 @@ class StreamsAndStatesTest {
     private class Listed(
         private val items: ArrayDeque<String>,
         private val end: End,
-    ) : ReceiveStream<String> {
+    ) {
         private val flow = MutableStateFlow<StreamState>(StreamState.Open)
-        override val state: StateFlow<StreamState> get() = flow
+        val state: StateFlow<StreamState> get() = flow
 
-        override suspend fun readEach(each: FlowCollector<String>): End {
+        suspend fun readEach(each: FlowCollector<String>): End {
             while (items.isNotEmpty()) each.emit(items.removeFirst())
             flow.value = StreamState.Ended(end)
             return end
         }
 
-        override suspend fun <R> read(block: suspend (String) -> R): Outcome<R> {
+        suspend fun <R> read(block: suspend (String) -> R): Outcome<R> {
             val next = items.removeFirstOrNull()
             if (next == null) {
                 flow.value = StreamState.Ended(end)

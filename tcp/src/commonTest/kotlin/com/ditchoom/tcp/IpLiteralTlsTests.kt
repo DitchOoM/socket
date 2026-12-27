@@ -39,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  * certificate's IP SANs.
  */
 class IpLiteralTlsTests {
-    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+    private fun tcp() = tcpAvailable()
 
     @Test
     fun theOneSniRuleSendsNoNameForAnIpLiteral() {

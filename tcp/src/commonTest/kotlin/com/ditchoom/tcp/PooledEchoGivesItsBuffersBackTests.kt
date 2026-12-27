@@ -82,7 +82,7 @@ class PooledEchoGivesItsBuffersBackTests {
         coroutineScope {
             val counting = Counting(memory)
             val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = 4.KiB, factory = counting)
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@coroutineScope
+            if (!tcpAvailable()) return@coroutineScope
             val config =
                 TransportConfig.Default
                     .leaked()

@@ -45,7 +45,7 @@ class GatheredWriteTests {
         sizes: List<Int>,
         lateRead: kotlin.time.Duration,
     ) {
-        if (!networkCapabilities().transports.contains(TransportKind.TCP)) return
+        if (!tcpAvailable()) return
         val total = sizes.sum()
         val server = PlatformTcpListener.allocate()
         val flow = server.bindLoopback()
@@ -102,7 +102,7 @@ class GatheredWriteTests {
     @Test
     fun gathersWrittenAtTheSameTimeNeverInterleave() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val writers = 6
             val body = 200 * 1024
             val total = writers * (4 + body)

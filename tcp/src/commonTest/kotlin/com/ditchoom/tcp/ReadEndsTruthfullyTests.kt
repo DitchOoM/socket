@@ -309,7 +309,7 @@ class ReadEndsTruthfullyTests {
     /** The operating system decides what each call is told, so these run on its sockets and on real time; none waits for a time to pass. */
     private fun onTheSystemsTcp(block: suspend CoroutineScope.() -> Unit) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (networkCapabilities().transports.contains(TransportKind.TCP)) block()
+            if (tcpAvailable()) block()
         }
 
     /** Reads until something other than data; the bytes read, and the [End] or failure it ended with. */

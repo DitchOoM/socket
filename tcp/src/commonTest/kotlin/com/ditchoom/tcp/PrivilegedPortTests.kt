@@ -22,7 +22,7 @@ class PrivilegedPortTests {
     @Test
     fun aListenerOnEveryAddressBelow1024BindsWhereTheHostAllowsIt() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             if (!hostLetsAnyoneListenBelow1024OnEveryAddress) {
                 recordSkip(
                     PrivilegedPortTests::class,

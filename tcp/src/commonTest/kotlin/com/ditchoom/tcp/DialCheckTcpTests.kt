@@ -51,8 +51,6 @@ class DialCheckTcpTests {
     /** An address of the documentation range (RFC 5737): never dialled here, because the check refuses it. */
     private val refused = IpAddress("192.0.2.1")
 
-    private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
-
     /** Refuses every address but [allowed] and keeps what it was asked. */
     private class Only(
         private val allowed: IpAddress,

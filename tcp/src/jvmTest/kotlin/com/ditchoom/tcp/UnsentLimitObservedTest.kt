@@ -55,7 +55,7 @@ class UnsentLimitObservedTest {
     @Test
     fun aWriteWaitingOnTheLimitIsToldAtDebug_andTheEndCarriesThePeakUnsent() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
             stalledConnection(TransportConfig.Default.observe(Tcp.Debug, recorder))
             val facts = recorder.recording().of(Tcp).map { it.fact }
@@ -77,7 +77,7 @@ class UnsentLimitObservedTest {
     @Test
     fun anInfoObserverIsToldNoWaitAndNoMove() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
             stalledConnection(TransportConfig.Default.observe(Tcp.Info, recorder))
             val facts = recorder.recording().of(Tcp).map { it.fact }

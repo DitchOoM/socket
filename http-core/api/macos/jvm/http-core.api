@@ -887,6 +887,11 @@ public final class com/ditchoom/http/NoCodecFor : com/ditchoom/http/HttpFailure 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/NoExchangeOutlet : java/lang/IllegalStateException {
+	public fun <init> ()V
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/http/NotFollowed {
 }
 
@@ -2053,6 +2058,16 @@ public final class com/ditchoom/http/ViewsKt {
 	public static final fun latin1Of (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/String;
 	public static final fun valueBytes (Lcom/ditchoom/sansio/Fields;ILkotlin/jvm/functions/Function3;)Ljava/lang/Object;
 	public static final fun viewOf (Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/buffer/ReadBuffer;
+}
+
+public final class com/ditchoom/http/WaitOutOfRange : java/lang/IllegalArgumentException {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getWait-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/WaitOutOfRangeKt {
+	public static final fun positiveWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/io/Deadline;
 }
 
 public abstract interface annotation class com/ditchoom/http/api/Body : java/lang/annotation/Annotation {

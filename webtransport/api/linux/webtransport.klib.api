@@ -6,19 +6,6 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:webtransport>
-final enum class com.ditchoom.webtransport/TransportKind : kotlin/Enum<com.ditchoom.webtransport/TransportKind> { // com.ditchoom.webtransport/TransportKind|null[0]
-    enum entry QUIC // com.ditchoom.webtransport/TransportKind.QUIC|null[0]
-    enum entry TCP // com.ditchoom.webtransport/TransportKind.TCP|null[0]
-    enum entry WEB_SOCKET // com.ditchoom.webtransport/TransportKind.WEB_SOCKET|null[0]
-    enum entry WEB_TRANSPORT // com.ditchoom.webtransport/TransportKind.WEB_TRANSPORT|null[0]
-
-    final val entries // com.ditchoom.webtransport/TransportKind.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.webtransport/TransportKind> // com.ditchoom.webtransport/TransportKind.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): com.ditchoom.webtransport/TransportKind // com.ditchoom.webtransport/TransportKind.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<com.ditchoom.webtransport/TransportKind> // com.ditchoom.webtransport/TransportKind.values|values#static(){}[0]
-}
-
 abstract interface com.ditchoom.webtransport/WebTransportReceiveStream : com.ditchoom.io/StoppableReceiveStream<com.ditchoom.webtransport/WebTransportAppErrorCode> // com.ditchoom.webtransport/WebTransportReceiveStream|null[0]
 
 abstract interface com.ditchoom.webtransport/WebTransportSendStream : com.ditchoom.io/ResettableSendStream<com.ditchoom.webtransport/WebTransportAppErrorCode> // com.ditchoom.webtransport/WebTransportSendStream|null[0]
@@ -435,18 +422,6 @@ final class com.ditchoom.webtransport/DialedWebTransport { // com.ditchoom.webtr
         final fun <get-session>(): com.ditchoom.webtransport/WebTransportSession // com.ditchoom.webtransport/DialedWebTransport.session.<get-session>|<get-session>(){}[0]
 }
 
-final class com.ditchoom.webtransport/NetworkCapabilities { // com.ditchoom.webtransport/NetworkCapabilities|null[0]
-    constructor <init>(kotlin.collections/Set<com.ditchoom.webtransport/TransportKind>) // com.ditchoom.webtransport/NetworkCapabilities.<init>|<init>(kotlin.collections.Set<com.ditchoom.webtransport.TransportKind>){}[0]
-
-    final val transports // com.ditchoom.webtransport/NetworkCapabilities.transports|{}transports[0]
-        final fun <get-transports>(): kotlin.collections/Set<com.ditchoom.webtransport/TransportKind> // com.ditchoom.webtransport/NetworkCapabilities.transports.<get-transports>|<get-transports>(){}[0]
-
-    final fun contains(com.ditchoom.webtransport/TransportKind): kotlin/Boolean // com.ditchoom.webtransport/NetworkCapabilities.contains|contains(com.ditchoom.webtransport.TransportKind){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/NetworkCapabilities.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/NetworkCapabilities.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.webtransport/NetworkCapabilities.toString|toString(){}[0]
-}
-
 final class com.ditchoom.webtransport/WebTransportCertificateHash { // com.ditchoom.webtransport/WebTransportCertificateHash|null[0]
     constructor <init>(com.ditchoom.buffer/ReadBuffer, kotlin/String = ...) // com.ditchoom.webtransport/WebTransportCertificateHash.<init>|<init>(com.ditchoom.buffer.ReadBuffer;kotlin.String){}[0]
 
@@ -532,7 +507,6 @@ final object com.ditchoom.webtransport/WebTransportErrorCodes { // com.ditchoom.
 final val com.ditchoom.webtransport/end // com.ditchoom.webtransport/end|@com.ditchoom.webtransport.WebTransportStreamCode{}end[0]
     final fun (com.ditchoom.webtransport/WebTransportStreamCode).<get-end>(): com.ditchoom.outcome/EndCode // com.ditchoom.webtransport/end.<get-end>|<get-end>@com.ditchoom.webtransport.WebTransportStreamCode(){}[0]
 
-final fun com.ditchoom.webtransport/networkCapabilities(): com.ditchoom.webtransport/NetworkCapabilities // com.ditchoom.webtransport/networkCapabilities|networkCapabilities(){}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/DialedWebTransport>).com.ditchoom.webtransport/ran(com.ditchoom.transport/OnThrow, kotlin.coroutines/SuspendFunction1<com.ditchoom.webtransport/WebTransportSession, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.webtransport/ran|ran@com.ditchoom.outcome.Outcome<com.ditchoom.webtransport.DialedWebTransport>(com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.webtransport.WebTransportSession,0:0>){0§<kotlin.Any?>}[0]
 
 // Targets: [js, wasmJs]

@@ -17,7 +17,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 
 /**
- * The name is checked inside the handshake, where the trust manager is asked: the server gets
+ * The name is checked inside the handshake, where the trust manager is asked, whatever that manager itself makes of the name: the server gets
  * an alert, and the client's own certificate is not shown to a server of another name.
  */
 class ServerNameInTheHandshakeTests {
@@ -29,7 +29,7 @@ class ServerNameInTheHandshakeTests {
         )
 
     @Test
-    fun aServerOfAnotherNameIsRefusedThere() {
+    fun aManagerThatChecksNoNameDoesNotSwitchTheCheckOff() {
         val refused = assertFailsWith<CertificateException> { asked(HostnameCheck.Required, "other.test") }
         val told = assertNotNull(JvmChainRejection.of(refused, "other.test"))
         assertEquals(ChainFault.NameMismatch, told.verdict.fault)

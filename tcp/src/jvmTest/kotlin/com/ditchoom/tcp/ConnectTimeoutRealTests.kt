@@ -31,7 +31,7 @@ class ConnectTimeoutRealTests {
             System.getProperty("os.name").orEmpty().startsWith("Windows"),
         )
         runTestNoTimeSkipping(timeout = 30.seconds) body@{
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@body
+            if (!tcpAvailable()) return@body
             val os = System.getProperty("os.name").orEmpty()
             // Skipped above on Windows: a dial to a bound, unlistening port is refused at once, and so is a dial to a listener whose
             // accept queue is full ("Connection refused: getsockopt", measured on a GitHub Windows runner, 2026-12-22). Only a destination

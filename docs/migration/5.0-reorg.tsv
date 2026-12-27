@@ -522,12 +522,12 @@ type	com.ditchoom.socket.BoundServer	(deleted: bindTcp answers the TcpListener i
 type	com.ditchoom.socket.IpAddress	com.ditchoom.address.IpAddress
 type	com.ditchoom.socket.LinuxClientSocket	com.ditchoom.tcp.LinuxTcpConnection
 type	com.ditchoom.socket.LinuxServerSocket	com.ditchoom.tcp.LinuxTcpListener
-type	com.ditchoom.socket.LinuxSocketWrapper	com.ditchoom.tcp.LinuxSocketWrapper
+type	com.ditchoom.socket.LinuxSocketWrapper	internal
 type	com.ditchoom.socket.NWClientSocketWrapper	internal
 type	com.ditchoom.socket.NWServerWrapper	internal
 type	com.ditchoom.socket.NWSocketWrapper	internal
 type	com.ditchoom.socket.Net	internal
-type	com.ditchoom.socket.NetworkCapabilities	com.ditchoom.tcp.NetworkCapabilities
+type	com.ditchoom.socket.NetworkCapabilities	internal
 type	com.ditchoom.socket.NodeClientSocket	internal
 type	com.ditchoom.socket.NodeServerSocket	internal
 type	com.ditchoom.socket.NodeSocket	internal
@@ -535,9 +535,9 @@ type	com.ditchoom.socket.OnRead	internal
 type	com.ditchoom.socket.Options	internal
 type	com.ditchoom.socket.Server	internal
 type	com.ditchoom.socket.Socket	internal
-type	com.ditchoom.socket.SocketDataRead	com.ditchoom.tcp.SocketDataRead
+type	com.ditchoom.socket.SocketDataRead	internal
 type	com.ditchoom.socket.SuspendingSocketInputStream	(deleted in alpha09: read a connection as a stream with com.ditchoom.transport.byteStream(processor), over a buffer SuspendingStreamProcessor that each read refills with retain(), so no byte is copied)
-type	com.ditchoom.socket.TransportKind	com.ditchoom.tcp.TransportKind
+type	com.ditchoom.socket.TransportKind	internal
 member	com.ditchoom.socket.allocate	com.ditchoom.tcp.allocate
 member	com.ditchoom.socket.bind	com.ditchoom.tcp.bind
 member	com.ditchoom.socket.connect	com.ditchoom.tcp.connect
@@ -640,7 +640,7 @@ type	com.ditchoom.socket.PlatformVerifyError	com.ditchoom.transport.PlatformVeri
 type	com.ditchoom.socket.PresentedCertificate	com.ditchoom.transport.PresentedCertificate
 type	com.ditchoom.socket.PresentedChain	com.ditchoom.transport.PresentedChain
 type	com.ditchoom.socket.ProtocolNegotiation	com.ditchoom.transport.tls.ProtocolNegotiation
-type	com.ditchoom.socket.ReadBufferSource	com.ditchoom.tcp.ReadBufferSource
+type	com.ditchoom.socket.ReadBufferSource	internal
 type	com.ditchoom.socket.ReadInProgress	com.ditchoom.io.ReadInProgress
 type	com.ditchoom.socket.RedialHints	com.ditchoom.transport.RedialHints
 type	com.ditchoom.socket.Resolution	com.ditchoom.transport.Resolution
@@ -804,7 +804,7 @@ type	com.ditchoom.socket.loop.edge.ConcurrentWait	internal
 type	com.ditchoom.socket.loop.edge.ReadinessSeat	com.ditchoom.io.loop.edge.ReadinessSeat
 type	com.ditchoom.socket.network.NetworkChanged	com.ditchoom.transport.network.NetworkChanged
 type	com.ditchoom.socket.network.NetworkObserved	com.ditchoom.transport.network.NetworkObserved
-type	com.ditchoom.socket.nio.ByteBufferClientSocket	com.ditchoom.tcp.nio.ByteBufferTcpConnection
+type	com.ditchoom.socket.nio.ByteBufferClientSocket	internal
 type	com.ditchoom.socket.nio.SelectorServerSocket	com.ditchoom.tcp.nio.SelectorTcpListener
 type	com.ditchoom.socket.quic.Alpn	com.ditchoom.quic.Alpn
 type	com.ditchoom.socket.quic.Bytes	com.ditchoom.quic.Bytes
@@ -1009,12 +1009,12 @@ type	com.ditchoom.socket.tcp.BoundServer	(deleted: bindTcp answers the TcpListen
 type	com.ditchoom.socket.tcp.IpAddress	com.ditchoom.address.IpAddress
 type	com.ditchoom.socket.tcp.LinuxClientSocket	com.ditchoom.tcp.LinuxTcpConnection
 type	com.ditchoom.socket.tcp.LinuxServerSocket	com.ditchoom.tcp.LinuxTcpListener
-type	com.ditchoom.socket.tcp.LinuxSocketWrapper	com.ditchoom.tcp.LinuxSocketWrapper
+type	com.ditchoom.socket.tcp.LinuxSocketWrapper	internal
 type	com.ditchoom.socket.tcp.NWClientSocketWrapper	internal
 type	com.ditchoom.socket.tcp.NWServerWrapper	internal
 type	com.ditchoom.socket.tcp.NWSocketWrapper	internal
 type	com.ditchoom.socket.tcp.Net	internal
-type	com.ditchoom.socket.tcp.NetworkCapabilities	com.ditchoom.tcp.NetworkCapabilities
+type	com.ditchoom.socket.tcp.NetworkCapabilities	internal
 type	com.ditchoom.socket.tcp.NodeClientSocket	internal
 type	com.ditchoom.socket.tcp.NodeServerSocket	internal
 type	com.ditchoom.socket.tcp.NodeSocket	internal
@@ -1022,9 +1022,9 @@ type	com.ditchoom.socket.tcp.OnRead	internal
 type	com.ditchoom.socket.tcp.Options	internal
 type	com.ditchoom.socket.tcp.Server	internal
 type	com.ditchoom.socket.tcp.Socket	internal
-type	com.ditchoom.socket.tcp.SocketDataRead	com.ditchoom.tcp.SocketDataRead
+type	com.ditchoom.socket.tcp.SocketDataRead	internal
 type	com.ditchoom.socket.tcp.SuspendingSocketInputStream	(deleted in alpha09: read a connection as a stream with com.ditchoom.transport.byteStream(processor), over a buffer SuspendingStreamProcessor that each read refills with retain(), so no byte is copied)
-type	com.ditchoom.socket.tcp.TransportKind	com.ditchoom.tcp.TransportKind
+type	com.ditchoom.socket.tcp.TransportKind	internal
 type	com.ditchoom.socket.testkit.FakeClientSocket	com.ditchoom.testkit.FakeTcpConnection
 type	com.ditchoom.socket.testkit.NetworkMonitorRecorder	com.ditchoom.testkit.NetworkMonitorRecorder
 type	com.ditchoom.socket.testkit.echo.DeviceSignals	com.ditchoom.io.testkit.echo.DeviceSignals
@@ -1227,7 +1227,7 @@ type	com.ditchoom.socket.udp.EcnPreference	com.ditchoom.udp.EcnPreference
 type	com.ditchoom.socket.udp.ExperimentalDatagramApi	com.ditchoom.transport.ExperimentalDatagramApi
 type	com.ditchoom.socket.udp.HopLimit	com.ditchoom.udp.HopLimit
 type	com.ditchoom.socket.udp.InternalDatagramLoopApi	com.ditchoom.udp.InternalDatagramLoopApi
-type	com.ditchoom.socket.udp.IoUringUnavailableException	com.ditchoom.udp.IoUringUnavailableException
+type	com.ditchoom.socket.udp.IoUringUnavailableException	com.ditchoom.transport.IoUringUnavailableException
 type	com.ditchoom.socket.udp.LocalAddress	com.ditchoom.transport.LocalAddress
 type	com.ditchoom.socket.udp.MulticastDatagramChannel	com.ditchoom.udp.MulticastDatagramChannel
 type	com.ditchoom.socket.udp.MulticastException	com.ditchoom.udp.MulticastException
@@ -1255,11 +1255,11 @@ type	com.ditchoom.socket.udp.UdpSocket	com.ditchoom.udp.UdpSocket
 type	com.ditchoom.socket.webtransport.BrowserWebTransportInteropTest	com.ditchoom.webtransport.BrowserWebTransportInteropTest
 type	com.ditchoom.socket.webtransport.Http3WebTransportConfig	(deleted in alpha10 A4: the engine is the first argument of com.ditchoom.http.h3.webtransport.connectWebTransport(engine, url, ..., quicOptions = ...))
 type	com.ditchoom.socket.webtransport.MultiplexedWebTransport	(deleted: connectWebTransport(Url.Https))
-type	com.ditchoom.socket.webtransport.NetworkCapabilities	com.ditchoom.webtransport.NetworkCapabilities
+type	com.ditchoom.socket.webtransport.NetworkCapabilities	internal
 type	com.ditchoom.socket.webtransport.ReadChunkJs	com.ditchoom.webtransport.ReadChunkJs
 type	com.ditchoom.socket.webtransport.ReadableStreamDefaultReaderJs	com.ditchoom.webtransport.ReadableStreamDefaultReaderJs
 type	com.ditchoom.socket.webtransport.ReadableStreamJs	com.ditchoom.webtransport.ReadableStreamJs
-type	com.ditchoom.socket.webtransport.TransportKind	com.ditchoom.webtransport.TransportKind
+type	com.ditchoom.socket.webtransport.TransportKind	internal
 type	com.ditchoom.socket.webtransport.WebTransport	com.ditchoom.webtransport.WebTransport
 type	com.ditchoom.socket.webtransport.WebTransportBidirectionalStreamJs	com.ditchoom.webtransport.WebTransportBidirectionalStreamJs
 type	com.ditchoom.socket.webtransport.WebTransportByteStreamMux	(deleted in alpha09 with ByteStreamMux: WebTransportSession.openBidiStream, openUniStream, incomingBidiStreams and incomingUniStreams, read in place)
@@ -2381,3 +2381,9 @@ member	com.ditchoom.transport.TlsAlert.retryAfter	com.ditchoom.transport.TlsAler
 member	com.ditchoom.outcome.End.Lost.retry	com.ditchoom.outcome.End.Lost.kind.retry (alpha16)
 member	com.ditchoom.http.api.HttpResult.NotSent.retry	com.ditchoom.http.api.HttpResult.NotSent.kind.retry (alpha16)
 member	com.ditchoom.http.api.HttpResult.NoResponse.retry	com.ditchoom.http.api.HttpResult.NoResponse.kind.retry (alpha16)
+type	com.ditchoom.http.h1.NoExchangeOutlet	com.ditchoom.http.NoExchangeOutlet
+type	com.ditchoom.http.h2.NoExchangeOutlet	com.ditchoom.http.NoExchangeOutlet
+type	com.ditchoom.http.h1.WaitOutOfRange	com.ditchoom.http.WaitOutOfRange
+type	com.ditchoom.http.h2.WaitNotPositive	com.ditchoom.http.WaitOutOfRange
+type	com.ditchoom.sansio.call.SendStream	com.ditchoom.io.SendStream
+type	com.ditchoom.sansio.call.ReceiveStream	com.ditchoom.io.ReceiveStream

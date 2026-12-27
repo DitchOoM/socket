@@ -294,7 +294,7 @@ kotlin {
                 // real TCP echo servers and/or connect over TCP (and the Node-specific
                 // error-mapping suites exercise Node internals), so they can only run
                 // under Node. They stay green in jsNodeTest; the WebSocket/WebTransport
-                // surface is what the browser actually provides (networkCapabilities()).
+                // surface is what the browser actually provides.
                 listOf(
                     "ClientCancellationTests",
                     "DataIntegrityTests",
@@ -624,6 +624,11 @@ android {
         .getByName("androidTest")
         .resources
         .srcDir("src/commonJvmTest/resources")
+    // The trust ProcessWideNameCheckInstrumentedTest needs: the test's certificate, for the test's names alone.
+    (this as com.android.build.api.dsl.LibraryExtension).sourceSets.getByName("androidTest").run {
+        manifest.srcFile("src/androidInstrumentedTest/AndroidManifest.xml")
+        res.srcDir("src/androidInstrumentedTest/res")
+    }
     defaultConfig {
         // Same floor as :socket and :network-monitor.
         minSdk = 28

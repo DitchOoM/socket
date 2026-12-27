@@ -9,10 +9,9 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
-import com.ditchoom.tcp.TransportKind
 import com.ditchoom.tcp.connect
-import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
+import com.ditchoom.tcp.tcpAvailable
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -51,8 +50,6 @@ class ReadTimeoutContractTests {
 
     /** Watchdog for a bounded read: well above [deadline] so an enforcing platform fires first. */
     private val watchdog = 6.seconds
-
-    private fun tcpAvailable(): Boolean = networkCapabilities().transports.contains(TransportKind.TCP)
 
     private fun boundedConfig() =
         TransportConfig.Default

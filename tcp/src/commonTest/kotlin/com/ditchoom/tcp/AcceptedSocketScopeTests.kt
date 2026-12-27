@@ -23,8 +23,6 @@ import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
 
 class AcceptedSocketScopeTests {
-    private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
-
     /**
      * A server cancelled while its handler waits on I/O still closes the accepted socket: the client sees its
      * stream end, where a socket left open would leave the client's read waiting out its deadline.

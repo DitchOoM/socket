@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.http.WaitOutOfRange
 import com.ditchoom.io.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
@@ -14,28 +15,32 @@ class Http3ServerWaitsTests {
     @Test
     fun theDefaultsAreTheHttp1ServersHeadWaitAndAMinuteForContentAndWrites() {
         val options = Http3ServerOptions.Default
-        assertEquals(30.seconds, options.headWait)
-        assertEquals(60.seconds, options.contentWait)
-        assertEquals(60.seconds, options.writeWait)
+        assertEquals(Deadline.Within(30.seconds), options.headWait)
+        assertEquals(Deadline.Within(60.seconds), options.contentWait)
+        assertEquals(Deadline.Within(60.seconds), options.writeWait)
     }
 
     @Test
     fun aWaitIsSetPerFieldAndAnotherIsLeftAlone() {
         val options =
             Http3ServerOptions.Default
-                .withHeadWait(5.seconds)
-                .withContentWait(7.seconds)
-                .withWriteWait(9.seconds)
-        assertEquals(Triple(5.seconds, 7.seconds, 9.seconds), Triple(options.headWait, options.contentWait, options.writeWait))
-        assertEquals(30.seconds, Http3ServerOptions.Default.withContentWait(7.seconds).headWait)
+                .withHeadWait(Deadline.Within(5.seconds))
+                .withContentWait(Deadline.Within(7.seconds))
+                .withWriteWait(Deadline.Within(9.seconds))
+        assertEquals(
+            Triple(Deadline.Within(5.seconds), Deadline.Within(7.seconds), Deadline.Within(9.seconds)),
+            Triple(options.headWait, options.contentWait, options.writeWait),
+        )
+        val onlyContent = Http3ServerOptions.Default.withContentWait(Deadline.Within(7.seconds))
+        assertEquals(Deadline.Within(30.seconds), onlyContent.headWait)
     }
 
     @Test
     fun aWaitNotAboveZeroIsRefused() {
         for (bad in listOf(Duration.ZERO, (-1).seconds)) {
-            assertFailsWith<WaitOutOfRange> { Http3ServerOptions.Default.withHeadWait(bad) }
-            assertFailsWith<WaitOutOfRange> { Http3ServerOptions.Default.withContentWait(bad) }
-            assertFailsWith<WaitOutOfRange> { Http3ServerOptions.Default.withWriteWait(bad) }
+            assertFailsWith<WaitOutOfRange> { Http3ServerOptions.Default.withHeadWait(Deadline.Within(bad)) }
+            assertFailsWith<WaitOutOfRange> { Http3ServerOptions.Default.withContentWait(Deadline.Within(bad)) }
+            assertFailsWith<WaitOutOfRange> { Http3ServerOptions.Default.withWriteWait(Deadline.Within(bad)) }
         }
     }
 
@@ -46,7 +51,7 @@ class Http3ServerWaitsTests {
         assertEquals(
             Deadline.Within(5.seconds),
             Http3ServerOptions.Default
-                .withWriteWait(5.seconds)
+                .withWriteWait(Deadline.Within(5.seconds))
                 .served(plain)
                 .writePolicy,
         )
@@ -55,11 +60,11 @@ class Http3ServerWaitsTests {
         assertEquals(
             Deadline.UntilClosed,
             Http3ServerOptions.Default
-                .withWriteWait(Duration.INFINITE)
+                .withWriteWait(Deadline.UntilClosed)
                 .served(plain)
                 .writePolicy,
             "an infinite wait leaves writes without a limit",
         )
-        assertSame(plain, Http3ServerOptions.Default.withWriteWait(Duration.INFINITE).served(plain))
+        assertSame(plain, Http3ServerOptions.Default.withWriteWait(Deadline.UntilClosed).served(plain))
     }
 }

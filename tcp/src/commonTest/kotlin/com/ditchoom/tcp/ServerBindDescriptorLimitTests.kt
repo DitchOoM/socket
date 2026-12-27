@@ -32,7 +32,7 @@ class ServerBindDescriptorLimitTests {
     @Test
     fun aBindTellsTheLowLimitIfAndOnlyIfTheLimitIsLowAfterTheBind() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             for (policy in listOf(DescriptorLimitPolicy.RaiseToHard, DescriptorLimitPolicy.LeaveAsIs)) {
                 val told = Channel<Observed>(Channel.UNLIMITED)
                 val config =

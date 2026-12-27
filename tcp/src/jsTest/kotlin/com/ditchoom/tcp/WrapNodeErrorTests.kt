@@ -32,7 +32,7 @@ class WrapNodeErrorTests {
     @Test
     fun dnsFailure_producesSocketUnknownHostException() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
@@ -50,7 +50,7 @@ class WrapNodeErrorTests {
     @Test
     fun connectionRefused_producesSocketConnectionRefused() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val port = REFUSED_PORT
             val ex =
                 try {
@@ -68,7 +68,7 @@ class WrapNodeErrorTests {
     @Test
     fun readFromClosedSocket_producesSocketClosedException() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
 
             val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
@@ -107,7 +107,7 @@ class WrapNodeErrorTests {
     @Test
     fun writeToClosedSocket_producesSocketClosedException() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
 
             // The server's close keeps the connection while it drops what the client still sends (a reset would cost the client's
             // peer its data): the connection is gone once the goodbye limit, which is the write policy here, has passed.

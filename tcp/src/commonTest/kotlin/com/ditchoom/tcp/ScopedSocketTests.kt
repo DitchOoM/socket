@@ -135,7 +135,7 @@ class ScopedSocketTests {
     @Test
     fun concurrentSendsOverTlsDoToo() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (TransportKind.TCP !in networkCapabilities().transports) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             if (cannotStartNodeTlsServerHere(ScopedSocketTests::class)) return@runTestNoTimeSkipping
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {

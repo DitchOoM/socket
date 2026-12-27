@@ -23,7 +23,7 @@ import javax.security.auth.x500.X500Principal
  * The platform's own trust manager, reporting the chain it refused: JSSE throws the verdict but not the chain, and a
  * refused handshake has no session to read it from. The refusal itself carries it ([RefusedChain]), because the manager
  * is every connection's. The delegate makes all its checks, that of the name included. Where [hostname] asks for the name, a chain the delegate
- * passed is then held to it here as well, by the library's own rule; here and not only after
+ * passed is then held to it here as well, because the delegate's may be one the app switched off for the process; here and not only after
  * the handshake ([CheckedServer]), so that a server of another name is told why and never sees the client's certificate.
  */
 internal class ChainReportingTrustManager(

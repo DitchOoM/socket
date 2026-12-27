@@ -18,8 +18,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * HTTP/2: paused downloads whose content came in between that of a download that is read. None of them
- * stops the live one or a small call beside it, and each is held up to its window.
+ * HTTP/2: paused downloads whose content came in between that of a download that is read. Each of their pieces lies in a read buffer that is
+ * otherwise the live download's: held where it lies, 1 KiB keeps 4 KiB, and the link's bound is reached long before the windows are full.
  */
 class PausedBesideLiveTest {
     @Test

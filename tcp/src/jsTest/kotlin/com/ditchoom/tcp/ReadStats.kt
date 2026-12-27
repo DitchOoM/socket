@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.tcp.harness.HarnessConfig
+import com.ditchoom.transport.isNodeJs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.promise
@@ -22,7 +23,7 @@ internal actual fun runTestNoTimeSkipping(
                 block()
             }
         } catch (e: UnsupportedOperationException) {
-            if (networkCapabilities().transports.contains(TransportKind.TCP)) {
+            if (tcpAvailable()) {
                 throw e
             }
         }
@@ -43,7 +44,8 @@ actual fun isRunningInSimulator(): Boolean = false
 internal actual fun hostLacks(need: HostNeed): String? =
     when (need) {
         HostNeed.NodeTlsServer ->
-            if (networkCapabilities().transports.contains(TransportKind.TCP)) null else "a browser run: no sockets, no node process"
+            if (isNodeJs) null else "a browser run: no sockets, no node process"
+        HostNeed.Sockets -> if (isNodeJs) null else "a browser run: no sockets"
         HostNeed.TrustEvaluation -> null
     }
 

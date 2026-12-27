@@ -1,9 +1,13 @@
+@file:OptIn(InternalHttpApi::class)
+
 package com.ditchoom.http.h3.server
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h3.Http3ReplaySafety
 import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.positiveWait
 import com.ditchoom.io.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration
@@ -26,21 +30,21 @@ public class Http3ServerOptions private constructor(
     /**
      * How long a request stream the client opened may take until its HEADERS are here and can be read (a field section may need the client's
      * encoder stream): one wait in all, which nothing restarts. Past it the stream is reset with H3_REQUEST_CANCELLED and the client is
-     * told; the connection goes on. Not a limit on the request as a whole. [Duration.INFINITE] never ends.
+     * told; the connection goes on. Not a limit on the request as a whole. [Deadline.UntilClosed] never ends.
      */
-    public val headWait: Duration,
+    public val headWait: Deadline,
     /**
      * How long a request's content may go without a byte arriving while it is owed: past it the request's read fails as a
      * deadline passed. Every byte of content restarts it, and nothing else does. Content the handler left unread is taken for this long
-     * in all once it returned. [Duration.INFINITE] never ends.
+     * in all once it returned. [Deadline.UntilClosed] never ends.
      */
-    public val contentWait: Duration,
+    public val contentWait: Deadline,
     /**
      * How long a write of a response may make no progress (the client has stopped reading, flow control does not reopen): past it
      * the write fails and the stream is reset. Progress restarts it, so it is not a limit for the whole response.
-     * [Duration.INFINITE] never ends. A write policy the app set on the connection's `TransportConfig` replaces it.
+     * [Deadline.UntilClosed] never ends. A write policy the app set on the connection's `TransportConfig` replaces it.
      */
-    public val writeWait: Duration,
+    public val writeWait: Deadline,
 ) {
     public fun withQpackCapacity(capacity: ByteCount): Http3ServerOptions = copy(qpackCapacity = capacity)
 
@@ -48,21 +52,27 @@ public class Http3ServerOptions private constructor(
 
     public fun withWebTransport(use: WebTransportUse): Http3ServerOptions = copy(webTransport = use)
 
-    /** @throws WaitOutOfRange when [wait] is not above zero. */
-    public fun withHeadWait(wait: Duration): Http3ServerOptions = copy(headWait = positive(wait))
+    /** @throws WaitOutOfRange when [wait] is a [Deadline.Within] that is not above zero. */
+    public fun withHeadWait(wait: Deadline): Http3ServerOptions = copy(headWait = positiveWait(wait))
 
-    /** @throws WaitOutOfRange when [wait] is not above zero. */
-    public fun withContentWait(wait: Duration): Http3ServerOptions = copy(contentWait = positive(wait))
+    /** @throws WaitOutOfRange when [wait] is a [Deadline.Within] that is not above zero. */
+    public fun withContentWait(wait: Deadline): Http3ServerOptions = copy(contentWait = positiveWait(wait))
 
-    /** @throws WaitOutOfRange when [wait] is not above zero. */
-    public fun withWriteWait(wait: Duration): Http3ServerOptions = copy(writeWait = positive(wait))
+    /** @throws WaitOutOfRange when [wait] is a [Deadline.Within] that is not above zero. */
+    public fun withWriteWait(wait: Deadline): Http3ServerOptions = copy(writeWait = positiveWait(wait))
+
+    /** [headWait] as the duration the connection's reads count: [Duration.INFINITE] for [Deadline.UntilClosed]. */
+    internal val headDuration: Duration get() = headWait.toDuration()
+
+    /** [contentWait] as the duration a request's reads count: [Duration.INFINITE] for [Deadline.UntilClosed]. */
+    internal val contentDuration: Duration get() = contentWait.toDuration()
 
     /** The connection's config as this server uses it: its writes end after [writeWait] without progress unless the app set a write policy of its own. */
     internal fun served(config: TransportConfig): TransportConfig =
         if (config.writePolicy is Deadline.UntilClosed &&
-            writeWait.isFinite()
+            writeWait is Deadline.Within
         ) {
-            config.withWritePolicy(Deadline.Within(writeWait))
+            config.withWritePolicy(writeWait)
         } else {
             config
         }
@@ -71,9 +81,9 @@ public class Http3ServerOptions private constructor(
         qpackCapacity: ByteCount = this.qpackCapacity,
         replaySafety: Http3ReplaySafety = this.replaySafety,
         webTransport: WebTransportUse = this.webTransport,
-        headWait: Duration = this.headWait,
-        contentWait: Duration = this.contentWait,
-        writeWait: Duration = this.writeWait,
+        headWait: Deadline = this.headWait,
+        contentWait: Deadline = this.contentWait,
+        writeWait: Deadline = this.writeWait,
     ): Http3ServerOptions = Http3ServerOptions(qpackCapacity, replaySafety, webTransport, headWait, contentWait, writeWait)
 
     override fun toString(): String =
@@ -86,21 +96,9 @@ public class Http3ServerOptions private constructor(
                 ByteCount.ZERO,
                 Http3ReplaySafety.SafeMethods,
                 WebTransportUse.Off,
-                30.seconds,
-                60.seconds,
-                60.seconds,
+                Deadline.Within(30.seconds),
+                Deadline.Within(60.seconds),
+                Deadline.Within(60.seconds),
             )
-
-        private fun positive(wait: Duration): Duration {
-            if (!wait.isPositive()) throw WaitOutOfRange(wait)
-            return wait
-        }
     }
-}
-
-/** A server wait of [Http3ServerOptions] was given [wait], not above zero. The same refusal, by the same name, as the HTTP/1.1 server's. */
-public class WaitOutOfRange(
-    public val wait: Duration,
-) : IllegalArgumentException() {
-    override fun toString(): String = "WaitOutOfRange($wait)"
 }

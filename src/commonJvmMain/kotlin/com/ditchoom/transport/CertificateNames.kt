@@ -5,7 +5,8 @@ import java.security.cert.X509Certificate
 
 /**
  * Holds [certificate], a server's own, to [serverName] (a `Host.certificateHost`, taken as it is), by the rule of every platform whose TLS leaves
- * it to us ([serverNameVerdict]). The one check of a server's name on the JVM and Android, for TLS over TCP and for QUIC.
+ * it to us ([serverNameVerdict]). The one check of a server's name on the JVM and Android, for TLS over TCP and for QUIC: it asks nothing that is
+ * set for the process, such as `HttpsURLConnection`'s hostname verifier.
  *
  * @throws CertificateException when the certificate is not for that name; [chainVerdictOf] reads it as [ChainFault.NameMismatch], with both
  * names in its text.

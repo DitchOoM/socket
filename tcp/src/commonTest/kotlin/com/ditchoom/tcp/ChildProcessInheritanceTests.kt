@@ -25,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
  * start the program after the sockets exist, as an app that starts a helper while it serves does.
  */
 class ChildProcessInheritanceTests {
-    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+    private fun tcp() = tcpAvailable()
 
     @Test
     fun aClientsAbortReachesItsPeerAsAResetWhileAProgramWeStartedLives() =

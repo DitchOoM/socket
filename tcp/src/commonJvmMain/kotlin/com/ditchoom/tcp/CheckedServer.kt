@@ -15,8 +15,9 @@ import javax.net.ssl.SSLSession
  * The server of a finished client handshake, its certificate held to what the connect asked of it. [of] is the only way to one, and a client's
  * records take nothing else as the end of the handshake ([TlsRecords.shookHands]).
  *
- * The name is checked here for every handshake, whatever made the engine, and for a resumed session, which asks no trust manager;
- * [CertificateCheck] says when it is not.
+ * The platform checks the name in the handshake, but how it does so may be the process's to say (Android asks the default `HostnameVerifier` of
+ * `HttpsURLConnection`; a security provider may bring a trust manager that checks no name), and a resumed session asks no trust manager at
+ * all. So the name is checked here for every handshake, whatever made the engine; [CertificateCheck] alone says when it is not.
  */
 internal class CheckedServer private constructor(
     /** What the handshake proved of the server. */

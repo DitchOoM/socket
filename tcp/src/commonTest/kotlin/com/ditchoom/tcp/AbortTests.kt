@@ -45,7 +45,7 @@ class AbortTests {
 
     private fun withConnectedPair(block: suspend CoroutineScope.(client: TcpConnection, accepted: TcpConnection) -> Unit) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val connections = server.bindLoopback()
             val first = CompletableDeferred<TcpConnection>()
@@ -118,7 +118,7 @@ class AbortTests {
     @Test
     fun aWriteParkedOnAPeerThatReadsNothingFailsAtOnceAndWhatIsUnsentIsNotDelivered() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
             val client =
                 TcpConnection.allocate(

@@ -502,7 +502,8 @@ class InputWithoutContentTests {
     fun aRequestsHeadIsWaitedForNoLongerThanTheHeadWait(): TestResult =
         recordedTest {
             val peer = Repeating(emptyList(), GREASE, each = 1.seconds)
-            assertEquals(Http3ErrorCode.REQUEST_CANCELLED, endOf(0, peer, Http3ServerOptions.Default.withHeadWait(5.seconds)))
+            val impatient = Http3ServerOptions.Default.withHeadWait(Deadline.Within(5.seconds))
+            assertEquals(Http3ErrorCode.REQUEST_CANCELLED, endOf(0, peer, impatient))
             assertEquals(5 * GREASE.size, peer.given)
         }
 
@@ -511,7 +512,7 @@ class InputWithoutContentTests {
         recordedTest {
             val content = H3Wire.data("x")
             val peer = Repeating(request, content, each = 1.seconds)
-            serve(listOf(peerStream(0, peer, clock)), Http3ServerOptions.Default.withContentWait(5.seconds))
+            serve(listOf(peerStream(0, peer, clock)), Http3ServerOptions.Default.withContentWait(Deadline.Within(5.seconds)))
             assertEquals(request.size + 5 * content.size, peer.given)
         }
 

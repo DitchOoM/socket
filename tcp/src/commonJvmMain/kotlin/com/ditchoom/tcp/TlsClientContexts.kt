@@ -32,8 +32,8 @@ internal class TlsClientContexts(
         val trust = TlsTrust.of(config)
         // A context holds its key managers, so one that presents an identity is this connection's alone: parsed from the
         // caller's buffers each connect, and with no session cache shared with other connections.
-        val identity = config.clientIdentity
-        if (identity != null) return initialised(trust, TlsIdentityKeys.keyManagers(identity))
+        val presented = config.clientIdentity
+        if (presented is ClientIdentityUse.Presents) return initialised(trust, TlsIdentityKeys.keyManagers(presented.identity))
         return when (trust) {
             is TlsTrust.Unknown -> initialised(trust)
             is TlsTrust.Unchecked, is TlsTrust.System -> sharedFor(trust)

@@ -25,6 +25,7 @@ import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.LaneStart
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
+import com.ditchoom.http.NoExchangeOutlet
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
@@ -851,12 +852,6 @@ internal object NoOutlet : Outlet {
         body: ByteSegments,
         mark: Mark,
     ): Put = throw NoExchangeOutlet()
-}
-
-/** A [ContentOutlet] was used outside the [MessageContent.writeTo] call that lent it. */
-@ExperimentalHttpApi
-public class NoExchangeOutlet : IllegalStateException() {
-    override fun toString(): String = "NoExchangeOutlet"
 }
 
 private object NoRequest {

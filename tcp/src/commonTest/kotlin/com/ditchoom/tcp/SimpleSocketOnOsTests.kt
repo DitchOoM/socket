@@ -66,7 +66,7 @@ class SimpleSocketOnOsTests {
             // Loud skip when the harness is absent; a FAILURE when it is up and
             // the blackhole answers or is unreachable — see requireNetemBlackhole.
             if (!requireNetemBlackhole(SimpleSocketTests::class)) return@runTestNoTimeSkipping
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             // Only a deadline firing: an unreachable blackhole (one that stopped answering ARP) is another reason.
             val why =
                 dialFailure(
@@ -80,7 +80,7 @@ class SimpleSocketOnOsTests {
     @Test
     fun invalidHost() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             // The .invalid TLD is reserved (RFC 2606) and never resolves.
             assertIs<Unreachable>(dialFailure("nonexistent.invalid", 80, TransportConfig.Default.leaked().withConnectTimeout(1.seconds)))
         }

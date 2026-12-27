@@ -1144,7 +1144,7 @@ class Http3ServerConnectionTests {
                                 ended.complete(!ok)
                                 respond(h3Head(Status.Ok))
                             },
-                            waits = Http3ServerOptions.Default.withContentWait(5.seconds),
+                            waits = Http3ServerOptions.Default.withContentWait(Deadline.Within(5.seconds)),
                         ).serve()
                     }
                 }

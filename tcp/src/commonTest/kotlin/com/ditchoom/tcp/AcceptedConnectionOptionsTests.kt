@@ -38,8 +38,6 @@ internal expect suspend fun heldTcpOptions(connection: TcpConnection): HeldTcpOp
  * every platform that lets it be read (Node's `net.Socket` has setters only, so there the call is recorded).
  */
 class AcceptedConnectionOptionsTests {
-    private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
-
     /** Null where the platform cannot terminate TLS (recorded as a skip). */
     private suspend fun heldByAccepted(
         config: TcpConfig,

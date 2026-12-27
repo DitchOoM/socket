@@ -3,6 +3,7 @@ package com.ditchoom.http.h1
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.WaitOutOfRange
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -59,14 +60,6 @@ public class H1Settings private constructor(
         /** [HeadLimits.Default]; one second for 100-continue (the figure curl and Go use). */
         public val Default: H1Settings = H1Settings(HeadLimits.Default, 1.seconds)
     }
-}
-
-/** [H1Settings.withContinueWait] was given [wait], below zero. */
-@ExperimentalHttpApi
-public class WaitOutOfRange(
-    public val wait: Duration,
-) : IllegalArgumentException() {
-    override fun toString(): String = "WaitOutOfRange($wait)"
 }
 
 /** Trailers for content framed by Content-Length: only the chunked coding carries them (RFC 9112 §7.1.2). */

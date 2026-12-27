@@ -62,7 +62,7 @@ import kotlin.time.Duration.Companion.seconds
  * write; what it answers is the dial's answer; what it repeats shows in the observer's connect facts.
  */
 class DialInterceptorTests {
-    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+    private fun tcp() = tcpAvailable()
 
     /** Counts what runs through it and keeps what it saw. */
     private class Probe : Interceptor {

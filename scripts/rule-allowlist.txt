@@ -611,7 +611,6 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOwned.kt|Z:nullable|8|burn-down: p
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReads.kt|Z:nullable|3|burn-down: moved from SocketReads (the unavailable-limit and owner slots), predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReads.kt|DC|1|burn-down: a default that hides the system's clock; the parent or the configuration passes it
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReplyQueue.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/TlsConfig.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AbPlatform.kt|S|2|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AbortTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AcceptLogTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 6

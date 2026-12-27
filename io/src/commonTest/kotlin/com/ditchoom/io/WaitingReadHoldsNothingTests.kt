@@ -178,7 +178,7 @@ class WaitingReadHoldsNothingTests {
         rig.close()
     }
 
-    /** What a machine keeps of many reads shares chunks. */
+    /** What a machine keeps of many small reads takes the memory of what they brought, not a chunk for each. */
     @Test
     fun readsWhoseBytesAreKeptShareAChunk() {
         val machine = Keeps()

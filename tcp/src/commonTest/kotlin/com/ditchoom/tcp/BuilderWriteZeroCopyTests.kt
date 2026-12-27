@@ -137,7 +137,7 @@ class BuilderWriteZeroCopyTests {
     private fun run(size: Int): RecordingMemory {
         val memory = RecordingMemory()
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val accepted = CompletableDeferred<TcpConnection>()

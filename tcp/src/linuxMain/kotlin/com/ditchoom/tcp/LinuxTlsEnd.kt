@@ -140,7 +140,10 @@ internal sealed interface LinuxTlsEnd {
             session.resumeOn(ssl)
 
             // Mutual TLS: this connection's own certificate and key (the shared context holds none).
-            config.clientIdentity?.let { useIdentity(it, null, ssl) }
+            when (val presented = config.clientIdentity) {
+                is ClientIdentityUse.Presents -> useIdentity(presented.identity, null, ssl)
+                ClientIdentityUse.None -> Unit
+            }
 
             // SNI is a DNS name only (RFC 6066 section 3): an IP literal sends none, and its certificate is matched by IP below.
             when (val sni = identity.sni) {

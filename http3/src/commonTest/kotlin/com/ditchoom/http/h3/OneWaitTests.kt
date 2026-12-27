@@ -203,8 +203,8 @@ class OneWaitTests {
 
     private val fiveSeconds =
         Http3ServerOptions.Default
-            .withHeadWait(5.seconds)
-            .withContentWait(5.seconds)
+            .withHeadWait(Deadline.Within(5.seconds))
+            .withContentWait(Deadline.Within(5.seconds))
             .withQpackCapacity(4096.bytes)
 
     private fun TestScope.assertCancelledAtFiveSeconds(peer: TimedPeer) {

@@ -45,7 +45,8 @@ actual fun isRunningInSimulator(): Boolean = false
 internal actual fun hostLacks(need: HostNeed): String? =
     when (need) {
         HostNeed.NodeTlsServer ->
-            if (networkCapabilities().transports.contains(TransportKind.TCP)) null else "a browser run: no sockets, no node process"
+            "a browser run: no sockets, no node process"
+        HostNeed.Sockets -> "a browser run: no sockets"
         HostNeed.TrustEvaluation -> null
     }
 

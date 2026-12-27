@@ -51,8 +51,8 @@ class PausedOnATransportTest {
         pausedBesideACall(90, blocks = 128, block = 16 * 1024, Http2Options.Default, TransportConfig.Default)
 
     /**
-     * An answer in 3,000 messages of 20 octets, each a DATA frame, all of it in the call's window.
-     * It holds up its own call alone.
+     * An answer in 3,000 messages of 20 octets, each a DATA frame: all of it is in the call's window, and it is many times the pieces the
+     * connection may have unread. It holds up its own call alone.
      */
     @Test
     fun aPausedAnswerOfManySmallMessagesStopsNoOtherCall() =

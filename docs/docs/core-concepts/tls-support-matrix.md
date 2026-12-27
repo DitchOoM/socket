@@ -131,7 +131,7 @@ On the JVM on macOS a QUIC client uses the JVM's trust store, not the keychain.
 - **Implementation**: Node.js `tls` module
 - **Trust Store**: System CA store or bundled Mozilla CA bundle
 - **Certificate Validation**: Configurable via `rejectUnauthorized` option
-- **Hostname Verification**: The library's own check, on every full handshake (see [The server's name](./tls#the-servers-name))
+- **Hostname Verification**: The library's own check, on every full handshake, in place of `tls.checkServerIdentity` (see [The server's name](./tls#the-servers-name))
 - **Client certificate**: Node presents a client certificate before the server's chain and name have been judged; that is Node's own order. This library gives it none yet: a connect with `withClientIdentity` ends in a typed failure
 - **SNI**: Configurable via `servername` option
 

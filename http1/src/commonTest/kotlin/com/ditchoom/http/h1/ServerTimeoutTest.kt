@@ -2,6 +2,8 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Status
+import com.ditchoom.http.WaitOutOfRange
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Next
 import kotlin.test.Test
@@ -15,9 +17,9 @@ import kotlin.time.Duration.Companion.seconds
 class ServerTimeoutTest {
     private val settings =
         H1ServerSettings.Default
-            .withHeadWait(10.seconds)
-            .withIdleWait(30.seconds)
-            .withContentWait(5.seconds)
+            .withHeadWait(Deadline.Within(10.seconds))
+            .withIdleWait(Deadline.Within(30.seconds))
+            .withContentWait(Deadline.Within(5.seconds))
     private val second = 1_000_000_000L
 
     @Test
@@ -112,13 +114,21 @@ class ServerTimeoutTest {
     }
 
     @Test
+    fun theDefaultsAreThirtySecondsForAHeadAndAMinuteIdleAndForContent() {
+        val defaults = H1ServerSettings.Default
+        assertEquals(Deadline.Within(30.seconds), defaults.headWait)
+        assertEquals(Deadline.Within(60.seconds), defaults.idleWait)
+        assertEquals(Deadline.Within(60.seconds), defaults.contentWait)
+    }
+
+    @Test
     fun anInfiniteWaitNeverEnds() {
-        val rig = ServerRig(settings.withIdleWait(Duration.INFINITE).withHeadWait(Duration.INFINITE))
+        val rig = ServerRig(settings.withIdleWait(Deadline.UntilClosed).withHeadWait(Deadline.UntilClosed))
         assertEquals(Next.Idle, rig.h.lastNext)
         rig.h.feed("GET / HTTP/1.1\r\nHo")
         assertEquals(Next.Idle, rig.h.lastNext)
-        assertFailsWith<WaitOutOfRange> { settings.withHeadWait(Duration.ZERO) }
-        assertFailsWith<WaitOutOfRange> { settings.withContentWait((-1).seconds) }
+        assertFailsWith<WaitOutOfRange> { settings.withHeadWait(Deadline.Within(Duration.ZERO)) }
+        assertFailsWith<WaitOutOfRange> { settings.withContentWait(Deadline.Within((-1).seconds)) }
     }
 
     /** Compile test: a caller's `when` over the categories, and over one category's leaves, needs no `else`. */

@@ -8,29 +8,6 @@ public final class com/ditchoom/webtransport/DialedWebTransport {
 	public final fun getSession ()Lcom/ditchoom/webtransport/WebTransportSession;
 }
 
-public final class com/ditchoom/webtransport/NetworkCapabilities {
-	public fun <init> (Ljava/util/Set;)V
-	public final fun contains (Lcom/ditchoom/webtransport/TransportKind;)Z
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getTransports ()Ljava/util/Set;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/NetworkCapabilitiesSocketsKt {
-	public static final fun networkCapabilities ()Lcom/ditchoom/webtransport/NetworkCapabilities;
-}
-
-public final class com/ditchoom/webtransport/TransportKind : java/lang/Enum {
-	public static final field QUIC Lcom/ditchoom/webtransport/TransportKind;
-	public static final field TCP Lcom/ditchoom/webtransport/TransportKind;
-	public static final field WEB_SOCKET Lcom/ditchoom/webtransport/TransportKind;
-	public static final field WEB_TRANSPORT Lcom/ditchoom/webtransport/TransportKind;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/webtransport/TransportKind;
-	public static fun values ()[Lcom/ditchoom/webtransport/TransportKind;
-}
-
 public final class com/ditchoom/webtransport/WebTransportAppErrorCode : com/ditchoom/io/StreamCode {
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/webtransport/WebTransportAppErrorCode;
 	public static fun constructor-impl (I)I

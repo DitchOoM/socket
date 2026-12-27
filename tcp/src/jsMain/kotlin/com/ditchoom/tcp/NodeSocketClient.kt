@@ -642,7 +642,12 @@ internal class NodeTcpConnection internal constructor(
         // `dns.lookup(host, { all: true, verbatim: true })`, see NodeHostResolver), so every attempt below dials one literal address.
         val endpoints = config.transport.endpointsOf(to).map { NodeEndpoint(it) }
         // One context for every attempt: the identity and, when the connection checks its server, the trust it checks against.
-        val identityContext = tls?.clientIdentity?.let { NodeIdentity.context(it, if (rejectUnauthorized) trust.rootsOrNull() else null) }
+        val identityContext =
+            when (val presented = tls?.clientIdentity) {
+                is ClientIdentityUse.Presents ->
+                    NodeIdentity.context(presented.identity, if (rejectUnauthorized) trust.rootsOrNull() else null)
+                ClientIdentityUse.None, null -> null
+            }
         val netSocket =
             connectRace(
                 candidates = endpoints,

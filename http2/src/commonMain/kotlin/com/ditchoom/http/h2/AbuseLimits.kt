@@ -3,6 +3,7 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.WaitOutOfRange
 import com.ditchoom.sansio.LimitOutOfRange
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -146,9 +147,9 @@ public class H2AbuseLimits private constructor(
 
     public fun withContinuations(count: H2Count): H2AbuseLimits = copy(continuations = count)
 
-    /** @throws WaitNotPositive when [wait] is not above zero. */
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
     public fun withHeadWait(wait: Duration): H2AbuseLimits {
-        if (!wait.isPositive()) throw WaitNotPositive(wait)
+        if (!wait.isPositive()) throw WaitOutOfRange(wait)
         return copy(headWait = wait)
     }
 
@@ -166,9 +167,9 @@ public class H2AbuseLimits private constructor(
 
     public fun withSmallFrames(rate: H2Rate): H2AbuseLimits = copy(smallFrames = rate)
 
-    /** @throws WaitNotPositive when [wait] is not above zero. */
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
     public fun withWindowStallWait(wait: Duration): H2AbuseLimits {
-        if (!wait.isPositive()) throw WaitNotPositive(wait)
+        if (!wait.isPositive()) throw WaitOutOfRange(wait)
         return copy(windowStallWait = wait)
     }
 

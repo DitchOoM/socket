@@ -182,19 +182,19 @@ class CallAllocationTest {
     private fun received(i: Int): Outcome<Int> = Outcome.ok(i and 1)
 
     /** A stream handing the same message to its receiver [CALLS] times, then finished. */
-    private class Repeating : ReceiveStream<String> {
-        override val state: StateFlow<StreamState> = MutableStateFlow(StreamState.Open)
+    private class Repeating {
+        val state: StateFlow<StreamState> = MutableStateFlow(StreamState.Open)
 
-        override suspend fun readEach(each: FlowCollector<String>): End {
+        suspend fun readEach(each: FlowCollector<String>): End {
             for (i in 0 until CALLS) each.emit(ANSWER)
             return End.WeFinished
         }
 
-        override suspend fun <R> read(block: suspend (String) -> R): Outcome<R> = Outcome.ok(block(ANSWER))
+        suspend fun <R> read(block: suspend (String) -> R): Outcome<R> = Outcome.ok(block(ANSWER))
     }
 
     /**
-     * The common style, a lambda passed to [ReceiveStream.receiveEach], allocates nothing per message with C1 as with
+     * The common style, a lambda passed to `readEach`, allocates nothing per message with C1 as with
      * C2: a suspend lambda allocated its frame on every call under C1 (40 B); a [FlowCollector] lambda does not.
      */
     @Test

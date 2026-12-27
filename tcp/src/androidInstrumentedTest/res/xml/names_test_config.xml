@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- names.test and the names under it trust the certificate of TlsNamesFixtures.NAMES; every other name has the platform's configuration. -->
+<network-security-config>
+    <domain-config>
+        <domain includeSubdomains="true">names.test</domain>
+        <trust-anchors>
+            <certificates src="@raw/names_test" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

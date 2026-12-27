@@ -29,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
  * the one address asked refuses the bind with a reason.
  */
 class ListenAddressContractTests {
-    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+    private fun tcp() = tcpAvailable()
 
     private fun wildcard(address: String) = address == "*" || address == "0.0.0.0" || address == "[::]"
 

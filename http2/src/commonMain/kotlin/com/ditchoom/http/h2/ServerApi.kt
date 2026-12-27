@@ -14,6 +14,7 @@ import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
+import com.ditchoom.http.WaitOutOfRange
 import com.ditchoom.sansio.LimitOutOfRange
 import com.ditchoom.sansio.Unread
 import kotlin.time.Duration
@@ -159,7 +160,7 @@ public sealed interface GoodbyeGap {
         public val wait: Duration,
     ) : GoodbyeGap {
         init {
-            if (!wait.isPositive()) throw WaitNotPositive(wait)
+            if (!wait.isPositive()) throw WaitOutOfRange(wait)
         }
 
         override fun equals(other: Any?): Boolean = other is Fixed && other.wait == wait
@@ -185,7 +186,7 @@ public class H2ServerSettings private constructor(
 ) {
     /**
      * What uploads that no handler reads bring one connection: its connection window. Those of streams that were reset, whose handlers have not
-     * returned, take what is left of the transport's room.
+     * returned, are outside the window: they take what is left of the transport's room, and then the connection reads on once one returns.
      */
     @InternalHttpApi
     public val unread: Unread get() = Unread.AtMost(protocol.connectionWindow, protocol.maxConcurrentStreams)

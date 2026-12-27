@@ -102,7 +102,7 @@ class CodecWriteGatherTests {
     private fun burstCosts(early: EarlyRuns): List<Pair<Long, Long>> {
         val costs = mutableListOf<Pair<Long, Long>>()
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             WriteCounting.enable()
             val server = PlatformTcpListener.allocate()
             val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
@@ -166,7 +166,7 @@ class CodecWriteGatherTests {
     @Test
     fun aCloseInTheTurnOfTheWritesLosesNoByte() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val accepted = CompletableDeferred<TcpConnection>()

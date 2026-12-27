@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.testkit.wait.Documented
 import com.ditchoom.io.testkit.wait.PeerScript
 import com.ditchoom.io.testkit.wait.Progress
@@ -106,9 +107,9 @@ internal object H1ServerHeadWait : H1ServerWait() {
 
     override fun settings(deadline: Duration) =
         H1ServerSettings.Default
-            .withHeadWait(deadline)
-            .withIdleWait(Duration.INFINITE)
-            .withContentWait(Duration.INFINITE)
+            .withHeadWait(Deadline.Within(deadline))
+            .withIdleWait(Deadline.UntilClosed)
+            .withContentWait(Deadline.UntilClosed)
 
     override fun answered(rig: ServerRig) = rig.requests.exchanges.isNotEmpty()
 }
@@ -134,9 +135,9 @@ internal object H1ServerContentWait : H1ServerWait() {
 
     override fun settings(deadline: Duration) =
         H1ServerSettings.Default
-            .withContentWait(deadline)
-            .withIdleWait(Duration.INFINITE)
-            .withHeadWait(Duration.INFINITE)
+            .withContentWait(Deadline.Within(deadline))
+            .withIdleWait(Deadline.UntilClosed)
+            .withHeadWait(Deadline.UntilClosed)
 
     override fun answered(rig: ServerRig) = rig.log.transcript().contains("content 0 ${End.PeerFinished}")
 }

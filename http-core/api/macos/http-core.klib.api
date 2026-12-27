@@ -2141,6 +2141,12 @@ final class com.ditchoom.http/NoCodecFor : com.ditchoom.http/HttpFailure { // co
     final fun toString(): kotlin/String // com.ditchoom.http/NoCodecFor.toString|toString(){}[0]
 }
 
+final class com.ditchoom.http/NoExchangeOutlet : kotlin/IllegalStateException { // com.ditchoom.http/NoExchangeOutlet|null[0]
+    constructor <init>() // com.ditchoom.http/NoExchangeOutlet.<init>|<init>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/NoExchangeOutlet.toString|toString(){}[0]
+}
+
 final class com.ditchoom.http/NotProcessed : com.ditchoom.http/HttpFailure { // com.ditchoom.http/NotProcessed|null[0]
     constructor <init>(com.ditchoom.outcome/EndCode) // com.ditchoom.http/NotProcessed.<init>|<init>(com.ditchoom.outcome.EndCode){}[0]
 
@@ -2400,6 +2406,15 @@ final class com.ditchoom.http/VersionOutOfRange : kotlin/IllegalArgumentExceptio
         final fun <get-minor>(): kotlin/Int // com.ditchoom.http/VersionOutOfRange.minor.<get-minor>|<get-minor>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/VersionOutOfRange.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http/WaitOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.http/WaitOutOfRange|null[0]
+    constructor <init>(kotlin.time/Duration) // com.ditchoom.http/WaitOutOfRange.<init>|<init>(kotlin.time.Duration){}[0]
+
+    final val wait // com.ditchoom.http/WaitOutOfRange.wait|{}wait[0]
+        final fun <get-wait>(): kotlin.time/Duration // com.ditchoom.http/WaitOutOfRange.wait.<get-wait>|<get-wait>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/WaitOutOfRange.toString|toString(){}[0]
 }
 
 final value class com.ditchoom.http.api/SuccessStatus { // com.ditchoom.http.api/SuccessStatus|null[0]
@@ -3363,6 +3378,7 @@ final fun com.ditchoom.http/isListSpace(kotlin/Int): kotlin/Boolean // com.ditch
 final fun com.ditchoom.http/isTargetOctet(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isTargetOctet|isTargetOctet(kotlin.Int){}[0]
 final fun com.ditchoom.http/kindOf(com.ditchoom.http/Status, com.ditchoom.outcome/Wait): com.ditchoom.outcome/FailureKind // com.ditchoom.http/kindOf|kindOf(com.ditchoom.http.Status;com.ditchoom.outcome.Wait){}[0]
 final fun com.ditchoom.http/latin1Of(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/latin1Of|latin1Of(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+final fun com.ditchoom.http/positiveWait(com.ditchoom.io/Deadline): com.ditchoom.io/Deadline // com.ditchoom.http/positiveWait|positiveWait(com.ditchoom.io.Deadline){}[0]
 final fun com.ditchoom.http/quotedStringEnd(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.http/quotedStringEnd|quotedStringEnd(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/stopsRequestContent(kotlin/Int): kotlin/Boolean // com.ditchoom.http/stopsRequestContent|stopsRequestContent(kotlin.Int){}[0]
 final fun com.ditchoom.http/unquote(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/unquote|unquote(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]

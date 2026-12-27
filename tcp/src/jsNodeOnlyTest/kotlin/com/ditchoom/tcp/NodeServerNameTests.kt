@@ -18,22 +18,24 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The server's name on Node: each connection says itself whether it is checked, by its [CertificateCheck]. Over a real
- * handshake, with a trust the test chooses.
+ * The server's name on Node: each connection says itself whether it is checked, by its [CertificateCheck], and nothing that is set for the process
+ * does. Over a real handshake, with a trust the test chooses.
  */
 class NodeServerNameTests {
     private val required = TlsConfig.Default
     private val chainOnly = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
 
     @Test
-    fun anotherNameIsRefused() =
+    fun anotherNameIsRefusedWhateverTheProcessAccepts() =
         serving(TlsNamesFixtures.NAMES) { trust, port ->
-            for (host in listOf("other.test", "a.b.wild.test", "192.0.2.2")) {
-                val said = trust.refusalOf(host, port, required)
-                assertContains(said, "not for $host: it is for names.test, xn--bcher-kva.example, *.wild.test")
-            }
-            for (host in listOf("names.test", "a.wild.test", "b\u00fccher.example", "192.0.2.1", "2001:db8::1")) {
-                assertEquals(HandshakeSeen.Full, trust.dial(host, port, required), host)
+            withNodesCheck({ _, _ -> undefined }) {
+                for (host in listOf("other.test", "a.b.wild.test", "192.0.2.2")) {
+                    val said = trust.refusalOf(host, port, required)
+                    assertContains(said, "not for $host: it is for names.test, xn--bcher-kva.example, *.wild.test")
+                }
+                for (host in listOf("names.test", "a.wild.test", "b\u00fccher.example", "192.0.2.1", "2001:db8::1")) {
+                    assertEquals(HandshakeSeen.Full, trust.dial(host, port, required), host)
+                }
             }
         }
 
@@ -45,11 +47,13 @@ class NodeServerNameTests {
         }
 
     @Test
-    fun aConnectionThatAsksForNoNameHasNone() =
+    fun aConnectionThatAsksForNoNameHasNoneWhateverTheProcessRefuses() =
         serving(TlsNamesFixtures.NAMES) { trust, port ->
-            assertEquals(HandshakeSeen.Full, trust.dial("other.test", port, chainOnly))
-            assertEquals(HandshakeSeen.Full, trust.dial("other.test", port, TlsConfig.Insecure))
-            assertEquals(HandshakeSeen.Full, trust.dial("names.test", port, required))
+            withNodesCheck({ _, _ -> js("new Error('the process accepts no name')") }) {
+                assertEquals(HandshakeSeen.Full, trust.dial("other.test", port, chainOnly))
+                assertEquals(HandshakeSeen.Full, trust.dial("other.test", port, TlsConfig.Insecure))
+                assertEquals(HandshakeSeen.Full, trust.dial("names.test", port, required))
+            }
         }
 
     /** Node asks no name of a resumed session: one made without the check is not offered where the name counts, and a refused server leaves none. */
@@ -93,6 +97,20 @@ class NodeServerNameTests {
         val why = assertIs<PeerCertificateRejection.ChainNotVerified>(rejection, host)
         assertEquals(ChainFault.NameMismatch, why.verdict.fault, host)
         return why.description
+    }
+
+    private suspend fun withNodesCheck(
+        check: (dynamic, dynamic) -> dynamic,
+        block: suspend () -> Unit,
+    ) {
+        val tls = nodeModule("tls")
+        val before = tls.checkServerIdentity
+        tls.checkServerIdentity = check
+        try {
+            block()
+        } finally {
+            tls.checkServerIdentity = before
+        }
     }
 
     /** A TLS 1.3 server on loopback that answers as a [SessionTlsServer] does. */

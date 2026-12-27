@@ -41,7 +41,7 @@ class ConnectTimeoutRealNativeTests {
     @Test
     fun aDialNothingAnswersEndsAtItsConnectTimeoutAsATimeout() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val linux = Platform.osFamily == OsFamily.LINUX
             val silent = RawListener.open(if (linux) 0 else null)
             val fillers = ArrayList<Int>()

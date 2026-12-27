@@ -21,7 +21,7 @@ import kotlin.time.TimeSource
  * seccomp profile that blocks io_uring (Docker 25+ and Kubernetes `RuntimeDefault`), the
  * `kernel.io_uring_disabled` sysctl, or a kernel older than 5.13. The transports above this engine map it
  * to their own public exception ([com.ditchoom.transport.IoUringUnavailableException] for TCP and
- * `com.ditchoom.udp.IoUringUnavailableException` for UDP).
+ * the same type for UDP).
  */
 @InternalIoApi
 class IoUringFailure(

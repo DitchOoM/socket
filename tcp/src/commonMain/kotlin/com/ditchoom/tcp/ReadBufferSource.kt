@@ -33,7 +33,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * coroutine, which may run on a different thread.
  */
 @OptIn(ExperimentalAtomicApi::class)
-class ReadBufferSource internal constructor(
+internal class ReadBufferSource internal constructor(
     config: TcpConfig,
     /** For a source of one connection: whether that keeps buffers while its peer says nothing. */
     whenQuiet: WhenQuiet,

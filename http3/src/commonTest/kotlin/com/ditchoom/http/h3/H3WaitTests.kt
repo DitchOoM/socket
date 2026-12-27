@@ -151,8 +151,8 @@ internal object H3ServerHeadWait : WaitSubject {
                 val peer = TimedPeer(scope.testScheduler, script.gaps(), whenEnded = { answered.complete(WaitAnswer.Passed) })
                 val options =
                     Http3ServerOptions.Default
-                        .withHeadWait(deadline)
-                        .withContentWait(deadline)
+                        .withHeadWait(Deadline.Within(deadline))
+                        .withContentWait(Deadline.Within(deadline))
                         .withQpackCapacity(4096.bytes)
                 val sinks =
                     ArrayDeque<QuicSendStream>(

@@ -33,11 +33,11 @@ class TlsConfig private constructor(
      */
     val applicationProtocols: List<ApplicationProtocol>,
     /**
-     * The certificate this client presents to a server that asks for one (mutual TLS, a server's [ClientAuth]), or null to
-     * present none. Presented only on the platforms that implement it (the JVM and Android); on any other the connect
+     * The certificate this client presents to a server that asks for one (mutual TLS, a server's [ClientAuth]); none unless
+     * [withClientIdentity] set one. Presented only on the platforms that implement it (the JVM and Android); on any other the connect
      * answers [ConnectionFailureReason.TlsIdentityUnusable] with [TlsIdentityFault.ClientIdentityUnsupported].
      */
-    val clientIdentity: TlsIdentity? = null,
+    internal val clientIdentity: ClientIdentityUse = ClientIdentityUse.None,
 ) : ClientTls {
     /** This config checking the server's certificate as [check] says. */
     fun withCertificateCheck(check: CertificateCheck): TlsConfig = TlsConfig(check, applicationProtocols, clientIdentity)
@@ -46,7 +46,8 @@ class TlsConfig private constructor(
      * This config presenting [identity] to a server that asks for a certificate (mutual TLS). A connect whose identity
      * cannot be used answers [ConnectionFailureReason.TlsIdentityUnusable] with the [TlsIdentityFault].
      */
-    fun withClientIdentity(identity: TlsIdentity): TlsConfig = TlsConfig(certificateCheck, applicationProtocols, identity)
+    fun withClientIdentity(identity: TlsIdentity): TlsConfig =
+        TlsConfig(certificateCheck, applicationProtocols, ClientIdentityUse.Presents(identity))
 
     /** This config offering [protocols], most preferred first: `withApplicationProtocols(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1"))`. */
     fun withApplicationProtocols(vararg protocols: ApplicationProtocol): TlsConfig = withApplicationProtocols(protocols.asList())
@@ -66,7 +67,7 @@ class TlsConfig private constructor(
         }
 
     override fun toString(): String =
-        "TlsConfig(certificateCheck=$certificateCheck, applicationProtocols=$applicationProtocols, clientIdentity=${clientIdentity ?: "none"})"
+        "TlsConfig(certificateCheck=$certificateCheck, applicationProtocols=$applicationProtocols, clientIdentity=$clientIdentity)"
 
     companion object {
         /**
@@ -74,9 +75,19 @@ class TlsConfig private constructor(
          * the file `SSL_CERT_FILE` names when it is readable (and `SSL_CERT_DIR` for the hashed directory), read once when
          * the process makes its first connection, otherwise the distribution's CA bundle.
          */
-        val Default: TlsConfig = TlsConfig(CertificateCheck.Required(), emptyList(), null)
+        val Default: TlsConfig = TlsConfig(CertificateCheck.Required(), emptyList())
 
         /** Nothing checked; no application protocol offered. For development/testing only. */
-        val Insecure: TlsConfig = TlsConfig(CertificateCheck.Skipped, emptyList(), null)
+        val Insecure: TlsConfig = TlsConfig(CertificateCheck.Skipped, emptyList())
     }
+}
+
+/** Whether a [TlsConfig] presents a client certificate: sealed so that a platform that cannot present one must say so. Internal: an app sets it with [TlsConfig.withClientIdentity]. */
+internal sealed interface ClientIdentityUse {
+    data object None : ClientIdentityUse
+
+    @Value
+    class Presents(
+        val identity: TlsIdentity,
+    ) : ClientIdentityUse
 }

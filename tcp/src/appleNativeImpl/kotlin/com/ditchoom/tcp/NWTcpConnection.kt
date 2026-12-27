@@ -65,7 +65,11 @@ internal class NWTcpConnection internal constructor(
     // C API nw_connection_state_t values:
     // 0=invalid/setup, 1=waiting, 2=preparing, 3=ready, 4=failed, 5=cancelled
     override suspend fun open(to: Dial) {
-        val identity = config.tls?.clientIdentity?.toNwIdentity(forServer = false)
+        val identity =
+            when (val presented = config.tls?.clientIdentity) {
+                is ClientIdentityUse.Presents -> presented.identity.toNwIdentity(forServer = false)
+                ClientIdentityUse.None, null -> null
+            }
         claim.dialing(letGo = { withRelease { it.abort() } }) {
             val ready =
                 try {

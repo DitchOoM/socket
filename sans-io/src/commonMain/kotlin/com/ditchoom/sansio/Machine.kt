@@ -99,7 +99,7 @@ public interface Inlet {
     /**
      * Takes up to [length] bytes of a flow whose reader has many pieces before it and which come in very small ones, and answers how many: they
      * lie with those taken before and are one piece once [Backlog.isDue] says so ([Backlog.handUp]), or the machine has another to keep. 0 when
-     * the host takes none: then [keep] them.
+     * the host takes none: then [keep] them. A piece is an object however small, and a link that waits until some are read stops every flow.
      */
     @InternalSansIoApi
     public fun gather(
@@ -108,8 +108,8 @@ public interface Inlet {
     ): Int = 0
 
     /**
-     * As [keep], for a reader outside the machine that takes piece by piece: a host may read no more while too many of them are unread.
-     * Not for pieces the machine itself collects until more has come.
+     * As [keep], for a reader outside the machine that takes piece by piece: a host may read no more while too many of them are unread, each
+     * being an object however few bytes it has. Not for pieces the machine itself collects until more has come.
      */
     @InternalSansIoApi
     public fun keepForReader(length: Int): ByteSegments = keep(length)

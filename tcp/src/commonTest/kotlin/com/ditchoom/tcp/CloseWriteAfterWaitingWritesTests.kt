@@ -89,7 +89,7 @@ class CloseWriteAfterWaitingWritesTests {
 
     private fun withPair(block: suspend CoroutineScope.(writer: TcpConnection, reader: TcpConnection) -> Unit) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val connections = server.bindLoopback()
             val first = CompletableDeferred<TcpConnection>()
@@ -108,7 +108,7 @@ class CloseWriteAfterWaitingWritesTests {
 
     private fun withTlsPair(block: suspend CoroutineScope.(writer: TcpConnection, reader: TcpConnection) -> Unit) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val accepted = CompletableDeferred<TcpConnection>()
             val over = CompletableDeferred<Unit>()
             withTlsServer(

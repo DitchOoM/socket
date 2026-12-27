@@ -18,12 +18,8 @@ import kotlin.test.assertTrue
  */
 class JsSocketSmokeTests {
     @Test
-    fun networkCapabilities_nameTheSocketsOnlyWhereThereAreSome() {
-        val transports = networkCapabilities().transports
-        assertEquals(isNodeJs, TransportKind.TCP in transports, "TCP")
-        assertEquals(isNodeJs, TransportKind.QUIC in transports, "QUIC")
-        assertTrue(TransportKind.WEB_TRANSPORT in transports, "JS must advertise WebTransport")
-        assertTrue(TransportKind.WEB_SOCKET in transports, "JS must advertise WebSocket")
+    fun tcpIsAvailableOnlyOnNode() {
+        assertEquals(isNodeJs, tcpAvailable())
     }
 
     @Test

@@ -10,9 +10,7 @@ import com.ditchoom.transport.TransportFailure
  * caller configured. The connect answers [com.ditchoom.transport.ConnectionFailureReason.TlsIdentityUnusable].
  */
 internal fun refuseClientIdentity(tls: TlsConfig?) {
-    if (tls?.clientIdentity !=
-        null
-    ) {
+    if (tls?.clientIdentity is ClientIdentityUse.Presents) {
         throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ClientIdentityUnsupported))
     }
 }

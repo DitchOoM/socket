@@ -50,7 +50,7 @@ class GatherOsCallTests {
     @Test
     fun aHeaderAndABodyAreOneOperationNotTwo() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             WriteCounting.enable()
             try {
                 val server = PlatformTcpListener.allocate()

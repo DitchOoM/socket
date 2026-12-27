@@ -60,7 +60,7 @@ private suspend fun runNoTimeSkipping(
                 OpenSockets.awaitClosesEnded()
             }
         } catch (e: UnsupportedOperationException) {
-            if (networkCapabilities().transports.contains(TransportKind.TCP)) throw e
+            if (tcpAvailable()) throw e
         } catch (t: Throwable) {
             // Every socket on this target rides the one process-wide io_uring ring, so a test that
             // times out or fails here may be reporting the ring's state, not its own logic: #561's

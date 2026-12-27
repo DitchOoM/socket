@@ -55,7 +55,7 @@ import kotlin.time.Duration.Companion.seconds
  * ```
  */
 class ConnectShapeTests {
-    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+    private fun tcp() = tcpAvailable()
 
     /** An echo server for [block]: each connection answers what it reads, once. */
     private suspend fun withEcho(block: suspend (port: Int) -> Unit) {

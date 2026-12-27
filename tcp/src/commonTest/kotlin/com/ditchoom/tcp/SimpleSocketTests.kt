@@ -58,7 +58,7 @@ class SimpleSocketTests {
             val net = FakeNetwork(this)
             // Same gate as [connectTimeoutWorks]; the probe verdict is cached per process.
             if (!requireNetemBlackhole(SimpleSocketTests::class)) return@runTest
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTest
+            if (!tcpAvailable()) return@runTest
             val why =
                 dialFailure(
                     HarnessConfig.netemBlackholeHost,

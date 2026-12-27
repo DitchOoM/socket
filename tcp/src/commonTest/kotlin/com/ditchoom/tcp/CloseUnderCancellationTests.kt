@@ -29,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
  * the cancel lands while the close is suspended, and the block form's caller is cancelled inside the block.
  */
 class CloseUnderCancellationTests {
-    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+    private fun tcp() = tcpAvailable()
 
     @Test
     fun aCloseByACallerAlreadyCancelledFinishesAndReturns() =

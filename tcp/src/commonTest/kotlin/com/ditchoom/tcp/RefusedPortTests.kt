@@ -36,7 +36,7 @@ class RefusedPortTests {
     @Test
     fun aConnectToTheRefusedPortFailsFast() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val outcome =
                 runCatching {
                     TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds)).also {

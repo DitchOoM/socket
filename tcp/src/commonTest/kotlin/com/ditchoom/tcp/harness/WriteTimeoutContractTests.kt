@@ -13,10 +13,9 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
-import com.ditchoom.tcp.TransportKind
 import com.ditchoom.tcp.connect
-import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
+import com.ditchoom.tcp.tcpAvailable
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
@@ -62,8 +61,6 @@ class WriteTimeoutContractTests {
 
     /** Observation window for the suspend (infinite-deadline) case: short — we assert it stays parked. */
     private val suspendObservation = 3.seconds
-
-    private fun tcpAvailable(): Boolean = networkCapabilities().transports.contains(TransportKind.TCP)
 
     private fun clientOptions() = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)
 

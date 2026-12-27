@@ -247,8 +247,8 @@ internal interface HandsOver : LentKeeper {
 
 /**
  * A lender that cannot hand its memory over: the kept bytes are a copy in memory of the link's injected factory, and closing the segments gives
- * that back. Where a factory answers more than was asked (a pool of 64 KiB runs), several copies are put into
- * one buffer. One reader at a time.
+ * that back. A factory that answers far more than was asked (a pool of 64 KiB runs, for a message of 100 bytes) has several copies put into
+ * one buffer, or an app that keeps small pieces would hold a run for each. One reader at a time.
  */
 internal class CopiesInto(
     private val memory: BufferFactory,

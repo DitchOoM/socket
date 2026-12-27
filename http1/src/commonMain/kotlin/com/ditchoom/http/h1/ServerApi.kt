@@ -1,14 +1,18 @@
+@file:OptIn(InternalHttpApi::class)
+
 package com.ditchoom.http.h1
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpLimit
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.Status
+import com.ditchoom.http.positiveWait
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.LimitOutOfRange
 import kotlin.jvm.JvmInline
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -58,7 +62,7 @@ public value class Answered private constructor(
 
 /**
  * The settings of one HTTP/1.1 server connection. Built from [Default] with one `with…` per field, each returning a new
- * value. A wait of [Duration.INFINITE] never ends (as `Deadline.UntilClosed` reads: liveness is then the
+ * value. A wait of [Deadline.UntilClosed] never ends (liveness is then the
  * transport's); a wait that passes is an [End.Lost] whose [H1Loss] names what was late.
  */
 @ExperimentalHttpApi
@@ -74,19 +78,19 @@ public class H1ServerSettings private constructor(
      * How long a request head may take from its first byte to its empty line (a slow head, the slowloris shape): past
      * it the request is answered 408 and the connection closes, verdict [H1Loss.Head].
      */
-    public val headWait: Duration,
+    public val headWait: Deadline,
     /**
      * How long the connection may sit with no request and no response owed (keep-alive, RFC 9112 §9.5): past it the
      * connection finishes in order. Not a failure: the verdict is the link's end. Once the server ended a connection,
      * the client's end is awaited this long at most; past it the connection is reset.
      */
-    public val idleWait: Duration,
+    public val idleWait: Deadline,
     /**
      * How long request content may go without a byte arriving while it is owed: past it the request is answered 408
      * (when it has no answer yet) and the connection closes, verdict [H1Loss.Content] (or [H1Loss.Chunked]).
      * Content a handler holds back (by keeping its pieces) counts as not arriving.
      */
-    public val contentWait: Duration,
+    public val contentWait: Deadline,
 ) {
     public fun withHeadLimits(limits: HeadLimits): H1ServerSettings = H1ServerSettings(limits, maxInFlight, headWait, idleWait, contentWait)
 
@@ -96,29 +100,31 @@ public class H1ServerSettings private constructor(
         return H1ServerSettings(headLimits, requests, headWait, idleWait, contentWait)
     }
 
-    /** @throws WaitOutOfRange when [wait] is not above zero. */
-    public fun withHeadWait(wait: Duration): H1ServerSettings =
-        H1ServerSettings(headLimits, maxInFlight, positive(wait), idleWait, contentWait)
+    /** @throws WaitOutOfRange when [wait] is a [Deadline.Within] that is not above zero. */
+    public fun withHeadWait(wait: Deadline): H1ServerSettings =
+        H1ServerSettings(headLimits, maxInFlight, positiveWait(wait), idleWait, contentWait)
 
-    /** @throws WaitOutOfRange when [wait] is not above zero. */
-    public fun withIdleWait(wait: Duration): H1ServerSettings =
-        H1ServerSettings(headLimits, maxInFlight, headWait, positive(wait), contentWait)
+    /** @throws WaitOutOfRange when [wait] is a [Deadline.Within] that is not above zero. */
+    public fun withIdleWait(wait: Deadline): H1ServerSettings =
+        H1ServerSettings(headLimits, maxInFlight, headWait, positiveWait(wait), contentWait)
 
-    /** @throws WaitOutOfRange when [wait] is not above zero. */
-    public fun withContentWait(wait: Duration): H1ServerSettings =
-        H1ServerSettings(headLimits, maxInFlight, headWait, idleWait, positive(wait))
+    /** @throws WaitOutOfRange when [wait] is a [Deadline.Within] that is not above zero. */
+    public fun withContentWait(wait: Deadline): H1ServerSettings =
+        H1ServerSettings(headLimits, maxInFlight, headWait, idleWait, positiveWait(wait))
 
     override fun toString(): String =
         "H1ServerSettings($headLimits, maxInFlight=$maxInFlight, headWait=$headWait, idleWait=$idleWait, contentWait=$contentWait)"
 
     public companion object {
         /** [HeadLimits.Default]; 16 requests in flight; 30 s for a head, 60 s idle, 60 s between content bytes. */
-        public val Default: H1ServerSettings = H1ServerSettings(HeadLimits.Default, 16, 30.seconds, 60.seconds, 60.seconds)
-
-        private fun positive(wait: Duration): Duration {
-            if (!wait.isPositive()) throw WaitOutOfRange(wait)
-            return wait
-        }
+        public val Default: H1ServerSettings =
+            H1ServerSettings(
+                HeadLimits.Default,
+                16,
+                Deadline.Within(30.seconds),
+                Deadline.Within(60.seconds),
+                Deadline.Within(60.seconds),
+            )
     }
 }
 

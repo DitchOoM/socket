@@ -36,7 +36,7 @@ class PartialBufferWriteTests {
     fun write_usesPositionAndLimit_advancesPosition() =
         runTest {
             val net = FakeNetwork(this)
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTest
+            if (!tcpAvailable()) return@runTest
 
             val server = net.server()
             val serverFlow = net.bindLoopback(server)
@@ -92,7 +92,7 @@ class PartialBufferWriteTests {
     fun write_pooledStyleOffsetBuffer_sendsOnlyWindow() =
         runTest {
             val net = FakeNetwork(this)
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTest
+            if (!tcpAvailable()) return@runTest
 
             val server = net.server()
             val serverFlow = net.bindLoopback(server)

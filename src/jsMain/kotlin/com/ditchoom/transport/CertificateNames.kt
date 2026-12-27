@@ -3,7 +3,7 @@ package com.ditchoom.transport
 /**
  * Holds a server's certificate to [serverName] (a `Host.certificateHost`, taken as it is), by the rule of every platform whose TLS leaves it to us
  * ([serverNameVerdict]). [subjectAltName] is Node's text of the certificate's subject alternative names (`getPeerCertificate().subjectaltname`),
- * empty for one without.
+ * empty for one without. It asks nothing that is set for the process, such as `tls.checkServerIdentity`.
  *
  * @throws TransportException when the certificate is not for that name: [ChainFault.NameMismatch], with both names in its text.
  */

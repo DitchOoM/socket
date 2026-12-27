@@ -115,8 +115,8 @@ class KeptBytesClosed
  * response.body.retainAll(1.MiB).orReturn { why -> return why }.use { kept -> library.parse(kept.contiguous()) }
  * ```
  *
- * A body may bring 32 pieces and one more for each KiB of it. Past that, what comes in less than 1 KiB is copied, once, behind the last into a
- * buffer of the link's factory.
+ * Each piece held is an object beside its bytes, so a body may bring one for each KiB of it and 32 more. Past that, what comes in less than 1 KiB
+ * is copied, once, behind the last into a buffer of the link's factory: a peer that sends an octet at a time costs a body of [limit], not of its pieces.
  *
  * [limit] bounds what is held, and growth stops there: the piece that would take the total past it (or past [Int.MAX_VALUE], which
  * the kept bytes' size cannot pass) fails the read with [End.Overrun] on [Limit.MessageBytes] before it is held, and what was held
@@ -226,7 +226,7 @@ private class Keeping(
     }
 
     private companion object {
-        /** What is smaller is joined. */
+        /** A smaller piece costs more as an object than as bytes. */
         const val PIECE = 1024
 
         /** So many pieces are kept as they came however small they are: the bodies of ordinary messages. */

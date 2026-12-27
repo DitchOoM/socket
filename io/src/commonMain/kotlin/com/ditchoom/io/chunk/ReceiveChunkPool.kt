@@ -85,8 +85,8 @@ internal class HeldAfterRelease(
  * `capacity * chunkSize`; a chunk is allocated the first time the pool has none free, then reused.
  *
  * A reader that keeps a piece past its read takes the chunk over: it is the reader's from then on, and another may be lent in its place. So
- * a reader never waits for bytes that its own kept pieces keep out. At most [mostTaken] chunks are;
- * a reader that keeps more gets copies.
+ * a reader never waits for bytes that its own kept pieces keep out. At most [mostTaken] chunks are, since a small piece holds a whole one;
+ * a reader that keeps more gets copies, which hold what they are.
  *
  * Lock-free and allocation-free once warm: the free chunks are a stack of indices whose head carries a tag, so a
  * pop that raced a pop-and-push of the same chunk fails its compare-and-set (no ABA). One thread at a time acquires. [close] swaps the head for
@@ -570,7 +570,7 @@ internal class ReceiveChunk internal constructor(
         return byteSegmentsOfChunk(slice)
     }
 
-    /** The slices made that come back as spares: at most [MOST_SPARES]. Lane only. */
+    /** The slices made that come back as spares: at most [MOST_SPARES], so a chunk that once held thousands of tiny pieces does not keep them. Lane only. */
     private var spares = 0
 
     private fun newSlice(): KeptSlice {

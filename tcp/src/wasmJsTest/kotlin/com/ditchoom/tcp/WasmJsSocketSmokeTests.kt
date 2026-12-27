@@ -1,7 +1,6 @@
 package com.ditchoom.tcp
 
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -17,13 +16,8 @@ import kotlin.test.assertTrue
  */
 class WasmJsSocketSmokeTests {
     @Test
-    fun networkCapabilities_areWebTransportAndWebSocketOnly() {
-        // wasmJs exposes only the browser-provided transports — no raw TCP/QUIC.
-        assertEquals(
-            setOf(TransportKind.WEB_TRANSPORT, TransportKind.WEB_SOCKET),
-            networkCapabilities().transports,
-            "wasmJs must advertise exactly the browser-reachable transports",
-        )
+    fun tcpIsNotAvailableInTheBrowser() {
+        assertTrue(!tcpAvailable())
     }
 
     @Test

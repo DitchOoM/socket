@@ -44,7 +44,7 @@ class FileSocketZeroCopyTests {
         peer: RecordingMemory,
         block: suspend (TcpConnection, TcpConnection) -> Unit,
     ) = runTestNoTimeSkipping {
-        if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+        if (!tcpAvailable()) return@runTestNoTimeSkipping
         val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withBufferFactory(peer))
         val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val accepted = CompletableDeferred<TcpConnection>()

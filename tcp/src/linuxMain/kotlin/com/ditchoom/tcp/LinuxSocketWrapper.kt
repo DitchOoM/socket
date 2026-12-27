@@ -47,9 +47,9 @@ import kotlin.time.Duration
  * on multiple sockets don't interfere with each other.
  */
 @OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
-open class LinuxSocketWrapper(
+internal class LinuxSocketWrapper(
     /** The injected transport configuration, fixed for the socket's life: its reads keep the clock and the memory they were made with. */
-    protected val config: TcpConfig = TcpConfig.Default,
+    private val config: TcpConfig = TcpConfig.Default,
 ) : TcpConnection,
     KernelAcks {
     override val tls: Tls get() = Tls.None
@@ -60,7 +60,7 @@ open class LinuxSocketWrapper(
      * [ReadBufferSource]).
      */
     private val ownReads = lazy { ReadBufferSource(config) }
-    protected val readBufferSource: ReadBufferSource by ownReads
+    private val readBufferSource: ReadBufferSource by ownReads
 
     /** Bytes of a recv that completed for a reader cancelled before it resumed; the next read returns them. */
     private val salvage = RecvSalvage { readBufferSource.giveBack(it) }

@@ -235,7 +235,7 @@ class AppleExceptionMappingTests {
     }
 
     /**
-     * ENETDOWN is this device's own network. Assumption: ENETDOWN is what Network.framework says at a connect in
+     * ENETDOWN is this device's own network. Assumption, to be tried on a phone: ENETDOWN is what Network.framework says at a connect in
      * airplane mode. That the number is mapped so is proven here; that this is the number of airplane mode is not.
      */
     @Test

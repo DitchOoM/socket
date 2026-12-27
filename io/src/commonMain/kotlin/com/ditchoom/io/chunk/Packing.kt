@@ -17,7 +17,7 @@ import com.ditchoom.sansio.Unread
 /**
  * The memory a link needs for pieces nobody reads, on a link whose flows share the read buffers ([Backlog]).
  *
- * Kept pieces share the read buffers they arrived in. Once they hold a sixteenth of the link's
+ * A piece kept where it arrived keeps its whole read buffer, whatever else lay in that. So once kept bytes hold a sixteenth of the link's
  * read buffers, a piece whose reader has not read what came before is copied, once, into a buffer of its own flow, packed with the others
  * of that flow, and so is a piece smaller than an eighth of a buffer, into one that such pieces share. Once they hold an eighth, every
  * piece is. A reader that keeps up is therefore copied for only while others hold that eighth, or for small pieces once they hold half of
@@ -30,8 +30,9 @@ import com.ditchoom.sansio.Unread
  * (a flow's first piece, and the last buffer of its own, which is not full). Two things are outside it: pieces of less than 16 bytes, of
  * which a buffer takes `B / 16` and no more, and what a reader keeps past its read (`retain()`), which is its own to bound: it takes no read buffer from the link ([ReceiveChunkPool.takeOver]).
  *
- * A link reads on only while there is at most one unread piece for each KiB it may hold (`L / 1024`, and what one read brings). A reader that
- * keeps a piece past its read has read it.
+ * A piece is also an object, of some hundred bytes whatever its size. So a link reads on only while there is at most one unread piece for each
+ * KiB it may hold (`L / 1024`, and what one read brings), which keeps the objects below `L` as well. A reader that keeps a piece past its read
+ * has read it.
  *
  * A link whose windows need all of `L` does not come to that bound, so many small pieces of one flow never stop the others, nor the credit that
  * its own reader may be waiting for: once half of the bound is there, a flow with `B / 1024` pieces unread gets the next smaller than 2 KiB

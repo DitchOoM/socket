@@ -23,8 +23,8 @@ internal sealed interface NodeWire {
 internal external interface NodeTlsDial
 
 /**
- * What a TLS client asks of its server's certificate: [check], for the [host] dialled. Node checks the chain. The name is ours, by the
- * rule of every platform ([requireCertificateNames]).
+ * What a TLS client asks of its server's certificate: [check], for the [host] dialled. Node checks the chain. The name is ours, on each connection:
+ * Node's own check is a function of the process that anything in it may replace (`tls.checkServerIdentity`), and it takes a common name.
  *
  * Node asks neither of a resumed session, and has no certificate of its server to ask about. Such a session was made by a connection to the same
  * host with the same checks ([TlsPeer]), and Node gives a session out only once those had passed ([NodeSessions.keepFrom]).

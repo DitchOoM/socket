@@ -39,23 +39,23 @@ class ChatShapeAllocationTest {
 
     private class OutcomeSend(
         val slot: Slot<Outcome<Unit>>,
-    ) : SendStream<String> {
-        override suspend fun write(value: String): Outcome<Unit> = suspendCancellableCoroutine { c -> slot.waiting = c }
+    ) {
+        suspend fun write(value: String): Outcome<Unit> = suspendCancellableCoroutine { c -> slot.waiting = c }
 
-        override suspend fun finish(trailers: Fields): Outcome<Unit> = Outcome.Ok
+        suspend fun finish(trailers: Fields): Outcome<Unit> = Outcome.Ok
 
-        override val state: StateFlow<StreamState> = MutableStateFlow(StreamState.Open)
+        val state: StateFlow<StreamState> = MutableStateFlow(StreamState.Open)
     }
 
     private class OutcomeReceive(
         val slot: Slot<Outcome<Unit>>,
-    ) : ReceiveStream<String> {
-        override val state: StateFlow<StreamState> = MutableStateFlow(StreamState.Open)
+    ) {
+        val state: StateFlow<StreamState> = MutableStateFlow(StreamState.Open)
 
-        override suspend fun readEach(each: FlowCollector<String>): End = End.WeFinished
+        suspend fun readEach(each: FlowCollector<String>): End = End.WeFinished
 
         @Suppress("UNCHECKED_CAST")
-        override suspend fun <R> read(block: suspend (String) -> R): Outcome<R> =
+        suspend fun <R> read(block: suspend (String) -> R): Outcome<R> =
             suspendCancellableCoroutine<Outcome<R>> { c -> slot.waiting = c as CancellableContinuation<Outcome<Unit>> }
     }
 
@@ -277,7 +277,7 @@ class ChatShapeAllocationTest {
      * class and so cannot tail-call (56 B), the box the link's completion makes of the outcome it resumes with (16 B,
      * accepted; none when it resumes with one shared box), and on a `receive` the caller's `suspend` lambda (32 B).
      * `CallResult`, a class, is a tail call: only the continuation. No class of this library is in that list: they are
-     * what an implementer of [SendStream] and [ReceiveStream] writes; [BodyStream]-style holders skip the 48.
+     * what a stream implementation writes; [BodyStream]-style holders skip the 48.
      */
     @Test
     fun aSuspendingSendAndReceiveCostWhatTheirImplementerWritesAndNoMoreThanToday() {

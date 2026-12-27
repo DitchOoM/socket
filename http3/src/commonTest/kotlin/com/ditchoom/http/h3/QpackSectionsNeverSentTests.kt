@@ -10,6 +10,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
@@ -206,7 +207,7 @@ class QpackSectionsNeverSentTests {
         recordedTest {
             val head = H3Wire.headers(":method" to "POST", ":scheme" to "https", ":authority" to "h.test", ":path" to "/")
             serves(
-                waits = Http3ServerOptions.Default.withContentWait(3.seconds),
+                waits = Http3ServerOptions.Default.withContentWait(Deadline.Within(3.seconds)),
                 requests = flow { emit(peerStream(0, StalledStream(prefix = head + H3Wire.data("part")))) },
             ) { respond(h3Head(Status.Ok)) }
             // The stream's type, then Stream Cancellation of stream 0 (01, a 6-bit id).

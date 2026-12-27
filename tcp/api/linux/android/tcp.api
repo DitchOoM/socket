@@ -430,18 +430,6 @@ public final class com/ditchoom/tcp/MemoryLink {
 	public static synthetic fun stallSends-LRkh7Os$default (Lcom/ditchoom/tcp/MemoryLink;JILjava/lang/Object;)V
 }
 
-public final class com/ditchoom/tcp/NetworkCapabilities {
-	public fun <init> (Ljava/util/Set;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getTransports ()Ljava/util/Set;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/tcp/NetworkCapabilitiesKt {
-	public static final fun networkCapabilities ()Lcom/ditchoom/tcp/NetworkCapabilities;
-}
-
 public abstract interface class com/ditchoom/tcp/NetworkTime {
 }
 
@@ -564,16 +552,6 @@ public final class com/ditchoom/tcp/ReachOpenKt {
 	public static final fun connectTcp (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;Lcom/ditchoom/tcp/Reach;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/tcp/ReadBufferSource {
-	public fun <init> (Lcom/ditchoom/tcp/TcpConfig;)V
-	public final fun acquire-LRkh7Os (J)Lcom/ditchoom/buffer/PlatformBuffer;
-	public final fun close ()V
-	public final fun getAllocated ()J
-	public final fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
-	public final fun giveBackRaw (Lcom/ditchoom/buffer/PlatformBuffer;)V
-	public final fun takeRaw-LRkh7Os (J)Lcom/ditchoom/buffer/PlatformBuffer;
-}
-
 public final class com/ditchoom/tcp/Received : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
@@ -638,15 +616,6 @@ public abstract interface class com/ditchoom/tcp/ServerTls {
 public final class com/ditchoom/tcp/ServerTls$Plaintext : com/ditchoom/tcp/ServerTls {
 	public static final field INSTANCE Lcom/ditchoom/tcp/ServerTls$Plaintext;
 	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/tcp/SocketDataRead {
-	public fun <init> (Ljava/lang/Object;I)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBytesRead ()I
-	public final fun getResult ()Ljava/lang/Object;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1071,7 +1040,6 @@ public final class com/ditchoom/tcp/TlsConfig : com/ditchoom/tcp/ClientTls {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApplicationProtocols ()Ljava/util/List;
 	public final fun getCertificateCheck ()Lcom/ditchoom/transport/tls/CertificateCheck;
-	public final fun getClientIdentity ()Lcom/ditchoom/transport/tls/TlsIdentity;
 	public fun hashCode ()I
 	public final fun isInsecure ()Z
 	public fun toString ()Ljava/lang/String;
@@ -1105,16 +1073,6 @@ public final class com/ditchoom/tcp/TlsServerConfig$Companion {
 	public final fun of (Lcom/ditchoom/transport/tls/TlsIdentity;)Lcom/ditchoom/tcp/TlsServerConfig;
 }
 
-public final class com/ditchoom/tcp/TransportKind : java/lang/Enum {
-	public static final field QUIC Lcom/ditchoom/tcp/TransportKind;
-	public static final field TCP Lcom/ditchoom/tcp/TransportKind;
-	public static final field WEB_SOCKET Lcom/ditchoom/tcp/TransportKind;
-	public static final field WEB_TRANSPORT Lcom/ditchoom/tcp/TransportKind;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/tcp/TransportKind;
-	public static fun values ()[Lcom/ditchoom/tcp/TransportKind;
-}
-
 public final class com/ditchoom/tcp/UnsentLimitMoved : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAbsence-UwyO8pc ()J
@@ -1146,42 +1104,6 @@ public final class com/ditchoom/tcp/UnsentWait : com/ditchoom/sansio/Fact, com/d
 	public final fun getUnsent-6dmygjs ()J
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
-}
-
-public abstract class com/ditchoom/tcp/nio/ByteBufferTcpConnection : com/ditchoom/tcp/TcpConnection {
-	protected field socket Ljava/nio/channels/NetworkChannel;
-	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/tcp/TcpConfig;)V
-	public synthetic fun <init> (Lcom/ditchoom/tcp/TcpConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun abort ()V
-	public fun afterMessage (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	protected final fun applySocketOptions (Lcom/ditchoom/tcp/TcpOptions;)V
-	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	protected final fun getConfig ()Lcom/ditchoom/tcp/TcpConfig;
-	public fun getMaxFrameBytes-6dmygjs ()J
-	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
-	protected final fun getReadBufferSource ()Lcom/ditchoom/tcp/ReadBufferSource;
-	public fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
-	protected final fun getSocket ()Ljava/nio/channels/NetworkChannel;
-	public fun getTls ()Lcom/ditchoom/transport/tls/Tls;
-	public fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
-	protected final fun initTls-vEXGVw0 (Lcom/ditchoom/address/Host;ILcom/ditchoom/tcp/TlsConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun isOpen ()Z
-	protected final fun isSocketInitialized ()Z
-	public fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	protected final fun markClosing ()V
-	public abstract fun read-8Mi8wO0 (Lcom/ditchoom/buffer/BaseJvmBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	protected final fun releaseBuffers ()V
-	protected abstract fun resetNow ()V
-	protected final fun sayGoodbye-KLykuaI (JLkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	protected final fun setSocket (Ljava/nio/channels/NetworkChannel;)V
-	public fun stats ()Lcom/ditchoom/tcp/LinkStats;
-	protected final fun tlsPlaintexts ()Lcom/ditchoom/tcp/ReadBufferSource;
-	public fun toString ()Ljava/lang/String;
-	public fun writeAvailable (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGathered-ZI32KNc (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGathered-ogkYw7w (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/nio/SelectorTcpListener : com/ditchoom/tcp/PlatformTcpListener, com/ditchoom/tcp/TlsTerminatingServer {

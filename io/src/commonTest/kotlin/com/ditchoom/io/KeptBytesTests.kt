@@ -354,9 +354,9 @@ class KeptBytesTests {
             assertTrue(!ran)
         }
 
-    /** The small pieces of a body are joined once it brought many. */
+    /** A piece is an object however few bytes it has: a body that comes an octet at a time is held as few, whatever the limit is. */
     @Test
-    fun smallPiecesOfABodyAreJoined() =
+    fun aBodyInVerySmallPiecesIsHeldInFew() =
         runTest {
             val open = openSegmentCount()
             for (hands in listOf(true, false)) {

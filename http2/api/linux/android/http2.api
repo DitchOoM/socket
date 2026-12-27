@@ -901,11 +901,6 @@ public final class com/ditchoom/http/h2/Http2Session : com/ditchoom/sansio/Proto
 	public fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
 }
 
-public final class com/ditchoom/http/h2/NoExchangeOutlet : java/lang/IllegalStateException {
-	public fun <init> ()V
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/http/h2/RequestKind {
 }
 
@@ -939,12 +934,6 @@ public final class com/ditchoom/http/h2/ResetAccounting$OnReset : com/ditchoom/h
 
 public final class com/ditchoom/http/h2/ResetAccounting$UntilHandlerReturns : com/ditchoom/http/h2/ResetAccounting {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/ResetAccounting$UntilHandlerReturns;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/h2/WaitNotPositive : java/lang/IllegalArgumentException {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getWait-UwyO8pc ()J
 	public fun toString ()Ljava/lang/String;
 }
 

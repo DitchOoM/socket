@@ -40,7 +40,7 @@ class ForeignReadBufferWriteTests {
     @Test
     fun foreignBufferWindowArrivesByteExact() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val wanted = 40
             val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()

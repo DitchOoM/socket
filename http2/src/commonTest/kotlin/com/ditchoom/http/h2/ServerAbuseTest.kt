@@ -4,6 +4,7 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.WaitOutOfRange
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
@@ -627,7 +628,7 @@ class ServerAbuseTest {
         }, { d.withMinDataFrame(com.ditchoom.buffer.ByteCount.ZERO) }, { H2Count.AtMost(0) })) {
             assertIs<com.ditchoom.sansio.LimitOutOfRange>(runCatching { bad() }.exceptionOrNull())
         }
-        assertIs<WaitNotPositive>(runCatching { d.withHeadWait(0.seconds) }.exceptionOrNull())
+        assertIs<WaitOutOfRange>(runCatching { d.withHeadWait(0.seconds) }.exceptionOrNull())
         assertIs<com.ditchoom.sansio.LimitOutOfRange>(runCatching { H2Rate.Bucket(0, 1) }.exceptionOrNull())
         assertNotNull(H2ServerSettings.Default.abuse)
     }

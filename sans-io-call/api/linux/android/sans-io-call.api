@@ -80,12 +80,6 @@ public final class com/ditchoom/sansio/call/ObservedSessionKt {
 	public static final fun rules (Lcom/ditchoom/sansio/PeerPolicy;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/PeerRules;
 }
 
-public abstract interface class com/ditchoom/sansio/call/ReceiveStream {
-	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;
-	public abstract fun read-ogkYw7w (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun readEach (Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
 public final class com/ditchoom/sansio/call/Repeat {
 	public static final field Companion Lcom/ditchoom/sansio/call/Repeat$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/sansio/call/Repeat;
@@ -215,12 +209,6 @@ public final class com/ditchoom/sansio/call/RetrySetting$Companion {
 	public final fun getBudgetPercent-I7-sTaI ()I
 	public final fun getBudgetWindow-I7-sTaI ()I
 	public final fun getJitter-I7-sTaI ()I
-}
-
-public abstract interface class com/ditchoom/sansio/call/SendStream {
-	public abstract fun finish-ogkYw7w (Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;
-	public abstract fun write-ogkYw7w (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/sansio/call/SessionStates : com/ditchoom/sansio/SessionStateSink {

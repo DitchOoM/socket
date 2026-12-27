@@ -25,7 +25,7 @@ internal actual fun runTestNoTimeSkipping(
                 }
             }
         } catch (e: UnsupportedOperationException) {
-            if (networkCapabilities().transports.contains(TransportKind.TCP)) throw e
+            if (tcpAvailable()) throw e
         }
     }
 

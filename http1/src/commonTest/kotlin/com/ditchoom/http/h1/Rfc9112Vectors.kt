@@ -1854,7 +1854,7 @@ internal val rfc9112Grammar: List<GrammarVector> =
         ),
         GrammarVector("9112 3.2", "Host with userinfo", false, "GET / HTTP/1.1\u000d\u000aHost: u@h\u000d\u000a\u000d\u000a", false),
         GrammarVector("9112 3.2", "Host with port", false, "GET / HTTP/1.1\u000d\u000aHost: h:8080\u000d\u000a\u000d\u000a", true),
-        // RFC 9112 section 3.2 allows an empty Host on a request to a server with no authority; this library refuses it in every version.
+        // RFC 9112 section 3.2 allows an empty Host on a request to a server with no authority; the owner refuses it in every version.
         GrammarVector("9112 3.2", "Host empty", false, "GET / HTTP/1.1\u000d\u000aHost:\u000d\u000a\u000d\u000a", false),
         GrammarVector(
             "9112 6.2",

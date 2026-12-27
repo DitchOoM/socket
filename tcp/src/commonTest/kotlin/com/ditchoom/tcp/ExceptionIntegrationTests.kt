@@ -55,7 +55,7 @@ class ExceptionIntegrationTests {
     @Test
     fun dnsFailure_producesSocketUnknownHostException() =
         runTestNoTimeSkipping(timeout = DNS_FAILURE_RESOLVER_BUDGET + 5.seconds) {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val started = TimeSource.Monotonic.markNow()
             val ex =
                 try {
@@ -86,7 +86,7 @@ class ExceptionIntegrationTests {
     @Test
     fun connectionRefused_producesSocketConnectionException() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val port = REFUSED_PORT
             val ex =
                 try {
@@ -189,7 +189,7 @@ class ExceptionIntegrationTests {
     @Test
     fun tlsToNonTlsServer_producesSSLSocketException() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             // Self-diagnosing: on failure the message carries this test's phase times, what the server
             // accepted, read and wrote (AcceptLog), the listener's own NW timeline (port probe, listener
             // states, each arriving connection's states) and, as a suppressed exception on the client's
@@ -271,7 +271,7 @@ class ExceptionIntegrationTests {
     @Test
     fun connectionRefused_exceptionHasUsefulMessage() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val port = REFUSED_PORT
             val ex =
                 try {
@@ -289,7 +289,7 @@ class ExceptionIntegrationTests {
     @Test
     fun dnsFailure_hostnamePreservedInException() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))

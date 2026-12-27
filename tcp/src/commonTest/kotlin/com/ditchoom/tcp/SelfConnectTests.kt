@@ -22,7 +22,7 @@ class SelfConnectTests {
     @Test
     fun aDialToADeadPortThatIsTheClientsOwnPortIsRefusedNotConnectedToItself() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val port = pinnedEphemeralPort()
             if (port == null) {
                 recordSkip(

@@ -66,7 +66,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
 @OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
-abstract class ByteBufferTcpConnection<T : NetworkChannel>(
+internal abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TcpConfig = TcpConfig.Default,
 ) : TcpConnection {

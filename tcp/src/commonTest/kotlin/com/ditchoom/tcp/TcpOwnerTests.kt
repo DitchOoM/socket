@@ -75,7 +75,7 @@ import kotlin.time.Duration.Companion.seconds
  * passes exactly when the test says.
  */
 class TcpOwnerTests {
-    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+    private fun tcp() = tcpAvailable()
 
     private fun owner(
         config: TransportConfig = TransportConfig.Default.leaked(),

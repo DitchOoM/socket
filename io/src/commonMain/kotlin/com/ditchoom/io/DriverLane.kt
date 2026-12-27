@@ -508,8 +508,8 @@ internal class DriverLane(
     }
 
     /**
-     * The next read goes on in the chunk that was let go of last while a kept slice holds that anyway and it has room, so reads that
-     * are kept share one. False when it went back, or is full.
+     * The next read goes on in the chunk that was let go of last while a kept slice holds that anyway and it has room, so many small reads
+     * that are kept pin no more memory than a large one. False when it went back, or is full.
      */
     private fun readOnInPart(): Boolean {
         val at = partTail

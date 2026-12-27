@@ -18,25 +18,9 @@ abstract fun interface <#A: in kotlin/Any?> com.ditchoom.sansio.call/Tap { // co
     abstract fun see(#A, com.ditchoom.sansio.call/CallInfo) // com.ditchoom.sansio.call/Tap.see|see(1:0;com.ditchoom.sansio.call.CallInfo){}[0]
 }
 
-abstract interface <#A: in kotlin/Any?> com.ditchoom.sansio.call/SendStream { // com.ditchoom.sansio.call/SendStream|null[0]
-    abstract val state // com.ditchoom.sansio.call/SendStream.state|{}state[0]
-        abstract fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.sansio.call/StreamState> // com.ditchoom.sansio.call/SendStream.state.<get-state>|<get-state>(){}[0]
-
-    abstract suspend fun finish(com.ditchoom.sansio/Fields): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.sansio.call/SendStream.finish|finish(com.ditchoom.sansio.Fields){}[0]
-    abstract suspend fun write(#A): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.sansio.call/SendStream.write|write(1:0){}[0]
-}
-
 abstract interface <#A: out kotlin/Any?> com.ditchoom.sansio.call/Attempt { // com.ditchoom.sansio.call/Attempt|null[0]
     abstract fun repeat(com.ditchoom.outcome/Failure): com.ditchoom.sansio.call/Repeat // com.ditchoom.sansio.call/Attempt.repeat|repeat(com.ditchoom.outcome.Failure){}[0]
     abstract suspend fun run(): com.ditchoom.sansio.call/CallResult<#A> // com.ditchoom.sansio.call/Attempt.run|run(){}[0]
-}
-
-abstract interface <#A: out kotlin/Any?> com.ditchoom.sansio.call/ReceiveStream { // com.ditchoom.sansio.call/ReceiveStream|null[0]
-    abstract val state // com.ditchoom.sansio.call/ReceiveStream.state|{}state[0]
-        abstract fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.sansio.call/StreamState> // com.ditchoom.sansio.call/ReceiveStream.state.<get-state>|<get-state>(){}[0]
-
-    abstract suspend fun <#A1: kotlin/Any?> read(kotlin.coroutines/SuspendFunction1<#A, #A1>): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.sansio.call/ReceiveStream.read|read(kotlin.coroutines.SuspendFunction1<1:0,0:0>){0§<kotlin.Any?>}[0]
-    abstract suspend fun readEach(kotlinx.coroutines.flow/FlowCollector<#A>): com.ditchoom.outcome/End // com.ditchoom.sansio.call/ReceiveStream.readEach|readEach(kotlinx.coroutines.flow.FlowCollector<1:0>){}[0]
 }
 
 abstract interface com.ditchoom.sansio.call/CallInfo { // com.ditchoom.sansio.call/CallInfo|null[0]

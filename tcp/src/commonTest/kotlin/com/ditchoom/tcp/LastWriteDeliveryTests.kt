@@ -126,7 +126,7 @@ class LastWriteDeliveryTests {
         tls: Boolean,
         messages: Messages,
     ) = runTestNoTimeSkipping(timeout = 60.seconds) {
-        if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+        if (!tcpAvailable()) return@runTestNoTimeSkipping
         withServer(tls, handler = { sendAll(messages) }) { port ->
             val read =
                 if (tls) {
@@ -142,7 +142,7 @@ class LastWriteDeliveryTests {
         tls: Boolean,
         messages: Messages,
     ) = runTestNoTimeSkipping(timeout = 60.seconds) {
-        if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+        if (!tcpAvailable()) return@runTestNoTimeSkipping
         val got = CompletableDeferred<Long>()
         withServer(tls, handler = { got.complete(readToTheEnd(messages)) }) { port ->
             val _ =

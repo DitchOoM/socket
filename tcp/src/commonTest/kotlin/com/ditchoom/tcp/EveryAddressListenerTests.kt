@@ -22,7 +22,7 @@ class EveryAddressListenerTests {
     @Test
     fun aListenerOnEveryAddressTakesAnIpv4Client() =
         runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = TcpListener.bind(BindTo.Ephemeral).orReturn { fail("not bound on every address: $it") }
             try {
                 val accepted = CompletableDeferred<Unit>()

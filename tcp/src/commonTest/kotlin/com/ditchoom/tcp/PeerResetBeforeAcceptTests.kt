@@ -36,8 +36,6 @@ import kotlin.time.Duration.Companion.seconds
  * word to anybody: `ApplePeerResetTests` has what is promised there.
  */
 abstract class PeerResetBeforeAcceptTests {
-    private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
-
     @Test
     fun aPlainPeerThatWroteAndResetBeforeTheAcceptIsHandedOverWithItsBytesThenItsReset() =
         runTestNoTimeSkipping(timeout = 60.seconds) {

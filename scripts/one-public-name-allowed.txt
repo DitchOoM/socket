@@ -1,0 +1,41 @@
+# Public top-level type names that two modules both carry, each with why.
+# OnePublicNameCheck: every other public top-level name lives in one module only.
+# Format: <Name> <module>,<module>[,<module>] <reason>   (the modules are the complete list; (root) is the root module)
+# A line whose name is no longer public in two modules fails the check: a removed double takes its line with it.
+Arrived io,sans-io the datagram a link hands over for one receive (:io), and the record of bytes a machine was offered (:sans-io replay inputs)
+Backlog address,sans-io the length of a listener's accept queue (:address), and the unread bytes a lane holds back (:sans-io)
+CloseAsked quic,sans-io the QUIC fact that a connection was asked to close (:quic), and the replay input that the app asked a session to end (:sans-io)
+Delivery outcome,testkit how far a peer has a message (:outcome), and which delivery a fault plan applies to (:testkit)
+Deviation io-testkit,sans-io-testkit what a protocol does instead of its rule in a wait scenario (:io-testkit), and the gap a conformance row pins (:sans-io-testkit)
+Dropped quic,sans-io a datagram or message dropped for a reason (:quic), and a count of observer events lost to a full lane (:sans-io)
+Dscp io,udp the codepoint 0..63 (:io), and the send-side request that either leaves the OS marking or stamps one (:udp)
+Evidence io-testkit,outcome,trace the bytes a failure carries (:outcome), how a finding is known (:io-testkit), and whether ended connections hand on their recording (:trace)
+Fate io-testkit,sans-io what became of an operation the lane met (:sans-io), and what a datagram test link did with a send (:io-testkit)
+Gone io,quic a taker found the value taken or dropped (:io), and the send reason that nothing more goes this way (:quic)
+Goodbye (root),http the TLS close a connection tells once (root), and how an HTTP/2 tunnel's goodbye ended (:http)
+Joined http3,sans-io an HTTP/3 connection running on a named QUIC connection (:http3), and a session or call running on a link (:sans-io)
+LinkEnded io,sans-io the fact a datagram link ended (:io), and the replay input that the pump told a machine its link ended (:sans-io)
+LinkFacts (root),io the sealed facts of a connect (root), and the keys of the facts a datagram link states (:io)
+LinkOpened io,sans-io the fact a datagram socket was opened (:io), and the replay input that a dial answered with a link (:sans-io)
+MessageShape http-core,io-testkit the kind of field section a pseudo-header appears in (:http-core), and how a test hands a message to its one write (:io-testkit)
+Nanos io-loop,sans-io the same idea twice, a reading of a clock as a value class: :io-loop's is public only for the loop, and it folds into :sans-io's when the two clocks do
+NotNow io,quic a read or send that cannot finish without waiting (:io chunk reads), and the send reason that nothing was taken and the direction goes on (:quic)
+Observation io-testkit,sans-io what one observe call asked for (:sans-io), and what a wait test saw (:io-testkit)
+Origin http-core,sans-io where an HTTP request goes (:http-core), and where a recorded connection went, as the file says it (:sans-io)
+Put http-core,sans-io whether a whole unit was taken (:sans-io value), and the HTTP PUT annotation of the client API (:http-core)
+Queued sans-io,udp what stands in a transfer board's list (:sans-io), and what queueing on a datagram link handle did (:udp)
+Recording sans-io,trace what a recorder kept at one moment (:sans-io), and a recording the hand-off report reads (:trace)
+Replay http-core,sans-io,sans-io-testkit the replay layer (:sans-io), the replay annotation of the HTTP client API (:http-core), and a conformance row's rerun line (:sans-io-testkit)
+RequestBody http,http3 a double the HTTP/3 work is removing: :http's is the stream a request is written into, :http3's the content itself; the line goes when :http3 takes HttpContent
+SessionState http3,sans-io a double the WebTransport work is removing: the HTTP/3 session model's life cases, against the machine session's six cases (:sans-io); the line goes with the old model
+Step sans-io-call,sans-io-testkit the call interceptor that edits an outgoing head (:sans-io-call), and one step of a conformance script (:sans-io-testkit)
+UdpBatching quic,udp the same idea twice, how many datagrams one system call may carry: :quic.tuning's is the public one and :udp's is the one the sockets read; one of the two goes
+Unclaimed io,udp a holder for what nobody ever takes (:io), and what a shared port does with a datagram no claim covers (:udp)
+WaitEnd quic,testkit when a QUIC read's wait ends (:quic), and how a walk of a test ends (:testkit)
+Wanted io-loop,sans-io what a lane's cell wants re-armed (:io-loop), and what a machine answered an offer of bytes with (:sans-io replay inputs)
+WebTransport http3,webtransport a double the WebTransport work is removing: the HTTP/3 module's own WebTransport model, against the neutral one in :webtransport
+WebTransportCloseInfo http3,webtransport a double the WebTransport work is removing: the HTTP/3 module's own model of a session's end, against the neutral one in :webtransport
+WebTransportReceiveStream http3,webtransport a double the WebTransport work is removing: the HTTP/3 module's receive stream, against the neutral one in :webtransport
+WebTransportSendStream http3,webtransport a double the WebTransport work is removing: the HTTP/3 module's send stream, against the neutral one in :webtransport
+WebTransportSession http3,webtransport a double the WebTransport work is removing: the HTTP/3 module's session, against the neutral one in :webtransport
+WebTransportStream http3,webtransport a double the WebTransport work is removing: the HTTP/3 module's bidirectional stream, against the neutral one in :webtransport

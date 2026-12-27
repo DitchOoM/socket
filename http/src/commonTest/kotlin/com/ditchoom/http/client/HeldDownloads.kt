@@ -87,7 +87,8 @@ internal class HeldDownloads(
     private var dripping = 0
 
     /**
-     * What `/drip` and `/live` send: every millisecond a whole read buffer of the live download and [DRIP] octets of ONE of the others.
+     * What `/drip` and `/live` send: every millisecond a whole read buffer of the live download and [DRIP] octets of ONE of the others, so
+     * each drip lies in a read buffer that is otherwise the live one's.
      */
     private suspend fun Http2ServerExchange.streams(isLive: Boolean): Responded {
         val turn = if (isLive) 0 else dripping++

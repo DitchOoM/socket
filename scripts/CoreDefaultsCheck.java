@@ -578,14 +578,14 @@ public class CoreDefaultsCheck {
 
     // ── S ──
     static final Pattern PLATFORM_GUARD = Pattern.compile(
-        "networkCapabilities|isWindowsJvm|isAndroidRuntime|nonDrainingPeerIsReliable|supportsIPv6|hostHasIpv6Loopback|isRunningInSimulator"
+        "isWindowsJvm|isAndroidRuntime|nonDrainingPeerIsReliable|supportsIPv6|hostHasIpv6Loopback|isRunningInSimulator"
             + "|isKotlinNative|isAppleKNative|\\bisJs\\b|\\bisNode\\b|\\bisBrowser\\b|\\bisWasm\\b|\\bplatform\\w*\\s*(==|!=)|\\bPlatform\\."
             + "|os\\.name|\\btcpAvailable\\b|\\btcp\\(\\)|hostLacks|\\bsupports[A-Z]\\w*\\(\\)");
     static final Pattern GUARD_RETURN = Pattern.compile("\\bif\\s*\\((.*)\\)\\s*(\\{\\s*)?return(@\\w+)?\\b");
     static final Pattern GUARD_OPEN = Pattern.compile("\\bif\\s*\\((.*)\\)\\s*\\{\\s*$");
     static final Pattern TEST_EXPECT = Pattern.compile("^\\s*(internal\\s+|public\\s+)?expect\\s+(val|fun)\\s+\\w+");
     // Named, narrow exemption: a browser has no raw TCP, so the TCP tests return there; Node and every native target run them.
-    static final Pattern BROWSER_HAS_NO_TCP = Pattern.compile("networkCapabilities|\\btcpAvailable\\b|\\btcp\\(\\)");
+    static final Pattern BROWSER_HAS_NO_TCP = Pattern.compile("\\btcpAvailable\\b|\\btcp\\(\\)");
 
     static boolean inSkipScope(String path) {
         if (path.contains("/build/")) return false;
@@ -2063,7 +2063,7 @@ public class CoreDefaultsCheck {
             System.err.println("SELFTEST: S flagged a typed skip");
             failures++;
         }
-        if (!ruleSilentSkip(t, "fun t() {\n    if (!networkCapabilities().transports.contains(TransportKind.TCP)) return\n}\n").isEmpty()) {
+        if (!ruleSilentSkip(t, "fun t() {\n    if (!tcpAvailable()) return\n}\n").isEmpty()) {
             System.err.println("SELFTEST: S flagged the browser-has-no-TCP exemption");
             failures++;
         }

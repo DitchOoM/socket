@@ -65,8 +65,8 @@ class TlsResumptionConscryptTests {
         }
 
     /**
-     * A resumed session is held to the name too. With one context for both, the session made without the name check comes to a connection that
-     * asks for it.
+     * A resumed session asks no trust manager, so what holds it to the name is the check after the handshake. One context for both trusts, as a
+     * provider that shares its sessions would have, lets the session made without the name check come to a connection that asks for it.
      */
     @Test
     fun aSessionThatIsResumedIsHeldToTheNameToo() =

@@ -45,8 +45,6 @@ class HappyEyeballsDualStackTests {
     private val v4 = "127.0.0.1"
     private val v6 = "::1"
 
-    private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
-
     private fun family(host: String) = IpAddress(host)
 
     /**
