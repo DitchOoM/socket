@@ -159,11 +159,14 @@ internal class LinkRig(
     val inbox = DatagramInbox(factory, slots, slotBytes)
     val outbox = DatagramOutbox(link, factory, slots, slotBytes)
 
-    /** Re-opens the link's socket as the loop does: out of its poller first, then back in on the new socket. */
+    /**
+     * Re-opens the link's socket as the loop does: out of its poller first, then back in on the new socket, if there is one. The system may refuse it:
+     * between the two sockets the port is anybody's, and the answer says so.
+     */
     fun reopen(): Reopened {
         waiter.beforeReopen()
         val result = opened.paths.reopen()
-        waiter.afterReopen()
+        if (result == Reopened.SameEndpoint) waiter.afterReopen()
         return result
     }
 
