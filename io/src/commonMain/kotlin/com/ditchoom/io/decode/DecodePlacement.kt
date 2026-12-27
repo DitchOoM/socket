@@ -29,6 +29,8 @@ enum class DecodeCost {
  *     ...
  * }
  * ```
+ *
+ * An app implements this interface (a codec says what its decode costs), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 interface DeclaresDecodeCost {
     val decodeCost: DecodeCost

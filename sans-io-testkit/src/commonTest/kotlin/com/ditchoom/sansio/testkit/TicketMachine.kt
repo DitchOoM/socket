@@ -9,6 +9,7 @@ import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
@@ -164,6 +165,7 @@ class Tickets(
     }
 
     /** The app's one call: what the peer's tickets add up to. */
+    @OptIn(InternalSansIoApi::class)
     inner class Total(
         private val session: Session,
         private val place: Seq,
@@ -193,6 +195,7 @@ class Tickets(
     }
 
     /** A recorded total, asked again of a session's machine. */
+    @OptIn(InternalSansIoApi::class)
     private inner class Repeated(
         private val mine: Mine,
         private val reply: Reply<Any>,

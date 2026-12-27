@@ -17,6 +17,8 @@ import kotlin.jvm.JvmInline
  * transport hands to the operating system, so nothing is copied on the way out. Declared once, here: a [Transport] has
  * it, and so do io's byte links (files, TCP, UDP, QUIC streams) and a WebSocket, each answering its own. There is no
  * process-wide memory: code that encodes takes it from the link it encodes for.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (every Transport is one), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalSansIoApi
 public interface LinkMemory {
@@ -27,6 +29,8 @@ public interface LinkMemory {
 /**
  * A way to reach one peer. Implemented by socket (tcp, tls, quic stream, …), by wrappers that stack a carrier, and by
  * the test kit.
+ *
+ * An app implements this interface (its own link or a fake of one), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalSansIoApi
 public interface Transport : LinkMemory {
@@ -140,6 +144,10 @@ public abstract class Driven internal constructor() : Machine {
      * thread only, once per turn, before anything else of the turn: one plain increment.
      */
     public open fun passBegan() {}
+
+    /** What the windows of the session's flows bring that nobody has read ([MachineFactory.unread]). */
+    @InternalSansIoApi
+    public abstract val unread: Unread
 
     /** The pump's word on what its link moves, passed to whoever watches the session ([Session.watchMoves]). */
     @InternalSansIoApi
@@ -373,7 +381,11 @@ public value class ReconnectDecision private constructor(
     }
 }
 
-/** A machine with a cheap round trip (PINGREQ, WebSocket ping, HTTP/2 PING). A capability the session looks for. */
+/**
+ * A machine with a cheap round trip (PINGREQ, WebSocket ping, HTTP/2 PING). A capability the session looks for.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (a machine with a cheap round trip), so it is open to implementers with no opt-in; a member added later has a default body.
+ */
 @ExperimentalSansIoApi
 public interface Probe {
     /** Record a probe as owed; [Machine.onFlush] sends it and gives up through [Next.abort] on its own deadline. */

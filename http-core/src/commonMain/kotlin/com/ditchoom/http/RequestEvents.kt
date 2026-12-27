@@ -10,6 +10,7 @@ import com.ditchoom.sansio.Fields
  * which a client machine hands a response to.
  */
 @ExperimentalHttpApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface RequestEvents {
     /** Content of the request, kept without a copy. Release it once done; held pieces count against the link's bound. */
     public fun piece(content: ByteSegments)

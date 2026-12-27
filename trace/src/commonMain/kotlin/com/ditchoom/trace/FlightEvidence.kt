@@ -117,7 +117,8 @@ sealed interface LoopStop {
 }
 
 /** What an event loop counted on its thread, read when it stopped. */
-data class LoopTally(
+@Value
+class LoopTally(
     val passes: Long,
     val waits: Long,
     val datagramsIn: Long,
@@ -221,7 +222,12 @@ object FlightEvidence {
     /** Sets the limit on the total size of the recordings kept for the test that starts next. */
     fun limitBytes(bytes: Long) = limit.store(bytes)
 
-    /** Starts keeping every connection's recording and every loop's end from now on, unless they are kept already. */
+    /**
+     * Starts keeping every connection's recording and every loop's end from now on, unless they are kept already.
+     *
+     * This holds for connections opened after the call: a connection that was already open may keep a shorter record of its
+     * datagrams, so that a later release may shorten recordings nobody can read.
+     */
     fun keep(): KeepStart =
         if (state.compareAndSet(Evidence.Off, Evidence.Keeping(KeptFlights.None, FlightLedger(limit.load())))) {
             KeepStart.Started

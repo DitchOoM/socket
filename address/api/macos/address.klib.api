@@ -659,13 +659,9 @@ sealed interface com.ditchoom.address/Zone { // com.ditchoom.address/Zone|null[0
 }
 
 final class com.ditchoom.address/BacklogOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.address/BacklogOutOfRange|null[0]
-    constructor <init>(kotlin/Int) // com.ditchoom.address/BacklogOutOfRange.<init>|<init>(kotlin.Int){}[0]
-
     final val connections // com.ditchoom.address/BacklogOutOfRange.connections|{}connections[0]
         final fun <get-connections>(): kotlin/Int // com.ditchoom.address/BacklogOutOfRange.connections.<get-connections>|<get-connections>(){}[0]
 
-    final fun component1(): kotlin/Int // com.ditchoom.address/BacklogOutOfRange.component1|component1(){}[0]
-    final fun copy(kotlin/Int = ...): com.ditchoom.address/BacklogOutOfRange // com.ditchoom.address/BacklogOutOfRange.copy|copy(kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/BacklogOutOfRange.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.address/BacklogOutOfRange.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.address/BacklogOutOfRange.toString|toString(){}[0]
@@ -679,9 +675,6 @@ final class com.ditchoom.address/BindTo { // com.ditchoom.address/BindTo|null[0]
     final val port // com.ditchoom.address/BindTo.port|{}port[0]
         final fun <get-port>(): com.ditchoom.address/LocalPort // com.ditchoom.address/BindTo.port.<get-port>|<get-port>(){}[0]
 
-    final fun component1(): com.ditchoom.address/BindAddress // com.ditchoom.address/BindTo.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.address/LocalPort // com.ditchoom.address/BindTo.component2|component2(){}[0]
-    final fun copy(com.ditchoom.address/BindAddress = ..., com.ditchoom.address/LocalPort = ...): com.ditchoom.address/BindTo // com.ditchoom.address/BindTo.copy|copy(com.ditchoom.address.BindAddress;com.ditchoom.address.LocalPort){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/BindTo.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.address/BindTo.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.address/BindTo.toString|toString(){}[0]
@@ -714,51 +707,35 @@ final class com.ditchoom.address/InvalidHost : kotlin/IllegalArgumentException {
     final val text // com.ditchoom.address/InvalidHost.text|{}text[0]
         final fun <get-text>(): kotlin/String // com.ditchoom.address/InvalidHost.text.<get-text>|<get-text>(){}[0]
 
-    final fun component1(): kotlin/String // com.ditchoom.address/InvalidHost.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.address/HostProblem // com.ditchoom.address/InvalidHost.component2|component2(){}[0]
-    final fun copy(kotlin/String = ..., com.ditchoom.address/HostProblem = ...): com.ditchoom.address/InvalidHost // com.ditchoom.address/InvalidHost.copy|copy(kotlin.String;com.ditchoom.address.HostProblem){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/InvalidHost.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.address/InvalidHost.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.address/InvalidHost.toString|toString(){}[0]
 }
 
 final class com.ditchoom.address/InvalidInterfaceName : kotlin/IllegalArgumentException { // com.ditchoom.address/InvalidInterfaceName|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.address/InvalidInterfaceName.<init>|<init>(kotlin.String){}[0]
-
     final val name // com.ditchoom.address/InvalidInterfaceName.name|{}name[0]
         final fun <get-name>(): kotlin/String // com.ditchoom.address/InvalidInterfaceName.name.<get-name>|<get-name>(){}[0]
 
-    final fun component1(): kotlin/String // com.ditchoom.address/InvalidInterfaceName.component1|component1(){}[0]
-    final fun copy(kotlin/String = ...): com.ditchoom.address/InvalidInterfaceName // com.ditchoom.address/InvalidInterfaceName.copy|copy(kotlin.String){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/InvalidInterfaceName.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.address/InvalidInterfaceName.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.address/InvalidInterfaceName.toString|toString(){}[0]
 }
 
 final class com.ditchoom.address/InvalidIpAddress : kotlin/IllegalArgumentException { // com.ditchoom.address/InvalidIpAddress|null[0]
-    constructor <init>(kotlin/String, com.ditchoom.address/IpProblem) // com.ditchoom.address/InvalidIpAddress.<init>|<init>(kotlin.String;com.ditchoom.address.IpProblem){}[0]
-
     final val problem // com.ditchoom.address/InvalidIpAddress.problem|{}problem[0]
         final fun <get-problem>(): com.ditchoom.address/IpProblem // com.ditchoom.address/InvalidIpAddress.problem.<get-problem>|<get-problem>(){}[0]
     final val text // com.ditchoom.address/InvalidIpAddress.text|{}text[0]
         final fun <get-text>(): kotlin/String // com.ditchoom.address/InvalidIpAddress.text.<get-text>|<get-text>(){}[0]
 
-    final fun component1(): kotlin/String // com.ditchoom.address/InvalidIpAddress.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.address/IpProblem // com.ditchoom.address/InvalidIpAddress.component2|component2(){}[0]
-    final fun copy(kotlin/String = ..., com.ditchoom.address/IpProblem = ...): com.ditchoom.address/InvalidIpAddress // com.ditchoom.address/InvalidIpAddress.copy|copy(kotlin.String;com.ditchoom.address.IpProblem){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/InvalidIpAddress.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.address/InvalidIpAddress.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.address/InvalidIpAddress.toString|toString(){}[0]
 }
 
 final class com.ditchoom.address/PortOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.address/PortOutOfRange|null[0]
-    constructor <init>(kotlin/Int) // com.ditchoom.address/PortOutOfRange.<init>|<init>(kotlin.Int){}[0]
-
     final val number // com.ditchoom.address/PortOutOfRange.number|{}number[0]
         final fun <get-number>(): kotlin/Int // com.ditchoom.address/PortOutOfRange.number.<get-number>|<get-number>(){}[0]
 
-    final fun component1(): kotlin/Int // com.ditchoom.address/PortOutOfRange.component1|component1(){}[0]
-    final fun copy(kotlin/Int = ...): com.ditchoom.address/PortOutOfRange // com.ditchoom.address/PortOutOfRange.copy|copy(kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/PortOutOfRange.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.address/PortOutOfRange.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.address/PortOutOfRange.toString|toString(){}[0]

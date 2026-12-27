@@ -12,6 +12,7 @@ import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
@@ -150,6 +151,7 @@ class Echoes(
     }
 
     /** A line to write; says what it was, so a replay can repeat it. */
+    @OptIn(InternalSansIoApi::class)
     inner class Say(
         private val on: Session,
         private val session: Where.Session,
@@ -179,6 +181,7 @@ class Echoes(
     }
 
     /** A recorded line, asked again of a session's machine. */
+    @OptIn(InternalSansIoApi::class)
     private inner class Repeated(
         private val mine: Mine,
         private val text: String,

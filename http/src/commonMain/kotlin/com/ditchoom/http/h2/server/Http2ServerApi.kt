@@ -29,6 +29,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface Http2ServerExchange : ServerExchange {
     /** The stream's id on the connection. */
     public val stream: H2Stream
@@ -132,6 +133,7 @@ public class Http2ServerOptions private constructor(
  * every connection with the two-step GOAWAY. Its connections are one group: [drain] ends them spread over a time, for a rolling deploy.
  */
 @ExperimentalHttpApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface Http2Server : HttpServer {
     /**
      * Ends every connection this server accepted gracefully, spread evenly over [over] (oldest first), each within [each]'s limit: the

@@ -58,6 +58,7 @@ sealed interface Datagrams : DatagramReceiver {
      * An endpoint with one fixed peer: a `connect()`ed UDP socket. Every received datagram comes from [peer] and every send goes to it.
      */
     @ExperimentalIoApi
+    @SubclassOptInRequired(InternalIoApi::class)
     interface OnePeer : Datagrams {
         /** The fixed remote peer. */
         val peer: SocketAddress
@@ -71,6 +72,7 @@ sealed interface Datagrams : DatagramReceiver {
      * sender, and every send names its destination.
      */
     @ExperimentalIoApi
+    @SubclassOptInRequired(InternalIoApi::class)
     interface AnyPeer : Datagrams {
         /**
          * Sends [payload] to [to]: the caller's buffer is borrowed (see [Datagrams]). Never waits. A [SocketAddress] owns its
@@ -88,6 +90,7 @@ sealed interface Datagrams : DatagramReceiver {
  * of its own so a receive-only endpoint can stand on it; every datagram transport (QUIC, WebTransport, UDP) shares it.
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalIoApi::class)
 interface DatagramReceiver {
     /**
      * The member behind the [receive] and [receiveEach] extensions: suspends until a datagram arrived, runs [handler] once on it

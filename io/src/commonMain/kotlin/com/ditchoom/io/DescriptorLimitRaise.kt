@@ -18,10 +18,13 @@ sealed interface DescriptorCeiling {
 }
 
 /** The soft and hard limits of the process, as the platform reports them. */
-data class DescriptorLimits(
-    val soft: DescriptorLimit,
-    val hard: DescriptorCeiling,
-)
+@Value
+class DescriptorLimits
+    @InternalIoApi
+    constructor(
+        val soft: DescriptorLimit,
+        val hard: DescriptorCeiling,
+    )
 
 /** What this process's bind-time raise of the soft limit came to. */
 sealed interface DescriptorRaise {

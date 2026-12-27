@@ -1,5 +1,7 @@
 package com.ditchoom.testsuite.harness
 
+import com.ditchoom.outcome.Value
+
 /**
  * A resolved harness scenario endpoint — where a consumer test should connect.
  *
@@ -8,7 +10,8 @@ package com.ditchoom.testsuite.harness
  * any knowledge about how the docker-compose stack was launched or which ports it
  * pinned.
  */
-data class HarnessEndpoint(
+@Value
+class HarnessEndpoint(
     val host: String,
     val port: Int,
 )
@@ -46,7 +49,8 @@ enum class TlsScenario(
  * the three pre-published proxy listen ports (one per upstream). [host] is where the
  * consumer reaches them — the same host the controller itself was reached on.
  */
-data class ToxiproxyPorts(
+@Value
+class ToxiproxyPorts(
     val host: String,
     val api: Int,
     val echo: Int,
@@ -61,7 +65,8 @@ data class ToxiproxyPorts(
  * analogue of [ToxiproxyPorts] — one relay is pre-pinned for `:testsuite`'s [impairedUdp], name-
  * and port-isolated from any relay a parallel test-task family provisions.
  */
-data class UdpToxiPorts(
+@Value
+class UdpToxiPorts(
     val host: String,
     val api: Int,
     val data: Int,

@@ -34,7 +34,11 @@ public abstract class Protocol(
     public open fun contentParts(call: CallParts): IntRange = IntRange.EMPTY
 }
 
-/** One session of a [Protocol]: makes its machines, and makes a recorded call again. */
+/**
+ * One session of a [Protocol]: makes its machines, and makes a recorded call again.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (a protocol's session), so it is open to implementers with no opt-in; a member added later has a default body.
+ */
 @ExperimentalSansIoApi
 public interface ProtocolSession : MachineFactory {
     /** The session's limits; [Limits.Default] unless it says more. */
@@ -78,6 +82,7 @@ public interface ProtocolSession : MachineFactory {
 
 /** How a machine answers a call. The first answer counts; a later one gets [Settle.AlreadySettled]. */
 @ExperimentalSansIoApi
+@SubclassOptInRequired(InternalSansIoApi::class)
 public interface Reply<in A : Any> {
     /** The call succeeded with [value]. */
     public fun ok(value: A): Settle

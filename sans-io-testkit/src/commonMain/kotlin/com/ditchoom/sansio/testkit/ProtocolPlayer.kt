@@ -136,6 +136,7 @@ internal class ProtocolPlayer(
 
     override fun answers(): List<PlayedCall> = told
 
+    @OptIn(InternalSansIoApi::class)
     private inner class Told(
         private val session: Session,
         private val call: RecordedCall,

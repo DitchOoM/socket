@@ -13,6 +13,7 @@ import com.ditchoom.sansio.Carrier
 import com.ditchoom.sansio.CloseSeen
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.FlushEnded
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.LinkTurn
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordsRealBytes
@@ -87,6 +88,7 @@ class CloseBeforeTheMachineReplayTest {
         val closing = Echoes().session()
         val closesAsItOpens =
             object : Transport by transport {
+                @OptIn(InternalSansIoApi::class)
                 override fun link(session: Driven): LinkTurn {
                     val inner = transport.link(session)
                     return object : LinkTurn by inner {

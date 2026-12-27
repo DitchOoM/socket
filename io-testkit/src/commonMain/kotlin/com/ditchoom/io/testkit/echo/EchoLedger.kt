@@ -111,7 +111,8 @@ public sealed interface EchoRead {
 }
 
 /** An exchange whose reply is now older than its deadline and still owed. Reported once, when it crosses. */
-public data class EchoOverdue(
+@Value
+public class EchoOverdue internal constructor(
     val seq: Int,
     val waited: Duration,
     val deadline: Duration,

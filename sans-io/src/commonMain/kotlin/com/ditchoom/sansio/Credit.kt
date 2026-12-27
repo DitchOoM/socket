@@ -31,6 +31,10 @@ public class Credit {
         if (sum.fetchAndAdd(bytes.inWholeBytes) == 0L) wake.wake()
     }
 
+    /** The bytes released since the last [take], which still takes them. For a choice that changes nothing a machine says: no recording has it. */
+    @InternalSansIoApi
+    public val waiting: ByteCount get() = sum.load().bytes
+
     /** The bytes released since the last take, and zero again. Lane only. */
     public fun take(): ByteCount {
         if (sum.load() == 0L) return ByteCount.ZERO
@@ -47,6 +51,7 @@ public class Credit {
  * one that cannot pay early, is not a `CreditedRun`.
  */
 @ExperimentalSansIoApi
+@SubclassOptInRequired(InternalSansIoApi::class)
 public interface CreditedRun {
     /**
      * Adds this slice's length to its [Credit] and wakes the lane, as its release would, and makes that release pay nothing. Only the

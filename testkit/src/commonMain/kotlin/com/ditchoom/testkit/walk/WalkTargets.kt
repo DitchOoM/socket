@@ -49,7 +49,8 @@ public sealed interface TargetFamily {
 }
 
 /** One server a walk connects to, and the family its host names. */
-public data class WalkTarget(
+@Value
+public class WalkTarget(
     val host: String,
     val port: Int,
 ) {
@@ -88,7 +89,8 @@ public sealed interface WalkTargetsParse {
  * [label] is the target's family, suffixed `-2`, `-3`, … when two targets share one. Every line the
  * lane logs starts with [token], so an analyzer demultiplexes lanes instead of merging them.
  */
-public data class WalkLane(
+@Value
+public class WalkLane(
     val label: String,
     val target: WalkTarget,
     val index: Int,
@@ -145,7 +147,8 @@ public val NetworkKind.Radio.token: String
  * some network — by quietly succeeding on the other. An unreachable target therefore fails its own
  * lane's attempts, is recorded against itself, and that lane backs off and tries again.
  */
-public data class WalkTargets(
+@Value
+public class WalkTargets(
     val first: WalkTarget,
     val rest: List<WalkTarget> = emptyList(),
     /** Radios to pin a second lane per target to, beside each target's [LaneRadio.Default] lane. */
@@ -164,8 +167,9 @@ public data class WalkTargets(
     public val lanes: List<WalkLane> =
         defaultLanes +
             pinned
-                .flatMap { radio -> defaultLanes.map { it.copy(label = "${it.label}-${radio.token}", radio = LaneRadio.Pinned(radio)) } }
-                .mapIndexed { i, lane -> lane.copy(index = defaultLanes.size + i) }
+                .flatMap { radio ->
+                    defaultLanes.map { WalkLane("${it.label}-${radio.token}", it.target, it.index, LaneRadio.Pinned(radio)) }
+                }.mapIndexed { i, lane -> WalkLane(lane.label, lane.target, defaultLanes.size + i, lane.radio) }
 
     /** What `START` carries: every target in lane order, each with its family. */
     public val line: String get() = "targets=" + all.joinToString(",") { "${it.authority}/${it.family.label}" }

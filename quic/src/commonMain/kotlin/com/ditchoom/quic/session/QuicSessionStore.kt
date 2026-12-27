@@ -66,6 +66,9 @@ sealed interface QuicSessionStore {
 /**
  * An app's own ticket store, for [QuicSessionStore.Supplied]. A ticket holds the session's resumption secret: keep it
  * like a credential.
+ *
+ * An app implements this interface (it is the point of [QuicSessionStore.Supplied]), so it is open to implementers with no opt-in: a
+ * member added later has a default body.
  */
 interface QuicSessionCache {
     /**

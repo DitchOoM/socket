@@ -24,6 +24,8 @@ import com.ditchoom.transport.ExperimentalDatagramApi
  *     quic to stun
  * }
  * ```
+ *
+ * A protocol author or a test kit on top of this library implements this interface (every protocol ships its own claim beside its link), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalDatagramApi
 interface DatagramClaim<out H> {

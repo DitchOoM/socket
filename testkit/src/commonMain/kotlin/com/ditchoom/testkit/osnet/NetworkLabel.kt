@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.osnet
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.trace.net.TracedNetworkId
 import com.ditchoom.trace.net.TracedNetworkKind
 import com.ditchoom.trace.net.TracedNetworkState
@@ -24,7 +25,8 @@ public class NetworkLabel(
     private val salt: String,
 ) {
     /** The label, in the form a log line carries it: `kind/ipv4-class/token`, and which families the link has. */
-    public data class Label(
+    @Value
+    public class Label(
         val kind: String,
         val ipv4: String,
         val token: String,

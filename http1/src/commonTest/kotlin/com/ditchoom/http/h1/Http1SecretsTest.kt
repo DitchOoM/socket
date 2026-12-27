@@ -17,6 +17,7 @@ import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.FromStart
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordsRealBytes
@@ -105,6 +106,7 @@ class Http1SecretsTest {
         return recorder
     }
 
+    @OptIn(InternalSansIoApi::class)
     private class Answer(
         private val session: Session,
     ) : Reply<Any> {

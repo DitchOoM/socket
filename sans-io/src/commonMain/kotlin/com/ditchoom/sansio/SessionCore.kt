@@ -23,6 +23,8 @@ import kotlin.time.Duration.Companion.nanoseconds
 /**
  * Builds the session's machine for each link, and says how the session ended a link, in the protocol's codes. Both
  * run on the lane and are pure: no I/O, no user code.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (a protocol's machines), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalSansIoApi
 @MustUseReturnValues
@@ -39,6 +41,10 @@ public interface MachineFactory {
      * are; the machine's own record (a DISCONNECT reason, a close code, a violation) decides the rest.
      */
     public fun verdict(end: Failure): Failure
+
+    /** What the windows of the session's flows bring that nobody has read, for the transport that holds it. Read once for each link. */
+    @InternalSansIoApi
+    public val unread: Unread get() = Unread.Unsaid
 
     /** Where the session's operations are kept beyond the process: told the end of every pass of the lane. Read once, when it runs. */
     public val store: SessionStore get() = SessionStore.None
@@ -294,6 +300,8 @@ public class Session internal constructor(
     }
 
     internal fun movesNow(): LinkMoves = moves
+
+    internal val unreadOfWindows: Unread get() = machines.unread
 
     /** The rings made for this session ([OrderedRing]), in the order they were made: the replay settles them by their number. */
     private val rings = AtomicReference<List<OrderedRing>>(emptyList())
@@ -1304,6 +1312,8 @@ private class Stack(
     }
 
     override val at: Where.Session get() = session.at
+
+    override val unread: Unread get() = session.unreadOfWindows
 
     override fun passBegan() = session.passes.began()
 

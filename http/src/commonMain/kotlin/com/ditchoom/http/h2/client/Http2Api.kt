@@ -1,10 +1,12 @@
 package com.ditchoom.http.h2.client
 
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.SendStream
 import com.ditchoom.outcome.Outcome
@@ -16,6 +18,7 @@ import kotlin.time.Duration
  * For a request with content, see [Http2Exchange].
  */
 @ExperimentalHttpApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface Http2Call {
     /** The stream's id on the connection. */
     public val stream: H2Stream
@@ -42,6 +45,7 @@ public interface Http2Call {
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface Http2Exchange : Http2Call {
     /** The request content. [SendStream.closeWrite] is END_STREAM on the last DATA. */
     public val body: Http2RequestBody
@@ -53,6 +57,8 @@ public interface Http2Exchange : Http2Call {
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalHttpApi::class)
+@OptIn(InternalIoApi::class)
 public interface Http2RequestBody : SendStream {
     /**
      * Ends the content with a trailing HEADERS and END_STREAM (RFC 9113 section 8.1), once every byte written before it went out, and
@@ -68,6 +74,8 @@ public interface Http2RequestBody : SendStream {
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalHttpApi::class)
+@OptIn(InternalIoApi::class)
 public interface Http2ResponseBody : ReceiveStream
 
 /**

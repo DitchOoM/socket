@@ -1,7 +1,10 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.outcome.Value
+
 /** Why a WebTransport session ended: the application error [code] and human-readable [reason]. */
-data class WebTransportCloseInfo(
+@Value
+class WebTransportCloseInfo(
     val code: Int = 0,
     val reason: String = "",
 )

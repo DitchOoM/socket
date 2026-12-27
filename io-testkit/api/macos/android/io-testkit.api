@@ -38,10 +38,8 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public fun createDirectories-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun delete-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Missing;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun discardReplacement-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun failNext (Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileRejected;I)V
-	public final fun failNext (Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileUnavailable;I)V
-	public static synthetic fun failNext$default (Lcom/ditchoom/io/testkit/FakeFileSystem;Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileRejected;IILjava/lang/Object;)V
-	public static synthetic fun failNext$default (Lcom/ditchoom/io/testkit/FakeFileSystem;Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileUnavailable;IILjava/lang/Object;)V
+	public final fun failNext (Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileFailure;I)V
+	public static synthetic fun failNext$default (Lcom/ditchoom/io/testkit/FakeFileSystem;Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileFailure;IILjava/lang/Object;)V
 	public final fun files ()Ljava/util/List;
 	public final fun getCapacity ()Lcom/ditchoom/io/Extent;
 	public final fun getDescriptorLimit ()I
@@ -1106,12 +1104,6 @@ public final class com/ditchoom/io/testkit/echo/EchoOutcome$OnTime : com/ditchoo
 }
 
 public final class com/ditchoom/io/testkit/echo/EchoOverdue {
-	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()I
-	public final fun component2-UwyO8pc ()J
-	public final fun component3-UwyO8pc ()J
-	public final fun copy-5qebJ5I (IJJ)Lcom/ditchoom/io/testkit/echo/EchoOverdue;
-	public static synthetic fun copy-5qebJ5I$default (Lcom/ditchoom/io/testkit/echo/EchoOverdue;IJJILjava/lang/Object;)Lcom/ditchoom/io/testkit/echo/EchoOverdue;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDeadline-UwyO8pc ()J
 	public final fun getLine ()Ljava/lang/String;
@@ -1206,12 +1198,6 @@ public final class com/ditchoom/io/testkit/echo/EchoSession$Companion {
 }
 
 public final class com/ditchoom/io/testkit/echo/EchoSessionReport {
-	public fun <init> (Lcom/ditchoom/io/testkit/echo/SessionEnd;Lcom/ditchoom/io/testkit/echo/EchoUnanswered;Lcom/ditchoom/io/testkit/echo/EchoLivenessVerdict;)V
-	public final fun component1 ()Lcom/ditchoom/io/testkit/echo/SessionEnd;
-	public final fun component2 ()Lcom/ditchoom/io/testkit/echo/EchoUnanswered;
-	public final fun component3 ()Lcom/ditchoom/io/testkit/echo/EchoLivenessVerdict;
-	public final fun copy (Lcom/ditchoom/io/testkit/echo/SessionEnd;Lcom/ditchoom/io/testkit/echo/EchoUnanswered;Lcom/ditchoom/io/testkit/echo/EchoLivenessVerdict;)Lcom/ditchoom/io/testkit/echo/EchoSessionReport;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/testkit/echo/EchoSessionReport;Lcom/ditchoom/io/testkit/echo/SessionEnd;Lcom/ditchoom/io/testkit/echo/EchoUnanswered;Lcom/ditchoom/io/testkit/echo/EchoLivenessVerdict;ILjava/lang/Object;)Lcom/ditchoom/io/testkit/echo/EchoSessionReport;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/io/testkit/echo/SessionEnd;
 	public final fun getLiveness ()Lcom/ditchoom/io/testkit/echo/EchoLivenessVerdict;
@@ -1328,16 +1314,7 @@ public final class com/ditchoom/io/testkit/echo/LaneGaugeKt {
 }
 
 public final class com/ditchoom/io/testkit/echo/LaneReading {
-	public fun <init> ()V
 	public synthetic fun <init> (IIILkotlin/time/Duration;Lkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (IIILkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun component4-FghU774 ()Lkotlin/time/Duration;
-	public final fun component5-FghU774 ()Lkotlin/time/Duration;
-	public final fun copy-FNSmnZA (IIILkotlin/time/Duration;Lkotlin/time/Duration;)Lcom/ditchoom/io/testkit/echo/LaneReading;
-	public static synthetic fun copy-FNSmnZA$default (Lcom/ditchoom/io/testkit/echo/LaneReading;IIILkotlin/time/Duration;Lkotlin/time/Duration;ILjava/lang/Object;)Lcom/ditchoom/io/testkit/echo/LaneReading;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFailed ()I
 	public final fun getLastAnsweredAt-FghU774 ()Lkotlin/time/Duration;
@@ -1440,10 +1417,6 @@ public final class com/ditchoom/io/testkit/echo/PaceStep$Same : com/ditchoom/io/
 
 public final class com/ditchoom/io/testkit/echo/QuietGap {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun component2-UwyO8pc ()J
-	public final fun copy-QTBD994 (JJ)Lcom/ditchoom/io/testkit/echo/QuietGap;
-	public static synthetic fun copy-QTBD994$default (Lcom/ditchoom/io/testkit/echo/QuietGap;JJILjava/lang/Object;)Lcom/ditchoom/io/testkit/echo/QuietGap;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFrom-UwyO8pc ()J
 	public final fun getLength-UwyO8pc ()J
@@ -1796,11 +1769,6 @@ public final class com/ditchoom/io/testkit/wait/HandClockKt {
 }
 
 public final class com/ditchoom/io/testkit/wait/Observation {
-	public synthetic fun <init> (Lcom/ditchoom/io/testkit/wait/Observation$Kind;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/io/testkit/wait/Observation$Kind;
-	public final fun component2-UwyO8pc ()J
-	public final fun copy-HG0u8IE (Lcom/ditchoom/io/testkit/wait/Observation$Kind;J)Lcom/ditchoom/io/testkit/wait/Observation;
-	public static synthetic fun copy-HG0u8IE$default (Lcom/ditchoom/io/testkit/wait/Observation;Lcom/ditchoom/io/testkit/wait/Observation$Kind;JILjava/lang/Object;)Lcom/ditchoom/io/testkit/wait/Observation;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAt-UwyO8pc ()J
 	public final fun getKind ()Lcom/ditchoom/io/testkit/wait/Observation$Kind;

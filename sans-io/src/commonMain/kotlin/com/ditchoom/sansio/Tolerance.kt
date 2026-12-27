@@ -7,6 +7,8 @@ import com.ditchoom.outcome.End
  * A rule of a protocol a peer can break, as the protocol's own typed leaf: the key of everything about that rule
  * (the end it causes, the conformance row that pins it, the fault a test peer injects, the leniency that bends it).
  * Each protocol declares one sealed `V : Violation`; a leaf is an [End.Violated], so a refused rule ends the link as such.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (each protocol declares its own), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalSansIoApi
 public interface Violation : End.Violated
@@ -20,6 +22,8 @@ public interface Violation : End.Violated
  * A protocol does not write `Tolerable<MqttViolation>` on each leaf: it declares one alias interface
  * (`interface MqttTolerable : MqttViolation, Tolerable<MqttViolation>`) and its relaxable leaves are `object X : MqttTolerable`.
  * (Kotlin allows no second bound beside a bound that is a type parameter, so `T : V, T : Tolerable` is not expressible.)
+ *
+ * A protocol author or a test kit on top of this library implements this interface (a protocol marks its relaxable leaves), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalSansIoApi
 public interface Tolerable<V : Violation>
@@ -28,6 +32,8 @@ public interface Tolerable<V : Violation>
  * What a protocol declares about its [Violation] type, for its ledger and its typed test peer: [leaves] holds one
  * instance of every leaf, [tolerable] those an app may relax (each needs a lenient column), and [provoke] the bytes
  * that break one.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (each protocol declares its own), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalSansIoApi
 public interface Conformance<V : Violation> {

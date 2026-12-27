@@ -9,7 +9,6 @@ import com.ditchoom.io.LateLoopFact
 import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
@@ -30,6 +29,7 @@ import com.ditchoom.transport.PhaseKind
 import com.ditchoom.transport.StepSite
 import com.ditchoom.transport.WaitKind
 import com.ditchoom.transport.levelOf
+import com.ditchoom.transport.levelOfNoLink
 import com.ditchoom.transport.put
 import com.ditchoom.transport.tls.Tls
 import kotlin.time.Duration
@@ -77,13 +77,7 @@ class QuicConnectFailed internal constructor(
 ) : Fact(),
     QuicObserved,
     ConnectSummary {
-    override val level: Level
-        get() =
-            when (failure) {
-                is End.ByUs -> Level.Info
-                is Unavailable -> Level.Warning
-                else -> Level.Problem
-            }
+    override val level: Level get() = levelOfNoLink(failure)
 
     override fun write(out: FactWriter) {
         out.put("failure", failure)
@@ -92,8 +86,8 @@ class QuicConnectFailed internal constructor(
 }
 
 /** A QUIC connection ended with [end] after [lifetime] and [totals] (UDP payload bytes): the end every waiter on it got. */
-@ConsistentCopyVisibility
-data class QuicEnded
+@Value
+class QuicEnded
     @InternalQuicApi
     constructor(
         override val end: End,
@@ -129,8 +123,8 @@ class QuicStillWaiting internal constructor(
 }
 
 /** A QUIC server accepted the connection [at], from the peer's [remotePort]. */
-@ConsistentCopyVisibility
-data class QuicAccepted
+@Value
+class QuicAccepted
     @InternalQuicApi
     constructor(
         val remotePort: Int,
@@ -143,8 +137,8 @@ data class QuicAccepted
     }
 
 /** One step of [site] held its dispatcher thread for [held], over the [bound] of the config's `SlowStep`: blocking code where a suspend was expected. */
-@ConsistentCopyVisibility
-data class QuicStepHeld
+@Value
+class QuicStepHeld
     @InternalQuicApi
     constructor(
         val site: StepSite,
@@ -168,8 +162,8 @@ data class QuicStepHeld
  * moment, so one occurrence over many connections names one stalled loop; a connection that idled out in the meantime says
  * so in its own end.
  */
-@ConsistentCopyVisibility
-data class QuicTimerLate
+@Value
+class QuicTimerLate
     @InternalQuicApi
     constructor(
         override val late: Duration,
@@ -188,8 +182,8 @@ data class QuicTimerLate
     }
 
 /** The library's own machinery threw [cause] and went on, on a QUIC connection: a bug of ours, never the app's. */
-@ConsistentCopyVisibility
-data class QuicDefect
+@Value
+class QuicDefect
     @InternalQuicApi
     constructor(
         val cause: Throwable,

@@ -5,6 +5,7 @@ package com.ditchoom.quic.trace
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.Value
+import com.ditchoom.quic.InternalQuicApi
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -421,23 +422,32 @@ class QlogRecord internal constructor(
 }
 
 /** One file of a qlog record, and the bytes the directory counted for it. */
-data class QlogFile(
-    val path: String,
-    val bytes: ByteCount,
-)
+@Value
+class QlogFile
+    @InternalQuicApi
+    constructor(
+        val path: String,
+        val bytes: ByteCount,
+    )
 
 /** One segment of a connection's qlog: its 1-based [index] in the connection's run, and where quiche writes it. */
-data class QlogSegment(
-    val index: Int,
-    val path: String,
-)
+@Value
+class QlogSegment
+    @InternalQuicApi
+    constructor(
+        val index: Int,
+        val path: String,
+    )
 
 /** A connection with a record in a [QlogDirectory], where it is in its life, and the files it keeps. */
-data class QlogRetained(
-    val name: String,
-    val lifecycle: QlogLifecycle,
-    val files: List<QlogFile>,
-)
+@Value
+class QlogRetained
+    @InternalQuicApi
+    constructor(
+        val name: String,
+        val lifecycle: QlogLifecycle,
+        val files: List<QlogFile>,
+    )
 
 /** Where a connection with a record is in its life. */
 sealed interface QlogLifecycle {

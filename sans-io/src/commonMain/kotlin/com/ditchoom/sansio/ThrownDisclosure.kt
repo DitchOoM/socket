@@ -5,6 +5,8 @@ package com.ditchoom.sansio
  * alert, a phase, a limit. It cannot put a plain `String`, so what it names is decided by its author in the types it
  * writes ([Shown], [Sized], numbers) or left to the line's disclosure ([Foreign]). Our own exceptions and failures
  * implement it; a foreign exception does not, and prints by type.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (a protocol's own exceptions and failures), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalSansIoApi
 public interface Described {

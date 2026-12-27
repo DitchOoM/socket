@@ -1,5 +1,7 @@
 package com.ditchoom.quic.session
 
+import com.ditchoom.outcome.Value
+
 /**
  * A stable identifier for one connection *session*: the source connection ID this endpoint chose at
  * connect, fixed for the connection's whole life.
@@ -9,7 +11,8 @@ package com.ditchoom.quic.session
  * this?* It is the identifier that makes a reconnect cycle followable and that tells concurrent
  * connections apart in a log, which is exactly what a per-connection churn investigation needs.
  */
-data class QuicSessionId(
+@Value
+class QuicSessionId(
     val hex: String,
 ) {
     override fun toString(): String = hex

@@ -2,17 +2,21 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.io.BidiStreams
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.UniStreams
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Value
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Why a WebTransport session ended: the application [code] and human-readable [reason]. [code] is the
  * 32-bit unsigned WebTransport session error code (draft §5; the `unsigned long` the browser's
  * `WebTransportCloseInfo.closeCode` uses), hence [UInt].
  */
-data class WebTransportCloseInfo(
+@Value
+class WebTransportCloseInfo(
     val code: UInt = 0u,
     val reason: String = "",
 )
@@ -49,6 +53,8 @@ open class WebTransportException(
  * them. Datagrams are read the same way (`datagrams.receive { }`).
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalSocketApi::class)
+@OptIn(InternalIoApi::class)
 interface WebTransportSession :
     BidiStreams<WebTransportStream>,
     UniStreams<WebTransportSendStream, WebTransportReceiveStream> {

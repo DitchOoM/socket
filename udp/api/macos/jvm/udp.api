@@ -72,6 +72,7 @@ public final class com/ditchoom/udp/ChannelClaim : com/ditchoom/udp/DatagramClai
 
 public final class com/ditchoom/udp/ClaimIsEmpty : com/ditchoom/udp/ShareRejected {
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -119,6 +120,7 @@ public final class com/ditchoom/udp/ClaimsOverlap : com/ditchoom/udp/ShareReject
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBytes ()Lcom/ditchoom/udp/FirstBytes;
 	public final fun getFirst ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getSecond ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1214,7 +1216,12 @@ public final class com/ditchoom/udp/ShareLimits$Made$SlotBytesOutOfRange : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/udp/ShareRejected : com/ditchoom/outcome/Rejected {
+public abstract interface class com/ditchoom/udp/ShareRejected : com/ditchoom/outcome/Failure {
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+}
+
+public final class com/ditchoom/udp/ShareRejected$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/udp/ShareRejected;)Lcom/ditchoom/outcome/FailureKind;
 }
 
 public final class com/ditchoom/udp/SharedDropCounts {
@@ -1250,11 +1257,6 @@ public final class com/ditchoom/udp/SockAddrHeader : java/lang/Enum {
 
 public final class com/ditchoom/udp/SockAddrLayout {
 	public fun <init> (Lcom/ditchoom/udp/SockAddrHeader;II)V
-	public final fun component1 ()Lcom/ditchoom/udp/SockAddrHeader;
-	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun copy (Lcom/ditchoom/udp/SockAddrHeader;II)Lcom/ditchoom/udp/SockAddrLayout;
-	public static synthetic fun copy$default (Lcom/ditchoom/udp/SockAddrLayout;Lcom/ditchoom/udp/SockAddrHeader;IIILjava/lang/Object;)Lcom/ditchoom/udp/SockAddrLayout;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAfInet ()I
 	public final fun getAfInet6 ()I
@@ -1585,16 +1587,18 @@ public final class com/ditchoom/udp/UdpConnectException : java/lang/RuntimeExcep
 	public final fun getError ()Lcom/ditchoom/udp/UdpConnectError;
 }
 
-public final class com/ditchoom/udp/UdpNotBound : com/ditchoom/outcome/Unavailable {
+public final class com/ditchoom/udp/UdpNotBound : com/ditchoom/outcome/Failure {
 	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/udp/UdpBindError;)V
 	public final fun getAt ()Lcom/ditchoom/address/BindTo;
 	public final fun getError ()Lcom/ditchoom/udp/UdpBindError;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/udp/UdpNotConnected : com/ditchoom/outcome/Unavailable {
+public final class com/ditchoom/udp/UdpNotConnected : com/ditchoom/outcome/RefusedDial {
 	public fun <init> (Lcom/ditchoom/udp/UdpConnectError;)V
 	public final fun getError ()Lcom/ditchoom/udp/UdpConnectError;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 

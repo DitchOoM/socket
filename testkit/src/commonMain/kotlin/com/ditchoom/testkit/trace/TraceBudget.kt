@@ -3,6 +3,7 @@ package com.ditchoom.testkit.trace
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
 /**
@@ -15,7 +16,8 @@ import kotlin.time.Duration
  * floored so a short run still has room to record something; and capped so a reconnect storm still
  * cannot fill the device, which is what a budget is for.
  */
-public data class TraceBudget(
+@Value
+public class TraceBudget(
     val bytes: ByteCount,
     val plannedExchanges: Long,
     val lanes: Int,

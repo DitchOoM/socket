@@ -155,7 +155,8 @@ public sealed interface HostProblem {
 }
 
 /** A host written in code that is none: `Host("")`. */
-public data class InvalidHost(
+@Value
+public class InvalidHost(
     public val text: String,
     public val problem: HostProblem,
 ) : IllegalArgumentException("not a host: '$text' ($problem)")

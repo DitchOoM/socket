@@ -1,5 +1,6 @@
 package com.ditchoom.trace
 
+import com.ditchoom.outcome.Value
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -42,7 +43,8 @@ object LoopCallbackWatch {
     }
 
     /** The budget and sampling that were set. */
-    data class Settings(
+    @Value
+    class Settings(
         val budgetBytes: Long,
         val sampleEvery: Int,
     )

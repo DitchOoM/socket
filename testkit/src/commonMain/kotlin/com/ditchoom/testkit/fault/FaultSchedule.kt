@@ -79,7 +79,8 @@ class FaultSchedule internal constructor(
 }
 
 /** One entry in a [FaultSchedule]: the [fault] applied to every unit the [selector] matches. */
-data class ScheduledFault(
+@Value
+class ScheduledFault(
     val selector: UnitSelector,
     val fault: Fault,
 )

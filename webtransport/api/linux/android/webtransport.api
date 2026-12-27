@@ -10,10 +10,7 @@ public final class com/ditchoom/webtransport/DialedWebTransport {
 
 public final class com/ditchoom/webtransport/NetworkCapabilities {
 	public fun <init> (Ljava/util/Set;)V
-	public final fun component1 ()Ljava/util/Set;
 	public final fun contains (Lcom/ditchoom/webtransport/TransportKind;)Z
-	public final fun copy (Ljava/util/Set;)Lcom/ditchoom/webtransport/NetworkCapabilities;
-	public static synthetic fun copy$default (Lcom/ditchoom/webtransport/NetworkCapabilities;Ljava/util/Set;ILjava/lang/Object;)Lcom/ditchoom/webtransport/NetworkCapabilities;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getTransports ()Ljava/util/Set;
 	public fun hashCode ()I
@@ -64,10 +61,6 @@ public final class com/ditchoom/webtransport/WebTransportCloseInfo {
 	public fun <init> ()V
 	public synthetic fun <init> (ILjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ILjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-pVg5ArA ()I
-	public final fun component2 ()Ljava/lang/String;
-	public final fun copy-qim9Vi0 (ILjava/lang/String;)Lcom/ditchoom/webtransport/WebTransportCloseInfo;
-	public static synthetic fun copy-qim9Vi0$default (Lcom/ditchoom/webtransport/WebTransportCloseInfo;ILjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/webtransport/WebTransportCloseInfo;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode-pVg5ArA ()I
 	public final fun getReason ()Ljava/lang/String;
@@ -89,12 +82,14 @@ public class com/ditchoom/webtransport/WebTransportException : java/lang/Excepti
 
 public abstract interface class com/ditchoom/webtransport/WebTransportFailure {
 	public abstract fun describe ()Ljava/lang/String;
+	public abstract fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 }
 
 public final class com/ditchoom/webtransport/WebTransportFailure$CloseReasonTooLong : com/ditchoom/webtransport/WebTransportFailure {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getSize-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -104,6 +99,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$ConnectDeadline
 	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$ConnectDeadlinePassed;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -112,6 +108,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$ConnectRejected
 	public fun <init> (I)V
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getStatus ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -122,15 +119,17 @@ public final class com/ditchoom/webtransport/WebTransportFailure$ConnectStreamRe
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode ()J
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/webtransport/WebTransportFailure$ConnectionEnded : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;Lcom/ditchoom/outcome/FailureKind;)V
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -139,6 +138,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$ConnectionGoing
 	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$ConnectionGoingAway;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -147,6 +147,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$DatagramReceive
 	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$DatagramReceiverBusy;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -155,6 +156,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$DatagramsNotEna
 	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$DatagramsNotEnabled;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -163,6 +165,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$DialCheckNotPos
 	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$DialCheckNotPossible;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -171,6 +174,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$MalformedConnec
 	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getViolation ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -180,6 +184,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$NotEnabledLocal
 	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$NotEnabledLocally;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -188,6 +193,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$PayloadTooLarge
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getMax-6dmygjs ()J
 	public final fun getNeeded-6dmygjs ()J
 	public fun hashCode ()I
@@ -198,6 +204,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$PeerDoesNotSupp
 	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$PeerDoesNotSupport;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -207,6 +214,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$PeerSessionLimi
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAttempts ()I
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -216,15 +224,17 @@ public final class com/ditchoom/webtransport/WebTransportFailure$PlatformFailed 
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/webtransport/WebTransportFailure$SessionEnded : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;Lcom/ditchoom/outcome/FailureKind;)V
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -233,6 +243,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$SessionLimitRea
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getOpen-pVg5ArA ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -242,6 +253,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$SessionNotEstab
 	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$SessionNotEstablished;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -250,6 +262,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$SettingsDeadlin
 	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$SettingsDeadlinePassed;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -259,6 +272,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$SubprotocolMism
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnswered ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -267,6 +281,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$SubprotocolUnen
 	public fun <init> (Ljava/lang/String;)V
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -277,6 +292,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$TlsBadCertifica
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -286,6 +302,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$TlsHandshakeFai
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -312,9 +329,10 @@ public final class com/ditchoom/webtransport/WebTransportReceiveStream$DefaultIm
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/webtransport/WebTransportReceiveStream;)J
 }
 
-public final class com/ditchoom/webtransport/WebTransportRejected : com/ditchoom/outcome/Rejected {
+public final class com/ditchoom/webtransport/WebTransportRejected : com/ditchoom/outcome/Failure {
 	public fun <init> (Lcom/ditchoom/webtransport/WebTransportFailure;)V
 	public final fun getFailure ()Lcom/ditchoom/webtransport/WebTransportFailure;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun toString ()Ljava/lang/String;
 }
 

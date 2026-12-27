@@ -94,7 +94,8 @@ public sealed interface LanePhase {
  *   bound (for QUIC, its idle timeout) plus a margin. See [forConnect].
  * @property backoffOverrun how far past its deadline a backoff may run before the next attempt starts.
  */
-public data class StallBounds(
+@Value
+public class StallBounds(
     val echoSilence: Duration,
     val connect: Duration,
     val backoffOverrun: Duration,
@@ -114,7 +115,8 @@ public data class StallBounds(
                 },
         )
 
-    public data class Expectation(
+    @Value
+    public class Expectation(
         val waited: Duration,
         val bound: Duration,
     ) {

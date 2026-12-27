@@ -229,12 +229,14 @@ internal sealed interface SessionState {
     data object Open : SessionState
 
     /** Established and usable; [by] asked first that it be wound down. */
-    data class Draining(
+    @Value
+    class Draining internal constructor(
         val by: DrainBy,
     ) : SessionState
 
     /** Over, as [end] says. */
-    data class Ended(
+    @Value
+    class Ended internal constructor(
         val end: WebTransportSessionEnd,
     ) : SessionState
 }

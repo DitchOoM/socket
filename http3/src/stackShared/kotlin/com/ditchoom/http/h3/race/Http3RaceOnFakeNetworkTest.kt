@@ -87,6 +87,7 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalAtomicApi::class)
 class Http3RaceOnFakeNetworkTest {
     /** The QUIC dials of one test: how many began, how many were given up, and how many sockets of them are open. */
+    @OptIn(InternalSocketApi::class)
     private class Dials(
         private val net: FakeNetwork,
         private val scheduler: kotlinx.coroutines.test.TestCoroutineScheduler,
@@ -283,7 +284,7 @@ class Http3RaceOnFakeNetworkTest {
                 val result = http.get(URL, Bodies.Discard)
                 val failed = assertIs<HttpResult.NotSent>(result, "$result")
                 val both = assertIs<NeitherConnected>(failed.why, "${failed.why}")
-                assertTrue("NetworkUnreachable" in both.http3.toString(), "QUIC's failure: ${both.http3}")
+                assertTrue("HostUnreachable" in both.http3.toString(), "QUIC's failure: ${both.http3}")
                 assertTrue("efused" in both.tcp.toString(), "TCP's failure: ${both.tcp}")
             }
         }

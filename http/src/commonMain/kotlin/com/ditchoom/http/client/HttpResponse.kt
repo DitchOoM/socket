@@ -3,6 +3,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RedirectChain
 import com.ditchoom.http.Trailers
@@ -17,6 +18,7 @@ import com.ditchoom.sansio.TransferProgress
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface HttpResponse {
     /** The final head. When the client added `Accept-Encoding` and the content came compressed, it has no `Content-Encoding` and no `Content-Length`. */
     public val head: ReceivedHead

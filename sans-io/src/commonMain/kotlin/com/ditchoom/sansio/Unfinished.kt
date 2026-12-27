@@ -8,6 +8,8 @@ import com.ditchoom.outcome.Failure
 /**
  * One connection, server or link that ended with something missing. Each protocol has its own type, in its own module and
  * worded in its own delivery type (`TcpDelivery`, `QuicStreamDelivery`), so a TCP ack never makes an MQTT message acked.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (each protocol has its own), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 public interface Unfinished {
     public val at: Where.Link

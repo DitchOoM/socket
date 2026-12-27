@@ -110,6 +110,8 @@ public value class StorePlace(
  *    the store owns and closes.
  * 2. The pass ends: [endOfPass] commits everything appended in it together.
  * 3. The store settles the place from any thread ([Session.stored]), and the lane tells the operation ([Op.stored]).
+ *
+ * An app implements this interface (its own store), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalSansIoApi
 @MustUseReturnValues

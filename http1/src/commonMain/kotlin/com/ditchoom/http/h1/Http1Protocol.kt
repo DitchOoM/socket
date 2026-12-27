@@ -118,6 +118,7 @@ public class Http1Session(
 
 /** What the operations of a recorded HTTP/1.1 connection ([Http1Session]) do on its machine, and what they may ask it. */
 @ExperimentalHttpApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface H1Calls {
     /** As [H1Client.send]: from an operation's `run`, which its recording has. */
     public fun send(

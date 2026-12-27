@@ -65,16 +65,21 @@ import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.sansio.Clock
 import com.ditchoom.testshared.FixtureBuffers
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.StreamOnThrow
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -84,6 +89,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
@@ -492,6 +498,7 @@ internal class FakeSend(
 }
 
 /** Both directions of [double] as a 5.0 bidirectional [QuicStream]. */
+@OptIn(InternalSocketApi::class)
 internal class FakeStream(
     id: Long,
     double: OwnedStream,
@@ -518,7 +525,7 @@ internal fun peerStream(
  * Its default memory is the garbage collector's: a wasm linear buffer is freed only by its owner, and the module's tests
  * share one linear memory. [Http3BufferReturnTests] passes a tracking factory and holds the connection to freeing all it takes.
  */
-@OptIn(ExperimentalAtomicApi::class)
+@OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
 internal class FakeQuicConnection(
     private val outgoing: ArrayDeque<QuicSendStream> = ArrayDeque(),
     private val incoming: Flow<QuicIncomingStream> = emptyList<QuicIncomingStream>().asFlow(),
@@ -613,14 +620,34 @@ internal class FakeQuicConnection(
     val opensWaiting = MutableStateFlow(0)
 
     override suspend fun open(wait: Deadline): StreamOpen<QuicStream> {
+        if (bidiCredits.tryAcquire()) return openScripted()
         opensWaiting.update { it + 1 }
         try {
-            bidiCredits.acquire()
+            // As QUIC's own: an open that waits for credit ends with its connection.
+            return coroutineScope {
+                val credit = async(start = CoroutineStart.UNDISPATCHED) { bidiCredits.acquire() }
+                try {
+                    select {
+                        credit.onAwait { openScripted() }
+                        ended.onAwait { StreamOpen.NotOpened.ConnectionEnded(it.asEnd()) }
+                    }.also { if (it is StreamOpen.NotOpened) giveBack(credit) }
+                } catch (e: CancellationException) {
+                    giveBack(credit)
+                    throw e
+                }
+            }
         } finally {
             opensWaiting.update { it - 1 }
         }
-        return openScripted()
     }
+
+    /** Credit that came to an open that left is the next one's; an open that is still waiting takes none. */
+    private suspend fun giveBack(credit: Deferred<Unit>) =
+        withContext(NonCancellable) {
+            credit.cancel()
+            credit.join()
+            if (!credit.isCancelled) bidiCredits.release()
+        }
 
     private fun openScripted(): StreamOpen<QuicStream> =
         if (bidi.isEmpty()) {

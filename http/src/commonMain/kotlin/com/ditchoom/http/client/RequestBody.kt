@@ -10,6 +10,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.FieldRules
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Unsupported
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
@@ -48,6 +49,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface RequestBody : SendStream {
     /** How far this content has come. */
     public val upload: TransferProgress
@@ -64,7 +66,7 @@ public interface RequestBody : SendStream {
 internal class Outflow(
     memory: BufferFactory,
     val clock: Clock,
-    private val tracking: CallProgress,
+    private val tracking: CallMeter,
     /** What the content's size was declared as. */
     val total: TransferTotal,
 ) : StreamEnder {

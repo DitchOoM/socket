@@ -182,6 +182,7 @@ public sealed interface UploadStep {
  * take is offered again.
  */
 @ExperimentalSansIoApi
+@SubclassOptInRequired(InternalSansIoApi::class)
 public interface UploadSource {
     /** The next step to offer, or [UploadStep.Nothing]. The same step is answered until it is [taken]. */
     public fun next(): UploadStep

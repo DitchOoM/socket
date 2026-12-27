@@ -7,6 +7,7 @@ import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TracePath
 import com.ditchoom.trace.osnet.OsLink
+import com.ditchoom.trace.osnet.OsNetworkFacts
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -116,7 +117,12 @@ internal object TraceAddressRedaction {
                 is TraceEvent.OsNet ->
                     TraceEvent.OsNet(
                         at = event.at,
-                        facts = event.facts.copy(links = event.facts.links.map { OsLink(it.name, it.addresses.map(::rewriteText)) }),
+                        facts =
+                            OsNetworkFacts(
+                                event.facts.state,
+                                event.facts.cellular,
+                                event.facts.links.map { OsLink(it.name, it.addresses.map(::rewriteText)) },
+                            ),
                     )
                 is TraceEvent.Error -> TraceEvent.Error(at = event.at, type = event.type, message = rewriteText(event.message))
                 is TraceEvent.Drop -> TraceEvent.Drop(at = event.at, type = event.type, message = rewriteText(event.message))
@@ -192,8 +198,8 @@ internal object TraceAddressRedaction {
     ): TracePath {
         val b = address.address
         return when (address) {
-            is Inet6Address -> original.copy(hi = long(b, 0, 8), lo = long(b, 8, 8))
-            else -> original.copy(hi = 0, lo = long(b, 0, 4))
+            is Inet6Address -> TracePath(original.family, original.port, long(b, 0, 8), long(b, 8, 8))
+            else -> TracePath(original.family, original.port, 0, long(b, 0, 4))
         }
     }
 

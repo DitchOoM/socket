@@ -8,6 +8,7 @@ import com.ditchoom.outcome.Failure
  * [None] tells nothing and is what a transport nobody observes answers.
  */
 @ExperimentalSansIoApi
+@SubclassOptInRequired(InternalSansIoApi::class)
 public interface LinkTurn {
     /** The link is open and the session's machine is about to be reached. Told again by a chain's next rung: once counts. */
     public fun up()

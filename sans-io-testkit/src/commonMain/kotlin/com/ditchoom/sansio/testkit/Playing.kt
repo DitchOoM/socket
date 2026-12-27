@@ -264,6 +264,7 @@ private class Playing(
             .map { it.decision }
 
     /** The random values the recording holds for [at], in the order drawn: what the machine of the replay draws from. */
+    @OptIn(InternalSansIoApi::class)
     private inner class Draws(
         at: Where.Session,
     ) : RandomSource {

@@ -32,6 +32,7 @@ import com.ditchoom.sansio.ProtocolSession
 import com.ditchoom.sansio.Reply
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.TransferMeter
+import com.ditchoom.sansio.Unread
 import kotlin.time.Duration
 
 /**
@@ -39,6 +40,7 @@ import kotlin.time.Duration
  * machine and is no operation's is not here: [Http2Session] does that itself, and its recording has it.
  */
 @ExperimentalHttpApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface H2Calls {
     /** As [H2Client.send]: from an operation's `run`, which its recording has. */
     public fun send(
@@ -59,14 +61,6 @@ public interface H2Calls {
     /** Whether a call can start now, will be able to when a running one ends, or never. Lane only. */
     @InternalHttpApi
     public fun readiness(): LaneStart
-
-    /**
-     * Whether the server may send no content on any stream, the connection's window being full of what the callers have not released. Not
-     * once some of it was released, though the WINDOW_UPDATE for that is still to go, nor while a DATA frame is under way, which takes its
-     * room at its head: the rest of it is the server's to send. Lane only.
-     */
-    @InternalHttpApi
-    public fun holdsServerBack(): Boolean
 
     /** How long the answer to a PING may take before a call goes elsewhere: [floor], or twice the round trip when that is longer. */
     @InternalHttpApi
@@ -97,6 +91,8 @@ public class Http2Session(
     public val hiding: FieldHiding = FieldHiding.Off,
 ) : ProtocolSession {
     private val machine = H2Client(settings, scheme, heads, watch, hiding)
+
+    override val unread: Unread = settings.unreadOfClient
 
     /** What the operations of this connection run on. */
     public val client: H2Calls get() = machine

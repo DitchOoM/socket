@@ -1,5 +1,6 @@
 package com.ditchoom.network
 
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
 /**
@@ -79,7 +80,8 @@ class NetworkMonitorScript(
      * one [NetworkState] left exactly one kind of transition — a single-case sealed interface would be
      * ceremony with nothing to discriminate.
      */
-    data class Transition(
+    @Value
+    class Transition(
         /** Offset from the start of playback (not a wall-clock instant). */
         val at: Duration,
         /** The state the monitor reports from [at] onwards. */

@@ -25,10 +25,13 @@ import com.ditchoom.quic.session.QuicSessionId
  * - Matching a **packet capture or a peer's log** at some instant: use [wire]. It is what is actually
  *   on the wire right now, and it will not match what you captured five minutes ago.
  */
-data class QuicConnectionIdentity(
-    val session: QuicSessionId,
-    val wire: QuicWireConnectionId,
-)
+@Value
+class QuicConnectionIdentity
+    @InternalQuicApi
+    constructor(
+        val session: QuicSessionId,
+        val wire: QuicWireConnectionId,
+    )
 
 /**
  * The connection ID currently in use on the wire.

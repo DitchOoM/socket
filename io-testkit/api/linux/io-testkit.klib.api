@@ -2618,8 +2618,6 @@ final class com.ditchoom.io.testkit.echo/EchoLoop { // com.ditchoom.io.testkit.e
 }
 
 final class com.ditchoom.io.testkit.echo/EchoOverdue { // com.ditchoom.io.testkit.echo/EchoOverdue|null[0]
-    constructor <init>(kotlin/Int, kotlin.time/Duration, kotlin.time/Duration) // com.ditchoom.io.testkit.echo/EchoOverdue.<init>|<init>(kotlin.Int;kotlin.time.Duration;kotlin.time.Duration){}[0]
-
     final val deadline // com.ditchoom.io.testkit.echo/EchoOverdue.deadline|{}deadline[0]
         final fun <get-deadline>(): kotlin.time/Duration // com.ditchoom.io.testkit.echo/EchoOverdue.deadline.<get-deadline>|<get-deadline>(){}[0]
     final val line // com.ditchoom.io.testkit.echo/EchoOverdue.line|{}line[0]
@@ -2629,10 +2627,6 @@ final class com.ditchoom.io.testkit.echo/EchoOverdue { // com.ditchoom.io.testki
     final val waited // com.ditchoom.io.testkit.echo/EchoOverdue.waited|{}waited[0]
         final fun <get-waited>(): kotlin.time/Duration // com.ditchoom.io.testkit.echo/EchoOverdue.waited.<get-waited>|<get-waited>(){}[0]
 
-    final fun component1(): kotlin/Int // com.ditchoom.io.testkit.echo/EchoOverdue.component1|component1(){}[0]
-    final fun component2(): kotlin.time/Duration // com.ditchoom.io.testkit.echo/EchoOverdue.component2|component2(){}[0]
-    final fun component3(): kotlin.time/Duration // com.ditchoom.io.testkit.echo/EchoOverdue.component3|component3(){}[0]
-    final fun copy(kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ...): com.ditchoom.io.testkit.echo/EchoOverdue // com.ditchoom.io.testkit.echo/EchoOverdue.copy|copy(kotlin.Int;kotlin.time.Duration;kotlin.time.Duration){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.echo/EchoOverdue.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.echo/EchoOverdue.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.io.testkit.echo/EchoOverdue.toString|toString(){}[0]
@@ -2665,8 +2659,6 @@ final class com.ditchoom.io.testkit.echo/EchoSession { // com.ditchoom.io.testki
 }
 
 final class com.ditchoom.io.testkit.echo/EchoSessionReport { // com.ditchoom.io.testkit.echo/EchoSessionReport|null[0]
-    constructor <init>(com.ditchoom.io.testkit.echo/SessionEnd, com.ditchoom.io.testkit.echo/EchoUnanswered, com.ditchoom.io.testkit.echo/EchoLivenessVerdict) // com.ditchoom.io.testkit.echo/EchoSessionReport.<init>|<init>(com.ditchoom.io.testkit.echo.SessionEnd;com.ditchoom.io.testkit.echo.EchoUnanswered;com.ditchoom.io.testkit.echo.EchoLivenessVerdict){}[0]
-
     final val end // com.ditchoom.io.testkit.echo/EchoSessionReport.end|{}end[0]
         final fun <get-end>(): com.ditchoom.io.testkit.echo/SessionEnd // com.ditchoom.io.testkit.echo/EchoSessionReport.end.<get-end>|<get-end>(){}[0]
     final val liveness // com.ditchoom.io.testkit.echo/EchoSessionReport.liveness|{}liveness[0]
@@ -2674,10 +2666,6 @@ final class com.ditchoom.io.testkit.echo/EchoSessionReport { // com.ditchoom.io.
     final val unanswered // com.ditchoom.io.testkit.echo/EchoSessionReport.unanswered|{}unanswered[0]
         final fun <get-unanswered>(): com.ditchoom.io.testkit.echo/EchoUnanswered // com.ditchoom.io.testkit.echo/EchoSessionReport.unanswered.<get-unanswered>|<get-unanswered>(){}[0]
 
-    final fun component1(): com.ditchoom.io.testkit.echo/SessionEnd // com.ditchoom.io.testkit.echo/EchoSessionReport.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.io.testkit.echo/EchoUnanswered // com.ditchoom.io.testkit.echo/EchoSessionReport.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.io.testkit.echo/EchoLivenessVerdict // com.ditchoom.io.testkit.echo/EchoSessionReport.component3|component3(){}[0]
-    final fun copy(com.ditchoom.io.testkit.echo/SessionEnd = ..., com.ditchoom.io.testkit.echo/EchoUnanswered = ..., com.ditchoom.io.testkit.echo/EchoLivenessVerdict = ...): com.ditchoom.io.testkit.echo/EchoSessionReport // com.ditchoom.io.testkit.echo/EchoSessionReport.copy|copy(com.ditchoom.io.testkit.echo.SessionEnd;com.ditchoom.io.testkit.echo.EchoUnanswered;com.ditchoom.io.testkit.echo.EchoLivenessVerdict){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.echo/EchoSessionReport.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.echo/EchoSessionReport.hashCode|hashCode(){}[0]
     final fun lines(kotlin/String): kotlin.collections/List<kotlin/String> // com.ditchoom.io.testkit.echo/EchoSessionReport.lines|lines(kotlin.String){}[0]
@@ -2693,8 +2681,6 @@ final class com.ditchoom.io.testkit.echo/LaneGauge { // com.ditchoom.io.testkit.
 }
 
 final class com.ditchoom.io.testkit.echo/LaneReading { // com.ditchoom.io.testkit.echo/LaneReading|null[0]
-    constructor <init>(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin.time/Duration? = ..., kotlin.time/Duration? = ...) // com.ditchoom.io.testkit.echo/LaneReading.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.time.Duration?;kotlin.time.Duration?){}[0]
-
     final val failed // com.ditchoom.io.testkit.echo/LaneReading.failed|{}failed[0]
         final fun <get-failed>(): kotlin/Int // com.ditchoom.io.testkit.echo/LaneReading.failed.<get-failed>|<get-failed>(){}[0]
     final val lastAnsweredAt // com.ditchoom.io.testkit.echo/LaneReading.lastAnsweredAt|{}lastAnsweredAt[0]
@@ -2706,12 +2692,6 @@ final class com.ditchoom.io.testkit.echo/LaneReading { // com.ditchoom.io.testki
     final val ok // com.ditchoom.io.testkit.echo/LaneReading.ok|{}ok[0]
         final fun <get-ok>(): kotlin/Int // com.ditchoom.io.testkit.echo/LaneReading.ok.<get-ok>|<get-ok>(){}[0]
 
-    final fun component1(): kotlin/Int // com.ditchoom.io.testkit.echo/LaneReading.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // com.ditchoom.io.testkit.echo/LaneReading.component2|component2(){}[0]
-    final fun component3(): kotlin/Int // com.ditchoom.io.testkit.echo/LaneReading.component3|component3(){}[0]
-    final fun component4(): kotlin.time/Duration? // com.ditchoom.io.testkit.echo/LaneReading.component4|component4(){}[0]
-    final fun component5(): kotlin.time/Duration? // com.ditchoom.io.testkit.echo/LaneReading.component5|component5(){}[0]
-    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin.time/Duration? = ..., kotlin.time/Duration? = ...): com.ditchoom.io.testkit.echo/LaneReading // com.ditchoom.io.testkit.echo/LaneReading.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.time.Duration?;kotlin.time.Duration?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.echo/LaneReading.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.echo/LaneReading.hashCode|hashCode(){}[0]
     final fun line(kotlin.time/Duration): kotlin/String // com.ditchoom.io.testkit.echo/LaneReading.line|line(kotlin.time.Duration){}[0]
@@ -2773,9 +2753,6 @@ final class com.ditchoom.io.testkit.echo/QuietGap { // com.ditchoom.io.testkit.e
     final val length // com.ditchoom.io.testkit.echo/QuietGap.length|{}length[0]
         final fun <get-length>(): kotlin.time/Duration // com.ditchoom.io.testkit.echo/QuietGap.length.<get-length>|<get-length>(){}[0]
 
-    final fun component1(): kotlin.time/Duration // com.ditchoom.io.testkit.echo/QuietGap.component1|component1(){}[0]
-    final fun component2(): kotlin.time/Duration // com.ditchoom.io.testkit.echo/QuietGap.component2|component2(){}[0]
-    final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ...): com.ditchoom.io.testkit.echo/QuietGap // com.ditchoom.io.testkit.echo/QuietGap.copy|copy(kotlin.time.Duration;kotlin.time.Duration){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.echo/QuietGap.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.echo/QuietGap.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.io.testkit.echo/QuietGap.toString|toString(){}[0]
@@ -2850,16 +2827,11 @@ final class com.ditchoom.io.testkit.wait/Deviation { // com.ditchoom.io.testkit.
 }
 
 final class com.ditchoom.io.testkit.wait/Observation { // com.ditchoom.io.testkit.wait/Observation|null[0]
-    constructor <init>(com.ditchoom.io.testkit.wait/Observation.Kind, kotlin.time/Duration) // com.ditchoom.io.testkit.wait/Observation.<init>|<init>(com.ditchoom.io.testkit.wait.Observation.Kind;kotlin.time.Duration){}[0]
-
     final val at // com.ditchoom.io.testkit.wait/Observation.at|{}at[0]
         final fun <get-at>(): kotlin.time/Duration // com.ditchoom.io.testkit.wait/Observation.at.<get-at>|<get-at>(){}[0]
     final val kind // com.ditchoom.io.testkit.wait/Observation.kind|{}kind[0]
         final fun <get-kind>(): com.ditchoom.io.testkit.wait/Observation.Kind // com.ditchoom.io.testkit.wait/Observation.kind.<get-kind>|<get-kind>(){}[0]
 
-    final fun component1(): com.ditchoom.io.testkit.wait/Observation.Kind // com.ditchoom.io.testkit.wait/Observation.component1|component1(){}[0]
-    final fun component2(): kotlin.time/Duration // com.ditchoom.io.testkit.wait/Observation.component2|component2(){}[0]
-    final fun copy(com.ditchoom.io.testkit.wait/Observation.Kind = ..., kotlin.time/Duration = ...): com.ditchoom.io.testkit.wait/Observation // com.ditchoom.io.testkit.wait/Observation.copy|copy(com.ditchoom.io.testkit.wait.Observation.Kind;kotlin.time.Duration){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.wait/Observation.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.wait/Observation.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.io.testkit.wait/Observation.toString|toString(){}[0]
@@ -2955,8 +2927,7 @@ final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileEngin
         final fun <get-slow>(): kotlin.time/Duration // com.ditchoom.io.testkit/FakeFileSystem.slow.<get-slow>|<get-slow>(){}[0]
         final fun <set-slow>(kotlin.time/Duration) // com.ditchoom.io.testkit/FakeFileSystem.slow.<set-slow>|<set-slow>(kotlin.time.Duration){}[0]
 
-    final fun failNext(com.ditchoom.io.testkit/FileCall, com.ditchoom.file/FileRejected, kotlin/Int = ...) // com.ditchoom.io.testkit/FakeFileSystem.failNext|failNext(com.ditchoom.io.testkit.FileCall;com.ditchoom.file.FileRejected;kotlin.Int){}[0]
-    final fun failNext(com.ditchoom.io.testkit/FileCall, com.ditchoom.file/FileUnavailable, kotlin/Int = ...) // com.ditchoom.io.testkit/FakeFileSystem.failNext|failNext(com.ditchoom.io.testkit.FileCall;com.ditchoom.file.FileUnavailable;kotlin.Int){}[0]
+    final fun failNext(com.ditchoom.io.testkit/FileCall, com.ditchoom.file/FileFailure, kotlin/Int = ...) // com.ditchoom.io.testkit/FakeFileSystem.failNext|failNext(com.ditchoom.io.testkit.FileCall;com.ditchoom.file.FileFailure;kotlin.Int){}[0]
     final fun files(): kotlin.collections/List<kotlin/String> // com.ditchoom.io.testkit/FakeFileSystem.files|files(){}[0]
     final fun put(kotlin/String, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.testkit/FakeFileSystem.put|put(kotlin.String;com.ditchoom.buffer.ReadBuffer){}[0]
     final fun put(kotlin/String, kotlin/String) // com.ditchoom.io.testkit/FakeFileSystem.put|put(kotlin.String;kotlin.String){}[0]

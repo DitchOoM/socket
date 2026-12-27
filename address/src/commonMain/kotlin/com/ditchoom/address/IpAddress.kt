@@ -121,7 +121,8 @@ public sealed interface IpProblem {
 }
 
 /** An address written in code that is none: `IpAddress("1.2.3")`. */
-public data class InvalidIpAddress(
+@Value
+public class InvalidIpAddress internal constructor(
     public val text: String,
     public val problem: IpProblem,
 ) : IllegalArgumentException("not an IP address: '$text' ($problem)")
@@ -180,7 +181,8 @@ public value class InterfaceName(
 }
 
 /** An interface name written in code that is none. */
-public data class InvalidInterfaceName(
+@Value
+public class InvalidInterfaceName internal constructor(
     public val name: String,
 ) : IllegalArgumentException("not an interface name: '$name'")
 

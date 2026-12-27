@@ -1,9 +1,6 @@
 package com.ditchoom.sansio
 
-import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
-import com.ditchoom.outcome.LossCause
+import com.ditchoom.outcome.FailureKind
 import kotlin.jvm.JvmInline
 
 /**
@@ -58,6 +55,8 @@ private class Both(
  * One fact an [Observer] is told or a [Recorder] keeps; every implementation is a [Fact] (the build checks it), whose
  * text goes through a [FactWriter]. Open: each layer adds one sealed parent of its own (`SocketObserved`, `QuicObserved`,
  * `NetworkObserved`, [SessionObserved]) and a [Layer] that names it, so an app's `when` matches the layer it cares about.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (each layer adds a sealed parent of its own), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalSansIoApi
 public interface Observed {
@@ -195,20 +194,6 @@ public class Dropped internal constructor(
 @ExperimentalSansIoApi
 public sealed interface SessionObserved : Observed
 
-/** Whether [this] came of a server that was not trusted: its facts say so, or a recording kept that another network may answer. */
-private val Failure.isDistrust: Boolean
-    get() =
-        when (this) {
-            is FailureFacts -> cause === FailureFacts.Cause.Trust
-            is BudgetSpent -> last.isDistrust
-            is End.Lost ->
-                when (val why = cause) {
-                    is LossCause.Failed -> why.failure.isDistrust
-                    LossCause.Unnamed -> false
-                }
-            else -> needsAnotherNetwork
-        }
-
 /**
  * The session's [state] changed. A wait to dial again is a [Level.Warning]. A wait or an end because the server's certificate was not trusted
  * is a [Level.Problem], every time: a login page of the network looks the same as an attack. Any other change is [Level.Info].
@@ -222,8 +207,8 @@ public class SessionChanged internal constructor(
     override val level: Level
         get() =
             when (state) {
-                is SessionState.Waiting -> if (state.last.isDistrust) Level.Problem else Level.Warning
-                is SessionState.Closed -> if (state.last.isDistrust) Level.Problem else Level.Info
+                is SessionState.Waiting -> if (state.last.kind is FailureKind.NotSecure) Level.Problem else Level.Warning
+                is SessionState.Closed -> if (state.last.kind is FailureKind.NotSecure) Level.Problem else Level.Info
                 is SessionState.Idle, is SessionState.Connecting, is SessionState.Live, is SessionState.Closing -> Level.Info
             }
 

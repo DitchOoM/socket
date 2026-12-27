@@ -8,6 +8,7 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.io.BidiStream
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Fields
@@ -151,6 +152,7 @@ public sealed interface TunnelRefusal {
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
+@OptIn(InternalIoApi::class)
 public interface TunnelStream : BidiStream {
     /** Ends the tunnel in order: [closeWrite], then the connection (HTTP/1.1) or the stream (HTTP/2) goes once the peer ends too. */
     public suspend fun close()

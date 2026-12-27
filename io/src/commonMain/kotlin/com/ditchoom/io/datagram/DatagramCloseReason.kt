@@ -10,6 +10,8 @@ import com.ditchoom.io.ExperimentalIoApi
  * flow's close reason IS the connection's structured close error and `reason as? QuicError` is the
  * downcast. This module never needs to know the downstream taxonomy; it only ships the generic
  * arms every raw-socket implementation needs.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (downstream transports supertype it), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalIoApi
 interface DatagramCloseReason {

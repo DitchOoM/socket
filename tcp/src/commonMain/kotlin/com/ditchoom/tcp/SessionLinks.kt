@@ -8,6 +8,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.Joined
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.LinkTurn
@@ -56,6 +57,7 @@ interface LinkCounts {
  * ends (the peer closing, our close, a failure, a cancellation, a dial that failed), because the state moves once.
  */
 @InternalSocketApi
+@OptIn(InternalSansIoApi::class)
 class SocketLinkTurn private constructor(
     private val watch: Watch.On,
     private val at: Where.Link,

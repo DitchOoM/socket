@@ -57,7 +57,8 @@ sealed interface TrafficSecretsLog {
  * One product per connection so the records are named together and can be paired afterwards —
  * `conn-0007.trace` beside `conn-0007.sqlog` and `conn-0007.keys`.
  */
-data class QuicConnectionCapture(
+@Value
+class QuicConnectionCapture(
     val sink: NeutralTraceSink,
     val qlog: QlogTarget = QlogTarget.Off,
     val trafficSecrets: TrafficSecretsLog = TrafficSecretsLog.Off,

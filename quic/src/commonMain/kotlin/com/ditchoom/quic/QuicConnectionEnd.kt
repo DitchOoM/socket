@@ -330,14 +330,17 @@ private fun reasonOf(reason: String): String =
  * What a handshake that hit its bound had reached: how long it [waited], its [firstSample] of round-trip time,
  * the [prior] round-trip estimate it started from on a [link], the [probes] it sent, and whether the peer answered.
  */
-data class QuicHandshakeProgress(
-    val waited: Duration,
-    val firstSample: QuicRttSample,
-    val prior: Duration,
-    val link: LinkClass,
-    val probes: Int,
-    val reached: QuicHandshakeReached,
-)
+@Value
+class QuicHandshakeProgress
+    @InternalQuicApi
+    constructor(
+        val waited: Duration,
+        val firstSample: QuicRttSample,
+        val prior: Duration,
+        val link: LinkClass,
+        val probes: Int,
+        val reached: QuicHandshakeReached,
+    )
 
 /** A round-trip sample, or none. */
 sealed interface QuicRttSample {

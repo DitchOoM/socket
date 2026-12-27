@@ -10,8 +10,10 @@ import com.ditchoom.io.LateLoopFact
 import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.InternalOutcomeApi
+import com.ditchoom.outcome.RefusedDial
 import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.passes
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -101,8 +103,8 @@ class PhaseEnded internal constructor(
 }
 
 /** The connect completed after [timing], carrying [tls]. */
-@ConsistentCopyVisibility
-data class Connected
+@Value
+class Connected
     @InternalSocketApi
     constructor(
         override val timing: ConnectTiming,
@@ -119,9 +121,19 @@ data class Connected
         }
     }
 
-/** The connect answered [failure] after [timing]: a [Level.Warning] when it may work later, else a [Level.Problem]; our own end of it ([End.ByUs]) is [Level.Info]. */
-@ConsistentCopyVisibility
-data class ConnectFailed
+/** The level of a dial that made no link for [failure]: a [Level.Warning] when a later one may, [Level.Info] when we ended it ourselves, else a [Level.Problem]. */
+@OptIn(InternalOutcomeApi::class)
+@InternalSocketApi
+fun levelOfNoLink(failure: Failure): Level =
+    when {
+        failure is End.ByUs -> Level.Info
+        failure is RefusedDial || failure.kind.passes -> Level.Warning
+        else -> Level.Problem
+    }
+
+/** The connect answered [failure] after [timing]: see [levelOfNoLink]. */
+@Value
+class ConnectFailed
     @InternalSocketApi
     constructor(
         val failure: Failure,
@@ -131,12 +143,7 @@ data class ConnectFailed
         SocketObserved,
         ConnectSummary {
         override val level: Level
-            get() =
-                when (failure) {
-                    is End.ByUs -> Level.Info
-                    is Unavailable -> Level.Warning
-                    else -> Level.Problem
-                }
+            get() = levelOfNoLink(failure)
 
         override fun write(out: FactWriter) {
             out.put("failure", failure)
@@ -145,8 +152,8 @@ data class ConnectFailed
     }
 
 /** A server accepted the connection [at], from the peer's [remotePort]. */
-@ConsistentCopyVisibility
-data class Accepted
+@Value
+class Accepted
     @InternalSocketApi
     constructor(
         val remotePort: Int,
@@ -164,8 +171,8 @@ data class Accepted
  * connection ends, its descriptor closed; the listener and every other connection go on, and the handler is never called
  * for it. A failure of the listener itself is not this: it ends the server as it always has.
  */
-@ConsistentCopyVisibility
-data class AcceptFailed
+@Value
+class AcceptFailed
     @InternalSocketApi
     constructor(
         val remotePort: Int,
@@ -186,8 +193,8 @@ data class AcceptFailed
  * ([TlsFault.HandshakeFailed], [TransportFailure.Tls.NoApplicationProtocol], [TransportFailure.Tls.ClientCertificateRejected], …). The listener
  * goes on accepting.
  */
-@ConsistentCopyVisibility
-data class HandshakeRefused
+@Value
+class HandshakeRefused
     @InternalSocketApi
     constructor(
         val remotePort: Int,
@@ -208,8 +215,8 @@ data class HandshakeRefused
  * end's: a finish or a close is [Level.Info], a lost link or a reset [Level.Warning], a throw or a broken protocol
  * [Level.Problem]. A server handler that threw ends its connection with [End.Threw].
  */
-@ConsistentCopyVisibility
-data class Ended
+@Value
+class Ended
     @InternalSocketApi
     constructor(
         override val end: End,
@@ -389,8 +396,8 @@ sealed interface ConnectPhase {
     val took: Duration
 
     /** The name resolved to [addresses]. */
-    @ConsistentCopyVisibility
-    data class Resolve
+    @Value
+    class Resolve
         @InternalSocketApi
         constructor(
             val host: String,
@@ -402,8 +409,8 @@ sealed interface ConnectPhase {
         }
 
     /** One attempt at [address]:[port], which came to [result]. A QUIC attempt is its handshake. */
-    @ConsistentCopyVisibility
-    data class Attempt
+    @Value
+    class Attempt
         @InternalSocketApi
         constructor(
             val address: IpAddress,
@@ -439,16 +446,16 @@ sealed interface ConnectPhase {
 /** Which phase a [PhaseStarted] began. */
 sealed interface PhaseKind {
     /** Resolving [host]. */
-    @ConsistentCopyVisibility
-    data class Resolve
+    @Value
+    class Resolve
         @InternalSocketApi
         constructor(
             val host: String,
         ) : PhaseKind
 
     /** An attempt at [address]:[port]. */
-    @ConsistentCopyVisibility
-    data class Attempt
+    @Value
+    class Attempt
         @InternalSocketApi
         constructor(
             val address: IpAddress,

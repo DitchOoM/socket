@@ -13,6 +13,7 @@ import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RecordedContent
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Protocol
 import com.ditchoom.sansio.ReadBack
@@ -70,6 +71,7 @@ class Http2UploadReplayTest {
         fun run() = conversation.app { val _ = session.runOn(conversation.transport) }
 
         fun upload(content: PiecesContent): Seq {
+            @OptIn(InternalSansIoApi::class)
             val reply =
                 object : Reply<Any> {
                     var seq = Seq(-1)

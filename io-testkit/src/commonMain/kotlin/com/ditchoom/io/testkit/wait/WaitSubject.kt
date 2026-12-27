@@ -97,7 +97,8 @@ public sealed interface WaitAnswer {
 
 /** What one read of a scenario came to, and when (from the scenario's start, on the hand clock). */
 @ExperimentalIoApi
-public data class Observation(
+@Value
+public class Observation internal constructor(
     val kind: Kind,
     val at: Duration,
 ) {

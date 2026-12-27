@@ -3,6 +3,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -42,23 +43,25 @@ sealed interface PacketNumbers {
 }
 
 /** What quiche counted over the connection at the moment of a close, in QUIC packets and bytes. */
-class PacketCounts(
-    val sent: Long,
-    val received: Long,
-    val lost: Long,
-    /** Bytes of ours the peer acknowledged, over the connection. */
-    val bytesAcked: ByteCount,
-) {
-    override fun toString(): String = "PacketCounts(sent=$sent, received=$received, lost=$lost, bytesAcked=$bytesAcked)"
-}
+class PacketCounts
+    @InternalQuicApi
+    constructor(
+        val sent: Long,
+        val received: Long,
+        val lost: Long,
+        /** Bytes of ours the peer acknowledged, over the connection. */
+        val bytesAcked: ByteCount,
+    ) {
+        override fun toString(): String = "PacketCounts(sent=$sent, received=$received, lost=$lost, bytesAcked=$bytesAcked)"
+    }
 
 /**
  * A close was issued to quiche on this connection: whether its packet holds an ACK ([ackInClose]), the largest packet numbers
  * each side had acknowledged ([packetNumbers]), the packets quiche counted by then ([counts]) and, for each stream whose peer had
  * not acknowledged all it was written, [streams]: bytes never sent, sent without an ACK, and acknowledged. Told once per close.
  */
-@ConsistentCopyVisibility
-data class CloseAckState
+@Value
+class CloseAckState
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -85,8 +88,8 @@ data class CloseAckState
  * A connection ended alone (its own `close(how)`) with [unfinished] left undelivered, in its transport's own typed account
  * ([Unfinished.describe]): one fact per thing, with the connection's own and each layer's above it.
  */
-@ConsistentCopyVisibility
-data class QuicUnfinishedTold
+@Value
+class QuicUnfinishedTold
     @InternalQuicApi
     constructor(
         override val at: Where.Link,

@@ -1,5 +1,6 @@
 package com.ditchoom.io.testkit.echo
 
+import com.ditchoom.outcome.Value
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 
@@ -11,7 +12,8 @@ import kotlin.time.Duration
  * back after its deadline is [late], not failed, and an echo that never comes back is not counted
  * here at all (it is still owed, and [EchoLedger] keeps it).
  */
-public data class LaneReading(
+@Value
+public class LaneReading internal constructor(
     val ok: Int = 0,
     val late: Int = 0,
     val failed: Int = 0,
@@ -68,11 +70,12 @@ public class LaneGauge {
                 is EchoOutcome.Late -> late++
             }
         }
-        current = before.copy(ok = ok, late = late, lastRoundTrip = outcomes.last().roundTrip, lastAnsweredAt = at)
+        current = LaneReading(ok = ok, late = late, failed = before.failed, lastRoundTrip = outcomes.last().roundTrip, lastAnsweredAt = at)
     }
 
     /** An exchange threw, or its write timed out. */
     public fun failed() {
-        current = current.copy(failed = current.failed + 1)
+        val before = current
+        current = LaneReading(before.ok, before.late, before.failed + 1, before.lastRoundTrip, before.lastAnsweredAt)
     }
 }

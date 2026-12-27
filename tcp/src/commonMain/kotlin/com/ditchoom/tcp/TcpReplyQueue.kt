@@ -17,6 +17,7 @@ import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
+import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicBoolean
@@ -33,6 +34,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * The queue's buffer is the connection's own: it starts small, grows to what the replies need and shrinks again when they no
  * longer do, from the buffer factory the connection was given, never past the cap set in `receiveFrames`.
  */
+@SubclassOptInRequired(InternalSocketApi::class)
 interface TcpReply {
     /**
      * Queues all of [bytes] (read in place, never moved) or none: [Busy] ([BusyKind.Queue]) when the replies queued in this

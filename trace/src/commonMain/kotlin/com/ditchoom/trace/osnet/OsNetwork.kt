@@ -18,7 +18,8 @@ import com.ditchoom.trace.net.TracedNetworkState
  * registration, roaming or data state at all, so an iPhone's record says so rather than implying the
  * radio was idle.
  */
-public data class OsNetworkFacts(
+@Value
+public class OsNetworkFacts(
     /** The ladder rung and identity the `NetworkMonitor` published. */
     val state: TracedNetworkState,
     /** The cellular radio, as far as the platform will say. */
@@ -77,7 +78,8 @@ public enum class AddressScope {
  * [addresses] are numeric literals with any `%zone` suffix stripped: the zone names the interface,
  * which [name] already does.
  */
-public data class OsLink(
+@Value
+public class OsLink(
     val name: String,
     val addresses: List<String>,
 ) {
@@ -215,7 +217,8 @@ public sealed interface CellularBearer {
 }
 
 /** Everything the OS will say beyond the ladder — what an [OsNetworkSource] reads. */
-public data class OsNetworkReading(
+@Value
+public class OsNetworkReading(
     val cellular: CellularStatus,
     val links: List<OsLink>,
 )

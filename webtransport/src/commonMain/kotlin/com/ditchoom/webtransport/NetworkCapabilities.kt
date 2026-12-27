@@ -1,5 +1,7 @@
 package com.ditchoom.webtransport
 
+import com.ditchoom.outcome.Value
+
 /** A transport that may or may not be present on a given platform. */
 enum class TransportKind {
     TCP,
@@ -19,7 +21,8 @@ enum class TransportKind {
  * The *fine* layer — what advanced features a present transport supports — is the sealed-provider model
  * (the HTTP/3 module's session API, where the platform has it).
  */
-data class NetworkCapabilities(
+@Value
+class NetworkCapabilities(
     val transports: Set<TransportKind>,
 ) {
     /** True if [kind] is available on this platform. */

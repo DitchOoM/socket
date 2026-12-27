@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -16,7 +17,8 @@ sealed interface Reach {
     data object Os : Reach
 
     /** Sockets of [network], not the operating system's. */
-    data class Through(
+    @Value
+    class Through(
         val network: SocketNetwork,
     ) : Reach
 }

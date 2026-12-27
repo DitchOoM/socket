@@ -38,6 +38,7 @@ import kotlin.contracts.contract
  * [handshake] stays readable.
  */
 @IoDsl
+@SubclassOptInRequired(InternalSocketApi::class)
 interface QuicConnection :
     BidiStreams<QuicStream>,
     UniStreams<QuicSendStream, QuicReceiveStream> {
@@ -329,14 +330,16 @@ interface EncodedDatagrams {
 }
 
 /** What a connection's completed handshake settled. */
-class QuicHandshakeFacts(
-    /** The one protocol both sides agreed on (RFC 7301). */
-    val applicationProtocol: ApplicationProtocol,
-    /** How the handshake used a session ticket. */
-    val resumption: QuicResumptionOutcome,
-    /** The certificate the peer presented, by the SHA-256 of its leaf. */
-    val peerLeaf: QuicPeerLeaf,
-)
+class QuicHandshakeFacts
+    @InternalQuicApi
+    constructor(
+        /** The one protocol both sides agreed on (RFC 7301). */
+        val applicationProtocol: ApplicationProtocol,
+        /** How the handshake used a session ticket. */
+        val resumption: QuicResumptionOutcome,
+        /** The certificate the peer presented, by the SHA-256 of its leaf. */
+        val peerLeaf: QuicPeerLeaf,
+    )
 
 /**
  * The leaf certificate a connection's peer presented in its handshake.

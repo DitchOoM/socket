@@ -17,6 +17,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * The browser opens the session only after `ready`, and its datagram streams are then always there: always negotiated.
  */
+@OptIn(InternalSocketApi::class) // the browser object is the one implementer outside :http3
 internal class BrowserWebTransportSession(
     private val page: BrowserPage,
     override val datagrams: Datagrams.OnePeer,

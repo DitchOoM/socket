@@ -212,6 +212,8 @@ public class Recording<K : Kept> internal constructor(
  * A fact that holds bytes of the memory a factory lent (a copy of what arrived): the [Recorder] counts the memory
  * they keep in its budget, and calls [release] once the fact is no longer kept (dropped, handed to a sink that returned, or the recorder
  * released). [release] may be called more than once; only the first gives the bytes back.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (a layer's fact that holds received bytes), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalSansIoApi
 public interface HoldsBytes {

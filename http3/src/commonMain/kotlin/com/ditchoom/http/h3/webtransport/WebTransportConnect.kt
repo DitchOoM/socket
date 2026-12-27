@@ -67,7 +67,7 @@ value class WebTransportSessionId(
 )
 
 /** What both ends settled for a session when it was established. */
-class WebTransportFacts(
+class WebTransportFacts internal constructor(
     val id: WebTransportSessionId,
     val version: WebTransportVersion,
     val subprotocol: WebTransportSubprotocol,

@@ -53,8 +53,8 @@ class QuicConnected internal constructor(
  * buffer is copied across. Told once per connection, when it is observed. Level [Level.Warning]: it works, and costs a copy
  * a native factory (`BufferPool.io`, the default) does not.
  */
-@ConsistentCopyVisibility
-data class ManagedMemoryStaged
+@Value
+class ManagedMemoryStaged
     @InternalQuicApi
     constructor(
         val factory: String,
@@ -67,8 +67,8 @@ data class ManagedMemoryStaged
     }
 
 /** The connection moved to another path, for [why]. */
-@ConsistentCopyVisibility
-data class PathChanged
+@Value
+class PathChanged
     @InternalQuicApi
     constructor(
         val why: PathChange,
@@ -81,8 +81,8 @@ data class PathChanged
     }
 
 /** A path the connection probed failed, for [why]; the connection stays where it was. */
-@ConsistentCopyVisibility
-data class PathFailed
+@Value
+class PathFailed
     @InternalQuicApi
     constructor(
         val why: PathFailure,
@@ -98,8 +98,8 @@ data class PathFailed
  * A stream ended with [end], [at] the stream: today the one a handler threw from, `End.Threw` with what it threw; the
  * stream was reset.
  */
-@ConsistentCopyVisibility
-data class StreamEnded
+@Value
+class StreamEnded
     @InternalQuicApi
     constructor(
         val end: End,

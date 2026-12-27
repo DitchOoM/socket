@@ -23,6 +23,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -53,6 +54,7 @@ private sealed interface SendState {
 }
 
 /** Outgoing unidirectional WebTransport stream (draft section 4.1): a [WebTransportSendStream]. */
+@OptIn(InternalSocketApi::class) // the browser streams implement the closed WebTransport interfaces
 internal class BrowserSendStream(
     private val writer: BrowserWriter,
     private val sessionEnd: CompletableDeferred<End> = CompletableDeferred(),
@@ -169,6 +171,7 @@ internal class BrowserSendStream(
 }
 
 /** Incoming unidirectional WebTransport stream (draft section 4.1): a [WebTransportReceiveStream]. */
+@OptIn(InternalSocketApi::class) // the browser streams implement the closed WebTransport interfaces
 internal class BrowserReceiveStream(
     private val reader: BrowserReader,
     private val sessionEnd: CompletableDeferred<End> = CompletableDeferred(),
@@ -216,6 +219,7 @@ internal class BrowserReceiveStream(
 }
 
 /** Bidirectional WebTransport stream (draft section 4.2): a [WebTransportStream]. */
+@OptIn(InternalSocketApi::class) // the browser streams implement the closed WebTransport interfaces
 internal class BrowserBidiStream(
     stream: BrowserBidi,
     sessionEnd: CompletableDeferred<End> = CompletableDeferred(),

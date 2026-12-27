@@ -3,7 +3,8 @@ package com.ditchoom.address
 import com.ditchoom.outcome.Value
 
 /** Where a bind listens: which local address, and which port. */
-public data class BindTo(
+@Value
+public class BindTo(
     public val address: BindAddress,
     public val port: LocalPort,
 ) {

@@ -16,6 +16,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.ApplicationProtocol
 
 /**
@@ -176,6 +177,7 @@ sealed interface QuicResumption {
  * What a [QuicResumption.ResumeWithEarlyData] block can do: open streams and write to them. Opens wait and answer as
  * [QuicConnection]'s do; a stream opened here belongs to the block's attempt, and ends with its connection.
  */
+@SubclassOptInRequired(InternalSocketApi::class)
 interface QuicEarlyDataScope {
     /** The connection's [QuicConnection.bufferFactory]. */
     val bufferFactory: BufferFactory

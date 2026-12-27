@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.annotations.RemainingBytes
 import com.ditchoom.buffer.codec.annotations.UnknownVariant
 import com.ditchoom.buffer.codec.annotations.UseCodec
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.outcome.Value
 import kotlin.jvm.JvmInline
 
 /**
@@ -167,7 +168,8 @@ public sealed interface Http3Frame {
      * type's canonical minimal varint encoding) so receivers can round-trip frames they ignore.
      */
     @UnknownVariant
-    public data class Unknown(
+    @Value
+    public class Unknown(
         val type: Long,
         val payload: ReadBuffer,
     ) : Http3Frame

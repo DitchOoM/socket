@@ -1,6 +1,7 @@
 package com.ditchoom.testsuite.harness
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testkit.fault.FaultSchedule
@@ -126,13 +127,15 @@ enum class RelayDirection(
 }
 
 /** One leg's tally, as the relay counted it at its single decision point. */
-data class LegStats(
+@Value
+class LegStats internal constructor(
     val dropped: Int,
     val delivered: Int,
 )
 
 /** Both legs of a relay — see [UdpToxiClient.relayStats]. */
-data class RelayStats(
+@Value
+class RelayStats internal constructor(
     val clientToServer: LegStats,
     val serverToClient: LegStats,
 )

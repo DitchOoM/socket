@@ -39,8 +39,8 @@ sealed interface QuicViolation : Violation {
 }
 
 /** The engine closed the connection over the peer: [violation], told to an observer once. Level [Level.Problem]: a peer broke its protocol. */
-@ConsistentCopyVisibility
-data class QuicPeerViolated
+@Value
+class QuicPeerViolated
     @InternalQuicApi
     constructor(
         val violation: QuicViolation,

@@ -3,6 +3,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -35,8 +36,8 @@ class PathLabel
     }
 
 /** A datagram of [size] arrived on [path] and went to the connection. Its content is never in a fact. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class DatagramReceived
+@Value
+class DatagramReceived
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -53,8 +54,8 @@ data class DatagramReceived
     }
 
 /** A datagram of [size] was handed to the socket for [path]. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class DatagramSent
+@Value
+class DatagramSent
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -142,8 +143,8 @@ enum class DropReason(
 }
 
 /** A datagram or message was dropped for [why]; [size] and [path] when the place that dropped it knew them. */
-@ConsistentCopyVisibility
-data class Dropped
+@Value
+class Dropped
     @InternalQuicApi
     constructor(
         override val at: Where,
@@ -162,8 +163,8 @@ data class Dropped
     }
 
 /** The connection's deadline fell due and quiche's timer ran. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class TimerFired
+@Value
+class TimerFired
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -175,8 +176,8 @@ data class TimerFired
     }
 
 /** quiche declared [packets] more packets lost on the active path since the last time the timer was looked at; [total] so far. */
-@ConsistentCopyVisibility
-data class LossDetected
+@Value
+class LossDetected
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -193,8 +194,8 @@ data class LossDetected
     }
 
 /** The probe timer expired [expired] more times on the active path, [total] in all: the peer did not answer in time. */
-@ConsistentCopyVisibility
-data class ProbeTimeout
+@Value
+class ProbeTimeout
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -269,8 +270,8 @@ enum class PathMoveStep {
 }
 
 /** The connection's path changed a step: a probe, a move, a refusal to move, silence or an answer. [at] is the connection. */
-@ConsistentCopyVisibility
-data class PathStepTaken
+@Value
+class PathStepTaken
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -308,8 +309,8 @@ enum class NetworkChangeKind {
 }
 
 /** The device's network changed under the connection: it was told [change]. */
-@ConsistentCopyVisibility
-data class NetworkTold
+@Value
+class NetworkTold
     @InternalQuicApi
     constructor(
         override val at: Where.Link,

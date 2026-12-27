@@ -20,6 +20,7 @@ import kotlin.test.assertTrue
 /** An HTTP/3 connection says which QUIC connection it runs on, once, so the facts of both layers read as one connection's. */
 class Http3JoinedTests {
     /** A QUIC connection that was built watched and carries the name its own facts do. */
+    @OptIn(InternalSocketApi::class)
     private class Named(
         private val inner: QuicConnection,
         override val name: QuicName,

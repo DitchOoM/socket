@@ -8,6 +8,7 @@ import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.DueNotAhead
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.LinkTurn
@@ -72,6 +73,7 @@ public class VirtualTransport(
     /** What runs the giving up of a dial whose session closed: at once, unless a replay says when. */
     internal var givesUp: (() -> Unit) -> Unit = { it() }
 
+    @OptIn(InternalSansIoApi::class)
     private val turn =
         object : LinkTurn {
             override fun up() = Unit

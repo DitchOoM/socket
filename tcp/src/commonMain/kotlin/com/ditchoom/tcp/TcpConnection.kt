@@ -22,6 +22,7 @@ import com.ditchoom.transport.tls.Tls
  * at [TcpClientConnection.open] time, not mutated on the socket.
  */
 @OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class, ExperimentalIoApi::class)
+@SubclassOptInRequired(InternalSocketApi::class)
 interface TcpConnection :
     BidiStream,
     ByteSink {

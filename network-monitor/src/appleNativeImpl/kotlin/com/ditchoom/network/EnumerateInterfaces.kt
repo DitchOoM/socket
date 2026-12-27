@@ -48,5 +48,5 @@ private class InterfaceAccumulator(
 ) {
     val addresses = mutableListOf<String>()
 
-    fun toInfo() = base.copy(addresses = addresses.toList())
+    fun toInfo() = NetworkInterfaceInfo(base.name, base.index, base.kind, addresses.toList(), base.isUp, base.isLoopback)
 }

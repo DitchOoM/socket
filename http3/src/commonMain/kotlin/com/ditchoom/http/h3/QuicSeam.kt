@@ -224,6 +224,15 @@ internal fun interface SendsWatch {
     }
 }
 
+/** Told once a request has the stream it asked for, before any of its head is written: from here the peer is what it waits for. */
+internal fun interface StreamGiven {
+    fun streamGiven()
+
+    companion object {
+        val Untold = StreamGiven { }
+    }
+}
+
 /**
  * One QUIC stream as HTTP/3 reads and writes it, either direction of which may be absent. HTTP/3's frame and instruction
  * readers [receiveNext] and [readNextKeeping] the stream's own bytes in place; a [send] encodes its value straight into
@@ -233,6 +242,7 @@ internal fun interface SendsWatch {
  * Each direction is left once: by its end, a finish, a reset or a stop, whichever comes first. Leaving it again is a
  * no-op, so [close] after [reset], or [reset] after the peer's FIN, tells QUIC nothing twice.
  */
+@OptIn(InternalIoApi::class)
 internal class H3Stream private constructor(
     val streamId: QuicStreamId,
     private val sending: Sending,

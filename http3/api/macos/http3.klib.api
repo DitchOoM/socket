@@ -397,26 +397,18 @@ sealed interface com.ditchoom.http.h3.webtransport/RingParts { // com.ditchoom.h
 
 sealed interface com.ditchoom.http.h3.webtransport/SessionState { // com.ditchoom.http.h3.webtransport/SessionState|null[0]
     final class Draining : com.ditchoom.http.h3.webtransport/SessionState { // com.ditchoom.http.h3.webtransport/SessionState.Draining|null[0]
-        constructor <init>(com.ditchoom.http.h3.webtransport/DrainBy) // com.ditchoom.http.h3.webtransport/SessionState.Draining.<init>|<init>(com.ditchoom.http.h3.webtransport.DrainBy){}[0]
-
         final val by // com.ditchoom.http.h3.webtransport/SessionState.Draining.by|{}by[0]
             final fun <get-by>(): com.ditchoom.http.h3.webtransport/DrainBy // com.ditchoom.http.h3.webtransport/SessionState.Draining.by.<get-by>|<get-by>(){}[0]
 
-        final fun component1(): com.ditchoom.http.h3.webtransport/DrainBy // com.ditchoom.http.h3.webtransport/SessionState.Draining.component1|component1(){}[0]
-        final fun copy(com.ditchoom.http.h3.webtransport/DrainBy = ...): com.ditchoom.http.h3.webtransport/SessionState.Draining // com.ditchoom.http.h3.webtransport/SessionState.Draining.copy|copy(com.ditchoom.http.h3.webtransport.DrainBy){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/SessionState.Draining.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionState.Draining.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/SessionState.Draining.toString|toString(){}[0]
     }
 
     final class Ended : com.ditchoom.http.h3.webtransport/SessionState { // com.ditchoom.http.h3.webtransport/SessionState.Ended|null[0]
-        constructor <init>(com.ditchoom.http.h3.webtransport/WebTransportSessionEnd) // com.ditchoom.http.h3.webtransport/SessionState.Ended.<init>|<init>(com.ditchoom.http.h3.webtransport.WebTransportSessionEnd){}[0]
-
         final val end // com.ditchoom.http.h3.webtransport/SessionState.Ended.end|{}end[0]
             final fun <get-end>(): com.ditchoom.http.h3.webtransport/WebTransportSessionEnd // com.ditchoom.http.h3.webtransport/SessionState.Ended.end.<get-end>|<get-end>(){}[0]
 
-        final fun component1(): com.ditchoom.http.h3.webtransport/WebTransportSessionEnd // com.ditchoom.http.h3.webtransport/SessionState.Ended.component1|component1(){}[0]
-        final fun copy(com.ditchoom.http.h3.webtransport/WebTransportSessionEnd = ...): com.ditchoom.http.h3.webtransport/SessionState.Ended // com.ditchoom.http.h3.webtransport/SessionState.Ended.copy|copy(com.ditchoom.http.h3.webtransport.WebTransportSessionEnd){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/SessionState.Ended.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionState.Ended.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/SessionState.Ended.toString|toString(){}[0]
@@ -1303,6 +1295,8 @@ sealed interface com.ditchoom.http.h3/H3Code : com.ditchoom.outcome/WireCode { /
     }
 
     final object ExcessiveLoad : com.ditchoom.http.h3/H3Code { // com.ditchoom.http.h3/H3Code.ExcessiveLoad|null[0]
+        final val kind // com.ditchoom.http.h3/H3Code.ExcessiveLoad.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.h3/H3Code.ExcessiveLoad.kind.<get-kind>|<get-kind>(){}[0]
         final val name // com.ditchoom.http.h3/H3Code.ExcessiveLoad.name|{}name[0]
             final fun <get-name>(): kotlin/String // com.ditchoom.http.h3/H3Code.ExcessiveLoad.name.<get-name>|<get-name>(){}[0]
         final val wire // com.ditchoom.http.h3/H3Code.ExcessiveLoad.wire|{}wire[0]
@@ -1457,6 +1451,8 @@ sealed interface com.ditchoom.http.h3/H3Code : com.ditchoom.outcome/WireCode { /
     }
 
     final object RequestRejected : com.ditchoom.http.h3/H3Code { // com.ditchoom.http.h3/H3Code.RequestRejected|null[0]
+        final val kind // com.ditchoom.http.h3/H3Code.RequestRejected.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.h3/H3Code.RequestRejected.kind.<get-kind>|<get-kind>(){}[0]
         final val name // com.ditchoom.http.h3/H3Code.RequestRejected.name|{}name[0]
             final fun <get-name>(): kotlin/String // com.ditchoom.http.h3/H3Code.RequestRejected.name.<get-name>|<get-name>(){}[0]
         final val wire // com.ditchoom.http.h3/H3Code.RequestRejected.wire|{}wire[0]
@@ -1490,6 +1486,8 @@ sealed interface com.ditchoom.http.h3/H3Code : com.ditchoom.outcome/WireCode { /
     }
 
     final object VersionFallback : com.ditchoom.http.h3/H3Code { // com.ditchoom.http.h3/H3Code.VersionFallback|null[0]
+        final val kind // com.ditchoom.http.h3/H3Code.VersionFallback.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.h3/H3Code.VersionFallback.kind.<get-kind>|<get-kind>(){}[0]
         final val name // com.ditchoom.http.h3/H3Code.VersionFallback.name|{}name[0]
             final fun <get-name>(): kotlin/String // com.ditchoom.http.h3/H3Code.VersionFallback.name.<get-name>|<get-name>(){}[0]
         final val wire // com.ditchoom.http.h3/H3Code.VersionFallback.wire|{}wire[0]
@@ -1672,9 +1670,6 @@ sealed interface com.ditchoom.http.h3/Http3Frame { // com.ditchoom.http.h3/Http3
         final val type // com.ditchoom.http.h3/Http3Frame.Unknown.type|{}type[0]
             final fun <get-type>(): kotlin/Long // com.ditchoom.http.h3/Http3Frame.Unknown.type.<get-type>|<get-type>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.http.h3/Http3Frame.Unknown.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3Frame.Unknown.component2|component2(){}[0]
-        final fun copy(kotlin/Long = ..., com.ditchoom.buffer/ReadBuffer = ...): com.ditchoom.http.h3/Http3Frame.Unknown // com.ditchoom.http.h3/Http3Frame.Unknown.copy|copy(kotlin.Long;com.ditchoom.buffer.ReadBuffer){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Frame.Unknown.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Frame.Unknown.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Frame.Unknown.toString|toString(){}[0]
@@ -2133,8 +2128,6 @@ final class com.ditchoom.http.h3.client/Http3Settings { // com.ditchoom.http.h3.
     final val wtMaxSessions // com.ditchoom.http.h3.client/Http3Settings.wtMaxSessions|{}wtMaxSessions[0]
         final fun <get-wtMaxSessions>(): kotlin/Long // com.ditchoom.http.h3.client/Http3Settings.wtMaxSessions.<get-wtMaxSessions>|<get-wtMaxSessions>(){}[0]
 
-    final fun component1(): kotlin.collections/List<com.ditchoom.http.h3/Http3Setting> // com.ditchoom.http.h3.client/Http3Settings.component1|component1(){}[0]
-    final fun copy(kotlin.collections/List<com.ditchoom.http.h3/Http3Setting> = ...): com.ditchoom.http.h3.client/Http3Settings // com.ditchoom.http.h3.client/Http3Settings.copy|copy(kotlin.collections.List<com.ditchoom.http.h3.Http3Setting>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.client/Http3Settings.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.client/Http3Settings.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h3.client/Http3Settings.toString|toString(){}[0]
@@ -2408,17 +2401,12 @@ final class com.ditchoom.http.h3.webtransport/WebTransportCloseInfo { // com.dit
     final val reason // com.ditchoom.http.h3.webtransport/WebTransportCloseInfo.reason|{}reason[0]
         final fun <get-reason>(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportCloseInfo.reason.<get-reason>|<get-reason>(){}[0]
 
-    final fun component1(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportCloseInfo.component1|component1(){}[0]
-    final fun component2(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportCloseInfo.component2|component2(){}[0]
-    final fun copy(kotlin/Int = ..., kotlin/String = ...): com.ditchoom.http.h3.webtransport/WebTransportCloseInfo // com.ditchoom.http.h3.webtransport/WebTransportCloseInfo.copy|copy(kotlin.Int;kotlin.String){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportCloseInfo.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportCloseInfo.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportCloseInfo.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http.h3.webtransport/WebTransportFacts { // com.ditchoom.http.h3.webtransport/WebTransportFacts|null[0]
-    constructor <init>(com.ditchoom.http.h3.webtransport/WebTransportSessionId, com.ditchoom.http.h3.webtransport/WebTransportVersion, com.ditchoom.http.h3.webtransport/WebTransportSubprotocol) // com.ditchoom.http.h3.webtransport/WebTransportFacts.<init>|<init>(com.ditchoom.http.h3.webtransport.WebTransportSessionId;com.ditchoom.http.h3.webtransport.WebTransportVersion;com.ditchoom.http.h3.webtransport.WebTransportSubprotocol){}[0]
-
     final val id // com.ditchoom.http.h3.webtransport/WebTransportFacts.id|{}id[0]
         final fun <get-id>(): com.ditchoom.http.h3.webtransport/WebTransportSessionId // com.ditchoom.http.h3.webtransport/WebTransportFacts.id.<get-id>|<get-id>(){}[0]
     final val subprotocol // com.ditchoom.http.h3.webtransport/WebTransportFacts.subprotocol|{}subprotocol[0]
@@ -2780,9 +2768,6 @@ final class com.ditchoom.http.h3/QpackHeaderField { // com.ditchoom.http.h3/Qpac
     final val value // com.ditchoom.http.h3/QpackHeaderField.value|{}value[0]
         final fun <get-value>(): kotlin/String // com.ditchoom.http.h3/QpackHeaderField.value.<get-value>|<get-value>(){}[0]
 
-    final fun component1(): kotlin/String // com.ditchoom.http.h3/QpackHeaderField.component1|component1(){}[0]
-    final fun component2(): kotlin/String // com.ditchoom.http.h3/QpackHeaderField.component2|component2(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/String = ...): com.ditchoom.http.h3/QpackHeaderField // com.ditchoom.http.h3/QpackHeaderField.copy|copy(kotlin.String;kotlin.String){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/QpackHeaderField.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/QpackHeaderField.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h3/QpackHeaderField.toString|toString(){}[0]
@@ -3167,6 +3152,8 @@ sealed class com.ditchoom.http.h3/Http3Violation : com.ditchoom.outcome/End.Viol
 
         final val cause // com.ditchoom.http.h3/Http3Violation.ControlStreamError.cause|{}cause[0]
             final fun <get-cause>(): kotlin/Throwable? // com.ditchoom.http.h3/Http3Violation.ControlStreamError.cause.<get-cause>|<get-cause>(){}[0]
+        final val kind // com.ditchoom.http.h3/Http3Violation.ControlStreamError.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.h3/Http3Violation.ControlStreamError.kind.<get-kind>|<get-kind>(){}[0]
 
         final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Violation.ControlStreamError.describe|describe(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Violation.ControlStreamError.equals|equals(kotlin.Any?){}[0]
@@ -3181,6 +3168,8 @@ sealed class com.ditchoom.http.h3/Http3Violation : com.ditchoom.outcome/End.Viol
             final fun <get-cause>(): kotlin/Throwable? // com.ditchoom.http.h3/Http3Violation.PeerStreamDeadlineExpired.cause.<get-cause>|<get-cause>(){}[0]
         final val deadline // com.ditchoom.http.h3/Http3Violation.PeerStreamDeadlineExpired.deadline|{}deadline[0]
             final fun <get-deadline>(): kotlin.time/Duration // com.ditchoom.http.h3/Http3Violation.PeerStreamDeadlineExpired.deadline.<get-deadline>|<get-deadline>(){}[0]
+        final val kind // com.ditchoom.http.h3/Http3Violation.PeerStreamDeadlineExpired.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.h3/Http3Violation.PeerStreamDeadlineExpired.kind.<get-kind>|<get-kind>(){}[0]
         final val streamId // com.ditchoom.http.h3/Http3Violation.PeerStreamDeadlineExpired.streamId|{}streamId[0]
             final fun <get-streamId>(): com.ditchoom.http.h3/Http3StreamId // com.ditchoom.http.h3/Http3Violation.PeerStreamDeadlineExpired.streamId.<get-streamId>|<get-streamId>(){}[0]
 
@@ -3195,6 +3184,8 @@ sealed class com.ditchoom.http.h3/Http3Violation : com.ditchoom.outcome/End.Viol
 
         final val cause // com.ditchoom.http.h3/Http3Violation.QpackPumpDeadlineExpired.cause|{}cause[0]
             final fun <get-cause>(): kotlin/Throwable? // com.ditchoom.http.h3/Http3Violation.QpackPumpDeadlineExpired.cause.<get-cause>|<get-cause>(){}[0]
+        final val kind // com.ditchoom.http.h3/Http3Violation.QpackPumpDeadlineExpired.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.h3/Http3Violation.QpackPumpDeadlineExpired.kind.<get-kind>|<get-kind>(){}[0]
         final val stream // com.ditchoom.http.h3/Http3Violation.QpackPumpDeadlineExpired.stream|{}stream[0]
             final fun <get-stream>(): com.ditchoom.http.h3/QpackStream // com.ditchoom.http.h3/Http3Violation.QpackPumpDeadlineExpired.stream.<get-stream>|<get-stream>(){}[0]
 
@@ -3207,6 +3198,8 @@ sealed class com.ditchoom.http.h3/Http3Violation : com.ditchoom.outcome/End.Viol
     final class StreamResetByPeer : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer|null[0]
         constructor <init>(kotlin/Long) // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.<init>|<init>(kotlin.Long){}[0]
 
+        final val kind // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.kind.<get-kind>|<get-kind>(){}[0]
         final val resetCode // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.resetCode|{}resetCode[0]
             final fun <get-resetCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.resetCode.<get-resetCode>|<get-resetCode>(){}[0]
 
@@ -3340,6 +3333,8 @@ sealed class com.ditchoom.http.h3/Http3Violation : com.ditchoom.outcome/End.Viol
         final class FieldSectionExceedsPeerLimit : com.ditchoom.http.h3/Http3Violation.Fields { // com.ditchoom.http.h3/Http3Violation.Fields.FieldSectionExceedsPeerLimit|null[0]
             constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3/Http3Violation.Fields.FieldSectionExceedsPeerLimit.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
+            final val kind // com.ditchoom.http.h3/Http3Violation.Fields.FieldSectionExceedsPeerLimit.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.h3/Http3Violation.Fields.FieldSectionExceedsPeerLimit.kind.<get-kind>|<get-kind>(){}[0]
             final val limitBytes // com.ditchoom.http.h3/Http3Violation.Fields.FieldSectionExceedsPeerLimit.limitBytes|{}limitBytes[0]
                 final fun <get-limitBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Violation.Fields.FieldSectionExceedsPeerLimit.limitBytes.<get-limitBytes>|<get-limitBytes>(){}[0]
             final val sizeBytes // com.ditchoom.http.h3/Http3Violation.Fields.FieldSectionExceedsPeerLimit.sizeBytes|{}sizeBytes[0]
@@ -3549,6 +3544,8 @@ sealed class com.ditchoom.http.h3/Http3Violation : com.ditchoom.outcome/End.Viol
 
             final val context // com.ditchoom.http.h3/Http3Violation.Message.StreamEndedBeforeHeaders.context|{}context[0]
                 final fun <get-context>(): com.ditchoom.http.h3/Http3FrameContext // com.ditchoom.http.h3/Http3Violation.Message.StreamEndedBeforeHeaders.context.<get-context>|<get-context>(){}[0]
+            final val kind // com.ditchoom.http.h3/Http3Violation.Message.StreamEndedBeforeHeaders.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.h3/Http3Violation.Message.StreamEndedBeforeHeaders.kind.<get-kind>|<get-kind>(){}[0]
 
             final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Violation.Message.StreamEndedBeforeHeaders.describe|describe(){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Violation.Message.StreamEndedBeforeHeaders.equals|equals(kotlin.Any?){}[0]
@@ -4024,6 +4021,9 @@ sealed class com.ditchoom.http.h3/Http3Violation : com.ditchoom.outcome/End.Viol
     }
 
     final object ConnectionClosedBeforeSettings : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Violation.ConnectionClosedBeforeSettings|null[0]
+        final val kind // com.ditchoom.http.h3/Http3Violation.ConnectionClosedBeforeSettings.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http.h3/Http3Violation.ConnectionClosedBeforeSettings.kind.<get-kind>|<get-kind>(){}[0]
+
         final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Violation.ConnectionClosedBeforeSettings.describe|describe(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Violation.ConnectionClosedBeforeSettings.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.ConnectionClosedBeforeSettings.hashCode|hashCode(){}[0]

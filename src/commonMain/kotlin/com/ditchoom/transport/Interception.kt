@@ -5,8 +5,11 @@ package com.ditchoom.transport
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.passes
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallId
@@ -29,25 +32,34 @@ enum class OpenKind { Dial, StreamOpen, SessionOpen, Request }
 @InternalSocketApi
 sealed interface OpenTarget {
     /** A dial to [dial]. */
-    data class Dialing(
-        val dial: Dial,
-    ) : OpenTarget {
-        override fun toString(): String = "dial $dial"
-    }
+    @Value
+    class Dialing
+        @InternalSocketApi
+        constructor(
+            val dial: Dial,
+        ) : OpenTarget {
+            override fun toString(): String = "dial $dial"
+        }
 
     /** A bind at [at]. */
-    data class Binding(
-        val at: BindTo,
-    ) : OpenTarget {
-        override fun toString(): String = "bind $at"
-    }
+    @Value
+    class Binding
+        @InternalSocketApi
+        constructor(
+            val at: BindTo,
+        ) : OpenTarget {
+            override fun toString(): String = "bind $at"
+        }
 
     /** A stream, session or request, in the words a log line shows. */
-    data class Named(
-        val what: String,
-    ) : OpenTarget {
-        override fun toString(): String = what
-    }
+    @Value
+    class Named
+        @InternalSocketApi
+        constructor(
+            val what: String,
+        ) : OpenTarget {
+            override fun toString(): String = what
+        }
 }
 
 /**
@@ -203,6 +215,7 @@ abstract class DialOpen<V>(
 }
 
 /** Whether a dial that failed with [why] is worth another: it never reached a peer that acted. */
+@OptIn(InternalOutcomeApi::class)
 internal fun dialRepeat(why: Failure): Repeat =
     when (why) {
         is Unreachable ->
@@ -216,19 +229,12 @@ internal fun dialRepeat(why: Failure): Repeat =
                 is TransportFailure.Connect.DescriptorsExhausted,
                 is TransportFailure.Resource,
                 -> Repeat.Never
-                // What an alert of the peer says fails the same way on every try (the one table, TlsAlert.retryAfter) is not tried again.
+                // What an alert of the peer says fails the same way on every try (the one table, TlsAlert.kindIn) is not tried again.
                 // A setup that failed for good stays failed; one that waits on threads held by checks that end is tried again.
-                is TlsFault.SetupFailed -> if (failure.retry === FailureFacts.Retry.NotAsIs) Repeat.Never else Repeat.Always
-                is TlsFault.RefusedByPeer, is TlsFault.RefusedByPeerAs ->
-                    if (failure.retry ===
-                        FailureFacts.Retry.NotAsIs
-                    ) {
-                        Repeat.Never
-                    } else {
-                        Repeat.Always
-                    }
+                is TlsFault.SetupFailed, is TlsFault.RefusedByPeer, is TlsFault.RefusedByPeerAs ->
+                    if (failure.kind.passes) Repeat.Always else Repeat.Never
                 // A certificate that is not trusted fails the same way on every try.
-                else -> if (failure.cause == FailureFacts.Cause.Trust) Repeat.Never else Repeat.Always
+                else -> if (failure.kind is FailureKind.NotSecure) Repeat.Never else Repeat.Always
             }
         else -> Repeat.Never
     }

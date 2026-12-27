@@ -117,7 +117,8 @@ public sealed interface EchoStep {
 }
 
 /** What one connection's session left behind, rendered in the grammar `analyze.py` reads. */
-public data class EchoSessionReport(
+@Value
+public class EchoSessionReport internal constructor(
     val end: SessionEnd,
     val unanswered: EchoUnanswered,
     val liveness: EchoLivenessVerdict,

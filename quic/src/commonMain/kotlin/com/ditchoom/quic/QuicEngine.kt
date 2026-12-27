@@ -3,6 +3,7 @@ package com.ditchoom.quic
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration
 
@@ -14,6 +15,7 @@ import kotlin.time.Duration
  * What an engine runs is [connect], [serve] and their shared-channel forms, which the public entry points call after
  * they have set the application protocols and the observer up. An application never calls them.
  */
+@SubclassOptInRequired(InternalSocketApi::class)
 interface QuicEngine {
     /** Whether this engine, on this platform, can mint a [com.ditchoom.quic.trust.PeerCertificate]. */
     val peerCertificates: PeerCertificateSupport

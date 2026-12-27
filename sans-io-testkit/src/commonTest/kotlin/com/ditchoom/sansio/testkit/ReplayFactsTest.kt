@@ -18,6 +18,7 @@ import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -151,6 +152,7 @@ private enum class Flaw {
 }
 
 /** A source that is not the session's: its values depend on how many were drawn before, in the whole process. */
+@OptIn(InternalSansIoApi::class)
 private object Elsewhere : RandomSource {
     private var counter = 17
 
@@ -162,6 +164,7 @@ private object Elsewhere : RandomSource {
 }
 
 /** A source of known bytes: for a test that scrubs a value the machine drew. */
+@OptIn(InternalSansIoApi::class)
 private class Known(
     private val text: String,
 ) : RandomSource {
@@ -335,6 +338,7 @@ private class FactsApp(
         content: Content,
         tapped: Boolean = true,
     ): Seq {
+        @OptIn(InternalSansIoApi::class)
         val reply =
             object : Reply<Any> {
                 var seq = Seq(-1)

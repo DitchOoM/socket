@@ -28,7 +28,11 @@ public fun interface BodyDecoder<out T : Any> {
     ): T
 }
 
-/** Writes a [T] as a request's content, typed by [contentType]. */
+/**
+ * Writes a [T] as a request's content, typed by [contentType].
+ *
+ * An app implements this interface (how its own type becomes a request body), so it is open to implementers with no opt-in; a member added later has a default body.
+ */
 @ExperimentalHttpApi
 public interface BodyEncoder<in T> {
     /** The Content-Type field value this encoder writes. */

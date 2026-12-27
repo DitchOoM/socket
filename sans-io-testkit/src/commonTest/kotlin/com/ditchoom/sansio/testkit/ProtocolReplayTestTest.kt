@@ -12,6 +12,7 @@ import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
@@ -136,6 +137,7 @@ private class LineApp(
     val answers = ArrayList<Any>()
 
     fun ask(text: String) {
+        @OptIn(InternalSansIoApi::class)
         val reply =
             object : Reply<Any> {
                 var seq = Seq(-1)

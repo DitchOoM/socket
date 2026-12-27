@@ -10,10 +10,6 @@ public final class com/ditchoom/testsuite/controller/HarnessControllerKt {
 
 public final class com/ditchoom/testsuite/harness/HarnessEndpoint {
 	public fun <init> (Ljava/lang/String;I)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()I
-	public final fun copy (Ljava/lang/String;I)Lcom/ditchoom/testsuite/harness/HarnessEndpoint;
-	public static synthetic fun copy$default (Lcom/ditchoom/testsuite/harness/HarnessEndpoint;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/testsuite/harness/HarnessEndpoint;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHost ()Ljava/lang/String;
 	public final fun getPort ()I
@@ -62,11 +58,6 @@ public final class com/ditchoom/testsuite/harness/HarnessUnavailable$Reason$UdpT
 }
 
 public final class com/ditchoom/testsuite/harness/LegStats {
-	public fun <init> (II)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun copy (II)Lcom/ditchoom/testsuite/harness/LegStats;
-	public static synthetic fun copy$default (Lcom/ditchoom/testsuite/harness/LegStats;IIILjava/lang/Object;)Lcom/ditchoom/testsuite/harness/LegStats;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDelivered ()I
 	public final fun getDropped ()I
@@ -126,11 +117,6 @@ public final class com/ditchoom/testsuite/harness/RelayDirection : java/lang/Enu
 }
 
 public final class com/ditchoom/testsuite/harness/RelayStats {
-	public fun <init> (Lcom/ditchoom/testsuite/harness/LegStats;Lcom/ditchoom/testsuite/harness/LegStats;)V
-	public final fun component1 ()Lcom/ditchoom/testsuite/harness/LegStats;
-	public final fun component2 ()Lcom/ditchoom/testsuite/harness/LegStats;
-	public final fun copy (Lcom/ditchoom/testsuite/harness/LegStats;Lcom/ditchoom/testsuite/harness/LegStats;)Lcom/ditchoom/testsuite/harness/RelayStats;
-	public static synthetic fun copy$default (Lcom/ditchoom/testsuite/harness/RelayStats;Lcom/ditchoom/testsuite/harness/LegStats;Lcom/ditchoom/testsuite/harness/LegStats;ILjava/lang/Object;)Lcom/ditchoom/testsuite/harness/RelayStats;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getClientToServer ()Lcom/ditchoom/testsuite/harness/LegStats;
 	public final fun getServerToClient ()Lcom/ditchoom/testsuite/harness/LegStats;
@@ -168,13 +154,6 @@ public final class com/ditchoom/testsuite/harness/ToxiproxyClient {
 
 public final class com/ditchoom/testsuite/harness/ToxiproxyPorts {
 	public fun <init> (Ljava/lang/String;IIII)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun component4 ()I
-	public final fun component5 ()I
-	public final fun copy (Ljava/lang/String;IIII)Lcom/ditchoom/testsuite/harness/ToxiproxyPorts;
-	public static synthetic fun copy$default (Lcom/ditchoom/testsuite/harness/ToxiproxyPorts;Ljava/lang/String;IIIIILjava/lang/Object;)Lcom/ditchoom/testsuite/harness/ToxiproxyPorts;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApi ()I
 	public final fun getEcho ()I
@@ -196,11 +175,6 @@ public final class com/ditchoom/testsuite/harness/UdpToxiClient {
 
 public final class com/ditchoom/testsuite/harness/UdpToxiPorts {
 	public fun <init> (Ljava/lang/String;II)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun copy (Ljava/lang/String;II)Lcom/ditchoom/testsuite/harness/UdpToxiPorts;
-	public static synthetic fun copy$default (Lcom/ditchoom/testsuite/harness/UdpToxiPorts;Ljava/lang/String;IIILjava/lang/Object;)Lcom/ditchoom/testsuite/harness/UdpToxiPorts;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApi ()I
 	public final fun getData ()I

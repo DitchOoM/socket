@@ -292,11 +292,6 @@ public final class com/ditchoom/network/LinkQualityResolution$Rssi : com/ditchoo
 public final class com/ditchoom/network/MonitorCapability {
 	public fun <init> (Lcom/ditchoom/network/MonitorMechanism;Lcom/ditchoom/network/ReachResolution;Lcom/ditchoom/network/LinkQualityResolution;)V
 	public synthetic fun <init> (Lcom/ditchoom/network/MonitorMechanism;Lcom/ditchoom/network/ReachResolution;Lcom/ditchoom/network/LinkQualityResolution;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/network/MonitorMechanism;
-	public final fun component2 ()Lcom/ditchoom/network/ReachResolution;
-	public final fun component3 ()Lcom/ditchoom/network/LinkQualityResolution;
-	public final fun copy (Lcom/ditchoom/network/MonitorMechanism;Lcom/ditchoom/network/ReachResolution;Lcom/ditchoom/network/LinkQualityResolution;)Lcom/ditchoom/network/MonitorCapability;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/MonitorCapability;Lcom/ditchoom/network/MonitorMechanism;Lcom/ditchoom/network/ReachResolution;Lcom/ditchoom/network/LinkQualityResolution;ILjava/lang/Object;)Lcom/ditchoom/network/MonitorCapability;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLinkQuality ()Lcom/ditchoom/network/LinkQualityResolution;
 	public final fun getMechanism ()Lcom/ditchoom/network/MonitorMechanism;
@@ -366,14 +361,6 @@ public final class com/ditchoom/network/NetworkId$Unidentified : com/ditchoom/ne
 
 public final class com/ditchoom/network/NetworkInterfaceInfo {
 	public synthetic fun <init> (Ljava/lang/String;JLcom/ditchoom/network/NetworkKind;Ljava/util/List;ZZLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2-SyN4c30 ()J
-	public final fun component3 ()Lcom/ditchoom/network/NetworkKind;
-	public final fun component4 ()Ljava/util/List;
-	public final fun component5 ()Z
-	public final fun component6 ()Z
-	public final fun copy-mBa5-9E (Ljava/lang/String;JLcom/ditchoom/network/NetworkKind;Ljava/util/List;ZZ)Lcom/ditchoom/network/NetworkInterfaceInfo;
-	public static synthetic fun copy-mBa5-9E$default (Lcom/ditchoom/network/NetworkInterfaceInfo;Ljava/lang/String;JLcom/ditchoom/network/NetworkKind;Ljava/util/List;ZZILjava/lang/Object;)Lcom/ditchoom/network/NetworkInterfaceInfo;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAddresses ()Ljava/util/List;
 	public final fun getIndex-SyN4c30 ()J
@@ -500,11 +487,6 @@ public final class com/ditchoom/network/NetworkMonitorScript$Companion {
 public final class com/ditchoom/network/NetworkMonitorScript$Transition {
 	public synthetic fun <init> (JLcom/ditchoom/network/NetworkState;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JLcom/ditchoom/network/NetworkState;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun component2 ()Lcom/ditchoom/network/NetworkState;
-	public final fun component3 ()J
-	public final fun copy-KLykuaI (JLcom/ditchoom/network/NetworkState;J)Lcom/ditchoom/network/NetworkMonitorScript$Transition;
-	public static synthetic fun copy-KLykuaI$default (Lcom/ditchoom/network/NetworkMonitorScript$Transition;JLcom/ditchoom/network/NetworkState;JILjava/lang/Object;)Lcom/ditchoom/network/NetworkMonitorScript$Transition;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAt-UwyO8pc ()J
 	public final fun getDroppedBefore ()J

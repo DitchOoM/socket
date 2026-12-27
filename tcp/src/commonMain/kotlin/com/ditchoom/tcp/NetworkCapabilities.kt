@@ -1,11 +1,14 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.Value
+
 /**
  * The transports a given platform can actually provide, as an honest set: a browser advertises
  * `{ WEB_TRANSPORT, WEB_SOCKET }`, a full-socket platform advertises all four. Common code
  * queries this and branches exhaustively rather than catching `UnsupportedOperationException`.
  */
-data class NetworkCapabilities(
+@Value
+class NetworkCapabilities(
     val transports: Set<TransportKind>,
 )
 

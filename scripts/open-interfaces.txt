@@ -1,0 +1,35 @@
+# Public interfaces of :quic, :http3 and :webtransport that are open to implementers on purpose, each with why.
+# ClosedInterfacesCheck: every other public non-sealed interface there carries @SubclassOptInRequired or an @Internal marker.
+QuicStreamReceiver an app implements it: the callback it registers with QuicReceiveStream.receive; a member added later has a default body
+QuicSessionCache an app implements it: its own ticket store for QuicSessionStore.Supplied; a member added later has a default body
+SizedEncoder an app implements it: an Encoder that states its encoded length for QUIC sends; a member added later has a default body
+# :sans-io, :io, :http, :http-core, :udp
+Clock an app implements it: the time source it hands a session or client (a held clock in its own tests); a member added later has a default body
+Transport an app implements it: a link a session runs over (its own socket, a fake in its tests); LinkMemory is its parent
+SessionStore an app implements it: where its protocol keeps operations beyond the process; a member added later has a default body
+BodyEncoder an app implements it: how its own value type is written as a request body
+HttpCodec an app implements it: how its own value type is read from and written to a call
+DeclaresDecodeCost an app implements it, beside its codec, to say what its decode costs
+FactWriter an app implements it: an export of facts (its own log or file format)
+Machine protocol author: every protocol on top of sans-io (MQTT, WebSocket, a gRPC or STUN author) implements its own machine
+ProtocolSession protocol author: a protocol's session (MQTT, WebSocket) implements it
+MachineFactory protocol author: a protocol's machines are made by its own factory
+Inlet protocol author: a protocol that lends bytes in place (WebSocket) implements the inlet its machine reads
+Outlet protocol author: a protocol that lends its output (WebSocket) implements the outlet its machine writes
+Observed protocol author: each layer adds one sealed parent of its own (QuicObserved, MqttObserved)
+Violation protocol author: each protocol declares its own sealed Violation type (MQTT, WebSocket, QUIC)
+Tolerable protocol author: marks a leaf of the protocol's own Violation type as relaxable
+Conformance protocol author: each protocol declares the conformance rows of its own Violation type
+Probe protocol author: a machine with a cheap round trip (PINGREQ, WebSocket ping) implements it
+LinkMemory protocol author: a Transport is a LinkMemory, so it stays open as long as Transport does
+Described protocol author: a protocol's own exceptions and failures put their typed parts into a fact line
+HoldsBytes protocol author: a layer's fact that holds a copy of received bytes for the recorder's budget
+Unfinished protocol author: each protocol has its own type in its own module (MQTT's owner implements it)
+DatagramClaim protocol author: every protocol ships its own claim beside its link (STUN, TURN, WebRTC), by design
+DatagramCloseReason protocol author: downstream transports supertype it (QuicError, WebTransportSessionEnd), by design
+StreamCode protocol author: each carrier brings its own code space (QUIC, WebTransport, HTTP/2, SCTP)
+ResponseEvents protocol author: a protocol that takes over the connection after an HTTP response (WebSocket upgrade) implements it
+# QUESTIONS for the owner: left open because an app or a protocol author may implement them; close with @SubclassOptInRequired if not
+Fields question: gRPC and other metadata authors may expose their own storage as Fields; closing needs a way to make one (FieldList is ours)
+FieldsWriter question: a sink for fields; an adapter of an app's own header type may implement it
+ByteSink question: a write half with abstract deadline overloads; only tests implement it today, check whether it is still needed at all

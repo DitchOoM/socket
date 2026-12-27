@@ -6,13 +6,15 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /** A byte-level edit a [Delivery] carries — flip the bits in [flipMask] of the byte at [offset]. */
-data class ByteEdit(
+@Value
+class ByteEdit(
     val offset: Int,
     val flipMask: Int,
 )
 
 /** One scheduled delivery of a unit: emit it after [afterDelay], with [edits] applied (empty = verbatim). */
-data class Delivery(
+@Value
+class Delivery(
     val afterDelay: Duration,
     val edits: List<ByteEdit>,
 )

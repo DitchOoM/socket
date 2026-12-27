@@ -84,6 +84,7 @@ class OpensLeaveNothingTests {
     fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
 
     /** A server on one scripted connection, which answers each stream the client opens with [ANSWER], a piece every few milliseconds. */
+    @OptIn(InternalSocketApi::class)
     private class World(
         private val test: TestScope,
         private val on: CoroutineDispatcher,

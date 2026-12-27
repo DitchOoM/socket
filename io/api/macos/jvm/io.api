@@ -192,6 +192,7 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	public final fun getDecodersRestored ()J
 	public final fun getFramesDecodedAtArrival ()J
 	public final fun getFramesDecodedByReader ()J
+	public final fun getKeepsIn ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getLent-Qf91F-g ()J
 	public final fun getMostUnused-6dmygjs ()J
 	protected final fun getOurSide ()Lcom/ditchoom/io/OurSide;
@@ -283,8 +284,9 @@ public final class com/ditchoom/io/Deadline$Within : com/ditchoom/io/Deadline {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/io/DecodeRejected : com/ditchoom/outcome/Rejected {
+public final class com/ditchoom/io/DecodeRejected : com/ditchoom/outcome/Failure {
 	public fun <init> (Ljava/lang/Exception;)V
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getThrown ()Ljava/lang/Exception;
 	public fun toString ()Ljava/lang/String;
 }
@@ -322,9 +324,6 @@ public abstract interface class com/ditchoom/io/DescriptorErrno {
 
 public final class com/ditchoom/io/DescriptorErrno$Exhausted : com/ditchoom/io/DescriptorErrno {
 	public fun <init> (Lcom/ditchoom/io/DescriptorExhaustion;)V
-	public final fun component1 ()Lcom/ditchoom/io/DescriptorExhaustion;
-	public final fun copy (Lcom/ditchoom/io/DescriptorExhaustion;)Lcom/ditchoom/io/DescriptorErrno$Exhausted;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorErrno$Exhausted;Lcom/ditchoom/io/DescriptorExhaustion;ILjava/lang/Object;)Lcom/ditchoom/io/DescriptorErrno$Exhausted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getExhaustion ()Lcom/ditchoom/io/DescriptorExhaustion;
 	public fun hashCode ()I
@@ -385,10 +384,6 @@ public final class com/ditchoom/io/DescriptorLimit_jvmKt {
 
 public final class com/ditchoom/io/DescriptorLimits {
 	public fun <init> (Lcom/ditchoom/io/DescriptorLimit;Lcom/ditchoom/io/DescriptorCeiling;)V
-	public final fun component1 ()Lcom/ditchoom/io/DescriptorLimit;
-	public final fun component2 ()Lcom/ditchoom/io/DescriptorCeiling;
-	public final fun copy (Lcom/ditchoom/io/DescriptorLimit;Lcom/ditchoom/io/DescriptorCeiling;)Lcom/ditchoom/io/DescriptorLimits;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorLimits;Lcom/ditchoom/io/DescriptorLimit;Lcom/ditchoom/io/DescriptorCeiling;ILjava/lang/Object;)Lcom/ditchoom/io/DescriptorLimits;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHard ()Lcom/ditchoom/io/DescriptorCeiling;
 	public final fun getSoft ()Lcom/ditchoom/io/DescriptorLimit;
@@ -582,6 +577,8 @@ public abstract interface class com/ditchoom/io/JdkErrnoTable {
 	public static final field ENETDOWN I
 	public static final field ENETUNREACH I
 	public static final field ENFILE I
+	public static final field ENOBUFS I
+	public static final field ENOMEM I
 	public static final field ENOTCONN I
 	public static final field EPERM I
 	public static final field EPIPE I
@@ -609,6 +606,8 @@ public final class com/ditchoom/io/JdkErrnoTable$Companion {
 	public static final field ENETDOWN I
 	public static final field ENETUNREACH I
 	public static final field ENFILE I
+	public static final field ENOBUFS I
+	public static final field ENOMEM I
 	public static final field ENOTCONN I
 	public static final field EPERM I
 	public static final field EPIPE I
@@ -898,9 +897,10 @@ public abstract interface class com/ditchoom/io/OwedWork {
 	public abstract fun work (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/io/PartAlreadyRead : com/ditchoom/outcome/Rejected {
+public final class com/ditchoom/io/PartAlreadyRead : com/ditchoom/outcome/Failure {
 	public static final field INSTANCE Lcom/ditchoom/io/PartAlreadyRead;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1006,6 +1006,7 @@ public abstract class com/ditchoom/io/ScopedReads {
 	public abstract fun frameNow-IKPSbEI (Lcom/ditchoom/buffer/codec/Decoder;J)Ljava/lang/Object;
 	public abstract fun frameWaiting-bf4m0lg (Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getDecoded ()Ljava/lang/Object;
+	public fun getKeepsIn ()Lcom/ditchoom/buffer/BufferFactory;
 	public abstract fun getLent-Qf91F-g ()J
 	public final fun giveTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun isNotNow (Ljava/lang/Object;)Z
@@ -1069,6 +1070,7 @@ public abstract class com/ditchoom/io/Spin : com/ditchoom/outcome/End$Violated {
 	public fun getAt-Sj986dQ ()I
 	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
 	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getPath ()Ljava/lang/String;
 	public fun getSpec-DIBllUo ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
@@ -1323,6 +1325,7 @@ public abstract interface class com/ditchoom/io/chunk/ChunkReads {
 	public fun handOver-xlL5s7w (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/pool/ByteSegments;
 	public fun late ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun left ()V
+	public fun look ()Ljava/lang/Object;
 	public abstract fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
 	public fun owesTurn ()Z
@@ -1336,6 +1339,7 @@ public final class com/ditchoom/io/chunk/ChunkReads$DefaultImpls {
 	public static fun handOver-xlL5s7w (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/pool/ByteSegments;
 	public static fun late (Lcom/ditchoom/io/chunk/ChunkReads;)Lcom/ditchoom/buffer/ReadBuffer;
 	public static fun left (Lcom/ditchoom/io/chunk/ChunkReads;)V
+	public static fun look (Lcom/ditchoom/io/chunk/ChunkReads;)Ljava/lang/Object;
 	public static fun now (Lcom/ditchoom/io/chunk/ChunkReads;)Ljava/lang/Object;
 	public static fun owesTurn (Lcom/ditchoom/io/chunk/ChunkReads;)Z
 	public static fun placing (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/decode/LoopFrameAsk;)V
@@ -1401,6 +1405,11 @@ public final class com/ditchoom/io/chunk/InlineRun {
 }
 
 public final class com/ditchoom/io/chunk/InlineRun$Companion {
+}
+
+public final class com/ditchoom/io/chunk/KeptMemory {
+	public static final field INSTANCE Lcom/ditchoom/io/chunk/KeptMemory;
+	public final fun linkFor (JIJ)J
 }
 
 public abstract interface class com/ditchoom/io/chunk/LastMessage {
@@ -1480,6 +1489,7 @@ public final class com/ditchoom/io/chunk/OwnedChunks : com/ditchoom/io/chunk/Chu
 	public fun handOver-xlL5s7w (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/pool/ByteSegments;
 	public fun late ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun left ()V
+	public fun look ()Ljava/lang/Object;
 	public fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
 	public fun owesTurn ()Z
@@ -1580,16 +1590,6 @@ public final class com/ditchoom/io/chunk/Staging$Companion {
 
 public final class com/ditchoom/io/chunk/TallySnapshot {
 	public fun <init> (JJJJJJJJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun component3 ()J
-	public final fun component4 ()J
-	public final fun component5 ()J
-	public final fun component6 ()J
-	public final fun component7 ()J
-	public final fun component8 ()J
-	public final fun copy (JJJJJJJJ)Lcom/ditchoom/io/chunk/TallySnapshot;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/chunk/TallySnapshot;JJJJJJJJILjava/lang/Object;)Lcom/ditchoom/io/chunk/TallySnapshot;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBuffersWritten ()J
 	public final fun getBytesCopied ()J
@@ -2631,10 +2631,6 @@ public abstract interface class com/ditchoom/io/datagram/GrantedSocketBuffers {
 
 public final class com/ditchoom/io/datagram/GrantedSocketBuffers$Granted : com/ditchoom/io/datagram/GrantedSocketBuffers {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun component2-6dmygjs ()J
-	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/io/datagram/GrantedSocketBuffers$Granted;
-	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/io/datagram/GrantedSocketBuffers$Granted;JJILjava/lang/Object;)Lcom/ditchoom/io/datagram/GrantedSocketBuffers$Granted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReceive-6dmygjs ()J
 	public final fun getSend-6dmygjs ()J
@@ -3340,6 +3336,10 @@ public final class com/ditchoom/io/datagram/RecordOutcome$WouldBlock : com/ditch
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/io/datagram/RefusalKindKt {
+	public static final fun getKind (Lcom/ditchoom/io/datagram/DatagramRefusal;)Lcom/ditchoom/outcome/FailureKind;
+}
+
 public final class com/ditchoom/io/datagram/RoomWake : java/lang/Enum {
 	public static final field Poll Lcom/ditchoom/io/datagram/RoomWake;
 	public static final field Signalled Lcom/ditchoom/io/datagram/RoomWake;
@@ -3925,6 +3925,7 @@ public final class com/ditchoom/io/pipe/PieceSource : com/ditchoom/io/chunk/Chun
 	public fun handOver-xlL5s7w (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/pool/ByteSegments;
 	public fun late ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun left ()V
+	public fun look ()Ljava/lang/Object;
 	public fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
 	public fun owesTurn ()Z

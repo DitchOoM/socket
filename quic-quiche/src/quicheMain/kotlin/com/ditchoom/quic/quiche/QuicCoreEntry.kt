@@ -23,6 +23,8 @@ import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.hadNoWay
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quicBufferFactory
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
 import com.ditchoom.quic.quiche.core.edge.CoreLoopsClosed
@@ -37,10 +39,12 @@ import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.transport.DeviceNetwork
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.deviceNetwork
 import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlinx.coroutines.CancellationException
@@ -128,7 +132,7 @@ private suspend fun servedOnBothHalves(
                 is Ipv4Half.NotProbed -> half.port
                 is Ipv4Half.Held -> return QuicServe.Failed(QuicSocketFault.OpenRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse)))
             }
-        val served = served(at.copy(port = LocalPort.At(Port(bindPort))), tls, options, memory)
+        val served = served(BindTo(at.address, LocalPort.At(Port(bindPort))), tls, options, memory)
         draws--
         if (draws == 0 || !inUse(served)) return served
     }
@@ -203,7 +207,11 @@ private suspend fun connected(
             transport.quicBufferFactory(),
             loops = Loops.Shared,
         )
-    }
+    }.asThisDeviceSays()
+
+/** This answer with the device's own word on its network, where the peer had no way and nobody said yet why. */
+internal suspend fun <T> QuicConnect<T>.asThisDeviceSays(network: suspend () -> DeviceNetwork = ::deviceNetwork): QuicConnect<T> =
+    if (this is QuicConnect.Failed && this.network == DeviceNetwork.Unsaid && end.hadNoWay) QuicConnect.Failed(end, network()) else this
 
 /**
  * `connectQuic` over [channel] on the core: a channel the caller bound and keeps, such as the handle `QuicClaim` gives of a port it
@@ -268,7 +276,7 @@ internal suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnect
     } catch (stopped: CoreLoopsClosed) {
         QuicConnect.Failed(stopped.publicEnd())
     } catch (unpinned: PinnedRadioUnavailableException) {
-        QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath)
+        QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath, unpinned.reason.network)
     } catch (thrown: Exception) {
         when (val refusal = socketOpenRefusalOf(thrown)) {
             is SocketOpenRefusal.Refused -> QuicConnect.Failed(QuicConnectionEnd.Network.SocketFailed(refusal.fault))

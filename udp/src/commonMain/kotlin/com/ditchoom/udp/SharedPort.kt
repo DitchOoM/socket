@@ -10,10 +10,13 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Begins
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.io.startOwed
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CoroutineScope
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -276,20 +279,25 @@ class ShareLimits private constructor(
 
 /** What a shared port dropped, by cause. A port that "went quiet" is diagnosed here. */
 @Value
-class SharedDropCounts(
-    /** Datagrams no claim covered, dropped by [Unclaimed.Drop]. */
-    val unclaimed: Long,
-    /** Zero-length datagrams: legal UDP, with no first byte to route. */
-    val empty: Long,
-    /** Datagrams larger than a slot ([ShareLimits.slotBytes]). */
-    val oversize: Long,
-    /** Per claim name: datagrams its handle was too slow to take (inbox full) or no longer wanted (closed). */
-    val byClaim: Map<String, Long>,
-)
+class SharedDropCounts
+    @InternalSocketApi
+    constructor(
+        /** Datagrams no claim covered, dropped by [Unclaimed.Drop]. */
+        val unclaimed: Long,
+        /** Zero-length datagrams: legal UDP, with no first byte to route. */
+        val empty: Long,
+        /** Datagrams larger than a slot ([ShareLimits.slotBytes]). */
+        val oversize: Long,
+        /** Per claim name: datagrams its handle was too slow to take (inbox full) or no longer wanted (closed). */
+        val byClaim: Map<String, Long>,
+    )
 
 /** Why [share] refused: the call is wrong, as built. Nothing was opened. */
+@OptIn(ProtocolAuthor::class)
 @ExperimentalDatagramApi
-sealed interface ShareRejected : Rejected
+sealed interface ShareRejected : Failure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+}
 
 /**
  * Claims [first] and [second] both cover [bytes] from a sender in common, so a datagram there has two owners. Make their
@@ -302,7 +310,7 @@ class ClaimsOverlap internal constructor(
     val second: String,
     val bytes: FirstBytes,
 ) : ShareRejected {
-    override fun toString(): String = "Failure/Rejected/ClaimsOverlap(first=$first, second=$second, bytes=$bytes)"
+    override fun toString(): String = "Failure/ClaimsOverlap(first=$first, second=$second, bytes=$bytes)"
 }
 
 /** The claim [name] covers no first byte, so it could never be handed a datagram. */
@@ -311,5 +319,5 @@ class ClaimsOverlap internal constructor(
 class ClaimIsEmpty internal constructor(
     val name: String,
 ) : ShareRejected {
-    override fun toString(): String = "Failure/Rejected/ClaimIsEmpty(name=$name)"
+    override fun toString(): String = "Failure/ClaimIsEmpty(name=$name)"
 }

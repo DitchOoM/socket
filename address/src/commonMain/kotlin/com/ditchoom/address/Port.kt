@@ -77,7 +77,8 @@ public enum class PortProblem {
 }
 
 /** A port written in code that is not 1 to 65535: `Port(0)`, `Port(70000)`. */
-public data class PortOutOfRange(
+@Value
+public class PortOutOfRange internal constructor(
     public val number: Int,
 ) : IllegalArgumentException("a port is ${Port.MIN} to ${Port.MAX}: $number")
 
@@ -124,6 +125,7 @@ public sealed interface Backlog {
 }
 
 /** A backlog written in code that is below 1. */
-public data class BacklogOutOfRange(
+@Value
+public class BacklogOutOfRange internal constructor(
     public val connections: Int,
 ) : IllegalArgumentException("a backlog is at least 1: $connections")

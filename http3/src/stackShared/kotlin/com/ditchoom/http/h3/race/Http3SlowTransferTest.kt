@@ -78,6 +78,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class Http3SlowTransferTest {
     /** One connection with one stream: what the client sends goes at [pace], and [answer] scripts the server once the request is whole. */
+    @OptIn(InternalSocketApi::class)
     private class OneStream(
         private val test: TestScope,
         private val pace: suspend (Int) -> Unit,

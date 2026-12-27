@@ -36,6 +36,7 @@ import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.asEnd
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportCloseInfo
 import com.ditchoom.webtransport.WebTransportException
@@ -67,7 +68,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportStream as RichBidi
  * and what it leaves unread stays there for the next read. Nothing is copied but at the end of a stream that holds fewer bytes
  * than a read asked for.
  */
-@OptIn(InternalQuicApi::class)
+@OptIn(InternalQuicApi::class, InternalSocketApi::class)
 internal class NeutralWebTransportSession(
     private val session: Http3Session,
 ) : WebTransportSession {
@@ -299,6 +300,7 @@ private sealed interface SendDirection {
 }
 
 /** The sending half of a stream: its direction's state beside the rich stream's own. */
+@OptIn(InternalSocketApi::class)
 internal class NeutralSendStream(
     private val rich: RichSend,
     memoryOf: () -> BufferFactory,
@@ -406,6 +408,7 @@ internal class NeutralSendStream(
 }
 
 /** The receiving half of a stream: its reads are [NeutralReads], the stream's own bytes lent in place. */
+@OptIn(InternalSocketApi::class)
 private class NeutralReceiveStream(
     private val rich: RichReceive,
 ) : WebTransportReceiveStream {
@@ -421,6 +424,7 @@ private class NeutralReceiveStream(
 }
 
 /** A bidirectional stream: its two halves, which the stream's own verbs reach. */
+@OptIn(InternalSocketApi::class)
 private class NeutralStream(
     rich: RichBidi,
     session: Http3Session,

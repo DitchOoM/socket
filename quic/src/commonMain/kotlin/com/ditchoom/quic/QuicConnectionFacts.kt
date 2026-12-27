@@ -3,6 +3,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -44,8 +45,8 @@ enum class HandshakeWait {
 }
 
 /** The handshake reached [milestone], and waits for [waitingFor]. */
-@ConsistentCopyVisibility
-data class HandshakeStepTaken
+@Value
+class HandshakeStepTaken
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -68,8 +69,8 @@ enum class CloseHow { Graceful, Immediate }
  * [by] asked the connection [at] to close with [error], [how], and what it waits for before it is over is [waits]: the peer's
  * acknowledgement of everything written, or the peer's own end, for a graceful one; nothing for an immediate one.
  */
-@ConsistentCopyVisibility
-data class CloseAsked
+@Value
+class CloseAsked
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -93,8 +94,8 @@ data class CloseAsked
 enum class PeerCloseKind { Transport, Application }
 
 /** The peer closed the connection: a [kind] CONNECTION_CLOSE came in with [code] and [reason], the peer's own words. */
-@ConsistentCopyVisibility
-data class CloseReceived
+@Value
+class CloseReceived
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -113,8 +114,8 @@ data class CloseReceived
     }
 
 /** The CONNECTION_CLOSE left the connection in [size] datagram bytes, for [path]. */
-@ConsistentCopyVisibility
-data class CloseDatagramSent
+@Value
+class CloseDatagramSent
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -146,8 +147,8 @@ enum class CloseNotSentWhy {
 }
 
 /** The CONNECTION_CLOSE the connection owed could not be sent, because [why]: the peer learns of the end by silence. */
-@ConsistentCopyVisibility
-data class CloseNotSent
+@Value
+class CloseNotSent
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -182,8 +183,8 @@ enum class CloseWent {
  * for reads that had not come, [unsentStreams] streams still had a write waiting, and [unreadMessages] DATAGRAM-frame
  * messages were not taken. What was unread stays readable for the reads after the end.
  */
-@ConsistentCopyVisibility
-data class ConnectionOver
+@Value
+class ConnectionOver
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -229,8 +230,8 @@ enum class AcceptRefusal {
 }
 
 /** The server [at] did not start a connection for an Initial that came [from]: [why]. */
-@ConsistentCopyVisibility
-data class AcceptRefused
+@Value
+class AcceptRefused
     @InternalQuicApi
     constructor(
         override val at: Where.Server,
@@ -250,8 +251,8 @@ data class AcceptRefused
  * Reading the socket of the server [at] failed [failures] times in a row with an error of the system that has no name here: it is read
  * again after [pause]. Told once for each length the pause grows to. The server goes on: its connections, and what it sends, are not paused.
  */
-@ConsistentCopyVisibility
-data class ServerReceivePaused
+@Value
+class ServerReceivePaused
     @InternalQuicApi
     constructor(
         override val at: Where.Server,
@@ -271,8 +272,8 @@ data class ServerReceivePaused
  * A connection of the server [at] ended before an accept took it and was let go with [unread] that it had received and nobody read: the ended ones
  * that wait held as much as they may ([QuicOptions.acceptQueue]).
  */
-@ConsistentCopyVisibility
-data class EndedConnectionLetGo
+@Value
+class EndedConnectionLetGo
     @InternalQuicApi
     constructor(
         override val at: Where.Server,
@@ -290,8 +291,8 @@ data class EndedConnectionLetGo
 enum class StatelessAnswer { Retry, VersionNegotiation, StatelessReset, ConnectionRefused }
 
 /** The server [at] answered a datagram from [from] statelessly: [answer]. Nothing was kept for the peer. */
-@ConsistentCopyVisibility
-data class StatelessReplied
+@Value
+class StatelessReplied
     @InternalQuicApi
     constructor(
         override val at: Where.Server,
@@ -314,8 +315,8 @@ enum class BusyChange { Began, Ended }
  * The server [at] became busy with handshakes ([change] [BusyChange.Began]: a new Initial without a valid token is answered
  * with a Retry from now on) or stopped being busy ([BusyChange.Ended]); [load] is the handshakes begun and held at that moment.
  */
-@ConsistentCopyVisibility
-data class ServerBusy
+@Value
+class ServerBusy
     @InternalQuicApi
     constructor(
         override val at: Where.Server,
@@ -335,8 +336,8 @@ data class ServerBusy
 enum class AddressProof { RetryToken, NewToken }
 
 /** The server [at] took an Initial whose address was proved by [how]; no Retry round trip was needed past this. */
-@ConsistentCopyVisibility
-data class AddressProven
+@Value
+class AddressProven
     @InternalQuicApi
     constructor(
         override val at: Where.Server,

@@ -556,10 +556,6 @@ public final class com/ditchoom/testkit/echo/EchoWriteFullyKt {
 
 public final class com/ditchoom/testkit/fault/ByteEdit {
 	public fun <init> (II)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun copy (II)Lcom/ditchoom/testkit/fault/ByteEdit;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/fault/ByteEdit;IIILjava/lang/Object;)Lcom/ditchoom/testkit/fault/ByteEdit;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFlipMask ()I
 	public final fun getOffset ()I
@@ -569,10 +565,6 @@ public final class com/ditchoom/testkit/fault/ByteEdit {
 
 public final class com/ditchoom/testkit/fault/Delivery {
 	public synthetic fun <init> (JLjava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun component2 ()Ljava/util/List;
-	public final fun copy-VtjQ1oo (JLjava/util/List;)Lcom/ditchoom/testkit/fault/Delivery;
-	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/testkit/fault/Delivery;JLjava/util/List;ILjava/lang/Object;)Lcom/ditchoom/testkit/fault/Delivery;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAfterDelay-UwyO8pc ()J
 	public final fun getEdits ()Ljava/util/List;
@@ -684,10 +676,6 @@ public final class com/ditchoom/testkit/fault/ImpairmentEngine {
 
 public final class com/ditchoom/testkit/fault/ScheduledFault {
 	public fun <init> (Lcom/ditchoom/testkit/fault/UnitSelector;Lcom/ditchoom/testkit/fault/Fault;)V
-	public final fun component1 ()Lcom/ditchoom/testkit/fault/UnitSelector;
-	public final fun component2 ()Lcom/ditchoom/testkit/fault/Fault;
-	public final fun copy (Lcom/ditchoom/testkit/fault/UnitSelector;Lcom/ditchoom/testkit/fault/Fault;)Lcom/ditchoom/testkit/fault/ScheduledFault;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/fault/ScheduledFault;Lcom/ditchoom/testkit/fault/UnitSelector;Lcom/ditchoom/testkit/fault/Fault;ILjava/lang/Object;)Lcom/ditchoom/testkit/fault/ScheduledFault;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFault ()Lcom/ditchoom/testkit/fault/Fault;
 	public final fun getSelector ()Lcom/ditchoom/testkit/fault/UnitSelector;
@@ -1111,14 +1099,6 @@ public final class com/ditchoom/testkit/migration/PoolProbeHistory {
 	public fun <init> ()V
 	public fun <init> (IIIIII)V
 	public synthetic fun <init> (IIIIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun component4 ()I
-	public final fun component5 ()I
-	public final fun component6 ()I
-	public final fun copy (IIIIII)Lcom/ditchoom/testkit/migration/PoolProbeHistory;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/migration/PoolProbeHistory;IIIIIIILjava/lang/Object;)Lcom/ditchoom/testkit/migration/PoolProbeHistory;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnsweredAfterUnanswered ()I
 	public final fun getAttempts ()I
@@ -1341,12 +1321,6 @@ public final class com/ditchoom/testkit/osnet/NetworkLabel {
 
 public final class com/ditchoom/testkit/osnet/NetworkLabel$Label {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/testkit/osnet/NetworkLabel$Label;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/osnet/NetworkLabel$Label;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/testkit/osnet/NetworkLabel$Label;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFamilies ()Ljava/lang/String;
 	public final fun getIpv4 ()Ljava/lang/String;
@@ -1551,11 +1525,6 @@ public final class com/ditchoom/testkit/trace/TraceBudget {
 	public static final field Companion Lcom/ditchoom/testkit/trace/TraceBudget$Companion;
 	public static final field FLOOR_MB J
 	public synthetic fun <init> (JJILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun component2 ()J
-	public final fun component3 ()I
-	public final fun copy-rHjNCvM (JJI)Lcom/ditchoom/testkit/trace/TraceBudget;
-	public static synthetic fun copy-rHjNCvM$default (Lcom/ditchoom/testkit/trace/TraceBudget;JJIILjava/lang/Object;)Lcom/ditchoom/testkit/trace/TraceBudget;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBytes-6dmygjs ()J
 	public final fun getLanes ()I
@@ -1948,11 +1917,6 @@ public final class com/ditchoom/testkit/walk/ReconnectWait$NetworkChanged : com/
 public final class com/ditchoom/testkit/walk/StallBounds {
 	public static final field Companion Lcom/ditchoom/testkit/walk/StallBounds$Companion;
 	public synthetic fun <init> (JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun component2-UwyO8pc ()J
-	public final fun component3-UwyO8pc ()J
-	public final fun copy-WzaCiaA (JJJ)Lcom/ditchoom/testkit/walk/StallBounds;
-	public static synthetic fun copy-WzaCiaA$default (Lcom/ditchoom/testkit/walk/StallBounds;JJJILjava/lang/Object;)Lcom/ditchoom/testkit/walk/StallBounds;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun expectation-HG0u8IE (Lcom/ditchoom/testkit/walk/LanePhase$Watched;J)Lcom/ditchoom/testkit/walk/StallBounds$Expectation;
 	public final fun getBackoffOverrun-UwyO8pc ()J
@@ -1968,10 +1932,6 @@ public final class com/ditchoom/testkit/walk/StallBounds$Companion {
 
 public final class com/ditchoom/testkit/walk/StallBounds$Expectation {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun component2-UwyO8pc ()J
-	public final fun copy-QTBD994 (JJ)Lcom/ditchoom/testkit/walk/StallBounds$Expectation;
-	public static synthetic fun copy-QTBD994$default (Lcom/ditchoom/testkit/walk/StallBounds$Expectation;JJILjava/lang/Object;)Lcom/ditchoom/testkit/walk/StallBounds$Expectation;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBound-UwyO8pc ()J
 	public final fun getOverdue ()Z
@@ -2031,12 +1991,6 @@ public final class com/ditchoom/testkit/walk/WalkLane {
 	public static final field RUN_TOKEN Ljava/lang/String;
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/testkit/walk/WalkTarget;ILcom/ditchoom/testkit/walk/LaneRadio;)V
 	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/testkit/walk/WalkTarget;ILcom/ditchoom/testkit/walk/LaneRadio;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/testkit/walk/WalkTarget;
-	public final fun component3 ()I
-	public final fun component4 ()Lcom/ditchoom/testkit/walk/LaneRadio;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/testkit/walk/WalkTarget;ILcom/ditchoom/testkit/walk/LaneRadio;)Lcom/ditchoom/testkit/walk/WalkLane;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/walk/WalkLane;Ljava/lang/String;Lcom/ditchoom/testkit/walk/WalkTarget;ILcom/ditchoom/testkit/walk/LaneRadio;ILjava/lang/Object;)Lcom/ditchoom/testkit/walk/WalkLane;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun fileStem (I)Ljava/lang/String;
 	public final fun getIndex ()I
@@ -2142,11 +2096,7 @@ public final class com/ditchoom/testkit/walk/WalkPath$Validated : com/ditchoom/t
 
 public final class com/ditchoom/testkit/walk/WalkTarget {
 	public fun <init> (Ljava/lang/String;I)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()I
 	public final fun connectionTag (I)Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;I)Lcom/ditchoom/testkit/walk/WalkTarget;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/walk/WalkTarget;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/testkit/walk/WalkTarget;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAuthority ()Ljava/lang/String;
 	public final fun getFamily ()Lcom/ditchoom/testkit/walk/TargetFamily;
@@ -2162,11 +2112,6 @@ public final class com/ditchoom/testkit/walk/WalkTargets {
 	public static final field SEPARATOR C
 	public fun <init> (Lcom/ditchoom/testkit/walk/WalkTarget;Ljava/util/List;Ljava/util/List;)V
 	public synthetic fun <init> (Lcom/ditchoom/testkit/walk/WalkTarget;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/testkit/walk/WalkTarget;
-	public final fun component2 ()Ljava/util/List;
-	public final fun component3 ()Ljava/util/List;
-	public final fun copy (Lcom/ditchoom/testkit/walk/WalkTarget;Ljava/util/List;Ljava/util/List;)Lcom/ditchoom/testkit/walk/WalkTargets;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/walk/WalkTargets;Lcom/ditchoom/testkit/walk/WalkTarget;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/testkit/walk/WalkTargets;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAll ()Ljava/util/List;
 	public final fun getFirst ()Lcom/ditchoom/testkit/walk/WalkTarget;

@@ -3,12 +3,14 @@ package com.ditchoom.http.server
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Trailers
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.SendStream
@@ -26,6 +28,7 @@ import com.ditchoom.sansio.Fields
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface ServerRequest {
     /** The request's method, target and fields; for HTTP/2 its `Host` field is `:authority` when the request had one. Which host the request is for is [authority]. */
     public val head: RequestHead
@@ -46,6 +49,8 @@ public interface ServerRequest {
 /** The content of a response, written while the request is read (full duplex). A plain [SendStream]: [closeWrite] ends the response. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalHttpApi::class)
+@OptIn(InternalIoApi::class)
 public interface ServerResponseBody : SendStream {
     /**
      * Ends the response with a trailing field section after every byte written before it, and answers when the connection took
@@ -63,6 +68,7 @@ public interface ServerResponseBody : SendStream {
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface ServerExchange {
     public val request: ServerRequest
 
@@ -93,6 +99,7 @@ public interface ServerExchange {
 
 /** A server that accepts connections, whatever the HTTP version it speaks. */
 @ExperimentalHttpApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface HttpServer {
     /** The port bound: the one asked for, or the one the system picked. */
     public val port: Port

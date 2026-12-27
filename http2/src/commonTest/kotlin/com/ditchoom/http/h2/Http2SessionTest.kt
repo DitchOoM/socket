@@ -13,6 +13,7 @@ import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.RealBytesOnCi
 import com.ditchoom.sansio.Recorder
@@ -49,6 +50,7 @@ class Http2SessionTest {
 
     /** The app's call, as the session class makes it, answering through the session. */
     private fun call(path: String): Seq {
+        @OptIn(InternalSansIoApi::class)
         val reply =
             object : Reply<Any> {
                 var seq = Seq(-1)

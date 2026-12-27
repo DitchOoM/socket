@@ -84,7 +84,8 @@ internal val PoolRecoveryVerdict.line: String
  * One connection's probe history. Every "after" count starts at the first unanswered probe, because
  * that is the only point from which pool recovery is a meaningful question.
  */
-data class PoolProbeHistory(
+@Value
+class PoolProbeHistory(
     val attempts: Int = 0,
     val unanswered: Int = 0,
     val probedAfterUnanswered: Int = 0,

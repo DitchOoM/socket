@@ -864,7 +864,10 @@ sealed interface com.ditchoom.udp/Reopened { // com.ditchoom.udp/Reopened|null[0
     }
 }
 
-sealed interface com.ditchoom.udp/ShareRejected : com.ditchoom.outcome/Rejected // com.ditchoom.udp/ShareRejected|null[0]
+sealed interface com.ditchoom.udp/ShareRejected : com.ditchoom.outcome/Failure { // com.ditchoom.udp/ShareRejected|null[0]
+    open val kind // com.ditchoom.udp/ShareRejected.kind|{}kind[0]
+        open fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.udp/ShareRejected.kind.<get-kind>|<get-kind>(){}[0]
+}
 
 sealed interface com.ditchoom.udp/SocketBufferSizes { // com.ditchoom.udp/SocketBufferSizes|null[0]
     final class Sized : com.ditchoom.udp/SocketBufferSizes { // com.ditchoom.udp/SocketBufferSizes.Sized|null[0]
@@ -1539,10 +1542,6 @@ final class com.ditchoom.udp/SockAddrLayout { // com.ditchoom.udp/SockAddrLayout
     final val header // com.ditchoom.udp/SockAddrLayout.header|{}header[0]
         final fun <get-header>(): com.ditchoom.udp/SockAddrHeader // com.ditchoom.udp/SockAddrLayout.header.<get-header>|<get-header>(){}[0]
 
-    final fun component1(): com.ditchoom.udp/SockAddrHeader // com.ditchoom.udp/SockAddrLayout.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // com.ditchoom.udp/SockAddrLayout.component2|component2(){}[0]
-    final fun component3(): kotlin/Int // com.ditchoom.udp/SockAddrLayout.component3|component3(){}[0]
-    final fun copy(com.ditchoom.udp/SockAddrHeader = ..., kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.udp/SockAddrLayout // com.ditchoom.udp/SockAddrLayout.copy|copy(com.ditchoom.udp.SockAddrHeader;kotlin.Int;kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/SockAddrLayout.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.udp/SockAddrLayout.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.udp/SockAddrLayout.toString|toString(){}[0]
@@ -1575,22 +1574,26 @@ final class com.ditchoom.udp/UdpConnectException : kotlin/RuntimeException { // 
         final fun <get-error>(): com.ditchoom.udp/UdpConnectError // com.ditchoom.udp/UdpConnectException.error.<get-error>|<get-error>(){}[0]
 }
 
-final class com.ditchoom.udp/UdpNotBound : com.ditchoom.outcome/Unavailable { // com.ditchoom.udp/UdpNotBound|null[0]
+final class com.ditchoom.udp/UdpNotBound : com.ditchoom.outcome/Failure { // com.ditchoom.udp/UdpNotBound|null[0]
     constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.udp/UdpBindError) // com.ditchoom.udp/UdpNotBound.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.udp.UdpBindError){}[0]
 
     final val at // com.ditchoom.udp/UdpNotBound.at|{}at[0]
         final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.udp/UdpNotBound.at.<get-at>|<get-at>(){}[0]
     final val error // com.ditchoom.udp/UdpNotBound.error|{}error[0]
         final fun <get-error>(): com.ditchoom.udp/UdpBindError // com.ditchoom.udp/UdpNotBound.error.<get-error>|<get-error>(){}[0]
+    final val kind // com.ditchoom.udp/UdpNotBound.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.udp/UdpNotBound.kind.<get-kind>|<get-kind>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.udp/UdpNotBound.toString|toString(){}[0]
 }
 
-final class com.ditchoom.udp/UdpNotConnected : com.ditchoom.outcome/Unavailable { // com.ditchoom.udp/UdpNotConnected|null[0]
+final class com.ditchoom.udp/UdpNotConnected : com.ditchoom.outcome/RefusedDial { // com.ditchoom.udp/UdpNotConnected|null[0]
     constructor <init>(com.ditchoom.udp/UdpConnectError) // com.ditchoom.udp/UdpNotConnected.<init>|<init>(com.ditchoom.udp.UdpConnectError){}[0]
 
     final val error // com.ditchoom.udp/UdpNotConnected.error|{}error[0]
         final fun <get-error>(): com.ditchoom.udp/UdpConnectError // com.ditchoom.udp/UdpNotConnected.error.<get-error>|<get-error>(){}[0]
+    final val kind // com.ditchoom.udp/UdpNotConnected.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.udp/UdpNotConnected.kind.<get-kind>|<get-kind>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.udp/UdpNotConnected.toString|toString(){}[0]
 }

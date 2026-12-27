@@ -60,10 +60,6 @@ public final class com/ditchoom/address/Backlog$OsDefault : com/ditchoom/address
 }
 
 public final class com/ditchoom/address/BacklogOutOfRange : java/lang/IllegalArgumentException {
-	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/address/BacklogOutOfRange;
-	public static synthetic fun copy$default (Lcom/ditchoom/address/BacklogOutOfRange;IILjava/lang/Object;)Lcom/ditchoom/address/BacklogOutOfRange;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getConnections ()I
 	public fun hashCode ()I
@@ -100,10 +96,6 @@ public final class com/ditchoom/address/BindAddress$Loopback : com/ditchoom/addr
 public final class com/ditchoom/address/BindTo {
 	public static final field Companion Lcom/ditchoom/address/BindTo$Companion;
 	public fun <init> (Lcom/ditchoom/address/BindAddress;Lcom/ditchoom/address/LocalPort;)V
-	public final fun component1 ()Lcom/ditchoom/address/BindAddress;
-	public final fun component2 ()Lcom/ditchoom/address/LocalPort;
-	public final fun copy (Lcom/ditchoom/address/BindAddress;Lcom/ditchoom/address/LocalPort;)Lcom/ditchoom/address/BindTo;
-	public static synthetic fun copy$default (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/BindAddress;Lcom/ditchoom/address/LocalPort;ILjava/lang/Object;)Lcom/ditchoom/address/BindTo;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAddress ()Lcom/ditchoom/address/BindAddress;
 	public final fun getPort ()Lcom/ditchoom/address/LocalPort;
@@ -415,10 +407,6 @@ public final class com/ditchoom/address/InvalidDial : java/lang/IllegalArgumentE
 
 public final class com/ditchoom/address/InvalidHost : java/lang/IllegalArgumentException {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/address/HostProblem;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/address/HostProblem;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/address/HostProblem;)Lcom/ditchoom/address/InvalidHost;
-	public static synthetic fun copy$default (Lcom/ditchoom/address/InvalidHost;Ljava/lang/String;Lcom/ditchoom/address/HostProblem;ILjava/lang/Object;)Lcom/ditchoom/address/InvalidHost;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getProblem ()Lcom/ditchoom/address/HostProblem;
 	public final fun getText ()Ljava/lang/String;
@@ -427,10 +415,6 @@ public final class com/ditchoom/address/InvalidHost : java/lang/IllegalArgumentE
 }
 
 public final class com/ditchoom/address/InvalidInterfaceName : java/lang/IllegalArgumentException {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/address/InvalidInterfaceName;
-	public static synthetic fun copy$default (Lcom/ditchoom/address/InvalidInterfaceName;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/address/InvalidInterfaceName;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -438,11 +422,6 @@ public final class com/ditchoom/address/InvalidInterfaceName : java/lang/Illegal
 }
 
 public final class com/ditchoom/address/InvalidIpAddress : java/lang/IllegalArgumentException {
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/address/IpProblem;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/address/IpProblem;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/address/IpProblem;)Lcom/ditchoom/address/InvalidIpAddress;
-	public static synthetic fun copy$default (Lcom/ditchoom/address/InvalidIpAddress;Ljava/lang/String;Lcom/ditchoom/address/IpProblem;ILjava/lang/Object;)Lcom/ditchoom/address/InvalidIpAddress;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getProblem ()Lcom/ditchoom/address/IpProblem;
 	public final fun getText ()Ljava/lang/String;
@@ -611,10 +590,6 @@ public final class com/ditchoom/address/Port$Companion {
 }
 
 public final class com/ditchoom/address/PortOutOfRange : java/lang/IllegalArgumentException {
-	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/address/PortOutOfRange;
-	public static synthetic fun copy$default (Lcom/ditchoom/address/PortOutOfRange;IILjava/lang/Object;)Lcom/ditchoom/address/PortOutOfRange;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getNumber ()I
 	public fun hashCode ()I

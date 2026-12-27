@@ -151,12 +151,14 @@ internal fun QuicOptions.withTraceRing(
             is Tracing.Off -> QuicConnectionCapture(ring.sink)
             is Tracing.Captured -> {
                 val inner = existing.capture.captureFor()
-                inner.copy(
+                QuicConnectionCapture(
                     sink =
                         TraceSink { event ->
                             ring.sink.emit(event)
                             inner.sink.emit(event)
                         },
+                    qlog = inner.qlog,
+                    trafficSecrets = inner.trafficSecrets,
                 )
             }
         }

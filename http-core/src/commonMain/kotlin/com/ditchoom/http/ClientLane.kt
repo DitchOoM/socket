@@ -19,6 +19,7 @@ public sealed interface LaneStart {
  * (`:http`) are written once against this. A version module implements it and runs `HttpClientContract`; the build fails for one that does not.
  */
 @ExperimentalHttpApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface ClientLane {
     /** The version this connection speaks. */
     public val version: HttpVersion

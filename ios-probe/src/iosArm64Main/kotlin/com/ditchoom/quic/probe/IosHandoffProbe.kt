@@ -397,7 +397,7 @@ object IosHandoffProbe {
                     statusLine = "no host — launch with -host <ip>[,<ip>]"
                     return
                 }
-                is WalkTargetsParse.Parsed -> parsed.targets.copy(pinned = WalkTargets.radios(pinned))
+                is WalkTargetsParse.Parsed -> WalkTargets(parsed.targets.first, parsed.targets.rest, WalkTargets.radios(pinned))
             }
         // A previous run is never deleted here: it moves under previous/<stamp>/ until pull.sh
         // collects it. Tapping Start used to delete the log, and the trace files would have been
@@ -587,7 +587,9 @@ object IosHandoffProbe {
                                 probe.trace.value = connection.sink
                                 // Tee: the lane's ring keeps the cross-connection tail its watchdog needs, the
                                 // file keeps this connection's own replayable trace. The qlog rides along.
-                                connection.copy(
+                                QuicConnectionCapture(
+                                    qlog = connection.qlog,
+                                    trafficSecrets = connection.trafficSecrets,
                                     sink =
                                         TraceSink { event ->
                                             probe.ring.emit(event)

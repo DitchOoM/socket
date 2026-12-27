@@ -9,6 +9,7 @@ import com.ditchoom.sansio.Fields
  * allocates nothing even for names it does not know.
  */
 @ExperimentalHttpApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface NamedFields : Fields {
     /** Whether the name at [index] is [name], compared without case. */
     public fun nameIs(

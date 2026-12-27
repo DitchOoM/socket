@@ -51,7 +51,8 @@ class TraceBudgetTests {
 
     @Test
     fun anOverrideChangesTheCeilingAndNothingElse() {
-        val overridden = TraceBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1).copy(bytes = 2000.MiB)
+        val planned = TraceBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1)
+        val overridden = TraceBudget(2000.MiB, planned.plannedExchanges, planned.lanes)
 
         assertEquals(2000L, overridden.bytes.inWholeMiB)
         assertEquals(1_080_000L, overridden.plannedExchanges)

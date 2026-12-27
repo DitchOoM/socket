@@ -33,6 +33,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.sansio.Fields
+import com.ditchoom.transport.InternalSocketApi
 import kotlin.time.Duration
 
 /**
@@ -45,6 +46,7 @@ import kotlin.time.Duration
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalSocketApi::class)
 public interface Http3ServerExchange : ServerExchange {
     /** The request's `:scheme`. */
     public val scheme: Scheme
@@ -59,6 +61,7 @@ public interface Http3ServerExchange : ServerExchange {
 /** The exchange a handler is called with: the request stream's request and response, under the shared lane's verbs. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
+@OptIn(InternalSocketApi::class)
 internal class H3ServerExchange(
     private val http3Request: Http3ServerRequest,
     internal val response: Http3ServerResponse,

@@ -114,7 +114,7 @@ class OsNetWatchTests {
         assertEquals(Duration.ZERO, signals.networkChangedAt)
 
         now = 5.seconds
-        val addressesOnly = registered.copy(links = OsNetworkFixtures.wifiNoGlobalV6.links)
+        val addressesOnly = OsNetworkFacts(registered.state, registered.cellular, OsNetworkFixtures.wifiNoGlobalV6.links)
         source.reading = readingOf(addressesOnly)
         watch.sample(addressesOnly.state.toNetworkState())
         assertEquals(2, recording.lines.size, "the address change is still recorded: ${recording.lines}")

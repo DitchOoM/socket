@@ -23,6 +23,8 @@ import kotlin.coroutines.CoroutineContext
  *    for an event or the machine's own deadline instead of offering them again at once, so a hold on a full outlet needs a deadline.
  * 5. Time is an argument: deadlines are [Next.wakeAt] and the `now` of the next call. Any inbound byte is proof of life.
  * 6. Nothing allocates per byte, per frame, per turn or per operation in steady state.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (every protocol has its own machine), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalSansIoApi
 @MustUseReturnValues
@@ -54,7 +56,11 @@ public interface Machine {
     )
 }
 
-/** The bytes offered to [Machine.onBytes]. */
+/**
+ * The bytes offered to [Machine.onBytes].
+ *
+ * A protocol author or a test kit on top of this library implements this interface (a protocol that reads bytes in place), so it is open to implementers with no opt-in; a member added later has a default body.
+ */
 @ExperimentalSansIoApi
 @MustUseReturnValues
 public interface Inlet {
@@ -77,6 +83,36 @@ public interface Inlet {
         length: Int,
         credit: Credit,
     ): ByteSegments
+
+    /**
+     * As [keep] with a [credit], for a flow whose reader may stand still while others go on: a host that is short of memory may move the
+     * bytes of such a reader ([backlog]) together, so they do not keep what the others were sent. It answers the first of the [length]
+     * bytes, at least one and as many as it says ([ByteSegments.size]), and [bytes] stands behind them: ask again for the rest.
+     */
+    @InternalSansIoApi
+    public fun keep(
+        length: Int,
+        credit: Credit,
+        backlog: Backlog,
+    ): ByteSegments = keep(length, credit)
+
+    /**
+     * Takes up to [length] bytes of a flow whose reader has many pieces before it and which come in very small ones, and answers how many: they
+     * lie with those taken before and are one piece once [Backlog.isDue] says so ([Backlog.handUp]), or the machine has another to keep. 0 when
+     * the host takes none: then [keep] them.
+     */
+    @InternalSansIoApi
+    public fun gather(
+        length: Int,
+        backlog: Backlog,
+    ): Int = 0
+
+    /**
+     * As [keep], for a reader outside the machine that takes piece by piece: a host may read no more while too many of them are unread.
+     * Not for pieces the machine itself collects until more has come.
+     */
+    @InternalSansIoApi
+    public fun keepForReader(length: Int): ByteSegments = keep(length)
 
     /**
      * The lent bytes from index [from] until [to] of [bytes] are a secret (what a server sent to sign in with): a recording has `x` in
@@ -110,7 +146,11 @@ public interface Inlet {
     }
 }
 
-/** Where [Machine.onFlush] writes. */
+/**
+ * Where [Machine.onFlush] writes.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (a protocol that lends its output), so it is open to implementers with no opt-in; a member added later has a default body.
+ */
 @ExperimentalSansIoApi
 public interface Outlet {
     /**
@@ -175,7 +215,11 @@ public fun interface Carrier {
     ): Machine
 }
 
-/** The one clock a transport's pump reads. Readings are monotonic and never negative. */
+/**
+ * The one clock a transport's pump reads. Readings are monotonic and never negative.
+ *
+ * An app implements this interface (its own time source, a held clock in its tests), so it is open to implementers with no opt-in; a member added later has a default body.
+ */
 @ExperimentalSansIoApi
 public interface Clock {
     public fun now(): Nanos

@@ -37,6 +37,7 @@ import kotlin.time.Duration
  * code space for ending the channel.
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalIoApi::class)
 interface MessageChannel<K, in C : StreamCode> :
     MessageIn<K>,
     MessageOut<K> {
@@ -60,6 +61,7 @@ interface MessageChannel<K, in C : StreamCode> :
  * Write ownership: the caller's buffer is borrowed for the call; its position is where it was before.
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalIoApi::class)
 interface LossyChannel {
     /** The channel's label, as the peer opened it with. */
     val label: String
@@ -90,6 +92,7 @@ interface LossyChannel {
  * (the channel) with a code.
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalIoApi::class)
 interface ResettableBidiStream<in C : StreamCode> :
     BidiStream,
     ResettableSendStream<C>

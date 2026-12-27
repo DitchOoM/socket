@@ -11,6 +11,7 @@ import com.ditchoom.sansio.Put
  * lent it. Each version's machine implements it (HTTP/1.1 adds its framing and persistence).
  */
 @ExperimentalHttpApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface ReceivedHead {
     public val status: Status
 
@@ -31,6 +32,8 @@ public interface ReceivedHead {
  * Calls arrive in order: [head] for each interim (1xx) response and then the final one, [piece] for each run of the
  * final response's content, [ended] once, last. [H] is the head type the version lends: a consumer of
  * `ResponseEvents<ReceivedHead>` serves every version.
+ *
+ * A protocol author or a test kit on top of this library implements this interface (a protocol that takes over the connection after a response), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalHttpApi
 public interface ResponseEvents<in H : ReceivedHead> {
@@ -101,6 +104,7 @@ public fun interface MessageContent {
 
 /** Where [MessageContent.writeTo] offers the content. The connection frames it as its version does. */
 @ExperimentalHttpApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface ContentOutlet {
     /**
      * Takes the sealed bytes [piece], position to limit. [Put.Taken] passes them to the connection; [Put.Full] changes

@@ -1,6 +1,7 @@
 package com.ditchoom.io.chunk
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Value
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -53,7 +54,8 @@ interface WriteTally {
 
 /** What a [CountingTally] counted, at one moment. */
 @InternalIoApi
-data class TallySnapshot(
+@Value
+class TallySnapshot(
     val writeCalls: Long,
     /** Buffers the callers handed over, summed over their calls. */
     val buffersWritten: Long,

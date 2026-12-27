@@ -102,6 +102,7 @@ class CompressedAnswerH3Test : CompressedAnswerSuite() {
         }
 
     /** One connection whose streams the test answers. */
+    @OptIn(InternalSocketApi::class)
     private class Streams(
         private val test: TestScope,
     ) : QuicEngine {

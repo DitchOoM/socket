@@ -56,9 +56,12 @@ sealed interface DescriptorLimit {
 @InternalIoApi
 sealed interface DescriptorErrno {
     /** The error was a full descriptor table; [exhaustion] carries the limit read when it was mapped. */
-    data class Exhausted(
-        val exhaustion: DescriptorExhaustion,
-    ) : DescriptorErrno
+    @Value
+    class Exhausted
+        @InternalIoApi
+        constructor(
+            val exhaustion: DescriptorExhaustion,
+        ) : DescriptorErrno
 
     /** Any other error. */
     data object Other : DescriptorErrno

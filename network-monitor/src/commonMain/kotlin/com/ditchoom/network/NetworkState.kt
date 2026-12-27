@@ -148,7 +148,8 @@ sealed interface BlockReason {
  * A consumer needing confirmed reachability checks [resolution] **once** and picks its own policy
  * otherwise, instead of discovering at runtime that [InternetAccess.Unobserved] is all it will ever get.
  */
-data class MonitorCapability(
+@Value
+class MonitorCapability(
     /** Whether transitions are pushed by the platform or discovered by polling. */
     val mechanism: MonitorMechanism,
     /** Which rungs of the link → route → internet ladder this monitor can ever report. */

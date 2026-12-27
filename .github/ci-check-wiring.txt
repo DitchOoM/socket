@@ -5,6 +5,8 @@ Ownership names (OwnershipNamesCheck) | source-checks.yaml | source-checks | Own
 Internal exceptions (InternalThrowablesCheck) | source-checks.yaml | source-checks | InternalThrowablesCheck
 Names of losses (LossKindNamesCheck) | source-checks.yaml | source-checks | LossKindNamesCheck
 JDK 17 launcher exclude lists (Jdk17LauncherExcludesCheck) | source-checks.yaml | source-checks | Jdk17LauncherExcludesCheck
+Open interfaces of the QUIC API (ClosedInterfacesCheck) | source-checks.yaml | source-checks | ClosedInterfacesCheck
+Public classes without a generated copy (NoDataCopyCheck) | source-checks.yaml | source-checks | NoDataCopyCheck
 Seven defaults (CoreDefaultsCheck, all rules) | source-checks.yaml | source-checks | scripts/CoreDefaultsCheck.java --rules=all
 Self-tests of the Java checks (--selftest) | source-checks.yaml | source-checks | --selftest
 Seven defaults again, beside the build | build-linux.yaml | checks-tests | scripts/CoreDefaultsCheck.java --rules=all

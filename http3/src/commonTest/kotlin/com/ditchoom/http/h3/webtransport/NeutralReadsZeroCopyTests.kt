@@ -108,6 +108,7 @@ class NeutralReadsZeroCopyTests {
 
     private fun End.asRead(): ScopedRead.NoData = ScopedRead.End.PeerFinished
 
+    @OptIn(com.ditchoom.transport.InternalSocketApi::class)
     private fun neutral(stream: HoldsOneBuffer): com.ditchoom.webtransport.WebTransportReceiveStream {
         val core = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
         val adopted = (core.streams.adopt(RawStream.ReceiveOnly(stream)) as StreamAdoption.Adopted).stream

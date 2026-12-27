@@ -20,7 +20,8 @@ import com.ditchoom.transport.Liveness as TransportLiveness
  * `UdpChannel` choke point, one module downstream. Byte order of [hi]/[lo] is unspecified (a path is only ever
  * compared, never reconstructed), mirroring the source type.
  */
-data class TracePath(
+@Value
+class TracePath(
     val family: IpFamily,
     val port: Int,
     val hi: Long,
@@ -33,7 +34,8 @@ data class TracePath(
  * the trace model has no compile dependency on the quiche backend; the recorder maps
  * `QuicPathStats → TracePathStats` at its `stats()` choke point.
  */
-data class TracePathStats(
+@Value
+class TracePathStats(
     /** Raw `validation_state` (ssize_t) — quiche's path validation progress. */
     val validationState: Long,
     /** Whether this path is active. */

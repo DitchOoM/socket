@@ -3,7 +3,11 @@ package com.ditchoom.http.client
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.api.HttpResult
 
-/** A codec that adds verbs of its own to a client ([HttpClient.withCodec], [HttpOrigin.withCodec]): `JsonCodec` of `:http-json`, or your own. */
+/**
+ * A codec that adds verbs of its own to a client ([HttpClient.withCodec], [HttpOrigin.withCodec]): `JsonCodec` of `:http-json`, or your own.
+ *
+ * An app implements this interface (how its own type is read and written), so it is open to implementers with no opt-in; a member added later has a default body.
+ */
 @ExperimentalHttpApi
 public interface HttpCodec
 

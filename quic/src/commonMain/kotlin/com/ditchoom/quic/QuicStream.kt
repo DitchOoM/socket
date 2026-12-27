@@ -117,6 +117,9 @@ interface QuicSendStream : ResettableSendStream<QuicAppErrorCode> {
  * Blocking in [onBytes] holds the stream back, not the network: the stream reads nothing more until [onBytes] returns,
  * so its flow-control window stays shut and the peer can send only what the window already allows. It also holds the
  * connection's handler lane, so the connection's other handlers wait; handlers of other connections do not.
+ *
+ * An app implements this interface, so it is open to implementers with no opt-in: it is a callback the library calls, and a member added
+ * later has a default body.
  */
 interface QuicStreamReceiver {
     /**
@@ -214,6 +217,7 @@ interface QuicReceiveStream :
  * A unidirectional stream is only its side: [QuicSendStream] is a [ByteOut], [QuicReceiveStream] a [ByteIn].
  */
 @OptIn(InternalIoApi::class)
+@SubclassOptInRequired(InternalSocketApi::class)
 interface QuicStream :
     QuicIncomingStream,
     BidiStream,

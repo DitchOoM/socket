@@ -7,6 +7,7 @@ import com.ditchoom.outcome.End
  * nothing about resetting or stopping: that is [S]'s own, through [ResettableSendStream] and [StoppableReceiveStream].
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalIoApi::class)
 interface BidiStreams<out S> {
     /**
      * Opens a stream, waiting at the peer's stream limit as [wait] allows. A bound that passes opens nothing: unlike a
@@ -42,6 +43,7 @@ interface BidiStreams<out S> {
  * implement only [BidiStreams]. The bounds are the direction: what is opened can only be written, what is accepted can only be read.
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalIoApi::class)
 interface UniStreams<out Out : SendStream, out In : ReceiveStream> {
     /** Opens a send-only stream, waiting at the peer's unidirectional limit as [wait] allows (see [BidiStreams.open]). */
     suspend fun openUni(wait: Deadline = Deadline.UntilClosed): StreamOpen<Out>

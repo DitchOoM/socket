@@ -6,6 +6,7 @@ import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * A **connected** UDP socket (`connect()`ed to one peer): the one-peer [Datagrams]. What [UdpSocket.connect] returns.
@@ -21,6 +22,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
  * [localAddress] is the typed maybe-known [LocalAddress]: getsockname failing does not invalidate a usable connected socket.
  */
 @ExperimentalDatagramApi
+@SubclassOptInRequired(InternalSocketApi::class)
 interface OnePeerDatagramChannel : Datagrams.OnePeer {
     /** The local endpoint, when the transport surfaces one. */
     val localAddress: LocalAddress
@@ -46,6 +48,7 @@ interface OnePeerDatagramChannel : Datagrams.OnePeer {
  * `resetForRead()` in between.
  */
 @ExperimentalDatagramApi
+@SubclassOptInRequired(InternalSocketApi::class)
 interface AnyPeerDatagramChannel : Datagrams.AnyPeer {
     /** The bound local endpoint (for ICE local-candidate gathering). Non-null by construction. */
     val localAddress: SocketAddress

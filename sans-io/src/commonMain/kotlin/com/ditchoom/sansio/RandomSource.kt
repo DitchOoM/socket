@@ -8,6 +8,7 @@ import com.ditchoom.buffer.WriteBuffer
  * keeps each value drawn ([RandomUsed]) so a replay draws the same ones.
  */
 @ExperimentalSansIoApi
+@SubclassOptInRequired(InternalSansIoApi::class)
 public interface RandomSource {
     /** 32 random bits. */
     public fun nextInt(): Int

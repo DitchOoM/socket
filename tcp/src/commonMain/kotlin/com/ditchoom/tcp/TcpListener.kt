@@ -60,6 +60,7 @@ class Accept internal constructor(
  * The server belongs to the owner that bound it: that owner's shutdown stops it accepting and ends the connections it owns.
  */
 @IoDsl
+@SubclassOptInRequired(InternalSocketApi::class)
 interface TcpListener {
     /** The port bound: the one asked for, or the one the system picked for port 0. */
     val port: Port

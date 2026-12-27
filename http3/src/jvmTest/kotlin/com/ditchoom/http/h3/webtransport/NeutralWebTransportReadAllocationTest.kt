@@ -137,6 +137,7 @@ class NeutralWebTransportReadAllocationTest {
             )
         }
 
+    @OptIn(com.ditchoom.transport.InternalSocketApi::class)
     private fun neutralOver(rich: WebTransportReceiveStream): com.ditchoom.webtransport.WebTransportReceiveStream {
         val reads = NeutralReads(rich)
         return object : com.ditchoom.webtransport.WebTransportReceiveStream {

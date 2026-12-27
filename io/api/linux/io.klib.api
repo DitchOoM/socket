@@ -538,6 +538,7 @@ abstract interface com.ditchoom.io.chunk/ChunkReads { // com.ditchoom.io.chunk/C
     open fun handOver(com.ditchoom.buffer/ReadBuffer): com.ditchoom.buffer.pool/ByteSegments? // com.ditchoom.io.chunk/ChunkReads.handOver|handOver(com.ditchoom.buffer.ReadBuffer){}[0]
     open fun late(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io.chunk/ChunkReads.late|late(){}[0]
     open fun left() // com.ditchoom.io.chunk/ChunkReads.left|left(){}[0]
+    open fun look(): kotlin/Any // com.ditchoom.io.chunk/ChunkReads.look|look(){}[0]
     open fun now(): kotlin/Any // com.ditchoom.io.chunk/ChunkReads.now|now(){}[0]
     open fun owesTurn(): kotlin/Boolean // com.ditchoom.io.chunk/ChunkReads.owesTurn|owesTurn(){}[0]
     open fun placing(com.ditchoom.io.decode/LoopFrameAsk?) // com.ditchoom.io.chunk/ChunkReads.placing|placing(com.ditchoom.io.decode.LoopFrameAsk?){}[0]
@@ -1498,9 +1499,6 @@ sealed interface com.ditchoom.io.datagram/GrantedSocketBuffers { // com.ditchoom
         final val send // com.ditchoom.io.datagram/GrantedSocketBuffers.Granted.send|{}send[0]
             final fun <get-send>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.datagram/GrantedSocketBuffers.Granted.send.<get-send>|<get-send>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.datagram/GrantedSocketBuffers.Granted.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.datagram/GrantedSocketBuffers.Granted.component2|component2(){}[0]
-        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.io.datagram/GrantedSocketBuffers.Granted // com.ditchoom.io.datagram/GrantedSocketBuffers.Granted.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/GrantedSocketBuffers.Granted.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/GrantedSocketBuffers.Granted.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.datagram/GrantedSocketBuffers.Granted.toString|toString(){}[0]
@@ -1910,8 +1908,6 @@ sealed interface com.ditchoom.io/DescriptorErrno { // com.ditchoom.io/Descriptor
         final val exhaustion // com.ditchoom.io/DescriptorErrno.Exhausted.exhaustion|{}exhaustion[0]
             final fun <get-exhaustion>(): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.io/DescriptorErrno.Exhausted.exhaustion.<get-exhaustion>|<get-exhaustion>(){}[0]
 
-        final fun component1(): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.io/DescriptorErrno.Exhausted.component1|component1(){}[0]
-        final fun copy(com.ditchoom.io/DescriptorExhaustion = ...): com.ditchoom.io/DescriptorErrno.Exhausted // com.ditchoom.io/DescriptorErrno.Exhausted.copy|copy(com.ditchoom.io.DescriptorExhaustion){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/DescriptorErrno.Exhausted.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/DescriptorErrno.Exhausted.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/DescriptorErrno.Exhausted.toString|toString(){}[0]
@@ -2237,6 +2233,8 @@ abstract class com.ditchoom.io/ScopedReads { // com.ditchoom.io/ScopedReads|null
         abstract fun <get-decoded>(): kotlin/Any? // com.ditchoom.io/ScopedReads.decoded.<get-decoded>|<get-decoded>(){}[0]
     abstract val lent // com.ditchoom.io/ScopedReads.lent|{}lent[0]
         abstract fun <get-lent>(): com.ditchoom.io/Lent // com.ditchoom.io/ScopedReads.lent.<get-lent>|<get-lent>(){}[0]
+    open val keepsIn // com.ditchoom.io/ScopedReads.keepsIn|{}keepsIn[0]
+        open fun <get-keepsIn>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io/ScopedReads.keepsIn.<get-keepsIn>|<get-keepsIn>(){}[0]
 
     abstract fun <#A1: com.ditchoom.buffer.codec/Decoder<*> & com.ditchoom.buffer.codec/FrameDetector> frameNow(#A1, com.ditchoom.buffer/ByteCount): kotlin/Any // com.ditchoom.io/ScopedReads.frameNow|frameNow(0:0;com.ditchoom.buffer.ByteCount){0§<com.ditchoom.buffer.codec.Decoder<*>&com.ditchoom.buffer.codec.FrameDetector>}[0]
     abstract fun blockThrew() // com.ditchoom.io/ScopedReads.blockThrew|blockThrew(){}[0]
@@ -2507,15 +2505,6 @@ final class com.ditchoom.io.chunk/TallySnapshot { // com.ditchoom.io.chunk/Tally
     final val writeCalls // com.ditchoom.io.chunk/TallySnapshot.writeCalls|{}writeCalls[0]
         final fun <get-writeCalls>(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.writeCalls.<get-writeCalls>|<get-writeCalls>(){}[0]
 
-    final fun component1(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component1|component1(){}[0]
-    final fun component2(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component2|component2(){}[0]
-    final fun component3(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component3|component3(){}[0]
-    final fun component4(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component4|component4(){}[0]
-    final fun component5(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component5|component5(){}[0]
-    final fun component6(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component6|component6(){}[0]
-    final fun component7(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component7|component7(){}[0]
-    final fun component8(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component8|component8(){}[0]
-    final fun copy(kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.io.chunk/TallySnapshot // com.ditchoom.io.chunk/TallySnapshot.copy|copy(kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.chunk/TallySnapshot.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io.chunk/TallySnapshot.hashCode|hashCode(){}[0]
     final fun toJson(): kotlin/String // com.ditchoom.io.chunk/TallySnapshot.toJson|toJson(){}[0]
@@ -3344,9 +3333,11 @@ final class com.ditchoom.io/Clocks { // com.ditchoom.io/Clocks|null[0]
     }
 }
 
-final class com.ditchoom.io/DecodeRejected : com.ditchoom.outcome/Rejected { // com.ditchoom.io/DecodeRejected|null[0]
+final class com.ditchoom.io/DecodeRejected : com.ditchoom.outcome/Failure { // com.ditchoom.io/DecodeRejected|null[0]
     constructor <init>(kotlin/Exception) // com.ditchoom.io/DecodeRejected.<init>|<init>(kotlin.Exception){}[0]
 
+    final val kind // com.ditchoom.io/DecodeRejected.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.io/DecodeRejected.kind.<get-kind>|<get-kind>(){}[0]
     final val thrown // com.ditchoom.io/DecodeRejected.thrown|{}thrown[0]
         final fun <get-thrown>(): kotlin/Exception // com.ditchoom.io/DecodeRejected.thrown.<get-thrown>|<get-thrown>(){}[0]
 
@@ -3378,9 +3369,6 @@ final class com.ditchoom.io/DescriptorLimits { // com.ditchoom.io/DescriptorLimi
     final val soft // com.ditchoom.io/DescriptorLimits.soft|{}soft[0]
         final fun <get-soft>(): com.ditchoom.io/DescriptorLimit // com.ditchoom.io/DescriptorLimits.soft.<get-soft>|<get-soft>(){}[0]
 
-    final fun component1(): com.ditchoom.io/DescriptorLimit // com.ditchoom.io/DescriptorLimits.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.io/DescriptorCeiling // com.ditchoom.io/DescriptorLimits.component2|component2(){}[0]
-    final fun copy(com.ditchoom.io/DescriptorLimit = ..., com.ditchoom.io/DescriptorCeiling = ...): com.ditchoom.io/DescriptorLimits // com.ditchoom.io/DescriptorLimits.copy|copy(com.ditchoom.io.DescriptorLimit;com.ditchoom.io.DescriptorCeiling){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/DescriptorLimits.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io/DescriptorLimits.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.io/DescriptorLimits.toString|toString(){}[0]
@@ -3709,6 +3697,8 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
         final fun <get-framesDecodedAtArrival>(): kotlin/Long // com.ditchoom.io/ChunkedReads.framesDecodedAtArrival.<get-framesDecodedAtArrival>|<get-framesDecodedAtArrival>(){}[0]
     final val framesDecodedByReader // com.ditchoom.io/ChunkedReads.framesDecodedByReader|{}framesDecodedByReader[0]
         final fun <get-framesDecodedByReader>(): kotlin/Long // com.ditchoom.io/ChunkedReads.framesDecodedByReader.<get-framesDecodedByReader>|<get-framesDecodedByReader>(){}[0]
+    final val keepsIn // com.ditchoom.io/ChunkedReads.keepsIn|{}keepsIn[0]
+        final fun <get-keepsIn>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io/ChunkedReads.keepsIn.<get-keepsIn>|<get-keepsIn>(){}[0]
     final val lent // com.ditchoom.io/ChunkedReads.lent|{}lent[0]
         final fun <get-lent>(): com.ditchoom.io/Lent // com.ditchoom.io/ChunkedReads.lent.<get-lent>|<get-lent>(){}[0]
     final val ourSide // com.ditchoom.io/ChunkedReads.ourSide|{}ourSide[0]
@@ -3777,12 +3767,18 @@ sealed class com.ditchoom.io/Spin : com.ditchoom.outcome/End.Violated { // com.d
         open fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.io/Spin.code.<get-code>|<get-code>(){}[0]
     open val evidence // com.ditchoom.io/Spin.evidence|{}evidence[0]
         open fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.io/Spin.evidence.<get-evidence>|<get-evidence>(){}[0]
+    open val kind // com.ditchoom.io/Spin.kind|{}kind[0]
+        open fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.io/Spin.kind.<get-kind>|<get-kind>(){}[0]
     open val path // com.ditchoom.io/Spin.path|{}path[0]
         open fun <get-path>(): kotlin/String // com.ditchoom.io/Spin.path.<get-path>|<get-path>(){}[0]
     open val spec // com.ditchoom.io/Spin.spec|{}spec[0]
         open fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.io/Spin.spec.<get-spec>|<get-spec>(){}[0]
 
     open fun toString(): kotlin/String // com.ditchoom.io/Spin.toString|toString(){}[0]
+}
+
+final object com.ditchoom.io.chunk/KeptMemory { // com.ditchoom.io.chunk/KeptMemory|null[0]
+    final fun linkFor(kotlin/Long, kotlin/Int, kotlin/Long): kotlin/Long // com.ditchoom.io.chunk/KeptMemory.linkFor|linkFor(kotlin.Long;kotlin.Int;kotlin.Long){}[0]
 }
 
 final object com.ditchoom.io.chunk/NotNow // com.ditchoom.io.chunk/NotNow|null[0]
@@ -3881,7 +3877,10 @@ final object com.ditchoom.io/NoCode : com.ditchoom.io/StreamCode { // com.ditcho
 
 final object com.ditchoom.io/NullAnswer // com.ditchoom.io/NullAnswer|null[0]
 
-final object com.ditchoom.io/PartAlreadyRead : com.ditchoom.outcome/Rejected { // com.ditchoom.io/PartAlreadyRead|null[0]
+final object com.ditchoom.io/PartAlreadyRead : com.ditchoom.outcome/Failure { // com.ditchoom.io/PartAlreadyRead|null[0]
+    final val kind // com.ditchoom.io/PartAlreadyRead.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.io/PartAlreadyRead.kind.<get-kind>|<get-kind>(){}[0]
+
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/PartAlreadyRead.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io/PartAlreadyRead.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.io/PartAlreadyRead.toString|toString(){}[0]
@@ -3892,6 +3891,8 @@ final const val com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW // com.ditchoom.i
 
 final val com.ditchoom.io.chunk/Leases // com.ditchoom.io.chunk/Leases|{}Leases[0]
     final fun <get-Leases>(): com.ditchoom.io.chunk/LeaseTable // com.ditchoom.io.chunk/Leases.<get-Leases>|<get-Leases>(){}[0]
+final val com.ditchoom.io.datagram/kind // com.ditchoom.io.datagram/kind|@com.ditchoom.io.datagram.DatagramRefusal{}kind[0]
+    final fun (com.ditchoom.io.datagram/DatagramRefusal).<get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.io.datagram/kind.<get-kind>|<get-kind>@com.ditchoom.io.datagram.DatagramRefusal(){}[0]
 final val com.ditchoom.io.decode/threadAllocationMeasured // com.ditchoom.io.decode/threadAllocationMeasured|{}threadAllocationMeasured[0]
     final fun <get-threadAllocationMeasured>(): kotlin/Boolean // com.ditchoom.io.decode/threadAllocationMeasured.<get-threadAllocationMeasured>|<get-threadAllocationMeasured>(){}[0]
 

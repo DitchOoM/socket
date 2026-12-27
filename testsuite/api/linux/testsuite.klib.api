@@ -339,9 +339,6 @@ final class com.ditchoom.testsuite.harness/HarnessEndpoint { // com.ditchoom.tes
     final val port // com.ditchoom.testsuite.harness/HarnessEndpoint.port|{}port[0]
         final fun <get-port>(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessEndpoint.port.<get-port>|<get-port>(){}[0]
 
-    final fun component1(): kotlin/String // com.ditchoom.testsuite.harness/HarnessEndpoint.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessEndpoint.component2|component2(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/Int = ...): com.ditchoom.testsuite.harness/HarnessEndpoint // com.ditchoom.testsuite.harness/HarnessEndpoint.copy|copy(kotlin.String;kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/HarnessEndpoint.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessEndpoint.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.testsuite.harness/HarnessEndpoint.toString|toString(){}[0]
@@ -396,16 +393,11 @@ final class com.ditchoom.testsuite.harness/HarnessUnavailable : kotlin/IllegalSt
 }
 
 final class com.ditchoom.testsuite.harness/LegStats { // com.ditchoom.testsuite.harness/LegStats|null[0]
-    constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.testsuite.harness/LegStats.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
-
     final val delivered // com.ditchoom.testsuite.harness/LegStats.delivered|{}delivered[0]
         final fun <get-delivered>(): kotlin/Int // com.ditchoom.testsuite.harness/LegStats.delivered.<get-delivered>|<get-delivered>(){}[0]
     final val dropped // com.ditchoom.testsuite.harness/LegStats.dropped|{}dropped[0]
         final fun <get-dropped>(): kotlin/Int // com.ditchoom.testsuite.harness/LegStats.dropped.<get-dropped>|<get-dropped>(){}[0]
 
-    final fun component1(): kotlin/Int // com.ditchoom.testsuite.harness/LegStats.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // com.ditchoom.testsuite.harness/LegStats.component2|component2(){}[0]
-    final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.testsuite.harness/LegStats // com.ditchoom.testsuite.harness/LegStats.copy|copy(kotlin.Int;kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/LegStats.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/LegStats.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.testsuite.harness/LegStats.toString|toString(){}[0]
@@ -432,16 +424,11 @@ final class com.ditchoom.testsuite.harness/NetworkHarnessScope { // com.ditchoom
 }
 
 final class com.ditchoom.testsuite.harness/RelayStats { // com.ditchoom.testsuite.harness/RelayStats|null[0]
-    constructor <init>(com.ditchoom.testsuite.harness/LegStats, com.ditchoom.testsuite.harness/LegStats) // com.ditchoom.testsuite.harness/RelayStats.<init>|<init>(com.ditchoom.testsuite.harness.LegStats;com.ditchoom.testsuite.harness.LegStats){}[0]
-
     final val clientToServer // com.ditchoom.testsuite.harness/RelayStats.clientToServer|{}clientToServer[0]
         final fun <get-clientToServer>(): com.ditchoom.testsuite.harness/LegStats // com.ditchoom.testsuite.harness/RelayStats.clientToServer.<get-clientToServer>|<get-clientToServer>(){}[0]
     final val serverToClient // com.ditchoom.testsuite.harness/RelayStats.serverToClient|{}serverToClient[0]
         final fun <get-serverToClient>(): com.ditchoom.testsuite.harness/LegStats // com.ditchoom.testsuite.harness/RelayStats.serverToClient.<get-serverToClient>|<get-serverToClient>(){}[0]
 
-    final fun component1(): com.ditchoom.testsuite.harness/LegStats // com.ditchoom.testsuite.harness/RelayStats.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.testsuite.harness/LegStats // com.ditchoom.testsuite.harness/RelayStats.component2|component2(){}[0]
-    final fun copy(com.ditchoom.testsuite.harness/LegStats = ..., com.ditchoom.testsuite.harness/LegStats = ...): com.ditchoom.testsuite.harness/RelayStats // com.ditchoom.testsuite.harness/RelayStats.copy|copy(com.ditchoom.testsuite.harness.LegStats;com.ditchoom.testsuite.harness.LegStats){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/RelayStats.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/RelayStats.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.testsuite.harness/RelayStats.toString|toString(){}[0]
@@ -474,12 +461,6 @@ final class com.ditchoom.testsuite.harness/ToxiproxyPorts { // com.ditchoom.test
     final val tls // com.ditchoom.testsuite.harness/ToxiproxyPorts.tls|{}tls[0]
         final fun <get-tls>(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.tls.<get-tls>|<get-tls>(){}[0]
 
-    final fun component1(): kotlin/String // com.ditchoom.testsuite.harness/ToxiproxyPorts.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.component2|component2(){}[0]
-    final fun component3(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.component3|component3(){}[0]
-    final fun component4(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.component4|component4(){}[0]
-    final fun component5(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.component5|component5(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.testsuite.harness/ToxiproxyPorts // com.ditchoom.testsuite.harness/ToxiproxyPorts.copy|copy(kotlin.String;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/ToxiproxyPorts.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.testsuite.harness/ToxiproxyPorts.toString|toString(){}[0]
@@ -505,10 +486,6 @@ final class com.ditchoom.testsuite.harness/UdpToxiPorts { // com.ditchoom.testsu
     final val host // com.ditchoom.testsuite.harness/UdpToxiPorts.host|{}host[0]
         final fun <get-host>(): kotlin/String // com.ditchoom.testsuite.harness/UdpToxiPorts.host.<get-host>|<get-host>(){}[0]
 
-    final fun component1(): kotlin/String // com.ditchoom.testsuite.harness/UdpToxiPorts.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // com.ditchoom.testsuite.harness/UdpToxiPorts.component2|component2(){}[0]
-    final fun component3(): kotlin/Int // com.ditchoom.testsuite.harness/UdpToxiPorts.component3|component3(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.testsuite.harness/UdpToxiPorts // com.ditchoom.testsuite.harness/UdpToxiPorts.copy|copy(kotlin.String;kotlin.Int;kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/UdpToxiPorts.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/UdpToxiPorts.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.testsuite.harness/UdpToxiPorts.toString|toString(){}[0]

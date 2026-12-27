@@ -86,11 +86,6 @@ public final class com/ditchoom/quic/AcceptRefusal : java/lang/Enum {
 
 public final class com/ditchoom/quic/AcceptRefused : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/AcceptRefusal;Lcom/ditchoom/quic/PathLabel;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Server;
-	public final fun component2 ()Lcom/ditchoom/quic/AcceptRefusal;
-	public final fun component3 ()Lcom/ditchoom/quic/PathLabel;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/AcceptRefusal;Lcom/ditchoom/quic/PathLabel;)Lcom/ditchoom/quic/AcceptRefused;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/AcceptRefused;Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/AcceptRefusal;Lcom/ditchoom/quic/PathLabel;ILjava/lang/Object;)Lcom/ditchoom/quic/AcceptRefused;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Server;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -119,11 +114,6 @@ public final class com/ditchoom/quic/AddressProof : java/lang/Enum {
 
 public final class com/ditchoom/quic/AddressProven : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/AddressProof;Lcom/ditchoom/quic/PathLabel;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Server;
-	public final fun component2 ()Lcom/ditchoom/quic/AddressProof;
-	public final fun component3 ()Lcom/ditchoom/quic/PathLabel;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/AddressProof;Lcom/ditchoom/quic/PathLabel;)Lcom/ditchoom/quic/AddressProven;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/AddressProven;Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/AddressProof;Lcom/ditchoom/quic/PathLabel;ILjava/lang/Object;)Lcom/ditchoom/quic/AddressProven;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Server;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -185,13 +175,6 @@ public final class com/ditchoom/quic/CertificateHashVerification : java/lang/Enu
 
 public final class com/ditchoom/quic/CloseAckState : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/AckInClose;Lcom/ditchoom/quic/PacketNumbers;Lcom/ditchoom/quic/PacketCounts;Ljava/util/List;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/quic/AckInClose;
-	public final fun component3 ()Lcom/ditchoom/quic/PacketNumbers;
-	public final fun component4 ()Lcom/ditchoom/quic/PacketCounts;
-	public final fun component5 ()Ljava/util/List;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/AckInClose;Lcom/ditchoom/quic/PacketNumbers;Lcom/ditchoom/quic/PacketCounts;Ljava/util/List;)Lcom/ditchoom/quic/CloseAckState;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/CloseAckState;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/AckInClose;Lcom/ditchoom/quic/PacketNumbers;Lcom/ditchoom/quic/PacketCounts;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/quic/CloseAckState;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAckInClose ()Lcom/ditchoom/quic/AckInClose;
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
@@ -206,13 +189,6 @@ public final class com/ditchoom/quic/CloseAckState : com/ditchoom/sansio/Fact, c
 
 public final class com/ditchoom/quic/CloseAsked : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicError;Lcom/ditchoom/quic/CloseHow;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/CloseWaits;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/quic/QuicError;
-	public final fun component3 ()Lcom/ditchoom/quic/CloseHow;
-	public final fun component4 ()Lcom/ditchoom/sansio/CloseAsker;
-	public final fun component5 ()Lcom/ditchoom/sansio/CloseWaits;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicError;Lcom/ditchoom/quic/CloseHow;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/CloseWaits;)Lcom/ditchoom/quic/CloseAsked;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/CloseAsked;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicError;Lcom/ditchoom/quic/CloseHow;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/CloseWaits;ILjava/lang/Object;)Lcom/ditchoom/quic/CloseAsked;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -227,11 +203,6 @@ public final class com/ditchoom/quic/CloseAsked : com/ditchoom/sansio/Fact, com/
 
 public final class com/ditchoom/quic/CloseDatagramSent : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Link;JLcom/ditchoom/quic/PathLabel;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2-6dmygjs ()J
-	public final fun component3 ()Lcom/ditchoom/quic/PathLabel;
-	public final fun copy-0iHfmTE (Lcom/ditchoom/sansio/Where$Link;JLcom/ditchoom/quic/PathLabel;)Lcom/ditchoom/quic/CloseDatagramSent;
-	public static synthetic fun copy-0iHfmTE$default (Lcom/ditchoom/quic/CloseDatagramSent;Lcom/ditchoom/sansio/Where$Link;JLcom/ditchoom/quic/PathLabel;ILjava/lang/Object;)Lcom/ditchoom/quic/CloseDatagramSent;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -252,10 +223,6 @@ public final class com/ditchoom/quic/CloseHow : java/lang/Enum {
 
 public final class com/ditchoom/quic/CloseNotSent : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/CloseNotSentWhy;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/quic/CloseNotSentWhy;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/CloseNotSentWhy;)Lcom/ditchoom/quic/CloseNotSent;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/CloseNotSent;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/CloseNotSentWhy;ILjava/lang/Object;)Lcom/ditchoom/quic/CloseNotSent;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -277,12 +244,6 @@ public final class com/ditchoom/quic/CloseNotSentWhy : java/lang/Enum {
 
 public final class com/ditchoom/quic/CloseReceived : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/PeerCloseKind;JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/quic/PeerCloseKind;
-	public final fun component3 ()J
-	public final fun component4-wh_KQjc ()Ljava/lang/String;
-	public final fun copy-VvDUZ8c (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/PeerCloseKind;JLjava/lang/String;)Lcom/ditchoom/quic/CloseReceived;
-	public static synthetic fun copy-VvDUZ8c$default (Lcom/ditchoom/quic/CloseReceived;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/PeerCloseKind;JLjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/CloseReceived;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -307,14 +268,6 @@ public final class com/ditchoom/quic/CloseWent : java/lang/Enum {
 
 public final class com/ditchoom/quic/ConnectionOver : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/CloseWent;JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/quic/CloseWent;
-	public final fun component3-6dmygjs ()J
-	public final fun component4 ()J
-	public final fun component5 ()J
-	public final fun component6 ()J
-	public final fun copy-Busm098 (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/CloseWent;JJJJ)Lcom/ditchoom/quic/ConnectionOver;
-	public static synthetic fun copy-Busm098$default (Lcom/ditchoom/quic/ConnectionOver;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/CloseWent;JJJJILjava/lang/Object;)Lcom/ditchoom/quic/ConnectionOver;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -423,11 +376,6 @@ public final class com/ditchoom/quic/DatagramQueueLength$Made$Ok : com/ditchoom/
 
 public final class com/ditchoom/quic/DatagramReceived : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Link;JLcom/ditchoom/quic/PathLabel;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2-6dmygjs ()J
-	public final fun component3 ()Lcom/ditchoom/quic/PathLabel;
-	public final fun copy-0iHfmTE (Lcom/ditchoom/sansio/Where$Link;JLcom/ditchoom/quic/PathLabel;)Lcom/ditchoom/quic/DatagramReceived;
-	public static synthetic fun copy-0iHfmTE$default (Lcom/ditchoom/quic/DatagramReceived;Lcom/ditchoom/sansio/Where$Link;JLcom/ditchoom/quic/PathLabel;ILjava/lang/Object;)Lcom/ditchoom/quic/DatagramReceived;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -440,11 +388,6 @@ public final class com/ditchoom/quic/DatagramReceived : com/ditchoom/sansio/Fact
 
 public final class com/ditchoom/quic/DatagramSent : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Link;JLcom/ditchoom/quic/PathLabel;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2-6dmygjs ()J
-	public final fun component3 ()Lcom/ditchoom/quic/PathLabel;
-	public final fun copy-0iHfmTE (Lcom/ditchoom/sansio/Where$Link;JLcom/ditchoom/quic/PathLabel;)Lcom/ditchoom/quic/DatagramSent;
-	public static synthetic fun copy-0iHfmTE$default (Lcom/ditchoom/quic/DatagramSent;Lcom/ditchoom/sansio/Where$Link;JLcom/ditchoom/quic/PathLabel;ILjava/lang/Object;)Lcom/ditchoom/quic/DatagramSent;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -527,12 +470,6 @@ public final class com/ditchoom/quic/DropReason : java/lang/Enum {
 
 public final class com/ditchoom/quic/Dropped : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where;Lcom/ditchoom/quic/DropReason;Lcom/ditchoom/buffer/ByteCount;Lcom/ditchoom/quic/PathLabel;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where;
-	public final fun component2 ()Lcom/ditchoom/quic/DropReason;
-	public final fun component3-zP3KSDg ()Lcom/ditchoom/buffer/ByteCount;
-	public final fun component4 ()Lcom/ditchoom/quic/PathLabel;
-	public final fun copy-I8HQYYA (Lcom/ditchoom/sansio/Where;Lcom/ditchoom/quic/DropReason;Lcom/ditchoom/buffer/ByteCount;Lcom/ditchoom/quic/PathLabel;)Lcom/ditchoom/quic/Dropped;
-	public static synthetic fun copy-I8HQYYA$default (Lcom/ditchoom/quic/Dropped;Lcom/ditchoom/sansio/Where;Lcom/ditchoom/quic/DropReason;Lcom/ditchoom/buffer/ByteCount;Lcom/ditchoom/quic/PathLabel;ILjava/lang/Object;)Lcom/ditchoom/quic/Dropped;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
@@ -543,9 +480,10 @@ public final class com/ditchoom/quic/Dropped : com/ditchoom/sansio/Fact, com/dit
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
-public final class com/ditchoom/quic/EarlyDataRefused : com/ditchoom/outcome/Unavailable {
+public final class com/ditchoom/quic/EarlyDataRefused : com/ditchoom/outcome/Failure {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChange ()Lcom/ditchoom/quic/session/QuicEarlyDataChange;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getReason ()Lcom/ditchoom/quic/session/QuicEarlyDataRejection;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -575,10 +513,6 @@ public abstract interface class com/ditchoom/quic/EncodedDatagrams {
 
 public final class com/ditchoom/quic/EndedConnectionLetGo : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Server;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Server;
-	public final fun component2-6dmygjs ()J
-	public final fun copy-IKPSbEI (Lcom/ditchoom/sansio/Where$Server;J)Lcom/ditchoom/quic/EndedConnectionLetGo;
-	public static synthetic fun copy-IKPSbEI$default (Lcom/ditchoom/quic/EndedConnectionLetGo;Lcom/ditchoom/sansio/Where$Server;JILjava/lang/Object;)Lcom/ditchoom/quic/EndedConnectionLetGo;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Server;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -675,11 +609,6 @@ public final class com/ditchoom/quic/HandshakePolicy$UntilClosed : com/ditchoom/
 
 public final class com/ditchoom/quic/HandshakeStepTaken : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/HandshakeMilestone;Lcom/ditchoom/quic/HandshakeWait;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/quic/HandshakeMilestone;
-	public final fun component3 ()Lcom/ditchoom/quic/HandshakeWait;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/HandshakeMilestone;Lcom/ditchoom/quic/HandshakeWait;)Lcom/ditchoom/quic/HandshakeStepTaken;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/HandshakeStepTaken;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/HandshakeMilestone;Lcom/ditchoom/quic/HandshakeWait;ILjava/lang/Object;)Lcom/ditchoom/quic/HandshakeStepTaken;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -869,11 +798,6 @@ public final class com/ditchoom/quic/LinkClass : java/lang/Enum {
 
 public final class com/ditchoom/quic/LossDetected : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;JJ)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()J
-	public final fun component3 ()J
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;JJ)Lcom/ditchoom/quic/LossDetected;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/LossDetected;Lcom/ditchoom/sansio/Where$Link;JJILjava/lang/Object;)Lcom/ditchoom/quic/LossDetected;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -886,10 +810,6 @@ public final class com/ditchoom/quic/LossDetected : com/ditchoom/sansio/Fact, co
 
 public final class com/ditchoom/quic/ManagedMemoryStaged : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/sansio/Where;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/sansio/Where;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/quic/ManagedMemoryStaged;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/ManagedMemoryStaged;Ljava/lang/String;Lcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/quic/ManagedMemoryStaged;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public final fun getFactory ()Ljava/lang/String;
@@ -982,10 +902,6 @@ public final class com/ditchoom/quic/NetworkMonitorSource$Supplied : com/ditchoo
 
 public final class com/ditchoom/quic/NetworkTold : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/NetworkChangeKind;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/quic/NetworkChangeKind;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/NetworkChangeKind;)Lcom/ditchoom/quic/NetworkTold;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/NetworkTold;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/NetworkChangeKind;ILjava/lang/Object;)Lcom/ditchoom/quic/NetworkTold;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -1107,10 +1023,6 @@ public final class com/ditchoom/quic/PathChange$Companion {
 
 public final class com/ditchoom/quic/PathChanged : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (ILcom/ditchoom/sansio/Where;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-aQA4O0M ()I
-	public final fun component2 ()Lcom/ditchoom/sansio/Where;
-	public final fun copy-ntjrzGg (ILcom/ditchoom/sansio/Where;)Lcom/ditchoom/quic/PathChanged;
-	public static synthetic fun copy-ntjrzGg$default (Lcom/ditchoom/quic/PathChanged;ILcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/quic/PathChanged;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
@@ -1121,10 +1033,6 @@ public final class com/ditchoom/quic/PathChanged : com/ditchoom/sansio/Fact, com
 
 public final class com/ditchoom/quic/PathFailed : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (ILcom/ditchoom/sansio/Where;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-7OgP4EM ()I
-	public final fun component2 ()Lcom/ditchoom/sansio/Where;
-	public final fun copy-ijSJv1I (ILcom/ditchoom/sansio/Where;)Lcom/ditchoom/quic/PathFailed;
-	public static synthetic fun copy-ijSJv1I$default (Lcom/ditchoom/quic/PathFailed;ILcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/quic/PathFailed;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
@@ -1204,10 +1112,6 @@ public final class com/ditchoom/quic/PathMoveStep : java/lang/Enum {
 
 public final class com/ditchoom/quic/PathStepTaken : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/PathMoveStep;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/quic/PathMoveStep;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/PathMoveStep;)Lcom/ditchoom/quic/PathStepTaken;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/PathStepTaken;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/PathMoveStep;ILjava/lang/Object;)Lcom/ditchoom/quic/PathStepTaken;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -1246,6 +1150,10 @@ public final class com/ditchoom/quic/PeerVerification : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/quic/PeerVerification;
 	public static fun values ()[Lcom/ditchoom/quic/PeerVerification;
+}
+
+public final class com/ditchoom/quic/PinnedRadioKt {
+	public static final fun getNetwork (Lcom/ditchoom/quic/PinnedRadioUnavailable;)Lcom/ditchoom/transport/DeviceNetwork;
 }
 
 public abstract interface class com/ditchoom/quic/PinnedRadioRefusal {
@@ -1315,11 +1223,6 @@ public final class com/ditchoom/quic/PmtuDiscovery : java/lang/Enum {
 
 public final class com/ditchoom/quic/ProbeTimeout : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;JJ)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()J
-	public final fun component3 ()J
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;JJ)Lcom/ditchoom/quic/ProbeTimeout;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/ProbeTimeout;Lcom/ditchoom/sansio/Where$Link;JJILjava/lang/Object;)Lcom/ditchoom/quic/ProbeTimeout;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -1373,10 +1276,6 @@ public final class com/ditchoom/quic/QuicAccept$Closed : com/ditchoom/quic/QuicA
 
 public final class com/ditchoom/quic/QuicAccepted : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (ILcom/ditchoom/sansio/Where;)V
-	public final fun component1 ()I
-	public final fun component2 ()Lcom/ditchoom/sansio/Where;
-	public final fun copy (ILcom/ditchoom/sansio/Where;)Lcom/ditchoom/quic/QuicAccepted;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicAccepted;ILcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicAccepted;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
@@ -1482,6 +1381,8 @@ public final class com/ditchoom/quic/QuicAppErrorCode : com/ditchoom/io/StreamCo
 	public static final fun equals-impl0 (JJ)Z
 	public fun getEnd ()Lcom/ditchoom/outcome/EndCode;
 	public static fun getEnd-impl (J)Lcom/ditchoom/outcome/EndCode;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public static fun getKind-impl (J)Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public static fun getName-impl (J)Ljava/lang/String;
 	public final fun getValue ()J
@@ -1621,7 +1522,8 @@ public final class com/ditchoom/quic/QuicCloseException : java/lang/Exception, c
 	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;Lcom/ditchoom/quic/QuicCloseCircumstance;)V
 	public final fun getCircumstance ()Lcom/ditchoom/quic/QuicCloseCircumstance;
 	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
-	public fun getFailure ()Lcom/ditchoom/outcome/FailureFacts;
+	public fun getFailure ()Lcom/ditchoom/outcome/End;
+	public synthetic fun getFailure ()Lcom/ditchoom/outcome/Failure;
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getQuicError ()Lcom/ditchoom/quic/QuicError;
 }
@@ -1710,9 +1612,11 @@ public final class com/ditchoom/quic/QuicConnect$Connected : com/ditchoom/quic/Q
 }
 
 public final class com/ditchoom/quic/QuicConnect$Failed : com/ditchoom/quic/QuicConnect$NotConnected {
-	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
+	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;Lcom/ditchoom/transport/DeviceNetwork;)V
+	public synthetic fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;Lcom/ditchoom/transport/DeviceNetwork;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
+	public final fun getNetwork ()Lcom/ditchoom/transport/DeviceNetwork;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2050,10 +1954,6 @@ public final class com/ditchoom/quic/QuicConnectionEndKt {
 
 public final class com/ditchoom/quic/QuicConnectionIdentity {
 	public fun <init> (Lcom/ditchoom/quic/session/QuicSessionId;Lcom/ditchoom/quic/QuicWireConnectionId;)V
-	public final fun component1 ()Lcom/ditchoom/quic/session/QuicSessionId;
-	public final fun component2 ()Lcom/ditchoom/quic/QuicWireConnectionId;
-	public final fun copy (Lcom/ditchoom/quic/session/QuicSessionId;Lcom/ditchoom/quic/QuicWireConnectionId;)Lcom/ditchoom/quic/QuicConnectionIdentity;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionIdentity;Lcom/ditchoom/quic/session/QuicSessionId;Lcom/ditchoom/quic/QuicWireConnectionId;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionIdentity;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getSession ()Lcom/ditchoom/quic/session/QuicSessionId;
 	public final fun getWire ()Lcom/ditchoom/quic/QuicWireConnectionId;
@@ -2124,10 +2024,6 @@ public final class com/ditchoom/quic/QuicDatagramDrops {
 
 public final class com/ditchoom/quic/QuicDefect : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Ljava/lang/Throwable;Lcom/ditchoom/sansio/Where;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun component2 ()Lcom/ditchoom/sansio/Where;
-	public final fun copy (Ljava/lang/Throwable;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/quic/QuicDefect;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicDefect;Ljava/lang/Throwable;Lcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicDefect;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public final fun getCause ()Ljava/lang/Throwable;
@@ -2147,14 +2043,12 @@ public final class com/ditchoom/quic/QuicDescriptorLimitLow : com/ditchoom/sansi
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public final class com/ditchoom/quic/QuicDialFailuresKt {
+	public static final fun getHadNoWay (Lcom/ditchoom/quic/QuicConnectionEnd;)Z
+}
+
 public final class com/ditchoom/quic/QuicEnded : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved, com/ditchoom/transport/EndSummary {
 	public synthetic fun <init> (Lcom/ditchoom/outcome/End;Lcom/ditchoom/transport/LinkTotals;JLcom/ditchoom/sansio/Where;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/outcome/End;
-	public final fun component2 ()Lcom/ditchoom/transport/LinkTotals;
-	public final fun component3-UwyO8pc ()J
-	public final fun component4 ()Lcom/ditchoom/sansio/Where;
-	public final fun copy-exY8QGI (Lcom/ditchoom/outcome/End;Lcom/ditchoom/transport/LinkTotals;JLcom/ditchoom/sansio/Where;)Lcom/ditchoom/quic/QuicEnded;
-	public static synthetic fun copy-exY8QGI$default (Lcom/ditchoom/quic/QuicEnded;Lcom/ditchoom/outcome/End;Lcom/ditchoom/transport/LinkTotals;JLcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicEnded;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getEnd ()Lcom/ditchoom/outcome/End;
@@ -2441,6 +2335,7 @@ public final class com/ditchoom/quic/QuicError$UnknownTransport : com/ditchoom/q
 public final class com/ditchoom/quic/QuicErrorCode : com/ditchoom/outcome/WireCode {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getError ()Lcom/ditchoom/quic/QuicError;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
 	public fun hashCode ()I
@@ -2456,13 +2351,14 @@ public abstract interface class com/ditchoom/quic/QuicFrameCallback {
 	public abstract fun onFrame (Ljava/lang/Object;Lcom/ditchoom/quic/QuicSendStream;)V
 }
 
-public abstract interface class com/ditchoom/quic/QuicFrameFailure : com/ditchoom/outcome/Rejected {
+public abstract interface class com/ditchoom/quic/QuicFrameFailure : com/ditchoom/outcome/Failure {
 }
 
 public final class com/ditchoom/quic/QuicFrameFailure$BoundOutOfRange : com/ditchoom/quic/QuicFrameFailure {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBoundBytes-6dmygjs ()J
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getMostBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -2473,6 +2369,7 @@ public final class com/ditchoom/quic/QuicFrameFailure$Oversized : com/ditchoom/q
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCapBytes-6dmygjs ()J
 	public final fun getDeclaredBytes-6dmygjs ()J
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2480,6 +2377,7 @@ public final class com/ditchoom/quic/QuicFrameFailure$Oversized : com/ditchoom/q
 public final class com/ditchoom/quic/QuicFrameFailure$Rejected : com/ditchoom/quic/QuicFrameFailure {
 	public fun <init> (Ljava/lang/Exception;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getRejection ()Ljava/lang/Exception;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -2489,6 +2387,7 @@ public final class com/ditchoom/quic/QuicFrameFailure$Truncated : com/ditchoom/q
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHeldBytes-6dmygjs ()J
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2496,6 +2395,7 @@ public final class com/ditchoom/quic/QuicFrameFailure$Truncated : com/ditchoom/q
 public final class com/ditchoom/quic/QuicFrameFailure$Unframed : com/ditchoom/quic/QuicFrameFailure {
 	public static final field INSTANCE Lcom/ditchoom/quic/QuicFrameFailure$Unframed;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2504,6 +2404,7 @@ public final class com/ditchoom/quic/QuicFrameFailure$Unsized : com/ditchoom/qui
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCapBytes-6dmygjs ()J
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2549,14 +2450,6 @@ public final class com/ditchoom/quic/QuicHandshakeFacts {
 
 public final class com/ditchoom/quic/QuicHandshakeProgress {
 	public synthetic fun <init> (JLcom/ditchoom/quic/QuicRttSample;JLcom/ditchoom/quic/LinkClass;ILcom/ditchoom/quic/QuicHandshakeReached;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun component2 ()Lcom/ditchoom/quic/QuicRttSample;
-	public final fun component3-UwyO8pc ()J
-	public final fun component4 ()Lcom/ditchoom/quic/LinkClass;
-	public final fun component5 ()I
-	public final fun component6 ()Lcom/ditchoom/quic/QuicHandshakeReached;
-	public final fun copy-jDO124Y (JLcom/ditchoom/quic/QuicRttSample;JLcom/ditchoom/quic/LinkClass;ILcom/ditchoom/quic/QuicHandshakeReached;)Lcom/ditchoom/quic/QuicHandshakeProgress;
-	public static synthetic fun copy-jDO124Y$default (Lcom/ditchoom/quic/QuicHandshakeProgress;JLcom/ditchoom/quic/QuicRttSample;JLcom/ditchoom/quic/LinkClass;ILcom/ditchoom/quic/QuicHandshakeReached;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicHandshakeProgress;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFirstSample ()Lcom/ditchoom/quic/QuicRttSample;
 	public final fun getLink ()Lcom/ditchoom/quic/LinkClass;
@@ -2763,10 +2656,6 @@ public final class com/ditchoom/quic/QuicPeerLeaf$Presented : com/ditchoom/quic/
 
 public final class com/ditchoom/quic/QuicPeerViolated : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/quic/QuicViolation;Lcom/ditchoom/sansio/Where;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicViolation;
-	public final fun component2 ()Lcom/ditchoom/sansio/Where;
-	public final fun copy (Lcom/ditchoom/quic/QuicViolation;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/quic/QuicPeerViolated;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicPeerViolated;Lcom/ditchoom/quic/QuicViolation;Lcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicPeerViolated;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
@@ -3115,8 +3004,9 @@ public final class com/ditchoom/quic/QuicRefusedException : java/lang/Unsupporte
 	public final fun getRefusal ()Lcom/ditchoom/quic/QuicRefusal;
 }
 
-public final class com/ditchoom/quic/QuicRejected : com/ditchoom/outcome/Rejected {
+public final class com/ditchoom/quic/QuicRejected : com/ditchoom/outcome/Failure {
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getRefusal ()Lcom/ditchoom/quic/QuicRefusal;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -3409,12 +3299,6 @@ public final class com/ditchoom/quic/QuicStatsRead$Read : com/ditchoom/quic/Quic
 
 public final class com/ditchoom/quic/QuicStepHeld : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/transport/StepSite;JJLcom/ditchoom/sansio/Where;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/transport/StepSite;
-	public final fun component2-UwyO8pc ()J
-	public final fun component3-UwyO8pc ()J
-	public final fun component4 ()Lcom/ditchoom/sansio/Where;
-	public final fun copy-vLdBGDU (Lcom/ditchoom/transport/StepSite;JJLcom/ditchoom/sansio/Where;)Lcom/ditchoom/quic/QuicStepHeld;
-	public static synthetic fun copy-vLdBGDU$default (Lcom/ditchoom/quic/QuicStepHeld;Lcom/ditchoom/transport/StepSite;JJLcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicStepHeld;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public final fun getBound-UwyO8pc ()J
@@ -3698,11 +3582,6 @@ public final class com/ditchoom/quic/QuicStreamsAlreadyHandledException : java/l
 
 public final class com/ditchoom/quic/QuicTimerLate : com/ditchoom/sansio/Fact, com/ditchoom/io/LateLoopFact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (JJLcom/ditchoom/sansio/Where;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun component2-UwyO8pc ()J
-	public final fun component3 ()Lcom/ditchoom/sansio/Where;
-	public final fun copy-NqJ4yvY (JJLcom/ditchoom/sansio/Where;)Lcom/ditchoom/quic/QuicTimerLate;
-	public static synthetic fun copy-NqJ4yvY$default (Lcom/ditchoom/quic/QuicTimerLate;JJLcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicTimerLate;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getBound-UwyO8pc ()J
@@ -3747,10 +3626,6 @@ public final class com/ditchoom/quic/QuicUnfinished : com/ditchoom/sansio/Unfini
 
 public final class com/ditchoom/quic/QuicUnfinishedTold : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/Unfinished;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/sansio/Unfinished;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/Unfinished;)Lcom/ditchoom/quic/QuicUnfinishedTold;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicUnfinishedTold;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/Unfinished;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicUnfinishedTold;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -3809,6 +3684,7 @@ public abstract interface class com/ditchoom/quic/QuicViolation : com/ditchoom/s
 public final class com/ditchoom/quic/QuicViolation$DefaultImpls {
 	public static fun getAt-Sj986dQ (Lcom/ditchoom/quic/QuicViolation;)I
 	public static fun getEvidence (Lcom/ditchoom/quic/QuicViolation;)Lcom/ditchoom/outcome/Evidence;
+	public static fun getKind (Lcom/ditchoom/quic/QuicViolation;)Lcom/ditchoom/outcome/FailureKind;
 }
 
 public final class com/ditchoom/quic/QuicViolation$EngineClosed : com/ditchoom/quic/QuicViolation {
@@ -3817,6 +3693,7 @@ public final class com/ditchoom/quic/QuicViolation$EngineClosed : com/ditchoom/q
 	public fun getAt-Sj986dQ ()I
 	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
 	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getPath ()Ljava/lang/String;
 	public fun getSpec-DIBllUo ()Ljava/lang/String;
 	public final fun getTransportErrorCode ()J
@@ -4022,11 +3899,6 @@ public final class com/ditchoom/quic/ServeWatch$Key : kotlin/coroutines/Coroutin
 
 public final class com/ditchoom/quic/ServerBusy : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/BusyChange;J)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Server;
-	public final fun component2 ()Lcom/ditchoom/quic/BusyChange;
-	public final fun component3 ()J
-	public final fun copy (Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/BusyChange;J)Lcom/ditchoom/quic/ServerBusy;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/ServerBusy;Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/BusyChange;JILjava/lang/Object;)Lcom/ditchoom/quic/ServerBusy;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Server;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4068,11 +3940,6 @@ public final class com/ditchoom/quic/ServerEarlyData : java/lang/Enum {
 
 public final class com/ditchoom/quic/ServerReceivePaused : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Server;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Server;
-	public final fun component2-UwyO8pc ()J
-	public final fun component3 ()I
-	public final fun copy-8Mi8wO0 (Lcom/ditchoom/sansio/Where$Server;JI)Lcom/ditchoom/quic/ServerReceivePaused;
-	public static synthetic fun copy-8Mi8wO0$default (Lcom/ditchoom/quic/ServerReceivePaused;Lcom/ditchoom/sansio/Where$Server;JIILjava/lang/Object;)Lcom/ditchoom/quic/ServerReceivePaused;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Server;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4161,11 +4028,6 @@ public final class com/ditchoom/quic/StatelessAnswer : java/lang/Enum {
 
 public final class com/ditchoom/quic/StatelessReplied : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/StatelessAnswer;Lcom/ditchoom/quic/PathLabel;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Server;
-	public final fun component2 ()Lcom/ditchoom/quic/StatelessAnswer;
-	public final fun component3 ()Lcom/ditchoom/quic/PathLabel;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/StatelessAnswer;Lcom/ditchoom/quic/PathLabel;)Lcom/ditchoom/quic/StatelessReplied;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/StatelessReplied;Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/StatelessAnswer;Lcom/ditchoom/quic/PathLabel;ILjava/lang/Object;)Lcom/ditchoom/quic/StatelessReplied;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnswer ()Lcom/ditchoom/quic/StatelessAnswer;
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Server;
@@ -4178,10 +4040,6 @@ public final class com/ditchoom/quic/StatelessReplied : com/ditchoom/sansio/Fact
 
 public final class com/ditchoom/quic/StopSkipped : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Stream;Lcom/ditchoom/quic/StopSkippedWhy;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2 ()Lcom/ditchoom/quic/StopSkippedWhy;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Stream;Lcom/ditchoom/quic/StopSkippedWhy;)Lcom/ditchoom/quic/StopSkipped;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/StopSkipped;Lcom/ditchoom/sansio/Where$Stream;Lcom/ditchoom/quic/StopSkippedWhy;ILjava/lang/Object;)Lcom/ditchoom/quic/StopSkipped;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4201,13 +4059,6 @@ public final class com/ditchoom/quic/StopSkippedWhy : java/lang/Enum {
 
 public final class com/ditchoom/quic/StreamAborted : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Stream;Lcom/ditchoom/quic/AbortKind;Lcom/ditchoom/quic/Doer;Lcom/ditchoom/quic/AbortCode;Lcom/ditchoom/quic/AbortWhy;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2 ()Lcom/ditchoom/quic/AbortKind;
-	public final fun component3 ()Lcom/ditchoom/quic/Doer;
-	public final fun component4 ()Lcom/ditchoom/quic/AbortCode;
-	public final fun component5 ()Lcom/ditchoom/quic/AbortWhy;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Stream;Lcom/ditchoom/quic/AbortKind;Lcom/ditchoom/quic/Doer;Lcom/ditchoom/quic/AbortCode;Lcom/ditchoom/quic/AbortWhy;)Lcom/ditchoom/quic/StreamAborted;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/StreamAborted;Lcom/ditchoom/sansio/Where$Stream;Lcom/ditchoom/quic/AbortKind;Lcom/ditchoom/quic/Doer;Lcom/ditchoom/quic/AbortCode;Lcom/ditchoom/quic/AbortWhy;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamAborted;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4222,11 +4073,6 @@ public final class com/ditchoom/quic/StreamAborted : com/ditchoom/sansio/Fact, c
 
 public final class com/ditchoom/quic/StreamDelivered : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Stream;JLcom/ditchoom/quic/StreamEnd;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2-6dmygjs ()J
-	public final fun component3 ()Lcom/ditchoom/quic/StreamEnd;
-	public final fun copy-0iHfmTE (Lcom/ditchoom/sansio/Where$Stream;JLcom/ditchoom/quic/StreamEnd;)Lcom/ditchoom/quic/StreamDelivered;
-	public static synthetic fun copy-0iHfmTE$default (Lcom/ditchoom/quic/StreamDelivered;Lcom/ditchoom/sansio/Where$Stream;JLcom/ditchoom/quic/StreamEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamDelivered;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4239,12 +4085,6 @@ public final class com/ditchoom/quic/StreamDelivered : com/ditchoom/sansio/Fact,
 
 public final class com/ditchoom/quic/StreamDiscarded : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Stream;JLcom/ditchoom/quic/StreamEnd;Lcom/ditchoom/quic/DiscardWhy;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2-6dmygjs ()J
-	public final fun component3 ()Lcom/ditchoom/quic/StreamEnd;
-	public final fun component4 ()Lcom/ditchoom/quic/DiscardWhy;
-	public final fun copy-bf4m0lg (Lcom/ditchoom/sansio/Where$Stream;JLcom/ditchoom/quic/StreamEnd;Lcom/ditchoom/quic/DiscardWhy;)Lcom/ditchoom/quic/StreamDiscarded;
-	public static synthetic fun copy-bf4m0lg$default (Lcom/ditchoom/quic/StreamDiscarded;Lcom/ditchoom/sansio/Where$Stream;JLcom/ditchoom/quic/StreamEnd;Lcom/ditchoom/quic/DiscardWhy;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamDiscarded;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4266,10 +4106,6 @@ public final class com/ditchoom/quic/StreamEnd : java/lang/Enum {
 
 public final class com/ditchoom/quic/StreamEnded : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/outcome/End;Lcom/ditchoom/sansio/Where;)V
-	public final fun component1 ()Lcom/ditchoom/outcome/End;
-	public final fun component2 ()Lcom/ditchoom/sansio/Where;
-	public final fun copy (Lcom/ditchoom/outcome/End;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/quic/StreamEnded;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/StreamEnded;Lcom/ditchoom/outcome/End;Lcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamEnded;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public final fun getEnd ()Lcom/ditchoom/outcome/End;
@@ -4280,11 +4116,6 @@ public final class com/ditchoom/quic/StreamEnded : com/ditchoom/sansio/Fact, com
 
 public final class com/ditchoom/quic/StreamOpenWaitEnd : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicStreamDirection;Lcom/ditchoom/quic/OpenWaitEnd;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/quic/QuicStreamDirection;
-	public final fun component3 ()Lcom/ditchoom/quic/OpenWaitEnd;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicStreamDirection;Lcom/ditchoom/quic/OpenWaitEnd;)Lcom/ditchoom/quic/StreamOpenWaitEnd;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/StreamOpenWaitEnd;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicStreamDirection;Lcom/ditchoom/quic/OpenWaitEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamOpenWaitEnd;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4297,10 +4128,6 @@ public final class com/ditchoom/quic/StreamOpenWaitEnd : com/ditchoom/sansio/Fac
 
 public final class com/ditchoom/quic/StreamOpenWaiting : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicStreamDirection;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/quic/QuicStreamDirection;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicStreamDirection;)Lcom/ditchoom/quic/StreamOpenWaiting;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/StreamOpenWaiting;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicStreamDirection;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamOpenWaiting;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4312,11 +4139,6 @@ public final class com/ditchoom/quic/StreamOpenWaiting : com/ditchoom/sansio/Fac
 
 public final class com/ditchoom/quic/StreamOpened : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Stream;Lcom/ditchoom/quic/Doer;Lcom/ditchoom/quic/QuicStreamDirection;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2 ()Lcom/ditchoom/quic/Doer;
-	public final fun component3 ()Lcom/ditchoom/quic/QuicStreamDirection;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Stream;Lcom/ditchoom/quic/Doer;Lcom/ditchoom/quic/QuicStreamDirection;)Lcom/ditchoom/quic/StreamOpened;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/StreamOpened;Lcom/ditchoom/sansio/Where$Stream;Lcom/ditchoom/quic/Doer;Lcom/ditchoom/quic/QuicStreamDirection;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamOpened;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4352,11 +4174,6 @@ public final class com/ditchoom/quic/StreamPriority$Companion {
 
 public final class com/ditchoom/quic/StreamReadGivenBack : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Stream;JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2-6dmygjs ()J
-	public final fun component3-6dmygjs ()J
-	public final fun copy-IUbYNMs (Lcom/ditchoom/sansio/Where$Stream;JJ)Lcom/ditchoom/quic/StreamReadGivenBack;
-	public static synthetic fun copy-IUbYNMs$default (Lcom/ditchoom/quic/StreamReadGivenBack;Lcom/ditchoom/sansio/Where$Stream;JJILjava/lang/Object;)Lcom/ditchoom/quic/StreamReadGivenBack;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4397,11 +4214,6 @@ public final class com/ditchoom/quic/StreamReceive$Receiving : com/ditchoom/quic
 
 public final class com/ditchoom/quic/StreamReceived : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Stream;JLcom/ditchoom/quic/StreamEnd;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2-6dmygjs ()J
-	public final fun component3 ()Lcom/ditchoom/quic/StreamEnd;
-	public final fun copy-0iHfmTE (Lcom/ditchoom/sansio/Where$Stream;JLcom/ditchoom/quic/StreamEnd;)Lcom/ditchoom/quic/StreamReceived;
-	public static synthetic fun copy-0iHfmTE$default (Lcom/ditchoom/quic/StreamReceived;Lcom/ditchoom/sansio/Where$Stream;JLcom/ditchoom/quic/StreamEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamReceived;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4461,12 +4273,6 @@ public final class com/ditchoom/quic/StreamWrite$Written : com/ditchoom/quic/Str
 
 public final class com/ditchoom/quic/StreamWritten : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Stream;JJLcom/ditchoom/quic/StreamEnd;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2-6dmygjs ()J
-	public final fun component3-6dmygjs ()J
-	public final fun component4 ()Lcom/ditchoom/quic/StreamEnd;
-	public final fun copy-b8T1SZI (Lcom/ditchoom/sansio/Where$Stream;JJLcom/ditchoom/quic/StreamEnd;)Lcom/ditchoom/quic/StreamWritten;
-	public static synthetic fun copy-b8T1SZI$default (Lcom/ditchoom/quic/StreamWritten;Lcom/ditchoom/sansio/Where$Stream;JJLcom/ditchoom/quic/StreamEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamWritten;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4480,9 +4286,6 @@ public final class com/ditchoom/quic/StreamWritten : com/ditchoom/sansio/Fact, c
 
 public final class com/ditchoom/quic/TimerFired : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;)Lcom/ditchoom/quic/TimerFired;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/TimerFired;Lcom/ditchoom/sansio/Where$Link;ILjava/lang/Object;)Lcom/ditchoom/quic/TimerFired;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -4750,9 +4553,6 @@ public abstract interface class com/ditchoom/quic/session/QuicSessionCache {
 
 public final class com/ditchoom/quic/session/QuicSessionId {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/session/QuicSessionId;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicSessionId;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicSessionId;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHex ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -5071,10 +4871,6 @@ public final class com/ditchoom/quic/trace/QlogEvent$Truncated : com/ditchoom/qu
 
 public final class com/ditchoom/quic/trace/QlogFile {
 	public synthetic fun <init> (Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2-6dmygjs ()J
-	public final fun copy-IKPSbEI (Ljava/lang/String;J)Lcom/ditchoom/quic/trace/QlogFile;
-	public static synthetic fun copy-IKPSbEI$default (Lcom/ditchoom/quic/trace/QlogFile;Ljava/lang/String;JILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogFile;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBytes-6dmygjs ()J
 	public final fun getPath ()Ljava/lang/String;
@@ -5185,11 +4981,6 @@ public final class com/ditchoom/quic/trace/QlogRefusal$NameInUse : com/ditchoom/
 
 public final class com/ditchoom/quic/trace/QlogRetained {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/quic/trace/QlogLifecycle;Ljava/util/List;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/quic/trace/QlogLifecycle;
-	public final fun component3 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/quic/trace/QlogLifecycle;Ljava/util/List;)Lcom/ditchoom/quic/trace/QlogRetained;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogRetained;Ljava/lang/String;Lcom/ditchoom/quic/trace/QlogLifecycle;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogRetained;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFiles ()Ljava/util/List;
 	public final fun getLifecycle ()Lcom/ditchoom/quic/trace/QlogLifecycle;
@@ -5200,10 +4991,6 @@ public final class com/ditchoom/quic/trace/QlogRetained {
 
 public final class com/ditchoom/quic/trace/QlogSegment {
 	public fun <init> (ILjava/lang/String;)V
-	public final fun component1 ()I
-	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (ILjava/lang/String;)Lcom/ditchoom/quic/trace/QlogSegment;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogSegment;ILjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogSegment;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getIndex ()I
 	public final fun getPath ()Ljava/lang/String;
@@ -5262,11 +5049,6 @@ public final class com/ditchoom/quic/trace/QlogTarget$Off : com/ditchoom/quic/tr
 public final class com/ditchoom/quic/trace/QuicConnectionCapture {
 	public fun <init> (Lcom/ditchoom/trace/TraceSink;Lcom/ditchoom/quic/trace/QlogTarget;Lcom/ditchoom/quic/trace/TrafficSecretsLog;)V
 	public synthetic fun <init> (Lcom/ditchoom/trace/TraceSink;Lcom/ditchoom/quic/trace/QlogTarget;Lcom/ditchoom/quic/trace/TrafficSecretsLog;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/trace/TraceSink;
-	public final fun component2 ()Lcom/ditchoom/quic/trace/QlogTarget;
-	public final fun component3 ()Lcom/ditchoom/quic/trace/TrafficSecretsLog;
-	public final fun copy (Lcom/ditchoom/trace/TraceSink;Lcom/ditchoom/quic/trace/QlogTarget;Lcom/ditchoom/quic/trace/TrafficSecretsLog;)Lcom/ditchoom/quic/trace/QuicConnectionCapture;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QuicConnectionCapture;Lcom/ditchoom/trace/TraceSink;Lcom/ditchoom/quic/trace/QlogTarget;Lcom/ditchoom/quic/trace/TrafficSecretsLog;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QuicConnectionCapture;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getQlog ()Lcom/ditchoom/quic/trace/QlogTarget;
 	public final fun getSink ()Lcom/ditchoom/trace/TraceSink;
@@ -5478,8 +5260,6 @@ public abstract interface class com/ditchoom/quic/trust/PeerCertificateSupport {
 
 public final class com/ditchoom/quic/trust/PeerCertificateSupport$Available : com/ditchoom/quic/trust/PeerCertificateSupport {
 	public fun <init> (Lcom/ditchoom/quic/PeerCertificateBackend;Lcom/ditchoom/io/Clocks;)V
-	public final fun copy (Lcom/ditchoom/quic/PeerCertificateBackend;Lcom/ditchoom/io/Clocks;)Lcom/ditchoom/quic/trust/PeerCertificateSupport$Available;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateSupport$Available;Lcom/ditchoom/quic/PeerCertificateBackend;Lcom/ditchoom/io/Clocks;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateSupport$Available;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public final fun mint (Lcom/ditchoom/quic/trust/PeerCertificateValidity;Lkotlin/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

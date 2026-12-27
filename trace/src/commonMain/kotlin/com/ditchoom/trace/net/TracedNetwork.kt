@@ -97,7 +97,8 @@ public sealed interface TracedNetworkKind {
 }
 
 /** What the recorded monitor could observe, declared once when recording starts. */
-public data class TracedCapability(
+@Value
+public class TracedCapability(
     val mechanism: TracedMechanism,
     val resolution: TracedResolution,
 )

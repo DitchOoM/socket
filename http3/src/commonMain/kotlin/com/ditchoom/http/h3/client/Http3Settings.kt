@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.Http3Setting
 import com.ditchoom.http.h3.Http3SettingId
+import com.ditchoom.outcome.Value
 
 /**
  * Parsed view of an HTTP/3 peer SETTINGS frame (RFC 9114 §7.2.4 / RFC 9204 §5).
@@ -13,7 +14,8 @@ import com.ditchoom.http.h3.Http3SettingId
  * to 0 (RFC 9204 §5), [maxFieldSectionSize] is unbounded (`null`), and the Extended
  * CONNECT protocol (RFC 9220, needed for WebTransport) is off unless advertised as 1.
  */
-data class Http3Settings(
+@Value
+class Http3Settings(
     val entries: List<Http3Setting>,
 ) {
     private fun value(id: Long): Long? = entries.firstOrNull { it.identifier == id }?.value

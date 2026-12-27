@@ -22,8 +22,8 @@ enum class Doer { Us, Peer }
 enum class QuicStreamDirection { Bidirectional, Unidirectional }
 
 /** The stream [at] was opened, by [by]. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class StreamOpened
+@Value
+class StreamOpened
     @InternalQuicApi
     constructor(
         override val at: Where.Stream,
@@ -43,8 +43,8 @@ data class StreamOpened
  * quiche gave the connection [bytes] of the stream [at], and [end] says whether the peer's FIN came with them: the data is the
  * connection's from here, whether a reader takes it or it is dropped ([StreamDiscarded]). A [Level.Debug] fact.
  */
-@ConsistentCopyVisibility
-data class StreamReceived
+@Value
+class StreamReceived
     @InternalQuicApi
     constructor(
         override val at: Where.Stream,
@@ -61,8 +61,8 @@ data class StreamReceived
     }
 
 /** [bytes] of the stream [at] were handed to the app, with the peer's FIN when [end] is [StreamEnd.Fin]. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class StreamDelivered
+@Value
+class StreamDelivered
     @InternalQuicApi
     constructor(
         override val at: Where.Stream,
@@ -82,8 +82,8 @@ data class StreamDelivered
  * A read of the stream [at] gave back the [had] bytes it was shown, because it needs [needed] in one piece, and asks again.
  * A read that does so many times without [had] growing is not making progress. A [Level.Debug] fact.
  */
-@ConsistentCopyVisibility
-data class StreamReadGivenBack
+@Value
+class StreamReadGivenBack
     @InternalQuicApi
     constructor(
         override val at: Where.Stream,
@@ -100,8 +100,8 @@ data class StreamReadGivenBack
     }
 
 /** The app offered [offered] to the stream [at]; quiche took [taken], and our FIN went with it when [end] is [StreamEnd.Fin]. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class StreamWritten
+@Value
+class StreamWritten
     @InternalQuicApi
     constructor(
         override val at: Where.Stream,
@@ -163,8 +163,8 @@ enum class AbortWhy(
 }
 
 /** The stream [at] was cut: [by] sent a [kind] with [code], because of [why]. */
-@ConsistentCopyVisibility
-data class StreamAborted
+@Value
+class StreamAborted
     @InternalQuicApi
     constructor(
         override val at: Where.Stream,
@@ -198,8 +198,8 @@ enum class StopSkippedWhy {
 }
 
 /** A stop asked for the stream [at] was not sent, because [why]. */
-@ConsistentCopyVisibility
-data class StopSkipped
+@Value
+class StopSkipped
     @InternalQuicApi
     constructor(
         override val at: Where.Stream,
@@ -227,8 +227,8 @@ enum class DiscardWhy {
  * Data of the stream [at] was read from quiche and dropped, [bytes] of it, with the peer's FIN when [end] is [StreamEnd.Fin]: a reader that
  * comes later finds it gone. The peer will not send it again.
  */
-@ConsistentCopyVisibility
-data class StreamDiscarded
+@Value
+class StreamDiscarded
     @InternalQuicApi
     constructor(
         override val at: Where.Stream,
@@ -247,8 +247,8 @@ data class StreamDiscarded
     }
 
 /** An open of a [direction] stream waits: the peer's limit of them is spent. */
-@ConsistentCopyVisibility
-data class StreamOpenWaiting
+@Value
+class StreamOpenWaiting
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
@@ -278,8 +278,8 @@ enum class OpenWaitEnd(
 }
 
 /** An open of a [direction] stream that waited for the peer's limit came out [how]. */
-@ConsistentCopyVisibility
-data class StreamOpenWaitEnd
+@Value
+class StreamOpenWaitEnd
     @InternalQuicApi
     constructor(
         override val at: Where.Link,

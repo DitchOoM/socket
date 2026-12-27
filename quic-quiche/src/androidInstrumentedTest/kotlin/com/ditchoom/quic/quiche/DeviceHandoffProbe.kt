@@ -177,7 +177,12 @@ class DeviceHandoffProbe {
                     throw AssumptionViolatedException(
                         "hand-driven probe — pass -e probeHost <ip>[,<ip>] to run it (see class KDoc)",
                     )
-                is WalkTargetsParse.Parsed -> parsed.targets.copy(pinned = WalkTargets.radios(arg("probePinned", "")))
+                is WalkTargetsParse.Parsed ->
+                    WalkTargets(
+                        parsed.targets.first,
+                        parsed.targets.rest,
+                        WalkTargets.radios(arg("probePinned", "")),
+                    )
             }
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val dir = ctx.getExternalFilesDir(null) ?: ctx.filesDir
@@ -229,7 +234,10 @@ class DeviceHandoffProbe {
         // [TraceBudget]) and is shared by every lane; -e probeTraceBudgetMb overrides the ceiling for a
         // run that wants a different one.
         val derived = TraceBudget.forWalk(minutes, echoIntervalMs.milliseconds, lanes = targets.lanes.size)
-        val budget = arg("probeTraceBudgetMb", "").let { if (it.isEmpty()) derived else derived.copy(bytes = it.toLong().MiB) }
+        val budget =
+            arg("probeTraceBudgetMb", "").let {
+                if (it.isEmpty()) derived else TraceBudget(it.toLong().MiB, derived.plannedExchanges, derived.lanes)
+            }
 
         // Frame-level evidence, off by default: quiche's own record, a run of .sqlog segments per
         // connection in the app's external files dir where `adb pull` can reach it, named by the same
@@ -396,7 +404,9 @@ class DeviceHandoffProbe {
                                 // the file keeps this connection's own replayable trace. The qlog rides
                                 // along unchanged; its directory reports every segment, drop and refusal as
                                 // a line of this lane.
-                                connection.copy(
+                                QuicConnectionCapture(
+                                    qlog = connection.qlog,
+                                    trafficSecrets = connection.trafficSecrets,
                                     sink =
                                         TraceSink { event ->
                                             probe.ring.emit(event)

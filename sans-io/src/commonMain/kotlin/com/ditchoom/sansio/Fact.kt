@@ -96,6 +96,8 @@ internal sealed class Made {
  * Where a [Fact] puts its parts. A part with an empty name is printed without one. Nothing here takes a `String`: a
  * log line ([LineWriter] via `toString`), a file line or an export each implement these few verbs, and a fact is
  * unchanged.
+ *
+ * An app implements this interface (an export to its own log or file format), so it is open to implementers with no opt-in; a member added later has a default body.
  */
 @ExperimentalSansIoApi
 public interface FactWriter {

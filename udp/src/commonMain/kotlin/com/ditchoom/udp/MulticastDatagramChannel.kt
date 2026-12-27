@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
 
 /**
@@ -37,6 +38,7 @@ import com.ditchoom.transport.PlatformDetail
  * descriptor number the OS has already handed to an unrelated socket.
  */
 @ExperimentalDatagramApi
+@SubclassOptInRequired(InternalSocketApi::class)
 interface MulticastDatagramChannel : AnyPeerDatagramChannel {
     /**
      * Begin receiving datagrams sent to [membership]'s group on its interface (`IP_ADD_MEMBERSHIP` /

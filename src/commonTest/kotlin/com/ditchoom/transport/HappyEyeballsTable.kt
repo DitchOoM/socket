@@ -5,6 +5,7 @@ package com.ditchoom.transport
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
@@ -73,7 +74,8 @@ internal sealed interface RaceEnd {
     /** Still racing. */
     data object Pending : RaceEnd
 
-    data class Connected(
+    @Value
+    class Connected(
         val ip: String,
     ) : RaceEnd
 

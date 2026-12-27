@@ -22,8 +22,8 @@ sealed interface Tls {
      * The handshake settled [alpn], the answer to the config's offer, and the protocol [version]; [resumption] says whether
      * it resumed an earlier session, and from what, as far as the platform tells.
      */
-    @ConsistentCopyVisibility
-    data class Negotiated
+    @Value
+    class Negotiated
         @InternalSocketApi
         constructor(
             val alpn: ProtocolNegotiation,

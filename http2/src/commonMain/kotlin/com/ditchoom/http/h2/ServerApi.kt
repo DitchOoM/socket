@@ -1,8 +1,11 @@
+@file:OptIn(com.ditchoom.sansio.InternalSansIoApi::class)
+
 package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.ProtocolName
@@ -12,6 +15,7 @@ import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.sansio.LimitOutOfRange
+import com.ditchoom.sansio.Unread
 import kotlin.time.Duration
 
 /**
@@ -69,6 +73,7 @@ public sealed interface RequestKind {
  * Nothing here allocates until asked: the views are the bytes as sent, and [toHead] is the copy that outlives the call.
  */
 @ExperimentalHttpApi
+@SubclassOptInRequired(InternalHttpApi::class)
 public interface H2ReceivedRequest {
     /** `:method`; a registered method is its constant, any other is built on each call. */
     public val method: Method
@@ -178,6 +183,13 @@ public class H2ServerSettings private constructor(
     /** What the connection bounds against peers that cost it more than they pay: floods, resets, CONTINUATION, dribbled windows. */
     public val abuse: H2AbuseLimits,
 ) {
+    /**
+     * What uploads that no handler reads bring one connection: its connection window. Those of streams that were reset, whose handlers have not
+     * returned, take what is left of the transport's room.
+     */
+    @InternalHttpApi
+    public val unread: Unread get() = Unread.AtMost(protocol.connectionWindow, protocol.maxConcurrentStreams)
+
     public fun withProtocol(protocol: H2Settings): H2ServerSettings = H2ServerSettings(protocol, extendedConnect, goodbyeGap, abuse)
 
     public fun withExtendedConnect(use: ExtendedConnectUse): H2ServerSettings = H2ServerSettings(protocol, use, goodbyeGap, abuse)

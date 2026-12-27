@@ -1,7 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.transport.InternalSocketApi
 
+@SubclassOptInRequired(InternalSocketApi::class)
 interface TcpClientConnection : TcpConnection {
     /**
      * Connects to [to]. The [TcpConfig] is injected once at

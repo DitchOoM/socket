@@ -62,7 +62,8 @@ fun interface WatchedSocket {
 }
 
 /** What a failure read of a socket. */
-data class SocketRead(
+@Value
+class SocketRead(
     val buffers: BuffersRead,
     val drops: SocketDropsRead,
 )

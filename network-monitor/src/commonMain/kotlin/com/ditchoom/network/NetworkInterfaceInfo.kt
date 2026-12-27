@@ -2,6 +2,7 @@ package com.ditchoom.network
 
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.network.internal.blockingWork
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.withContext
 
 /**
@@ -14,7 +15,8 @@ import kotlinx.coroutines.withContext
  * (from `/sys/class/net`). [addresses] are numeric IPv4/IPv6 literals (never DNS), an IPv6 link-local
  * possibly carrying its `%zone` — the diagnostic-friendly form ICE host-candidate gathering consumes.
  */
-data class NetworkInterfaceInfo(
+@Value
+class NetworkInterfaceInfo(
     val name: String,
     val index: InterfaceIndex,
     val kind: NetworkKind,

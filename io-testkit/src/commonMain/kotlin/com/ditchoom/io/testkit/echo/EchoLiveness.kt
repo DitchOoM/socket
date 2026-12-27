@@ -5,7 +5,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 /** The longest stretch a stream went without an answered echo, and when it began. */
-public data class QuietGap(
+@Value
+public class QuietGap(
     val from: Duration,
     val length: Duration,
 )

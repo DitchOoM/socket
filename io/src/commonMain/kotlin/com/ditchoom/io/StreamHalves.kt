@@ -13,6 +13,7 @@ import com.ditchoom.outcome.Outcome
  * `End.PeerReset(code)` (only where the carrier has a stop, see [StoppableReceiveStream]); our own reset is `End.WeReset`.
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalIoApi::class)
 interface SendStream : ByteOut {
     /**
      * Ends our direction after everything written: the peer reads to the end of it and then `End.PeerFinished` (a FIN), while
@@ -36,6 +37,7 @@ interface SendStream : ByteOut {
  * halves have no `reset` to call; an HTTP/2 stream's `reset` lives on the stream, with its own code type.
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalIoApi::class)
 interface ResettableSendStream<in C : StreamCode> : SendStream {
     /**
      * Abandons our direction with [code]: unsent bytes are dropped, the peer's reads of it end `End.PeerReset(code.end)` once
@@ -53,6 +55,7 @@ interface ResettableSendStream<in C : StreamCode> : SendStream {
  * sent; the peer's reset is `End.PeerReset(code)`, after at most the bytes that reached us before it and never with bytes sent after it.
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalIoApi::class)
 interface ReceiveStream : ByteIn
 
 /**
@@ -60,6 +63,7 @@ interface ReceiveStream : ByteIn
  * TCP have no such thing, and `stop` is not an alias for a reset there).
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalIoApi::class)
 interface StoppableReceiveStream<in C : StreamCode> : ReceiveStream {
     /**
      * Asks the peer to stop sending, with [code]: the peer's writes fail `End.PeerReset(code.end)` once the stop reaches it, and our reads fail
@@ -75,6 +79,7 @@ interface StoppableReceiveStream<in C : StreamCode> : ReceiveStream {
  * connection is only this.
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalIoApi::class)
 interface BidiStream :
     SendStream,
     ReceiveStream
