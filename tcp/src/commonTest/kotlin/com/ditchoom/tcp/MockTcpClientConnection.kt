@@ -6,10 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ScopedReads
-import com.ditchoom.io.ScopedSends
-import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
@@ -77,7 +76,8 @@ class MockTcpClientConnection(
 
     private val reads = TcpReads(OwnedChunks(::readOwned))
     override val scopedReads: ScopedReads get() = reads
-    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::writeAvailable, ::writeGathered), reads)
+    override val scopedSends: ChunkedSends =
+        ScopedSends(OrderedWrites(::take, { buffers, deadline -> buffers.forEach { take(it, deadline) } }), reads)
 
     private suspend fun readOwned(deadline: Duration): Outcome<ReadBuffer> =
         translateRead {
@@ -85,10 +85,10 @@ class MockTcpClientConnection(
             withTimeout(deadline) { readQueue.receive() }.getOrThrow()
         }
 
-    override suspend fun writeAvailable(
+    private suspend fun take(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult {
+    ) {
         if (!open || writeFinished) throw TransportException(ClosedFault.Closed)
         val bytes = buffer.remaining()
         // Copy the buffer content so the original can be reused
@@ -96,7 +96,6 @@ class MockTcpClientConnection(
         copy.write(buffer)
         copy.resetForRead()
         writtenBuffers.add(copy)
-        return WriteResult.Wrote.of(bytes, 0)
     }
 
     /** Whether the code under test ended its direction ([closeWrite]); writes then fail. */

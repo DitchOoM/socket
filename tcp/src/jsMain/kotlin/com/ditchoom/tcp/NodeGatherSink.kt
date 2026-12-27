@@ -8,8 +8,6 @@ import com.ditchoom.io.chunk.CancelledCaller
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
-import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportException
 
 /**
@@ -28,6 +26,8 @@ import com.ditchoom.transport.TransportException
 internal class NodeGatherSink(
     val socket: Socket,
     override val copies: BufferFactory,
+    /** What an error Node gave a write means: the peer's reset, a lost link, a close of ours. */
+    private val failure: (error: dynamic) -> TransportException,
     private val closeLink: () -> Unit,
 ) : GatherSink {
     lateinit var writer: PackingWriter
@@ -50,7 +50,7 @@ internal class NodeGatherSink(
         if (error == null) {
             writer.gatherDone(inFlight)
         } else {
-            writer.gatherFailed(TransportException(ClosedFault.Platform(PlatformDetail.Text(error.toString()))))
+            writer.gatherFailed(failure(error))
         }
     }
 

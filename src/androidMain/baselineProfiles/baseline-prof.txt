@@ -249,7 +249,6 @@ HSPLcom/ditchoom/tcp/OrderedWrites$write$1;-><init>(Lcom/ditchoom/tcp/OrderedWri
 HSPLcom/ditchoom/tcp/OrderedWrites;-><init>(Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;)V
 HSPLcom/ditchoom/tcp/OrderedWrites;-><init>(Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 HSPLcom/ditchoom/tcp/OrderedWrites;->write-8Mi8wO0(Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-HSPLcom/ditchoom/tcp/OrderedWritesKt;->settle-HG0u8IE(Lcom/ditchoom/io/WriteResult;J)V
 HSPLcom/ditchoom/trace/TracePath;-><init>(IIJJ)V
 Lcom/ditchoom/tcp/AdaptiveReadSize$Companion;
 Lcom/ditchoom/tcp/AdaptiveReadSize;

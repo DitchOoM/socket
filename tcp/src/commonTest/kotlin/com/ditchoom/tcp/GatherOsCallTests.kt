@@ -68,7 +68,7 @@ class GatherOsCallTests {
                 client.open(Dial("127.0.0.1", server.port()))
                 val before = counted()
 
-                client.writeGathered(listOf(buffer(64), buffer(1024)), 5.seconds)
+                client.writeTogetherOrThrow(listOf(buffer(64), buffer(1024)), 5.seconds)
                 val afterGather = counted()
                 assertEquals(1, afterGather.osCalls - before.osCalls, "one OS operation for the gather")
                 assertEquals(2, afterGather.osBuffers - before.osBuffers, "naming both buffers")
@@ -78,8 +78,8 @@ class GatherOsCallTests {
                 // The old behaviour, for the table: the same two buffers as two writes.
                 val h = buffer(64)
                 val b = buffer(1024)
-                client.writeAvailable(h, 5.seconds)
-                client.writeAvailable(b, 5.seconds)
+                client.writeOrThrow(h, 5.seconds)
+                client.writeOrThrow(b, 5.seconds)
                 val afterSerial = counted()
                 assertEquals(2, afterSerial.osCalls - afterGather.osCalls, "two OS operations for two writes")
                 assertTrue(afterSerial.osBuffers - afterGather.osBuffers == 2L)

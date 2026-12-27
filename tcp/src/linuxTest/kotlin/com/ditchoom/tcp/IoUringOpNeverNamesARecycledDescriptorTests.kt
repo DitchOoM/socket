@@ -122,7 +122,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
                         bulk.resetForRead()
                         val write =
                             async(Dispatchers.Default) {
-                                runCatching { client.writeAvailable(bulk, 10.seconds) }.also { bulk.freeIfNeeded() }
+                                runCatching { client.writeOrThrow(bulk, 10.seconds) }.also { bulk.freeIfNeeded() }
                             }
                         awaitQueuedBehindTheHold()
                         client.close()

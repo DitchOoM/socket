@@ -38,10 +38,6 @@ HSPLcom/ditchoom/buffer/codec/WireSize;->getMin-6dmygjs(J)J
 HSPLcom/ditchoom/buffer/codec/WireSize;->likelyBytes-impl(J)J
 HSPLcom/ditchoom/buffer/codec/WireSize;->minBytes-impl(J)J
 HSPLcom/ditchoom/buffer/codec/WireSize;->tag-impl(J)I
-HSPLcom/ditchoom/io/BytesWritten;-><init>(I)V
-HSPLcom/ditchoom/io/BytesWritten;->box-impl(I)Lcom/ditchoom/io/BytesWritten;
-HSPLcom/ditchoom/io/BytesWritten;->constructor-impl(I)I
-HSPLcom/ditchoom/io/BytesWritten;->unbox-impl()I
 HSPLcom/ditchoom/io/ChunkedReads$Ending$None;-><clinit>()V
 HSPLcom/ditchoom/io/ChunkedReads$Ending$None;-><init>()V
 HSPLcom/ditchoom/io/ChunkedReads$Ending$None;->equals(Ljava/lang/Object;)Z
@@ -174,15 +170,6 @@ HSPLcom/ditchoom/io/ScopedReads;->isNotNow(Ljava/lang/Object;)Z
 HSPLcom/ditchoom/io/ScopedReads;->landed(Ljava/lang/Object;I)Ljava/lang/Object;
 HSPLcom/ditchoom/io/ScopedSends;-><init>()V
 HSPLcom/ditchoom/io/SystemClocksKt;->asTimeSource(Lcom/ditchoom/sansio/Clock;)Lkotlin/time/TimeSource$WithComparableMarks;
-HSPLcom/ditchoom/io/WriteFullyKt$writeFully$1;-><init>(Lkotlin/coroutines/Continuation;)V
-HSPLcom/ditchoom/io/WriteFullyKt;->writeFully-exY8QGI(Lcom/ditchoom/io/ByteSink;Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-HSPLcom/ditchoom/io/WriteResult$Wrote$Companion;-><init>()V
-HSPLcom/ditchoom/io/WriteResult$Wrote$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-HSPLcom/ditchoom/io/WriteResult$Wrote$Companion;->of(II)Lcom/ditchoom/io/WriteResult;
-HSPLcom/ditchoom/io/WriteResult$Wrote;-><clinit>()V
-HSPLcom/ditchoom/io/WriteResult$Wrote;-><init>(I)V
-HSPLcom/ditchoom/io/WriteResult$Wrote;->access$getSHARED$cp()[Lcom/ditchoom/io/WriteResult$Wrote;
-HSPLcom/ditchoom/io/WriteResult$Wrote;->getCount()I
 HSPLcom/ditchoom/io/chunk/BusyTop;-><clinit>()V
 HSPLcom/ditchoom/io/chunk/BusyTop;-><init>()V
 HSPLcom/ditchoom/io/chunk/ClosedTop;-><init>(Ljava/lang/Throwable;)V
@@ -417,8 +404,6 @@ Lcom/ditchoom/buffer/codec/WireSize;
 Lcom/ditchoom/io/ByteIn;
 Lcom/ditchoom/io/ByteInVerbsKt;
 Lcom/ditchoom/io/ByteOut;
-Lcom/ditchoom/io/ByteSink;
-Lcom/ditchoom/io/BytesWritten;
 Lcom/ditchoom/io/ChunkedReads$Ending$None;
 Lcom/ditchoom/io/ChunkedReads$Ending$Over;
 Lcom/ditchoom/io/ChunkedReads$Ending;
@@ -451,11 +436,6 @@ Lcom/ditchoom/io/ScopedReads;
 Lcom/ditchoom/io/ScopedSends;
 Lcom/ditchoom/io/SystemClocksKt;
 Lcom/ditchoom/io/ThrownFailures;
-Lcom/ditchoom/io/WriteFullyKt$writeFully$1;
-Lcom/ditchoom/io/WriteFullyKt;
-Lcom/ditchoom/io/WriteResult$Wrote$Companion;
-Lcom/ditchoom/io/WriteResult$Wrote;
-Lcom/ditchoom/io/WriteResult;
 Lcom/ditchoom/io/chunk/BusyTop;
 Lcom/ditchoom/io/chunk/ChunkReads;
 Lcom/ditchoom/io/chunk/ClosedTop;

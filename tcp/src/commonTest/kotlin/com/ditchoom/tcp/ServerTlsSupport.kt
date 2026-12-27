@@ -120,5 +120,5 @@ internal suspend fun TcpConnection.echoUntilEnd() {
 }
 
 internal suspend fun TcpConnection.writeAll(buffer: ReadBuffer) {
-    while (buffer.hasRemaining()) writeAvailable(buffer, Duration.INFINITE)
+    while (buffer.hasRemaining()) writeOrThrow(buffer, Duration.INFINITE)
 }

@@ -12,6 +12,7 @@ import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.connectTcp
+import com.ditchoom.tcp.writeOrThrow
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
@@ -110,7 +111,7 @@ private suspend fun fetch(
     total: Long,
 ): Pair<Long, Long> {
     val request = "GET /$path HTTP/1.0\r\n\r\n".toReadBuffer()
-    while (request.hasRemaining()) socket.writeAvailable(request, Duration.INFINITE)
+    while (request.hasRemaining()) socket.writeOrThrow(request, Duration.INFINITE)
     var bytes = 0L
     var reads = 0L
     while (bytes < total) {

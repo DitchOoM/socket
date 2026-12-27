@@ -11,7 +11,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
@@ -64,7 +64,7 @@ class AndroidTcpLoopback(
                                 scratch.resetForWrite()
                                 readInto(scratch)
                                 scratch.resetForRead()
-                                peer.writeFully(scratch, IO_TIMEOUT)
+                                peer.write(scratch, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
                             }
                         } else {
                             received.addAndGet(remaining.toLong())
@@ -92,7 +92,7 @@ class AndroidTcpLoopback(
 internal suspend fun TcpConnection.roundTrip(request: PlatformBuffer): Int {
     val size = request.limit()
     request.position(0)
-    writeFully(request, IO_TIMEOUT)
+    write(request, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
     var got = 0
     while (got < size) {
         got +=

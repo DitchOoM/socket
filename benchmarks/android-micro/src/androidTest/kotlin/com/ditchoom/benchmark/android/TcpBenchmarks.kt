@@ -4,7 +4,9 @@ import androidx.benchmark.junit4.BenchmarkRule
 import androidx.benchmark.junit4.measureRepeated
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
+import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -12,7 +14,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlin.time.Duration
 
 /**
  * TCP over loopback in the minified test process (`am instrument -e class …LoopTcpBenchmarks`). The shapes are
@@ -46,7 +47,7 @@ abstract class TcpBenchmarks {
                                     repeat(PER_WRITER) { i ->
                                         val m = messages[w * PER_WRITER + i]
                                         m.position(0)
-                                        client.writeFully(m, Duration.INFINITE)
+                                        client.write(m, Deadline.UntilClosed).orReturn { error("write failed: $it") }
                                     }
                                 }
                             }

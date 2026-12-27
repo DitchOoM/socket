@@ -4,7 +4,6 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.TransportConfig
@@ -73,7 +72,7 @@ class PartialBufferWriteTests {
             scratch.position(8)
             scratch.setLimit(22)
 
-            val bytesWritten = client.writeAvailable(scratch, 5.seconds).wroteBytes()
+            val bytesWritten = client.writeOrThrow(scratch, 5.seconds)
             assertEquals(14, bytesWritten, "write() should report bytes written = remaining() = 14")
             assertEquals(22, scratch.position(), "write() should advance position() by bytesWritten")
 
@@ -124,14 +123,14 @@ class PartialBufferWriteTests {
 
             scratch.position(10)
             scratch.setLimit(14)
-            client.writeAvailable(scratch, 5.seconds)
+            client.writeOrThrow(scratch, 5.seconds)
 
             // Reset the window before advancing past the previous limit — JVM's NIO-backed
             // buffer enforces `newPosition <= limit`, so widen the limit first.
             scratch.setLimit(64)
             scratch.position(30)
             scratch.setLimit(33)
-            client.writeAvailable(scratch, 5.seconds)
+            client.writeOrThrow(scratch, 5.seconds)
 
             dataReady.lockWithTimeout()
             client.close()

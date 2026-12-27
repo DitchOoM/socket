@@ -15,18 +15,14 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.ScopedSends
-import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.decode.LoopFrameAsk
-import com.ditchoom.io.write
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.tcp.AdaptiveReadSize
 import com.ditchoom.tcp.CiphertextRoom
@@ -49,7 +45,6 @@ import com.ditchoom.tcp.notTaken
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
-import com.ditchoom.tcp.writeGroupInOrder
 import com.ditchoom.tcp.writeGroupWithin
 import com.ditchoom.tcp.writeInOrder
 import com.ditchoom.tcp.writeStagedWithin
@@ -222,7 +217,7 @@ internal abstract class SeatTcpConnection(
         override suspend fun writeGroup(
             buffers: List<ReadBuffer>,
             deadline: Duration,
-        ) = writeGroupInOrder(deadline) { gathered(buffers, deadline) }
+        ) = gathered(buffers, deadline)
 
         override suspend fun write(
             bytes: ReadBuffer,
@@ -234,7 +229,7 @@ internal abstract class SeatTcpConnection(
                 jvm !is BaseJvmBuffer ||
                 onAndroidMainThread()
             ) {
-                return writeInOrder(bytes, deadline) { writeAvailable(bytes, deadline) }
+                return writeInOrder(bytes, deadline) { writeWhole(bytes, deadline) }
             }
             // What write does with these, with none of the frames it needs for other links and buffers.
             if (!isOpen) throw TransportException(ClosedFault.Closed)
@@ -297,22 +292,22 @@ internal abstract class SeatTcpConnection(
 
     final override fun staged(bytes: Int) = seat.writer.tally.copied(bytes.toLong())
 
-    override suspend fun writeAvailable(
+    /** All of [buffer]; what is left in it was not taken in time. Throws how the link ended. */
+    private suspend fun writeWhole(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult =
+    ) {
         offTheAndroidMainThread {
             if (!isOpen) throw TransportException(ClosedFault.Closed)
             val tls = tlsHandler
             val jvm = buffer.unwrapFully()
-            val taken =
-                when {
-                    jvm !is BaseJvmBuffer -> writeMessage(listOf(buffer), deadline)
-                    tls != null -> tls.wrap(jvm, deadline).count
-                    else -> rawSocketWrite(jvm, deadline)
-                }
-            WriteResult.Wrote.of(taken, buffer.remaining())
+            when {
+                jvm !is BaseJvmBuffer -> writeMessage(listOf(buffer), deadline)
+                tls != null -> tls.wrap(jvm, deadline)
+                else -> rawSocketWrite(jvm, deadline)
+            }
         }
+    }
 
     /** All of [buffers] as one message, whatever memory they are in: TLS seals them in one turn, and the seat's queue takes them together. */
     private suspend fun writeMessage(
@@ -354,28 +349,15 @@ internal abstract class SeatTcpConnection(
      * (a short write resumes at the exact byte, across buffers). TLS wraps each buffer in turn, and a buffer the channel cannot
      * take as it is goes a copied piece at a time: one message all the same.
      */
-    override suspend fun writeGathered(
+    private suspend fun gathered(
         buffers: List<ReadBuffer>,
         deadline: Duration,
-    ): Outcome<BytesWritten> {
-        if (buffers.size < 2) return super.writeGathered(buffers, deadline)
-        val written = gathered(buffers, deadline)
-        afterMessage()
-        return written
-    }
-
-    /** [writeGathered] without the turn that comes after a message: inlined, so that neither it nor a verb's send has a continuation more. */
-    private suspend inline fun gathered(
-        buffers: List<ReadBuffer>,
-        deadline: Duration,
-    ): Outcome<BytesWritten> {
-        val written =
-            offTheAndroidMainThread {
-                if (!isOpen) throw TransportException(ClosedFault.Closed)
-                if (tlsHandler != null) seat.writer.tally.split()
-                writeMessage(buffers, deadline)
-            }
-        return Outcome.ok(BytesWritten(written))
+    ) {
+        offTheAndroidMainThread {
+            if (!isOpen) throw TransportException(ClosedFault.Closed)
+            if (tlsHandler != null) seat.writer.tally.split()
+            writeMessage(buffers, deadline)
+        }
     }
 
     final override fun takesInPlace(buffer: ReadBuffer): Boolean = buffer.unwrapFully() is BaseJvmBuffer

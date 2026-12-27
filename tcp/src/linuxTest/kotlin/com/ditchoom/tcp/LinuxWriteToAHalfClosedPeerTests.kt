@@ -44,7 +44,7 @@ internal abstract class WriteToAHalfClosedPeerContract(
     fun aWriteThatWaitsForAPeerThatFinishedArrivesWhole() =
         withPeer { client, peer ->
             peer.closeWrite().orReturn { error("no FIN: $it") }
-            val write = async(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
+            val write = async(Dispatchers.Default) { client.writeOrThrow(message(), Duration.INFINITE) }
             awaitParked(client)
             peer.assertReadsTheWholeMessage()
             write.await()
@@ -53,7 +53,7 @@ internal abstract class WriteToAHalfClosedPeerContract(
     @Test
     fun aWriteThatWaitsForAPeerThatDidNotFinishArrivesWhole() =
         withPeer { client, peer ->
-            val write = async(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
+            val write = async(Dispatchers.Default) { client.writeOrThrow(message(), Duration.INFINITE) }
             awaitParked(client)
             peer.assertReadsTheWholeMessage()
             write.await()
@@ -62,7 +62,7 @@ internal abstract class WriteToAHalfClosedPeerContract(
     @Test
     fun aPeerThatFinishesWhileTheWriteWaitsStillGetsAllOfIt() =
         withPeer { client, peer ->
-            val write = async(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
+            val write = async(Dispatchers.Default) { client.writeOrThrow(message(), Duration.INFINITE) }
             awaitParked(client)
             peer.closeWrite().orReturn { error("no FIN: $it") }
             awaitParked(client)
@@ -74,7 +74,7 @@ internal abstract class WriteToAHalfClosedPeerContract(
     fun theAbortOfAPeerThatFinishedEndsTheWriteThatWaits() =
         withPeer { client, peer ->
             peer.closeWrite().orReturn { error("no FIN: $it") }
-            val write = async(Dispatchers.Default) { runCatching { client.writeAvailable(message(), Duration.INFINITE) } }
+            val write = async(Dispatchers.Default) { runCatching { client.writeOrThrow(message(), Duration.INFINITE) } }
             awaitParked(client)
             assertTrue(write.isActive, "the write waits until the peer aborts")
             peer.abort()
@@ -87,7 +87,7 @@ internal abstract class WriteToAHalfClosedPeerContract(
         withPeer { client, peer ->
             peer.closeWrite().orReturn { error("no FIN: $it") }
             assertFailsWithFailure<TransportFailure.Timeout.Write> {
-                withContext(Dispatchers.Default) { client.writeAvailable(message(), 300.milliseconds) }
+                withContext(Dispatchers.Default) { client.writeOrThrow(message(), 300.milliseconds) }
             }
         }
 
@@ -95,7 +95,7 @@ internal abstract class WriteToAHalfClosedPeerContract(
     fun aCancelledWriteToAPeerThatFinishedLeavesAndItsMessageArrivesWhole() =
         withPeer { client, peer ->
             peer.closeWrite().orReturn { error("no FIN: $it") }
-            val write = launch(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
+            val write = launch(Dispatchers.Default) { client.writeOrThrow(message(), Duration.INFINITE) }
             awaitParked(client)
             withTimeout(10.seconds) { write.cancelAndJoin() }
             assertTrue(client.isOpen, "a cancel after the message started must not end the connection")
@@ -106,7 +106,7 @@ internal abstract class WriteToAHalfClosedPeerContract(
     fun ourOwnCloseEndsAWriteThatWaitsForAPeerThatFinished() =
         withPeer { client, peer ->
             peer.closeWrite().orReturn { error("no FIN: $it") }
-            val write = async(Dispatchers.Default) { runCatching { client.writeAvailable(message(), Duration.INFINITE) } }
+            val write = async(Dispatchers.Default) { runCatching { client.writeOrThrow(message(), Duration.INFINITE) } }
             awaitParked(client)
             client.abort()
             val failure = withTimeout(10.seconds) { write.await() }.exceptionOrNull()
@@ -136,7 +136,7 @@ internal abstract class WriteToAHalfClosedPeerContract(
                 client.open(Dial("127.0.0.1", port))
                 try {
                     withTimeout(10.seconds) { finished.await() }
-                    val write = async(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
+                    val write = async(Dispatchers.Default) { client.writeOrThrow(message(), Duration.INFINITE) }
                     awaitParked(client)
                     meanwhile()
                     mayRead.complete(Unit)
@@ -222,7 +222,7 @@ internal class LinuxWriteToAHalfClosedPeerTests : WriteToAHalfClosedPeerContract
     fun aWriteThatWaitsForAPeerThatFinishedSubmitsNothingMeanwhile() =
         withPeer { client, peer ->
             peer.closeWrite().orReturn { error("no FIN: $it") }
-            val write = async(Dispatchers.Default) { client.writeAvailable(message(), Duration.INFINITE) }
+            val write = async(Dispatchers.Default) { client.writeOrThrow(message(), Duration.INFINITE) }
             awaitParkedOnTheRing("POLL_ADD")
             assertNothingIsSubmitted()
             peer.assertReadsTheWholeMessage()

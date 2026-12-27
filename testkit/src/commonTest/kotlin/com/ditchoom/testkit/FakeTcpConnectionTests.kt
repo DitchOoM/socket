@@ -129,13 +129,7 @@ class FakeTcpConnectionTests {
     fun aWriteWithADeadlineWorks() =
         runTest {
             val socket = FakeTcpConnection()
-            socket.writeAvailable(
-                BufferFactory.Default
-                    .allocate(1.bytes)
-                    .also { it.writeByte(65) }
-                    .also { it.resetForRead() },
-                1.seconds,
-            )
+            socket.write(Deadline.Within(1.seconds)) { writeByte(65) }.value()
             assertEquals("A", socket.sentText())
             socket.close()
             assertTrue(!socket.isOpen)

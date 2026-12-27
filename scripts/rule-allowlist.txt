@@ -120,7 +120,6 @@ io/src/commonJvmMain/kotlin/com/ditchoom/io/DescriptorLimit.jvm.kt|Z:boolean-pro
 io/src/commonJvmMain/kotlin/com/ditchoom/io/DescriptorLimit.jvm.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/AfterBlock.kt|N|1|(b) toldItsEnd: a block that was cancelled still ends the stream it was given; what each stream does there is a reset or a finish with a bound of its own
 io/src/commonMain/kotlin/com/ditchoom/io/ByteOutVerbs.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-io/src/commonMain/kotlin/com/ditchoom/io/ByteStreams.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/ChunkedReads.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/ChunkedReads.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/ChunkedSends.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -833,7 +832,6 @@ testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/JvmLoopWatch.kt|Z:l
 testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/JvmLoopWatch.kt|Z:nullable|2|new in b3: the JVM sampler thread holds its state in a synchronized list and a volatile thread; to burn down with atomics (no perf reason)
 testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/LateLoopStacks.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/TestTimeScale.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-testkit/src/commonMain/kotlin/com/ditchoom/testkit/echo/EchoWriteFully.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/FaultSchedule.kt|Z:message-exception|13|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/FaultScheduleCodec.kt|Z:bare-exception|8|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/FaultScheduleCodec.kt|Z:message-exception|8|burn-down: predates the rule, not a measured performance exception
@@ -1552,4 +1550,5 @@ http-okhttp/src/jvmTest/kotlin/com/ditchoom/http/okhttp/RetrofitTest.kt|RT|1|rea
 http-okhttp/src/jvmTest/kotlin/com/ditchoom/http/okhttp/StreamingTests.kt|RT|5|real integration: a real loopback server, a real OkHttp dispatcher and threads; the 30 s awaits are hang guards, nothing is paced
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/FailedServeClosesItsSocketTests.kt|TC|1|real integration: a serve of ours binds the kernel's loopback, and the port is bound again after its failure
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/ServerHandshake.kt|Z:nullable|5|javax.net.ssl.SSLEngine and SSLSession: null is these getters' documented "none"
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConnection.kt|Z:boolean-property|1|burn-down: isOpen moved here from ByteSink, where it predates the rule; not a measured performance exception
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/WriteSettledBeforeItsCallerGoesOnTests.kt|TC|3|the bounds given are zero or below: the timer of the process clock is what the case is about, and it never runs

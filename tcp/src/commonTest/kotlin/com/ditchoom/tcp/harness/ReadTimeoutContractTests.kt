@@ -6,6 +6,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
@@ -204,17 +205,9 @@ class ReadTimeoutContractTests {
                 val first = client.readOutcome(deadline, watchdog)
                 assertTrue(first is ReadOutcome.Threw, "precondition: first read should time out; got $first")
 
-                val wrote =
-                    withTimeoutOrNull(watchdog) {
-                        runCatching { client.writeAvailable("ping-after-timeout".toReadBuffer(), 3.seconds) }
-                    }
+                val wrote = withTimeoutOrNull(watchdog) { client.write("ping-after-timeout".toReadBuffer(), Deadline.Within(3.seconds)) }
                 assertNotNull(wrote, "write after a read-timeout hung — connection unusable (RFC Axis 2)")
-                wrote.getOrElse {
-                    fail(
-                        "write after a read-timeout threw ${it::class.simpleName} — the read timeout was " +
-                            "destructive to the write half (RFC Axis 2). Error: $it",
-                    )
-                }
+                wrote.fold({ }, { why -> fail("the read timeout was destructive to the write half (RFC Axis 2): the write answered $why") })
             } finally {
                 client.close()
                 peer.close()

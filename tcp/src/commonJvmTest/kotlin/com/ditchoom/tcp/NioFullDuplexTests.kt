@@ -93,7 +93,7 @@ class NioFullDuplexTests {
                 runBlocking { socket.connectTo(peer.port) }
                 // Undispatched: the read runs here until it parks on OP_READ, so it is parked before the write starts.
                 val read = scope.async(start = CoroutineStart.UNDISPATCHED) { socket.read(Deadline.Within(30.seconds)) { consume() } }
-                runBlocking { socket.writeAvailable(payload(1, 1), 5.seconds) }
+                runBlocking { socket.writeOrThrow(payload(1, 1), 5.seconds) }
                 assertTrue(clientWrote.await(5, TimeUnit.SECONDS), "the peer never received the client's byte")
                 val result = runBlocking { withTimeoutOrNull(5.seconds) { runCatching { read.await() } } }
                 assertNotNull(result, "the parked read did not complete within 5s of the peer's reply")
@@ -142,7 +142,7 @@ class NioFullDuplexTests {
                     }
                 val sent =
                     scope.async {
-                        repeat(messages) { socket.writeAvailable(payload(size, it), 10.seconds) }
+                        repeat(messages) { socket.writeOrThrow(payload(size, it), 10.seconds) }
                     }
                 val done = runBlocking { withTimeoutOrNull(60.seconds) { listOf(received, sent).awaitAll() } }
                 assertNotNull(done, "the duplex exchange did not finish")
@@ -170,7 +170,7 @@ class NioFullDuplexTests {
                     runBlocking { socket.connectTo(peer.port) }
                     val read = scope.async { socket.read(Deadline.Within(30.seconds)) { consume() } }
                     Thread.sleep(20.milliseconds.inWholeMilliseconds)
-                    runBlocking { socket.writeAvailable(payload(1, 1), 5.seconds) }
+                    runBlocking { socket.writeOrThrow(payload(1, 1), 5.seconds) }
                     val result = runBlocking { withTimeoutOrNull(5.seconds) { runCatching { read.await() } } }
                     assertNotNull(result, "round $round: the parked read was never woken")
                     val data = result.getOrThrow()

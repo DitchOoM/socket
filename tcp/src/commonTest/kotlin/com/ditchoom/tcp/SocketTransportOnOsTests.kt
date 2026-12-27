@@ -8,13 +8,20 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.read
+import com.ditchoom.io.writeAll
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
@@ -35,6 +42,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -174,6 +183,30 @@ class SocketTransportOnOsTests {
             server.close()
         }
 
+    /** What a machine sends through the pump is in the connection's counts as an app's own write is: every byte, once. */
+    @Test
+    fun aConnectionAMachineWritesOnCountsItsBytesOnce() =
+        runTest {
+            // The dial's own bound runs on real time, not on the test's.
+            withContext(Dispatchers.Default) {
+                val server = serve { client -> client.awaitEnd() }
+                val observed = TransportConfig.Default.leaked().observe(AllLayers.Info, Observer { })
+                val client = TcpConnection.connect(Dial("127.0.0.1", server.port()), observed).orReturn { error("no connection: $it") }
+                ByteStreamLink(client).writeAll(listOf("head ".toReadBuffer(), "body".toReadBuffer()), MustBeWritten)
+                val counted = assertIs<LinkStats.Counted>(client.stats())
+                client.close()
+                server.close()
+                assertEquals(9.bytes, counted.bytesOut)
+                assertEquals(1L, counted.writes)
+            }
+        }
+
+    private object MustBeWritten : LinkWrites {
+        override fun written() = Unit
+
+        override fun ended(end: End) = error("the link ended: $end")
+    }
+
     // ── helpers ────────────────────────────────────────────────────────────────────────────────────────────────────
 
     private suspend fun nextEvent(
@@ -218,7 +251,7 @@ class SocketTransportOnOsTests {
         while (seen < total) {
             val chunk = client.readCopyOrNull() ?: return
             seen += chunk.remaining()
-            client.writeFully(chunk)
+            client.writeOrThrow(chunk)
             chunk.freeIfNeeded()
         }
     }
@@ -233,12 +266,6 @@ class SocketTransportOnOsTests {
     private suspend fun TcpConnection.awaitEnd() {
         while (true) {
             (readCopyOrNull() ?: return).freeIfNeeded()
-        }
-    }
-
-    private suspend fun TcpConnection.writeFully(buffer: ReadBuffer) {
-        while (buffer.hasRemaining()) {
-            writeAvailable(buffer, Duration.INFINITE)
         }
     }
 

@@ -657,7 +657,7 @@ type	com.ditchoom.socket.ServerSocket	com.ditchoom.tcp.TcpListener
 type	com.ditchoom.socket.SlowStep	com.ditchoom.transport.SlowStep
 type	com.ditchoom.socket.SocketClosedException	com.ditchoom.transport.TransportFailure.Closed (a leaf of the tree, thrown inside TransportException)
 type	com.ditchoom.socket.SocketConnectionException	com.ditchoom.transport.TransportFailure.Connect
-type	com.ditchoom.socket.SocketController	(deleted in alpha10: TcpConnection is a BidiStream and carries localPort() and remotePort() itself, with the write verbs of ByteSink; the half-close is closeWrite(), a FIN with reads still open)
+type	com.ditchoom.socket.SocketController	(deleted in alpha10: TcpConnection is a BidiStream and carries localPort() and remotePort() itself, with the write verbs of ByteOut; the half-close is closeWrite(), a FIN with reads still open)
 type	com.ditchoom.socket.SocketEvents	com.ditchoom.transport.SocketEvents
 type	com.ditchoom.socket.SocketException	com.ditchoom.transport.TransportException (one final exception; the leaf is `failure`, a TransportFailure)
 type	com.ditchoom.socket.SocketIOException	com.ditchoom.transport.TransportFailure.Io (IoFault.*)
@@ -1592,11 +1592,11 @@ type	com.ditchoom.trace.osnet.osLinksFrom	com.ditchoom.transport.network.osLinks
 type	com.ditchoom.trace.osnet.OsNetworkKt	com.ditchoom.transport.network.TracedNetworkConversionsKt
 type	com.ditchoom.transport.ByteIn	com.ditchoom.io.ByteIn
 type	com.ditchoom.transport.ByteOut	com.ditchoom.io.ByteOut
-type	com.ditchoom.transport.ByteSink	com.ditchoom.io.ByteSink
+type	com.ditchoom.transport.ByteSink	(deleted in alpha17: a TcpConnection is written with ByteOut's write { } and write(buffer), which answer Outcome<Unit>; isOpen and close() are its own)
 type	com.ditchoom.transport.ByteSource	com.ditchoom.io.ByteIn (read { }, readEach { }, receive; the owned read(deadline) is deleted in alpha09, and WebTransport reads through com.ditchoom.webtransport.WebTransportIn)
 type	com.ditchoom.transport.ByteStream	com.ditchoom.io.ByteIn and com.ditchoom.io.ByteOut (a TcpConnection and a QuicStream are both); WebTransport streams are com.ditchoom.webtransport.WebTransportBidi, WebTransportIn and WebTransportOut
 type	com.ditchoom.transport.ByteStreamMux	(deleted in alpha09: WebTransportSession.openBidiStream, openUniStream, incomingBidiStreams and incomingUniStreams)
-type	com.ditchoom.transport.BytesWritten	com.ditchoom.io.BytesWritten
+type	com.ditchoom.transport.BytesWritten	(deleted in alpha17: write { } and write(buffer) send everything or answer the Failure)
 type	com.ditchoom.transport.Deadline	com.ditchoom.io.Deadline
 type	com.ditchoom.transport.DecodeRejected	com.ditchoom.io.DecodeRejected
 type	com.ditchoom.transport.DecoderFindsNoFrames	com.ditchoom.io.DecoderFindsNoFrames
@@ -1616,7 +1616,7 @@ type	com.ditchoom.transport.ReadInProgress	com.ditchoom.io.ReadInProgress
 type	com.ditchoom.transport.Resettable	com.ditchoom.io.Resettable
 type	com.ditchoom.transport.ScopedReads	com.ditchoom.io.ScopedReads
 type	com.ditchoom.transport.ScopedSends	com.ditchoom.io.ScopedSends
-type	com.ditchoom.transport.WriteResult	com.ditchoom.io.WriteResult
+type	com.ditchoom.transport.WriteResult	(deleted in alpha17: write { } and write(buffer) send everything or answer the Failure)
 type	com.ditchoom.transport.io.CancelledCaller	com.ditchoom.io.chunk.CancelledCaller
 type	com.ditchoom.transport.io.ChunkReads	com.ditchoom.io.chunk.ChunkReads
 type	com.ditchoom.transport.io.Entry	com.ditchoom.io.chunk.Entry
@@ -1648,7 +1648,7 @@ member	com.ditchoom.transport.receive	com.ditchoom.io.receive
 member	com.ditchoom.transport.receiveEach	com.ditchoom.io.receiveEach
 member	com.ditchoom.transport.sansio.pumpSession	com.ditchoom.io.drive
 member	com.ditchoom.transport.send	com.ditchoom.io.send
-member	com.ditchoom.transport.writeFully	com.ditchoom.io.writeFully
+member	com.ditchoom.transport.writeFully	com.ditchoom.io.write (ByteOut.write(buffer, Deadline): Outcome<Unit>; it sends all of the buffer and never throws for the network)
 facade	com.ditchoom.transport.ByteInVerbsKt	com.ditchoom.io.ByteInVerbsKt
 facade	com.ditchoom.transport.ByteOutVerbsKt	com.ditchoom.io.ByteOutVerbsKt
 facade	com.ditchoom.transport.DescriptorExhaustionKt	com.ditchoom.io.DescriptorExhaustionKt
@@ -2422,3 +2422,10 @@ type	com.ditchoom.http.h3.webtransport.WebTransportDatagramReceiver	(deleted in 
 type	com.ditchoom.http.h3.webtransport.WebTransportViolation	(deleted in alpha17: com.ditchoom.outcome.End.Violated)
 type	com.ditchoom.http.h3.webtransport.WebTransportAbort	(deleted in alpha17: com.ditchoom.outcome.End.WeReset or End.Threw)
 type	com.ditchoom.http.h3.webtransport.WebTransportRequest	(deleted in alpha17: connectWebTransport(engine, url, options) with Http3WebTransportOptions)
+type	com.ditchoom.io.ByteSink	(deleted in alpha17: a TcpConnection is written with ByteOut's write { } and write(buffer), which answer Outcome<Unit>; isOpen and close() are its own)
+type	com.ditchoom.io.WriteResult	(deleted in alpha17: write { } and write(buffer) send everything or answer the Failure)
+type	com.ditchoom.io.BytesWritten	(deleted in alpha17: write { } and write(buffer) send everything or answer the Failure)
+member	com.ditchoom.io.writeFully	com.ditchoom.io.write (ByteOut.write(buffer, Deadline): Outcome<Unit>; it sends all of the buffer and never throws for the network)
+member	com.ditchoom.io.ByteSink.writeGathered	com.ditchoom.io.write (ByteOut.write { } for a header and a body built as one message; two buffers of your own: two writes)
+member	com.ditchoom.io.testkit.wroteBytes	(deleted in alpha17 with WriteResult)
+member	com.ditchoom.testkit.echo.writeEcho	(deleted in alpha17 with ByteSink: write(buffer) answers DeadlinePassed with the connection still usable when nothing went)

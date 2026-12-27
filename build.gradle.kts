@@ -851,6 +851,19 @@ allprojects {
     }
 }
 
+// The write half the tests' scripted streams have (test-shared/byte-sink): whole owned buffers and partial writes, which no connection of the
+// library offers. Test sources only; compiled into the tests of the modules that script a stream that way.
+allprojects {
+    if (name !in setOf("io", "tcp", "http3", "quic-quiche")) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "commonTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/byte-sink/kotlin"))
+            }
+        }
+    }
+}
+
 // What an Apple process keeps alive, blocks of malloc included (test-shared/apple-live-memory): the collector's count sees no Objective-C object.
 allprojects {
     if (name !in setOf("io-loop", "udp", "tcp", "network-monitor", "file", "quic-quiche")) return@allprojects

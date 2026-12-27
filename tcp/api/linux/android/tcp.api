@@ -437,7 +437,7 @@ public final class com/ditchoom/tcp/MemoryLink {
 	public final fun getLinkReads ()Lcom/ditchoom/tcp/TcpReads;
 	public final fun getMaxFrameBytes-6dmygjs ()J
 	public final fun getScopedReads ()Lcom/ditchoom/io/ScopedReads;
-	public final fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
+	public final fun getScopedSends ()Lcom/ditchoom/io/ChunkedSends;
 	public final fun getSent ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun lose-CiyOTC4 (I)V
 	public final fun reset ()V
@@ -521,7 +521,6 @@ public final class com/ditchoom/tcp/OrderedWrites : com/ditchoom/io/chunk/WriteR
 
 public final class com/ditchoom/tcp/OrderedWritesKt {
 	public static final fun notTaken-LRDsOJo (J)Lcom/ditchoom/transport/TransportException;
-	public static final fun settle-HG0u8IE (Lcom/ditchoom/io/WriteResult;J)V
 }
 
 public abstract interface class com/ditchoom/tcp/PlatformTcpListener {
@@ -683,14 +682,9 @@ public abstract interface class com/ditchoom/tcp/TcpClientConnection : com/ditch
 }
 
 public final class com/ditchoom/tcp/TcpClientConnection$DefaultImpls {
-	public static fun afterMessage (Lcom/ditchoom/tcp/TcpClientConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun close (Lcom/ditchoom/tcp/TcpClientConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/tcp/TcpClientConnection;)J
 	public static fun getMemory (Lcom/ditchoom/tcp/TcpClientConnection;)Lcom/ditchoom/buffer/BufferFactory;
 	public static fun stats (Lcom/ditchoom/tcp/TcpClientConnection;)Lcom/ditchoom/tcp/LinkStats;
-	public static fun writeAvailable (Lcom/ditchoom/tcp/TcpClientConnection;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/tcp/TcpClientConnection;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/tcp/TcpClientConnection;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/TcpConfig {
@@ -735,11 +729,14 @@ public final class com/ditchoom/tcp/TcpConfigKt {
 	public static final fun forAccepted (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/TcpConfig;
 }
 
-public abstract interface class com/ditchoom/tcp/TcpConnection : com/ditchoom/io/BidiStream, com/ditchoom/io/ByteSink {
+public abstract interface class com/ditchoom/tcp/TcpConnection : com/ditchoom/io/BidiStream {
 	public static final field Companion Lcom/ditchoom/tcp/TcpConnection$Companion;
 	public abstract fun abort ()V
-	public fun afterMessage (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getScopedSends ()Lcom/ditchoom/io/ChunkedSends;
+	public synthetic fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
 	public abstract fun getTls ()Lcom/ditchoom/transport/tls/Tls;
+	public abstract fun isOpen ()Z
 	public abstract fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun remotePort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun stats ()Lcom/ditchoom/tcp/LinkStats;
@@ -749,14 +746,9 @@ public final class com/ditchoom/tcp/TcpConnection$Companion {
 }
 
 public final class com/ditchoom/tcp/TcpConnection$DefaultImpls {
-	public static fun afterMessage (Lcom/ditchoom/tcp/TcpConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun close (Lcom/ditchoom/tcp/TcpConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/tcp/TcpConnection;)J
 	public static fun getMemory (Lcom/ditchoom/tcp/TcpConnection;)Lcom/ditchoom/buffer/BufferFactory;
 	public static fun stats (Lcom/ditchoom/tcp/TcpConnection;)Lcom/ditchoom/tcp/LinkStats;
-	public static fun writeAvailable (Lcom/ditchoom/tcp/TcpConnection;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/tcp/TcpConnection;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/tcp/TcpConnection;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/tcp/TcpDelivery {

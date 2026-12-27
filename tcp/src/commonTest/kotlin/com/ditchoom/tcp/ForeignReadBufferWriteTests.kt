@@ -5,7 +5,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -67,7 +66,7 @@ class ForeignReadBufferWriteTests {
             backing.setLimit(47)
             val foreign = ForeignReadBuffer(backing)
 
-            val written = client.writeAvailable(foreign, 5.seconds).wroteBytes()
+            val written = client.writeOrThrow(foreign, 5.seconds)
             assertEquals(wanted, written)
             assertEquals(47, backing.position(), "position advances once, past the bytes written")
             assertEquals(47, backing.limit(), "the limit is never written")

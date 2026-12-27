@@ -14,7 +14,7 @@ value class BytesWritten(
 )
 
 /**
- * What one [ByteSink.write] did. A write that took nothing says why: there was [NothingToWrite], it [TimedOut] with
+ * What one [ByteSink.writeAvailable] did. A write that took nothing says why: there was [NothingToWrite], it [TimedOut] with
  * bytes still pending, or the stream [Ended]. "Wrote zero bytes" has no value.
  */
 sealed interface WriteResult {
@@ -58,3 +58,11 @@ sealed interface WriteResult {
         val end: End,
     ) : WriteResult
 }
+
+/** The bytes a write took, zero for one that timed out; a write that ended fails the test. */
+fun WriteResult.wroteBytes(): Int =
+    when (this) {
+        is WriteResult.Wrote -> count
+        is WriteResult.TimedOut, WriteResult.NothingToWrite -> 0
+        is WriteResult.Ended -> throw AssertionError("expected a write, the stream ended with $end")
+    }

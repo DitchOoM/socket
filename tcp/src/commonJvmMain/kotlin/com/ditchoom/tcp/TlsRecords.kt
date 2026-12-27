@@ -9,7 +9,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.MessageTurn
 import com.ditchoom.io.within
@@ -146,8 +145,8 @@ internal class TlsRecords(
 
     /**
      * Encrypts every remaining byte of [plainText] and sends the resulting TLS records, returning the
-     * PLAINTEXT bytes consumed — the count the `ByteSink.write` contract reports, since callers resume
-     * from the cursor advance. The ciphertext each record adds is drained to the wire by [sendRecord]
+     * PLAINTEXT bytes consumed, which is what its caller counts and resumes
+     * from. The ciphertext each record adds is drained to the wire by [sendRecord]
      * and never surfaces in the count. A record that produces no ciphertext means the engine cannot
      * make progress, so the write returns the partial count for the caller to resume or report.
      *

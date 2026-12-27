@@ -130,15 +130,19 @@ abstract interface com.ditchoom.tcp/TcpClientConnection : com.ditchoom.tcp/TcpCo
     abstract suspend fun open(com.ditchoom.address/Dial) // com.ditchoom.tcp/TcpClientConnection.open|open(com.ditchoom.address.Dial){}[0]
 }
 
-abstract interface com.ditchoom.tcp/TcpConnection : com.ditchoom.io/BidiStream, com.ditchoom.io/ByteSink { // com.ditchoom.tcp/TcpConnection|null[0]
+abstract interface com.ditchoom.tcp/TcpConnection : com.ditchoom.io/BidiStream { // com.ditchoom.tcp/TcpConnection|null[0]
+    abstract val isOpen // com.ditchoom.tcp/TcpConnection.isOpen|{}isOpen[0]
+        abstract fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.tcp/TcpConnection.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
+    abstract val scopedSends // com.ditchoom.tcp/TcpConnection.scopedSends|{}scopedSends[0]
+        abstract fun <get-scopedSends>(): com.ditchoom.io/ChunkedSends // com.ditchoom.tcp/TcpConnection.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
     abstract val tls // com.ditchoom.tcp/TcpConnection.tls|{}tls[0]
         abstract fun <get-tls>(): com.ditchoom.transport.tls/Tls // com.ditchoom.tcp/TcpConnection.tls.<get-tls>|<get-tls>(){}[0]
 
     abstract fun abort() // com.ditchoom.tcp/TcpConnection.abort|abort(){}[0]
+    abstract suspend fun close() // com.ditchoom.tcp/TcpConnection.close|close(){}[0]
     abstract suspend fun localPort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.tcp/TcpConnection.localPort|localPort(){}[0]
     abstract suspend fun remotePort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.tcp/TcpConnection.remotePort|remotePort(){}[0]
     open fun stats(): com.ditchoom.tcp/LinkStats // com.ditchoom.tcp/TcpConnection.stats|stats(){}[0]
-    open suspend fun afterMessage() // com.ditchoom.tcp/TcpConnection.afterMessage|afterMessage(){}[0]
 
     final object Companion // com.ditchoom.tcp/TcpConnection.Companion|null[0]
 }
@@ -754,7 +758,7 @@ final class com.ditchoom.tcp/MemoryLink { // com.ditchoom.tcp/MemoryLink|null[0]
     final val scopedReads // com.ditchoom.tcp/MemoryLink.scopedReads|{}scopedReads[0]
         final fun <get-scopedReads>(): com.ditchoom.io/ScopedReads // com.ditchoom.tcp/MemoryLink.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
     final val scopedSends // com.ditchoom.tcp/MemoryLink.scopedSends|{}scopedSends[0]
-        final fun <get-scopedSends>(): com.ditchoom.io/ScopedSends // com.ditchoom.tcp/MemoryLink.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
+        final fun <get-scopedSends>(): com.ditchoom.io/ChunkedSends // com.ditchoom.tcp/MemoryLink.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
     final val sent // com.ditchoom.tcp/MemoryLink.sent|{}sent[0]
         final fun <get-sent>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.tcp/MemoryLink.sent.<get-sent>|<get-sent>(){}[0]
 
@@ -773,7 +777,7 @@ final class com.ditchoom.tcp/MemoryLink { // com.ditchoom.tcp/MemoryLink|null[0]
 }
 
 final class com.ditchoom.tcp/OrderedWrites : com.ditchoom.io.chunk/WriteRoute { // com.ditchoom.tcp/OrderedWrites|null[0]
-    constructor <init>(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.io/WriteResult>, kotlin.coroutines/SuspendFunction2<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration, com.ditchoom.outcome/Outcome<com.ditchoom.io/BytesWritten>>, kotlin/Function0<com.ditchoom.io.chunk/PackingWriter?>? = ...) // com.ditchoom.tcp/OrderedWrites.<init>|<init>(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.io.WriteResult>;kotlin.coroutines.SuspendFunction2<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>,kotlin.time.Duration,com.ditchoom.outcome.Outcome<com.ditchoom.io.BytesWritten>>;kotlin.Function0<com.ditchoom.io.chunk.PackingWriter?>?){}[0]
+    constructor <init>(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, kotlin/Unit>, kotlin.coroutines/SuspendFunction2<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration, kotlin/Unit>, kotlin/Function0<com.ditchoom.io.chunk/PackingWriter?>? = ...) // com.ditchoom.tcp/OrderedWrites.<init>|<init>(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,kotlin.Unit>;kotlin.coroutines.SuspendFunction2<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>,kotlin.time.Duration,kotlin.Unit>;kotlin.Function0<com.ditchoom.io.chunk.PackingWriter?>?){}[0]
 
     final fun nowRuns(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin/Any // com.ditchoom.tcp/OrderedWrites.nowRuns|nowRuns(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
     final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration) // com.ditchoom.tcp/OrderedWrites.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
@@ -1083,7 +1087,6 @@ final val com.ditchoom.tcp/DEFAULT_REPLY_CAP // com.ditchoom.tcp/DEFAULT_REPLY_C
     final fun <get-DEFAULT_REPLY_CAP>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/DEFAULT_REPLY_CAP.<get-DEFAULT_REPLY_CAP>|<get-DEFAULT_REPLY_CAP>(){}[0]
 
 final fun (com.ditchoom.address/Backlog).com.ditchoom.tcp/asked(): kotlin/Int // com.ditchoom.tcp/asked|asked@com.ditchoom.address.Backlog(){}[0]
-final fun (com.ditchoom.io/WriteResult).com.ditchoom.tcp/settle(kotlin.time/Duration) // com.ditchoom.tcp/settle|settle@com.ditchoom.io.WriteResult(kotlin.time.Duration){}[0]
 final fun (com.ditchoom.tcp/RecordingNetwork).com.ditchoom.tcp/transport(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig, com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.sansio/Transport // com.ditchoom.tcp/transport|transport@com.ditchoom.tcp.RecordingNetwork(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]
 final fun (com.ditchoom.tcp/TcpConfig).com.ditchoom.tcp/forAccepted(): com.ditchoom.tcp/TcpConfig // com.ditchoom.tcp/forAccepted|forAccepted@com.ditchoom.tcp.TcpConfig(){}[0]
 final fun (com.ditchoom.tcp/TcpConnection).com.ditchoom.tcp/transport(com.ditchoom.transport/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.tcp/transport|transport@com.ditchoom.tcp.TcpConnection(com.ditchoom.transport.TransportConfig){}[0]

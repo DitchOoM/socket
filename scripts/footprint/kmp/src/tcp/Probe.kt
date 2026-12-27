@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.read
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.write
 import com.ditchoom.tcp.connectTcp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +17,7 @@ fun probe(n: Int, s: String): String {
             val b = BufferFactory.Default.allocate(64.bytes)
             b.writeInt(n)
             b.resetForRead()
-            writeFully(b)
+            write(b)
             read { skip() }
         }
     }

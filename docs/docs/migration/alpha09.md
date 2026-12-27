@@ -505,7 +505,7 @@ already existed.
 
 | removed | use |
 |---|---|
-| `ByteSource` (`read()`, `read(deadline)`), `ByteStream`, `HalfCloseable` | `ByteIn` and `ByteOut`: `read { }`, `readEach { }`, `receive`. `ByteSink` stays, and so does `Resettable`. |
+| `ByteSource` (`read()`, `read(deadline)`), `ByteStream`, `HalfCloseable` | `ByteIn` and `ByteOut`: `read { }`, `readEach { }`, `receive`. `Resettable` stays. (`ByteSink` stayed until alpha17: write with `write { }` and `write(buffer)`.) |
 | `ByteStreamMux`, `WebTransportByteStreamMux` | `WebTransportSession.openBidiStream()`, `openUniStream()`, `incomingBidiStreams` and `incomingUniStreams` |
 | `ByteSource.readBuffer`, `readString`, `readInto`, `readFlow`, `readFlowString`, `readFlowLines`, `Outcome<ReadBuffer>.freeIfData` | `read { readString() }`, `read { readInto(buffer) }`, `read { copy() }` (a buffer you free), `readEach { }` |
 | `ByteSink.writeString(text, charset, deadline)` | `write(Deadline.Within(deadline)) { writeText(text) }`; `write { writeText(text) }` for the connection's own deadline |

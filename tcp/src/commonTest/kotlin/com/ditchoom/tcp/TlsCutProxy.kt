@@ -175,7 +175,7 @@ internal class TlsCutProxy(
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         val whole: ReadBuffer = buffer
-        while (whole.hasRemaining()) to.writeAvailable(whole, Duration.INFINITE)
+        while (whole.hasRemaining()) to.writeOrThrow(whole, Duration.INFINITE)
     }
 
     private companion object {

@@ -7,23 +7,13 @@ import kotlin.time.Duration
 
 /**
  * Writes every byte of [buffer], resuming after each partial write until it is drained. A short write is corruption for
- * a length-prefixed protocol, so a framed writer calls this and never [ByteSink.write] alone.
+ * a length-prefixed protocol, so a test that frames calls this and never [ByteSink.writeAvailable] alone.
  *
  * Resumption follows the reported count, not the cursor, so it works for a sink that moves the cursor and one that
  * leaves it. Answers the bytes written, `DeadlinePassed` when the sink took nothing within [deadline], or the end the
  * stream reached.
  */
 suspend fun ByteSink.writeFully(
-    buffer: ReadBuffer,
-    deadline: Duration,
-): Outcome<BytesWritten> {
-    val written = drained(buffer, deadline)
-    afterMessage()
-    return written
-}
-
-/** [writeFully] for a part of a message: inlined, so that neither has a continuation more. */
-internal suspend inline fun ByteSink.drained(
     buffer: ReadBuffer,
     deadline: Duration,
 ): Outcome<BytesWritten> {

@@ -105,7 +105,6 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/SocketTransportTests.kt|} catch (_: T
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/TestUtils.kt|} catch (_: Throwable) {
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/ReadTimeoutContractTests.kt|runCatching {
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/ReadTimeoutContractTests.kt|runCatching { client.readBuffer(5.seconds) }
-tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/ReadTimeoutContractTests.kt|runCatching { client.writeAvailable("ping-after-timeout".toReadBuffer(), 3.seconds) }
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/Toxiproxy.kt|} catch (_: Throwable) {
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/Toxiproxy.kt|} catch (_: Throwable) {
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/WriteTimeoutContractTests.kt|runCatching {

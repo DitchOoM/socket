@@ -8,7 +8,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
-import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.harness.NonDrainingPeer
@@ -93,7 +92,7 @@ class AbortTests {
         withConnectedPair { client, _ ->
             client.abort()
             assertTrue(!client.isOpen)
-            assertFailsWithFailure<TransportFailure.Closed> { client.writeAvailable(chunk(16), Duration.INFINITE) }
+            assertFailsWithFailure<TransportFailure.Closed> { client.writeOrThrow(chunk(16), Duration.INFINITE) }
             val why = client.read(Deadline.Within(2.seconds)) { }.fold({ fail("a read after the abort returned $it") }, { it })
             assertEquals(LinkFailures.weClosed, why)
         }
@@ -139,7 +138,7 @@ class AbortTests {
                 val writer =
                     launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
                         try {
-                            client.writeFully(big, Duration.INFINITE)
+                            client.writeOrThrow(big, Duration.INFINITE)
                         } catch (e: Throwable) {
                             failure.complete(e)
                         }

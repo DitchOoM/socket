@@ -9,7 +9,6 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.BytesWritten
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.after

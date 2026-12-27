@@ -138,39 +138,6 @@ public final class com/ditchoom/io/ByteOutVerbsKt {
 	public static synthetic fun write-wU3Zgnw$default (Lcom/ditchoom/io/ByteOut;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/io/ByteSink {
-	public fun afterMessage (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
-	public abstract fun isOpen ()Z
-	public fun writeAvailable (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun writeAvailable-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGathered-ZI32KNc (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGathered-ogkYw7w (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/io/ByteSink$DefaultImpls {
-	public static fun afterMessage (Lcom/ditchoom/io/ByteSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun close (Lcom/ditchoom/io/ByteSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeAvailable (Lcom/ditchoom/io/ByteSink;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/io/ByteSink;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/io/ByteSink;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/io/BytesWritten {
-	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/BytesWritten;
-	public static fun constructor-impl (I)I
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (ILjava/lang/Object;)Z
-	public static final fun equals-impl0 (II)Z
-	public final fun getCount ()I
-	public fun hashCode ()I
-	public static fun hashCode-impl (I)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (I)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()I
-}
-
 public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/ditchoom/io/ThrownFailures {
 	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -227,6 +194,8 @@ public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
 	public final fun owedBytes ()J
 	public final fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public final fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
+	public final fun sendPortionNow (Lcom/ditchoom/io/Portion;)Ljava/lang/Object;
+	public final fun sendPortionWaiting (Ljava/lang/Object;Lcom/ditchoom/io/Portion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun sendRunsNow-PUpKoNI (JLcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public final fun sendRunsWaiting-LYwIv6U (Ljava/lang/Object;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -921,6 +890,10 @@ public final class com/ditchoom/io/PortionKt {
 	public static final fun writeAll (Lcom/ditchoom/io/ByteLink;Ljava/util/List;Lcom/ditchoom/io/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/PortionWriteKt {
+	public static final fun write (Lcom/ditchoom/io/ChunkedSends;Lcom/ditchoom/io/Portion;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class com/ditchoom/io/Prepared {
 }
 
@@ -1267,49 +1240,6 @@ public final class com/ditchoom/io/WorkEnd$Threw : com/ditchoom/io/WorkEnd {
 	public final fun getThrown ()Ljava/lang/Throwable;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/WriteFullyKt {
-	public static final fun writeFully (Lcom/ditchoom/io/ByteSink;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun writeFully-exY8QGI (Lcom/ditchoom/io/ByteSink;Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/io/WriteResult {
-}
-
-public final class com/ditchoom/io/WriteResult$Ended : com/ditchoom/io/WriteResult {
-	public fun <init> (Lcom/ditchoom/outcome/End;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEnd ()Lcom/ditchoom/outcome/End;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/WriteResult$NothingToWrite : com/ditchoom/io/WriteResult {
-	public static final field INSTANCE Lcom/ditchoom/io/WriteResult$NothingToWrite;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/WriteResult$TimedOut : com/ditchoom/io/WriteResult {
-	public fun <init> (I)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPending ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/WriteResult$Wrote : com/ditchoom/io/WriteResult {
-	public static final field Companion Lcom/ditchoom/io/WriteResult$Wrote$Companion;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCount ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/WriteResult$Wrote$Companion {
-	public final fun of (II)Lcom/ditchoom/io/WriteResult;
 }
 
 public final class com/ditchoom/io/chunk/CancelledCaller : java/lang/Enum {

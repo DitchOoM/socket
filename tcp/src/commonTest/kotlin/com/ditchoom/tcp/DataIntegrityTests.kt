@@ -6,7 +6,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.net.FakeNetwork
@@ -66,7 +65,7 @@ class DataIntegrityTests {
             val sendBuffer = BufferFactory.Default.allocate(binaryData.size.bytes)
             sendBuffer.writeBytes(binaryData)
             sendBuffer.resetForRead()
-            client.writeAvailable(sendBuffer, 5.seconds)
+            client.writeOrThrow(sendBuffer, 5.seconds)
             sendBuffer.freeNativeMemory()
             accepts.note("client wrote ${binaryData.size} bytes")
             client.close()
@@ -159,7 +158,7 @@ class DataIntegrityTests {
 
             var written = 0
             while (written < remaining) {
-                val w = client.writeAvailable(chunk, 10.seconds).wroteBytes()
+                val w = client.writeOrThrow(chunk, 10.seconds)
                 if (w <= 0) break
                 written += w
             }
@@ -416,7 +415,7 @@ class DataIntegrityTests {
             val sendBuffer = BufferFactory.Default.allocate(dataWithNulls.size.bytes)
             sendBuffer.writeBytes(dataWithNulls)
             sendBuffer.resetForRead()
-            client.writeAvailable(sendBuffer, 5.seconds)
+            client.writeOrThrow(sendBuffer, 5.seconds)
             sendBuffer.freeNativeMemory()
             accepts.note("client wrote ${dataWithNulls.size} bytes")
             client.close()

@@ -292,7 +292,6 @@ public final class com/ditchoom/io/testkit/ReadOutcomesKt {
 	public static final fun isPeerFinished-jybwUwo (Ljava/lang/Object;)Z
 	public static final fun isPeerReset-jybwUwo (Ljava/lang/Object;)Z
 	public static final fun peerResetOrNull-jybwUwo (Ljava/lang/Object;)Lcom/ditchoom/outcome/End$PeerReset;
-	public static final fun wroteBytes (Lcom/ditchoom/io/WriteResult;)I
 }
 
 public final class com/ditchoom/io/testkit/TestStartMarker {

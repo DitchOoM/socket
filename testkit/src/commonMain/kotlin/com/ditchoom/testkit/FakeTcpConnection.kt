@@ -8,13 +8,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.readText
+import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
-import com.ditchoom.io.ScopedSends
-import com.ditchoom.io.WriteResult
-import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -24,11 +22,7 @@ import com.ditchoom.tcp.ConnectionPort
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ScopedReads
-import com.ditchoom.transport.ScopedSends
-import com.ditchoom.transport.asWriteException
 import com.ditchoom.transport.tls.Tls
-import kotlin.time.Duration
 
 /**
  * A [TcpConnection] whose peer is the test: it behaves as a real socket, because the read and send verbs, their guards, unread
@@ -71,7 +65,7 @@ open class FakeTcpConnection internal constructor(
     override val tls: Tls get() = Tls.None
 
     override val scopedReads: ScopedReads get() = link.scopedReads
-    override val scopedSends: ScopedSends get() = link.scopedSends
+    override val scopedSends: ChunkedSends get() = link.scopedSends
 
     /** What the code under test reads next, as one chunk. [bytes] are copied. */
     fun enqueue(bytes: ReadBuffer) = link.enqueue(bytes)
@@ -107,15 +101,6 @@ open class FakeTcpConnection internal constructor(
     fun resumeSends() = link.resumeSends()
 
     override val isOpen: Boolean get() = open
-
-    override suspend fun writeAvailable(
-        buffer: ReadBuffer,
-        deadline: Duration,
-    ): WriteResult {
-        val count = buffer.remaining()
-        val policy = if (deadline.isInfinite()) Deadline.UntilClosed else Deadline.Within(deadline)
-        return write(buffer, policy).fold<WriteResult>({ WriteResult.Wrote.of(count, 0) }, { why -> throw why.asWriteException(deadline) })
-    }
 
     override suspend fun close() {
         open = false

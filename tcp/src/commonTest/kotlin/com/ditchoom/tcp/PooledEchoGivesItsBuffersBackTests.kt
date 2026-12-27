@@ -12,7 +12,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -99,7 +98,7 @@ class PooledEchoGivesItsBuffersBackTests {
                             val buf = peer.readBuffer(5.seconds)
                             if (buf.remaining() == 0) break
                             echoed += buf.remaining()
-                            peer.writeAvailable(buf, 5.seconds)
+                            peer.writeOrThrow(buf, 5.seconds)
                             buf.freeNativeMemory()
                         }
                         served.complete(Unit)
@@ -110,7 +109,7 @@ class PooledEchoGivesItsBuffersBackTests {
             val out = pool.allocate(SIZE.bytes)
             repeat(SIZE) { out.writeByte(it.toByte()) }
             out.resetForRead()
-            assertEquals(SIZE, client.writeAvailable(out, 5.seconds).wroteBytes())
+            assertEquals(SIZE, client.writeOrThrow(out, 5.seconds))
             out.freeNativeMemory()
             var back = 0
             while (back < SIZE) {

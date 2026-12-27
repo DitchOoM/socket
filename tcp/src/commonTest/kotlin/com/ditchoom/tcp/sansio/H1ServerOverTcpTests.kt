@@ -42,6 +42,7 @@ import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.client
 import com.ditchoom.tcp.server
 import com.ditchoom.tcp.transport
+import com.ditchoom.tcp.writeOrThrow
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -55,7 +56,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -130,7 +130,7 @@ class H1ServerOverTcpTests {
                 }
             val client = net.client()
             client.open(Dial(FAKE_SERVER, server.port()))
-            client.writeFully(
+            client.writeOrThrow(
                 ascii(
                     "GET /a HTTP/1.1\r\nHost: h\r\n\r\n" +
                         "POST /b HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n" +
@@ -171,7 +171,7 @@ class H1ServerOverTcpTests {
                 }
             val client = net.client()
             client.open(Dial(FAKE_SERVER, server.port()))
-            client.writeFully(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
+            client.writeOrThrow(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
             withTimeout(20.seconds) { readAtLeast(client, ONE_EMPTY_CLOSE.length) }
             client.close()
             val end = withTimeout(10.seconds) { second.await() }
@@ -201,7 +201,7 @@ class H1ServerOverTcpTests {
                 }
             val client = net.client()
             client.open(Dial(FAKE_SERVER, server.port()))
-            client.writeFully(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
+            client.writeOrThrow(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
             assertEquals(ONE_EMPTY_CLOSE, withTimeout(10.seconds) { readToEnd(client) })
             client.close()
             server.close()
@@ -228,7 +228,7 @@ class H1ServerOverTcpTests {
                 }
             val client = net.client()
             client.open(Dial(FAKE_SERVER, server.port()))
-            client.writeFully(ascii("GET / HTTP/1.0\r\nHost: h\r\n\r\n"))
+            client.writeOrThrow(ascii("GET / HTTP/1.0\r\nHost: h\r\n\r\n"))
             assertEquals(
                 "HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n$UNTIL_CLOSE_CONTENT",
                 withTimeout(10.seconds) { readToEnd(client) },
@@ -295,10 +295,6 @@ class H1ServerOverTcpTests {
             while (b.hasRemaining()) text.append((b.readByte().toInt() and 0xFF).toChar())
             b.freeIfNeeded()
         }
-    }
-
-    private suspend fun TcpConnection.writeFully(buffer: ReadBuffer) {
-        while (buffer.hasRemaining()) writeAvailable(buffer, Duration.INFINITE)
     }
 
     private companion object {

@@ -18,7 +18,7 @@ layer(LayerGroup.Contracts) {
 }
 
 // :io (com.ditchoom:io, package com.ditchoom.io): the byte layer every transport shares, under the network contract. The
-// byte-in and byte-out verbs (read, receive, send, writeFully), Deadline and the typed ends, the ByteLink a sans-io machine
+// byte-in and byte-out verbs (read, receive, send, write), Deadline and the typed ends, the ByteLink a sans-io machine
 // is driven over and `drive`, and the chunk machinery (receive-chunk pool, packing writer, leases) behind a stream's
 // scoped reads. No network type and no file type: `transport` (addresses, dialing, TLS) and later `file` sit on it.
 // Public: the verbs and Deadline. @InternalIoApi: ByteLink, drive and the chunk machinery.

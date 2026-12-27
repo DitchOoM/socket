@@ -12,7 +12,6 @@ import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
-import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testshared.longestRowOfReads
@@ -176,7 +175,7 @@ class LinuxTlsTurnTests {
         try {
             message.position(size) // what it holds does not matter
             message.resetForRead()
-            writeFully(message, Duration.INFINITE)
+            writeOrThrow(message, Duration.INFINITE)
         } finally {
             message.freeNativeMemory()
         }

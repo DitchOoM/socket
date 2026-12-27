@@ -18,6 +18,7 @@ import com.ditchoom.io.TakeOnce
 import com.ditchoom.io.dialUnlessAbandoned
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -51,7 +52,6 @@ import com.ditchoom.transport.linkEnd
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlin.time.Duration
 
 /**
  * A sans-io [Transport] over this platform's client socket: every [Transport.run] dials [host]:[port] with [config] (TLS
@@ -311,15 +311,18 @@ internal class ByteStreamLink(
         to: LinkWrites,
     ) {
         val size = portion.size.toLong()
-        try {
-            stream.writeGathered(portion.segments, Duration.INFINITE)
+        val sent =
+            try {
+                stream.scopedSends.write(portion, written = { Outcome.Ok }, failed = { Outcome.failed(it) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Outcome.failed(linkEnd(e))
+            }
+        sent.fold({
             counts.sent(size)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            return to.ended(linkEnd(e))
-        }
-        to.written()
+            to.written()
+        }, { why -> to.ended(why.asEnd()) })
     }
 
     /**

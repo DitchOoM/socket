@@ -12,6 +12,7 @@ import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost
 import com.ditchoom.tcp.requireHarness
 import com.ditchoom.tcp.runTestNoTimeSkipping
+import com.ditchoom.tcp.writeOrThrow
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
@@ -71,7 +72,7 @@ class HarnessConformanceTests {
                     val request =
                         "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
                             .toReadBuffer()
-                    socket.writeAvailable(request, 2.seconds)
+                    socket.writeOrThrow(request, 2.seconds)
                     val firstChunk = socket.readBuffer(5.seconds)
                     buildString {
                         repeat(minOf(5, firstChunk.remaining())) {

@@ -11,15 +11,13 @@ import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ScopedReads
-import com.ditchoom.io.ScopedSends
-import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
@@ -118,7 +116,7 @@ class MemoryLink(
     val scopedReads: ScopedReads get() = linkReads
     private val writes = Writes()
 
-    val scopedSends: ScopedSends = ScopedSends(writes, linkReads, worker = worker) { memory }
+    val scopedSends: ChunkedSends = ScopedSends(writes, linkReads, worker = worker) { memory }
 
     // The chunks are heap memory: a test double has no use for native memory, and wasm's linear memory (which a native buffer
     // takes there) is not garbage collected, so nothing here would ever give it back.
@@ -322,26 +320,23 @@ class MemoryLink(
         override suspend fun writeGroup(
             buffers: List<ReadBuffer>,
             deadline: Duration,
-        ) = inOrder.writeGroup(buffers, deadline)
+        ) = takeAll(buffers, deadline)
 
         /** One message, so one buffer: what is sent of it while the sends stall is a part of it. */
         private suspend fun takeAll(
             buffers: List<ReadBuffer>,
             deadline: Duration,
-        ): Outcome<BytesWritten> {
+        ) {
             val whole = BufferFactory.managed().allocate(buffers.sumOf { it.remaining() }.bytes)
             for (buffer in buffers) whole.write(buffer)
             whole.resetForRead()
-            val count = whole.remaining()
             take(whole, deadline)
-            return Outcome.ok(BytesWritten(count))
         }
 
         suspend fun take(
             bytes: ReadBuffer,
             deadline: Duration,
-        ): WriteResult {
-            val count = bytes.remaining()
+        ) {
             val held = sends.load()
             if (held is Sends.Stalled) {
                 recordFirst(bytes, held.allowance.exchange(0))
@@ -355,7 +350,6 @@ class MemoryLink(
             }
             peerGone.load()?.let { throw it }
             record(bytes)
-            return WriteResult.Wrote.of(count, 0)
         }
     }
 

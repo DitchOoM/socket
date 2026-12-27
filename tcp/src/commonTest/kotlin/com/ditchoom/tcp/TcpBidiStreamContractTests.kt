@@ -29,6 +29,9 @@ internal class LoopbackPairs(
     private val tls: Boolean,
     /** What both ends take their buffers from. */
     private val memory: TransportConfig = TransportConfig.Default.leaked(),
+    /** The two ends' engine: this platform's own, or one of several a platform has. */
+    private val listener: (TcpConfig) -> PlatformTcpListener = { PlatformTcpListener.allocate(it) },
+    private val dialler: (TcpConfig) -> TcpClientConnection = { TcpConnection.allocate(it) },
 ) : ContractFactory<TcpPair> {
     private val made = ArrayList<TcpConnection>()
     private val servers = ArrayList<PlatformTcpListener>()
@@ -48,7 +51,7 @@ internal class LoopbackPairs(
                 .withReadPolicy(Deadline.UntilClosed)
                 .withWritePolicy(Deadline.UntilClosed)
         val server =
-            PlatformTcpListener.allocate(
+            listener(
                 if (tls) TcpConfig.server(transport, testServerTls()) else TcpConfig.server(transport),
             )
         val accepted = server.bindLoopback()
@@ -56,7 +59,7 @@ internal class LoopbackPairs(
         val arrivals = Channel<TcpConnection>(Channel.UNLIMITED)
         serving.add(scope.launch { accepted.collect { arrivals.send(it) } })
         val client =
-            TcpConnection.allocate(
+            dialler(
                 if (tls) TcpConfig.client(transport, TlsConfig.Insecure) else TcpConfig.client(transport),
             )
         made += client
@@ -82,7 +85,7 @@ internal class LoopbackPairs(
     }
 }
 
-/** The TCP BidiStream contract (the io BidiStream cases and the TCP cases) over this platform's TCP engine (the JVM and Android selector loop, Network.framework, Node, io_uring). */
+/** The TCP BidiStream contract (the io BidiStream cases and the TCP cases) over this platform's TCP engine (the JVM and Android selector loop, Network.framework, Node, epoll). */
 class TcpBidiStreamContractTests : TcpBidiStreamContract(pairs) {
     private companion object {
         val pairs = LoopbackPairs(tls = false)

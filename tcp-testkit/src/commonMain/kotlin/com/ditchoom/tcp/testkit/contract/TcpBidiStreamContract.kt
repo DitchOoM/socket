@@ -1,17 +1,26 @@
 package com.ditchoom.tcp.testkit.contract
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
 import com.ditchoom.io.testkit.contract.BidiStreamContract
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.io.testkit.contract.MessageShape
 import com.ditchoom.io.testkit.contract.map
+import com.ditchoom.io.testkit.contract.writeMessage
 import com.ditchoom.io.write
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * What a TCP engine does as a [com.ditchoom.io.BidiStream]: every case of the io [BidiStreamContract] on the pair's two ends, plus
@@ -21,6 +30,12 @@ import kotlin.test.assertSame
  *   and then the end ([End.PeerFinished]), whatever the platform queues in between;
  * - a side that ended its direction with `closeWrite` is read to that end by the peer, which answers only after it (the exchange a
  *   request/response protocol with a half-close makes), and the peer that was ended on still writes to it.
+ *
+ * and what its writes answer, the same on every engine: never an exception for something the network or a close did.
+ *
+ * - under a write that waits, the peer's reset is [End.PeerReset], and every later write fails too;
+ * - after our own `close` or `abort` it is [End.WeClosed];
+ * - a bound that passes while the write waits behind another, with none of it sent, is [DeadlinePassed], and the connection goes on.
  *
  * An engine subclasses it once, with a factory of connected pairs ([TcpPair]) made by its own code. Runs on the JUnit Platform and
  * on Kotlin/Native alike.
@@ -75,4 +90,60 @@ abstract class TcpBidiStreamContract(
             assertEquals("back", read.text)
             assertSame(End.PeerFinished, read.end)
         }
+
+    @Test
+    fun aPeersResetUnderAWriteIsItsAnswer() =
+        runTcpContract(pairs) {
+            for (shape in MessageShape.entries) {
+                val pair = pairs.create()
+                val writing =
+                    async(start = CoroutineStart.UNDISPATCHED) { pair.client.writeMessage('a', longMessage, shape, Deadline.UntilClosed) }
+                // A part of it came, and the rest waits for a reader that does not come.
+                pair.accepted.read { skip() }.mustSucceed()
+                pair.accepted.abort()
+                assertIs<End.PeerReset>(writing.await().failureOrFail(), "$shape")
+                assertIs<End>(pair.client.write { writeText("more") }.failureOrFail(), "$shape: a write after it")
+            }
+        }
+
+    @Test
+    fun aWriteAfterOurCloseAnswersThatWeClosed() = writesAfterOurEnd { client.close() }
+
+    @Test
+    fun aWriteAfterOurAbortAnswersThatWeClosed() = writesAfterOurEnd { client.abort() }
+
+    private fun writesAfterOurEnd(end: suspend TcpPair.() -> Unit) =
+        runTcpContract(pairs) {
+            val pair = pairs.create()
+            val hearing = async { pair.accepted.readToEnd() }
+            pair.end()
+            for (shape in MessageShape.entries) {
+                assertIs<End.WeClosed>(pair.client.writeMessage('a', SHORT_MESSAGE, shape).failureOrFail(), "$shape")
+            }
+            assertIs<End.WeClosed>(pair.client.write { writeText("built") }.failureOrFail())
+            assertEquals("", hearing.await().text)
+        }
+
+    @Test
+    fun aWriteWhoseBoundPassedBehindAnotherSendsNothingAndTheConnectionGoesOn() =
+        runTcpContract(pairs) {
+            for (shape in MessageShape.entries) {
+                val pair = pairs.create()
+                val first =
+                    async(start = CoroutineStart.UNDISPATCHED) { pair.client.writeMessage('a', longMessage, shape, Deadline.UntilClosed) }
+                pair.accepted.read { skip() }.mustSucceed()
+                // Nobody reads: the first write holds the place in line for as long as this one's bound runs.
+                val late = pair.client.writeMessage('b', SHORT_MESSAGE, shape, Deadline.Within(20.milliseconds))
+                assertIs<DeadlinePassed>(late.failureOrFail(), "$shape")
+                val reading = async { pair.accepted.readLetters() }
+                first.await().mustSucceed()
+                pair.client.writeMessage('c', SHORT_MESSAGE, shape, Deadline.UntilClosed).mustSucceed()
+                pair.client.closeWrite().mustSucceed()
+                assertEquals(listOf('a', 'c'), reading.await(), "$shape")
+            }
+        }
+
+    private companion object {
+        val SHORT_MESSAGE = 32.KiB
+    }
 }

@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, InternalSocketApi::class)
+@file:OptIn(InternalBufferApi::class, InternalIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.benchmark
 
@@ -7,14 +7,16 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.ServerTls
@@ -52,9 +54,9 @@ import java.util.concurrent.TimeUnit
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
 /**
- * A request written as a header and a body in one `writeGathered` call, echoed back and read in full: the shape of an
+ * A request written as a header and a body in one gathered write, echoed back and read in full: the shape of an
  * HTTP/1 or MQTT write that holds its header apart from its payload. The score is the round trip's latency; the same
- * source runs on a tree where `writeGathered` is two serial writes and on one where it is one operation.
+ * source runs on a tree where a write of several buffers is two serial writes and on one where it is one operation.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.SampleTime)
@@ -68,7 +70,7 @@ open class TcpGatheredRoundTrip {
     @Param("0")
     var readChunkKib: Int = 0
 
-    /** `gather`: one `writeGathered`; `serial`: the header, then the body, as two writes (what a tree without the gather did). */
+    /** `gather`: one gathered write; `serial`: the header, then the body, as two writes (what a tree without the gather did). */
     @Param("gather")
     var mode: String = "gather"
 
@@ -122,10 +124,14 @@ open class TcpGatheredRoundTrip {
             header.position(0)
             payload.position(0)
             if (mode == "serial") {
-                client.writeAvailable(header, IO_TIMEOUT)
-                client.writeAvailable(payload, IO_TIMEOUT)
+                client.write(header, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
+                client.write(payload, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
             } else {
-                client.writeGathered(listOf(header, payload), IO_TIMEOUT)
+                client
+                    .write(
+                        foreignByteSegments(listOf(header, payload)) { },
+                        Deadline.Within(IO_TIMEOUT),
+                    ).orReturn { error("write failed: $it") }
             }
             var got = 0
             while (got < HEADER + body) {
@@ -144,7 +150,9 @@ open class TcpGatheredRoundTrip {
         try {
             while (true) {
                 peer
-                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.writeFully(unguarded(), IO_TIMEOUT) }
+                    .read(
+                        Deadline.Within(IO_TIMEOUT * 20),
+                    ) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
                     .fold({ }, { break })
             }
         } catch (_: Exception) {

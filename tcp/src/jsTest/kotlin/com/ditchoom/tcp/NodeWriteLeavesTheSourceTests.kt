@@ -8,7 +8,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
@@ -60,7 +59,7 @@ class NodeWriteLeavesTheSourceTests {
                 backing.setLimit(START + WINDOW)
                 val source = Watched(backing)
 
-                assertEquals(WINDOW, client.writeAvailable(source, 5.seconds).wroteBytes())
+                assertEquals(WINDOW, client.writeOrThrow(source, 5.seconds))
                 arrived.await()
 
                 assertEquals(List(WINDOW) { (START + it).toByte() }, received.take(WINDOW))

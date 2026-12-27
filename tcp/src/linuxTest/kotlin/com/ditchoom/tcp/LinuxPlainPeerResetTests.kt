@@ -83,7 +83,7 @@ class LinuxPlainPeerResetTests {
                         awaitReset(socket)
                         val header = "header".toReadBuffer()
                         val body = "body".toReadBuffer()
-                        assertFails { writeGathered(listOf(header, body), 5.seconds).orReturn { error("not written: $it") } }
+                        assertFails { writeTogetherOrThrow(listOf(header, body), 5.seconds) }
                     }.orReturn { error("no connection: $it") }
                 } finally {
                     listener.close()

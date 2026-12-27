@@ -184,7 +184,7 @@ class AppleTlsCloseTests {
 
     private suspend fun TcpConnection.writeWhole(whole: PlatformBuffer) {
         whole.resetForRead()
-        while (whole.hasRemaining()) writeAvailable(whole, Duration.INFINITE)
+        while (whole.hasRemaining()) writeOrThrow(whole, Duration.INFINITE)
         whole.freeIfNeeded()
     }
 

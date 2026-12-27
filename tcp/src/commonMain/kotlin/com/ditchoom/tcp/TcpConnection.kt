@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.io.BidiStream
-import com.ditchoom.io.ByteSink
+import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
@@ -17,19 +17,23 @@ import com.ditchoom.transport.tls.Tls
  * peer to stop sending, so there is no `reset` and no `stop` here (they exist only on [com.ditchoom.io.ResettableSendStream]
  * and [com.ditchoom.io.StoppableReceiveStream]), and the compiler refuses a call to either.
  *
- * A [TcpConnection] reads through [read], [readEach], [receive] and [receiveEach], which lend the bytes, and
- * writes through [com.ditchoom.io.ByteSink]. Buffer allocation and read/write policy are injected once via [TransportConfig]
- * at [TcpClientConnection.open] time, not mutated on the socket.
+ * A [TcpConnection] reads through [read], [readEach], [receive] and [receiveEach], which lend the bytes, and writes through
+ * [com.ditchoom.io.ByteOut]'s `write { }` and `write(buffer)`: each call's bytes whole and at once, answered by an `Outcome`,
+ * never by an exception for something the network did. Buffer allocation and read/write policy are injected once via
+ * [TransportConfig] at [TcpClientConnection.open] time, not mutated on the socket.
  */
 @OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class, ExperimentalIoApi::class)
 @SubclassOptInRequired(InternalSocketApi::class)
-interface TcpConnection :
-    BidiStream,
-    ByteSink {
+interface TcpConnection : BidiStream {
+    /** Whether the connection was opened and neither side of this program closed it. Only a hint: a write's answer says how the link is. */
+    val isOpen: Boolean
+
+    /** What the write verbs, and the pump of a machine, send through. */
     @com.ditchoom.io.InternalIoApi
-    override suspend fun afterMessage() {
-        if (scopedSends.turnDue()) scopedSends.giveTurn()
-    }
+    override val scopedSends: ChunkedSends
+
+    /** Ends the connection gracefully (see [TcpConnection]). Idempotent. */
+    suspend fun close()
 
     /** The local port this connection is bound to. */
     suspend fun localPort(): ConnectionPort

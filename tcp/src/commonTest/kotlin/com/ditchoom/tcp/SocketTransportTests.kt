@@ -184,7 +184,7 @@ class SocketTransportTests {
             val count = 40
             val server =
                 serve(net) { client ->
-                    for (i in 0 until count) client.writeFully(frameOf(pattern(1000, i)))
+                    for (i in 0 until count) client.writeOrThrow(frameOf(pattern(1000, i)))
                     client.awaitEnd()
                 }
             val frames = Frames(keepAll = true)
@@ -218,7 +218,7 @@ class SocketTransportTests {
             val net = FakeNetwork(this)
             val server =
                 serve(net) { client ->
-                    client.writeFully(frameOf(pattern(10_000, 3)))
+                    client.writeOrThrow(frameOf(pattern(10_000, 3)))
                     client.awaitEnd()
                 }
             val frames = Frames()
@@ -233,7 +233,7 @@ class SocketTransportTests {
 
             val server2 =
                 serve(net) { client ->
-                    client.writeFully(frameOf(pattern(20_000, 4)))
+                    client.writeOrThrow(frameOf(pattern(20_000, 4)))
                     client.awaitEnd()
                 }
             val frames2 = Frames()
@@ -271,7 +271,7 @@ class SocketTransportTests {
             val server =
                 serve(net) { client ->
                     val frame = client.readCopyOrNull() ?: return@serve
-                    client.writeFully(frame)
+                    client.writeOrThrow(frame)
                     frame.freeIfNeeded()
                     peerSaw.complete(client.readEnd())
                 }
@@ -382,7 +382,7 @@ class SocketTransportTests {
             val net = FakeNetwork(this)
             val server =
                 serve(net) { client ->
-                    for (t in listOf("a1", "stop", "a2", "a3")) client.writeFully(frameOf(body(t)))
+                    for (t in listOf("a1", "stop", "a2", "a3")) client.writeOrThrow(frameOf(body(t)))
                     client.close()
                 }
             val frames = Frames()
@@ -452,7 +452,7 @@ class SocketTransportTests {
         while (seen < total) {
             val chunk = client.readCopyOrNull() ?: return
             seen += chunk.remaining()
-            client.writeFully(chunk)
+            client.writeOrThrow(chunk)
             chunk.freeIfNeeded()
         }
     }
@@ -467,12 +467,6 @@ class SocketTransportTests {
     private suspend fun TcpConnection.awaitEnd() {
         while (true) {
             (readCopyOrNull() ?: return).freeIfNeeded()
-        }
-    }
-
-    private suspend fun TcpConnection.writeFully(buffer: ReadBuffer) {
-        while (buffer.hasRemaining()) {
-            writeAvailable(buffer, Duration.INFINITE)
         }
     }
 

@@ -33,7 +33,7 @@ class TcpKeepsNothingTests {
         message.resetForWrite()
         message.position(MESSAGE)
         message.resetForRead()
-        writeAvailable(message, Duration.INFINITE)
+        writeOrThrow(message, Duration.INFINITE)
     }
 
     private suspend fun TcpConnection.hear() {

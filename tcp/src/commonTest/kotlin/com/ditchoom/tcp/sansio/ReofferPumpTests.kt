@@ -33,6 +33,7 @@ import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.client
 import com.ditchoom.tcp.server
 import com.ditchoom.tcp.transport
+import com.ditchoom.tcp.writeOrThrow
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.InternalSocketApi
@@ -70,7 +71,7 @@ class ReofferPumpTests {
                     launch {
                         try {
                             // The question and what follows it in one write; then silence until the client is done.
-                            client.writeAvailable("?ab".toReadBuffer(), Duration.INFINITE)
+                            client.writeOrThrow("?ab".toReadBuffer(), Duration.INFINITE)
                             serverDone.await()
                         } finally {
                             client.close()
@@ -119,7 +120,7 @@ class ReofferPumpTests {
                         try {
                             sessionEnded?.await()
                             try {
-                                client.writeAvailable("xyz".toReadBuffer(), Duration.INFINITE)
+                                client.writeOrThrow("xyz".toReadBuffer(), Duration.INFINITE)
                             } catch (thrown: TransportException) {
                                 if (thrown.failure !is TransportFailure.Closed) throw thrown
                                 // The client ended first.

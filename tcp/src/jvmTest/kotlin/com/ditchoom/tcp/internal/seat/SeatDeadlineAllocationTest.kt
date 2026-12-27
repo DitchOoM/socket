@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
@@ -75,7 +76,7 @@ class SeatDeadlineAllocationTest {
                                 request.resetForWrite()
                                 request.writeByte(1)
                                 request.resetForRead()
-                                client.writeAvailable(request, deadline)
+                                client.write(request, Deadline.Within(deadline)).fold({ }, { error("$it") })
                                 peer.getInputStream().readNBytes(sink, 0, 1)
                             }
                         }

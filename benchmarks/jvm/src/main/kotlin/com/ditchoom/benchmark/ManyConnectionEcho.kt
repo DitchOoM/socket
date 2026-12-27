@@ -8,7 +8,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bindTcp
@@ -64,7 +64,9 @@ object ManyConnectionEcho {
                 val peer = this
                 while (true) {
                     peer
-                        .read(Deadline.UntilClosed) { peer.writeFully(unguarded(), kotlin.time.Duration.INFINITE) }
+                        .read(
+                            Deadline.UntilClosed,
+                        ) { peer.write(unguarded(), Deadline.UntilClosed).orReturn { error("write failed: $it") } }
                         .fold({ }, { break })
                 }
             }

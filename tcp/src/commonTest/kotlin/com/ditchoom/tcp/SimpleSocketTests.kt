@@ -142,7 +142,7 @@ class SimpleSocketTests {
             val clientToServer = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             clientToServer.open(Dial(FAKE_SERVER, serverPort))
             accepts.client(clientToServer)
-            clientToServer.writeAvailable(text.toReadBuffer(), 1.seconds)
+            clientToServer.writeOrThrow(text.toReadBuffer(), 1.seconds)
             accepts.note("client wrote ${text.length} bytes: $clientToServer")
             try {
                 serverToClientMutex.lockWithTimeout()
@@ -408,7 +408,7 @@ class ClientCancellationTests {
             clientConnected.lockWithTimeout()
 
             assertIs<FakeTcpConnection>(client).stallSends(afterBytes = 1024.bytes)
-            val writeJob = launch { client.writeAvailable("x".repeat(64 * 1024).toReadBuffer(), 30.seconds) }
+            val writeJob = launch { client.writeOrThrow("x".repeat(64 * 1024).toReadBuffer(), 30.seconds) }
 
             // The write is out for as much as the stall lets through, and waits
             delay(200)

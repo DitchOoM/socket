@@ -8,13 +8,11 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
-import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
-import com.ditchoom.io.ScopedSends
-import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
@@ -235,9 +233,9 @@ internal open class NWSocketWrapper(
     override val scopedReads: ScopedReads get() = linkReads
 
     @InternalSocketApi
-    override val scopedSends: ScopedSends =
+    override val scopedSends: ChunkedSends =
         ScopedSends(
-            OrderedWrites(::writeAvailable, { buffers, deadline -> gathered(buffers, deadline) }, ::packerNow),
+            OrderedWrites(::writeWhole, ::gathered, ::packerNow),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -440,10 +438,10 @@ internal open class NWSocketWrapper(
      * bytes are copied when the gather that carries them starts, so a cancelled caller's buffer is never read after
      * it gets the buffer back, and the connection stays open.
      */
-    override suspend fun writeAvailable(
+    private suspend fun writeWhole(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult {
+    ) {
         if (closedLocally) throw TransportException(ClosedFault.Closed)
         ourDirection.refuseWrite()
         val conn = connection ?: throw TransportException(ClosedFault.Closed)
@@ -464,28 +462,16 @@ internal open class NWSocketWrapper(
         }
         // Moved here, by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
-        return WriteResult.Wrote.of(written, buffer.remaining())
     }
 
     /**
      * Writes [buffers] as one gather: ONE `nw_connection_send` (the platform's copy of all of them, as for several writes
      * that queued together), every buffer moved past its bytes once they are sent.
      */
-    override suspend fun writeGathered(
+    private suspend fun gathered(
         buffers: List<ReadBuffer>,
         deadline: Duration,
-    ): Outcome<BytesWritten> {
-        if (buffers.size < 2) return super.writeGathered(buffers, deadline)
-        val written = gathered(buffers, deadline)
-        afterMessage()
-        return written
-    }
-
-    /** [writeGathered] without the turn that comes after a message: inlined, so that neither it nor a verb's send has a continuation more. */
-    private suspend inline fun gathered(
-        buffers: List<ReadBuffer>,
-        deadline: Duration,
-    ): Outcome<BytesWritten> {
+    ) {
         if (closedLocally) throw TransportException(ClosedFault.Closed)
         ourDirection.refuseWrite()
         val conn = connection ?: throw TransportException(ClosedFault.Closed)
@@ -496,7 +482,6 @@ internal open class NWSocketWrapper(
             throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         buffers.movedPastWritten()
-        return Outcome.ok(BytesWritten(written))
     }
 
     /**

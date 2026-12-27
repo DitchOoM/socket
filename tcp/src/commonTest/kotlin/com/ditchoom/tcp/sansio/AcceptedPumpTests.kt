@@ -7,10 +7,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
@@ -30,6 +29,7 @@ import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Want
 import com.ditchoom.tcp.MockTcpClientConnection
+import com.ditchoom.tcp.OrderedWrites
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpReads
@@ -38,7 +38,9 @@ import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.tcp.tcpAvailable
 import com.ditchoom.tcp.transport
+import com.ditchoom.tcp.writeOrThrow
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -101,7 +103,7 @@ class AcceptedPumpTests {
     @Test
     fun aHalfClosedPeerStillGetsTheWholeAnswer() =
         onLoopback { client, closed ->
-            client.writeAvailable(message(), 5.seconds)
+            client.writeOrThrow(message(), 5.seconds)
             client.closeWrite()
             assertEquals(MESSAGE, client.readAll())
             assertSame<Failure>(End.PeerFinished, closed.await())
@@ -111,7 +113,7 @@ class AcceptedPumpTests {
     @Test
     fun anAbortFromAnotherThreadEndsThePump() =
         onLoopback { client, closed, accepted ->
-            client.writeAvailable(message(), 5.seconds)
+            client.writeOrThrow(message(), 5.seconds)
             var got = 0
             while (got <
                 MESSAGE
@@ -126,7 +128,7 @@ class AcceptedPumpTests {
     @Test
     fun aCancelledRunClosesTheConnection() =
         onLoopback { client, closed ->
-            client.writeAvailable(message(), 5.seconds)
+            client.writeOrThrow(message(), 5.seconds)
             var got = 0
             while (got <
                 MESSAGE
@@ -204,7 +206,7 @@ class AcceptedPumpTests {
 
         override val isOpen: Boolean get() = true
 
-        override val scopedReads: ScopedReads =
+        override val scopedReads: TcpReads =
             TcpReads(
                 object : ChunkReads {
                     override suspend fun next(deadline: Duration): Any {
@@ -219,13 +221,13 @@ class AcceptedPumpTests {
                 },
             )
 
-        override suspend fun writeGathered(
-            buffers: List<ReadBuffer>,
-            deadline: Duration,
-        ): Outcome<BytesWritten> {
+        override val scopedSends: ChunkedSends =
+            ScopedSends(OrderedWrites({ bytes, _ -> take(listOf(bytes)) }, { buffers, _ -> take(buffers) }), scopedReads)
+
+        private suspend fun take(buffers: List<ReadBuffer>) {
             steps.writer.store(currentCoroutineContext()[ContinuationInterceptor])
             steps.step()
-            return Outcome.ok(BytesWritten(buffers.sumOf { it.remaining() }))
+            for (buffer in buffers) buffer.position(buffer.limit())
         }
 
         override suspend fun closeWrite() = Outcome.ok(Unit)

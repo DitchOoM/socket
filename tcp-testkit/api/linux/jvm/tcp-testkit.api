@@ -18,12 +18,17 @@ public abstract class com/ditchoom/tcp/testkit/contract/TcpBidiStreamContract : 
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
 	public final fun aGracefulCloseDropsNoByteWrittenBeforeIt ()V
 	public final fun aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered ()V
+	public final fun aPeersResetUnderAWriteIsItsAnswer ()V
+	public final fun aWriteAfterOurAbortAnswersThatWeClosed ()V
+	public final fun aWriteAfterOurCloseAnswersThatWeClosed ()V
+	public final fun aWriteWhoseBoundPassedBehindAnotherSendsNothingAndTheConnectionGoesOn ()V
 	public final fun anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards ()V
 	protected fun getLongMessage-6dmygjs ()J
 }
 
 public abstract class com/ditchoom/tcp/testkit/contract/TcpByteLinkContract : com/ditchoom/io/testkit/ByteLinkContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;Lcom/ditchoom/tcp/testkit/contract/TcpLinks;)V
+	public final fun aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten ()V
 	protected fun disposed (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected fun rig (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

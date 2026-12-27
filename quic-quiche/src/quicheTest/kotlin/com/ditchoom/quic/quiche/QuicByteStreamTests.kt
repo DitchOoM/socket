@@ -7,7 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
-import com.ditchoom.io.testkit.wroteBytes
+import com.ditchoom.io.wroteBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.read

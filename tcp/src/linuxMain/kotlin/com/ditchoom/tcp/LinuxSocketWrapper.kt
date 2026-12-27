@@ -8,12 +8,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.withNativeAddress
-import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
-import com.ditchoom.io.ScopedSends
-import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
@@ -116,9 +114,9 @@ internal class LinuxSocketWrapper(
     override val scopedReads: ScopedReads get() = linkReads
 
     @InternalSocketApi
-    override val scopedSends: ScopedSends =
+    override val scopedSends: ChunkedSends =
         ScopedSends(
-            OrderedWrites(::writeAvailable, { buffers, deadline -> gathered(buffers, deadline) }, ::packerNow),
+            OrderedWrites(::writePacked, ::gathered, ::packerNow),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -221,27 +219,11 @@ internal class LinuxSocketWrapper(
         throw failure
     }
 
-    override suspend fun writeAvailable(
-        buffer: ReadBuffer,
-        deadline: Duration,
-    ): WriteResult = writePacked(buffer, deadline)
-
     /** The buffers go in one gather: one `sendmsg` with an iovec each, and a short send resumes at the exact byte. */
-    override suspend fun writeGathered(
+    private suspend fun gathered(
         buffers: List<ReadBuffer>,
         deadline: Duration,
-    ): Outcome<BytesWritten> {
-        if (buffers.size < 2) return super.writeGathered(buffers, deadline)
-        val written = gathered(buffers, deadline)
-        afterMessage()
-        return written
-    }
-
-    /** [writeGathered] without the turn that comes after a message: inlined, so that neither it nor a verb's send has a continuation more. */
-    private suspend inline fun gathered(
-        buffers: List<ReadBuffer>,
-        deadline: Duration,
-    ): Outcome<BytesWritten> {
+    ) {
         if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         val written = packer.value.writeGroupWithin(buffers, deadline, config.clocks.monotonic)
         if (written < 0) {
@@ -250,7 +232,6 @@ internal class LinuxSocketWrapper(
             throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         buffers.movedPastWritten()
-        return Outcome.ok(BytesWritten(written))
     }
 
     /** The writer for runs of codec writes: the descriptor's, while it is open. */
@@ -276,7 +257,7 @@ internal class LinuxSocketWrapper(
     private suspend fun writePacked(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult {
+    ) {
         if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4). A socket that
         // takes the bytes at once (the inline non-blocking send) answers with nothing armed.
@@ -288,7 +269,6 @@ internal class LinuxSocketWrapper(
         }
         // Moved by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
-        return WriteResult.Wrote.of(written, buffer.remaining())
     }
 
     /** Ends our direction with a FIN after every byte written; reads go on. */

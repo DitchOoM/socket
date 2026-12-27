@@ -52,7 +52,7 @@ class NodeBufferPoolTests {
                             val buf = BufferFactory.Default.allocate(messageSize.bytes)
                             repeat(messageSize) { buf.writeByte((i % 256).toByte()) }
                             buf.resetForRead()
-                            client.writeAvailable(buf, 5.seconds)
+                            client.writeOrThrow(buf, 5.seconds)
                         }
                     }
                 }
@@ -140,7 +140,7 @@ class NodeBufferPoolTests {
                             // Fill rest with pattern
                             repeat(messageSize - 4) { buf.writeByte((i % 251).toByte()) }
                             buf.resetForRead()
-                            client.writeAvailable(buf, 5.seconds)
+                            client.writeOrThrow(buf, 5.seconds)
                         }
                     }
                 }

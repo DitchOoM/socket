@@ -12,7 +12,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
@@ -40,7 +40,6 @@ import org.openjdk.jmh.annotations.State
 import org.openjdk.jmh.annotations.TearDown
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.time.Duration
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -99,7 +98,7 @@ open class TcpBurst {
                         repeat(PER_WRITER) { i ->
                             val m = messages[w * PER_WRITER + i]
                             m.position(0)
-                            client.writeFully(m, Duration.INFINITE)
+                            client.write(m, Deadline.UntilClosed).orReturn { error("write failed: $it") }
                         }
                     }
                 }

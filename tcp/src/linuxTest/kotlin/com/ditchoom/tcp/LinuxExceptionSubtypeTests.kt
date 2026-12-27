@@ -113,7 +113,7 @@ class LinuxExceptionSubtypeTests {
             val ex =
                 try {
                     repeat(200) {
-                        client.writeAvailable(
+                        client.writeOrThrow(
                             "x".repeat(4096).toReadBuffer(),
                             1.seconds,
                         )

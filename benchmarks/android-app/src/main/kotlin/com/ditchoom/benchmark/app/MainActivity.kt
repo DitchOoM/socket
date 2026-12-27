@@ -29,7 +29,6 @@ import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
-import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -182,7 +181,7 @@ class MainActivity : Activity() {
                             scratch.resetForWrite()
                             readInto(scratch)
                             scratch.resetForRead()
-                            peer.writeFully(scratch, TIMEOUT)
+                            peer.write(scratch, Deadline.Within(TIMEOUT)).orReturn { error("write failed: $it") }
                         }
                     }.fold({ }, { break })
             }
@@ -273,7 +272,7 @@ class MainActivity : Activity() {
         request: PlatformBuffer,
     ) {
         request.position(0)
-        stream.writeFully(request, TIMEOUT)
+        stream.write(request, Deadline.Within(TIMEOUT)).orReturn { error("write failed: $it") }
         check(drain(stream, request.limit()) == request.limit()) { "short echo" }
     }
 

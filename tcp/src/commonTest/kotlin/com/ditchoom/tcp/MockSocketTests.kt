@@ -4,7 +4,6 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformCode
@@ -55,7 +54,7 @@ class MockSocketTests {
             buffer.writeByte(43)
             buffer.resetForRead()
 
-            val written = mock.writeAvailable(buffer, 1.seconds).wroteBytes()
+            val written = mock.writeOrThrow(buffer, 1.seconds)
             assertEquals(2, written)
             mock.verifyWriteCount(1)
 

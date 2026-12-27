@@ -4,8 +4,6 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.testkit.wroteBytes
-import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.TransportConfig
@@ -46,7 +44,7 @@ open class JvmTlsWriteTests {
             LoopbackTlsServer(expectedBytes = payload.size).use { server ->
                 server.connectClient { socket ->
                     val buffer = payload.toReadBuffer()
-                    val written = socket.writeAvailable(buffer).wroteBytes()
+                    val written = socket.writeOrThrow(buffer)
                     assertEquals(payload.size, written, "a TLS write must report plaintext bytes, not ciphertext")
                     assertEquals(payload.size, buffer.position())
                 }
@@ -61,7 +59,7 @@ open class JvmTlsWriteTests {
             val expected = writes.fold(ByteArray(0)) { acc, bytes -> acc + bytes }
             LoopbackTlsServer(expectedBytes = expected.size).use { server ->
                 server.connectClient { socket ->
-                    writes.forEach { socket.writeFully(it.toReadBuffer()) }
+                    writes.forEach { socket.writeOrThrow(it.toReadBuffer()) }
                 }
                 assertContentEquals(expected, server.received())
             }
@@ -74,9 +72,9 @@ open class JvmTlsWriteTests {
             LoopbackTlsServer(expectedBytes = payload.size).use { server ->
                 server.connectClient { socket ->
                     val buffer = payload.toReadBuffer()
-                    val written = socket.writeAvailable(buffer).wroteBytes()
+                    val written = socket.writeOrThrow(buffer)
                     assertEquals(buffer.position(), written, "the reported count must equal the cursor advance")
-                    socket.writeFully(buffer)
+                    socket.writeOrThrow(buffer)
                 }
                 assertContentEquals(payload, server.received())
             }
@@ -94,7 +92,7 @@ open class JvmTlsWriteTests {
                             repeat(WRITERS) { writer ->
                                 launch {
                                     repeat(MESSAGES) { seq ->
-                                        socket.writeFully(message(writer, seq).toReadBuffer())
+                                        socket.writeOrThrow(message(writer, seq).toReadBuffer())
                                     }
                                 }
                             }
@@ -123,7 +121,7 @@ open class JvmTlsWriteTests {
 
                     suspend fun writeOne() {
                         whole++
-                        socket.writeFully(pattern(SMALL_WRITE).toReadBuffer())
+                        socket.writeOrThrow(pattern(SMALL_WRITE).toReadBuffer())
                     }
                     val writer = launch(oneThread) { while (whole < messages) writeOne() }
                     launch(oneThread) { writer.cancel() }.join()

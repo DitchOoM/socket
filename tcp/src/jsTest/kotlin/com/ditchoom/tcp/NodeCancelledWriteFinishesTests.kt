@@ -70,7 +70,7 @@ class NodeCancelledWriteFinishesTests {
                 repeat(size) { buffer.writeByte(original) }
                 buffer.resetForRead()
 
-                val writer = launch { client.writeAvailable(buffer, Duration.INFINITE) }
+                val writer = launch { client.writeOrThrow(buffer, Duration.INFINITE) }
                 yield() // the write ran as far as Node parking its tail
                 assertTrue(writer.isActive, "the write must still be parked on back-pressure when it is cancelled")
                 writer.cancel()
@@ -101,7 +101,7 @@ class NodeCancelledWriteFinishesTests {
                 peer.on("end") { _ -> everything.complete(Unit) }
                 peer.on("close") { _ -> everything.complete(Unit) }
                 peer.resume()
-                val next = launch { client.writeAvailable(oneByte(), Duration.INFINITE) }
+                val next = launch { client.writeOrThrow(oneByte(), Duration.INFINITE) }
                 everything.await()
                 next.join()
 

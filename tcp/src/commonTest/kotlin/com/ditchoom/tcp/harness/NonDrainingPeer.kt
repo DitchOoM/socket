@@ -5,7 +5,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
-import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConfig
@@ -13,6 +12,7 @@ import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
+import com.ditchoom.tcp.writeOrThrow
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -184,7 +184,7 @@ suspend fun TcpConnection.writeOutcome(
                 // Rewind to re-present the full chunk. Use position(0) — NOT resetForRead(), which
                 // re-flips (limit = position) and would yield an empty buffer once position is 0.
                 chunk.position(0)
-                val n = writeAvailable(chunk, deadline).wroteBytes()
+                val n = writeOrThrow(chunk, deadline)
                 total += n
                 lastReturn = TimeSource.Monotonic.markNow()
                 // Guard against a spin if a platform's write reports 0 bytes without blocking or

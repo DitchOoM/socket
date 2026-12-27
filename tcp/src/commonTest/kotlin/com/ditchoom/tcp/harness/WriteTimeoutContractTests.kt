@@ -16,6 +16,7 @@ import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.tcp.tcpAvailable
+import com.ditchoom.tcp.writeOrThrow
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
@@ -204,7 +205,7 @@ class WriteTimeoutContractTests {
                 )
                 val second =
                     runCatching {
-                        client.writeAvailable("after-write-timeout".toReadBuffer(), deadline)
+                        client.writeOrThrow("after-write-timeout".toReadBuffer(), deadline)
                     }
                 assertTrue(
                     second.exceptionOrNull().isClosedFailure(),
@@ -244,7 +245,7 @@ class WriteTimeoutContractTests {
                         withTimeoutOrNull(deadline) {
                             while (true) {
                                 chunk.position(0)
-                                client.writeAvailable(chunk, watchdog)
+                                client.writeOrThrow(chunk, watchdog)
                             }
                         }
                     }

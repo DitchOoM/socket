@@ -15,6 +15,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedSends
@@ -355,7 +356,7 @@ class TcpOwnerTests {
         private val gate: CompletableDeferred<Unit>,
     ) : TcpConnection by inner {
         /** Sends that never complete: what is written to this connection stays owed, as on a peer that stopped reading. */
-        override val scopedSends: ScopedSends = ScopedSends { _, _ -> awaitCancellation() }
+        override val scopedSends: ChunkedSends = ScopedSends { _, _ -> awaitCancellation() }
 
         /** Completes when the goodbye was asked for: from then on the owner's limit for this connection is armed. */
         val closeAsked = CompletableDeferred<Unit>()

@@ -1,3 +1,4 @@
+@file:MustUseReturnValues
 @file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalIoApi::class)
 
 package com.ditchoom.io

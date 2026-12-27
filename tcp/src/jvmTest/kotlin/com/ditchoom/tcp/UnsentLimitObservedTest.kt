@@ -37,7 +37,7 @@ class UnsentLimitObservedTest {
                 val data = "x".repeat(256 * 1024).toReadBuffer()
                 try {
                     repeat(1000) {
-                        client.writeAvailable(data, 30.seconds)
+                        client.writeOrThrow(data, 30.seconds)
                         data.resetForRead()
                     }
                 } catch (_: Throwable) {

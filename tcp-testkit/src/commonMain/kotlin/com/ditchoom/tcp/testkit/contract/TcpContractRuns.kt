@@ -56,6 +56,24 @@ internal suspend fun ByteIn.readToEnd(): ReadToEnd {
     return ReadToEnd(all.toString(), end)
 }
 
+/** The letters a read loop took to the peer's end, each run of one letter once. Compared a read at a time: a debug build is slow byte by byte. */
+internal suspend fun ByteIn.readLetters(): List<Char> {
+    val letters = ArrayList<Char>()
+    val end =
+        readEach {
+            val bytes = unguarded()
+            while (bytes.hasRemaining()) {
+                val at = bytes.position()
+                val letter = bytes[at]
+                if (letters.lastOrNull() != letter.toInt().toChar()) letters += letter.toInt().toChar()
+                // A whole read is nearly always one letter: its last byte says so, and only a mixed one is walked.
+                if (bytes[bytes.limit() - 1] == letter) bytes.position(bytes.limit()) else bytes.position(at + 1)
+            }
+        }
+    if (end != End.PeerFinished) throw AssertionError("the reads ended with $end after $letters")
+    return letters
+}
+
 /** Fails the test with the failure a verb answered. */
 internal fun Outcome<*>.mustSucceed() {
     fold({ }, { throw AssertionError("expected the verb to succeed, it failed with $it") })

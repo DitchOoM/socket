@@ -84,7 +84,7 @@ class LinuxTlsCloseWhileWritingTests {
                     CoroutineScope(Dispatchers.Default).async {
                         // swallowed-cause-ok: what it threw is what the test looks at
                         runCatching {
-                            while (message.hasRemaining()) client.writeAvailable(message, Duration.INFINITE)
+                            while (message.hasRemaining()) client.writeOrThrow(message, Duration.INFINITE)
                         }
                     }
                 withTimeout(HANG_GUARD) { while (!client.hasAWriteWaiting()) delay(1.milliseconds) }

@@ -1,7 +1,6 @@
 package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 
@@ -10,14 +9,6 @@ public fun Outcome<ReadBuffer>.bufferOrNull(): ReadBuffer? = fold({ it }, { null
 
 /** The bytes of a read the test expects to have got some; fails the test with what the read ended with. */
 public fun Outcome<ReadBuffer>.buffer(): ReadBuffer = fold({ it }, { throw AssertionError("expected bytes, the read ended with $it") })
-
-/** The bytes a write took, zero for one that timed out; a write that ended fails the test. */
-public fun WriteResult.wroteBytes(): Int =
-    when (this) {
-        is WriteResult.Wrote -> count
-        is WriteResult.TimedOut, WriteResult.NothingToWrite -> 0
-        is WriteResult.Ended -> throw AssertionError("expected a write, the stream ended with $end")
-    }
 
 /** Whether the read ended with the peer finishing in order. */
 public fun Outcome<ReadBuffer>.isPeerFinished(): Boolean = fold({ false }, { it === End.PeerFinished })

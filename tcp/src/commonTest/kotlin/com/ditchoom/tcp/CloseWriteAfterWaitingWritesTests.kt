@@ -46,7 +46,7 @@ class CloseWriteAfterWaitingWritesTests {
         writer: TcpConnection,
         reader: TcpConnection,
     ) {
-        val writing = async(start = CoroutineStart.UNDISPATCHED) { writer.writeAvailable(message(), Duration.INFINITE) }
+        val writing = async(start = CoroutineStart.UNDISPATCHED) { writer.writeOrThrow(message(), Duration.INFINITE) }
         val first = reader.readSome().fold({ it }, { error("no first bytes: $it") }) // a part is out, and the rest waits for this reader
         val closing = async(start = CoroutineStart.UNDISPATCHED) { writer.closeWrite() }
         val got = reader.readTheMessage(first)
@@ -63,7 +63,7 @@ class CloseWriteAfterWaitingWritesTests {
         writer: TcpConnection,
         reader: TcpConnection,
     ) {
-        val writing = launch(start = CoroutineStart.UNDISPATCHED) { writer.writeAvailable(message(), Duration.INFINITE) }
+        val writing = launch(start = CoroutineStart.UNDISPATCHED) { writer.writeOrThrow(message(), Duration.INFINITE) }
         val first = reader.readSome().fold({ it }, { error("no first bytes: $it") })
         withTimeout(20.seconds) { writing.cancelAndJoin() }
         val closing = async(start = CoroutineStart.UNDISPATCHED) { writer.closeWrite() }

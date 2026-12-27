@@ -1,8 +1,9 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, InternalBufferApi::class)
 
 package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -13,6 +14,7 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.MemoryByteIn
@@ -23,7 +25,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.time.Duration
+import kotlin.test.assertIs
 
 /**
  * A caller whose every call is answered at once gives its thread to the others of it at each 64th call, whatever answers it: what is counted
@@ -119,29 +121,15 @@ class OthersTurnTests {
 
     /** The turn of a message in several buffers comes after the last of them, and none between them. */
     @Test
-    fun aMessageOfSeveralBuffersEndsOnce() =
-        runTest {
-            val told = ArrayList<String>()
-            val sink =
-                object : ByteSink {
-                    override val isOpen = true
-                    override val writePolicy: Deadline = Deadline.UntilClosed
+    fun aSenderOfAMessageInSeveralBuffers() =
+        MemoryByteOut().let { link -> givesTurns { link.write(foreignByteSegments(listOf(one(), one())) { }).let { } } }
 
-                    override suspend fun afterMessage() {
-                        told += "message"
-                    }
-
-                    override suspend fun writeAvailable(
-                        buffer: ReadBuffer,
-                        deadline: Duration,
-                    ): WriteResult {
-                        told += "part"
-                        buffer.position(buffer.limit())
-                        return WriteResult.Wrote.of(1, 0)
-                    }
-                }
-            sink.writeGathered(listOf(one(), one())).let { }
-            sink.writeFully(one()).let { }
-            assertEquals(listOf("part", "part", "message", "part", "message"), told)
+    @Test
+    fun aMachinesPumpThatSendsSeveralBuffers() =
+        MemoryByteOut().let { link ->
+            givesTurns {
+                val portions = Portions().apply { of(listOf(one(), one())) }
+                assertIs<OneByOneSends>(link.scopedSends).write(portions.next(), written = { }, failed = { error("$it") })
+            }
         }
 }

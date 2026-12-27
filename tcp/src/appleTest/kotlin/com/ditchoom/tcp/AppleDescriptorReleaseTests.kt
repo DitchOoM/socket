@@ -375,7 +375,7 @@ class AppleDescriptorReleaseTests {
                             val chunk = BufferFactory.Default.allocate((1 shl 20).bytes)
                             chunk.position(chunk.limit())
                             chunk.resetForRead()
-                            socket.writeAvailable(chunk, 100.milliseconds)
+                            socket.writeOrThrow(chunk, 100.milliseconds)
                         }
                     } catch (_: TransportException) {
                     }

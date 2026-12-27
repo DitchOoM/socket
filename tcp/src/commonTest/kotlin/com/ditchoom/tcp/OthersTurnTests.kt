@@ -5,7 +5,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testshared.longestRowOfReads
 import com.ditchoom.transport.IoTuning
@@ -61,7 +60,7 @@ class OthersTurnTests {
                         val data = BufferFactory.Default.allocate(total.bytes)
                         for (i in 0 until total) data.writeByte((i % 251).toByte())
                         data.resetForRead()
-                        peer.writeFully(data, 30.seconds)
+                        peer.writeOrThrow(data, 30.seconds)
                         data.freeIfNeeded()
                     }
                 var consumed = 0
@@ -98,7 +97,7 @@ class OthersTurnTests {
                 val data = BufferFactory.Default.allocate(total.bytes)
                 for (i in 0 until total) data.writeByte(1)
                 data.resetForRead()
-                peer.writeFully(data, 30.seconds)
+                peer.writeOrThrow(data, 30.seconds)
                 data.freeIfNeeded()
                 val longest = withContext(Dispatchers.Default.limitedParallelism(1)) { client.longestRowOfReads(total) }
                 assertTrue(longest <= 64, "$longest reads in a row with no turn for the others")
@@ -118,7 +117,7 @@ class OthersTurnTests {
                         // 1000 bytes: no socket is ever full of them, and nobody reads.
                         while (writes < WRITES) {
                             message.resetForRead()
-                            client.writeFully(message, 30.seconds)
+                            client.writeOrThrow(message, 30.seconds)
                             writes++
                         }
                     }

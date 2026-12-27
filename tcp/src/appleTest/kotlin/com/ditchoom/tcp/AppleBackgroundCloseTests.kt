@@ -8,7 +8,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
-import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.tcp.harness.NonDrainingPeer
@@ -79,7 +78,7 @@ class AppleBackgroundCloseTests {
         launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
             // Ends by the close failing the parked write: not this test's failure.
             try {
-                client.writeFully(chunk(64 * 1024 * 1024), Duration.INFINITE)
+                client.writeOrThrow(chunk(64 * 1024 * 1024), Duration.INFINITE)
             } catch (_: Throwable) {
             }
         }
@@ -131,7 +130,7 @@ class AppleBackgroundCloseTests {
             // The peer reads nothing, so a close that waited for the drain would never return: the test's own timeout fails it.
             client.close()
             assertTrue(!awaitLeft(own, 1.seconds), "the drain cancelled the connection while the peer had read nothing")
-            assertFailsWithFailure<TransportFailure.Closed> { client.writeAvailable(chunk(16), Duration.INFINITE) }
+            assertFailsWithFailure<TransportFailure.Closed> { client.writeOrThrow(chunk(16), Duration.INFINITE) }
             peer.close()
             assertTrue(awaitUnreleased(base, 10.seconds), "the connection was not released after the peer went")
         }
@@ -202,7 +201,7 @@ class AppleBackgroundCloseTests {
                 }
             var written = 0
             while (written < total) {
-                client.writeAvailable(chunk(64 * 1024), Duration.INFINITE)
+                client.writeOrThrow(chunk(64 * 1024), Duration.INFINITE)
                 written += 64 * 1024
             }
             client.close()

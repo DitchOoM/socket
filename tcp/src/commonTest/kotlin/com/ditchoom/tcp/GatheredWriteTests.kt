@@ -20,7 +20,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * `writeGathered` writes every buffer whole, in order, as one gather: what the peer reads is the buffers' bytes back to
+ * A write of several buffers sends every buffer whole, in order, as one gather: what the peer reads is the buffers' bytes back to
  * back, whether the send buffer takes them at once or only in pieces (a peer that reads late forces short writes at
  * arbitrary offsets, inside a buffer and across the boundary between two), and two gathers written at the same time
  * never interleave. Each buffer ends at its limit when the write is over.
@@ -68,7 +68,7 @@ class GatheredWriteTests {
         val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
         client.open(Dial("127.0.0.1", server.port()))
         val buffers = sizes.mapIndexed { i, size -> filled(size, i) }
-        val wrote = client.writeGathered(buffers, 30.seconds).fold({ it.count }, { error("gathered write failed: $it") })
+        val wrote = client.writeTogetherOrThrow(buffers, 30.seconds)
         assertEquals(total, wrote)
         for (b in buffers) assertEquals(0, b.remaining(), "every buffer is written whole")
         val want = ByteArray(total)
@@ -139,7 +139,7 @@ class GatheredWriteTests {
                                 repeat(body) { b.writeByte(w.toByte()) }
                                 b.resetForRead()
                             }
-                        client.writeGathered(listOf(header, payload), 30.seconds).fold({ it }, { error("gathered write failed: $it") })
+                        client.writeTogetherOrThrow(listOf(header, payload), 30.seconds)
                     }
                 }.awaitAll()
             val got = received.await()

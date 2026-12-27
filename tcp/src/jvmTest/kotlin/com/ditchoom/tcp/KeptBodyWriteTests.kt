@@ -62,7 +62,7 @@ class KeptBodyWriteTests {
                 repeat(BODY) { body.writeByte(it.toByte()) }
                 body.resetForRead()
                 val before = counted()
-                while (body.hasRemaining()) client.writeAvailable(body, 5.seconds)
+                while (body.hasRemaining()) client.writeOrThrow(body, 5.seconds)
                 var at = 0
                 while (at < header + BODY) {
                     val got = client.readBuffer(5.seconds)

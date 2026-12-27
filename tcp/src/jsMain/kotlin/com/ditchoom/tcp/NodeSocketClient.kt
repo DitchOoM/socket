@@ -11,12 +11,10 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.wrapNodeBuffer
-import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
-import com.ditchoom.io.ScopedSends
-import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
@@ -252,9 +250,9 @@ internal open class NodeSocket(
     override val scopedReads: ScopedReads get() = linkReads
 
     @InternalSocketApi
-    override val scopedSends: ScopedSends =
+    override val scopedSends: ChunkedSends =
         ScopedSends(
-            OrderedWrites(::writeAvailable, { buffers, deadline -> gathered(buffers, deadline) }, ::packerNow),
+            OrderedWrites(::writeWhole, ::gathered, ::packerNow),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -318,10 +316,15 @@ internal open class NodeSocket(
     private fun packerFor(socket: Socket): PackingWriter {
         packer?.takeIf { packedSocket === socket }?.let { return it }
         val sink =
-            NodeGatherSink(socket, config.bufferFactory) {
-                cutSocket(socket)
-                if (netSocket === socket) netSocket = null
-            }
+            NodeGatherSink(
+                socket,
+                config.bufferFactory,
+                failure = { error -> wrapNodeError(error, WhileDialing.Not(SocketOperation.Write), peer) },
+                closeLink = {
+                    cutSocket(socket)
+                    if (netSocket === socket) netSocket = null
+                },
+            )
         return PackingWriter(sink, WriteCounting.tally("node")) { cont, result -> cont.resumeWith(result) }.also {
             sink.writer = it
             gatherSinks.add(sink)
@@ -337,80 +340,57 @@ internal open class NodeSocket(
     private fun beginsNothing(deadline: Duration): Boolean = !deadline.isPositive()
 
     /** The buffers are corked together and flushed by one `uncork`, which Node writes as one `writev`. */
-    override suspend fun writeGathered(
+    private suspend fun gathered(
         buffers: List<ReadBuffer>,
         deadline: Duration,
-    ): Outcome<BytesWritten> {
-        if (buffers.size < 2) return super.writeGathered(buffers, deadline)
-        val written = gathered(buffers, deadline)
-        afterMessage()
-        return written
-    }
-
-    /** [writeGathered] without the turn that comes after a message: inlined, so that neither it nor a verb's send has a continuation more. */
-    private suspend inline fun gathered(
-        buffers: List<ReadBuffer>,
-        deadline: Duration,
-    ): Outcome<BytesWritten> {
+    ) {
         val socket = netSocket
         if (socket == null || !isOpen) {
-            throw TransportException(nodeClosure(hadTransmissionError))
+            throw gone()
         }
         ourDirection.refuseWrite()
         val written =
-            if (beginsNothing(deadline)) {
+            if (beginsNothing(
+                    deadline,
+                )
+            ) {
                 WRITE_EXPIRED_UNSENT
             } else {
                 packerFor(socket).writeGroupWithin(buffers, deadline, config.clocks.monotonic)
             }
-        if (written < 0) {
-            // Nothing of it left (WRITE_EXPIRED_UNSENT): the link goes on.
-            if (written == WRITE_EXPIRED) {
-                cutSocket(socket)
-                netSocket = null
-            }
-            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
-        }
+        if (written < 0) throw expired(socket, written, deadline)
         buffers.movedPastWritten()
-        return Outcome.ok(BytesWritten(written))
     }
 
-    override suspend fun writeAvailable(
+    /** The timeout of a write whose [deadline] passed: one with a part of it out ends the connection, one with none of it sent leaves it as it is. */
+    private fun expired(
+        socket: Socket,
+        written: Int,
+        deadline: Duration,
+    ): TransportException {
+        if (written == WRITE_EXPIRED) {
+            cutSocket(socket)
+            netSocket = null
+        }
+        return TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
+    }
+
+    private suspend fun writeWhole(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult {
+    ) {
         val socket = netSocket
         if (socket == null || !isOpen) {
-            throw TransportException(nodeClosure(hadTransmissionError))
+            throw gone()
         }
         ourDirection.refuseWrite()
-        val packer = packerFor(socket)
-        // Back-pressure (RFC_WRITE_TIMEOUT_CONTRACT §1): a write returns once Node flushed its bytes to the OS, which
-        // a peer that isn't draining delays, so the writer suspends on back-pressure rather than letting bytes pile
-        // up in Node's unbounded queue. An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (§4) once Node
-        // has its bytes; one that still waited behind another write is taken back whole, and the link goes on.
+        // Back-pressure: a write returns once Node flushed its bytes to the OS, which a peer that isn't draining delays, so the writer
+        // suspends rather than letting bytes pile up in Node's unbounded queue.
         val written =
-            if (deadline.isInfinite()) {
-                packer.write(buffer)
-            } else if (beginsNothing(deadline)) {
-                WRITE_EXPIRED_UNSENT
-            } else {
-                val before = packer.giveUpsWithBytesOut
-                when (val waited = withinDeadline(config.clocks.monotonic, deadline) { packer.write(buffer) }) {
-                    is WithinDeadline.Completed -> waited.value
-                    WithinDeadline.Expired -> packer.expiredSince(before)
-                }
-            }
-        if (written < 0) {
-            if (written == WRITE_EXPIRED) {
-                cutSocket(socket)
-                netSocket = null
-            }
-            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
-        }
+            if (beginsNothing(deadline)) WRITE_EXPIRED_UNSENT else packerFor(socket).writeWithin(buffer, deadline, config.clocks.monotonic)
+        if (written < 0) throw expired(socket, written, deadline)
         // Moved by the caller that owns the buffer again, only once Node flushed its bytes.
         buffer.position(buffer.position() + written)
-        return WriteResult.Wrote.of(written, buffer.remaining())
     }
 
     /**
@@ -424,8 +404,21 @@ internal open class NodeSocket(
         incomingMessageChannel.close(cause)
     }
 
-    /** What ended the incoming stream first, which no read need have seen: a closeWrite after a reset answers it. */
+    /** What ended the incoming stream first, which no read need have seen: a write or a closeWrite after a reset answers it. */
     private var incomingEnd: IncomingEnd = IncomingEnd.NotYet
+
+    /**
+     * Why our direction takes nothing more on a socket that is gone. A connection the peer reset ended with that reset, whether or not
+     * a read saw it: not with a close of ours.
+     */
+    private fun gone(): TransportException {
+        val ended = incomingEnd
+        return if (ended is IncomingEnd.Ended && linkEnd(ended.cause) is End.PeerReset) {
+            ended.cause
+        } else {
+            TransportException(nodeClosure(hadTransmissionError))
+        }
+    }
 
     private sealed interface IncomingEnd {
         data object NotYet : IncomingEnd
@@ -440,10 +433,7 @@ internal open class NodeSocket(
         endingOurDirection(writesLeft = { packerNow()?.endWrites() }) {
             val socket = netSocket
             if (socket == null || !isOpen) {
-                // A connection the peer reset ended with that reset, whether or not a read saw it: not with a close of ours.
-                val ended = incomingEnd
-                if (ended is IncomingEnd.Ended && linkEnd(ended.cause) is End.PeerReset) throw ended.cause
-                throw TransportException(nodeClosure(hadTransmissionError))
+                throw gone()
             }
             // The first call ends our direction; a second sends nothing.
             if (ourDirection.end()) socket.end {}
@@ -560,7 +550,7 @@ internal open class NodeSocket(
         val shutdownInFlight = node.writableEnded == true && node.writableFinished != true && node.writableLength == 0
         if (reset && !shutdownInFlight) socket.resetOrDestroy() else socket.destroy()
         // Nothing goes any more: a message that was still on its way fails. Only now, since a close of the writer ends the wait for it.
-        packer?.close(TransportException(ClosedFault.Closed))
+        packer?.close(if (before is Ending.Draining) TransportException(ClosedFault.Closed) else gone())
         gatherSinks.removeAll { sink -> (sink.socket === socket).also { mine -> if (mine) sink.release() } }
         onReleased?.invoke()
         onReleased = null

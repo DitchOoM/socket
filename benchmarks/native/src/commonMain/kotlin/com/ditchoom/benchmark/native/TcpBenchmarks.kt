@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
+@file:OptIn(InternalBufferApi::class, InternalSocketApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
 
 package com.ditchoom.benchmark.native
 
@@ -7,14 +7,16 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
@@ -95,7 +97,7 @@ internal class TcpRoundTrip(
 
     override suspend fun op() {
         request.position(0)
-        client.writeFully(request, IO_TIMEOUT)
+        client.write(request, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
         var got = 0
         while (got < size) {
             got +=
@@ -112,7 +114,7 @@ internal class TcpRoundTrip(
         try {
             while (true) {
                 peer
-                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.writeFully(unguarded(), IO_TIMEOUT) }
+                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
                     .fold({ }, { break })
             }
         } catch (_: Exception) {
@@ -123,7 +125,7 @@ internal class TcpRoundTrip(
     }
 }
 
-/** benchmarks/jvm's TcpGatheredRoundTrip: a 64-byte header and a [size]-byte body written in one `writeGathered`, echoed, read back. */
+/** benchmarks/jvm's TcpGatheredRoundTrip: a 64-byte header and a [size]-byte body written in one gathered write, echoed, read back. */
 internal class TcpGatheredRoundTrip(
     private val size: Int,
 ) : Bench("tcpGathered$size", Bench.Kind.Latency) {
@@ -156,7 +158,7 @@ internal class TcpGatheredRoundTrip(
     override suspend fun op() {
         header.position(0)
         request.position(0)
-        client.writeGathered(listOf(header, request), IO_TIMEOUT)
+        client.write(foreignByteSegments(listOf(header, request)) { }, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
         var got = 0
         while (got < HEADER + size) {
             got +=
@@ -173,7 +175,7 @@ internal class TcpGatheredRoundTrip(
         try {
             while (true) {
                 peer
-                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.writeFully(unguarded(), IO_TIMEOUT) }
+                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
                     .fold({ }, { break })
             }
         } catch (_: Exception) {
@@ -231,7 +233,7 @@ internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp 
                         repeat(PER_WRITER) { i ->
                             val m = messages[w * PER_WRITER + i]
                             m.position(0)
-                            client.writeFully(m, Duration.INFINITE)
+                            client.write(m, Deadline.UntilClosed).orReturn { error("write failed: $it") }
                         }
                     }
                 }
@@ -295,7 +297,7 @@ internal class TcpBulk(
         val target = received.load() + BULK_MIB * 1024L * 1024L
         repeat(BULK_MIB * 1024 * 1024 / CHUNK) {
             chunk.position(0)
-            client.writeFully(chunk, Duration.INFINITE)
+            client.write(chunk, Deadline.UntilClosed).orReturn { error("write failed: $it") }
         }
         while (received.load() < target) yield()
     }
@@ -335,7 +337,7 @@ internal class TlsHandshake : Bench("tlsHandshake", Bench.Kind.Latency) {
         server = Carries.Tls.listener(config)
         serverScope.launch {
             server.serve {
-                read(Deadline.Within(IO_TIMEOUT)) { writeFully(unguarded(), IO_TIMEOUT) }.fold({ }, { })
+                read(Deadline.Within(IO_TIMEOUT)) { write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }.fold({ }, { })
             }
         }
         byte = BufferFactory.Default.allocate(1.bytes)
@@ -352,7 +354,7 @@ internal class TlsHandshake : Bench("tlsHandshake", Bench.Kind.Latency) {
     override suspend fun op() {
         val client = Carries.Tls.dial(server)
         byte.position(0)
-        client.writeFully(byte, IO_TIMEOUT)
+        client.write(byte, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
         client.read(Deadline.Within(IO_TIMEOUT)) { skip() }.fold({ }, { error("no answer: $it") })
         client.close()
     }
@@ -363,7 +365,7 @@ private suspend fun echoAll(peer: TcpConnection) {
     try {
         while (true) {
             peer
-                .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.writeFully(unguarded(), IO_TIMEOUT) }
+                .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
                 .fold({ }, { break })
         }
     } catch (_: Exception) {
@@ -423,7 +425,7 @@ internal class TcpRoundTrips(
                 repeat(connections) { i ->
                     launch {
                         requests[i].position(0)
-                        clients[i].writeFully(requests[i], IO_TIMEOUT)
+                        clients[i].write(requests[i], Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
                         clients[i].drop(SIZE)
                     }
                 }
@@ -520,13 +522,13 @@ internal class TcpBulks(
 
     private suspend fun TcpConnection.say(byte: PlatformBuffer) {
         byte.position(0)
-        writeFully(byte, IO_TIMEOUT)
+        write(byte, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
     }
 
     private suspend fun TcpConnection.pour(chunk: PlatformBuffer) =
         repeat(each / CHUNK) {
             chunk.position(0)
-            writeFully(chunk, Duration.INFINITE)
+            write(chunk, Deadline.UntilClosed).orReturn { error("write failed: $it") }
         }
 
     private companion object {
@@ -569,7 +571,7 @@ internal class TcpTail(
                         drop(chunk)
                         moved.addAndFetch(chunk.toLong())
                         answer.position(0)
-                        writeFully(answer, IO_TIMEOUT)
+                        write(answer, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
                     }
                 } catch (_: Exception) {
                     // Teardown closed the connection.
@@ -585,7 +587,7 @@ internal class TcpTail(
                     val bytes = filled(chunk)
                     while (ending.load() == 0L) {
                         bytes.position(0)
-                        other.writeFully(bytes, IO_TIMEOUT)
+                        other.write(bytes, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
                         other.drop(1)
                     }
                 }
@@ -599,7 +601,7 @@ internal class TcpTail(
 
     override suspend fun op() {
         request.position(0)
-        client.writeFully(request, IO_TIMEOUT)
+        client.write(request, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
         client.drop(SIZE)
     }
 

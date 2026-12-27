@@ -13,7 +13,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
@@ -94,7 +94,7 @@ open class TcpRoundTrip {
     fun roundTrip(): Int =
         runBlocking {
             request.position(0)
-            client.writeFully(request, ioDeadline)
+            client.write(request, policy(ioDeadline)).orReturn { error("write failed: $it") }
             var got = 0
             while (got < size) {
                 got +=
@@ -113,7 +113,7 @@ open class TcpRoundTrip {
             while (true) {
                 peer
                     .read(policy(if (ioDeadline.isInfinite()) ioDeadline else ioDeadline * 20)) {
-                        peer.writeFully(unguarded(), ioDeadline)
+                        peer.write(unguarded(), policy(ioDeadline)).orReturn { error("write failed: $it") }
                     }.fold({ }, { break })
             }
         } catch (_: Exception) {

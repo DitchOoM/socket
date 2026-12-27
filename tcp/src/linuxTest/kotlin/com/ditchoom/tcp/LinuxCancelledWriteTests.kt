@@ -45,7 +45,7 @@ class LinuxCancelledWriteTests {
                     val message = BufferFactory.deterministic().allocate(SIZE.bytes)
                     message.position(SIZE) // what it holds does not matter, and filling it took a debug build minutes
                     message.resetForRead()
-                    val write = launch(Dispatchers.Default) { client.writeAvailable(message, Duration.INFINITE) }
+                    val write = launch(Dispatchers.Default) { client.writeOrThrow(message, Duration.INFINITE) }
                     withTimeout(20.seconds) { while (!client.hasAWriteWaiting()) delay(2) }
                     write.cancelAndJoin()
                     // The caller is back although the peer reads nothing, and may free `message` now: the send it was in was ended and

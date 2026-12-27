@@ -13,7 +13,6 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.read
-import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.udp.CopiedReceive
@@ -75,7 +74,7 @@ class NoRingForTcpAndUdpTests {
                         while (true) {
                             peer
                                 .read(Deadline.Within(30.seconds)) {
-                                    peer.writeFully(unguarded(), 30.seconds)
+                                    peer.writeOrThrow(unguarded(), 30.seconds)
                                 }.fold({ }, { break })
                         }
                     } finally {
@@ -106,7 +105,7 @@ class NoRingForTcpAndUdpTests {
                 request.position(0)
                 udpClient.send(request)
                 request.position(0)
-                tcpClient.writeFully(request, 10.seconds)
+                tcpClient.writeOrThrow(request, 10.seconds)
                 var tcpRead = 0
                 while (tcpRead < 64) {
                     tcpRead +=

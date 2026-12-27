@@ -3,6 +3,12 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.foreignByteSegments
+import com.ditchoom.io.ByteOut
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.orReturn
@@ -15,6 +21,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.asWriteException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.TimeoutCancellationException
@@ -371,3 +378,29 @@ internal suspend fun requireNetemBlackhole(site: KClass<*>): Boolean {
         }
     }
 }
+
+/**
+ * Writes all of [buffer] through the public verb, waiting at most [deadline], and answers how many bytes that was. A write that failed throws,
+ * so no test goes on as if its peer had the bytes; a test about the failure itself reads the [write]'s own answer.
+ */
+internal suspend fun ByteOut.writeOrThrow(
+    buffer: ReadBuffer,
+    deadline: Duration = Duration.INFINITE,
+): Int {
+    val count = buffer.remaining()
+    write(buffer, deadline.asPolicy()).fold({ }, { why -> throw why.asWriteException(deadline) })
+    return count
+}
+
+/** [writeOrThrow] for several buffers as one message, sent in one gather where the connection can make one. */
+@OptIn(InternalBufferApi::class)
+internal suspend fun ByteOut.writeTogetherOrThrow(
+    buffers: List<ReadBuffer>,
+    deadline: Duration = Duration.INFINITE,
+): Int {
+    val count = buffers.sumOf { it.remaining() }
+    write(foreignByteSegments(buffers) { }, deadline.asPolicy()).fold({ }, { why -> throw why.asWriteException(deadline) })
+    return count
+}
+
+private fun Duration.asPolicy(): Deadline = if (isInfinite()) Deadline.UntilClosed else Deadline.Within(this)

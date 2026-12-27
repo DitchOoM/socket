@@ -21,6 +21,7 @@ import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.writeOrThrow
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -95,7 +96,7 @@ private suspend fun bulk(
             repeat(mib) {
                 chunk.position(0)
                 chunk.setLimit(1 shl 20)
-                while (chunk.hasRemaining()) peer.writeAvailable(chunk, Duration.INFINITE)
+                while (chunk.hasRemaining()) peer.writeOrThrow(chunk, Duration.INFINITE)
             }
         } finally {
             peer.close()
@@ -147,7 +148,7 @@ private suspend fun rtt(
         try {
             while (true) {
                 val b = peer.readCopyOrNull() ?: break
-                while (b.hasRemaining()) peer.writeAvailable(b, Duration.INFINITE)
+                while (b.hasRemaining()) peer.writeOrThrow(b, Duration.INFINITE)
                 b.freeIfNeeded()
             }
         } catch (_: Exception) {
@@ -171,7 +172,7 @@ private suspend fun rtt(
         val s = System.nanoTime()
         request.position(0)
         request.setLimit(SIZE)
-        while (request.hasRemaining()) client.writeAvailable(request, Duration.INFINITE)
+        while (request.hasRemaining()) client.writeOrThrow(request, Duration.INFINITE)
         var got = 0
         while (got < SIZE) {
             got += client.read { consume() }.fold({ it }, { error("peer ended: $it") })

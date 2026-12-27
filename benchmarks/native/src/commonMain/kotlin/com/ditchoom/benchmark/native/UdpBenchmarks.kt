@@ -17,7 +17,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConnection
@@ -144,7 +144,7 @@ internal class TcpUdpMixed(
 
     private suspend fun tcpRoundTrip() {
         request.position(0)
-        client.writeFully(request, IO_TIMEOUT)
+        client.write(request, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
         var got = 0
         while (got < size) {
             got +=
@@ -161,7 +161,7 @@ internal class TcpUdpMixed(
         try {
             while (true) {
                 peer
-                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.writeFully(unguarded(), IO_TIMEOUT) }
+                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
                     .fold({ }, { break })
             }
         } catch (_: Exception) {

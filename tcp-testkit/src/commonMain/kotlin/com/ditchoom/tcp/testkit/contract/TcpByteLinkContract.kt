@@ -2,13 +2,16 @@ package com.ditchoom.tcp.testkit.contract
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.buffer.use
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
+import com.ditchoom.io.read
 import com.ditchoom.io.testkit.ByteLinkContract
 import com.ditchoom.io.testkit.ByteLinkRig
 import com.ditchoom.io.testkit.contract.ContractFactory
@@ -16,11 +19,15 @@ import com.ditchoom.io.writeAll
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.TcpConnection
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
+import kotlin.test.Test
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /** How an engine makes the [ByteLink] over one end of a TCP connection. */
 fun interface TcpLinks {
@@ -82,6 +89,50 @@ abstract class TcpByteLinkContract(
         }
     }
 
+    /** The peer resets with a machine's gathered write part way: the pump is told that once, and never that the bytes went. */
+    @Test
+    fun aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten() =
+        runTcpContract(pairs) {
+            val pair = pairs.create()
+            val client = links.linkOf(pair.client)
+            val told = ToldWrites()
+            val writing =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    // More than both kernels hold, in buffers of which many share a portion.
+                    BufferFactory.Default.allocate(PIECE).use { piece ->
+                        piece.position(piece.limit())
+                        piece.resetForRead()
+                        while (told.said.isEmpty()) {
+                            client.writeAll(List(PIECES) { piece.slice(0, piece.limit(), piece.byteOrder) }, told.next())
+                        }
+                    }
+                }
+            pair.accepted.read { skip() }.mustSucceed()
+            pair.accepted.abort()
+            writing.await()
+            assertIs<End.PeerReset>(told.said.single())
+        }
+
+    /** Each write told: a portion that went is forgotten, one that ended the link is kept. */
+    private class ToldWrites : LinkWrites {
+        val said = ArrayList<End>()
+        private var open = false
+
+        fun next(): LinkWrites = apply { open = true }
+
+        override fun written() = told()
+
+        override fun ended(end: End) {
+            told()
+            said += end
+        }
+
+        private fun told() {
+            assertTrue(open, "one write told twice")
+            open = false
+        }
+    }
+
     private suspend fun readUntilFinished(link: ByteLink): String {
         val text = StringBuilder()
         while (true) {
@@ -96,6 +147,11 @@ abstract class TcpByteLinkContract(
                 Told.Said.Finished, is Told.Said.Ended -> return text.toString()
             }
         }
+    }
+
+    private companion object {
+        val PIECE = 4.KiB
+        const val PIECES = 64
     }
 
     private object IgnoreWrites : LinkWrites {

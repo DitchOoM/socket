@@ -31,4 +31,3 @@ ResponseEvents protocol author: a protocol that takes over the connection after 
 # QUESTIONS for the owner: left open because an app or a protocol author may implement them; close with @SubclassOptInRequired if not
 Fields question: gRPC and other metadata authors may expose their own storage as Fields; closing needs a way to make one (FieldList is ours)
 FieldsWriter question: a sink for fields; an adapter of an app's own header type may implement it
-ByteSink question: a write half with abstract deadline overloads; only tests implement it today, check whether it is still needed at all

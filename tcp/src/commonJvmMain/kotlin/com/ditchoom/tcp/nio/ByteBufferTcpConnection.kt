@@ -10,7 +10,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkLoss
@@ -19,6 +18,7 @@ import com.ditchoom.io.chunk.StagedPieces
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
+import com.ditchoom.tcp.BytesWritten
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.CloseNotifyEnd
 import com.ditchoom.tcp.ConnectionPort

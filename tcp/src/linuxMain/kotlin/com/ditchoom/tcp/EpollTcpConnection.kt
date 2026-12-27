@@ -21,12 +21,10 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.Begins
-import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ReadInProgress
-import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
@@ -318,56 +316,52 @@ internal abstract class EpollTcpConnection(
         override suspend fun writeGroup(
             buffers: List<ReadBuffer>,
             deadline: Duration,
-        ) = writeGroupInOrder(deadline) { gathered(buffers, deadline) }
+        ) = gathered(buffers, deadline)
 
         override suspend fun write(
             bytes: ReadBuffer,
             deadline: Duration,
-        ) = writeInOrder(bytes, deadline) { writeAvailable(bytes, deadline) }
+        ) = writeInOrder(bytes, deadline) { writeWhole(bytes, deadline) }
     }
 
-    override suspend fun writeAvailable(
+    /** All of [buffer]; what is left in it was not taken in time. Throws how the link ended. */
+    private suspend fun writeWhole(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult {
+    ) {
         val to = requireOpen()
         val now = layer
-        if (now is Layer.Records) return WriteResult.Wrote.of(now.tls.write(buffer, deadline), buffer.remaining())
+        if (now is Layer.Records) {
+            now.tls.write(buffer, deadline)
+            return
+        }
         val written =
             if (takesInPlace(buffer)) {
                 to.writer.writeWithin(buffer.unwrapFully(), deadline, linkClock)
             } else {
                 writeStaged(listOf(buffer), deadline)
             }
-        return WriteResult.Wrote.of(wholeOrThrown(written, deadline), buffer.remaining())
+        wholeOrThrown(written, deadline)
     }
 
     /** The buffers go in one gather, which a short send resumes at the exact byte, across buffers; under TLS their records are sent together. */
-    override suspend fun writeGathered(
+    private suspend fun gathered(
         buffers: List<ReadBuffer>,
         deadline: Duration,
-    ): Outcome<BytesWritten> {
-        if (buffers.size < 2) return super.writeGathered(buffers, deadline)
-        val written = gathered(buffers, deadline)
-        afterMessage()
-        return written
-    }
-
-    /** [writeGathered] without the turn that comes after a message: inlined, so that neither it nor a verb's send has a continuation more. */
-    private suspend inline fun gathered(
-        buffers: List<ReadBuffer>,
-        deadline: Duration,
-    ): Outcome<BytesWritten> {
+    ) {
         val to = requireOpen()
         val now = layer
-        if (now is Layer.Records) return Outcome.ok(BytesWritten(now.tls.writeAll(buffers, deadline)))
+        if (now is Layer.Records) {
+            now.tls.writeAll(buffers, deadline)
+            return
+        }
         val written =
             if (takesAllInPlace(buffers)) {
                 to.writer.writeGroupWithin(unwrappedAll(buffers), deadline, linkClock)
             } else {
                 writeStaged(buffers, deadline)
             }
-        return Outcome.ok(BytesWritten(wholeOrThrown(written, deadline)))
+        wholeOrThrown(written, deadline)
     }
 
     private fun wholeOrThrown(

@@ -11,12 +11,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.withNativeAddress
-import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
-import com.ditchoom.io.ScopedSends
-import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.MessageTurn
 import com.ditchoom.io.chunk.OwnedChunks
@@ -420,9 +418,9 @@ class LinuxTcpConnection internal constructor(
     override val scopedReads: ScopedReads get() = linkReads
 
     @InternalSocketApi
-    override val scopedSends: ScopedSends =
+    override val scopedSends: ChunkedSends =
         ScopedSends(
-            OrderedWrites(::writeAvailable, { buffers, deadline -> gathered(buffers, deadline) }, ::packerNow),
+            OrderedWrites(::writeWhole, ::gathered, ::packerNow),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -583,35 +581,25 @@ class LinuxTcpConnection internal constructor(
         throw failure
     }
 
-    override suspend fun writeAvailable(
+    /** All of [buffer]; what is left in it was not taken in time. Throws how the link ended. */
+    private suspend fun writeWhole(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult =
-        if (ssl == null) {
-            writePacked(buffer, deadline)
-        } else {
-            descriptor.withOpen { fd -> writeOpen(fd, buffer, deadline) }
-        }
-
-    /** The buffers go in one gather: one `sendmsg` with an iovec each, and a short send resumes at the exact byte. TLS seals them one by one, in one turn. */
-    override suspend fun writeGathered(
-        buffers: List<ReadBuffer>,
-        deadline: Duration,
-    ): Outcome<BytesWritten> {
-        if (buffers.size < 2) return super.writeGathered(buffers, deadline)
-        val written = gathered(buffers, deadline)
-        afterMessage()
-        return written
+    ) = if (ssl == null) {
+        writePacked(buffer, deadline)
+    } else {
+        descriptor.withOpen { fd -> writeOpen(fd, buffer, deadline) }
     }
 
-    /** [writeGathered] without the turn that comes after a message: inlined, so that neither it nor a verb's send has a continuation more. */
-    private suspend inline fun gathered(
+    /** The buffers go in one gather: one `sendmsg` with an iovec each, and a short send resumes at the exact byte. TLS seals them one by one, in one turn. */
+    private suspend fun gathered(
         buffers: List<ReadBuffer>,
         deadline: Duration,
-    ): Outcome<BytesWritten> {
+    ) {
         if (ssl != null) {
             packer.value.tally.split()
-            return Outcome.ok(BytesWritten(descriptor.withOpen { fd -> sslWriteAll(fd, buffers, deadline) }))
+            descriptor.withOpen { fd -> sslWriteAll(fd, buffers, deadline) }
+            return
         }
         if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         val written = packer.value.writeGroupWithin(buffers, deadline, config.clocks.monotonic)
@@ -621,7 +609,6 @@ class LinuxTcpConnection internal constructor(
             throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         buffers.movedPastWritten()
-        return Outcome.ok(BytesWritten(written))
     }
 
     /** The writer for runs of codec writes: the descriptor's while it is open, never under TLS (its writes wrap through SSL). */
@@ -647,7 +634,7 @@ class LinuxTcpConnection internal constructor(
     private suspend fun writePacked(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult {
+    ) {
         if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4). A socket that
         // takes the bytes at once (the inline non-blocking send) answers with nothing armed.
@@ -659,24 +646,21 @@ class LinuxTcpConnection internal constructor(
         }
         // Moved by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
-        return WriteResult.Wrote.of(written, buffer.remaining())
     }
 
     private suspend fun writeOpen(
         fd: Int,
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult {
-        if (buffer.remaining() == 0) return WriteResult.Wrote.of(0, 0)
+    ) {
+        if (buffer.remaining() == 0) return
         val until = expiryAfter(deadline, config.clocks.marks)
         takeTlsTurn(deadline)
-        val sent =
-            try {
-                sslWriteInTurn(fd, buffer, deadline, until)
-            } finally {
-                tlsWrites.give()
-            }
-        return WriteResult.Wrote.of(sent, buffer.remaining())
+        try {
+            sslWriteInTurn(fd, buffer, deadline, until)
+        } finally {
+            tlsWrites.give()
+        }
     }
 
     /** All of [buffers] as one message: the turn is held from the first to the last, and one that stops with a part out ends the link. */
@@ -745,10 +729,13 @@ class LinuxTcpConnection internal constructor(
                         ssl_socket_moved_nothing()
                         val result = SSL_write(ssl, ptr, size)
                         if (result > 0) return result
+                        val failure = errno
                         turns = turns.again(ssl_socket_moved() != 0)
                         when (SSL_get_error(ssl, result)) {
                             SSL_ERROR_WANT_READ -> POLLIN.toShort()
                             SSL_ERROR_WANT_WRITE -> POLLOUT.toShort()
+                            // The socket itself: its error, as a write with no TLS tells it.
+                            SSL_ERROR_SYSCALL -> throw mapErrnoToException(failure, "send")
                             else -> throw TransportException(
                                 openFault(TlsIoPhase.Write, peer),
                             )

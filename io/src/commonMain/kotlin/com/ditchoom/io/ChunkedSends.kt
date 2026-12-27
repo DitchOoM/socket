@@ -23,6 +23,7 @@ import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
 
 /**
  * The [ScopedSends] of a link that writes one buffer after another through [route]: a socket, a file, an in-memory sink.
@@ -145,12 +146,18 @@ open class ChunkedSends(
     final override fun sendRunsNow(
         segments: ByteSegments,
         policy: Deadline,
+    ): Any = groupNow(policy, { segments.runsInPlace() }, { segments.size.inWholeBytes })
+
+    /** Tries [buffers] ([count] bytes, two buffers or more) as the ONE message they are, asked for only once the link may take them. */
+    private inline fun groupNow(
+        policy: Deadline,
+        buffers: () -> List<ReadBuffer>,
+        count: () -> Long,
     ): Any {
         if (policy != Deadline.UntilClosed || pending.load()?.owes() == true) return NotNow
-        val runs = segments.runsInPlace()
-        val answer = route.nowGroup(runs)
+        val answer = route.nowGroup(buffers())
         // A group in flight is waited for by [sendRunsWaiting], as one buffer is by [sendWaiting].
-        if (answer !== NotNow && answer !is Throwable) counted(segments.size.inWholeBytes)
+        if (answer !== NotNow && answer !is Throwable) counted(count())
         return settled(answer)
     }
 
@@ -166,6 +173,38 @@ open class ChunkedSends(
                 pending.load()?.drained(policy)?.let { return it }
                 counted(segments.size.inWholeBytes)
                 route.writeGroup(segments.runsInPlace(), policy.toDuration())
+            }
+            Unit
+        } catch (e: Exception) {
+            failures.failure(e)
+        }
+
+    /**
+     * Sends [portion] now, whose buffers stay the caller's, as the one message it is: as [sendRunsNow], or [sendNow] for a single buffer.
+     * What the pump of a machine writes through ([write]).
+     */
+    fun sendPortionNow(portion: Portion): Any {
+        val buffers = portion.segments
+        return when (buffers.size) {
+            0 -> Unit
+            1 -> sendNow(buffers[0], Deadline.UntilClosed)
+            else -> groupNow(Deadline.UntilClosed, { buffers }, { portion.size.toLong() })
+        }
+    }
+
+    /** After [sendPortionNow] answered neither [Unit] nor a [Failure]: the rest of it, waiting for as long as the peer takes. */
+    suspend fun sendPortionWaiting(
+        now: Any,
+        portion: Portion,
+    ): Any =
+        try {
+            if (now is NowWrite) {
+                now.await()
+            } else {
+                pending.load()?.drained(Deadline.UntilClosed)?.let { return it }
+                counted(portion.size.toLong())
+                val buffers = portion.segments
+                if (buffers.size == 1) route.write(buffers[0], Duration.INFINITE) else route.writeGroup(buffers, Duration.INFINITE)
             }
             Unit
         } catch (e: Exception) {

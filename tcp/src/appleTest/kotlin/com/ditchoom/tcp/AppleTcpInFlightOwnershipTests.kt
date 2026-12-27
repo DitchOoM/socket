@@ -70,9 +70,9 @@ class AppleTcpInFlightOwnershipTests {
             delay(300.milliseconds) // the receive is posted and waiting
             reader.cancelAndJoin()
 
-            peer.writeAvailable(bytesOf("A"), 5.seconds)
+            peer.writeOrThrow(bytesOf("A"), 5.seconds)
             delay(300.milliseconds) // "A" reaches the receive the cancelled reader left outstanding
-            peer.writeAvailable(bytesOf("B"), 5.seconds)
+            peer.writeOrThrow(bytesOf("B"), 5.seconds)
 
             assertEquals("AB", client.readUpTo(2), "bytes collected by the cancelled reader's receive were lost")
             client.close()
@@ -99,7 +99,7 @@ class AppleTcpInFlightOwnershipTests {
             big.resetForRead()
             // Undispatched: the send is posted to Network.framework when launch returns, and the peer reads nothing, so it is
             // parked on back-pressure (64 MiB past every buffer between the two).
-            val writer = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { client.writeAvailable(big, Duration.INFINITE) }
+            val writer = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { client.writeOrThrow(big, Duration.INFINITE) }
             assertTrue(writer.isActive, "the write finished before the peer read anything; the test cannot park a send")
             writer.cancelAndJoin()
             assertEquals(0, big.position(), "the cancelled write moved the position before any completion")
@@ -112,7 +112,7 @@ class AppleTcpInFlightOwnershipTests {
                 if (thrown.failure !is TransportFailure.Timeout) throw thrown
             }
             // Sends complete in the order they were posted: once a later send has completed, every earlier completion has run.
-            client.writeAvailable(bytesOf("end"), 5.seconds)
+            client.writeOrThrow(bytesOf("end"), 5.seconds)
             assertEquals(0, big.position(), "a late send completion advanced a buffer the caller owns again (drained=$drained)")
             client.close()
             peer.close()
@@ -149,7 +149,7 @@ class AppleTcpInFlightOwnershipTests {
                 val buf = BufferFactory.Default.allocate(size.bytes)
                 buf.position(size)
                 buf.resetForRead()
-                client.writeAvailable(buf, 30.seconds)
+                client.writeOrThrow(buf, 30.seconds)
                 client.close()
                 assertEquals(size.toLong(), total.await(), "round $round: bytes lost between write() returning and close()")
                 server.close()

@@ -103,7 +103,6 @@ owned com/ditchoom/http/tunnel/PipeStream abort close
 owned com/ditchoom/http/tunnel/TunnelOpener close
 owned com/ditchoom/http/tunnel/TunnelStream abort close
 owned com/ditchoom/io/ByteLink abort close
-owned com/ditchoom/io/ByteSink close
 owned com/ditchoom/io/ChunkedReads close
 owned com/ditchoom/io/ChunkedSends close
 owned com/ditchoom/io/DriverLane release

@@ -81,7 +81,7 @@ class NodeCancelledWriteAliasingTests {
                 // Undispatched: it runs here until it suspends, so when launch returns the write is parked: its tail is queued inside
                 // Node, and the peer reads nothing until told to, so no clock decides that it is still parked.
                 val writer =
-                    launch(start = CoroutineStart.UNDISPATCHED) { client.writeAvailable(buffer, kotlin.time.Duration.INFINITE) }
+                    launch(start = CoroutineStart.UNDISPATCHED) { client.writeOrThrow(buffer, kotlin.time.Duration.INFINITE) }
                 assertTrue(writer.isActive, "the write must still be parked on back-pressure when it is cancelled")
                 writer.cancel()
                 writer.join()

@@ -17,7 +17,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.QuicConnection
@@ -382,7 +382,7 @@ internal class WireTcpBulk : WireBench("wireTcpBulk", Kind.Throughput, unitsPerO
         repeat(BULK_MIB * (1024 * 1024 / CHUNK)) {
             chunk.position(0)
             chunk.setLimit(CHUNK)
-            client.writeFully(chunk, IO_TIMEOUT)
+            client.write(chunk, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
         }
         client.read(Deadline.Within(IO_TIMEOUT)) { skip(); }.fold({ }, { error("no acknowledgement: $it") })
     }
@@ -420,7 +420,7 @@ internal suspend fun serveWire(
                             val ack = BufferFactory.Default.allocate(1.bytes)
                             ack.writeByte(1)
                             ack.resetForRead()
-                            peer.writeFully(ack, IO_TIMEOUT)
+                            peer.write(ack, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
                             ack.freeIfNeeded()
                         }
                     }

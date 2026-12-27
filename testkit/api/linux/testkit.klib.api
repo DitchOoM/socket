@@ -2339,7 +2339,7 @@ open class com.ditchoom.testkit/FakeTcpConnection : com.ditchoom.tcp/TcpConnecti
     open val scopedReads // com.ditchoom.testkit/FakeTcpConnection.scopedReads|{}scopedReads[0]
         open fun <get-scopedReads>(): com.ditchoom.io/ScopedReads // com.ditchoom.testkit/FakeTcpConnection.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
     open val scopedSends // com.ditchoom.testkit/FakeTcpConnection.scopedSends|{}scopedSends[0]
-        open fun <get-scopedSends>(): com.ditchoom.io/ScopedSends // com.ditchoom.testkit/FakeTcpConnection.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
+        open fun <get-scopedSends>(): com.ditchoom.io/ChunkedSends // com.ditchoom.testkit/FakeTcpConnection.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
     open val tls // com.ditchoom.testkit/FakeTcpConnection.tls|{}tls[0]
         open fun <get-tls>(): com.ditchoom.transport.tls/Tls // com.ditchoom.testkit/FakeTcpConnection.tls.<get-tls>|<get-tls>(){}[0]
 
@@ -2358,7 +2358,6 @@ open class com.ditchoom.testkit/FakeTcpConnection : com.ditchoom.tcp/TcpConnecti
     open suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.testkit/FakeTcpConnection.closeWrite|closeWrite(){}[0]
     open suspend fun localPort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.testkit/FakeTcpConnection.localPort|localPort(){}[0]
     open suspend fun remotePort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.testkit/FakeTcpConnection.remotePort|remotePort(){}[0]
-    open suspend fun writeAvailable(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io/WriteResult // com.ditchoom.testkit/FakeTcpConnection.writeAvailable|writeAvailable(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
 
 sealed class com.ditchoom.testkit.search/SearchBreadthRefused : kotlin/IllegalArgumentException { // com.ditchoom.testkit.search/SearchBreadthRefused|null[0]
@@ -2470,7 +2469,6 @@ final fun com.ditchoom.testkit/networkMonitorScriptFromTrace(kotlin.collections/
 final fun com.ditchoom.testkit/testTimeScale(): kotlin/Double // com.ditchoom.testkit/testTimeScale|testTimeScale(){}[0]
 final fun com.ditchoom.testkit/weakestCapabilityFor(kotlin.collections/List<com.ditchoom.network/NetworkState>): com.ditchoom.network/MonitorCapability // com.ditchoom.testkit/weakestCapabilityFor|weakestCapabilityFor(kotlin.collections.List<com.ditchoom.network.NetworkState>){}[0]
 final suspend fun (com.ditchoom.io.datagram/DatagramReceiver).com.ditchoom.testkit.udp/receiveCopied(com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.testkit.udp/CopiedReceive // com.ditchoom.testkit.udp/receiveCopied|receiveCopied@com.ditchoom.io.datagram.DatagramReceiver(com.ditchoom.buffer.BufferFactory){}[0]
-final suspend fun (com.ditchoom.io/ByteSink).com.ditchoom.testkit.echo/writeEcho(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io.testkit.echo/EchoWrite // com.ditchoom.testkit.echo/writeEcho|writeEcho@com.ditchoom.io.ByteSink(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/bind(com.ditchoom.address/BindTo, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.address/Backlog = ..., com.ditchoom.tcp/ServerTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.tcp/TcpListener> // com.ditchoom.testkit.net/bind|bind@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.address.BindTo;com.ditchoom.transport.TransportConfig;com.ditchoom.address.Backlog;com.ditchoom.tcp.ServerTls;com.ditchoom.tcp.TcpOptions){}[0]
 final suspend fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/bindTcp(com.ditchoom.transport/ConnectionScope, com.ditchoom.address/BindTo, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.address/Backlog = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.tcp/ServerTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.tcp/TcpListener> // com.ditchoom.testkit.net/bindTcp|bindTcp@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.transport.ConnectionScope;com.ditchoom.address.BindTo;com.ditchoom.transport.TransportConfig;com.ditchoom.address.Backlog;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ServerTls;com.ditchoom.tcp.TcpOptions){}[0]
 final suspend fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/connect(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.tcp/TcpConnection> // com.ditchoom.testkit.net/connect|connect@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]

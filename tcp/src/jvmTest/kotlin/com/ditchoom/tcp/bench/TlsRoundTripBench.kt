@@ -9,6 +9,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.testServerTlsContext
+import com.ditchoom.tcp.writeOrThrow
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import kotlinx.coroutines.runBlocking
@@ -65,7 +66,7 @@ fun main(args: Array<String>) {
                 message.resetForWrite()
                 repeat(size) { message.writeByte(7) }
                 message.resetForRead()
-                while (message.hasRemaining()) socket.writeAvailable(message, Duration.INFINITE)
+                while (message.hasRemaining()) socket.writeOrThrow(message, Duration.INFINITE)
                 var back = 0
                 while (back < size) {
                     back += socket.read { consume() }.fold({ it }, { error("the echo ended: $it") })

@@ -64,6 +64,18 @@ abstract class com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract : com.dit
     final fun aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered|aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun aPeersResetUnderAWriteIsItsAnswer(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aPeersResetUnderAWriteIsItsAnswer|aPeersResetUnderAWriteIsItsAnswer(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aWriteAfterOurAbortAnswersThatWeClosed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aWriteAfterOurAbortAnswersThatWeClosed|aWriteAfterOurAbortAnswersThatWeClosed(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aWriteAfterOurCloseAnswersThatWeClosed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aWriteAfterOurCloseAnswersThatWeClosed|aWriteAfterOurCloseAnswersThatWeClosed(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aWriteWhoseBoundPassedBehindAnotherSendsNothingAndTheConnectionGoesOn(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aWriteWhoseBoundPassedBehindAnotherSendsNothingAndTheConnectionGoesOn|aWriteWhoseBoundPassedBehindAnotherSendsNothingAndTheConnectionGoesOn(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards|anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards(){}[0]
 
     // Targets: [linux]
@@ -71,6 +83,18 @@ abstract class com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract : com.dit
 
     // Targets: [linux]
     final fun aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered() // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered|aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered(){}[0]
+
+    // Targets: [linux]
+    final fun aPeersResetUnderAWriteIsItsAnswer() // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aPeersResetUnderAWriteIsItsAnswer|aPeersResetUnderAWriteIsItsAnswer(){}[0]
+
+    // Targets: [linux]
+    final fun aWriteAfterOurAbortAnswersThatWeClosed() // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aWriteAfterOurAbortAnswersThatWeClosed|aWriteAfterOurAbortAnswersThatWeClosed(){}[0]
+
+    // Targets: [linux]
+    final fun aWriteAfterOurCloseAnswersThatWeClosed() // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aWriteAfterOurCloseAnswersThatWeClosed|aWriteAfterOurCloseAnswersThatWeClosed(){}[0]
+
+    // Targets: [linux]
+    final fun aWriteWhoseBoundPassedBehindAnotherSendsNothingAndTheConnectionGoesOn() // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aWriteWhoseBoundPassedBehindAnotherSendsNothingAndTheConnectionGoesOn|aWriteWhoseBoundPassedBehindAnotherSendsNothingAndTheConnectionGoesOn(){}[0]
 
     // Targets: [linux]
     final fun anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards() // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards|anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards(){}[0]
@@ -81,6 +105,12 @@ abstract class com.ditchoom.tcp.testkit.contract/TcpByteLinkContract : com.ditch
 
     open suspend fun disposed() // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.disposed|disposed(){}[0]
     open suspend fun rig(kotlin.collections/List<kotlin/String>): com.ditchoom.io.testkit/ByteLinkRig // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.rig|rig(kotlin.collections.List<kotlin.String>){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten|aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten(){}[0]
+
+    // Targets: [linux]
+    final fun aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten() // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten|aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten(){}[0]
 }
 
 abstract class com.ditchoom.tcp.testkit.contract/TcpRecordingContract { // com.ditchoom.tcp.testkit.contract/TcpRecordingContract|null[0]

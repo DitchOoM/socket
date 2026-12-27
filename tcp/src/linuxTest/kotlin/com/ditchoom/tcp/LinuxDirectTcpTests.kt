@@ -16,7 +16,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.write
-import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
@@ -138,7 +137,7 @@ internal abstract class LinuxDirectTcpContract(
                         async(Dispatchers.Default) {
                             for (n in 0 until perWriter) {
                                 val b = filled(record, w * 8 + n)
-                                client.writeFully(b, 30.seconds)
+                                client.writeOrThrow(b, 30.seconds)
                                 b.freeIfNeeded()
                             }
                         }
@@ -587,7 +586,7 @@ internal abstract class LinuxDirectTcpContract(
                         val data = BufferFactory.Default.allocate(total.bytes)
                         for (i in 0 until total) data.writeByte((i % 251).toByte())
                         data.resetForRead()
-                        peer.writeFully(data, 30.seconds)
+                        peer.writeOrThrow(data, 30.seconds)
                         data.freeIfNeeded()
                     }
                 val oneThread = Dispatchers.Default.limitedParallelism(1)

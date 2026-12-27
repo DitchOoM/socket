@@ -91,7 +91,7 @@ class ReadBufferPoolingTest {
             try {
                 repeat(300) {
                     payload.resetForRead()
-                    socket.writeAvailable(payload, 10.seconds)
+                    socket.writeOrThrow(payload, 10.seconds)
                     var got = 0
                     while (got < msgSize) {
                         // The block ends having consumed the chunk, which recycles it to the pool.
@@ -189,7 +189,7 @@ class ReadBufferPoolingTest {
             try {
                 repeat(5) {
                     payload.resetForRead()
-                    socket.writeAvailable(payload, 10.seconds)
+                    socket.writeOrThrow(payload, 10.seconds)
                     var got = 0
                     while (got < msgSize) {
                         got +=

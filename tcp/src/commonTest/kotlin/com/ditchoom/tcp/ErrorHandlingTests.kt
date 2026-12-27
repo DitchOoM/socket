@@ -6,7 +6,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.net.FakeNetwork
@@ -109,7 +108,7 @@ class ErrorHandlingTests {
             // as the first few writes may succeed if the data fits in the socket buffer
             try {
                 repeat(100) {
-                    client.writeAvailable("test data that should eventually fail when the buffer is full".toReadBuffer(), 1.seconds)
+                    client.writeOrThrow("test data that should eventually fail when the buffer is full".toReadBuffer(), 1.seconds)
                     kotlinx.coroutines.delay(5)
                 }
             } catch (e: TransportException) {
@@ -264,7 +263,7 @@ class ErrorHandlingTests {
 
             // Write empty buffer - should succeed without error
             val emptyBuffer = BufferFactory.Default.allocate(0.bytes)
-            val bytesWritten = client.writeAvailable(emptyBuffer, 1.seconds).wroteBytes()
+            val bytesWritten = client.writeOrThrow(emptyBuffer, 1.seconds)
             assertEquals(0, bytesWritten)
 
             // Write actual data to complete the test
