@@ -86,15 +86,24 @@ internal class MemoryUnderTest(
     private fun out(): Long = counted.outstanding.toLong() - (pool?.stats()?.currentPoolSize?.toLong() ?: 0L)
 
     /** As [awaitHeld], for [out]. */
-    suspend fun awaitOut(atMost: Long): Long {
-        kotlinx.coroutines.withTimeoutOrNull(20.seconds) { while (out() > atMost) kotlinx.coroutines.yield() }
-        return out()
-    }
+    suspend fun awaitOut(atMost: Long): Long = settledAt(atMost) { out() }
 
     /** Suspends until at most [atMost] are held: the give-back is the event, as other threads end the stream (no clock; a leak hangs until the test's own timeout). */
-    suspend fun awaitHeld(atMost: Long): Long {
+    suspend fun awaitHeld(atMost: Long): Long = settledAt(atMost) { held() }
+
+    /** The reading of [level] that ended the wait, not one more: a thread still at work may borrow a buffer again right after. */
+    private suspend inline fun settledAt(
+        atMost: Long,
+        crossinline level: () -> Long,
+    ): Long {
+        var read = level()
         // The bound only turns a leak into a failure message instead of the test's own timeout; it is not what the wait waits for.
-        kotlinx.coroutines.withTimeoutOrNull(20.seconds) { while (held() > atMost) kotlinx.coroutines.yield() }
-        return held()
+        kotlinx.coroutines.withTimeoutOrNull(20.seconds) {
+            while (read > atMost) {
+                kotlinx.coroutines.yield()
+                read = level()
+            }
+        }
+        return read
     }
 }
