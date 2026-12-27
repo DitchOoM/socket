@@ -13,6 +13,9 @@ fun chainVerdictOf(failure: Throwable): ChainVerdict {
     val reasons = causes.filterIsInstance<CertPathValidatorException>().map { it.reason.toString() }.filter { it != "UNSPECIFIED" }
     val named =
         causes.firstOrNull { it is CertPathValidatorException || it is CertPathBuilderException || it is CertificateException } ?: failure
+    causes.firstOrNull { it is NotForServer }?.let {
+        return ChainVerdict(ChainFault.NameMismatch, PlatformVerifyError.CertPath("NotForServer", it.message.orEmpty()))
+    }
     val texts = causes.map { it.message.orEmpty() }
     val fault =
         when {

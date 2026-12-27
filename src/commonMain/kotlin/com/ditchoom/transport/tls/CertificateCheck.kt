@@ -4,7 +4,10 @@ import com.ditchoom.outcome.Value
 
 /** Whether the server certificate's name must cover the host the client connected to. */
 enum class HostnameCheck {
-    /** The certificate must name the host (SAN, or the common name where no SAN is present). */
+    /**
+     * One of the certificate's subject alternative names must be the host (RFC 9525): an address as an address, a name as itself or one label
+     * under a `*.`. A common name is not looked at, except by native Linux for a certificate without subject alternative names.
+     */
     Required,
 
     /** Any name is accepted; the certificate chain is still checked. */

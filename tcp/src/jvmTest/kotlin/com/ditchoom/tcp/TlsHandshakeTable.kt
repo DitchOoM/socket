@@ -66,7 +66,13 @@ internal sealed interface HandshakeVerdict {
     data class CertificateRefused(
         override val sni: ServerNameOnWire,
         val fault: ChainFault,
-    ) : HandshakeVerdict
+    ) : HandshakeVerdict {
+        /** The platform's words for it, no part of what a row is held to. */
+        var said: String = ""
+            private set
+
+        fun saying(text: String): CertificateRefused = also { it.said = text }
+    }
 
     /** The server answered no_application_protocol: `NoApplicationProtocolException` naming the offer. */
     data class NoCommonProtocol(
@@ -103,6 +109,8 @@ internal class HandshakeInput(
     val offer: List<String> = emptyList(),
     val peer: Peerhood = Peerhood(),
     val protocol: String = "TLSv1.3",
+    /** Where the client's engine comes from: the JDK's, unless a row brings another provider's. */
+    val contexts: () -> TlsClientContexts = { TlsClientContexts() },
 )
 
 /**
@@ -162,7 +170,7 @@ internal object HandshakeRig {
                     }
                     bytes.size
                 },
-                contexts = TlsClientContexts(),
+                contexts = input.contexts(),
                 clock = Clocks.System.monotonic,
                 answerWithin = Duration.INFINITE,
             )
@@ -200,7 +208,9 @@ internal object HandshakeRig {
         return when (tree) {
             is TransportFailure.Tls.NoApplicationProtocol -> HandshakeVerdict.NoCommonProtocol(sni, tree.offered.map { it.name })
             is TransportFailure.Tls.ServerCertificateRejected ->
-                HandshakeVerdict.CertificateRefused(sni, (tree.rejection as PeerCertificateRejection.ChainNotVerified).verdict.fault)
+                (tree.rejection as PeerCertificateRejection.ChainNotVerified).let {
+                    HandshakeVerdict.CertificateRefused(sni, it.verdict.fault).saying(it.description)
+                }
             else ->
                 HandshakeVerdict.Failed(sni, failure.javaClass.simpleName, tree?.let { it::class.simpleName } ?: "none")
         }

@@ -139,9 +139,9 @@ internal class TlsRecords(
     @Volatile
     private var peer: PeerProof = PeerProof.None
 
-    /** The handshake is done, and [proof] is what it says of the peer. Once, before any reader or writer exists. */
-    fun shookHands(proof: PeerProof) {
-        peer = proof
+    /** The handshake with [server] is done. Once, before any reader or writer exists. */
+    fun shookHands(server: CheckedServer) {
+        peer = server.proof
     }
 
     /**

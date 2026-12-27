@@ -13,6 +13,8 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.read
+import com.ditchoom.transport.ChainFault
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.CertificateCheck
@@ -21,9 +23,11 @@ import kotlinx.coroutines.runBlocking
 import org.conscrypt.Conscrypt
 import java.net.InetSocketAddress
 import java.nio.channels.SocketChannel
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -60,6 +64,36 @@ class TlsResumptionConscryptTests {
             }
         }
 
+    /**
+     * A resumed session is held to the name too. With one context for both, the session made without the name check comes to a connection that
+     * asks for it.
+     */
+    @Test
+    fun aSessionThatIsResumedIsHeldToTheNameToo() =
+        runBlocking {
+            for (protocol in listOf("TLSv1.3", "TLSv1.2")) {
+                val one = SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider())
+                val contexts = TlsClientContexts { one }
+                val chainOnly = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+                trusting(AlpnTestCertificate.CERT_PEM) {
+                    SessionServer(protocol).use { server ->
+                        fun connect() = SocketChannel.open(InetSocketAddress("127.0.0.1", server.port))
+                        val seen = List(2) { connect().use { say(it, server.port, contexts, chainOnly, "other.test") } }
+                        assertEquals(listOf("Full", "Resumed"), seen, protocol)
+                        val sent = AtomicInteger()
+                        val refused =
+                            assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> {
+                                connect().use { say(it, server.port, contexts, TlsConfig.Default, "other.test", sent) }
+                            }
+                        val rejection = refused.rejection as PeerCertificateRejection.ChainNotVerified
+                        assertEquals(ChainFault.NameMismatch, rejection.verdict.fault, protocol)
+                        assertEquals("other.test", rejection.serverName, protocol)
+                        assertTrue(sent.get() <= MOST_WRITES, "the hello, our finish and the goodbye, not ${sent.get()} writes")
+                    }
+                }
+            }
+        }
+
     private fun reconnectingResumes(protocol: String) =
         runBlocking {
             val contexts = TlsClientContexts { SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()) }
@@ -76,13 +110,14 @@ class TlsResumptionConscryptTests {
         contexts: TlsClientContexts,
         config: TlsConfig = TlsConfig.Insecure,
         hostname: String = "127.0.0.1",
+        sent: AtomicInteger = AtomicInteger(),
     ): String {
         val client =
             JvmTlsHandler(
                 config = config,
                 side = TlsSide.Client(Host(hostname), Port(port)),
                 rawRead = { room, _ -> channel.read(room.room().byteBuffer) },
-                rawWrite = { buffer, _ -> channel.write(buffer.byteBuffer) },
+                rawWrite = { buffer, _ -> channel.write(buffer.byteBuffer).also { sent.incrementAndGet() } },
                 contexts = contexts,
                 clock = Clocks.System.monotonic,
                 answerWithin = Duration.INFINITE,
@@ -93,5 +128,9 @@ class TlsResumptionConscryptTests {
         hi.resetForRead()
         client.wrap(hi.unwrapFully() as BaseJvmBuffer, 10.seconds)
         return client.unwrap(10.seconds).let { reply -> reply.readText(reply.remaining()).also { client.giveBack(reply) } }
+    }
+
+    private companion object {
+        const val MOST_WRITES = 6
     }
 }

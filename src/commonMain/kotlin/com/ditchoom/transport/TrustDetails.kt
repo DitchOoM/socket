@@ -116,7 +116,9 @@ sealed interface PlatformVerifyError {
         val code: Int,
         val text: String,
     ) : PlatformVerifyError {
-        override val description get() = "X509 verify error $code: $text"
+        override val description get() = "X509 verify error $code: ${peerTextForALog(text)}"
+
+        override fun toString(): String = "X509($description)"
     }
 
     /** Apple: Security.framework's status [code] (an `errSec*` or `errSSL*` `OSStatus`) and its [text]. */
@@ -125,7 +127,9 @@ sealed interface PlatformVerifyError {
         val code: Int,
         val text: String,
     ) : PlatformVerifyError {
-        override val description get() = "OSStatus $code: $text"
+        override val description get() = "OSStatus $code: ${peerTextForALog(text)}"
+
+        override fun toString(): String = "SecTrust($description)"
     }
 
     /** The JVM's and Android's JSSE: the [reason] the certification path was refused (`CertPathValidatorException.Reason`, or the failing exception's name) and its [text]. */
@@ -134,7 +138,9 @@ sealed interface PlatformVerifyError {
         val reason: String,
         val text: String,
     ) : PlatformVerifyError {
-        override val description get() = "certification path $reason: $text"
+        override val description get() = "certification path $reason: ${peerTextForALog(text)}"
+
+        override fun toString(): String = "CertPath($description)"
     }
 }
 
@@ -211,12 +217,12 @@ sealed interface PresentedChain {
     }
 }
 
-/** One presented certificate's [subject] and [issuer], as one-line names. Names only: no key material. */
+/** One presented certificate's [subject] and [issuer], as the peer wrote them. Names only: no key material. [description] is fit for a log. */
 class PresentedCertificate(
     val subject: String,
     val issuer: String,
 ) {
-    val description: String get() = "$subject issued by $issuer"
+    val description: String get() = "${peerTextForALog(subject)} issued by ${peerTextForALog(issuer)}"
 
     override fun equals(other: Any?): Boolean = other is PresentedCertificate && other.subject == subject && other.issuer == issuer
 
@@ -259,7 +265,9 @@ sealed interface SystemTrustFailure {
         val code: Long,
         val platformDescription: String,
     ) : SystemTrustFailure {
-        override val description get() = "$platformDescription (CFError $code)"
+        override val description get() = "${peerTextForALog(platformDescription)} (CFError $code)"
+
+        override fun toString(): String = "Refused($description)"
     }
 
     /** Evaluation refused the chain without reporting an error. */

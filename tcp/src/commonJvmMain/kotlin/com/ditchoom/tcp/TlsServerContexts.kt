@@ -6,6 +6,7 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.HostnameCheck
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.net.ssl.SSLContext
@@ -66,6 +67,6 @@ internal object TlsServerContexts {
         }
         val extended = factory.trustManagers.firstOrNull { it is X509ExtendedTrustManager } as X509ExtendedTrustManager?
         // The reporting wrapper carries the refused chain for the typed rejection; any other manager is used as it is.
-        return arrayOf(extended?.let { ChainReportingTrustManager(it) } ?: factory.trustManagers.first())
+        return arrayOf(extended?.let { ChainReportingTrustManager(it, HostnameCheck.Skipped) } ?: factory.trustManagers.first())
     }
 }

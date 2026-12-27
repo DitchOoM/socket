@@ -34,7 +34,7 @@ class NodeResetAtConnectTests {
                 val socket =
                     withTimeout(5.seconds) {
                         connect(
-                            false,
+                            NodeWire.Tcp,
                             Options(port = port, host = "127.0.0.1"),
                             null,
                             emptyList(),

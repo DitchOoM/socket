@@ -77,6 +77,30 @@ internal object TlsNamesFixtures {
             """.trimIndent(),
         )
 
+    /** Its subject's common name is `names.test`, and it has no subject alternative name. */
+    val COMMON_NAME_ONLY =
+        Identity(
+            """
+            -----BEGIN CERTIFICATE-----
+            MIIBYDCCAQagAwIBAgIUe7WhEOXnM8ToRxi6SqLhLiWcm9IwCgYIKoZIzj0EAwIw
+            FTETMBEGA1UEAwwKbmFtZXMudGVzdDAgFw0yNjEyMjYxOTA5NTlaGA8yMTI2MTIw
+            MjE5MDk1OVowFTETMBEGA1UEAwwKbmFtZXMudGVzdDBZMBMGByqGSM49AgEGCCqG
+            SM49AwEHA0IABOcqZuyu7JMfoPzeiTFZHmJWM7coE5g8ePiwWLdk+/VfzgwPdYyM
+            1R8UFAmHTBBC9mBajZwmnkxWFjXEZuIy6vSjMjAwMB0GA1UdDgQWBBQuQUydClg/
+            08SMf+yaledRMCvAJDAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUC
+            IQDnTUwqnStYsf4YOuDEvL1i8B/+qU4GJzWThqxym3BAJQIgBdB8QrTYhB76JBMb
+            ObyaEs2Lxl40ZJNI6wqJQtRR5CA=
+            -----END CERTIFICATE-----
+            """.trimIndent(),
+            """
+            -----BEGIN PRIVATE KEY-----
+            MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg6iEY0yZJzW4e9nRR
+            JXDSV93BRPnZhqGUVwfg0kKfNj2hRANCAATnKmbsruyTH6D83okxWR5iVjO3KBOY
+            PHj4sFi3ZPv1X84MD3WMjNUfFBQJh0wQQvZgWo2cJp5MVhY1xGbiMur0
+            -----END PRIVATE KEY-----
+            """.trimIndent(),
+        )
+
     /** The root [EXPIRED] was issued under; a client that trusts it alone finds the leaf expired and its chain otherwise sound. */
     val CA =
         Identity(

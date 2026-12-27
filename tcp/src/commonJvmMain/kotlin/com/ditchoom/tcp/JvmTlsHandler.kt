@@ -15,7 +15,6 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.after
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIoPhase
@@ -45,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
+import java.security.GeneralSecurityException
 import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
 import java.util.concurrent.atomic.AtomicReference
@@ -190,9 +190,11 @@ internal class JvmTlsHandler(
         try {
             val session = doHandshake(timeout)
             val version = jsseVersion(engine.session.protocol)
-            if (side is TlsSide.Client) refuseAServerWithoutCertificate()
+            when (side) {
+                is TlsSide.Client -> records.shookHands(checked(side, version))
+                is TlsSide.Server -> Unit
+            }
             settled = Tls.Negotiated(negotiation(), version, resumption(session, version), peerCertificates())
-            if (side is TlsSide.Client) records.shookHands(PeerProof.atHandshakeEnd(version, config.certificateCheck))
         } catch (e: Throwable) {
             throw ended(e) { told(e).also { sayWhy(e, until) } }
         }
@@ -317,16 +319,25 @@ internal class JvmTlsHandler(
         }
     }
 
-    /**
-     * RFC 5246 section 7.4.2 and RFC 8446 section 4.4.2: a server presents a certificate, and a resumed session keeps the one it was made with.
-     * Held to here for every engine and every config.
-     */
-    private fun refuseAServerWithoutCertificate() {
+    /** The server, held to what this connect asks of its certificate, before a byte of the application's goes out. */
+    private fun checked(
+        to: TlsSide.Client,
+        version: TlsVersion,
+    ): CheckedServer =
         try {
-            engine.session.peerCertificates
-        } catch (e: javax.net.ssl.SSLPeerUnverifiedException) {
-            throw TransportException(TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.NoPeerCertificate), e)
+            CheckedServer.of(engine.session, to.host, config.certificateCheck, version)
+        } catch (e: GeneralSecurityException) {
+            refusedAfterItsHandshake()
+            throw e
+        } catch (e: TransportException) {
+            refusedAfterItsHandshake()
+            throw e
         }
+
+    /** Its session is not resumed again, and an engine that calls the handshake done says goodbye: it has no alert to give. */
+    private fun refusedAfterItsHandshake() {
+        engine.session.invalidate()
+        engine.closeOutbound()
     }
 
     /** What the server's flight said of the [session]. TLS 1.3 resumes only from a ticket; under 1.2 the flight does not say which it was. */

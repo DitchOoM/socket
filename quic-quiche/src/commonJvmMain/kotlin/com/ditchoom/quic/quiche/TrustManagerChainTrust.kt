@@ -10,6 +10,7 @@ import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.chainVerdictOf
+import com.ditchoom.transport.requireCertificateNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,9 +48,9 @@ internal fun interface AskPlainManager {
 /**
  * The chain put to the trust manager among [managers], and the certificate then held to the server's name.
  *
- * An [X509ExtendedTrustManager] sees a handshake with that name ([ServerHandshake]), whose key exchange is [keyExchange].
- * A provider that has only a plain [X509TrustManager] is asked as [askPlain] does. Then the certificate has to
- * name the server ([certificateNames]). Whatever keeps the check from an answer is a refusal: no manager, a certificate it cannot read, anything thrown.
+ * An [X509ExtendedTrustManager] sees a handshake with that name ([ServerHandshake]), whose key exchange is [keyExchange], and applies what
+ * is configured for the name. A provider that has only a plain [X509TrustManager] is asked as [askPlain] does. Then the certificate has to
+ * name the server ([requireCertificateNames]). Whatever keeps the check from an answer is a refusal: no manager, a certificate it cannot read, anything thrown.
  *
  * The manager blocks its thread, so it runs on one of [CHECK_THREADS] and the connect, which bounds it, only awaits it.
  */
@@ -85,9 +86,7 @@ private fun verdictOf(
                 certificates.map { PresentedCertificate(it.subjectX500Principal.text(), it.issuerX500Principal.text()) },
             )
         checkChain(managers(), certificates, keyExchange, askPlain, serverName)
-        if (!certificateNames(certificates.first().subjectAlternativeNames.orEmpty(), serverName)) {
-            throw CertificateException("No subject alternative name of the certificate is $serverName")
-        }
+        requireCertificateNames(certificates.first(), serverName)
         SystemTrustVerdict.Trusted
     } catch (e: Throwable) {
         // An Error too (a provider that does not link, say): the connect owes its caller a typed failure, and the check gave no answer.

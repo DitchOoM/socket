@@ -39,6 +39,7 @@ import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.admitWithin
+import com.ditchoom.transport.asThisDeviceSays
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
@@ -47,7 +48,6 @@ import com.ditchoom.transport.linkEnd
 import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
-import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
@@ -601,7 +601,7 @@ internal class NodeTcpConnection internal constructor(
 
     override suspend fun open(to: Dial) {
         claim.dialing(::letGoOfSocket) {
-            val won = dialled(to)
+            val won = asThisDeviceSays { dialled(to) }
             // With no wait in between: a socket the dial won is the connection's, or closed here.
             if (claim.give(NodeDialled) == SocketClaim.Given.TooLate) {
                 won.destroy()
@@ -617,7 +617,7 @@ internal class NodeTcpConnection internal constructor(
     /** The socket the dial won, its TLS handshake over. */
     private suspend fun dialled(to: Dial): Socket {
         val tls = config.tls
-        val useTls = tls != null
+        val wire = if (tls == null) NodeWire.Tcp else NodeWire.Tls(NodeServerCheck(tls.certificateCheck, to.identity))
         val rejectUnauthorized = tls?.let { it.certificateCheck is CertificateCheck.Required } ?: true
         // A name is resolved here, by the same resolver and in the same RFC 8305 section 4 order as on every platform (Node's
         // `dns.lookup(host, { all: true, verbatim: true })`, see NodeHostResolver), so every attempt below dials one literal address.
@@ -661,18 +661,14 @@ internal class NodeTcpConnection internal constructor(
                 stateMinimumTlsVersion(options, clientMinimumTlsVersion)
                 if (identityContext != null) {
                     options.asDynamic().secureContext = identityContext
-                } else if (useTls && rejectUnauthorized) {
+                } else if (tls != null && rejectUnauthorized) {
                     trust.checkWith(options)
-                }
-                // The chain is still checked against the trust; the name is not.
-                if (tls?.certificateCheck == CertificateCheck.Required(HostnameCheck.Skipped)) {
-                    options.asDynamic().checkServerIdentity = { _: String, _: dynamic -> undefined }
                 }
                 // Read with no suspension before the connect: both then see one trust.
                 val sessions = tls?.let { NodeSessions(trust.sessions(rejectUnauthorized), TlsPeer.of(to.identity, to.primaryPort, it)) }
                 sessions?.offerOn(options)
                 connect(
-                    useTls,
+                    wire,
                     options,
                     config.connectTimeout,
                     tls?.applicationProtocols.orEmpty(),

@@ -12,12 +12,11 @@ import javax.net.ssl.SNIHostName
  * rules of RFC 952 (letters, digits and inner hyphens), and its own name check does the same, so a DNS name outside them (`my_service.example`)
  * can be given to neither. Every other TLS library this stack uses takes it.
  *
- * The certificate is checked against the name by JSSE alone: no comparison of ours stands in for the one JSSE cannot make, because a second
- * reading of a name and a certificate is one more place for the two to differ. A connect that has to check the name, and whose name JSSE does
- * not take, ends before it dials ([requireTaken]); one that checks no name is dialled without SNI, as the JDK's own sockets and OkHttp dial it.
+ * The certificate is checked against the name by JSSE and by us ([CheckedServer]); neither check stands in for the other. A connect that has to
+ * check the name, and whose name JSSE does not take, ends before it dials ([requireTaken]); one that checks no name is dialled without SNI, as the JDK's own sockets and OkHttp dial it.
  */
 internal sealed interface JsseServerName {
-    /** JSSE takes the name: it sends [sni] and checks the certificate against the name itself. */
+    /** JSSE takes the name: it sends [sni] and checks the certificate against the name too. */
     class Taken(
         val sni: SNIHostName,
     ) : JsseServerName

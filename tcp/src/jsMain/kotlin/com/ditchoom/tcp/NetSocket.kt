@@ -18,10 +18,7 @@ internal external interface NodeNet {
 
 /** Node's `tls`, loaded by [nodeTls] when first asked for. */
 internal external interface NodeTlsApi {
-    fun connect(
-        tcpOptions: Options,
-        connectListener: () -> Unit,
-    ): Socket
+    fun connect(dial: NodeTlsDial): Socket
 }
 
 internal fun nodeNet(): NodeNet = nodeModule("net").unsafeCast<NodeNet>()

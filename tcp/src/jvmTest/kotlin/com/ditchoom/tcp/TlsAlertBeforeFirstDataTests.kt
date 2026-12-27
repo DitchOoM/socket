@@ -8,7 +8,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.FailureFacts.Retry
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportException
@@ -94,7 +95,7 @@ class TlsAlertBeforeFirstDataTests {
         SSLContext
             .getInstance("TLS", Conscrypt.newProvider())
             .apply { init(null, arrayOf(TrustAll), null) }
-            .createSSLEngine("names.test", 443)
+            .createSSLEngine("localhost", 443)
             .apply {
                 useClientMode = true
                 enabledProtocols = arrayOf("TLSv1.2")
@@ -114,7 +115,7 @@ class TlsAlertBeforeFirstDataTests {
         val client =
             JvmTlsHandler(
                 config = TlsConfig.Default,
-                side = TlsSide.Client(Host("names.test"), Port(443)),
+                side = TlsSide.Client(Host("localhost"), Port(443)),
                 rawRead = { room, _ -> server.flight().also { room.room().byteBuffer.put(it) }.size },
                 rawWrite = { from, _ ->
                     val bytes = ByteArray(from.byteBuffer.remaining()).also { from.byteBuffer.get(it) }
@@ -140,7 +141,7 @@ class TlsAlertBeforeFirstDataTests {
     fun anAlertBeforeTheFirstDataIsATransientLoss() {
         val thrown = answeredWithAnAlert(DoneEarly(conscryptEngine()))
         assertEquals(TlsIoPhase.Read, assertIs<TlsFault.RefusedByPeer>(thrown.failure).phase, "the handshake was called done")
-        assertEquals<Retry>(Retry.Transient, assertIs<End.Lost>(linkEnd(thrown)).retry, "$thrown")
+        assertEquals<Retry>(Retry.Soon, assertIs<End.Lost>(linkEnd(thrown)).kind.retry, "$thrown")
     }
 
     /** Conscrypt as the tests have it waits for the server's Finished, so the same alert is the handshake's. A build that does not is the case above. */

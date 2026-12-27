@@ -38,7 +38,7 @@ val negotiated = connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 | Platform | What it reports |
 |----------|-----------------|
 | JVM / Android | `Full`; `Ticket` (TLS 1.3); `Resumed` (TLS 1.2, ticket or session id not told apart); `Unreported` when the session was made in the millisecond the handshake began |
-| Linux (OpenSSL) | `Full`, `Ticket` or `SessionId` |
+| Linux (BoringSSL) | `Full`, `Ticket` or `SessionId` |
 | Node.js | `Full`, `Ticket` or `SessionId` |
 | Apple (Network.framework) | `Unreported`: its metadata says nothing of resumption |
 
@@ -83,7 +83,7 @@ val custom = connectTcp(Dial("example.com", 443), tls = TlsConfig.Default) { }
 - **Implementation**: `SSLEngine` wrapping NIO sockets
 - **Trust Store**: Uses system trust store (`cacerts`)
 - **Certificate Validation**: Enforced by default via `SSLContext`
-- **Hostname Verification**: Automatic via `SSLEngine.setSSLParameters()`
+- **Hostname Verification**: The library's own check, on every handshake and resumed session, beside the platform's (see [The server's name](./tls#the-servers-name))
 
 ### Linux Native
 
@@ -106,11 +106,33 @@ Supported CA certificate locations:
 - **SNI**: The hostname, also when `NameResolution.Via` resolved it
 - **Session resumption**: TLS 1.2 only. Network.framework keeps sessions by address, so a connection whose name `NameResolution.Via` resolved resumes none
 
+#### QUIC on Apple
+
+QUIC and HTTP/3 bring their own TLS 1.3 (quiche's BoringSSL), but with Kotlin/Native on macOS, iOS, tvOS and watchOS the **system** judges the server's
+certificate chain, as it does for TCP:
+
+- **What counts.** Apple's roots, those an administrator or MDM installed, and those the user added; on macOS that is the keychain with its trust
+  settings, so a certificate marked "Never Trust" is refused. Apple's own rules for a server certificate apply too (how long it may be valid, certificate
+  transparency for public authorities, revocation), and the certificate has to name the server.
+- **A refusal** is `Untrusted` with `TrustFailure.Chain(PeerCertificateRejection.UntrustedBySystem)`; its `failure` has the system's own code and text.
+- **When.** After the QUIC handshake and before your block runs. The system's trust daemon answers in another process: about 10 ms for the first question of a program
+  and half a millisecond after that (measured on one Mac). No thread is held while it works.
+- **Network.** The system may fetch an intermediate certificate the server did not send, or ask about revocation. Such a wait counts against the connect's own bound
+  (`TransportConfig.withConnectTimeout`); past it the connect fails as one that timed out, and a later answer is dropped.
+- **Programs without a login session** (started over ssh, by `launchd`): the system is asked the same way. A root *user's* daemon sees the system
+  keychain and the administrator's trust settings, not what a user added for themselves.
+- **Your own roots or pins.** `QuicOptions.withTrustedCaCertificatesPem`, `withServerCertificateHashes` and `AppleTrustSource.BundledMozillaRoots` do not ask the
+  system: BoringSSL checks the chain in the handshake.
+
+On the JVM on macOS a QUIC client uses the JVM's trust store, not the keychain.
+
 ### Node.js
 
 - **Implementation**: Node.js `tls` module
 - **Trust Store**: System CA store or bundled Mozilla CA bundle
-- **Certificate Validation**: Configurable via `rejectUnauthorized` option; without the name check, a `checkServerIdentity` that accepts any name
+- **Certificate Validation**: Configurable via `rejectUnauthorized` option
+- **Hostname Verification**: The library's own check, on every full handshake (see [The server's name](./tls#the-servers-name))
+- **Client certificate**: Node presents a client certificate before the server's chain and name have been judged; that is Node's own order. This library gives it none yet: a connect with `withClientIdentity` ends in a typed failure
 - **SNI**: Configurable via `servername` option
 
 ### Browser
@@ -127,7 +149,7 @@ Browser environments only support WebSocket connections. Direct TCP/TLS sockets 
 ### Platform-Specific Behaviors
 
 - **Node.js**: Some servers with strict cipher requirements may fail with "handshake failure" errors
-- **Linux**: OpenSSL error messages may differ from other platforms
+- **Linux**: BoringSSL error messages may differ from other platforms
 - **JVM**: Some large responses may require multiple reads due to buffer sizing
 
 ## Testing TLS Connections

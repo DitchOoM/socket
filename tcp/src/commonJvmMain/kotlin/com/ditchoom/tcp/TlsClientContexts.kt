@@ -91,7 +91,7 @@ private sealed interface TlsTrust {
     ) : TlsTrust {
         private val anchors: Array<X509Certificate> by lazy(LazyThreadSafetyMode.PUBLICATION) { manager.acceptedIssuers }
 
-        override fun managers(): Array<TrustManager> = arrayOf(ChainReportingTrustManager(manager))
+        override fun managers(): Array<TrustManager> = arrayOf(ChainReportingTrustManager(manager, hostname))
 
         override fun equals(other: Any?): Boolean =
             other is System &&

@@ -20,6 +20,33 @@ val response: Outcome<String> =
 
 The socket closes when the block returns, throws or is cancelled.
 
+## The server's name
+
+The certificate must be for the host you dialled. That is decided by the connection's own `TlsConfig`. On Android, the
+JVM and Node.js the library checks the name itself, by one rule, for TLS over TCP (`connectTcp`, the HTTP client, the OkHttp adapter) and on the JVM
+and Android for QUIC, before the first byte of yours goes out. A session is
+resumed only by a connection to the same host that makes the same checks. The platform's
+other checks (the chain, pins, Android's network security configuration) are made as well. On Apple platforms and native Linux the system's TLS and
+BoringSSL check the name.
+
+| Certificate | Accepted for |
+|---|---|
+| a DNS name in the subject alternative names | that name, in any case |
+| `*.example.com` | one label under it: `a.example.com`, not `example.com` or `a.b.example.com` |
+| `*.local`, `api*.example.com` | nothing: a wildcard is a whole first label, over two labels or more |
+| an IP address in the subject alternative names | that address, dialled as an address |
+| only a common name | nothing (native Linux: that name) |
+
+An internationalized name is compared in its ASCII form (`xn--...`). A certificate for another name ends the connect as `Untrusted`, with
+`ChainFault.NameMismatch`; on Android, the JVM and Node.js its text says the name asked for and the names the certificate has.
+
+To connect to a server whose certificate has another name, say so for that connection. The chain is still checked:
+
+```kotlin
+val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+connectTcp(Dial("printer.local", 8443), tls = anyName) { }
+```
+
 ## Platform Implementations
 
 | Platform | TLS Implementation |

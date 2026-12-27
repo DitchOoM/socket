@@ -18,7 +18,7 @@ import com.ditchoom.tcp.hostAsAnApplicationGivesIt
  * What a TLS client does with the host it dialled: the name it sends as server_name ([tlsServerName]: RFC 6066 section 3)
  * and the host its certificate check is handed ([certificateHost]: RFC 6125 section 6.4, RFC 9525). Every engine (JSSE,
  * OpenSSL, Network.framework, Node, BoringSSL in quiche) takes both from these two rules, so the rows are the behaviour of
- * all of them for the input they are given; the engines' own matching (wildcards, SAN types) is theirs, not ours.
+ * all of them for the input they are given. Which certificates are for that host (wildcards, SAN types) is the root module's ServerNamesTable.
  */
 internal class TlsNamesTable : ConformanceTable<Names>("tls-names") {
     // A row has no bytes and costs its one step: a rule that scanned the host more than a few times would pass this and fail

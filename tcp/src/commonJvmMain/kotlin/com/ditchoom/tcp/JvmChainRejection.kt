@@ -5,6 +5,8 @@ import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.chainVerdictOf
+import com.ditchoom.transport.requireCertificateNames
+import com.ditchoom.transport.tls.HostnameCheck
 import java.io.File
 import java.net.Socket
 import java.security.GeneralSecurityException
@@ -20,10 +22,13 @@ import javax.security.auth.x500.X500Principal
 /**
  * The platform's own trust manager, reporting the chain it refused: JSSE throws the verdict but not the chain, and a
  * refused handshake has no session to read it from. The refusal itself carries it ([RefusedChain]), because the manager
- * is every connection's. Every check is the delegate's, hostname checks included.
+ * is every connection's. The delegate makes all its checks, that of the name included. Where [hostname] asks for the name, a chain the delegate
+ * passed is then held to it here as well, by the library's own rule; here and not only after
+ * the handshake ([CheckedServer]), so that a server of another name is told why and never sees the client's certificate.
  */
 internal class ChainReportingTrustManager(
     private val delegate: X509ExtendedTrustManager,
+    private val hostname: HostnameCheck,
 ) : X509ExtendedTrustManager() {
     private inline fun reporting(
         chain: Array<out X509Certificate>?,
@@ -45,7 +50,17 @@ internal class ChainReportingTrustManager(
         chain: Array<out X509Certificate>?,
         authType: String?,
         engine: SSLEngine?,
-    ) = reporting(chain) { delegate.checkServerTrusted(chain, authType, engine) }
+    ) = reporting(chain) {
+        delegate.checkServerTrusted(chain, authType, engine)
+        when (hostname) {
+            HostnameCheck.Skipped -> Unit
+            HostnameCheck.Required -> {
+                if (chain.isNullOrEmpty()) throw CertificateException("the server's chain is empty")
+                // The name the engine was made for: the dialled host's `certificateHost` (JvmTlsHandler.newClientEngine).
+                requireCertificateNames(chain.first(), engine?.peerHost ?: throw CertificateException("the engine has no server name"))
+            }
+        }
+    }
 
     override fun checkServerTrusted(
         chain: Array<out X509Certificate>?,
@@ -70,6 +85,17 @@ internal class ChainReportingTrustManager(
     ) = reporting(chain) { delegate.checkClientTrusted(chain, authType) }
 
     override fun getAcceptedIssuers(): Array<X509Certificate> = delegate.acceptedIssuers
+}
+
+/** Holds the server of [chain] to [serverName] ([requireCertificateNames]); the refusal carries the chain, as the trust manager's does. */
+internal fun requireServerName(
+    chain: List<X509Certificate>,
+    serverName: String,
+) = try {
+    requireCertificateNames(chain.first(), serverName)
+} catch (e: CertificateException) {
+    e.addSuppressed(RefusedChain(chain.toTypedArray()))
+    throw e
 }
 
 /** The chain a trust manager refused, suppressed in its refusal. */
