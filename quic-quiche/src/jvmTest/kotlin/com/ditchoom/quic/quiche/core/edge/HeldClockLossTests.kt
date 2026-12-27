@@ -56,8 +56,13 @@ class HeldClockLossTests {
                     loss.lost.await()
                     // The only datagram that could carry the answer is gone, so the echo cannot have finished: not a guess about timing.
                     assertFalse(echo.isCompleted, "the echo finished although its request was lost")
-                    held.advance(PAST_THE_PROBE_TIMEOUT)
-                    assertContentEquals(payload, withTimeout(30.seconds) { echo.await() })
+                    // By the connection's own timer: the probe timeout grows with the round trips of the handshake, which a slow host makes long.
+                    val counts = client.loop.counts
+                    val echoed =
+                        withTimeout(30.seconds) {
+                            held.rescuing(QUIET, { counts.datagramsIn + counts.datagramsOut }) { echo.await() }
+                        }
+                    assertContentEquals(payload, echoed)
                 } finally {
                     loops.close()
                 }
@@ -170,7 +175,6 @@ class HeldClockLossTests {
     private companion object {
         /** A request's bytes; no datagram without them is as long. */
         const val REQUEST_BYTES = 200
-        val PAST_THE_PROBE_TIMEOUT = 60.milliseconds
         val QUIET = 200.milliseconds
     }
 }
