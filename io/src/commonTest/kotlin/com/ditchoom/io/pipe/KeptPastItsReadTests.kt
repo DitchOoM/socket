@@ -285,6 +285,7 @@ class KeptPastItsReadTests {
             assertEquals(1L, out())
             kept.first().close()
             assertEquals(0L, out())
+            runs.trim(ByteCount.ZERO)
         }
 
     private companion object {

@@ -15,11 +15,15 @@ class CertificateNamesTests {
         for (row in ServerNamesTable.rows) assertEquals(row.covered, covers(row.host, row.names, row.commonName), "$row".take(200))
     }
 
-    /** The JDK gives an IPv4-mapped address as the IPv4 address. */
+    /**
+     * The JDK's reader gives an IPv4-mapped address of a certificate as the IPv4 address, Android's as it is written. Either way it covers one of
+     * the two spellings and never both.
+     */
     @Test
-    fun aMappedAddressIsTheIpv4AddressTheReaderMakesOfIt() {
-        assertEquals(true, covers("192.0.2.1", listOf(ServerNamesTable.mapped)))
-        assertEquals(false, covers("::ffff:192.0.2.1", listOf(ServerNamesTable.mapped)))
+    fun aMappedAddressCoversOneSpellingAsTheReaderGivesIt() {
+        val read = certificate(listOf(ServerNamesTable.mapped)).subjectAlternativeNames.single()[1].toString()
+        assertEquals(':' !in read, covers("192.0.2.1", listOf(ServerNamesTable.mapped)), read)
+        assertEquals(':' in read, covers("::ffff:192.0.2.1", listOf(ServerNamesTable.mapped)), read)
     }
 
     @Test

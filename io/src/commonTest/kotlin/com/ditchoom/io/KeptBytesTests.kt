@@ -10,6 +10,7 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.openSegmentCount
 import com.ditchoom.io.chunk.ChunkReads
@@ -45,7 +46,11 @@ class KeptBytesTests {
     ) : ChunkReads {
         override suspend fun next(deadline: Duration): Any = pieces.removeFirstOrNull() ?: ending
 
-        override fun giveBack(bytes: ReadBuffer) = Unit
+        /** What was given back is another's to write, and goes back to its memory: a kept byte that was no copy would show it. */
+        override fun giveBack(bytes: ReadBuffer) {
+            (bytes as PlatformBuffer).run { for (i in 0 until limit()) set(i, 99.toByte()) }
+            bytes.freeIfNeeded()
+        }
 
         override fun handOver(bytes: ReadBuffer): ByteSegments? = if (hands) super.handOver(bytes) else null
     }
@@ -204,12 +209,10 @@ class KeptBytesTests {
     @Test
     fun aLinkThatCannotLetItsBuffersGoCopiesEachPieceOnce() =
         runTest {
-            val first = piece(4, 10)
             val kept =
                 link(
-                    Pieces(ArrayDeque(listOf(first, piece(2, 20))), hands = false),
+                    Pieces(ArrayDeque(listOf(piece(4, 10), piece(2, 20))), hands = false),
                 ).retainAll(1024.bytes).fold({ it }, { error("$it") })
-            first.set(0, 99.toByte())
             assertEquals(listOf(10, 11, 12, 13, 20, 21), kept.bytesRead(), "a copy: the source's later write is not seen")
             kept.close()
         }

@@ -707,7 +707,7 @@ tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeResetAtConnectTests.kt|RT|2|real inte
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerCloseTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerTlsTests.kt|RT|16|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeTlsReconnectTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerNameTests.kt|RT|1|real sockets: Node's own TLS decides when it asks for the name (not on a resumed session); no clock to hold
+tcp/src/jsNodeOnlyTest/kotlin/com/ditchoom/tcp/NodeServerNameTests.kt|RT|1|real sockets: Node's own TLS decides when it asks for the name (not on a resumed session); no clock to hold
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeRenegotiationTests.kt|RT|1|real sockets: Node's own TLS client renegotiates with our server; Node's library decides, there is no clock to hold
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeWriteBackpressureTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeWriteLeavesTheSourceTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -1561,3 +1561,4 @@ http-okhttp/src/jvmTest/kotlin/com/ditchoom/http/okhttp/RetrofitTest.kt|RT|1|rea
 http-okhttp/src/jvmTest/kotlin/com/ditchoom/http/okhttp/StreamingTests.kt|RT|5|real integration: a real loopback server, a real OkHttp dispatcher and threads; the 30 s awaits are hang guards, nothing is paced
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/FailedServeClosesItsSocketTests.kt|TC|1|real integration: a serve of ours binds the kernel's loopback, and the port is bound again after its failure
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/ServerHandshake.kt|Z:nullable|5|javax.net.ssl.SSLEngine and SSLSession: null is these getters' documented "none"
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/WriteSettledBeforeItsCallerGoesOnTests.kt|TC|3|the bounds given are zero or below: the timer of the process clock is what the case is about, and it never runs
