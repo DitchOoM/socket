@@ -15,6 +15,8 @@ import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.ThenPeer
 import com.ditchoom.http.h3.countedPool
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
@@ -52,7 +54,7 @@ class WebTransportClientRoutingTests {
             assertEquals(Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED), stalled.disposition)
             assertNull(client.connectionError, "one stalled stream is not the connection's error")
             val got = CompletableDeferred<List<Int>>()
-            val session = open(rig.admitted(0), Handles { (it as WebTransportReceiveStream).read { got.complete(taken(this)) } })
+            val session = open(rig.admitted(0), Handles(uni = { it.read { got.complete(taken(this)) } }))
             rig.arrive(peerStream(3, ConnectStreamPeer().apply { send(uniHeader(0) + listOf(4)) }))
             assertEquals(listOf(4), got.await(), "the connection still routes WebTransport streams")
             session.connect.fin()
@@ -105,7 +107,7 @@ class WebTransportClientRoutingTests {
             assertEquals(emptyList(), early.did)
 
             val got = CompletableDeferred<List<Int>>()
-            val opened = open(session, Handles { (it as WebTransportReceiveStream).read { got.complete(taken(this)) } })
+            val opened = open(session, Handles(uni = { it.read { got.complete(taken(this)) } }))
             assertEquals("hi".map { it.code }, got.await())
             opened.connect.fin()
             rig.end()
@@ -122,7 +124,7 @@ class WebTransportClientRoutingTests {
             val (rig, _) = clientRig()
             val session = rig.admitted(0)
             val got = CompletableDeferred<List<Int>>()
-            launch { session.streams.handle { (it as WebTransportReceiveStream).read { got.complete(taken(this)) } } }
+            launch { session.streams.acceptUniEach { (it as Arrival.Confirmed).stream.read { got.complete(taken(this)) } } }
             runCurrent()
             rig.arrive(peerStream(3, ConnectStreamPeer().apply { send(uniHeader(0) + "hi".map { it.code }) }))
             runCurrent()
@@ -148,7 +150,7 @@ class WebTransportClientRoutingTests {
             assertEquals(1, rig.holds.count)
 
             val got = CompletableDeferred<List<Int>>()
-            val opened = open(session, Handles { (it as WebTransportStream).receive.read { got.complete(taken(this)) } })
+            val opened = open(session, Handles { it.receive.read { got.complete(taken(this)) } })
             assertEquals("hi".map { it.code }, got.await())
             opened.connect.fin()
             rig.end()

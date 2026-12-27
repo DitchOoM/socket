@@ -10,7 +10,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures

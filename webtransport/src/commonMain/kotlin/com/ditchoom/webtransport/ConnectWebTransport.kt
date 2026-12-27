@@ -1,30 +1,53 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class, ExperimentalHttpApi::class)
 
 package com.ditchoom.webtransport
 
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.Url
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.WorkEnd
+import com.ditchoom.io.toldItsEnd
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Owned
 import com.ditchoom.transport.Shutdown
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
-// WebTransport opens on an owner (`ConnectionScope`), as TCP, QUIC and HTTP/3 do: `connectWebTransport`, in three forms. The plain
-// form answers the session, which ends with the owner (or when its app closes it); the block form on the owner runs a block on it and
-// ends the session, and the connection it was dialled on, with the block; the block form with no owner makes one for the block.
-// The browser dials with the platform's own `WebTransport`, which is its connection (`browserMain`); everywhere else the HTTP/3
-// module dials (its `connectWebTransport(engine, url)`), because the session is one HTTP/3 connection's and this module does not
-// depend on it. Both end in [DialedWebTransport] and [ran].
+/**
+ * What opens WebTransport sessions here: the app names one, as it names a `QuicEngine`, and [connectWebTransport] is the same call on every
+ * platform. In a browser it is `BrowserWebTransport`, the page's own `WebTransport`; everywhere else it is `Http3WebTransport` of the `http3`
+ * module, on a QUIC engine.
+ */
+@ExperimentalIoApi
+@SubclassOptInRequired(InternalSocketApi::class)
+interface WebTransportEngine {
+    /** Opens a session to [url] on [owner]; what [connectWebTransport] calls. */
+    @InternalSocketApi
+    suspend fun dial(
+        owner: ConnectionScope,
+        url: Url.Https,
+        options: WebTransportOptions,
+        config: TransportConfig,
+        onThrow: OnThrow,
+    ): Outcome<DialedWebTransport>
+}
 
 /**
  * Why no session was made: [failure] says. The session is the owner's: a connect that failed holds nothing. A failure of the
  * connection itself (unreachable, an untrusted certificate, an owner that ended) is the connection's own `Failure`, not this.
  */
+@ExperimentalIoApi
 @OptIn(ProtocolAuthor::class)
 class WebTransportRejected(
     val failure: WebTransportFailure,
@@ -35,45 +58,98 @@ class WebTransportRejected(
 }
 
 /**
- * A session as its dial made it, and what ends the connection it was dialled on (nothing the owner does not already end, in the browser).
- * What an engine's `connectWebTransport` hands to [ran].
+ * A session as its engine made it. [cut] ends it because its block threw what it is given: the peer is told of no close where the engine
+ * can say so. [closeConnection] ends the connection it was dialled on (nothing, where the session is all there is).
  */
 @InternalSocketApi
 class DialedWebTransport(
     val session: WebTransportSession,
+    val cut: suspend (Throwable) -> Unit,
     val closeConnection: suspend (Shutdown) -> Unit,
 )
 
-/** How a session's block ended. */
-private enum class BlockEnding { Returned, Cancelled, Threw }
+/**
+ * Opens a WebTransport session to [url] (an `https` URL; its path is the WebTransport resource) with [engine] and answers it, or why there
+ * is none. The session belongs to this owner: its shutdown ends it (a graceful one lets the session be wound down first, where the engine
+ * can ask for that, within its limit), and a session that ended by itself leaves the owner. [config] and [onThrow] are this connect's;
+ * [TransportConfig.connectTimeout] bounds the connect where the engine makes the connection itself.
+ */
+@ExperimentalIoApi
+suspend fun ConnectionScope.connectWebTransport(
+    engine: WebTransportEngine,
+    url: Url.Https,
+    options: WebTransportOptions = WebTransportOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+): Outcome<WebTransportSession> =
+    engine.dial(this, url, options, config, onThrow).fold({ dialed -> Outcome.ok(dialed.session) }, { Outcome.failed(it) })
 
-/** Runs [block] as the dialed session's block: when it ends the session closes, then its connection, as the block's end says. */
-@InternalSocketApi
-suspend fun <R> Outcome<DialedWebTransport>.ran(
+/**
+ * [connectWebTransport] on this owner, then [block] with the session as its receiver. When [block] ends the session is closed
+ * and so is the connection it was dialled on: gracefully after a return or a cancellation, as [onThrow] says after a throw (which
+ * goes on to the caller). The failure is only the connect's; [block] did not run then.
+ */
+@ExperimentalIoApi
+suspend fun <R> ConnectionScope.connectWebTransport(
+    engine: WebTransportEngine,
+    url: Url.Https,
+    options: WebTransportOptions = WebTransportOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+    block: @IoDsl suspend WebTransportSession.() -> R,
+): Outcome<R> = engine.dial(this, url, options, config, onThrow).ran(onThrow, block)
+
+/** [connectWebTransport] with an owner of its own for [block]: the session and its connection end when [block] does. The owner's [config] and [onThrow] are the connect's. */
+@ExperimentalIoApi
+suspend fun <R> connectWebTransport(
+    engine: WebTransportEngine,
+    url: Url.Https,
+    options: WebTransportOptions = WebTransportOptions.Default,
+    config: TransportConfig = TransportConfig.Default,
+    onThrow: OnThrow = OnThrow.Cut,
+    block: @IoDsl suspend WebTransportSession.() -> R,
+): Outcome<R> = connectionScope(config, onThrow) { connectWebTransport(engine, url, options, config, onThrow, block) }
+
+/**
+ * Runs [block] as the dialed session's block: when it ends the session closes, then its connection. A block that threw closed nothing: the
+ * session is cut, as [onThrow] says, so the peer does not take what is missing for a clean end.
+ */
+private suspend fun <R> Outcome<DialedWebTransport>.ran(
     onThrow: OnThrow,
     block: @IoDsl suspend WebTransportSession.() -> R,
 ): Outcome<R> =
     fold(
-        { dialed ->
-            var ending = BlockEnding.Cancelled
-            try {
-                Outcome.ok(dialed.session.block().also { ending = BlockEnding.Returned })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                ending = BlockEnding.Threw
-                throw t
-            } finally {
-                withContext(NonCancellable) {
-                    dialed.session.close()
-                    dialed.closeConnection(
-                        when (ending) {
-                            BlockEnding.Returned, BlockEnding.Cancelled -> Shutdown.Graceful()
-                            BlockEnding.Threw -> if (onThrow == OnThrow.Cut) Shutdown.Immediate else Shutdown.Graceful()
-                        },
-                    )
-                }
-            }
-        },
+        { dialed -> Outcome.ok(toldItsEnd({ dialed.over(it, onThrow) }) { dialed.session.block() }) },
         { Outcome.failed(it) },
     )
+
+private suspend fun DialedWebTransport.over(
+    how: WorkEnd,
+    onThrow: OnThrow,
+) {
+    if (how is WorkEnd.Threw && onThrow == OnThrow.Cut) {
+        cut(how.thrown)
+        closeConnection(Shutdown.Immediate)
+    } else {
+        session.close()
+        closeConnection(Shutdown.Graceful())
+    }
+}
+
+/**
+ * [session] on this owner as [owned], for an engine whose session is not one connection's of its own: it leaves the owner when it ends by
+ * itself, and an owner that is ending takes none and ends it. [cut] is [DialedWebTransport.cut].
+ */
+@InternalSocketApi
+suspend fun ConnectionScope.holds(
+    session: WebTransportSession,
+    owned: Owned,
+    cut: suspend (Throwable) -> Unit,
+): Outcome<DialedWebTransport> {
+    val place = admit(owned) ?: return Outcome.failed(refuse(owned))
+    CoroutineScope(SupervisorJob()).launch {
+        session.awaitEnd()
+        leave(place)
+    }
+    return Outcome.ok(DialedWebTransport(session, cut) { })
+}

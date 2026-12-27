@@ -10,6 +10,8 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.h3.SeamSendStream
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
+import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
@@ -27,32 +29,33 @@ import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
 /**
- * A stream this side opens owes its header to its first value, and two threads may send at once. The claim, model
- * checked: **the header leaves exactly once, in front of the first value the queue took**, whichever call that was;
- * a call made while another carries it is a second sender. [FlagAfterSendHeaderLincheckTest] marks the header sent
+ * A stream this side opens owes its header to its first write, and two threads may write at once. The claim, model
+ * checked: **the header leaves exactly once, in front of the first bytes the queue took**, whichever call that was;
+ * the other call waits for its turn, so no write is refused and none is lost. [FlagAfterSendHeaderLincheckTest] marks the header sent
  * after the send returns, as a flag beside the queue would, and MUST fail.
  */
 class WebTransportStreamHeaderLincheckTest {
     private val queue = GatedQueue()
-    private val stream: WebTransportSendStream
+    private val stream: SessionSendStream
 
     init {
         val session = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
         val live = (session.streams.adopt(RawStream.SendOnly(queue)) as StreamAdoption.Adopted).stream
-        stream = WebTransportSendStream(queue, live, HeaderDue.Owed(WebTransportWire.WT_UNI_STREAM_TYPE, 0))
+        stream = SessionSendStream(queue, live, HeaderDue.Owed(WebTransportWire.WT_UNI_STREAM_TYPE, 0))
     }
 
-    // A send answers SenderBusy or not by the interleaving, which no sequential order explains: the operations answer
-    // nothing, and the claim is the validation.
-    @Operation
-    fun sendOne() {
-        stream.trySend(1, OneByte)
+    private suspend fun write(value: Int): String {
+        val byte = BufferFactory.managed().allocate(1.bytes)
+        byte.writeByte(value.toByte())
+        byte.resetForRead()
+        return stream.write(byte).fold({ "sent" }, { "refused: $it" })
     }
 
     @Operation
-    fun sendTwo() {
-        stream.trySend(2, OneByte)
-    }
+    suspend fun sendOne(): String = write(1)
+
+    @Operation
+    suspend fun sendTwo(): String = write(2)
 
     @Validate
     fun theHeaderLeftOnceInFrontOfTheFirstValue() = queue.checkHeaderOnce()
@@ -147,7 +150,7 @@ private object OneByte : Encoder<Int> {
     ): Int = 1
 }
 
-/** A send queue with the core's one-sender gate, recording what each send queued. Only try-sends are made of it. */
+/** A send queue with the core's one-sender gate, recording what each send queued. What finds the gate taken is told so, as the core does. */
 private class GatedQueue : SeamSendStream() {
     private val gate = AtomicInt(0)
     private val queued = AtomicReference<List<List<Int>>>(emptyList())
@@ -190,18 +193,20 @@ private class GatedQueue : SeamSendStream() {
         bytes: ReadBuffer,
         end: SendEnd,
         policy: Deadline,
-    ): StreamWrite = throw UnsupportedOperationException("try-sends only")
+    ): StreamWrite = written(tryWriteValue(bytes, Bytes, end))
+
+    private fun written(sent: StreamSend): StreamWrite = if (sent === StreamSend.Queued) StreamWrite.Written else NotNow.SenderBusy
 
     override suspend fun <T> writeValue(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
         policy: Deadline,
-    ): StreamWrite = throw UnsupportedOperationException("try-sends only")
+    ): StreamWrite = written(tryWriteValue(value, encoder, end))
 
-    override suspend fun writeEnd(): StreamWrite = throw UnsupportedOperationException("try-sends only")
+    override suspend fun writeEnd(): StreamWrite = throw UnsupportedOperationException("writes only")
 
     override fun reset(code: QuicAppErrorCode) = Unit
 
-    override fun tryWriteEnd(): StreamSend = throw UnsupportedOperationException("try-sends only")
+    override fun tryWriteEnd(): StreamSend = throw UnsupportedOperationException("writes only")
 }

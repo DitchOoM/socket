@@ -53,7 +53,10 @@ class BrowserWebTransportInteropTest {
     private suspend fun connectOnOwner(
         url: String,
         options: WebTransportOptions,
-    ): WebTransportSession = owner.connectWebTransport(com.ditchoom.http.Url.Https(url), options).getOrElse { fail("no session to $url: $it") }
+    ): WebTransportSession = 
+        owner
+            .connectWebTransport(BrowserWebTransport(), com.ditchoom.http.Url.Https(url), options)
+            .getOrElse { fail("no session to $url: $it") }
 
     @Test
     fun bidiRoundTrip() =

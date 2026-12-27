@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
@@ -21,9 +22,9 @@ internal sealed interface WireWrite {
     /** QUIC took it whole. */
     data object Taken : WireWrite
 
-    /** QUIC refused it; the session ends as [end] says. */
-    data class Refused(
-        val end: WebTransportSessionEnd,
+    /** QUIC refused it; the session ends as [over] says. */
+    class Refused(
+        val over: SessionOver,
     ) : WireWrite
 }
 
@@ -52,59 +53,45 @@ internal class ControlWire(
     }
 
     /**
-     * Puts on the wire what [end] asks of the CONNECT stream (draft-17 §6), and answers what a local close came to:
-     * WT_CLOSE_SESSION and the FIN at once for a local close; the FIN for a peer's close; a reset in both directions for
-     * an abort or a violation; nothing once the connection has ended.
+     * Puts on the wire what the session's end [owes] the CONNECT stream (draft-17 §6): WT_CLOSE_SESSION and the FIN at once for a close of
+     * this side; the FIN for a peer's close; a reset in both directions for a cut or a broken rule; nothing once the connection has ended.
+     * A close QUIC refuses is not told: the session is over by this side's close, and the peer learns it from the stream's own end.
      */
-    suspend fun afterEnd(end: WebTransportSessionEnd): WebTransportCloseOutcome =
-        when (end) {
-            is WebTransportSessionEnd.ByLocal -> {
-                val written = closeAndFinish(end.close)
+    suspend fun afterEnd(owes: ConnectOwes) {
+        when (owes) {
+            is ConnectOwes.Close -> {
+                closeAndFinish(owes)
                 connect.receive.stop(QuicAppErrorCode(WebTransportWire.WT_SESSION_GONE))
-                when (written) {
-                    StreamWrite.Written -> WebTransportCloseOutcome.Closed
-                    is StreamWrite.NotWritten -> WebTransportCloseOutcome.ClosedUnsent(CloseUnsent.Refused(written))
-                }
             }
-            is WebTransportSessionEnd.ByPeer -> {
+            ConnectOwes.Finish -> {
                 connect.send.seam.writeEnd()
                 connect.receive.stop(QuicAppErrorCode(WebTransportWire.WT_SESSION_GONE))
-                WebTransportCloseOutcome.EndedFirst(end)
             }
-            is WebTransportSessionEnd.AbortedByPeer, is WebTransportSessionEnd.AbortedByLocal,
-            is WebTransportSessionEnd.PeerViolated, is WebTransportSessionEnd.ConnectionEnded,
-            -> {
-                abandon(end)
-                WebTransportCloseOutcome.EndedFirst(end)
-            }
+            is ConnectOwes.Reset, ConnectOwes.Nothing -> abandon(owes)
         }
+    }
 
-    /** Resets both directions as [end] says, without suspending: an abort, a violation, or a cancelled owner. */
-    fun abandon(end: WebTransportSessionEnd) {
+    /** Resets both directions as what the end [owes] says, without suspending: a cut, a broken rule, or a cancelled owner. */
+    fun abandon(owes: ConnectOwes) {
         val code =
-            when (end) {
-                is WebTransportSessionEnd.ConnectionEnded -> return
-                is WebTransportSessionEnd.PeerViolated -> end.violation.resetCode()
-                is WebTransportSessionEnd.AbortedByLocal ->
-                    when (end.why) {
-                        is WebTransportAbort.HandlerFailed, WebTransportAbort.ControlStreamBusy, is WebTransportAbort.CapsuleTooLarge ->
-                            Http3ErrorCode.INTERNAL_ERROR
-                        WebTransportAbort.Cancelled, is WebTransportAbort.WriteDeadlinePassed -> Http3ErrorCode.REQUEST_CANCELLED
-                    }
-                is WebTransportSessionEnd.AbortedByPeer, is WebTransportSessionEnd.ByPeer -> WebTransportWire.WT_SESSION_GONE
+            when (owes) {
+                ConnectOwes.Nothing -> return
+                is ConnectOwes.Reset -> owes.code
+                ConnectOwes.Finish -> WebTransportWire.WT_SESSION_GONE
                 // A close that could not be written: the peer learns the session is gone from the reset.
-                is WebTransportSessionEnd.ByLocal -> Http3ErrorCode.REQUEST_CANCELLED
+                is ConnectOwes.Close -> Http3ErrorCode.REQUEST_CANCELLED
             }
         connect.send.reset(QuicAppErrorCode(code))
         connect.receive.stop(QuicAppErrorCode(code))
     }
 
-    private suspend fun closeAndFinish(close: WebTransportClose): StreamWrite {
+    private suspend fun closeAndFinish(close: ConnectOwes.Close) {
+        val reasonBytes = Utf8.Lenient.size(close.reason).toInt()
         val frame =
-            dataFrame(WebTransportWire.closeSessionCapsuleSize(close.reasonBytes.toIntClamped())) {
-                WebTransportWire.writeCloseSessionCapsule(it, close.code.toInt(), close.reason, close.reasonBytes.toIntClamped())
+            dataFrame(WebTransportWire.closeSessionCapsuleSize(reasonBytes)) {
+                WebTransportWire.writeCloseSessionCapsule(it, close.code.toInt(), close.reason, reasonBytes)
             }
-        return try {
+        try {
             connect.send.seam.write(frame, SendEnd.Finish, policy)
         } finally {
             frame.freeIfNeeded()
@@ -124,17 +111,14 @@ internal class ControlWire(
             frame.resetForRead()
         }
 
-    private fun endOf(refused: StreamWrite.NotWritten): WebTransportSessionEnd =
+    private fun endOf(refused: StreamWrite.NotWritten): SessionOver =
         when (refused) {
             // Our FIN already went: this side closed the session cleanly.
-            Gone.Finished -> WebTransportSessionEnd.ByLocal(WebTransportClose.Clean)
+            Gone.Finished -> SessionOver.WeClosedClean
             // The capsule did not go, and the stream is left as it was: the session cannot say what it meant to.
-            NotNow.SenderBusy -> WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.ControlStreamBusy)
-            is NeverThis.TooLarge ->
-                WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.CapsuleTooLarge(refused.neededBytes, refused.maxBytes))
-            is Gone.PeerStopped -> WebTransportSessionEnd.AbortedByPeer(refused.code)
-            is Gone.ConnectionEnded -> WebTransportSessionEnd.ConnectionEnded(refused.end)
-            is Gone.DeadlinePassed ->
-                WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.WriteDeadlinePassed(refused.bytesTaken))
+            NotNow.SenderBusy, is NeverThis.TooLarge -> SessionOver.weReset(Http3ErrorCode.INTERNAL_ERROR)
+            is Gone.PeerStopped -> SessionOver.peerReset(refused.code)
+            is Gone.ConnectionEnded -> SessionOver.connectionEnded(refused.end)
+            is Gone.DeadlinePassed -> SessionOver.weReset(Http3ErrorCode.REQUEST_CANCELLED)
         }
 }

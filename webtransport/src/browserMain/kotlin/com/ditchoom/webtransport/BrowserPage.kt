@@ -11,13 +11,25 @@ internal class BrowserRejected(
     val why: BrowserStreamRejection,
 ) : Exception()
 
+/** What the page says of a session it saw closed: the code and the reason of the close. */
+internal class BrowserClosed(
+    val code: UInt,
+    val reason: String,
+)
+
 /** The page's `WebTransport` object, once it is ready. */
 internal interface BrowserPage {
+    /** What the server chose of the offered subprotocols (`protocol`). */
+    val subprotocol: WebTransportSubprotocol
+
     val bidi: BrowserIncoming<BrowserBidi>
     val uni: BrowserIncoming<BrowserReader>
 
     /** Waits for the session's clean close; any throw but a cancellation is a session the browser lost. */
-    suspend fun closed(): WebTransportCloseInfo
+    suspend fun closed(): BrowserClosed
+
+    /** Waits until the server asked for a drain (`draining`); for ever in a browser that has none. */
+    suspend fun draining()
 
     suspend fun openBidi(): BrowserBidi
 

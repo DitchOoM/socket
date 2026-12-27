@@ -4,8 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.http.h3.webtransport.read
-import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.CompletableDeferred

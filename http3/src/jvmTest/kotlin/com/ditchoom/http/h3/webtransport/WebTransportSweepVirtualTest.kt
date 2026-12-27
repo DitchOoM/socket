@@ -15,20 +15,24 @@ import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.io.Arrival
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.write
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.FlowWindow
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -91,7 +95,7 @@ class WebTransportSweepVirtualTest {
                             offer.accept {
                                 // Opens its streams and reads none of them: what the client writes on them is never read here.
                                 repeat(streams) {
-                                    val opened = assertIs<WebTransportStreamOpen.Opened<WebTransportStream>>(openStream()).stream
+                                    val opened = assertIs<StreamOpen.Opened<WebTransportStream>>(open()).stream
                                     val hello = BufferFactory.deterministic().allocate(1.bytes)
                                     hello.writeByte(1)
                                     hello.resetForRead()
@@ -112,17 +116,18 @@ class WebTransportSweepVirtualTest {
                         begin.await()
                         repeat(rounds) { round ->
                             val connected =
-                                connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt$round")) {
+                                withSession(WebTransportRequest(Authority("localhost"), "/wt$round")) {
                                     val session = this
                                     coroutineScope {
                                         launch {
-                                            handleStreams {
-                                                val stream = this as WebTransportStream
+                                            acceptEach { arrival ->
+                                                val stream = (arrival as Arrival.Confirmed).stream
                                                 val bytes = BufferFactory.deterministic().allocate(perStreamBytes.bytes)
                                                 repeat(perStreamBytes) { bytes.writeByte(7) }
                                                 bytes.resetForRead()
                                                 // Finished: the end of the session resets no direction whose FIN QUIC took, so the server alone gives these bytes back.
-                                                stream.write(bytes, SendEnd.Finish)
+                                                stream.write(bytes)
+                                                stream.send.closeWrite()
                                                 bytes.freeIfNeeded()
                                                 written[round]++
                                                 // This side wants nothing the server sends on the stream: its receiving direction is stopped now.
@@ -134,7 +139,7 @@ class WebTransportSweepVirtualTest {
                                         close()
                                     }
                                 }
-                            assertIs<WebTransportConnect.Established<Unit>>(connected, "round $round: $connected")
+                            assertEquals(Outcome.Ok, connected.fold({ Outcome.Ok }, { it }), "round $round")
                             clientDone[round] = true
                         }
                     }

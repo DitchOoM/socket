@@ -118,7 +118,10 @@ open class ChunkedSends(
                 if (answer !== NotNow && answer !is Throwable) counted(owed)
                 settled(answer)
             }
-            else -> NotNow
+            else -> {
+                val owed = bytes.remaining().toLong()
+                route.atOnce(bytes).also { if (it === Unit) counted(owed) }
+            }
         }
 
     final override suspend fun sendWaiting(

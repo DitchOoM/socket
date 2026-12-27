@@ -18,6 +18,8 @@ import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
@@ -35,6 +37,9 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.WebTransportRejected
+import com.ditchoom.webtransport.WebTransportSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +51,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -71,12 +78,11 @@ class WebTransportOwnerVirtualTest {
         val owner: ConnectionScope,
     ) {
         val client = CompletableDeferred<Http3Connection>()
-        val clientSession = CompletableDeferred<WebTransportSession>()
-        val clientDrain = CompletableDeferred<WebTransportDrain>()
-        val clientEnd = CompletableDeferred<WebTransportSessionEnd>()
+        val clientSession = CompletableDeferred<Http3WebTransportSession>()
+        val clientDrain = CompletableDeferred<Outcome<Unit>>()
+        val clientEnd = CompletableDeferred<End>()
         val serverSession = CompletableDeferred<WebTransportSession>()
-        val serverDrain = CompletableDeferred<WebTransportDrain>()
-        val serverEnd = CompletableDeferred<WebTransportSessionEnd>()
+        val serverDrain = CompletableDeferred<Outcome<Unit>>()
         val releaseServer = CompletableDeferred<Unit>()
         val releaseClient = CompletableDeferred<Unit>()
         val clientConnectionEnd = CompletableDeferred<Unit>()
@@ -108,8 +114,7 @@ class WebTransportOwnerVirtualTest {
                             val watching = launch { s.serverDrain.complete(awaitDrain()) }
                             s.releaseServer.await()
                             watching.cancel()
-                            // The block ends and the session closes cleanly; its end is read from the session itself.
-                            s.serverEnd.complete(WebTransportSessionEnd.ByLocal(WebTransportClose.Clean))
+                            // The block ends, and the session closes cleanly.
                         }
                     },
                     onRequest = { respond(h3Head(Status.NotFound)) },
@@ -119,7 +124,7 @@ class WebTransportOwnerVirtualTest {
             launch {
                 clientQuic.overHttp3(config, webTransport = WebTransportUse.On()) {
                     s.client.complete(this)
-                    connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) {
+                    withSession(WebTransportRequest(Authority("localhost"), "/wt")) {
                         s.clientSession.complete(this)
                         launch { s.clientDrain.complete(awaitDrain()) }
                         s.clientEnd.complete(awaitEnd())
@@ -146,27 +151,25 @@ class WebTransportOwnerVirtualTest {
                 val closing = async { h3.close(Shutdown.Graceful(60.seconds)) }
                 // WT_DRAIN_SESSION is on the CONNECT stream: the server's session learns of it from its peer, not from a GOAWAY.
                 pair.runUntil(within = 30.seconds) { serverDrain.isCompleted }
-                assertEquals(
-                    WebTransportDrain.Asked(DrainBy.PeerSession),
-                    serverDrain.await(),
-                    "the peer's WT_DRAIN_SESSION reached the server",
-                )
+                assertEquals(Outcome.Ok, serverDrain.await(), "the peer's WT_DRAIN_SESSION reached the server")
                 // The session goes on: the close waits for it, however long the link runs.
                 pair.runFor(2.seconds)
                 assertFalse(closing.isCompleted, "the close waits for the session in flight")
-                assertEquals(WebTransportLife.Draining(DrainBy.Local), clientSession.await().life())
+                assertSame(SessionState.Draining, clientSession.await().core.state())
                 // A session asked for after the goodbye is refused at once, nothing is sent for it.
-                val late = async { h3.connectWebTransport(WebTransportRequest(Authority("localhost"), "/late")) { } }
+                val late = async { h3.withSession(WebTransportRequest(Authority("localhost"), "/late")) { } }
                 pair.runUntil(within = 30.seconds) { late.isCompleted }
-                assertEquals(
-                    WebTransportConnect.Refused(WebTransportRefusal.ConnectionGoingAway),
-                    late.await(),
+                assertEquals<Any>(
+                    WebTransportFailure.ConnectionGoingAway,
+                    assertIs<WebTransportRejected>(
+                        late.await().fold({ fail("a session on a connection that said goodbye") }, { it }),
+                    ).failure,
                     "no new session on a connection that said goodbye",
                 )
                 releaseServer.complete(Unit)
                 pair.runUntil(within = 30.seconds) { closing.isCompleted }
                 assertEquals(ShutdownReport.Clean, closing.await(), "the session finished in flight: nothing was left")
-                assertIs<WebTransportSessionEnd.ByPeer>(clientEnd.await())
+                assertIs<End.PeerClosed>(clientEnd.await())
             }
         }
 
@@ -181,7 +184,7 @@ class WebTransportOwnerVirtualTest {
                 // The sessions were asked to wind down, and the end still waits for the one in flight.
                 pair.runFor(1.seconds)
                 assertFalse(ending.isCompleted, "the end waits for the session in flight")
-                assertIs<WebTransportDrain.Asked>(clientDrain.await())
+                assertEquals(Outcome.Ok, clientDrain.await())
                 releaseServer.complete(Unit)
                 pair.runUntil(within = 30.seconds) { ending.isCompleted }
                 assertEquals(ShutdownReport.Clean, ending.await(), "the session finished in flight: nothing was left")
@@ -226,7 +229,7 @@ class WebTransportOwnerVirtualTest {
                 // The server's end is immediate: the peer is gone, and the client's session ends with its connection before any close of ours.
                 val serverEnding = async { owner.shutdown(Shutdown.Immediate) }
                 pair.runUntil(within = 30.seconds) { serverEnding.isCompleted && clientEnd.isCompleted }
-                assertIs<WebTransportSessionEnd.ConnectionEnded>(clientEnd.await(), "the session was cut by the connection's end")
+                assertIs<End.PeerReset>(clientEnd.await(), "the session was cut by the connection's end, which is no close of it")
                 val closing = async { h3.close(Shutdown.Graceful()) }
                 pair.runUntil(within = 30.seconds) { closing.isCompleted }
                 val report = assertIs<ShutdownReport.Incomplete>(closing.await())

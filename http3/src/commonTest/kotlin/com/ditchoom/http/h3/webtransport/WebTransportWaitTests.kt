@@ -22,7 +22,6 @@ import com.ditchoom.http.h3.clientUniIds
 import com.ditchoom.http.h3.gaps
 import com.ditchoom.http.h3.uniSinks
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.wait.Documented
 import com.ditchoom.io.testkit.wait.PeerScript
@@ -40,7 +39,6 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
@@ -140,13 +138,7 @@ internal object WebTransportStreamWait : WaitSubject {
         val quic = FakeReceive(3, TimedPeer(testScheduler, script.gaps()), clock = config.clock)
         val session = (testSessions(config = config).admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
         val adopted = (session.streams.adopt(RawStream.ReceiveOnly(quic)) as StreamAdoption.Adopted).stream
-        val stream =
-            object : com.ditchoom.webtransport.WebTransportReceiveStream {
-                override val readPolicy: Deadline = Deadline.UntilClosed
-                override val scopedReads: ScopedReads = NeutralReads(WebTransportReceiveStream(quic, adopted))
-
-                override fun stop(code: WebTransportAppErrorCode) = Unit
-            }
+        val stream = SessionReceiveStream(quic, adopted)
         return WaitReader { deadline ->
             stream.read(Deadline.Within(deadline), atLeast = 3) { List(remaining) { readByte().toInt() } }.fold(
                 { WaitAnswer.Answered(it) },

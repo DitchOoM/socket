@@ -14,16 +14,21 @@ import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.io.Arrival
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.readEach
+import com.ditchoom.io.write
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -31,12 +36,13 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * Real quiche on a virtual clock: a stream whose bytes and FIN reached a reader that waits, and whose session was closed in the
- * same pass, ends [WebTransportRead.End.PeerFinished] (draft-ietf-webtrans-http3 §6: the close does not undo what the stream
+ * same pass, ends [End.PeerFinished] (draft-ietf-webtrans-http3 §6: the close does not undo what the stream
  * delivered; only a stream whose FIN has not arrived is cut). Both roles read: the client, and the server.
  */
 class WebTransportStreamFinBeforeCloseVirtualTest {
@@ -63,7 +69,7 @@ class WebTransportStreamFinBeforeCloseVirtualTest {
             val client = pair.client.connection.public()
             val readerParked = CompletableDeferred<Unit>()
             var bytes = 0
-            var end: WebTransportRead.NoData? = null
+            var end: End? = null
 
             suspend fun WebTransportStream.readEnd() {
                 // A read is out before the other side writes: it waits for the bytes.
@@ -91,7 +97,8 @@ class WebTransportStreamFinBeforeCloseVirtualTest {
                 val part = BufferFactory.deterministic().allocate(4.bytes)
                 repeat(4) { part.writeByte(7) }
                 part.resetForRead()
-                write(part, SendEnd.Finish)
+                write(part)
+                send.closeWrite()
                 part.freeIfNeeded()
             }
 
@@ -103,8 +110,8 @@ class WebTransportStreamFinBeforeCloseVirtualTest {
                             offer.accept {
                                 val session = this
                                 coroutineScope {
-                                    handleStreams {
-                                        val stream = this as WebTransportStream
+                                    acceptEach { arrival ->
+                                        val stream = (arrival as Arrival.Confirmed).stream
                                         if (clientReads) {
                                             // Wait for the client's read to be out, then the bytes with FIN, then the close in the same pass.
                                             readerParked.await()
@@ -124,9 +131,9 @@ class WebTransportStreamFinBeforeCloseVirtualTest {
                 launch {
                     client.overHttp3(webTransport = WebTransportUse.On()) {
                         val connected =
-                            connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) {
+                            withSession(WebTransportRequest(Authority("localhost"), "/wt")) {
                                 val session = this
-                                val stream = assertIs<WebTransportStreamOpen.Opened<WebTransportStream>>(openStream()).stream
+                                val stream = assertIs<StreamOpen.Opened<WebTransportStream>>(open()).stream
                                 stream.hi()
                                 if (clientReads) {
                                     stream.readEnd()
@@ -137,13 +144,13 @@ class WebTransportStreamFinBeforeCloseVirtualTest {
                                 }
                                 session.awaitEnd()
                             }
-                        assertIs<WebTransportConnect.Established<Unit>>(connected, "$connected")
+                        connected.fold({ }, { error("no session: $it") })
                     }
                 }
             try {
                 pair.runUntil(within = 60.seconds) { end != null }
                 assertEquals(if (clientReads) 4 else 6, bytes, "the stream's bytes were delivered (the server also reads the client's hi)")
-                assertEquals(WebTransportRead.End.PeerFinished, end, "the stream's FIN was in QUIC before the close was processed")
+                assertSame(End.PeerFinished, end, "the stream's FIN was in QUIC before the close was processed")
             } finally {
                 clientRun.cancel()
                 serving.cancel()

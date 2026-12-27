@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
@@ -12,30 +13,32 @@ import kotlin.time.Duration
  * stopped a stream, or a deadline passed. An HTTP/3 protocol violation is an
  * [Http3StreamException][com.ditchoom.http.h3.Http3StreamException] instead.
  */
-class Http3TransportException(
-    val failure: Http3TransportFailure,
+@ExperimentalHttpApi
+public class Http3TransportException(
+    public val failure: Http3TransportFailure,
 ) : Exception(failure.toString())
 
 /**
  * Why a QUIC operation HTTP/3 made did not complete, grouped by what the caller does next, as the core's send answers
  * are: [Gone] (stop), [NotNow] (wait or retry), [NeverThis] (change the value); a [ReadRefused] says what QUIC refused.
  */
-sealed interface Http3TransportFailure {
+@ExperimentalHttpApi
+public sealed interface Http3TransportFailure {
     /** Stop: nothing more goes this way. */
-    sealed interface Gone : Http3TransportFailure {
+    public sealed interface Gone : Http3TransportFailure {
         /** The QUIC connection ended, as [end] says, before the operation completed. */
         @Value
-        class ConnectionEnded(
-            val end: QuicConnectionEnd,
+        public class ConnectionEnded(
+            public val end: QuicConnectionEnd,
         ) : Gone {
             override fun toString(): String = "ConnectionEnded($end)"
         }
 
         /** The peer asked this side to stop sending on [streamId], with [code] (STOP_SENDING). */
         @Value
-        class PeerStopped(
-            val streamId: Http3StreamId,
-            val code: QuicAppErrorCode,
+        public class PeerStopped(
+            public val streamId: Http3StreamId,
+            public val code: QuicAppErrorCode,
         ) : Gone {
             override fun toString(): String = "PeerStopped(${streamId.id}, $code)"
         }
@@ -45,61 +48,61 @@ sealed interface Http3TransportFailure {
          * direction was reset, so the peer never reads the part as the whole.
          */
         @Value
-        class WriteDeadlinePassed(
-            val streamId: Http3StreamId,
-            val bytesTaken: Long,
+        public class WriteDeadlinePassed(
+            public val streamId: Http3StreamId,
+            public val bytesTaken: Long,
         ) : Gone {
             override fun toString(): String = "WriteDeadlinePassed(${streamId.id}, $bytesTaken)"
         }
 
         /** An earlier write on [streamId] was cancelled after a part of it went: the sending direction was reset, and nothing follows a part. */
         @Value
-        class WriteCut(
-            val streamId: Http3StreamId,
+        public class WriteCut(
+            public val streamId: Http3StreamId,
         ) : Gone {
             override fun toString(): String = "WriteCut(${streamId.id})"
         }
 
         /** A read on [streamId] after this side stopped reading it (STOP_SENDING) or reset it: nothing more is read. */
         @Value
-        class ReadingStopped(
-            val streamId: Http3StreamId,
+        public class ReadingStopped(
+            public val streamId: Http3StreamId,
         ) : Gone {
             override fun toString(): String = "ReadingStopped(${streamId.id})"
         }
     }
 
     /** Wait or retry: the stream or connection goes on. */
-    sealed interface NotNow : Http3TransportFailure {
+    public sealed interface NotNow : Http3TransportFailure {
         /** No bytes arrived on [streamId] within [deadline]; the stream is still open. */
         @Value
-        class ReadDeadlinePassed(
-            val streamId: Http3StreamId,
-            val deadline: Duration,
+        public class ReadDeadlinePassed(
+            public val streamId: Http3StreamId,
+            public val deadline: Duration,
         ) : NotNow {
             override fun toString(): String = "ReadDeadlinePassed(${streamId.id}, $deadline)"
         }
 
         /** QUIC refused a write on [streamId]: another call was sending on it, and a stream has one sender at a time. */
         @Value
-        class SenderBusy(
-            val streamId: Http3StreamId,
+        public class SenderBusy(
+            public val streamId: Http3StreamId,
         ) : NotNow {
             override fun toString(): String = "SenderBusy(${streamId.id})"
         }
 
         /** The peer's stream limit stayed reached for as long as the connection's stream-open policy waits. */
-        data object OpenDeadlinePassed : NotNow
+        public data object OpenDeadlinePassed : NotNow
     }
 
     /** Never this value as it is. */
-    sealed interface NeverThis : Http3TransportFailure {
+    public sealed interface NeverThis : Http3TransportFailure {
         /** QUIC refused a value on [streamId] that needs [neededBytes], more than the [maxBytes] a stream takes for one value. */
         @Value
-        class TooLarge(
-            val streamId: Http3StreamId,
-            val neededBytes: ByteCount,
-            val maxBytes: ByteCount,
+        public class TooLarge(
+            public val streamId: Http3StreamId,
+            public val neededBytes: ByteCount,
+            public val maxBytes: ByteCount,
         ) : NeverThis {
             override fun toString(): String = "TooLarge(${streamId.id}, $neededBytes, $maxBytes)"
         }
@@ -110,9 +113,9 @@ sealed interface Http3TransportFailure {
      * no state to read (stop). Ungrouped, because [error] decides which.
      */
     @Value
-    class ReadRefused(
-        val streamId: Http3StreamId,
-        val error: QuicStreamReadError,
+    public class ReadRefused(
+        public val streamId: Http3StreamId,
+        public val error: QuicStreamReadError,
     ) : Http3TransportFailure {
         override fun toString(): String = "ReadRefused(${streamId.id}, $error)"
     }

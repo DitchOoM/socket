@@ -46,7 +46,7 @@ class QuicInterfacesNeedNoOptInTest {
     /** Holds the engine, as an app does to connect with it, and hands it back. */
     private fun useEngine(engine: QuicEngine): QuicEngine = engine
 
-    private fun useSession(session: WebTransportSession): Boolean = session.isClosed
+    private suspend fun useSession(session: WebTransportSession): End = session.close()
 
     private fun useQuicStream(stream: QuicStream): Pair<QuicSendStream, QuicReceiveStream> = stream.send to stream.receive
 

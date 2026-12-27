@@ -23,9 +23,8 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.Http3Response
 import com.ditchoom.http.h3.client.PushedStream
 import com.ditchoom.http.h3.client.connectHttp3
-import com.ditchoom.http.h3.webtransport.WebTransportConnect
+import com.ditchoom.http.h3.webtransport.Http3WebTransportSession
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
-import com.ditchoom.http.h3.webtransport.WebTransportSession
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.headersOf
 import com.ditchoom.http.h3.webtransport.wireOf
@@ -279,11 +278,11 @@ class OpensLeaveNothingTests {
             val world = World(this, on, interceptor)
             val http3 = world.http3()
             world.answers()
-            object : OpenCase<WebTransportConnect<WebTransportSession>> {
+            object : OpenCase<Outcome<Http3WebTransportSession>> {
                 override suspend fun open() = http3.connectWebTransport(WebTransportRequest(Authority("h.test"), "/a"))
 
-                override suspend fun close(opened: WebTransportConnect<WebTransportSession>) {
-                    if (opened is WebTransportConnect.Established) opened.value.close().let { }
+                override suspend fun close(opened: Outcome<Http3WebTransportSession>) {
+                    opened.fold({ it.close().let { } }, { })
                 }
 
                 override fun leftOpen() = world.sessionsLeftOpen()

@@ -17,6 +17,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
@@ -93,18 +94,17 @@ import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.toHttp3StreamId
 import com.ditchoom.http.h3.tooManyGivenUp
+import com.ditchoom.http.h3.webtransport.Http3WebTransportSession
 import com.ditchoom.http.h3.webtransport.PeerTransport
 import com.ditchoom.http.h3.webtransport.ReliableReset
 import com.ditchoom.http.h3.webtransport.SettingsSender
 import com.ditchoom.http.h3.webtransport.StreamRouted
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
-import com.ditchoom.http.h3.webtransport.WebTransportConnect
 import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
 import com.ditchoom.http.h3.webtransport.WebTransportPeer
 import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportRouting
-import com.ditchoom.http.h3.webtransport.WebTransportSession
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.wireType
@@ -112,7 +112,6 @@ import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.tell
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.IoDsl
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.within
 import com.ditchoom.outcome.End
@@ -157,9 +156,6 @@ import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
-import kotlin.contracts.ExperimentalContracts
-import kotlin.contracts.InvocationKind
-import kotlin.contracts.contract
 import kotlin.time.Duration
 
 /** These settings, sent by [sender], judged against the local and peer transport (see [WebTransportPeer.evaluate]). */
@@ -218,7 +214,8 @@ internal fun validatePeerSettings(entries: List<Http3Setting>): Http3Settings {
  * This is the bootstrap half of HTTP/3; request/response (bidi HEADERS+DATA) is layered on
  * top separately.
  */
-class Http3Connection private constructor(
+@ExperimentalHttpApi
+public class Http3Connection private constructor(
     private val scope: CoroutineScope,
     internal val link: QuicLink,
     internal val config: TransportConfig,
@@ -240,7 +237,7 @@ class Http3Connection private constructor(
      * The [BufferFactory] this connection allocates from: the QUIC connection's own, whose memory a stream
      * write hands QUIC in place. Allocate request bodies from here, paired with `use { }`.
      */
-    val bufferFactory: BufferFactory get() = link.bufferFactory
+    public val bufferFactory: BufferFactory get() = link.bufferFactory
 
     private val peerSettingsDeferred = CompletableDeferred<Http3Settings>()
     private val _goAway = MutableStateFlow<Long?>(null)
@@ -267,16 +264,16 @@ class Http3Connection private constructor(
      * did not check first still learns the recorded reason rather than a transport close. See
      * [awaitConnectionError] to suspend until one occurs.
      */
-    val connectionError: Http3StreamException? get() = connectionErrorOrNull
+    public val connectionError: Http3StreamException? get() = connectionErrorOrNull
 
     /**
      * Suspends until a fatal connection-level protocol error is detected, then returns it. A connection that ends
      * without one never completes this: use [awaitEnd] to wait for either.
      */
-    suspend fun awaitConnectionError(): Http3StreamException = connectionErrorDeferred.await()
+    public suspend fun awaitConnectionError(): Http3StreamException = connectionErrorDeferred.await()
 
     /** Suspends until the connection ends, as a protocol error this endpoint detected or as the transport's own end. */
-    suspend fun awaitEnd(): Http3ConnectionEnd =
+    public suspend fun awaitEnd(): Http3ConnectionEnd =
         coroutineScope {
             val transportEnd = async { link.awaitEnd() }
             select {
@@ -337,7 +334,7 @@ class Http3Connection private constructor(
      * issuing [request]s — the server is shutting the connection down gracefully. Holds the
      * lowest id seen across repeated GOAWAYs (ids are non-increasing).
      */
-    val goAway: StateFlow<Long?> get() = _goAway.asStateFlow()
+    public val goAway: StateFlow<Long?> get() = _goAway.asStateFlow()
 
     /**
      * Suspends until the peer's control stream has delivered its SETTINGS frame (RFC 9114
@@ -345,7 +342,7 @@ class Http3Connection private constructor(
      * connection closes, or the control stream errors, before SETTINGS arrive — or whatever
      * the first frame was, if it wasn't SETTINGS (a protocol violation).
      */
-    suspend fun peerSettings(): Http3Settings = peerSettingsDeferred.await()
+    public suspend fun peerSettings(): Http3Settings = peerSettingsDeferred.await()
 
     /**
      * Issues an HTTP/3 request on a fresh client-initiated bidirectional stream (RFC 9114 §4.1)
@@ -360,7 +357,7 @@ class Http3Connection private constructor(
      * The caller must [Http3Response.close] the response (or consume it via
      * [Http3Response.body] `retainAll` or `readAll` then close) to release stream-reader buffers.
      */
-    suspend fun request(request: Http3Request): Http3Response {
+    public suspend fun request(request: Http3Request): Http3Response {
         val chain = config.interceptorChain
         // No interceptor: the request itself, with no wrapper and no extra suspension.
         if (chain === Interceptors.None) return send(request)
@@ -387,12 +384,12 @@ class Http3Connection private constructor(
                 request.path,
                 request.headers,
                 when (body) {
-                    RequestBody.None -> SendEnd.Finish
-                    is RequestBody.Bytes -> SendEnd.More
+                    Http3Content.None -> SendEnd.Finish
+                    is Http3Content.Bytes -> SendEnd.More
                 },
             )
         return inFlight(stream) {
-            if (body is RequestBody.Bytes) {
+            if (body is Http3Content.Bytes) {
                 answeringWhileSending(
                     stream,
                     request.method.token,
@@ -409,7 +406,7 @@ class Http3Connection private constructor(
      * is left out when [priority] is [StreamPriority.Default], which is what a server assumes of a request without one. Change it
      * later with [Http3Response.reprioritize].
      */
-    suspend fun request(
+    public suspend fun request(
         request: Http3Request,
         priority: StreamPriority,
     ): Http3Response {
@@ -457,7 +454,7 @@ class Http3Connection private constructor(
      * answers the end from then on (and wakes a write that waits), so a [body] that waits on a slow source must react to it, or
      * it delays the answer by however long that source takes.
      */
-    suspend fun request(
+    public suspend fun request(
         method: Method,
         authority: Authority,
         path: RequestTarget,
@@ -468,7 +465,7 @@ class Http3Connection private constructor(
         val chain = config.interceptorChain
         if (chain === Interceptors.None) return send(method, authority, path, scheme, headers, body)
         val open =
-            object : RequestOpen(config.releases, RequestBody.None) {
+            object : RequestOpen(config.releases, Http3Content.None) {
                 override suspend fun send() = send(method, authority, path, scheme, headers, body)
             }
         // A body written in pieces by a function cannot be known to be written twice: only a request that never left is sent again.
@@ -636,34 +633,14 @@ class Http3Connection private constructor(
     private class UploadFailed : CancellationException("the request's content failed")
 
     /**
-     * Opens a WebTransport session (RFC 9220 Extended CONNECT, draft-ietf-webtrans-http3) as [request] asks and runs
-     * [block] with the session as its receiver; the session is closed when [block] ends, cleanly after a return. Answers
-     * [block]'s value with the session's facts, or why no session was established, in which case [block] did not run; what
-     * [block] throws ends the session and reaches the caller. Waits for the server's SETTINGS first, within the connection's
-     * read deadline.
+     * Opens a WebTransport session (RFC 9220 Extended CONNECT, draft-ietf-webtrans-http3) as [request] asks, and answers it or why none was
+     * established. Waits for the server's SETTINGS first, within the connection's read deadline. The caller closes the session; it ends with
+     * the connection at the latest.
      */
-    @OptIn(ExperimentalContracts::class)
-    suspend fun <R> connectWebTransport(
-        request: WebTransportRequest,
-        block: @IoDsl suspend WebTransportSession.() -> R,
-    ): WebTransportConnect<R> {
-        contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-        val chain = config.interceptorChain
-        if (chain === Interceptors.None) return webTransportClient().connect(request, block)
-        return SessionOpen<R>(config.releases, { }) { webTransportClient().connect(request, block) }.through(chain, sessionCall(request))
-    }
-
-    /**
-     * Opens a WebTransport session as [request] asks and answers it, or why none was established. The caller closes the
-     * session; it ends with the connection at the latest. The scope form, [connectWebTransport] with a block, closes it.
-     */
-    @InternalSocketApi
-    suspend fun connectWebTransport(request: WebTransportRequest): WebTransportConnect<WebTransportSession> {
+    internal suspend fun connectWebTransport(request: WebTransportRequest): Outcome<Http3WebTransportSession> {
         val chain = config.interceptorChain
         if (chain === Interceptors.None) return webTransportClient().connect(request, scope)
-        return SessionOpen<WebTransportSession>(config.releases, {
-            it.close().let { }
-        }) { webTransportClient().connect(request, scope) }.through(chain, sessionCall(request))
+        return SessionOpen(config.releases) { webTransportClient().connect(request, scope) }.through(chain, sessionCall(request))
     }
 
     /** A CONNECT that made no session changed nothing at the server, so it is safe to send again. */
@@ -945,7 +922,7 @@ class Http3Connection private constructor(
      * close of a connection that ended, or is ending, is one close: a later call answers the same report. The connection's owner
      * ends it the same way.
      */
-    suspend fun close(how: Shutdown = Shutdown.Graceful()): ShutdownReport = link.connection.close(how)
+    public suspend fun close(how: Shutdown = Shutdown.Graceful()): ShutdownReport = link.connection.close(how)
 
     /** Read a response off a request [stream]: the first HEADERS frame gives status + headers; body streams. */
     internal suspend fun readResponse(
@@ -1077,7 +1054,7 @@ class Http3Connection private constructor(
      * answers it too), exactly as an HTTP/2 body does ([End.WeReset] for our stop, [End.PeerReset] for theirs), and the
      * lambda is free to return.
      */
-    inner class Http3RequestBody internal constructor(
+    public inner class Http3RequestBody internal constructor(
         private val stream: H3Stream,
     ) {
         private val frames = Http3BodyWriter(stream)
@@ -1089,7 +1066,7 @@ class Http3Connection private constructor(
          * Send [chunk]'s remaining bytes as DATA frames, from [chunk]'s own memory: it is read in place and never moved.
          * Answers [Outcome.ok] when they went, or the end of the request's content (see the class) when it ended first.
          */
-        suspend fun write(chunk: ReadBuffer): Outcome<Unit> {
+        public suspend fun write(chunk: ReadBuffer): Outcome<Unit> {
             val before = content.load()
             if (before is Content.Ended) return Outcome.failed(before.end)
             return try {
@@ -1633,7 +1610,7 @@ class Http3Connection private constructor(
         if (stream.discardToEnd() == Discarded.TooLong) streamGivenUp()
     }
 
-    companion object {
+    public companion object {
         /** `:method`, `:scheme`, `:authority` and `:path`: the fields every request head starts with. */
         private const val PSEUDO_FIELDS = 4
 

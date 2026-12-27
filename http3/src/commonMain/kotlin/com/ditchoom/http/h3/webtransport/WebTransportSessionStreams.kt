@@ -1,28 +1,32 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(InternalIoApi::class, InternalSocketApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.neverIntercepted
-import com.ditchoom.http.tell
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.FinishAsked
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.Offered
+import com.ditchoom.io.SendAfterBlock
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.Unclaimed
+import com.ditchoom.io.WorkEnd
+import com.ditchoom.io.sendAfter
+import com.ditchoom.io.startOwed
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicStreamId
-import kotlinx.coroutines.CancellationException
-import kotlin.concurrent.atomics.AtomicInt
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.webtransport.WebTransportReceiveStream
+import com.ditchoom.webtransport.WebTransportSendStream
+import com.ditchoom.webtransport.WebTransportStream
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-
-/** Who handles the streams the peer opens in a session. */
-internal sealed interface StreamHandling {
-    /** No one yet: a stream that arrives is held until a handler is registered or the session ends. */
-    data object NotYet : StreamHandling
-
-    /** [handler] runs for each, inside the stream's routing handler on the connection's handler lane. */
-    class Handling(
-        val handler: suspend (WebTransportIncomingStream) -> Unit,
-    ) : StreamHandling
-}
 
 /** What taking a stream into a session came to. */
 internal sealed interface StreamAdoption {
@@ -31,23 +35,23 @@ internal sealed interface StreamAdoption {
         val stream: LiveStream,
     ) : StreamAdoption
 
-    /** The session had ended, as [end] says: the stream was reset and stopped with `WT_SESSION_GONE`. */
+    /** The session had ended, as [over] says: the stream was reset and stopped with `WT_SESSION_GONE`. */
     class SessionEnded(
-        val end: WebTransportSessionEnd,
+        val over: SessionOver,
     ) : StreamAdoption
 }
 
 /**
- * A session's data streams, lock-free: the live ones (so the session's end reaches every one, draft-17 §6), who handles
- * the peer's, and how many handlers run. Every change goes by compare-and-set; the end closes the set in one exchange, so a
- * stream taken in after it is reset by the taker, never missed.
+ * A session's data streams, lock-free: the live ones (so the session's end reaches every one, draft-17 §6), and those the peer opened that
+ * nobody accepted yet. Every change goes by compare-and-set; the end closes the set in one exchange, so a stream taken in after it is reset
+ * by the taker, never missed.
  */
 internal class WebTransportSessionStreams(
     private val session: WebTransportSessionCore,
 ) {
     private val live = AtomicReference<Live>(Live.Open(emptyList()))
-    private val handling = AtomicReference<StreamHandling>(StreamHandling.NotYet)
-    private val running = AtomicInt(0)
+    private val bidi = Unclaimed<Held<WebTransportStream>>()
+    private val uni = Unclaimed<Held<WebTransportReceiveStream>>()
 
     private sealed interface Live {
         class Open(
@@ -56,13 +60,43 @@ internal class WebTransportSessionStreams(
 
         /** [unread]: the streams whose receiving direction was open at the end, which keep what QUIC holds until read or [sweep]. */
         class Closed(
-            val end: WebTransportSessionEnd,
+            val over: SessionOver,
             val unread: List<LiveStream>,
         ) : Live
     }
 
-    /** Who handles the peer's streams now. */
-    fun handling(): StreamHandling = handling.load()
+    /** A stream the peer opened, [live], until the block that takes it ends. */
+    private class Held<S>(
+        val stream: S,
+        private val live: LiveStream,
+        private val finishAsked: () -> FinishAsked,
+    ) {
+        /** The block ended, and its sending direction is to go as this says; what is not a finish is done already. */
+        val done = CompletableDeferred<SendAfterBlock>()
+
+        /** The block that had the stream ended, as [how] says: a cut or a reset is done before anyone else hears of it, the session's end too. */
+        fun ended(how: WorkEnd) {
+            val send = how.sendAfter(finishAsked())
+            when (send) {
+                SendAfterBlock.Finish ->
+                    when (how) {
+                        // The peer's direction is stopped as the stream's handler returns, with no error.
+                        WorkEnd.Returned -> Unit
+                        is WorkEnd.Cancelled, WorkEnd.NeverRan -> live.stopUnread(Http3ErrorCode.REQUEST_CANCELLED)
+                        is WorkEnd.Threw -> live.stopUnread(Http3ErrorCode.INTERNAL_ERROR)
+                    }
+                SendAfterBlock.Reset -> live.abandonUnfinished(Http3ErrorCode.REQUEST_CANCELLED)
+                SendAfterBlock.Cut -> live.cut(Http3ErrorCode.INTERNAL_ERROR)
+            }
+            done.complete(send)
+        }
+    }
+
+    /**
+     * Completed once the session has ended and no stream of it has anything left to read: each was read to its end or stopped, by its reader or by
+     * [sweep]. What QUIC held when the session ended is the app's until then, so whoever owns the connection waits for this before it closes it.
+     */
+    internal val allRead = CompletableDeferred<Unit>()
 
     /** The ids of the streams of the session that have a direction open now. */
     fun liveIds(): List<QuicStreamId> =
@@ -86,7 +120,7 @@ internal class WebTransportSessionStreams(
             when (val now = live.load()) {
                 is Live.Closed -> {
                     stream.abandon(WebTransportWire.WT_SESSION_GONE)
-                    return StreamAdoption.SessionEnded(now.end)
+                    return StreamAdoption.SessionEnded(now.over)
                 }
                 is Live.Open -> if (live.compareAndSet(now, Live.Open(now.streams + stream))) return StreamAdoption.Adopted(stream)
             }
@@ -103,20 +137,31 @@ internal class WebTransportSessionStreams(
     }
 
     /**
-     * The session ended as [end] says: every live stream is reset and stopped with `WT_SESSION_GONE`. Answers how many streams
-     * it found open, and how many of those with a receiving direction open; none when an end was seen before.
+     * The session is [over]: every live stream is reset and stopped with `WT_SESSION_GONE`, and no stream comes to an accepter after those
+     * that wait. Answers how many streams it found open, and how many of those with a receiving direction open; none when an end was seen before.
      */
-    fun sessionGone(end: WebTransportSessionEnd): StreamsAtEnd {
+    fun sessionGone(over: SessionOver): StreamsAtEnd {
         while (true) {
             when (val was = live.load()) {
                 is Live.Open -> {
                     val receiving = was.streams.filter { it.isOpen(LiveStream.RECEIVE) }
-                    if (!live.compareAndSet(was, Live.Closed(end, receiving))) continue
+                    if (!live.compareAndSet(was, Live.Closed(over, receiving))) continue
                     was.streams.forEach { it.sessionEnded(WebTransportWire.WT_SESSION_GONE) }
+                    bidi.close()
+                    uni.close()
+                    receiveLeft()
                     return StreamsAtEnd(was.streams.size, receiving.size, was.streams.map { it.id })
                 }
                 is Live.Closed -> return StreamsAtEnd(0, 0, emptyList())
             }
+        }
+    }
+
+    /** A receiving direction was left, or the session ended: when that was the last one open of an ended session, [allRead]. */
+    fun receiveLeft() {
+        when (val now = live.load()) {
+            is Live.Open -> Unit
+            is Live.Closed -> if (now.unread.none { it.isOpen(LiveStream.RECEIVE) }) allRead.complete(Unit)
         }
     }
 
@@ -140,69 +185,85 @@ internal class WebTransportSessionStreams(
     }
 
     /**
-     * Registers [handler] for the streams the peer opens, then waits for the session's end and for every handler run to
-     * return. Streams held for a handler go to it at once.
+     * Holds the peer's stream [raw] for the session's accepters, in the caller's coroutine (the stream's routing handler, whose return
+     * completes the stream), until the block that took it ended. The session's end resets what this side sends on it; what the peer sent before
+     * is there for the block, or for one that takes the stream yet, until the app is done with the session ([sweep]).
      */
-    suspend fun handle(handler: suspend (WebTransportIncomingStream) -> Unit): WebTransportStreamsHandled {
-        if (!handling.compareAndSet(StreamHandling.NotYet, StreamHandling.Handling(handler))) {
-            return WebTransportStreamsHandled.AlreadyHandled
-        }
-        session.table.signal()
-        val end = session.awaitEnd()
-        while (true) {
-            val change = session.table.watch()
-            if (running.load() == 0) return WebTransportStreamsHandled.Ended(end)
-            change.await()
+    suspend fun incoming(raw: RawStream) {
+        val stream =
+            when (val adopted = adopt(raw)) {
+                is StreamAdoption.SessionEnded -> return
+                is StreamAdoption.Adopted -> adopted.stream
+            }
+        try {
+            when (raw) {
+                is RawStream.Both -> {
+                    val send = SessionSendStream(raw.send.seam, stream, HeaderDue.Clear)
+                    val held =
+                        Held<WebTransportStream>(
+                            SessionStream(send, SessionReceiveStream(raw.receive.seam, stream)),
+                            stream,
+                        ) { send.finishAsked() }
+                    // After the session's end, seen since the stream was adopted, nobody takes it: it was reset with the rest.
+                    if (bidi.offer(held) == Offered.Kept &&
+                        awaitBlock(held) == SendAfterBlock.Finish
+                    ) {
+                        send.flush(Http3ErrorCode.INTERNAL_ERROR)
+                    }
+                }
+                is RawStream.ReceiveOnly -> {
+                    val held = Held<WebTransportReceiveStream>(SessionReceiveStream(raw.receive.seam, stream), stream) { FinishAsked.No }
+                    if (uni.offer(held) == Offered.Kept) awaitBlock(held).let { }
+                }
+                // A stream the peer opened always has a receiving direction (H3Stream.incoming makes no other).
+                is RawStream.SendOnly -> Unit
+            }
+        } finally {
+            // The core completes the stream once its handler returns.
+            stream.left(LiveStream.SEND or LiveStream.RECEIVE)
         }
     }
 
-    /**
-     * Runs [handler] on the peer's stream [raw], in the caller's coroutine (the stream's routing handler). A handler that
-     * throws is a bug in the app: its stream is reset and stopped with `H3_INTERNAL_ERROR`, and the session ends with
-     * [WebTransportAbort.HandlerFailed] holding what it threw (the session's block learns it from its end).
-     */
-    suspend fun runIncoming(
-        raw: RawStream,
-        wrap: (LiveStream) -> WebTransportIncomingStream,
-        handler: suspend (WebTransportIncomingStream) -> Unit,
-    ) {
-        // Counted before it is adopted: a session whose end was seen with no handler running starts none after.
-        running.addAndFetch(1)
-        try {
-            val stream =
-                when (val adopted = adopt(raw)) {
-                    is StreamAdoption.SessionEnded -> return
-                    is StreamAdoption.Adopted -> adopted.stream
-                }
-            try {
-                handler(wrap(stream))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (thrown: Throwable) {
-                stream.abandon(Http3ErrorCode.INTERNAL_ERROR)
-                session.settle(WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.HandlerFailed(thrown)))
-            } finally {
-                // The core completes the stream once its handler returns.
-                stream.left(LiveStream.SEND or LiveStream.RECEIVE)
-            }
-        } finally {
-            if (running.addAndFetch(-1) == 0) session.table.signal()
+    /** Waits for the end of the block that takes [held], or until the ended session has nothing left that anyone could read. */
+    private suspend fun awaitBlock(held: Held<*>): SendAfterBlock =
+        select {
+            held.done.onAwait { it }
+            // What a returned block wrote last leaves still, unless the session's end reset it.
+            allRead.onAwait { SendAfterBlock.Finish }
         }
+
+    /** Runs [each] for every bidirectional stream the peer opens until the session ends, and answers how it ended. */
+    suspend fun acceptEach(each: suspend (Arrival<WebTransportStream>) -> Unit): End = accepting(bidi, each)
+
+    /** Runs [each] for every unidirectional stream the peer opens until the session ends, and answers how it ended. */
+    suspend fun acceptUniEach(each: suspend (Arrival<WebTransportReceiveStream>) -> Unit): End = accepting(uni, each)
+
+    // Each stream's block runs on its own coroutine; the stream is released when it ends, and [incoming] does it by how it ended. The loop
+    // ends with the session. A stream stays in the queue until this takes it, and from then on its block begins, also when this is cancelled
+    // meanwhile: so it is always released.
+    private suspend fun <S> accepting(
+        from: Unclaimed<Held<S>>,
+        each: suspend (Arrival<S>) -> Unit,
+    ): End {
+        coroutineScope {
+            while (true) {
+                val held = from.next(got = { it }, over = { return@coroutineScope })
+                startOwed(begins = Begins.Always, work = { each(Arrival.Confirmed(held.stream)) }) { how -> held.ended(how) }
+            }
+        }
+        return session.awaitEnd()
     }
 
     /** Opens a bidirectional stream whose first send carries the `WT_STREAM` signal and the session id (draft-17 §4.3). */
-    suspend fun openBidi(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportStream> {
-        when (val now = session.state()) {
-            is SessionState.Ended -> return WebTransportStreamOpen.SessionEnded(now.end)
-            SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
-        }
+    suspend fun openBidi(wait: Deadline): StreamOpen<WebTransportStream> {
+        session.ifEnded { return sessionEnded(it) }
         return when (val opened = session.table.link.openRawStream(wait)) {
             is StreamOpen.Opened -> {
                 val quic = opened.stream
                 started(RawStream.Both(quic.send, quic.receive)) {
-                    WebTransportStream(
-                        WebTransportSendStream(quic.send.seam, it, owed(WebTransportWire.WT_BIDI_STREAM_SIGNAL)),
-                        WebTransportReceiveStream(quic.receive.seam, it),
+                    SessionStream(
+                        SessionSendStream(quic.send.seam, it, owed(WebTransportWire.WT_BIDI_STREAM_SIGNAL)),
+                        SessionReceiveStream(quic.receive.seam, it),
                     )
                 }
             }
@@ -211,15 +272,12 @@ internal class WebTransportSessionStreams(
     }
 
     /** Opens a unidirectional stream whose first send carries its type, 0x54, and the session id (draft-17 §4.2). */
-    suspend fun openUni(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportSendStream> {
-        when (val now = session.state()) {
-            is SessionState.Ended -> return WebTransportStreamOpen.SessionEnded(now.end)
-            SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
-        }
+    suspend fun openUni(wait: Deadline): StreamOpen<WebTransportSendStream> {
+        session.ifEnded { return sessionEnded(it) }
         return when (val opened = session.table.link.openRawSendStream(wait)) {
             is StreamOpen.Opened -> {
                 val quic = opened.stream
-                started(RawStream.SendOnly(quic)) { WebTransportSendStream(quic.seam, it, owed(WebTransportWire.WT_UNI_STREAM_TYPE)) }
+                started(RawStream.SendOnly(quic)) { SessionSendStream(quic.seam, it, owed(WebTransportWire.WT_UNI_STREAM_TYPE)) }
             }
             is StreamOpen.NotOpened -> notOpened(opened)
         }
@@ -232,19 +290,22 @@ internal class WebTransportSessionStreams(
     private inline fun <S> started(
         raw: RawStream,
         wrap: (LiveStream) -> S,
-    ): WebTransportStreamOpen<S> =
+    ): StreamOpen<S> =
         when (val adopted = adopt(raw)) {
-            is StreamAdoption.Adopted -> WebTransportStreamOpen.Opened(wrap(adopted.stream))
-            is StreamAdoption.SessionEnded -> WebTransportStreamOpen.SessionEnded(adopted.end)
+            is StreamAdoption.Adopted -> StreamOpen.Opened(wrap(adopted.stream))
+            is StreamAdoption.SessionEnded -> sessionEnded(adopted.over)
         }
 
-    private suspend fun notOpened(why: StreamOpen.NotOpened): WebTransportStreamOpen.NotOpened =
+    private fun sessionEnded(over: SessionOver): StreamOpen.NotOpened = StreamOpen.NotOpened.ConnectionEnded(over.end)
+
+    private suspend fun notOpened(why: StreamOpen.NotOpened): StreamOpen.NotOpened =
         when (why) {
             is StreamOpen.NotOpened.ConnectionEnded -> {
                 val ended = session.table.link.awaitEnd()
-                WebTransportStreamOpen.SessionEnded(session.endOr { WebTransportSessionEnd.ConnectionEnded(ended) })
+                session.ifEnded { return sessionEnded(it) }
+                StreamOpen.NotOpened.ConnectionEnded(ended.underSession())
             }
-            StreamOpen.NotOpened.DeadlinePassed -> WebTransportStreamOpen.DeadlinePassed
+            StreamOpen.NotOpened.DeadlinePassed -> why
             is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
         }
 }

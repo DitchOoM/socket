@@ -140,6 +140,11 @@ class Http3ViolationWhenWithoutInternalOptInTest {
             Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace -> 3
             is Http3Violation.WebTransportH3.WebTransportSessionIdInvalid -> 4
             is Http3Violation.WebTransportH3.ServerBidiStreamNotWebTransport -> 5
+            is Http3Violation.WebTransportH3.WebTransportCloseReasonTooLong -> 6
+            is Http3Violation.WebTransportH3.WebTransportDrainNotEmpty -> 7
+            is Http3Violation.WebTransportH3.WebTransportCapsuleProhibited -> 8
+            Http3Violation.WebTransportH3.WebTransportBytesAfterClose -> 9
+            is Http3Violation.WebTransportH3.WebTransportCapsuleTruncated -> 10
         }
 
     private fun datagramRules(v: Http3Violation.Datagram): Int =

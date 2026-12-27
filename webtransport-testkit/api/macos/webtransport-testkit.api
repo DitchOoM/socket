@@ -21,16 +21,22 @@ public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportRes
 
 public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportSessionContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
-	public final fun aCloseReasonPastTheCapsuleLimitIsRefusedAndTheSessionGoesOn ()V
+	public final fun aCloseAnswersTheEndTheSessionHadAlready ()V
+	public final fun aCloseReasonPastTheCapsuleLimitIsCutAndTheSessionCloses ()V
+	public final fun aServersBlockThatThrowsResetsTheSessionAndIsNoCloseToEitherSide ()V
+	public final fun aServersCloseIsTheClientsPeerClose ()V
+	public final fun aServersDrainIsToldAndTheSessionGoesOnUntilItIsClosed ()V
+	public final fun aSessionThatEndsUndrainedAnswersItsEndToWhoWaitsForADrain ()V
 	public final fun aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason ()V
 	public final fun afterTheCloseEveryOpenAnswersTheEndOfItsSide ()V
 	public final fun everyApplicationCodeReachesThePeerAsTheSameNumber ()V
 }
 
 public final class com/ditchoom/webtransport/testkit/contract/WebTransportSessions {
-	public fun <init> (Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/webtransport/WebTransportSession;)V
+	public fun <init> (Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/webtransport/WebTransportServerSession;Lkotlin/jvm/functions/Function0;)V
 	public final fun getClient ()Lcom/ditchoom/webtransport/WebTransportSession;
-	public final fun getServer ()Lcom/ditchoom/webtransport/WebTransportSession;
+	public final fun getFailServer ()Lkotlin/jvm/functions/Function0;
+	public final fun getServer ()Lcom/ditchoom/webtransport/WebTransportServerSession;
 }
 
 public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportStoppableReceiveStreamContract : com/ditchoom/io/testkit/contract/StoppableReceiveStreamContract {

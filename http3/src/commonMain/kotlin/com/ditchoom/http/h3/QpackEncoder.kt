@@ -6,6 +6,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 
 /**
@@ -53,6 +54,7 @@ import com.ditchoom.http.InternalHttpApi
  * [peerMaxCapacity] is the peer's `SETTINGS_QPACK_MAX_TABLE_CAPACITY`; [peerMaxBlockedStreams] is its
  * `SETTINGS_QPACK_BLOCKED_STREAMS` (0 ⇒ the encoder stays strictly non-blocking).
  */
+@ExperimentalHttpApi
 @InternalHttpApi
 public class QpackEncoder(
     peerMaxCapacity: ByteCount,
@@ -580,6 +582,7 @@ public class QpackEncoder(
 }
 
 /** A field section [QpackEncoder.encodeSection] made: [payload] is its HEADERS frame's, the caller's to free. */
+@ExperimentalHttpApi
 @InternalHttpApi
 public class QpackEncodedSection internal constructor(
     public val payload: ReadBuffer,

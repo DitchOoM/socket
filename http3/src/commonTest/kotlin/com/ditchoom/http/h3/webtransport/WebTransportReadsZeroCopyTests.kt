@@ -10,7 +10,6 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.http.h3.SeamReceiveStream
 import com.ditchoom.http.h3.StillClock
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossCause
@@ -27,7 +26,6 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.testshared.FixtureBuffers
-import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlinx.coroutines.delay
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -39,11 +37,11 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A neutral WebTransport stream's reads copy nothing: what a block is lent is the very buffer the QUIC stream holds, and what the
+ * A WebTransport stream's reads copy nothing: what a block is lent is the very buffer the QUIC stream holds, and what the
  * block leaves stays in that buffer for the next read. Proved on a QUIC stream that holds one buffer and gives out no other, so a
  * copy anywhere in the read path would show as a different object.
  */
-class NeutralReadsZeroCopyTests {
+class WebTransportReadsZeroCopyTests {
     @AfterTest
     fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
 
@@ -53,7 +51,7 @@ class NeutralReadsZeroCopyTests {
             val held = FixtureBuffers.allocate(64.bytes).also { buffer -> repeat(64) { buffer.writeByte(it.toByte()) } }
             held.resetForRead()
             val stream = HoldsOneBuffer(held, atEnd = End.PeerFinished.asRead())
-            val reads = neutral(stream)
+            val reads = over(stream)
             val seen = ArrayList<Int>()
             repeat(4) {
                 val got =
@@ -76,7 +74,7 @@ class NeutralReadsZeroCopyTests {
         recordedTest {
             val held = FixtureBuffers.allocate(5.bytes).also { buffer -> repeat(5) { buffer.writeByte(it.toByte()) } }
             held.resetForRead()
-            val reads = neutral(HoldsOneBuffer(held, atEnd = End.PeerFinished.asRead()))
+            val reads = over(HoldsOneBuffer(held, atEnd = End.PeerFinished.asRead()))
             // The peer finished with 5 bytes held: a read that waits for 16 is answered the end, and the 5 stay for a read that asks for fewer.
             assertSame(End.PeerFinished, reads.read(atLeast = 16) { skip() }.fold({ null }, { it }))
             val left = reads.read { List(remaining) { readByte().toInt() } }.fold({ it }, { null })
@@ -87,7 +85,7 @@ class NeutralReadsZeroCopyTests {
     fun aFrameThatBrokeItsRuleEndsTheReadsAsALossThatKeepsTheFailureAsItsCause() =
         recordedTest {
             val broke = QuicFrameFailure.Truncated(3.bytes)
-            val reads = neutral(HoldsOneBuffer(FixtureBuffers.allocate(1.bytes), atEnd = ScopedRead.Broken(broke)))
+            val reads = over(HoldsOneBuffer(FixtureBuffers.allocate(1.bytes), atEnd = ScopedRead.Broken(broke)))
             val ended: Any? = reads.read(atLeast = 16) { skip() }.fold({ null }, { it })
             val end = assertIs<End.Lost>(ended)
             val cause: Any = assertIs<LossCause.Failed>(end.cause).failure
@@ -100,7 +98,7 @@ class NeutralReadsZeroCopyTests {
         recordedTest {
             val clock = testScheduler.virtualClocks().monotonic
             val gone = ScopedRead.End.PeerReset(QuicAppErrorCode(WebTransportWire.WT_SESSION_GONE))
-            val reads = neutral(HoldsOneBuffer(FixtureBuffers.allocate(1.bytes).apply { position(1) }, gone, 4.seconds, clock))
+            val reads = over(HoldsOneBuffer(FixtureBuffers.allocate(1.bytes).apply { position(1) }, gone, 4.seconds, clock))
             val end = reads.read(Deadline.Within(5.seconds)) { skip() }.fold({ null }, { it })
             assertIs<End.PeerReset>(end)
             assertEquals(5_000, testScheduler.currentTime)
@@ -109,16 +107,10 @@ class NeutralReadsZeroCopyTests {
     private fun End.asRead(): ScopedRead.NoData = ScopedRead.End.PeerFinished
 
     @OptIn(com.ditchoom.transport.InternalSocketApi::class)
-    private fun neutral(stream: HoldsOneBuffer): com.ditchoom.webtransport.WebTransportReceiveStream {
+    private fun over(stream: HoldsOneBuffer): SessionReceiveStream {
         val core = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
         val adopted = (core.streams.adopt(RawStream.ReceiveOnly(stream)) as StreamAdoption.Adopted).stream
-        val reads = NeutralReads(WebTransportReceiveStream(stream, adopted))
-        return object : com.ditchoom.webtransport.WebTransportReceiveStream {
-            override val readPolicy: Deadline = Deadline.Within(5.seconds)
-            override val scopedReads: ScopedReads get() = reads
-
-            override fun stop(code: WebTransportAppErrorCode) = Unit
-        }
+        return SessionReceiveStream(stream, adopted)
     }
 
     /**

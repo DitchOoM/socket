@@ -48,14 +48,14 @@ class WebTransportSessionStateLincheckTest {
 
     @Operation
     fun closeLocally(): String =
-        when (session.settle(WebTransportSessionEnd.ByLocal(WebTransportClose.Clean))) {
+        when (session.settle(SessionOver.WeClosedClean)) {
             Settled.Won -> "won"
             is Settled.Lost -> "lost"
         }
 
     @Operation
     fun peerFinished(): String =
-        when (session.settle(WebTransportSessionEnd.ByPeer(WebTransportClose.Clean))) {
+        when (session.settle(PeerClosedClean)) {
             Settled.Won -> "won"
             is Settled.Lost -> "lost"
         }
@@ -105,13 +105,13 @@ class WebTransportSessionStateLincheckTest {
  */
 class DrainCheckedBeforeOpenLincheckTest {
     private val state = AtomicReference<SessionState>(SessionState.Pending)
-    private val drainSeen = CompletableDeferred<DrainBy>()
+    private val drainSeen = CompletableDeferred<Unit>()
     private val goawaySeen = AtomicInt(0)
     private val openedDone = AtomicInt(0)
 
     @Operation
     fun opened() {
-        val next = if (drainSeen.isCompleted) SessionState.Draining(drainSeen.getCompleted()) else SessionState.Open
+        val next = if (drainSeen.isCompleted) SessionState.Draining else SessionState.Open
         state.compareAndSet(SessionState.Pending, next)
         openedDone.store(1)
     }
@@ -119,8 +119,8 @@ class DrainCheckedBeforeOpenLincheckTest {
     @Operation
     fun goingAway() {
         goawaySeen.store(1)
-        drainSeen.complete(DrainBy.PeerConnection)
-        state.compareAndSet(SessionState.Open, SessionState.Draining(DrainBy.PeerConnection))
+        drainSeen.complete(Unit)
+        state.compareAndSet(SessionState.Open, SessionState.Draining)
     }
 
     @Operation

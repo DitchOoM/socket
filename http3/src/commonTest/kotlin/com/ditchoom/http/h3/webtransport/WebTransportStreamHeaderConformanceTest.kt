@@ -10,6 +10,7 @@ import com.ditchoom.http.h3.bufferOf
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.varint
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.read
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
@@ -242,17 +243,10 @@ internal class WebTransportStreamHeaderConformanceTest : ConformanceTable<Stream
         var delivered: List<Int>? = null
         if (row.sessions != Sessions.None) {
             val handler =
-                Handles { stream ->
-                    when (stream) {
-                        is WebTransportReceiveStream -> stream.read { delivered = taken(this) }
-                        is WebTransportStream -> {
-                            val receivePair = stream
-                            val receive = receivePair.receive
-                            receive.read { delivered = taken(this) }
-                        }
-                        else -> Unit
-                    }
-                }
+                Handles(
+                    uni = { stream -> stream.read { delivered = taken(this) } },
+                    bidi = { stream -> stream.receive.read { delivered = taken(this) } },
+                )
             val session = scope.open(rig.admitted(0), handler)
             scope.runCurrent()
             if (row.sessions == Sessions.Ended) {

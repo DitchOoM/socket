@@ -2,21 +2,10 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.outcome.Value
-
-/** The application protocol a WebTransport session agreed through `WT-Available-Protocols` and `WT-Protocol`. */
-sealed interface WebTransportSubprotocol {
-    /** Nothing was negotiated. */
-    data object None : WebTransportSubprotocol
-
-    /** The server chose [name] from the client's offer. */
-    @Value
-    class Chosen(
-        val name: String,
-    ) : WebTransportSubprotocol
-}
+import com.ditchoom.webtransport.WebTransportSubprotocol
 
 /** How a client reads a server's answer against what it offered. */
-sealed interface WebTransportSubprotocolResolution {
+internal sealed interface WebTransportSubprotocolResolution {
     /** The answer is absent or ignorable ([WebTransportSubprotocol.None]), or names one of the offered protocols. */
     @Value
     class Agreed(

@@ -22,8 +22,6 @@ import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.webtransport.ConnectRead
-import com.ditchoom.http.h3.webtransport.WebTransportSessionEnd
-import com.ditchoom.http.h3.webtransport.WebTransportViolation
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
@@ -342,9 +340,8 @@ class InputWithoutContentTests {
             for (again in listOf(GREASE, EMPTY_DATA, dataFrame(capsule(0x21, emptyList())), dataFrame(drainCapsule))) {
                 val reader = connectOver(Repeating(emptyList(), again))
                 var read = reader.next()
-                while (read !is ConnectRead.Over) read = reader.next()
-                val broke = assertIs<WebTransportViolation.Framing>(assertIs<WebTransportSessionEnd.PeerViolated>(read.end).violation)
-                assertEquals(Http3ErrorCode.EXCESSIVE_LOAD, broke.violation.errorCode)
+                while (read !is ConnectRead.Violated) read = reader.next()
+                assertEquals(Http3ErrorCode.EXCESSIVE_LOAD, read.rule.errorCode)
                 reader.release()
             }
         }
@@ -392,9 +389,8 @@ class InputWithoutContentTests {
         recordedTest {
             val reader = connectOver(Repeating(emptyList(), dataFrame(capsule(0x21, List(1000) { 0x47 }))))
             var read = reader.next()
-            while (read !is ConnectRead.Over) read = reader.next()
-            val broke = assertIs<WebTransportViolation.Framing>(assertIs<WebTransportSessionEnd.PeerViolated>(read.end).violation)
-            assertIs<Http3Violation.Abuse.NothingButIgnored>(broke.violation)
+            while (read !is ConnectRead.Violated) read = reader.next()
+            assertIs<Http3Violation.Abuse.NothingButIgnored>(read.rule)
             reader.release()
         }
 

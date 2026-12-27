@@ -9,12 +9,8 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.stream.append
 import com.ditchoom.http.h3.webtransport.CapsuleParse
 import com.ditchoom.http.h3.webtransport.ConnectRead
-import com.ditchoom.http.h3.webtransport.WebTransportClose
-import com.ditchoom.http.h3.webtransport.WebTransportCloseOf
-import com.ditchoom.http.h3.webtransport.WebTransportSessionEnd
-import com.ditchoom.http.h3.webtransport.WebTransportViolation
+import com.ditchoom.http.h3.webtransport.SessionOver
 import com.ditchoom.http.h3.webtransport.WebTransportWire
-import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.QuicReadSeam
@@ -62,7 +58,7 @@ internal class ConnectStreamReader(
             when (ignored.next()) {
                 BeforeReading.Nothing -> Unit
                 BeforeReading.OthersTurn -> yield()
-                BeforeReading.GiveUp -> return violated(WebTransportViolation.Framing(onlyIgnored()))
+                BeforeReading.GiveUp -> return violated(onlyIgnored())
             }
             when (val at = frame) {
                 Framing.Header -> {
@@ -126,20 +122,20 @@ internal class ConnectStreamReader(
         when (why) {
             is ScopedRead.EndedShort -> ended(why.end)
             ScopedRead.End.PeerFinished -> finished()
-            is ScopedRead.End.PeerReset -> ConnectRead.Over(WebTransportSessionEnd.AbortedByPeer(why.code))
-            is ScopedRead.End.ConnectionEnded -> ConnectRead.Over(WebTransportSessionEnd.ConnectionEnded(why.end))
+            is ScopedRead.End.PeerReset -> ConnectRead.Over(SessionOver.peerReset(why.code))
+            is ScopedRead.End.ConnectionEnded -> ConnectRead.Over(SessionOver.connectionEnded(why.end))
             is ScopedRead.Broken ->
                 when (val failure = why.failure) {
                     // The peer's FIN inside a frame's head.
                     is QuicFrameFailure.Truncated ->
-                        violated(WebTransportViolation.Framing(Http3Violation.Frame.FrameTruncatedAtEnd(failure.heldBytes)))
+                        violated(Http3Violation.Frame.FrameTruncatedAtEnd(failure.heldBytes))
                     is QuicFrameFailure.Oversized, is QuicFrameFailure.Unsized, is QuicFrameFailure.Rejected, QuicFrameFailure.Unframed,
                     is QuicFrameFailure.BoundOutOfRange,
                     ->
-                        violated(WebTransportViolation.Framing(Http3Violation.Frame.MalformedFrame()))
+                        violated(Http3Violation.Frame.MalformedFrame())
                 }
             // A read under Deadline.UntilClosed never passes its deadline; were one to, the stream's framing is broken.
-            ScopedRead.DeadlinePassed -> violated(WebTransportViolation.Framing(Http3Violation.Frame.MalformedFrame()))
+            ScopedRead.DeadlinePassed -> violated(Http3Violation.Frame.MalformedFrame())
         }
 
     // The peer's FIN: clean between capsules; inside a frame or a capsule, the stream was cut short.
@@ -152,15 +148,15 @@ internal class ConnectStreamReader(
             }
         if (inFrame > 0) {
             val seen = inFrame.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            return violated(WebTransportViolation.Framing(Http3Violation.Frame.FrameTruncatedAtEnd(seen.bytes)))
+            return violated(Http3Violation.Frame.FrameTruncatedAtEnd(seen.bytes))
         }
         val inCapsule =
             when (val at = capsule) {
                 Capsuling.Header -> capsules.available().toLong()
                 is Capsuling.Skip -> at.seen
             }
-        if (inCapsule > 0) return violated(WebTransportViolation.CapsuleTruncated(inCapsule.bytes))
-        return ConnectRead.Over(WebTransportSessionEnd.ByPeer(WebTransportClose.Clean))
+        if (inCapsule > 0) return violated(Http3Violation.WebTransportH3.WebTransportCapsuleTruncated(inCapsule.bytes))
+        return ConnectRead.Over(SessionOver.peerClosed(0u, ""))
     }
 
     // What follows a frame header of [type] and [length]: DATA carries capsules; a frame HTTP/3 defines has no place
@@ -173,9 +169,15 @@ internal class ConnectStreamReader(
             type == Http3FrameType.DATA ->
                 Framed.Next(if (length == 0L) Framing.Header else Framing.Data(length, headerBytes))
             type in DEFINED_ELSEWHERE || type == WebTransportWire.WT_BIDI_STREAM_SIGNAL ->
-                Framed.Refused(WebTransportViolation.FrameOnConnectStream(type))
+                Framed.Refused(
+                    if (type == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
+                        Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace
+                    } else {
+                        Http3Violation.Placement.UnexpectedFrame(type, Http3FrameContext.WEBTRANSPORT_CONNECT_STREAM)
+                    },
+                )
             Http3FrameType.isReservedHttp2(type) ->
-                Framed.Refused(WebTransportViolation.Framing(Http3Violation.Placement.ReservedHttp2Frame(type)))
+                Framed.Refused(Http3Violation.Placement.ReservedHttp2Frame(type))
             else -> Framed.Next(if (length == 0L) Framing.Header else Framing.Skip(length, headerBytes))
         }
     }
@@ -210,10 +212,10 @@ internal class ConnectStreamReader(
                             type,
                         )
                     ) {
-                        return Parsed.Read(violated(WebTransportViolation.ProhibitedCapsule(type)))
+                        return Parsed.Read(violated(Http3Violation.WebTransportH3.WebTransportCapsuleProhibited(type)))
                     }
                     if (type == WebTransportWire.WT_DRAIN_SESSION && length != 0L) {
-                        return Parsed.Read(violated(WebTransportViolation.DrainNotEmpty(length.bytes)))
+                        return Parsed.Read(violated(Http3Violation.WebTransportH3.WebTransportDrainNotEmpty(length.bytes)))
                     }
                     capsules.skip(header)
                     val what =
@@ -233,27 +235,26 @@ internal class ConnectStreamReader(
         length: Long,
         header: Int,
     ): Parsed {
-        if (length < CLOSE_CODE_BYTES) return Parsed.Read(violated(WebTransportViolation.CloseTooShort(length.bytes)))
+        if (length < CLOSE_CODE_BYTES) return Parsed.Read(violated(Http3Violation.WebTransportH3.WebTransportCloseCapsuleTooShort))
         val reasonBytes = length - CLOSE_CODE_BYTES
         if (reasonBytes > WebTransportWire.MAX_CLOSE_REASON_BYTES) {
-            return Parsed.Read(violated(WebTransportViolation.ReasonTooLong(reasonBytes.bytes)))
+            return Parsed.Read(violated(Http3Violation.WebTransportH3.WebTransportCloseReasonTooLong(reasonBytes.bytes)))
         }
         if (capsules.available() < header + length) return Parsed.NeedMore
         val info =
             try {
                 (WebTransportWire.nextCapsule(capsules) as CapsuleParse.Close).info
             } catch (notUtf8: Http3StreamException) {
-                return Parsed.Read(violated(WebTransportViolation.ReasonNotUtf8))
+                return Parsed.Read(violated(Http3Violation.WebTransportH3.WebTransportCloseReasonNotUtf8()))
             }
         // What arrived after the capsule, of the bytes read so far; the owner stops reading once the session has ended.
         if (capsules.available() > 0 || after > 0 || frame != Framing.Header) {
-            return Parsed.Read(violated(WebTransportViolation.BytesAfterClose))
+            return Parsed.Read(violated(Http3Violation.WebTransportH3.WebTransportBytesAfterClose))
         }
-        val close = (WebTransportClose.of(info.code.toUInt(), info.reason) as WebTransportCloseOf.Made).close
-        return Parsed.Read(ConnectRead.Over(WebTransportSessionEnd.ByPeer(close)))
+        return Parsed.Read(ConnectRead.Over(SessionOver.peerClosed(info.code.toUInt(), info.reason)))
     }
 
-    private fun violated(violation: WebTransportViolation): ConnectRead = ConnectRead.Over(WebTransportSessionEnd.PeerViolated(violation))
+    private fun violated(rule: Http3Violation): ConnectRead = ConnectRead.Violated(rule)
 
     // The varint at [offset] in [capsules], or NEEDS_MORE when it is not whole there.
     private fun capsuleVarIntAt(offset: Int): Long = QuicVarInt.peek(offset, capsules.available()) { capsules.peekByte(it).toInt() }
@@ -280,7 +281,7 @@ internal class ConnectStreamReader(
         ) : Framed
 
         class Refused(
-            val violation: WebTransportViolation,
+            val violation: Http3Violation,
         ) : Framed
     }
 

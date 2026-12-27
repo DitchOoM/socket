@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicStreamId
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -7,8 +8,7 @@ import kotlin.test.Test
 
 /**
  * A drain is asked by either side on any thread while callers wait for it. The claim, model checked: **a caller that
- * [WebTransportSessionCore.awaitDrain] answered sees the drain in the session's state**, and the state names the first
- * asker that [WebTransportSessionCore.awaitDrain] answered with.
+ * [WebTransportSessionCore.awaitDrain] answered sees the drain in the session's state**, whoever asked first.
  */
 class WebTransportDrainLincheckTest {
     private val core =
@@ -24,7 +24,7 @@ class WebTransportDrainLincheckTest {
     suspend fun waiter(): String {
         val answer = core.awaitDrain()
         val now = core.state()
-        check(answer is WebTransportDrain.Asked && now == SessionState.Draining(answer.by)) {
+        check(answer == Outcome.Ok && now === SessionState.Draining) {
             "awaitDrain answered $answer while the state was $now"
         }
         return "drained"

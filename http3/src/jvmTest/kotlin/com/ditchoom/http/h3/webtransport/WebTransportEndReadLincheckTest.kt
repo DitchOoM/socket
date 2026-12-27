@@ -4,6 +4,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.SeamReceiveStream
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamId
@@ -11,12 +13,14 @@ import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.WaitEnd
 import com.ditchoom.testshared.FixtureBuffers
+import kotlinx.coroutines.Runnable
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
@@ -34,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  * The handshake between a read of a session's stream and the session's end, model checked.
  *
  * What is REAL here: the session core (`settle`, `sessionGone`), `LiveStream` (`readBegan`, `readEnded`, `sessionEnded`,
- * `stopUnread`), the public inline `WebTransportReceiveStream.read` (called as an app calls it, so the steps that run are the ones
+ * `stopUnread`), the public inline `read` over [SessionReceiveStream] (called as an app calls it, so the steps that run are the ones
  * it inlines), and `WebTransportSessionStreams.sweep`: the HTTP/3 side runs as shipped.
  *
  * What is a MODEL: the QUIC stream under it, [EndReadStream]. quic-quiche's `StreamTable`, `StreamEntry` and `ReadInbox` are
@@ -49,6 +53,9 @@ import kotlin.time.Duration.Companion.seconds
  * no read waits for ever once the session has ended; the stream is stopped at most once, and never while it holds bytes the app
  * has not been told of, unless the app is done with the session.
  */
+
+/** The wait of a read that takes what is held and waits for nothing. */
+private val NOW = Deadline.Within(Duration.ZERO)
 
 /** The QUIC stream under one receiving direction, and its loop. */
 internal class EndReadStream(
@@ -91,12 +98,12 @@ internal class EndReadStream(
 
     /** The read the reader side is making: begins in the loop; answered when it finds bytes, the end, or the stop. */
     override suspend fun readNext(policy: Deadline): Any =
-        suspendCoroutine { cont -> work.add { pending -> begin(cont, policy === WebTransportReceiveStream.NOW, pending) } }
+        suspendCoroutine { cont -> work.add { pending -> begin(cont, policy === NOW, pending) } }
 
     override suspend fun readNextKeeping(
         until: WaitEnd,
         atLeast: com.ditchoom.quic.ReadAtLeast,
-    ): Any = readNext(if (until.left(clock) == Duration.ZERO) WebTransportReceiveStream.NOW else Deadline.UntilClosed)
+    ): Any = readNext(if (until.left(clock) == Duration.ZERO) NOW else Deadline.UntilClosed)
 
     override fun receive(receiver: com.ditchoom.quic.QuicStreamReceiver): com.ditchoom.quic.StreamReceive =
         throw UnsupportedOperationException()
@@ -262,7 +269,7 @@ internal class EndReadRun(
     private val session = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
     val quic = EndReadStream(forgetsAsk)
     private val live = (session.streams.adopt(RawStream.ReceiveOnly(quic)) as StreamAdoption.Adopted).stream
-    private val receive = WebTransportReceiveStream(quic, live)
+    private val receive = SessionReceiveStream(quic, live)
 
     private val outstanding = AtomicReference<String?>(null)
     private val started =
@@ -274,68 +281,58 @@ internal class EndReadRun(
     fun read() {
         if (!outstanding.compareAndSet(null, "out")) return
         started.incrementAndGet()
-        val body: suspend () -> Any = if (swapped) ({ swappedRead() }) else ({ receive.read(quic.readPolicy) { 1 } })
+        val body: suspend () -> String =
+            if (swapped) {
+                (
+                    {
+                        swappedRead()
+                    }
+                )
+            } else {
+                ({ receive.read(quic.readPolicy) { skip() }.fold({ "bytes" }, ::why) })
+            }
         body.startCoroutine(
             Continuation(EmptyCoroutineContext) { result ->
-                answers += classify(result.getOrNull(), result.exceptionOrNull())
+                answers += result.getOrElse { "threw ${it::class.simpleName}" }
                 outstanding.set(null)
             },
         )
     }
 
-    // The control: the inline `read`'s steps (WebTransportStreams.kt) with its first two swapped, the session's state read before the
-    // read says it has begun. Every step after that is the shipped function the inline `read` calls.
-    private suspend fun swappedRead(): WebTransportRead<Int> {
-        val ended = live.session.state()
+    // The control: the steps of [SessionReceiveStream.ask] with its first two swapped, the session's state read before the read says it has
+    // begun.
+    private suspend fun swappedRead(): String {
+        val over = live.session.state() is SessionState.Ended
         live.readBegan()
         val got =
             try {
-                quic.readNext(if (ended is SessionState.Ended) WebTransportReceiveStream.NOW else quic.readPolicy)
+                quic.readNext(if (over) NOW else quic.readPolicy)
             } catch (stopped: QuicStreamClosedException) {
-                live.left(LiveStream.RECEIVE)
-                return WebTransportRead.noData(receive.closed(stopped))
+                stopped
             } finally {
                 live.readEnded()
             }
-        if (got !is ReadBuffer) {
-            val none = got as ScopedRead.NoData
-            return WebTransportRead.noData(
-                if (ended is SessionState.Ended &&
-                    none === ScopedRead.DeadlinePassed
-                ) {
-                    receive.goneWithNothingHeld(ended)
-                } else {
-                    receive.noData(none)
-                },
-            )
+        if (over && got === ScopedRead.DeadlinePassed) {
+            live.stopUnread(WebTransportWire.WT_SESSION_GONE)
+            return "session"
         }
-        receive.readDone(got)
-        return WebTransportRead.data(1)
+        return when (got) {
+            is ReadBuffer -> "bytes".also { quic.readDone(got) }
+            ScopedRead.End.PeerFinished -> "fin"
+            else -> "other $got"
+        }
     }
 
-    private fun classify(
-        value: Any?,
-        thrown: Throwable?,
-    ): String =
-        when {
-            thrown != null -> "threw ${thrown::class.simpleName}"
-            value is WebTransportRead<*> ->
-                value.fold(
-                    { "bytes" },
-                    {
-                        when (it) {
-                            WebTransportRead.End.PeerFinished -> "fin"
-                            is WebTransportRead.End.SessionEnded -> "session"
-                            else -> "other $it"
-                        }
-                    },
-                )
-            else -> "other $value"
+    private fun why(told: Any): String =
+        when (told) {
+            End.PeerFinished -> "fin"
+            is End.PeerClosed -> "session"
+            else -> "other $told"
         }
 
     /** The peer ends the session. */
     fun end() {
-        session.settle(WebTransportSessionEnd.ByPeer(WebTransportClose.Clean))
+        session.settle(PeerClosedClean)
     }
 
     /** The app is done with the session. */

@@ -14,6 +14,12 @@ interface WriteRoute {
     fun now(bytes: ReadBuffer): Any = NotNow
 
     /**
+     * Writes all of [bytes] and has finished when it answers [Unit], or answers [NotNow] with none of them taken: a write with a deadline may
+     * go this way, because nothing of it is still under way that the deadline would have to end.
+     */
+    fun atOnce(bytes: ReadBuffer): Any = NotNow
+
+    /**
      * [now] for a group: all of [buffers] (two or more), in order, in ONE operating-system call where the link can make one.
      * [NotNow], with nothing taken, for a link that cannot do it without waiting.
      */

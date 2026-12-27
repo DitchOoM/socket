@@ -9,11 +9,14 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Url
+import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.server.forWebTransportServer
+import com.ditchoom.http.h3.server.serveWebTransport
+import com.ditchoom.http.h3.webtransport.Http3WebTransport
+import com.ditchoom.http.h3.webtransport.Http3WebTransportOptions
 import com.ditchoom.http.h3.webtransport.WebTransportUse
-import com.ditchoom.http.h3.webtransport.connectWebTransport
-import com.ditchoom.http.h3.webtransport.neutral
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
@@ -25,8 +28,10 @@ import com.ditchoom.io.testkit.contract.StoppablePair
 import com.ditchoom.io.testkit.contract.UniConnection
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -36,8 +41,10 @@ import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportReceiveStream
 import com.ditchoom.webtransport.WebTransportRejected
 import com.ditchoom.webtransport.WebTransportSendStream
+import com.ditchoom.webtransport.WebTransportServerSession
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.WebTransportStream
+import com.ditchoom.webtransport.connectWebTransport
 import com.ditchoom.webtransport.testkit.contract.WebTransportContractRig
 import com.ditchoom.webtransport.testkit.contract.WebTransportSessions
 import kotlinx.coroutines.CompletableDeferred
@@ -47,7 +54,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.fail
@@ -62,6 +71,11 @@ internal class Http3WebTransportRig : WebTransportContractRig {
     private val owner = ConnectionScope(scope)
     private val tls = engineTestTlsConfig()
     private val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
+
+    private val engine = Http3WebTransport(Quiche, Http3WebTransportOptions.Default.withQuic(options))
+
+    /** The server's block threw on purpose. */
+    private class ServerBlockFailed : IllegalStateException("the server's block failed")
 
     /**
      * The one address the server binds and the client dials: a name would be resolved by the platform, which may answer the other
@@ -85,30 +99,39 @@ internal class Http3WebTransportRig : WebTransportContractRig {
     override suspend fun sessions(): WebTransportSessions = withContext(Dispatchers.Default) { sessionsOnTheClock() }
 
     private suspend fun sessionsOnTheClock(): WebTransportSessions {
-        val server = CompletableDeferred<WebTransportSession>()
+        val server = CompletableDeferred<WebTransportServerSession>()
+        val fails = CompletableDeferred<Unit>()
         val port = CompletableDeferred<Int>()
         val stop = CompletableDeferred<Unit>()
         val serving =
             scope.launch {
-                bindHttp3(
-                    Quiche,
-                    tls = tls,
-                    at = BindTo.at(loopback, LocalPort.Ephemeral),
-                    quicOptions = options,
-                    options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
-                    onWebTransport = { offer ->
-                        offer.accept {
-                            val session = neutral()
-                            server.complete(session)
-                            // The session is closed when this block ends: it ends with the session.
-                            session.awaitEnd()
-                        }
-                    },
-                    onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },
-                ) {
-                    port.complete(this.port.number)
-                    stop.await()
-                }.getOrElse { fail("the HTTP/3 server is not serving: $it") }
+                // On a listener, as one a relay hands out is served; `bindHttp3` with its own port is the plain server's below and :http3's.
+                bindQuic(Quiche, BindTo.at(loopback, LocalPort.Ephemeral), Alpn(Http3Alpn), tls, options.forWebTransportServer()) {
+                    val listener = this
+                    port.complete(listener.port.number)
+                    coroutineScope {
+                        val offers =
+                            launch {
+                                listener.serveWebTransport { offer ->
+                                    offer.accept {
+                                        server.complete(this)
+                                        // The session is closed when this block ends: it ends with the session, or when it is to fail.
+                                        val session = this
+                                        coroutineScope {
+                                            val ended = async { session.awaitEnd() }
+                                            select {
+                                                ended.onAwait { }
+                                                fails.onAwait { throw ServerBlockFailed() }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        stop.await()
+                        listener.stopAccepting()
+                        offers.join()
+                    }
+                }.getOrElse { fail("the QUIC server is not serving: $it") }
             }
         serverClosing +=
             {
@@ -118,10 +141,10 @@ internal class Http3WebTransportRig : WebTransportContractRig {
         val bound = withTimeout(WAIT) { port.await() }
         val client =
             owner
-                .connectWebTransport(Quiche, Url.Https("https://$loopbackText:$bound/wt"), quicOptions = options)
+                .connectWebTransport(engine, Url.Https("https://$loopbackText:$bound/wt"))
                 .getOrElse { fail("the client did not connect: $it") }
-        clientClosing += { client.close(0u, "") }
-        return WebTransportSessions(client, withTimeout(WAIT) { server.await() })
+        clientClosing += { client.close() }
+        return WebTransportSessions(client, withTimeout(WAIT) { server.await() }) { fails.complete(Unit) }
     }
 
     // ---- datagrams, carried or not ----------------------------------------------------------------------------
@@ -159,11 +182,11 @@ internal class Http3WebTransportRig : WebTransportContractRig {
         val bound = withTimeout(WAIT) { port.await() }
         val session =
             owner
-                .connectWebTransport(Quiche, Url.Https("https://$loopbackText:$bound/wt"), quicOptions = options)
+                .connectWebTransport(engine, Url.Https("https://$loopbackText:$bound/wt"))
                 .getOrElse { failure ->
                     return (failure as? WebTransportRejected)?.failure ?: fail("the dial failed another way: $failure")
                 }
-        clientClosing += { session.close(0u, "") }
+        clientClosing += { session.close() }
         fail("a plain HTTP/3 server was dialed for a session")
     }
 
@@ -211,7 +234,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
     /** [streamPair]; a session has one close, and what ends a stream at once is its reset. */
     override suspend fun bidiPair(): BidiPair {
         val pair = withClient()
-        return BidiPair(pair.left, pair.right, PairClose({ pair.client.close(0u, "") }, { pair.left.reset(WebTransportAppErrorCode(1u)) }))
+        return BidiPair(pair.left, pair.right, PairClose({ pair.client.close() }, { pair.left.reset(WebTransportAppErrorCode(1u)) }))
     }
 
     override suspend fun resettablePair(): ResettablePair<WebTransportAppErrorCode, WebTransportStream> =
@@ -224,7 +247,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
 
     // Ending the connection is the client closing the session; the verb does not suspend, and the suites open and accept right after it.
     private fun endFrom(client: WebTransportSession): () -> Unit =
-        { recordedBlocking { withContext(Dispatchers.Default) { client.close(0u, "") } } }
+        { recordedBlocking { withContext(Dispatchers.Default) { client.close() } } }
 
     override suspend fun bidiConnection(): BidiConnection<WebTransportStream> =
         sessions().let { BidiConnection(it.client, it.server, {}, endFrom(it.client)) }

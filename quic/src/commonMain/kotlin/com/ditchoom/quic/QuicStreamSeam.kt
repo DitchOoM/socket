@@ -2,6 +2,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.KiB
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Decoder
@@ -265,6 +266,9 @@ value class ReadAtLeast private constructor(
         /** The most bytes a read can wait to have in one piece. */
         val MAX_BYTES: ByteCount = 16.KiB
 
+        /** The most bytes of one frame, or of what one reader's block leaves, that a stream holds in one piece. */
+        val MAX_FRAME_BYTES: ByteCount = 16.MiB - 1.bytes
+
         /** Whatever the stream has: a read with kept bytes runs its block at once. */
         val Any: ReadAtLeast = ReadAtLeast(1.bytes)
 
@@ -275,6 +279,21 @@ value class ReadAtLeast private constructor(
                     ONE
                 } else if (bytes > MAX_BYTES) {
                     MAX_BYTES
+                } else {
+                    bytes
+                },
+            )
+
+        /**
+         * [bytes] of them in one piece, held to one at least and [MAX_FRAME_BYTES] at most: for a reader that takes a frame whole and keeps a
+         * bound of its own on it. The stream's credit grows with what is asked.
+         */
+        fun ofFrame(bytes: ByteCount): ReadAtLeast =
+            ReadAtLeast(
+                if (bytes < ONE) {
+                    ONE
+                } else if (bytes > MAX_FRAME_BYTES) {
+                    MAX_FRAME_BYTES
                 } else {
                     bytes
                 },

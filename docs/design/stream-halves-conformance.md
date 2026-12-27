@@ -26,7 +26,7 @@ them all in `MemoryStreamContractTests`; QUIC runs them all in `QuicStreamContra
 `:webtransport-testkit` (package `com.ditchoom.webtransport.testkit.contract`) binds the four to a WebTransport session
 (`WebTransportBidiStreamContract`, ..., each taking a `ContractFactory<WebTransportContractRig>`) and adds
 `WebTransportSessionContract`: the application error code across the whole 32-bit range (draft-ietf-webtrans-http3 section 4.3),
-a session's close and the streams it cuts, and a close reason past 1024 bytes. Its own tests run them against the real HTTP/3
+a server's accept, refusal and drain, each way a session ends told apart, the streams a close cuts, and a close reason past 1024 bytes. Its own tests run them against the real HTTP/3
 engine over quiche on the JVM and on macOS.
 
 Open point: `StreamOpen` still exists in `:quic`; A1 did not move it. A3 deletes quic's and adopts the io one.

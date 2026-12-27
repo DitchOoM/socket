@@ -12,6 +12,7 @@ import com.ditchoom.http.h3.capsule
 import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.drainCapsule
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
@@ -54,7 +55,7 @@ class WebTransportSessionTableTests {
             assertSame(SessionLookup.NotFound, table.find(QuicStreamId(4)))
 
             val stream = FakeStream(0, firstPeer)
-            val run = async { first.run(RawStream.Both(stream.send, stream.receive), pool(), config) { it.awaitEnd() } }
+            val run = async { first.run(RawStream.Both(stream.send, stream.receive), pool(), config) { first.awaitEnd().let { } } }
             firstPeer.fin()
             run.await()
 
@@ -88,7 +89,7 @@ class WebTransportSessionTableTests {
             val first = assertIs<SessionAdmit.Admitted>(table.admit(QuicStreamId(0))).session
 
             // The peer's close was seen; the owner has not yet written the reply, so it has not left the table itself.
-            first.settle(WebTransportSessionEnd.ByPeer(WebTransportClose.Clean))
+            first.settle(PeerClosedClean)
 
             assertEquals(SessionLookup.Gone(SessionLeft.Ended), table.find(QuicStreamId(0)))
             assertIs<SessionAdmit.Admitted>(table.admitConnect(connectStream(4, ConnectStreamPeer())))
@@ -107,10 +108,10 @@ class WebTransportSessionTableTests {
             assertEquals(0, peer.reads)
 
             val stream = FakeStream(0, peer)
-            val run = async { session.run(RawStream.Both(stream.send, stream.receive), pool(), config) { it.awaitEnd() } }
-            assertEquals(WebTransportDrain.Asked(DrainBy.PeerSession), session.awaitDrain())
+            val run = async { session.run(RawStream.Both(stream.send, stream.receive), pool(), config) { session.awaitEnd().let { } } }
+            assertEquals(Outcome.Ok, session.awaitDrain())
             peer.fin()
-            assertIs<WebTransportSessionEnd.ByPeer>(run.await())
+            assertTells(PeerClosedClean, run.await())
         }
 
     @Test
@@ -141,9 +142,9 @@ class WebTransportSessionTableTests {
 
             val peer = ConnectStreamPeer()
             val stream = FakeStream(0, peer)
-            val run = async { session.run(RawStream.Both(stream.send, stream.receive), pool(), config) { it.awaitEnd() } }
+            val run = async { session.run(RawStream.Both(stream.send, stream.receive), pool(), config) { session.awaitEnd().let { } } }
             advanceUntilIdle()
-            assertEquals(SessionState.Draining(DrainBy.PeerConnection), session.state())
+            assertSame(SessionState.Draining, session.state())
             peer.fin()
             run.await()
         }

@@ -2,18 +2,16 @@
 
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
-import com.ditchoom.http.h3.webtransport.WebTransportConnect
-import com.ditchoom.http.h3.webtransport.WebTransportRefusal
-import com.ditchoom.http.h3.webtransport.kind
+import com.ditchoom.http.h3.webtransport.Http3WebTransportSession
 import com.ditchoom.http.nameIs
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureKind
-import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -23,13 +21,16 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OpenAttempt
 import com.ditchoom.transport.Releases
+import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.WebTransportRejected
 
 /**
  * An interceptor of the connection's config ([com.ditchoom.transport.TransportConfig.withInterceptor]) answered a request with
  * [failure] of its own: nothing the request did, so it says nothing of what was sent.
  */
-class Http3RequestIntercepted(
-    val failure: Failure,
+@ExperimentalHttpApi
+public class Http3RequestIntercepted(
+    public val failure: Failure,
 ) : Exception(failure.toString())
 
 /** What a request came to, before an interceptor saw it: the response, or the exception that sending it threw. */
@@ -51,18 +52,18 @@ internal sealed interface RequestAnswer {
  */
 internal abstract class RequestOpen(
     closing: Releases,
-    private val body: RequestBody,
+    private val body: Http3Content,
 ) : OpenAttempt<RequestAnswer, Http3Response>(closing) {
     private val bodyStart =
         when (body) {
-            RequestBody.None -> 0
-            is RequestBody.Bytes -> body.content.position()
+            Http3Content.None -> 0
+            is Http3Content.Bytes -> body.content.position()
         }
 
     protected abstract suspend fun send(): Http3Response
 
     override suspend fun open(): RequestAnswer {
-        if (body is RequestBody.Bytes) body.content.position(bodyStart)
+        if (body is Http3Content.Bytes) body.content.position(bodyStart)
         return try {
             RequestAnswer.Sent(send())
         } catch (e: Http3TransportException) {
@@ -124,50 +125,38 @@ private fun Fields.has(name: FieldName): Boolean {
     return false
 }
 
-/** A session that [WebTransportConnect.NotEstablished] made none of, as an interceptor sees it. */
-@OptIn(ProtocolAuthor::class)
-internal class NoSessionMade(
-    val answer: WebTransportConnect.NotEstablished,
-) : Failure {
-    override val kind: FailureKind get() = answer.kind
-
-    override fun toString(): String = "Failure/WebTransport/NotEstablished($answer)"
-}
-
 /**
  * One session open as the config's interceptors wrap it: a CONNECT that made no session is repeated when nothing it said rules that out.
- * [close] ends a session they do not answer, and is nothing for a block's value, whose session has ended.
+ * A session they do not answer is closed.
  */
-internal class SessionOpen<R>(
+internal class SessionOpen(
     closing: Releases,
-    private val close: suspend (R) -> Unit,
-    private val connect: suspend () -> WebTransportConnect<R>,
-) : OpenAttempt<WebTransportConnect<R>, WebTransportConnect.Established<R>>(closing) {
-    override suspend fun open(): WebTransportConnect<R> = connect()
+    private val connect: suspend () -> Outcome<Http3WebTransportSession>,
+) : OpenAttempt<Outcome<Http3WebTransportSession>, Http3WebTransportSession>(closing) {
+    override suspend fun open(): Outcome<Http3WebTransportSession> = connect()
 
-    override fun split(answer: WebTransportConnect<R>): CallResult<WebTransportConnect.Established<R>> =
-        when (answer) {
-            is WebTransportConnect.Established -> CallResult.ok(answer)
-            is WebTransportConnect.NotEstablished -> CallResult.failed(NoSessionMade(answer))
-        }
+    override fun split(answer: Outcome<Http3WebTransportSession>): CallResult<Http3WebTransportSession> =
+        answer.fold({ CallResult.ok(it) }, { CallResult.failed(it) })
 
-    override fun join(value: WebTransportConnect.Established<R>): WebTransportConnect<R> = value
+    override fun join(value: Http3WebTransportSession): Outcome<Http3WebTransportSession> = Outcome.ok(value)
 
-    override suspend fun release(value: WebTransportConnect.Established<R>) = close(value.value)
+    override suspend fun release(value: Http3WebTransportSession) = value.close().let { }
 
-    override fun foreign(failure: Failure): WebTransportConnect<R> = WebTransportConnect.Intercepted(failure)
+    override fun foreign(failure: Failure): Outcome<Http3WebTransportSession> = Outcome.failed(failure)
 
     /** Nothing was sent for a limit or a settings wait that ran out: again. A CONNECT the server did not take is no session, so again if safe. */
-    override fun repeat(why: Failure): Repeat {
-        val answer = (why as? NoSessionMade)?.answer ?: return Repeat.Never
-        return when (answer) {
-            is WebTransportConnect.Refused ->
-                when (answer.refusal) {
-                    is WebTransportRefusal.SessionLimit, WebTransportRefusal.SettingsDeadlinePassed -> Repeat.Always
-                    else -> Repeat.Never
-                }
-            is WebTransportConnect.Failed -> Repeat.WhenSafe
-            is WebTransportConnect.Intercepted -> Repeat.Never
+    override fun repeat(why: Failure): Repeat =
+        when ((why as? WebTransportRejected ?: return Repeat.Never).failure) {
+            is WebTransportFailure.SessionLimitReached, WebTransportFailure.SettingsDeadlinePassed -> Repeat.Always
+            is WebTransportFailure.ConnectRejected, is WebTransportFailure.SubprotocolMismatch, is WebTransportFailure.ConnectStreamReset,
+            is WebTransportFailure.PeerSessionLimit, is WebTransportFailure.MalformedConnectResponse,
+            WebTransportFailure.ConnectDeadlinePassed,
+            -> Repeat.WhenSafe
+            // Another try on this connection is told the same: it is over or going away, or the two ends do not agree.
+            WebTransportFailure.NotEnabledLocally, WebTransportFailure.DialCheckNotPossible, WebTransportFailure.PinsAfterTheHandshake,
+            is WebTransportFailure.PeerDoesNotSupport, WebTransportFailure.ConnectionGoingAway,
+            is WebTransportFailure.SubprotocolUnencodable,
+            is WebTransportFailure.ConnectionEnded, is WebTransportFailure.PlatformFailed, is WebTransportFailure.Offer,
+            -> Repeat.Never
         }
-    }
 }

@@ -41,7 +41,7 @@ class OutstandingCounterTests {
             assertEquals(maxClose.size, running.peer.reads, "the session read every byte sent and waits for the last")
             assertEquals(1, counted.outstanding(), "pooled buffers held for ${maxClose.size - 1} bytes of one capsule")
             running.peer.send(maxClose.takeLast(1))
-            assertEquals(WebTransportSessionEnd.ByPeer(closeOf(3u, "a".repeat(1024))), running.end.await())
+            assertTells(SessionOver.peerClosed(3u, "a".repeat(1024)), running.end.await())
             assertEquals(0, counted.outstanding())
         }
 
@@ -69,11 +69,6 @@ class OutstandingCounterTests {
             held.freeIfNeeded()
             assertEquals(0, counted.outstanding())
         }
-
-    private fun closeOf(
-        code: UInt,
-        reason: String,
-    ) = (WebTransportClose.of(code, reason) as WebTransportCloseOf.Made).close
 
     private companion object {
         /** The default pool keeps 64. */

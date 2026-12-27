@@ -10,18 +10,16 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Status
-import com.ditchoom.http.Url
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.io.Arrival
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.channels.Channel
@@ -35,11 +33,11 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The neutral WebTransport stream's reads over the real HTTP/3 engine on a real connection: the server sends a payload, and the
+ * A WebTransport stream's reads over the real HTTP/3 engine on a real connection: the server sends a payload, and the
  * client takes it one 16-byte unit a read (the rest of what the stream holds stays for the next read), and whole chunks a read, every
  * byte in order. The few buffers the blocks were lent are the stream's own, not one a read.
  */
-class NeutralWebTransportReadsOverHttp3Test {
+class WebTransportReadsOverHttp3Test {
     private fun certPath(name: String): String {
         val url = this::class.java.classLoader.getResource("certs/$name") ?: error("Test cert not found: certs/$name")
         return java.io.File(url.toURI()).absolutePath
@@ -53,7 +51,7 @@ class NeutralWebTransportReadsOverHttp3Test {
     fun endSessions() = recordedBlocking { sessions.end() }
 
     @Test
-    fun theNeutralStreamsReadsTakeTheServersBytesInOrderOneUnitAtATimeAndWholeChunks() =
+    fun theReadsTakeTheServersBytesInOrderOneUnitAtATimeAndWholeChunks() =
         recordedBlocking {
             val sent = Channel<Unit>(Channel.UNLIMITED)
             bindHttp3(
@@ -64,14 +62,14 @@ class NeutralWebTransportReadsOverHttp3Test {
                 options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                 onWebTransport = { offer ->
                     offer.accept {
-                        handleStreams {
-                            val stream = this as WebTransportStream
+                        acceptEach { arrival ->
+                            val stream = (arrival as Arrival.Confirmed).stream
                             stream.receive.read { readString() }
                             val payload = BufferFactory.managed().allocate(PAYLOAD.bytes)
                             repeat(PAYLOAD / 8) { payload.writeLong(it.toLong()) }
                             payload.resetForRead()
                             try {
-                                stream.send.write(payload, SendEnd.Finish)
+                                stream.send.write(payload)
                                 sent.send(Unit)
                             } finally {
                                 payload.freeIfNeeded()
@@ -82,12 +80,7 @@ class NeutralWebTransportReadsOverHttp3Test {
                 onRequest = { respond(h3Head(Status.NotFound)) },
             ) {
                 val session =
-                    sessions.owner
-                        .connectWebTransport(
-                            Quiche,
-                            Url.Https("https://localhost:${port.number}/wt"),
-                            quicOptions = client,
-                        ).getOrElse { fail("no session: $it") }
+                    sessions.connect("https://localhost:${port.number}/wt", client)
                 val units = session.openBidiStream()
                 val chunks = session.openBidiStream()
                 for (stream in listOf(units, chunks)) {
@@ -131,12 +124,12 @@ class NeutralWebTransportReadsOverHttp3Test {
                     chunkReads++
                 }
                 println(
-                    "[neutral webtransport stream reads over http3] unit reads: " +
+                    "[webtransport stream reads over http3] unit reads: " +
                         "${unitBuffers.size} distinct buffers over ${(WARM_UP + ROUNDS) * READS} reads; chunk reads: $chunkReads reads took $PAYLOAD B, ${chunkBuffers.size} distinct buffers",
                 )
                 assertEquals((WARM_UP + ROUNDS).toLong() * READS, inOrder, "every read was one unit of the payload, in order")
                 assertEquals(PAYLOAD.toLong(), taken, "the chunk reads took the whole payload")
-                session.close()
+                session.close().let { }
             }.getOrElse { fail("server not serving: $it") }
         }
 

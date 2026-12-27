@@ -24,23 +24,35 @@ import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.varint
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.WebTransportRejected
+import com.ditchoom.webtransport.WebTransportSendStream
+import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.fail
 
 // The rigs the WebTransport Layer 1 tests start from: a session table over a fake core connection, and an HTTP/3
 // connection of either role with WebTransport streams routed, whose peer streams a test hands in one at a time.
@@ -146,24 +158,26 @@ internal suspend fun TestScope.clientRig(
 internal class OpenSession(
     val core: WebTransportSessionCore,
     val connect: ConnectStreamPeer,
-    val control: Deferred<WebTransportSessionControl>,
-    val end: Deferred<WebTransportSessionEnd>,
+    /** The session once its block runs. */
+    val control: Deferred<WebTransportSessionCore>,
+    val end: Deferred<SessionOver>,
 )
 
 /** What a test session's block does with the peer's streams. */
 internal sealed interface StreamsHandler
 
-/** Registers no handler: the peer's streams are held. */
+/** Accepts no stream: the peer's wait for one who does. */
 internal data object NoHandler : StreamsHandler
 
-/** Registers [handler]. */
+/** Accepts the peer's streams, both kinds, until the session ends: [uni] and [bidi] are their blocks. */
 internal class Handles(
-    val handler: suspend (WebTransportIncomingStream) -> Unit,
+    val uni: suspend (SessionReceiveStream) -> Unit = {},
+    val bidi: suspend (SessionStream) -> Unit = {},
 ) : StreamsHandler
 
-/** Runs [block] with the session's control, and the session ends as the block does. */
+/** Runs [block] with the session, which ends as the block does. */
 internal class Runs(
-    val block: suspend (WebTransportSessionControl) -> Unit,
+    val block: suspend (WebTransportSessionCore) -> Unit,
 ) : StreamsHandler
 
 /** The block waits for the session's end, then until [release]: the app is not done with the session yet. */
@@ -177,12 +191,12 @@ internal fun TestScope.open(
     handler: StreamsHandler = NoHandler,
 ): OpenSession {
     val peer = ConnectStreamPeer()
-    val control = CompletableDeferred<WebTransportSessionControl>()
+    val control = CompletableDeferred<WebTransportSessionCore>()
     val stream = FakeStream(session.id.id, peer)
     val raw = RawStream.Both(stream.send, stream.receive)
     val pool = session.table.link.pool
     // A block form (Runs) is run as accept and connect run theirs: the app's unread streams are swept when it is done.
-    val runner: suspend (suspend (WebTransportSessionControl) -> Unit) -> WebTransportSessionEnd =
+    val runner: suspend (suspend () -> Unit) -> SessionOver =
         if (handler is Runs) {
             { block -> session.runApp(raw, pool, TransportConfig.Default.leaked(), block) }
         } else {
@@ -191,17 +205,54 @@ internal fun TestScope.open(
     val end =
         async {
             runner {
-                control.complete(it)
+                control.complete(session)
                 when (handler) {
-                    NoHandler -> it.awaitEnd()
+                    NoHandler -> session.awaitEnd()
                     is HoldsAfterEnd -> {
-                        it.awaitEnd()
+                        session.awaitEnd()
                         handler.release.await()
                     }
-                    is Handles -> it.handleStreams(handler.handler)
-                    is Runs -> handler.block(it)
+                    is Handles ->
+                        coroutineScope {
+                            launch {
+                                session.streams.acceptUniEach {
+                                    handler.uni(
+                                        (it as Arrival.Confirmed).stream as SessionReceiveStream,
+                                    )
+                                }
+                            }
+                            session.streams.acceptEach { handler.bidi((it as Arrival.Confirmed).stream as SessionStream) }
+                        }
+                    is Runs -> handler.block(session)
                 }
             }
         }
     return OpenSession(session, peer, control, end)
 }
+
+/** A bidirectional stream this side opened in the session. */
+internal suspend fun WebTransportSessionCore.openedBidi(): SessionStream =
+    assertIs<StreamOpen.Opened<WebTransportStream>>(streams.openBidi(Deadline.UntilClosed)).stream as SessionStream
+
+/** A unidirectional stream this side opened in the session. */
+internal suspend fun WebTransportSessionCore.openedUni(): SessionSendStream =
+    assertIs<StreamOpen.Opened<WebTransportSendStream>>(streams.openUni(Deadline.UntilClosed)).stream as SessionSendStream
+
+/** The peer's close with nothing to say, which its FIN alone is too. */
+internal val PeerClosedClean: SessionOver = SessionOver.peerClosed(0u, "")
+
+/** An end, or a state that holds one, is told by its codes and texts, not by the object: [actual] tells what [expected] does. */
+internal fun assertTells(
+    expected: Any,
+    actual: Any?,
+    message: String? = null,
+) = assertEquals(expected.toString(), actual.toString(), message)
+
+/** Why a read, a write or a wait answered no value. */
+internal fun <T> Outcome<T>.failure(): Failure = fold({ fail("answered $it") }, { it })
+
+/** The session a connect made. */
+internal fun Outcome<Http3WebTransportSession>.session(): Http3WebTransportSession = fold({ it }, { fail("no session: $it") })
+
+/** Why a connect made no session. */
+internal fun Outcome<Http3WebTransportSession>.why(): WebTransportFailure = assertIs<WebTransportRejected>(failure()).failure

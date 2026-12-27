@@ -21,16 +21,11 @@ internal class WebTransportEndpoint(
     val router: WebTransportStreamRouter = WebTransportStreamRouter(sessions, holds, config)
     val demux: WebTransportDatagramDemux = WebTransportDatagramDemux(link, link.bufferFactory)
 
-    /** [session]'s datagrams, delivered as [delivery] says, from now until it ends. */
+    /** [session]'s datagrams, from now until it ends. */
     fun datagramsOf(
         session: WebTransportSessionCore,
         carried: LinkDatagrams.Negotiated,
-        delivery: WebTransportDatagramDelivery,
-    ): SessionDatagrams =
-        when (delivery) {
-            WebTransportDatagramDelivery.Queued -> demux.registerQueued(session, carried, datagramQueue)
-            is WebTransportDatagramDelivery.Direct -> demux.registerDirect(session, carried, delivery.receiver)
-        }
+    ): SessionDatagrams = demux.register(session, carried, datagramQueue)
 
     /** The peer sent GOAWAY: every session is asked to wind down. */
     fun connectionGoingAway() = sessions.live().forEach { it.connectionGoingAway() }

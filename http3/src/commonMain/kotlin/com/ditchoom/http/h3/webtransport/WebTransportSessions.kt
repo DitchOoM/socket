@@ -232,7 +232,7 @@ internal class WebTransportSessions(
         val all =
             cut.load().map { it.id to it.streams } +
                 live()
-                    .filter { it.state().let { s -> s is SessionState.Open || s is SessionState.Draining } }
+                    .filter { it.state().let { s -> s === SessionState.Open || s === SessionState.Draining } }
                     .map { it.id to it.streams.liveIds() }
         return all
             .sortedBy { it.first.id }

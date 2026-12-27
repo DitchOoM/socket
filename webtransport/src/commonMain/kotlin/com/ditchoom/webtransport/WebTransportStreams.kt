@@ -23,6 +23,7 @@ import com.ditchoom.transport.InternalSocketApi
  * `STOP_SENDING`, the session's end when the session ended under it, [com.ditchoom.outcome.End.WeFinished] or
  * [com.ditchoom.outcome.End.WeReset] after our own [closeWrite][com.ditchoom.io.SendStream.closeWrite] or reset.
  */
+@ExperimentalIoApi
 @SubclassOptInRequired(InternalSocketApi::class)
 interface WebTransportSendStream : ResettableSendStream<WebTransportAppErrorCode>
 
@@ -36,6 +37,7 @@ interface WebTransportSendStream : ResettableSendStream<WebTransportAppErrorCode
  * What the peer sent is reset on a browser as the browser reports it: a reset the page cannot read the code of is
  * `End.PeerReset(EndCode.None)`.
  */
+@ExperimentalIoApi
 @SubclassOptInRequired(InternalSocketApi::class)
 interface WebTransportReceiveStream : StoppableReceiveStream<WebTransportAppErrorCode>
 
@@ -43,6 +45,7 @@ interface WebTransportReceiveStream : StoppableReceiveStream<WebTransportAppErro
  * A bidirectional WebTransport stream (draft section 4.2): both halves, which are also reachable as [send] and [receive]. It lives as
  * long as the block of the `acceptEach` that handed it out, or until both of its directions ended, for one this side opened.
  */
+@ExperimentalIoApi
 @SubclassOptInRequired(InternalSocketApi::class)
 interface WebTransportStream :
     BidiStream,

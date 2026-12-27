@@ -1,6 +1,7 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.ExperimentalIoApi
 
 /**
  * A pinned server **leaf**-certificate hash (W3C WebTransport `serverCertificateHashes`): the session is
@@ -19,6 +20,7 @@ import com.ditchoom.buffer.ReadBuffer
  * @property algorithm the hash algorithm. Only `"sha-256"` (the WebTransport spec's only value) is
  *   supported.
  */
+@ExperimentalIoApi
 class WebTransportCertificateHash(
     val value: ReadBuffer,
     val algorithm: String = "sha-256",

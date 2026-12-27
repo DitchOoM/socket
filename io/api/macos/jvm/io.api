@@ -889,8 +889,9 @@ public final class com/ditchoom/io/OurSide : java/lang/Enum {
 }
 
 public final class com/ditchoom/io/OutcomeWritesKt {
-	public static final fun ScopedSends (Lkotlin/jvm/functions/Function0;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/OneByOneSends;
+	public static final fun ScopedSends (Lkotlin/jvm/functions/Function0;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/OneByOneSends;
 	public static final fun ScopedSends (Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/OneByOneSends;
+	public static synthetic fun ScopedSends$default (Lkotlin/jvm/functions/Function0;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;ILjava/lang/Object;)Lcom/ditchoom/io/OneByOneSends;
 }
 
 public abstract interface class com/ditchoom/io/OwedWork {
@@ -1615,6 +1616,7 @@ public final class com/ditchoom/io/chunk/WriteCounting {
 }
 
 public abstract interface class com/ditchoom/io/chunk/WriteRoute {
+	public fun atOnce (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
 	public fun nowRuns (Ljava/util/List;)Ljava/lang/Object;
@@ -1623,6 +1625,7 @@ public abstract interface class com/ditchoom/io/chunk/WriteRoute {
 }
 
 public final class com/ditchoom/io/chunk/WriteRoute$DefaultImpls {
+	public static fun atOnce (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public static fun now (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public static fun nowGroup (Lcom/ditchoom/io/chunk/WriteRoute;Ljava/util/List;)Ljava/lang/Object;
 	public static fun nowRuns (Lcom/ditchoom/io/chunk/WriteRoute;Ljava/util/List;)Ljava/lang/Object;

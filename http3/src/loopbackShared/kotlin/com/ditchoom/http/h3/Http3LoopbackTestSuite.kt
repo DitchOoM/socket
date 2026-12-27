@@ -14,13 +14,12 @@ import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
+import com.ditchoom.http.h3.client.Http3Content
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.RequestBody
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.server.serveHttp3
-import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -253,7 +252,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                                 method = Method.Post,
                                                 authority = Authority("localhost"),
                                                 path = RequestTarget("/echo"),
-                                                body = RequestBody.Bytes(bodyBuf),
+                                                body = Http3Content.Bytes(bodyBuf),
                                             ),
                                         )
                                     try {
@@ -762,7 +761,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                             method = Method.Post,
                                             authority = Authority("localhost"),
                                             path = RequestTarget("/echo"),
-                                            body = RequestBody.Bytes(reqBuf),
+                                            body = Http3Content.Bytes(reqBuf),
                                         ),
                                     )
                                 } finally {

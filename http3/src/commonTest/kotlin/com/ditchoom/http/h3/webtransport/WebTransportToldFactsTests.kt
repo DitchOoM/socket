@@ -27,6 +27,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.webtransport.WebTransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
@@ -84,11 +85,11 @@ class WebTransportToldFactsTests {
             val told = ToldFacts()
             val c = client(told, 1)
             c.peers[0].send(ok)
-            val session = assertIs<WebTransportConnect.Established<WebTransportSession>>(c.connection.connectWebTransport(request("/a")))
+            val session = c.connection.connectWebTransport(request("/a")).session()
             val opened = told.next<SessionOpened>()
             assertEquals(H3Role.Client, opened.role)
             assertEquals(Level.Info, opened.level)
-            session.value.close()
+            session.close()
             c.end()
         }
 
@@ -98,12 +99,12 @@ class WebTransportToldFactsTests {
             val told = ToldFacts()
             val c = client(told, 2)
             c.peers[0].send(ok)
-            val first = assertIs<WebTransportConnect.Established<WebTransportSession>>(c.connection.connectWebTransport(request("/a")))
-            assertIs<WebTransportConnect.Refused>(c.connection.connectWebTransport(request("/b")))
+            val first = c.connection.connectWebTransport(request("/a")).session()
+            c.connection.connectWebTransport(request("/b")).why()
             val fact = told.next<SessionNotSent>()
-            assertIs<WebTransportRefusal.SessionLimit>(fact.refusal)
+            assertIs<WebTransportFailure.SessionLimitReached>(fact.refusal)
             assertEquals(Level.Warning, fact.level)
-            first.value.close()
+            first.close()
             c.end()
         }
 
@@ -113,9 +114,9 @@ class WebTransportToldFactsTests {
             val told = ToldFacts()
             val c = client(told, 1)
             c.peers[0].send(wireOf(headersOf(":status" to "404")))
-            assertIs<WebTransportConnect.Failed>(c.connection.connectWebTransport(request("/a")))
+            c.connection.connectWebTransport(request("/a")).why()
             val fact = told.next<SessionRejected>()
-            assertIs<WebTransportConnectFailure.Rejected>(fact.failure)
+            assertIs<WebTransportFailure.ConnectRejected>(fact.failure)
             assertIs<Where.Stream>(fact.at)
             assertEquals(Level.Warning, fact.level)
             c.end()
@@ -127,10 +128,10 @@ class WebTransportToldFactsTests {
             val told = ToldFacts()
             val c = client(told, 3)
             c.peers[0].send(ok)
-            val first = assertIs<WebTransportConnect.Established<WebTransportSession>>(c.connection.connectWebTransport(request("/a")))
+            val first = c.connection.connectWebTransport(request("/a")).session()
             val gate = CompletableDeferred<Unit>()
             c.streams[0].send.writeGate = gate
-            val closing = async { first.value.close() }
+            val closing = async { first.close() }
             runCurrent()
             c.peers[1].resetWith(Http3ErrorCode.REQUEST_REJECTED)
             c.peers[2].send(ok)
@@ -140,7 +141,7 @@ class WebTransportToldFactsTests {
             gate.complete(Unit)
             runCurrent()
             closing.await()
-            assertIs<WebTransportConnect.Established<WebTransportSession>>(second.await()).value.close()
+            second.await().session().close()
             c.end()
         }
 

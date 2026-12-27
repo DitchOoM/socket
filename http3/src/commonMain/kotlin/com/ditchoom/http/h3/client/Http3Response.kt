@@ -2,6 +2,7 @@ package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.BodyBound
@@ -33,10 +34,11 @@ import kotlin.time.Duration
  * and valid only while its block runs. [close] releases the reader's
  * buffers — always call it (directly or after `body.retainAll(limit)` or `body.readAll(limit) { ... }`) once done.
  */
+@ExperimentalHttpApi
 @IoDsl
 @OptIn(InternalIoApi::class)
-class Http3Response internal constructor(
-    val status: Status,
+public class Http3Response internal constructor(
+    public val status: Status,
     private val headerFields: H3Fields,
     private val stream: H3Stream,
     private val reader: Http3StreamReader,
@@ -57,13 +59,13 @@ class Http3Response internal constructor(
      * Asks the server to send the rest of this response as [priority] says (RFC 9218 §7.1: a PRIORITY_UPDATE on the control
      * stream, which replaces the request's Priority header).
      */
-    suspend fun reprioritize(priority: StreamPriority) = onReprioritize(priority)
+    public suspend fun reprioritize(priority: StreamPriority): Unit = onReprioritize(priority)
 
     /** [headers] as the lane lends them: with the name lookups of [com.ditchoom.http.NamedFields]. */
     internal val namedHeaders: com.ditchoom.http.NamedFields get() = headerFields
 
     /** The response's fields other than its pseudo-header fields, valid until [close]. */
-    val headers: Fields get() = headerFields
+    public val headers: Fields get() = headerFields
 
     private val content =
         H3MessageReader(reader, readTimeout, decodeFields, bound, Http3FrameContext.RESPONSE_BODY, onViolation, memory)
@@ -72,7 +74,7 @@ class Http3Response internal constructor(
      * The trailing field section (RFC 9114 §4.1): [Trailers.NotReached] until the body has been read to its end, then
      * [Trailers.Received] when a trailing HEADERS frame ended it and [Trailers.None] when the stream's last DATA did. Valid until [close].
      */
-    fun trailers(): Trailers = content.trailers()
+    public fun trailers(): Trailers = content.trailers()
 
     /**
      * The body, with every [ByteIn] verb: each read lends the next piece as it arrived, a DATA frame's payload or part
@@ -81,13 +83,13 @@ class Http3Response internal constructor(
      * §4.1.2) fails its read with the [Http3StreamException], again on every later read, so a body that failed never
      * reads as complete.
      */
-    val body: ByteIn get() = content.body
+    public val body: ByteIn get() = content.body
 
     /**
      * Gives the response's memory back and ends the request: of a [body] not read to its end the server is told to send no more
      * (STOP_SENDING, RFC 9114 §4.1.1). Idempotent.
      */
-    fun close() {
+    public fun close() {
         release()
         stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.LeftUnread)
     }
@@ -105,7 +107,7 @@ class Http3Response internal constructor(
      * and release the reader's buffers. Use this instead of [close] to abort an in-progress
      * response (e.g. the body is no longer wanted) rather than draining it to completion.
      */
-    suspend fun cancel() {
+    public suspend fun cancel() {
         release()
         stream.endRequest(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
     }

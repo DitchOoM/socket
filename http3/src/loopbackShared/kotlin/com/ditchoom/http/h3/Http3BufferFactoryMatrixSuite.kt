@@ -13,27 +13,25 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.webtransport.SessionDatagrams
-import com.ditchoom.http.h3.webtransport.WebTransportConnect
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
-import com.ditchoom.http.h3.webtransport.WebTransportStream
-import com.ditchoom.http.h3.webtransport.WebTransportStreamOpen
 import com.ditchoom.http.h3.webtransport.WebTransportUse
-import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.http.h3.webtransport.withSession
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.io.read
 import com.ditchoom.io.retainAll
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.quic.SendEnd
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
@@ -109,9 +107,8 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
                 webTransport = on,
                 onWebTransport = { offer ->
                     offer.accept {
-                        val queued = datagrams as SessionDatagrams.Queued
                         val text =
-                            when (val got = queued.receive { it.payload.readString() }) {
+                            when (val got = datagrams.receive { it.payload.readString() }) {
                                 is DatagramReceipt.Received -> got.value
                                 is DatagramReceipt.Closed -> fail("no datagram: $got")
                             }
@@ -135,17 +132,16 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
                         15.seconds.scaled,
                         webTransport = on,
                     ) {
-                        connectWebTransport(WebTransportRequest(authority = Authority("localhost"), path = "/wt")) {
+                        withSession(WebTransportRequest(authority = Authority("localhost"), path = "/wt")) {
                             val ping = textBuffer("ping")
                             try {
                                 assertEquals(DatagramSend.Sent, datagrams.send(ping))
                             } finally {
                                 ping.freeIfNeeded()
                             }
-                            val queued = datagrams as SessionDatagrams.Queued
                             val pong =
                                 withTimeout(5.seconds.scaled) {
-                                    when (val got = queued.receive { it.payload.readString() }) {
+                                    when (val got = datagrams.receive { it.payload.readString() }) {
                                         is DatagramReceipt.Received -> got.value
                                         is DatagramReceipt.Closed -> fail("no datagram: $got")
                                     }
@@ -153,7 +149,7 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
                             streamEcho.complete(pong)
                         }
                     }
-                assertIs<WebTransportConnect.Established<*>>(connected)
+                connected.fold({ }, { fail("no session: $it") })
             }
             assertEquals("pong:ping", streamEcho.await())
         }
@@ -170,12 +166,12 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
                 webTransport = on,
                 onWebTransport = { offer ->
                     offer.accept {
-                        handleStreams {
-                            val stream = this as WebTransportStream
+                        acceptEach { arrival ->
+                            val stream = (arrival as Arrival.Confirmed).stream
                             val read = stream.receive.read { readString() }.fold({ it }, { "" })
                             val reply = textBuffer("echo:$read")
                             try {
-                                stream.send.write(reply, SendEnd.Finish)
+                                stream.send.write(reply)
                             } finally {
                                 reply.freeIfNeeded()
                             }
@@ -193,18 +189,19 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
                         15.seconds.scaled,
                         webTransport = on,
                     ) {
-                        connectWebTransport(WebTransportRequest(authority = Authority("localhost"), path = "/wt")) {
-                            val stream = (openStream() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
+                        withSession(WebTransportRequest(authority = Authority("localhost"), path = "/wt")) {
+                            val stream = (open() as? StreamOpen.Opened)?.stream ?: fail("no stream was opened")
                             val out = textBuffer("ping")
                             try {
-                                stream.send.write(out, SendEnd.Finish)
+                                stream.send.write(out)
+                                stream.send.closeWrite()
                             } finally {
                                 out.freeIfNeeded()
                             }
                             echoed.complete(withTimeout(5.seconds.scaled) { stream.receive.read { readString() }.fold({ it }, { "" }) })
                         }
                     }
-                assertIs<WebTransportConnect.Established<*>>(connected)
+                connected.fold({ }, { fail("no session: $it") })
             }
             assertEquals("echo:ping", echoed.await())
         }

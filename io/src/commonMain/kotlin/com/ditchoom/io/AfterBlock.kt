@@ -37,21 +37,16 @@ fun WorkEnd.sendAfter(finish: FinishAsked): SendAfterBlock =
     }
 
 /**
- * Runs [work] and tells [after] how it ended, also in a coroutine that is cancelled, then throws what [work] threw. For an engine whose end of a
- * stream may have to wait, which the `onEnd` of a [startOwed] cannot.
+ * Runs [work] and tells [after] how it ended, also in a coroutine that is cancelled, then answers what [work] did or throws what it threw. For an
+ * engine whose end of a stream or a session may have to wait, which the `onEnd` of a [startOwed] cannot.
  */
 @InternalIoApi
-suspend inline fun toldItsEnd(
+suspend inline fun <R> toldItsEnd(
     crossinline after: suspend (WorkEnd) -> Unit,
-    work: suspend () -> Unit,
-) {
-    val how =
-        try {
-            work()
-            WorkEnd.Returned
-        } catch (thrown: Throwable) {
-            endOf(thrown)
-        }
+    work: suspend () -> R,
+): R {
+    val ran = runCatching { work() }
+    val how = ran.fold({ WorkEnd.Returned }, { endOf(it) })
     withContext(NonCancellable) { after(how) }
-    how.raise()
+    return ran.getOrThrow()
 }

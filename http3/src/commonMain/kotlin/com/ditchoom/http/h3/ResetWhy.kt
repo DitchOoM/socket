@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -16,69 +17,70 @@ import kotlin.time.Duration
  * Why this side reset or stopped a stream: every place that does names one, so a fact about the reset says who decided
  * and for what. A closed set; the code that went on the wire is told beside it.
  */
-sealed interface ResetWhy {
+@ExperimentalHttpApi
+public sealed interface ResetWhy {
     /** The caller gave up on the request or session. */
-    data object Cancelled : ResetWhy
+    public data object Cancelled : ResetWhy
 
     /** The application reset or stopped a WebTransport stream, with a code of its own. */
-    data object ByApplication : ResetWhy
+    public data object ByApplication : ResetWhy
 
     /** The server answered with an error status while the request's content was going out: the content stops, the answer is read on. */
-    data object AnsweredEarly : ResetWhy
+    public data object AnsweredEarly : ResetWhy
 
     /** The stream was closed with part of what the peer sent unread. It is also the reason when more was to be ignored than is allowed: the error code tells which. */
-    data object LeftUnread : ResetWhy
+    public data object LeftUnread : ResetWhy
 
     /** The peer sent nothing within [deadline] of what it owed: a head, a message, a type prefix. */
     @Value
-    class PeerStalled(
-        val deadline: Duration,
+    public class PeerStalled(
+        public val deadline: Duration,
     ) : ResetWhy
 
     /** The message on it broke a rule that is the stream's alone, as [violation] says. */
     @Value
-    class MessageMalformed(
-        val violation: Http3Violation,
+    public class MessageMalformed(
+        public val violation: Http3Violation,
     ) : ResetWhy
 
     /** The stream arrived after this side aborted the connection with [code]; it is answered with that code. */
     @Value
-    class AfterAbort(
-        val code: Long,
+    public class AfterAbort(
+        public val code: Long,
     ) : ResetWhy
 
     /** The request came on a stream this side's last GOAWAY named unprocessed: it is refused before any processing, to be sent again elsewhere. */
-    data object RejectedAfterGoAway : ResetWhy
+    public data object RejectedAfterGoAway : ResetWhy
 
     /** The peer ended or reset the stream inside its own header. */
-    data object HeaderIncomplete : ResetWhy
+    public data object HeaderIncomplete : ResetWhy
 
     /** The handler of a request threw. */
-    data object HandlerFailed : ResetWhy
+    public data object HandlerFailed : ResetWhy
 
     /** A WebTransport CONNECT came while the connection carries as many sessions as its limit. */
-    data object OverSessionLimit : ResetWhy
+    public data object OverSessionLimit : ResetWhy
 
     /** A WebTransport CONNECT came and the client's SETTINGS were not in time. */
-    data object SettingsNotInTime : ResetWhy
+    public data object SettingsNotInTime : ResetWhy
 
     /** A WebTransport CONNECT asked for what the client's own SETTINGS or transport do not support. */
-    data object PeerLacksWebTransport : ResetWhy
+    public data object PeerLacksWebTransport : ResetWhy
 
     /** This end sent a CONNECT, and what came back left no session: the CONNECT stream is given up. */
-    data object ConnectNotEstablished : ResetWhy
+    public data object ConnectNotEstablished : ResetWhy
 
     /** The server chose a subprotocol the client did not offer. */
-    data object SubprotocolMismatch : ResetWhy
+    public data object SubprotocolMismatch : ResetWhy
 
     /** A WebTransport stream arrived while as many wait for their session as the connection allows. */
-    data object HoldsFull : ResetWhy
+    public data object HoldsFull : ResetWhy
 
     /** A WebTransport stream named a session that ended. */
-    data object SessionGone : ResetWhy
+    public data object SessionGone : ResetWhy
 
     /** A WebTransport stream named a session that was refused, or that did not appear in time. */
-    data object SessionNotEstablished : ResetWhy
+    public data object SessionNotEstablished : ResetWhy
 }
 
 internal fun FactWriter.put(

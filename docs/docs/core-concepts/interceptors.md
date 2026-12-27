@@ -13,7 +13,7 @@ One `TransportConfig.withInterceptor` call puts it on every entry point that con
 |---|---|
 | a dial | `TcpConnection.connect`, `TcpConnection.transport` (TCP and TLS), `connectQuic` |
 | a stream open | `QuicConnection.openStream`, `openSendStream` and their block forms |
-| a session open | `Http3Connection.connectWebTransport` |
+| a session open | `connectWebTransport` over HTTP/3, on a connection of its own or on one the app holds |
 | a request | `Http3Connection.request` (both forms) |
 
 HTTP/1.1 and HTTP/2 requests share one call path in `Http`, where `http.intercept(…)` has always put an interceptor on every call of that client. The same interceptors work there.
@@ -55,7 +55,7 @@ class Timing : Interceptor {
 }
 ```
 
-An interceptor may answer without running the rest, with a `CallResult.failed(...)` of its own. The call then answers that failure: a dial's `Outcome` fails with it, a stream open answers `StreamOpen.NotOpened.Intercepted`, a request throws `Http3TransportException` holding `Http3TransportFailure.Intercepted`, and a session open answers `WebTransportConnect.Refused` with `WebTransportRefusal.Intercepted`. A failure the call itself made reaches the caller exactly as it was.
+An interceptor may answer without running the rest, with a `CallResult.failed(...)` of its own. The call then answers that failure: a dial's `Outcome` fails with it, a stream open answers `StreamOpen.NotOpened.Intercepted`, a request throws `Http3TransportException` holding `Http3TransportFailure.Intercepted`, and `connectWebTransport` fails with it, as a dial does. A failure the call itself made reaches the caller exactly as it was.
 
 ## What it costs
 

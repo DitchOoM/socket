@@ -15,6 +15,7 @@ import com.ditchoom.io.startOwed
 import com.ditchoom.io.toldItsEnd
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.transport.InternalSocketApi
@@ -28,12 +29,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A [WebTransportSession] backed by the browser `WebTransport` object, its [page]. The browser does HTTP/3 itself, so this source set pulls
  * neither http3 nor quic. Within-session multiplexing (many streams and datagrams over one session) is fully present; the browser pools
- * connections transparently ([WebTransportOptions.allowPooling]) and exposes none to hold.
+ * connections transparently ([BrowserPooling]) and exposes none to hold.
  *
  * The browser opens the session only after `ready`, and its datagram streams are then always there: always negotiated.
  */
@@ -47,30 +49,46 @@ internal class BrowserWebTransportSession(
 
     /** Where the page makes streams: it goes on when the caller of an open leaves, and is over with the page's answer. */
     private val making = CoroutineScope(SupervisorJob())
-    private val closedSignal = CompletableDeferred<WebTransportCloseInfo>()
-    private var _closeInfo: WebTransportCloseInfo? = null
     private val ended = CompletableDeferred<End>()
+    private val drainAsked = CompletableDeferred<Unit>()
 
     init {
-        // Watch the peer/transport close so isClosed/closeInfo reflect it even without an awaitClosed caller.
+        // The page is watched whether or not anybody waits for the end: a stream's end is the session's.
         scope.launch {
             try {
                 val closed = page.closed()
-                finish(closed, End.PeerClosed(RawCode(closed.code.toLong()), PeerReason.of(closed.reason)))
+                finish(End.PeerClosed(RawCode(closed.code.toLong()), PeerReason.of(closed.reason)))
             } catch (c: CancellationException) {
                 throw c
-            } catch (t: Throwable) {
-                finish(WebTransportCloseInfo(0u, t.message ?: "session error"), End.Lost(LossKind.Other))
+            } catch (_: Throwable) {
+                // Only a close resolves `closed`: a page that rejects it lost the session.
+                finish(End.Lost(LossKind.Other))
             }
         }
+        scope.startOwed(
+            begins = Begins.WhileActive,
+            work = {
+                try {
+                    page.draining()
+                    drainAsked.complete(Unit)
+                } catch (c: CancellationException) {
+                    throw c
+                } catch (_: Throwable) {
+                    // The page lost the session, which its end says.
+                }
+            },
+        ) { } // Nobody is left waiting: awaitDrain waits for the session's end too.
     }
 
-    override val isClosed: Boolean get() = _closeInfo != null
-    override val closeInfo: WebTransportCloseInfo? get() = _closeInfo
-
-    override suspend fun awaitClosed(): WebTransportCloseInfo = closedSignal.await()
+    override val subprotocol: WebTransportSubprotocol get() = page.subprotocol
 
     override suspend fun awaitEnd(): End = ended.await()
+
+    override suspend fun awaitDrain(): Outcome<Unit> =
+        select {
+            drainAsked.onAwait { Outcome.Ok }
+            ended.onAwait { Outcome.failed(it) }
+        }
 
     override suspend fun open(wait: Deadline): StreamOpen<WebTransportStream> =
         opened(wait, { it.unwanted() }) { BrowserBidiStream(page.openBidi(), ended) }
@@ -156,27 +174,23 @@ internal class BrowserWebTransportSession(
         }
 
     override suspend fun close(
-        code: UInt,
+        code: WebTransportAppErrorCode,
         reason: String,
-    ) {
-        if (isClosed) return
-        try {
-            page.close(code, reason)
-        } catch (_: Throwable) {
-            // Already gone — fall through to local teardown.
+    ): End {
+        if (!ended.isCompleted) {
+            try {
+                page.close(code.value, closeReasonOf(reason))
+            } catch (_: Throwable) {
+                // The page's object is over already: only what it held is ended here.
+            }
+            finish(End.WeClosed(code.end))
         }
-        finish(WebTransportCloseInfo(code, reason), End.WeClosed(RawCode(code.toLong())))
+        return ended.await()
     }
 
-    private fun finish(
-        info: WebTransportCloseInfo,
-        end: End,
-    ) {
-        if (_closeInfo != null) return
-        _closeInfo = info
-        ended.complete(end)
-        closedSignal.complete(info)
-        scope.cancel()
+    /** The session ended as [end] says; the first end stays. */
+    private fun finish(end: End) {
+        if (ended.complete(end)) scope.cancel()
     }
 }
 

@@ -30,19 +30,28 @@ internal external fun createWebTransport(
 
 /**
  * Build the `WebTransport` constructor's init bag: `{ allowPooling }`, plus `serverCertificateHashes`
- * when [serverCertificateHashes] is a non-empty array (W3C WebTransport). An empty array is omitted so
- * the browser keeps ordinary trust evaluation rather than treating it as "pin to nothing".
+ * when [serverCertificateHashes] is a non-empty array (W3C WebTransport), and `protocols` when [protocols] is. An empty array is
+ * omitted so the browser keeps ordinary trust evaluation rather than treating it as "pin to nothing".
  */
 @JsFun(
-    "(allowPooling, serverCertificateHashes) => { " +
+    "(allowPooling, serverCertificateHashes, protocols) => { " +
         "const o = { allowPooling }; " +
         "if (serverCertificateHashes && serverCertificateHashes.length) o.serverCertificateHashes = serverCertificateHashes; " +
+        "if (protocols.length) o.protocols = protocols; " +
         "return o; }",
 )
 internal external fun makeWtInit(
     allowPooling: Boolean,
     serverCertificateHashes: JsAny,
+    protocols: JsAny,
 ): JsAny
+
+/** Append [text] to [array]. */
+@JsFun("(array, text) => { array.push(text); }")
+internal external fun jsPushString(
+    array: JsAny,
+    text: String,
+)
 
 /** A fresh empty JS array, to accumulate `serverCertificateHashes` entries into. */
 @JsFun("() => []")
@@ -70,6 +79,12 @@ internal external interface WebTransportJs : JsAny {
 
     /** Resolves with the close info when the session ends cleanly; rejects on error. */
     val closed: Promise<WebTransportCloseInfoJs>
+
+    /** Resolves when the server asks for a drain; absent in a browser that does not say. */
+    val draining: Promise<JsAny?>?
+
+    /** The subprotocol the server chose, empty for none; absent in a browser that does not negotiate one. */
+    val protocol: String?
 
     val datagrams: WebTransportDatagramDuplexStream
 

@@ -24,13 +24,13 @@ import com.ditchoom.http.RequestHead
  * ```
  */
 @ExperimentalHttpApi
-fun interface Http3ReplaySafety {
+public fun interface Http3ReplaySafety {
     /** Whether processing [request] twice is harmless. */
-    fun isReplaySafe(request: RequestHead): Boolean
+    public fun isReplaySafe(request: RequestHead): Boolean
 
-    companion object {
+    public companion object {
         /** GET, HEAD and OPTIONS. */
-        val SafeMethods: Http3ReplaySafety = Http3ReplaySafety { it.method in SAFE_METHODS }
+        public val SafeMethods: Http3ReplaySafety = Http3ReplaySafety { it.method in SAFE_METHODS }
 
         private val SAFE_METHODS = setOf(Method.Get, Method.Head, Method.Options)
     }

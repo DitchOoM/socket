@@ -13,6 +13,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.io.Arrival
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -22,9 +23,10 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeout
@@ -36,8 +38,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.http.h3.webtransport.WebTransportSession as ServerSession
-import com.ditchoom.webtransport.WebTransportStream as NeutralStream
 
 /** PeerFinished is the peer's FIN read; a stream the session's end cut answers the session's end. */
 class NativeWebTransportStreamCutTest {
@@ -80,21 +80,21 @@ class NativeWebTransportStreamCutTest {
             options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
             onWebTransport = { offer ->
                 offer.accept {
-                    val session: ServerSession = this
-                    handleStreams {
-                        val stream = this as WebTransportStream
+                    val session = this
+                    acceptEach { arrival ->
+                        val stream = (arrival as Arrival.Confirmed).stream
                         stream.receive.read { readString() }
                         holdBefore?.await()
                         val reply = text("part")
                         try {
-                            stream.send.write(reply, end)
+                            stream.send.write(reply)
+                            if (end == SendEnd.Finish) stream.send.closeWrite()
                         } finally {
                             reply.freeIfNeeded()
                         }
                         holdUntil?.await()
                         if (closesWith != null) {
-                            val made = WebTransportClose.of(closesWith, "cut") as WebTransportCloseOf.Made
-                            session.close(made.close)
+                            session.close(WebTransportAppErrorCode(closesWith), "cut")
                         }
                     }
                 }
@@ -102,14 +102,14 @@ class NativeWebTransportStreamCutTest {
             onRequest = { respond(h3Head(Status.NotFound)) },
         ) { block(port.number) }.getOrElse { fail("server not serving: $it") }
 
-    private suspend fun NeutralStream.sendHi() {
+    private suspend fun WebTransportStream.sendHi() {
         val out = text("hi")
         write(out)
         out.freeIfNeeded()
     }
 
     /** Reads to the stream's end: the text before it, and the end. */
-    private suspend fun NeutralStream.readToEnd(): Pair<String, End> {
+    private suspend fun WebTransportStream.readToEnd(): Pair<String, End> {
         val got = StringBuilder()
         while (true) {
             val read = withTimeout(10.seconds) { read { readString() } }
@@ -141,7 +141,7 @@ class NativeWebTransportStreamCutTest {
                 stream.sendHi()
                 val first = withTimeout(10.seconds) { stream.read { readString() } }.fold({ it }, { fail("expected bytes, got $it") })
                 assertEquals("part", first)
-                session.close(3u, "ours")
+                session.close(WebTransportAppErrorCode(3u), "ours")
                 // Only now may the server's handler return: until then the stream has no FIN, so it is cut by our close.
                 held.complete(Unit)
                 val (_, end) = stream.readToEnd()
@@ -159,8 +159,8 @@ class NativeWebTransportStreamCutTest {
                 val session = sessions.connect("https://localhost:$port/wt", client)
                 val stream = session.openBidiStream()
                 stream.sendHi()
-                val closed = withTimeout(10.seconds) { session.awaitClosed() }
-                assertTrue(session.isClosed, "the close was processed before the first read: $closed")
+                // The close was processed before the first read.
+                assertIs<End.PeerClosed>(withTimeout(10.seconds) { session.awaitEnd() })
                 val (text, end) = stream.readToEnd()
                 assertEquals("part", text)
                 assertIs<End.PeerFinished>(end)

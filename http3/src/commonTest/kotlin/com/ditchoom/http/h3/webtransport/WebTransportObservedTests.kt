@@ -41,7 +41,7 @@ class WebTransportObservedTests {
             val told = ToldFacts()
             val unread = ConnectStreamPeer()
             val rig = serverRig(config = told.config, bidi = listOf(FakeStream(1, unread)))
-            val session = open(rig.admitted(0), Runs { it.openStream() })
+            val session = open(rig.admitted(0), Runs { it.openedBidi() })
             val ended = told.next<SessionEnded>()
             val left = told.next<StreamsLeftUnread>()
             session.end.await()

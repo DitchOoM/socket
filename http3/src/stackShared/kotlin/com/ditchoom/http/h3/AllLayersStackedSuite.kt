@@ -32,10 +32,10 @@ import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.Http2
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.webtransport.WebTransport
-import com.ditchoom.http.h3.webtransport.WebTransportConnect
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.h3.webtransport.withSession
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.Arrived
 import com.ditchoom.io.datagram.DatagramHost
@@ -260,8 +260,8 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                 } finally {
                     response.close()
                 }
-                val session = connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) { }
-                assertIs<WebTransportConnect.Established<*>>(session)
+                val session = withSession(WebTransportRequest(Authority("localhost"), "/wt")) { }
+                session.fold({ }, { fail("no session: $it") })
             }
         }
     }

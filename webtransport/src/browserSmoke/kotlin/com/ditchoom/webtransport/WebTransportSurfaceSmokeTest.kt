@@ -29,9 +29,9 @@ import kotlin.test.assertSame
 class WebTransportSurfaceSmokeTest {
     @Test
     fun connectWebTransport_resolvesOnBrowserTargetsInItsThreeForms() {
-        val plain: suspend ConnectionScope.(Url.Https) -> Outcome<WebTransportSession> = { connectWebTransport(it) }
-        val onOwner: suspend ConnectionScope.(Url.Https) -> Outcome<Unit> = { connectWebTransport(it) { } }
-        val ownOwner: suspend (Url.Https) -> Outcome<Unit> = { connectWebTransport(it) { } }
+        val plain: suspend ConnectionScope.(Url.Https) -> Outcome<WebTransportSession> = { connectWebTransport(BrowserWebTransport(), it) }
+        val onOwner: suspend ConnectionScope.(Url.Https) -> Outcome<Unit> = { connectWebTransport(BrowserWebTransport(), it) { } }
+        val ownOwner: suspend (Url.Https) -> Outcome<Unit> = { connectWebTransport(BrowserWebTransport(), it) { } }
         assertNotNull(plain)
         assertNotNull(onOwner)
         assertNotNull(ownOwner)
@@ -42,7 +42,9 @@ class WebTransportSurfaceSmokeTest {
     fun aConfigWithADialCheckDialsNothing() =
         recordedTest {
             val config = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
-            val failure = connectWebTransport(Url.Https("https://example.test/"), config = config) { }.fold({ error("connected") }, { it })
+            val failure =
+                connectWebTransport(BrowserWebTransport(), Url.Https("https://example.test/"), config = config) { }
+                    .fold({ error("connected") }, { it })
             assertSame(WebTransportFailure.DialCheckNotPossible, assertIs<WebTransportRejected>(failure).failure)
         }
 }

@@ -3,6 +3,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicAppErrorCode
@@ -32,28 +33,32 @@ import kotlin.time.Duration
  * Header values, query values and a peer's text never print unless the config's disclosure shows them; message bodies are
  * never in a fact.
  */
-sealed interface Http3Observed : Observed
+@ExperimentalHttpApi
+public sealed interface Http3Observed : Observed
 
 /** The layer of an HTTP/3 connection's facts: `config.observe(Http3.Warning, logger)`; add `Quic.Warning` for the layer below. */
-object Http3 : Layer<Http3Observed>("Http3", { it is Http3Observed })
+@ExperimentalHttpApi
+public object Http3 : Layer<Http3Observed>("Http3", { it is Http3Observed })
 
 /**
  * This HTTP/3 connection [at] runs on the QUIC connection [on], whose own facts are told [at] that name: told once, as the
  * HTTP/3 connection begins. A QUIC connection nobody named (its config had no observer) is not joined: no fact is told.
  */
+@ExperimentalHttpApi
 @Value
-class Joined internal constructor(
+public class Joined internal constructor(
     override val at: Where.Link,
-    val on: Where.Link,
+    public val on: Where.Link,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = Level.Info
 
-    override fun write(out: FactWriter) = out.put("on", Shown(on.toString()))
+    override fun write(out: FactWriter): Unit = out.put("on", Shown(on.toString()))
 }
 
 /** Which end of the connection a fact is about. */
-enum class H3Role {
+@ExperimentalHttpApi
+public enum class H3Role {
     /** The end that sent the request. */
     Client,
 
@@ -62,12 +67,13 @@ enum class H3Role {
 }
 
 /** The request [at] was started by [role]: the client sent it, or the server received it. */
+@ExperimentalHttpApi
 @Value
-class RequestStarted internal constructor(
+public class RequestStarted internal constructor(
     override val at: Where.Stream,
-    val role: H3Role,
-    val target: Target,
-    val headers: Headers,
+    public val role: H3Role,
+    public val target: Target,
+    public val headers: Headers,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = Level.Info
@@ -80,11 +86,12 @@ class RequestStarted internal constructor(
 }
 
 /** The request [at] was answered with [status], which the server sent and the client received. */
+@ExperimentalHttpApi
 @Value
-class RequestAnswered internal constructor(
+public class RequestAnswered internal constructor(
     override val at: Where.Stream,
-    val role: H3Role,
-    val status: Int,
+    public val role: H3Role,
+    public val status: Int,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = Level.Info
@@ -96,11 +103,12 @@ class RequestAnswered internal constructor(
 }
 
 /** This end reset the stream [at] with [code] (RESET_STREAM, and STOP_SENDING for the direction it reads), because of [why]. */
+@ExperimentalHttpApi
 @Value
-class StreamResetByUs internal constructor(
+public class StreamResetByUs internal constructor(
     override val at: Where.Stream,
-    val code: QuicAppErrorCode,
-    val why: ResetWhy,
+    public val code: QuicAppErrorCode,
+    public val why: ResetWhy,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = if (code.value == Http3ErrorCode.NO_ERROR) Level.Info else Level.Warning
@@ -112,23 +120,25 @@ class StreamResetByUs internal constructor(
 }
 
 /** The peer reset the stream [at] with [code] (RESET_STREAM): what it had sent and not finished is lost. */
+@ExperimentalHttpApi
 @Value
-class StreamResetByPeer internal constructor(
+public class StreamResetByPeer internal constructor(
     override val at: Where.Stream,
-    val code: QuicAppErrorCode,
+    public val code: QuicAppErrorCode,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = if (code.value == Http3ErrorCode.NO_ERROR) Level.Info else Level.Warning
 
-    override fun write(out: FactWriter) = out.putCode("code", code.value)
+    override fun write(out: FactWriter): Unit = out.putCode("code", code.value)
 }
 
 /** This end asked the peer to stop sending on the stream [at] with [code] (STOP_SENDING), because of [why]. */
+@ExperimentalHttpApi
 @Value
-class StreamStoppedByUs internal constructor(
+public class StreamStoppedByUs internal constructor(
     override val at: Where.Stream,
-    val code: QuicAppErrorCode,
-    val why: ResetWhy,
+    public val code: QuicAppErrorCode,
+    public val why: ResetWhy,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = if (code.value == Http3ErrorCode.NO_ERROR) Level.Info else Level.Warning
@@ -140,26 +150,28 @@ class StreamStoppedByUs internal constructor(
 }
 
 /** The peer asked this end to stop sending on the stream [at] with [code] (STOP_SENDING); the write that met it failed. */
+@ExperimentalHttpApi
 @Value
-class StreamStoppedByPeer internal constructor(
+public class StreamStoppedByPeer internal constructor(
     override val at: Where.Stream,
-    val code: QuicAppErrorCode,
+    public val code: QuicAppErrorCode,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = if (code.value == Http3ErrorCode.NO_ERROR) Level.Info else Level.Warning
 
-    override fun write(out: FactWriter) = out.putCode("code", code.value)
+    override fun write(out: FactWriter): Unit = out.putCode("code", code.value)
 }
 
 /**
  * The peer sent GOAWAY: [role] received it, with [id]. A server's GOAWAY names the first request stream it will not
  * process, a client's a push id (RFC 9114 §5.2); a later GOAWAY only lowers it, and the lowest is what is told.
  */
+@ExperimentalHttpApi
 @Value
-class GoAwayReceived internal constructor(
+public class GoAwayReceived internal constructor(
     override val at: Where.Link,
-    val role: H3Role,
-    val id: GoAwayId,
+    public val role: H3Role,
+    public val id: GoAwayId,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = Level.Warning
@@ -171,11 +183,12 @@ class GoAwayReceived internal constructor(
 }
 
 /** The peer's SETTINGS arrived, as [settings] says; the limits and switches in them decide what [role] may send. */
+@ExperimentalHttpApi
 @Value
-class SettingsReceived internal constructor(
+public class SettingsReceived internal constructor(
     override val at: Where.Link,
-    val role: H3Role,
-    val settings: Http3Settings,
+    public val role: H3Role,
+    public val settings: Http3Settings,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = Level.Info
@@ -195,11 +208,12 @@ class SettingsReceived internal constructor(
  * This end closed the connection with [violation]'s code, because the peer broke that rule. Told once, by the end that
  * closes; the peer's own close, if it was the one, is QUIC's end of the connection.
  */
+@ExperimentalHttpApi
 @Value
-class ConnectionAborted internal constructor(
+public class ConnectionAborted internal constructor(
     override val at: Where.Link,
-    val role: H3Role,
-    val violation: Http3Violation,
+    public val role: H3Role,
+    public val violation: Http3Violation,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = Level.Problem
@@ -212,10 +226,11 @@ class ConnectionAborted internal constructor(
 }
 
 /** The request was not sent: it breaks a limit the peer announced, as [violation] says; no stream was opened for it. */
+@ExperimentalHttpApi
 @Value
-class RequestNotSent internal constructor(
+public class RequestNotSent internal constructor(
     override val at: Where.Link,
-    val violation: Http3Violation,
+    public val violation: Http3Violation,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = Level.Warning
@@ -227,32 +242,35 @@ class RequestNotSent internal constructor(
 }
 
 /** The direction of a stream this end opens. */
-enum class StreamDirection {
+@ExperimentalHttpApi
+public enum class StreamDirection {
     Bidirectional,
     Unidirectional,
 }
 
 /** Why a stream could not be opened. */
-sealed interface StreamNotOpened {
+@ExperimentalHttpApi
+public sealed interface StreamNotOpened {
     /**
      * The open's deadline passed before the stream could be opened. All that is known is that the wait ended; the peer's limit
      * on streams may be why, and nothing here says it was.
      */
-    data object OpenDeadlinePassed : StreamNotOpened
+    public data object OpenDeadlinePassed : StreamNotOpened
 
     /** The connection ended first, as [end] says. */
     @Value
-    class ConnectionEnded(
-        val end: QuicConnectionEnd,
+    public class ConnectionEnded(
+        public val end: QuicConnectionEnd,
     ) : StreamNotOpened
 }
 
 /** A [direction] stream could not be opened, for [why]. */
+@ExperimentalHttpApi
 @Value
-class StreamOpenFailed internal constructor(
+public class StreamOpenFailed internal constructor(
     override val at: Where.Link,
-    val direction: StreamDirection,
-    val why: StreamNotOpened,
+    public val direction: StreamDirection,
+    public val why: StreamNotOpened,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = Level.Warning
@@ -267,7 +285,8 @@ class StreamOpenFailed internal constructor(
 }
 
 /** What a connection waits for when the wait is a real one. */
-enum class WaitingFor {
+@ExperimentalHttpApi
+public enum class WaitingFor {
     /** The peer's SETTINGS, which have not arrived. */
     PeerSettings,
 
@@ -279,11 +298,12 @@ enum class WaitingFor {
 }
 
 /** [at] waits for [waitingFor], for at most [within]; a wait that is over at once is not told. */
+@ExperimentalHttpApi
 @Value
-class Waiting internal constructor(
+public class Waiting internal constructor(
     override val at: Where,
-    val waitingFor: WaitingFor,
-    val within: Duration,
+    public val waitingFor: WaitingFor,
+    public val within: Duration,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = Level.Info
@@ -295,15 +315,16 @@ class Waiting internal constructor(
 }
 
 /** A field section on the stream [at] cannot be decoded until the peer's encoder has sent insertions up to [requiredInsertCount]. */
+@ExperimentalHttpApi
 @Value
-class HeadersBlocked internal constructor(
+public class HeadersBlocked internal constructor(
     override val at: Where.Stream,
-    val requiredInsertCount: Long,
+    public val requiredInsertCount: Long,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = Level.Info
 
-    override fun write(out: FactWriter) = out.put("requiredInsertCount", requiredInsertCount)
+    override fun write(out: FactWriter): Unit = out.put("requiredInsertCount", requiredInsertCount)
 }
 
 /**
@@ -311,11 +332,12 @@ class HeadersBlocked internal constructor(
  * §2.1.1), as many as this end remembers: until it lets some go, headers are sent with the static table alone, which costs bytes and is no
  * error. Told once a connection, when that first happens.
  */
+@ExperimentalHttpApi
 @Value
-class FieldSectionsUnanswered internal constructor(
+public class FieldSectionsUnanswered internal constructor(
     override val at: Where.Link,
-    val role: H3Role,
-    val sections: Int,
+    public val role: H3Role,
+    public val sections: Int,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = Level.Warning
@@ -330,9 +352,10 @@ class FieldSectionsUnanswered internal constructor(
  * What a GOAWAY names (RFC 9114 §5.2): the first request stream a server will not process, or a push id a client will not
  * accept. A varint, kept apart from the other numbers a fact carries.
  */
+@ExperimentalHttpApi
 @JvmInline
-value class GoAwayId(
-    val value: Long,
+public value class GoAwayId(
+    public val value: Long,
 ) {
     override fun toString(): String = value.toString()
 }

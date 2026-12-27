@@ -1,9 +1,12 @@
 package com.ditchoom.webtransport
 
+import com.ditchoom.io.ExperimentalIoApi
+
 /**
  * Where a WebTransport stream's bytes stand, in the words every protocol shares (see `Delivery`): as a QUIC stream, since the stream is one.
  * [Acked] is the peer's QUIC acknowledging the bytes, not its application reading them.
  */
+@ExperimentalIoApi
 sealed interface WebTransportStreamDelivery {
     /** [Queued] or [Sent]. */
     sealed interface Pending : WebTransportStreamDelivery

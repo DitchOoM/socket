@@ -149,9 +149,8 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.request
 import com.ditchoom.http.h3.client.connectHttp3
-import com.ditchoom.http.h3.webtransport.WebTransportLimits
-import com.ditchoom.http.h3.webtransport.WebTransportRequest
-import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.h3.webtransport.Http3WebTransport
+import com.ditchoom.webtransport.connectWebTransport
 
 // HTTP/3 client request/response
 connectHttp3(Quiche, Origin.Https("example.com", 443)) {
@@ -160,13 +159,10 @@ connectHttp3(Quiche, Origin.Https("example.com", 443)) {
     }
 }
 
-// WebTransport session with its own multiplexed streams + datagrams
-connectHttp3(Quiche, Origin.Https("example.com", 443), webTransport = WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))) {
-    connectWebTransport(WebTransportRequest(authority = Authority("example.com"), path = "/wt")) { // this: WebTransportSession
-        openStream {
-            write(Ping(1), PingEncoder, SendEnd.Finish)
-        }
-    }
+// WebTransport session with its own multiplexed streams + datagrams; the same call in a browser, with its engine
+connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt")) { // this: WebTransportSession
+    datagrams.send("ping".toReadBuffer())
+    acceptEach { arrival -> (arrival as Arrival.Confirmed).stream.readEach { readInto(out) } }
 }
 ```
 

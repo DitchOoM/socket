@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 
 /**
@@ -10,6 +11,7 @@ import com.ditchoom.http.InternalHttpApi
  *
  * Counts what was sent, in the order it was sent: one caller at a time, from before an instruction's send to after it.
  */
+@ExperimentalHttpApi
 @InternalHttpApi
 public class QpackAcknowledgments {
     private var told = InsertCount.ZERO

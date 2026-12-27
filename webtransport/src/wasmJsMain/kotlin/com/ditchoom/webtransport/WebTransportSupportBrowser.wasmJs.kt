@@ -2,9 +2,11 @@
 
 package com.ditchoom.webtransport
 
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.PlatformDetail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.await
+import kotlinx.coroutines.awaitCancellation
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
 
@@ -12,7 +14,8 @@ import kotlin.js.JsAny
 internal actual suspend fun openBrowserSession(
     url: String,
     options: WebTransportOptions,
-): WebTransportSession {
+    pooling: BrowserPooling,
+): Outcome<WebTransportSession> {
     // W3C WebTransport serverCertificateHashes: [{ algorithm, value: BufferSource }]. The browser
     // treats these as the sole trust check (no chain validation). Each value is copied to a fresh
     // Uint8Array at the wasm/JS boundary; toJsUint8Array does not advance the source buffer.
@@ -20,15 +23,25 @@ internal actual suspend fun openBrowserSession(
     for (hash in options.serverCertificateHashes) {
         jsPushCertHash(certHashes, hash.algorithm, hash.value.toJsUint8Array(hash.value.remaining()))
     }
-    val wt = createWebTransport(url, makeWtInit(options.allowPooling, certHashes))
-    try {
-        wt.ready.await()
+    val protocols = jsNewArray()
+    for (name in options.subprotocols) jsPushString(protocols, name)
+    return try {
+        // The constructor throws too: for options it does not take, and in a browser that has none.
+        val wt = createWebTransport(url, makeWtInit(pooling == BrowserPooling.Shared, certHashes, protocols))
+        try {
+            wt.ready.await<JsAny?>()
+        } catch (left: CancellationException) {
+            // Nobody waits for it any more: the browser ends the connect.
+            wt.close(makeCloseInfo(0, ""))
+            throw left
+        }
+        Outcome.ok(BrowserWebTransportSession(wt, url))
     } catch (c: CancellationException) {
         throw c
     } catch (t: Throwable) {
-        throw WebTransportException(WebTransportFailure.PlatformFailed(PlatformDetail.Text("connect to $url failed: ${t.message}")), t)
+        val said = PlatformDetail.Text("connect to $url failed: ${t.message}")
+        Outcome.failed(WebTransportRejected(WebTransportFailure.PlatformFailed(said)))
     }
-    return BrowserWebTransportSession(wt, url)
 }
 
 internal fun BrowserWebTransportSession(
@@ -44,9 +57,20 @@ private class WasmPage(
 
     override val uni = incoming({ wt.incomingUnidirectionalStreams }) { WasmReader(it.unsafeCast<ReadableStreamJs>().getReader()) }
 
-    override suspend fun closed(): WebTransportCloseInfo {
+    override val subprotocol: WebTransportSubprotocol
+        get() {
+            val chosen = wt.protocol
+            return if (chosen.isNullOrEmpty()) WebTransportSubprotocol.None else WebTransportSubprotocol.Chosen(chosen)
+        }
+
+    override suspend fun closed(): BrowserClosed {
         val closed = wt.closed.await<WebTransportCloseInfoJs>()
-        return WebTransportCloseInfo(closed.closeCode.toUInt(), closed.reason)
+        return BrowserClosed(closed.closeCode.toUInt(), closed.reason)
+    }
+
+    override suspend fun draining() {
+        val draining = wt.draining ?: awaitCancellation()
+        draining.await<JsAny?>()
     }
 
     override suspend fun openBidi(): BrowserBidi = wt.createBidirectionalStream().await<WebTransportBidirectionalStreamJs>().asBidi()

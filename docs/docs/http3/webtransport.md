@@ -5,88 +5,99 @@ title: WebTransport
 
 # WebTransport
 
-WebTransport (RFC 9220 + draft-ietf-webtrans-http3) runs bidirectional sessions over an HTTP/3
-connection. A session is established with an Extended CONNECT and then multiplexes its own streams
-and datagrams — think of it as a browser-friendly, multiplexed alternative to WebSocket built on
-QUIC.
+WebTransport (RFC 9220 + draft-ietf-webtrans-http3) runs sessions over an HTTP/3 connection. A session has its own streams, in both
+directions, and its own datagrams: a multiplexed alternative to WebSocket on QUIC, which a browser's page speaks too.
 
-Enable it on both ends with `WebTransportUse.On()`. `WebTransportLimits.sessions` is how many peer-initiated
-sessions you'll accept:
+There is one model of it, in the `webtransport` module (`com.ditchoom.webtransport`), for a client, for a server and for a browser's page.
+What differs is the engine: `http3` brings one over QUIC, and a browser has its own.
 
-```kotlin
-val use = WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))
-```
+## A client
 
-## Establishing a Session
-
-A session is a scope. The **client** calls `connectWebTransport` with the request and a block; the session is the block's
-receiver, and it is closed when the block ends (cleanly after a return). The call answers the block's value, or why no
-session was established, in which case the block did not run:
+`connectWebTransport` takes an engine and a URL, in the three forms every dial here has. The block form closes the session when its block ends:
 
 ```kotlin
-import com.ditchoom.http.Authority
-import com.ditchoom.http.h3.client.connectHttp3
-import com.ditchoom.http.h3.webtransport.WebTransportRequest
-import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.h3.webtransport.Http3WebTransport
+import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.connectWebTransport
 
-connectHttp3(Quiche, Origin.Https("example.com", 443), webTransport = WebTransportUse.On()) {
-    val connected =
-        connectWebTransport(WebTransportRequest(authority = Authority("example.com"), path = "/wt")) {
-            // this: WebTransportSession
-            openStream {
-                write(Ping(1), PingEncoder, SendEnd.Finish)
-                readEach { process(readString()) }
-            }
-            datagrams.send(Ping(2), PingEncoder)
+connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt")) { // this: WebTransportSession
+    when (val opened = open()) {
+        is StreamOpen.Opened -> {
+            val stream = opened.stream
+            stream.write { writeText("ping") }
+            stream.closeWrite()
+            stream.readEach { println(readString()) }
         }
-}
+        is StreamOpen.NotOpened -> println("no stream: $opened")
+    }
+    close(WebTransportAppErrorCode(7u), "done")
+}.fold({ }, { println("no session: $it") })
 ```
 
-The server has 15 seconds in all to answer the CONNECT; past it the call answers `DeadlinePassed`. `WebTransportRequest(..., answerWait = ...)`
-takes another wait, `Deadline.UntilClosed` none.
+A failure of WebTransport's own is a `WebTransportRejected`, whose `failure` says which (`ConnectRejected(status)`, `PeerDoesNotSupport`,
+`SessionLimitReached`, ...). The others are the dial's: `Unreachable`, `Untrusted` and so on.
 
-To dial a session from a URL, `connectWebTransport(engine, url)` opens one on an owner, in the same three forms as `connectTcp` and
-`connectQuic`. It is in `http3` (it brings up an HTTP/3 connection on the owner and a session on it), and answers the neutral
-`WebTransportSession` of the `webtransport` module. The browser dial is `webtransport`'s own, `connectWebTransport(url)`, on the
-platform's `WebTransport`:
+On an owner, a session lives until a side ends it or the owner does:
 
 ```kotlin
-import com.ditchoom.http.h3.webtransport.connectWebTransport
+import com.ditchoom.http.h3.webtransport.Http3WebTransport
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.webtransport.connectWebTransport
 
 suspend fun hello() =
     connectionScope {
-        // The session, and the HTTP/3 connection under it, belong to this owner and end with it.
-        val session = connectWebTransport(Quiche, Url.Https("https://example.com/wt"))
-        // The block form ends the session, and its connection, when the block ends.
-        connectWebTransport(Quiche, Url.Https("https://example.com/wt")) { close(7u, "done") }
+        val session = connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt")).orReturn { return@connectionScope }
+        session.datagrams.send("ping".toReadBuffer())
+        println(session.awaitEnd())
     }
 ```
 
-The neutral session is the io streams' own shape: `BidiStreams<WebTransportStream>` and `UniStreams<WebTransportSendStream,
-WebTransportReceiveStream>`. A stream opens with `open()` (`openUni()`), answering a `StreamOpen`, and the peer's streams come to
-`acceptEach { }` (`acceptUniEach { }`), each living as long as its block; none is ever `Arrival.Early`, because a session exists only
-after its CONNECT was answered. `closeWrite()` is the FIN, `reset(code)` and `stop(code)` carry a `WebTransportAppErrorCode`, the
-`unsigned long` of the browser's `WebTransportError.streamErrorCode`, and a peer's own come back as `End.PeerReset(code)`:
+In a browser the call is the same and the engine is `BrowserWebTransport()`. An app for several platforms chooses the engine in one place
+and shares everything after it.
 
-```kotlin given="session: com.ditchoom.webtransport.WebTransportSession"
-import com.ditchoom.io.StreamOpen
-import com.ditchoom.io.readEach
-import com.ditchoom.io.write
+What only a native client can say is `Http3WebTransportOptions`: QUIC's options, extra request headers, how long the server may take to
+answer (15 seconds by default). What every client can say is `WebTransportOptions`: the subprotocols it offers and pinned certificate hashes.
 
-when (val opened = session.open()) {
-    is StreamOpen.Opened -> {
-        val stream = opened.stream
-        stream.write { writeText("ping") }
-        stream.closeWrite()
-        stream.readEach { println(readString()) }
+## A server
+
+A server gets each session a client asks for as a `WebTransportOffer` and answers it: `accept { }` runs a block with the session, `refuse(status)`
+answers a 4xx or 5xx. The offer says the path, the `origin` of the page that asks and the subprotocols it offers.
+Check the origin when only your own pages may connect: a browser lets any page dial.
+
+`serveWebTransport` serves nothing else. It takes a QUIC listener and not a port, so it also serves a listener that has no
+port of its own, one a relay hands out:
+
+```kotlin
+import com.ditchoom.http.Status
+import com.ditchoom.http.h3.Http3Alpn
+import com.ditchoom.http.h3.server.forWebTransportServer
+import com.ditchoom.http.h3.server.serveWebTransport
+import com.ditchoom.webtransport.WebTransportOrigin
+
+bindQuic(
+    Quiche,
+    at = BindTo.Ephemeral,
+    alpn = Alpn(Http3Alpn),
+    tls = QuicTlsConfig.of("cert.pem", "key.pem"),
+    options = QuicOptions.Default.forWebTransportServer(),
+) {
+    serveWebTransport { offer ->
+        val ours = offer.origin == WebTransportOrigin.Present("https://example.com")
+        if (offer.path == "/wt" && ours) {
+            offer.accept { // this: WebTransportServerSession
+                acceptEach { arrival ->
+                    val stream = (arrival as Arrival.Confirmed).stream
+                    stream.readEach { println(readString()) }
+                }
+            }
+        } else {
+            offer.refuse(Status.Forbidden)
+        }
     }
-    is StreamOpen.NotOpened -> println("no stream: $opened")
 }
 ```
 
-The **server** supplies an `onWebTransport` handler that receives each CONNECT as a `WebTransportOffer`. `accept` answers 2xx
-and runs a block with the session as its receiver; `reject(status)` refuses:
+A server that answers HTTP/3 requests on the same port is `bindHttp3` with an `onWebTransport`, which gets the same offers:
 
 ```kotlin
 import com.ditchoom.http.HttpVersion
@@ -94,6 +105,7 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.sansio.Fields
 
@@ -101,24 +113,17 @@ bindHttp3(
     Quiche,
     tls = QuicTlsConfig.of("cert.pem", "key.pem"),
     at = BindTo.Ephemeral,
-    options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
-    onWebTransport = { offer ->
-        if (offer.path == "/wt") {
-            offer.accept {
-                // this: WebTransportSession
-                handleStreams { /* this: WebTransportIncomingStream */ }
-            }
-        } else {
-            offer.reject(Status.NotFound)
-        }
-    },
-    onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) }, // non-WebTransport requests
+    options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))),
+    onWebTransport = { offer -> offer.accept { awaitEnd() } },
+    onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },
 ) {
     awaitCancellation()
 }
 ```
 
-## Serving Browsers Without a CA
+`WebTransportLimits` is what one connection carries: `sessions` is how many at once, one by default.
+
+## Serving browsers without a CA
 
 A browser can reach a server with no DNS name and no CA-issued certificate through
 `serverCertificateHashes`, provided the certificate is ECDSA P-256 and valid for at most 14 days.
@@ -130,7 +135,6 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.sansio.Fields
@@ -142,7 +146,7 @@ when (val certificates = Quiche.peerCertificates) {
             Quiche,
             certificate = certificate,
             at = BindTo.Ephemeral,
-            options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))),
+            options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
             onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },
         ) {
@@ -160,103 +164,58 @@ while the server binds, as owner-only files that are deleted as soon as the bind
 
 ## Streams
 
-A session opens streams as raw QUIC does, but scoped to the session, and a stream is the scope of its block, as a QUIC stream
-is. `openStream { }` runs its block with a `WebTransportStream` as the receiver: every send and read verb is called on it. When
-the block returns, a sending direction still open is finished and a receiving one not read to its end is stopped; when it
-throws, both are reset. A unidirectional stream is only its side: `openSendStream { }` gives a `WebTransportSendStream`.
+A session is the io streams' own shape. `open()` and `openUni()` answer a `StreamOpen`, whose stream is yours until its both
+directions ended, and the peer's streams come to `acceptEach { }` and `acceptUniEach { }`, each living as long as its block. None is ever
+`Arrival.Early`: a session exists only after its request was answered. A stream reads and writes with the verbs of every stream here
+(`write`, `read`, `readEach`, `closeWrite`), so code over `ByteIn` and `ByteOut` takes one as it is.
 
-```kotlin given="connection: Http3Connection, request: WebTransportRequest, out: WriteBuffer"
-import com.ditchoom.http.h3.client.Http3Connection
-import com.ditchoom.http.h3.webtransport.WebTransportRequest
+Reads lend the stream's bytes: they are valid only while the block runs, and a use after it throws. `Lent.copy()` keeps what must outlive the block.
 
-connection.connectWebTransport(request) {
-    openStream {
-        write(Ping(1), PingEncoder, SendEnd.Finish)   // the stream's header goes in front of this first write
-        readEach { readInto(out) }                    // this: Lent, the stream's own bytes
-    }
-    openSendStream { write(Ping(2), PingEncoder, SendEnd.Finish) }
-}
-```
-
-Reads lend the stream's bytes guarded, as every read here does: they are valid only while the block runs, and a use after it,
-a later read's included, throws `LentAfterScope`. `Lent.copy()` keeps what must outlive the block. A decoded message
-(`read(decoder, framing, maxFrameBytes) { message -> }`) is the user's own value, so it stays a lambda parameter. A stream answers in WebTransport's own
-types (`WebTransportWrite`, `WebTransportRead`), which name the session's end where a QUIC stream names the connection's;
-none is an exception.
-
-The peer's streams come to `handleStreams { }`, which runs its handler once for each, on the connection's handler lane, with
-the stream as the receiver (`when (this) { is WebTransportStream -> ...; is WebTransportReceiveStream -> ... }`). It answers once
-the session has ended and every handler has returned:
-
-```kotlin given="session: WebTransportSession"
-import com.ditchoom.http.h3.webtransport.WebTransportSession
-import com.ditchoom.http.h3.webtransport.WebTransportStream
-import com.ditchoom.http.h3.webtransport.readEach
-
-session.handleStreams {
-    if (this is WebTransportStream) {
-        val text = StringBuilder()
-        receive.readEach { text.append(readString()) }
-        val reply = "echo:$text".toReadBuffer()
-        try {
-            write(reply, SendEnd.Finish)
-        } finally {
-            reply.freeIfNeeded()
-        }
-    }
-}
-```
-
-To abort a stream, `reset(code)` (send direction) or `stop(code)` (receive direction); the WebTransport application code is
-mapped into the HTTP/3 error-code space per draft section 4.3.
+`reset(code)` ends the sending direction and `stop(code)` the receiving one. The code is a `WebTransportAppErrorCode`, the
+browser's `WebTransportError.streamErrorCode`; it is mapped into HTTP/3's code space as the draft's section 4.4 says, and a peer's own comes
+back as `End.PeerReset(code)`. A stream cut because its session ended reads as the session's end, never as a finished stream; the bytes that had
+arrived before a clean close stay readable.
 
 ## Datagrams
 
-A session sends and receives unreliable datagrams (RFC 9297), provided QUIC datagrams are enabled on the underlying
-connection. A session needs the peer's QUIC `max_datagram_frame_size` above zero (RFC 9221 section 3), its HTTP/3 `SETTINGS_H3_DATAGRAM`
-(RFC 9297 section 2.1.1) and a WebTransport setting, and a connection whose peer lacks one refuses the session
-(`WebTransportRefusal.PeerLacks`), so a session you hold carries datagrams. Both the HTTP/3 session's and the neutral `WebTransportSession`'s
-(`com.ditchoom.webtransport`) `datagrams` is the endpoint itself, a `Datagrams.OnePeer` like a QUIC connection's `Negotiated.datagrams`
-and a UDP socket's; a session has no `NotNegotiated` case to read, because it cannot exist without datagrams. On the endpoint, `send(...)` never
-suspends and answers `DatagramSend.Sent` or `DatagramSend.Dropped` (`Full`, `TooBig`, `Closed`), and `datagrams.close()` ends the
-datagram flow only (the session and its streams go on). How received datagrams reach the application is chosen per session:
-`Queued` (the default; copied into a bounded ring, read with `receive` or `receiveEach`) or `Direct` (lent to a receiver on
-the connection's reader, with no copy and no suspension). Either way the datagram's bytes are lent guarded: valid only
-while the block runs.
+`session.datagrams` sends and receives unreliable datagrams (RFC 9297), as a `Datagrams.OnePeer` like a UDP socket's. A session cannot exist
+without them: a connection whose peer did not agree to datagrams answers `PeerDoesNotSupport`. `send(...)` never suspends and answers
+`DatagramSend.Sent` or why it dropped the datagram (`Full`, `TooBig`, `Closed`). What is received waits in a bounded ring, and its bytes are lent
+while the block runs:
 
-```kotlin given="connection: Http3Connection, request: WebTransportRequest"
-import com.ditchoom.http.Authority
-import com.ditchoom.http.h3.webtransport.SessionDatagrams
-import com.ditchoom.http.h3.webtransport.WebTransportDatagramDelivery
-import com.ditchoom.http.h3.webtransport.WebTransportDatagramReceiver
-import com.ditchoom.http.h3.webtransport.WebTransportRequest
+```kotlin given="session: WebTransportSession"
 import com.ditchoom.io.datagram.receiveEach
+import com.ditchoom.webtransport.WebTransportSession
 
-connection.connectWebTransport(request) {
-    datagrams.send(Ping(1), PingEncoder)
-    (datagrams as SessionDatagrams.Queued).receiveEach { println(it.payload.readInt()) }   // it: ReceivedDatagram
-}
-
-// Lent to a receiver, on the connection's reader:
-val direct = WebTransportRequest(Authority("example.com"), "/wt", datagrams = WebTransportDatagramDelivery.Direct(WebTransportDatagramReceiver { println(readInt()) }))
+session.datagrams.send("ping".toReadBuffer())
+session.datagrams.receiveEach { println(it.payload.readInt()) }
 ```
 
-## Draining and Closing
+`datagrams.close()` ends the datagrams only; the session and its streams go on.
 
-Two distinct lifecycle signals:
+## How a session ends
 
-- **Drain** (`drain()`, draft section 5) asks the peer to *stop opening new streams* while keeping the session open so in-flight
-  work finishes. The peer observes it with `awaitDrain()`, which also returns if the session ends first.
-- **Close** (`close(WebTransportClose)`) ends the session with an application code and reason (WT_CLOSE_SESSION capsule + FIN).
-  `awaitEnd()` suspends until the session ends and answers how, as a `WebTransportSessionEnd`.
+A session ends once and says so once: `awaitEnd()` answers an `End`, and `close(code, reason)` answers how the session really ended, which may be the
+peer's close that was faster.
 
-```kotlin given="connection: Http3Connection, request: WebTransportRequest"
-import com.ditchoom.http.h3.webtransport.WebTransportClose
+| `End` | What happened |
+|---|---|
+| `PeerClosed(code, reason)` | the peer closed the session, with its code and reason |
+| `WeClosed(code, reason)` | this side did |
+| `PeerReset(code)` | the peer cut the session without a close |
+| `Violated` | the peer broke the protocol |
+| `Lost`, or the connection's own end | the connection under the session is gone |
 
-connection.connectWebTransport(request) {
-    drain()                                   // tell the peer to stop opening streams, let in-flight work finish
-    close(WebTransportClose.Clean)
-}
+A lost connection never looks like a clean close. A browser tells less: there a lost connection is `Lost` without a cause.
+
+A server that wants a session to wind down calls `drain()`: the peer's `awaitDrain()` returns, it opens nothing new, and what runs goes on until a side closes.
+A client does the same by ending the session's owner gracefully. `awaitDrain()` fails with the session's end if that comes first.
+
+```kotlin given="session: WebTransportServerSession"
+import com.ditchoom.webtransport.WebTransportServerSession
+
+session.drain()                    // the client opens nothing new
+println(session.awaitEnd())        // and closes when it is done
 ```
 
 ### Sessions belong to their connection
@@ -266,6 +225,29 @@ or a server's `stopAccepting()`), every session on it is asked to wind down with
 session. The sessions go on until the app ends them, within the limit; the end waits for them. A session still open at the limit, or
 cut by an immediate end, is listed in the `ShutdownReport` as a `WebTransportUnfinished`: the sessions (by their CONNECT stream) with
 the streams that still owed the peer bytes, and the datagrams that never left. A connection whose sessions all ended is not listed.
+
+## Several sessions on one connection
+
+`Http3WebTransport` gives each session a connection of its own. An app that holds an HTTP/3 connection opens sessions on it
+through the connection's own engine. This is HTTP/3's direct API, which is `@ExperimentalHttpApi`:
+
+```kotlin
+import com.ditchoom.http.h3.client.connectHttp3
+import com.ditchoom.http.h3.webtransport.WebTransportLimits
+import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.h3.webtransport.webTransportEngine
+import com.ditchoom.webtransport.connectWebTransport
+
+connectHttp3(
+    Quiche,
+    Origin.Https("example.com", 443),
+    webTransport = WebTransportUse.On(WebTransportLimits.Default.withSessions(4u)),
+) {
+    val engine = webTransportEngine()
+    connectWebTransport(engine, Url.Https("https://example.com/chat")) { awaitEnd() }
+    connectWebTransport(engine, Url.Https("https://example.com/files")) { awaitEnd() }
+}
+```
 
 ## Next Steps
 

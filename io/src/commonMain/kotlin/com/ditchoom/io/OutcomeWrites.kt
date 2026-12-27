@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.chunk.CallBound
 import com.ditchoom.io.chunk.MessageTurn
+import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.Failure
@@ -20,8 +21,8 @@ import kotlin.time.Duration
  * file, an in-memory sink. [write] takes every remaining byte of the buffer or answers why not. One caller's sends land in
  * the order it made them, and two callers wait for each other, never interleave, as on a socket.
  *
- * A send never completes at once (a file takes its bytes on a call that suspends), so [now] answers not-now and
- * [ChunkedSends] waits for [write]. It is also the sink's [ThrownFailures]: the failure [write] answered is the one the send
+ * A sink that can take bytes without waiting says so ([OneByOne.takeNow]); any other (a file takes its bytes on a call that suspends) has
+ * [ChunkedSends] wait for [write]. It is also the sink's [ThrownFailures]: the failure [write] answered is the one the send
  * ends with; anything else thrown is a bug and is thrown on.
  */
 internal class OutcomeWrites(
@@ -30,6 +31,17 @@ internal class OutcomeWrites(
 ) : WriteRoute,
     ThrownFailures {
     private val turn = MessageTurn()
+
+    override fun now(bytes: ReadBuffer): Any = atOnce(bytes)
+
+    override fun atOnce(bytes: ReadBuffer): Any {
+        if (!turn.tryTake()) return NotNow
+        try {
+            return if (sink.takeNow(bytes)) Unit else NotNow
+        } finally {
+            turn.give()
+        }
+    }
 
     override suspend fun write(
         bytes: ReadBuffer,
@@ -67,6 +79,9 @@ internal class OutcomeWrites(
 
 /** What [OutcomeWrites] writes to, in its turn. */
 internal interface OneByOne {
+    /** Takes every remaining byte of [bytes] without waiting and moves past them, or takes none and answers false: [take] says why, or waits. */
+    fun takeNow(bytes: ReadBuffer): Boolean = false
+
     suspend fun take(
         bytes: ReadBuffer,
         deadline: Duration,
@@ -107,7 +122,8 @@ fun ScopedSends(take: suspend (ReadBuffer, Duration) -> Outcome<Unit>): OneByOne
 /**
  * The scoped sends of a stream that takes a buffer at a time ([take]), whose staging and codec writes take memory from [memoryOf], read at the
  * first one: the link's own factory (`TransportConfig.bufferFactory`), never a private allocator. A write of several buffers that stopped after
- * some of them runs [cut], which must end the direction with no clean end.
+ * some of them runs [cut], which must end the direction with no clean end. [takeNow] is [take] for a stream that can take the bytes without
+ * waiting: all of them, moved past, or none and false.
  */
 @Suppress("ktlint:standard:function-naming")
 @InternalIoApi
@@ -115,12 +131,15 @@ fun ScopedSends(
     memoryOf: () -> BufferFactory,
     clock: Clock,
     cut: () -> Unit,
+    takeNow: (ReadBuffer) -> Boolean = { false },
     take: suspend (ReadBuffer, Duration) -> Outcome<Unit>,
 ): OneByOneSends =
     OneByOneSends(
         OutcomeWrites(
             clock,
             object : OneByOne {
+                override fun takeNow(bytes: ReadBuffer): Boolean = takeNow.invoke(bytes)
+
                 override suspend fun take(
                     bytes: ReadBuffer,
                     deadline: Duration,

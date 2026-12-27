@@ -1,0 +1,93 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+
+package com.ditchoom.webtransport
+
+import com.ditchoom.http.Url
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.Value
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.sansio.Where
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Dialling
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Owned
+import com.ditchoom.transport.OwnedEnd
+import com.ditchoom.transport.TransportConfig
+import kotlin.time.Duration
+
+/** Whether a browser may put a session on an HTTP/3 connection it has already (the constructor's `allowPooling`). */
+@ExperimentalIoApi
+enum class BrowserPooling {
+    /** A connection of its own, the browser's default. */
+    Dedicated,
+
+    /** The browser may share one. A session with pinned certificate hashes gets its own all the same: no browser pools those. */
+    Shared,
+}
+
+/**
+ * The page's own `WebTransport`, for [connectWebTransport]: the browser does HTTP/3 and decides by itself when its connect gives up, so
+ * [TransportConfig.connectTimeout] bounds nothing here. It never says which address it is about to dial, so a config with a
+ * [com.ditchoom.transport.DialCheck] dials nothing and answers [WebTransportFailure.DialCheckNotPossible].
+ */
+@ExperimentalIoApi
+@Value
+class BrowserWebTransport(
+    /** Whether the browser may share a connection between sessions. */
+    val pooling: BrowserPooling = BrowserPooling.Dedicated,
+) : WebTransportEngine {
+    @InternalSocketApi
+    override suspend fun dial(
+        owner: ConnectionScope,
+        url: Url.Https,
+        options: WebTransportOptions,
+        config: TransportConfig,
+        onThrow: OnThrow,
+    ): Outcome<DialedWebTransport> {
+        if (config.dialling is Dialling.Checked) return Outcome.failed(WebTransportRejected(WebTransportFailure.DialCheckNotPossible))
+        owner.refusal()?.let { return Outcome.failed(it) }
+        val pooled = if (options.serverCertificateHashes.isEmpty()) pooling else BrowserPooling.Dedicated
+        return openBrowserSession(url.toString(), options, pooled).fold(
+            { session ->
+                // A page can end a session with a close only.
+                owner.holds(session, OwnedBrowserSession(session, LinkNames.next("webtransport"), onThrow)) { session.close() }
+            },
+            { Outcome.failed(it) },
+        )
+    }
+}
+
+/** The platform's own `WebTransport` connected to [url], as the neutral session, or a [WebTransportRejected]; the leaf source set's. */
+internal expect suspend fun openBrowserSession(
+    url: String,
+    options: WebTransportOptions,
+    pooling: BrowserPooling,
+): Outcome<WebTransportSession>
+
+/** A browser session as its owner holds it: ending it closes the `WebTransport`. A page has no way to ask for a drain first. */
+private class OwnedBrowserSession(
+    private val session: WebTransportSession,
+    override val at: Where.Link,
+    override val onThrow: OnThrow,
+) : Owned {
+    override suspend fun endGracefully(
+        by: ScopeEnd,
+        within: Duration,
+    ): OwnedEnd {
+        session.close()
+        return OwnedEnd.Clean
+    }
+
+    override suspend fun endImmediately(
+        by: ScopeEnd,
+        why: UnfinishedWhy,
+    ): OwnedEnd {
+        session.close()
+        return OwnedEnd.Clean
+    }
+}

@@ -85,6 +85,11 @@ class Http3ViolationRulesTest {
             is Http3Violation.WebTransportH3.WebTransportEnabledOutOfRange -> "Http3/WebTransportH3/WebTransportEnabledOutOfRange"
             Http3Violation.WebTransportH3.WebTransportCloseCapsuleTooShort -> "Http3/WebTransportH3/WebTransportCloseCapsuleTooShort"
             is Http3Violation.WebTransportH3.WebTransportCloseReasonNotUtf8 -> "Http3/WebTransportH3/WebTransportCloseReasonNotUtf8"
+            is Http3Violation.WebTransportH3.WebTransportCloseReasonTooLong -> "Http3/WebTransportH3/WebTransportCloseReasonTooLong"
+            is Http3Violation.WebTransportH3.WebTransportDrainNotEmpty -> "Http3/WebTransportH3/WebTransportDrainNotEmpty"
+            is Http3Violation.WebTransportH3.WebTransportCapsuleProhibited -> "Http3/WebTransportH3/WebTransportCapsuleProhibited"
+            Http3Violation.WebTransportH3.WebTransportBytesAfterClose -> "Http3/WebTransportH3/WebTransportBytesAfterClose"
+            is Http3Violation.WebTransportH3.WebTransportCapsuleTruncated -> "Http3/WebTransportH3/WebTransportCapsuleTruncated"
             Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace -> "Http3/WebTransportH3/WebTransportStreamSignalOutOfPlace"
             is Http3Violation.WebTransportH3.WebTransportSessionIdInvalid -> "Http3/WebTransportH3/WebTransportSessionIdInvalid"
             is Http3Violation.WebTransportH3.ServerBidiStreamNotWebTransport -> "Http3/WebTransportH3/ServerBidiStreamNotWebTransport"
@@ -221,6 +226,31 @@ class Http3ViolationRulesTest {
                 "draft-ietf-webtrans-http3-17 section 6",
             ),
             Pin(
+                Http3Violation.WebTransportH3.WebTransportCloseReasonTooLong(1.bytes),
+                "H3_MESSAGE_ERROR",
+                "draft-ietf-webtrans-http3-17 section 6",
+            ),
+            Pin(
+                Http3Violation.WebTransportH3.WebTransportDrainNotEmpty(1.bytes),
+                "H3_MESSAGE_ERROR",
+                "RFC 9297 section 3.3",
+            ),
+            Pin(
+                Http3Violation.WebTransportH3.WebTransportCapsuleProhibited(1L),
+                "H3_MESSAGE_ERROR",
+                "draft-ietf-webtrans-http3-17 section 5.4",
+            ),
+            Pin(
+                Http3Violation.WebTransportH3.WebTransportBytesAfterClose,
+                "H3_MESSAGE_ERROR",
+                "draft-ietf-webtrans-http3-17 section 6",
+            ),
+            Pin(
+                Http3Violation.WebTransportH3.WebTransportCapsuleTruncated(1.bytes),
+                "H3_MESSAGE_ERROR",
+                "RFC 9297 section 3.3",
+            ),
+            Pin(
                 Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace,
                 "H3_FRAME_UNEXPECTED",
                 "draft-ietf-webtrans-http3-17 section 4.3",
@@ -279,7 +309,7 @@ class Http3ViolationRulesTest {
     private val rules: List<Http3Violation> = pins.map { it.rule }
 
     /** The number of rules `pathOf` names: raised with it, so a rule that is in the `when` and not in [rules] is seen. */
-    private val count = 74
+    private val count = 79
 
     @Test
     fun everyRuleIsInTheListAndNamedOnce() {

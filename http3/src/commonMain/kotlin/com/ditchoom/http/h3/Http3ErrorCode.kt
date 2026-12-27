@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.ExperimentalHttpApi
+
 /**
  * HTTP/3 and QPACK error codes (RFC 9114 §8.1 + RFC 9204 §8.3).
  *
@@ -11,6 +13,7 @@ package com.ditchoom.http.h3
  * Naming follows the codebase convention (bare constants, no `H3_` prefix — cf. [Http3FrameType],
  * [Http3SettingId], [Http3StreamType]); the RFC's `H3_…` / `QPACK_…` spelling is given per entry.
  */
+@ExperimentalHttpApi
 public object Http3ErrorCode {
     /** `H3_NO_ERROR` — graceful close, no error (RFC 9114 §8.1). */
     public const val NO_ERROR: Long = 0x0100

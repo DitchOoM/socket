@@ -2,6 +2,7 @@ package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.Authority
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
@@ -16,30 +17,32 @@ import com.ditchoom.sansio.Fields
  * [headers] (RFC 9114 §4.3.1). The [body] is sent after the HEADERS frame as DATA frames
  * of at most 16 KiB; the streaming `request` overload writes a body in pieces.
  */
+@ExperimentalHttpApi
 @Value
-class Http3Request(
-    val method: Method,
-    val authority: Authority,
-    val path: RequestTarget,
-    val scheme: Scheme = Scheme.Https,
-    val headers: Fields = Fields.Empty,
-    val body: RequestBody = RequestBody.None,
+public class Http3Request(
+    public val method: Method,
+    public val authority: Authority,
+    public val path: RequestTarget,
+    public val scheme: Scheme = Scheme.Https,
+    public val headers: Fields = Fields.Empty,
+    public val body: Http3Content = Http3Content.None,
 ) {
     // The one derived request this module makes: the same request with other headers (the Priority header of `request(request, priority)`).
     internal fun withHeaders(headers: Fields): Http3Request = Http3Request(method, authority, path, scheme, headers, body)
 }
 
-/** What a buffered [Http3Request] sends after its HEADERS frame. */
-sealed interface RequestBody {
+/** The content of an [Http3Request], sent after its HEADERS frame: there before the request is. Content written while the request runs is the `request` overload's, an [Http3Connection.Http3RequestBody]. */
+@ExperimentalHttpApi
+public sealed interface Http3Content {
     /** No content: the HEADERS frame carries the stream's FIN. */
-    data object None : RequestBody
+    public data object None : Http3Content
 
     /**
      * [content], position to limit, as DATA frames and the FIN. It is read in place and stays the caller's; a retry of the request
      * reads it again from where it started.
      */
     @Value
-    class Bytes(
-        val content: ReadBuffer,
-    ) : RequestBody
+    public class Bytes(
+        public val content: ReadBuffer,
+    ) : Http3Content
 }

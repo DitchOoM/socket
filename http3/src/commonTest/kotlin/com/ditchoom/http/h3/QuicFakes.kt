@@ -16,7 +16,6 @@ import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.linkDatagrams
-import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
@@ -24,6 +23,7 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.FrameSlot
 import com.ditchoom.quic.Gone
@@ -455,7 +455,8 @@ internal class FakeSend(
         end: SendEnd,
     ): StreamSend {
         if (resetByUs) return Gone.Finished
-        // No room now: [writeValue] waits for it.
+        // No room now: [writeValue] waits for it, and [write] for the gate, whichever value it is.
+        if (encoder === Bytes && writeGate?.isCompleted == false) return NotNow.WindowFull { StreamRoom.Room }
         if (pace !== AtOnce || (writeGate != null && valueWrites >= gateAfterValues)) return NotNow.WindowFull { StreamRoom.Room }
         valueWrites++
         val encoded = FixtureBuffers.allocate((encoder.sizeHint(value, EncodeContext.Empty)).bytes)

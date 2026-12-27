@@ -1,20 +1,31 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.bytes
+import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.EndpointDid
+import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.closeCapsule
 import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.drainCapsule
 import com.ditchoom.http.h3.runSession
 import com.ditchoom.http.h3.utf8
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -25,20 +36,15 @@ import kotlin.test.assertSame
 class WebTransportSessionLocalEndTests {
     private val gone = WebTransportWire.WT_SESSION_GONE
 
-    private fun close(
-        code: UInt,
-        reason: String,
-    ) = (WebTransportClose.of(code, reason) as WebTransportCloseOf.Made).close
-
     @Test
     fun aLocalCloseSendsTheCloseCapsuleWithTheFinInOneWriteAndEndsTheSessionByLocal() =
         recordedTest {
             val running = runSession()
             val control = running.control.await()
-            val asked = close(42u, "done")
 
-            assertEquals(WebTransportCloseOutcome.Closed, control.close(asked))
-            assertEquals(WebTransportSessionEnd.ByLocal(asked), running.end.await())
+            val end = control.close(42u, "done")
+            assertTells(End.WeClosed(RawCode(42)), end)
+            assertSame(end, running.end.await().end, "one end, told once")
             assertEquals(
                 listOf(EndpointDid.Wrote(dataFrame(closeCapsule(42, utf8("done"))), fin = true), EndpointDid.Stopped(gone)),
                 running.peer.did,
@@ -47,12 +53,39 @@ class WebTransportSessionLocalEndTests {
             assertEquals(0, running.counted.outstanding())
         }
 
+    /** The connection of a session goes with it, so the session leaves it only once its close is on the wire: the peer would hear a cut else. */
+    @Test
+    fun aClosedSessionNeedsItsConnectionUntilItsCloseIsOnTheWire() =
+        recordedTest {
+            val session = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
+            val peer = ConnectStreamPeer()
+            val connect = FakeStream(0, peer)
+            val room = CompletableDeferred<Unit>()
+            connect.send.writeGate = room
+            backgroundScope.launch {
+                session.run(RawStream.Both(connect.send, connect.receive), session.table.link.pool, TransportConfig.Default.leaked()) {
+                    session.awaitEnd()
+                }
+            }
+            runCurrent()
+            val left = async { session.awaitLeft() }
+            val closing = async { session.close(42u, "done") }
+            runCurrent()
+            assertEquals(true, session.streams.allRead.isCompleted, "the session has ended and holds nothing to read")
+            assertEquals(emptyList(), peer.did, "its close waits for room")
+            assertEquals(false, left.isCompleted, "the connection may not go yet")
+            room.complete(Unit)
+            left.await()
+            assertEquals(EndpointDid.Wrote(dataFrame(closeCapsule(42, utf8("done"))), fin = true), peer.did.first())
+            closing.await()
+        }
+
     @Test
     fun aBlockThatReturnsClosesTheSessionCleanlyWithACapsuleAndFin() =
         recordedTest {
             val running = runSession { }
 
-            assertEquals(WebTransportSessionEnd.ByLocal(WebTransportClose.Clean), running.end.await())
+            assertTells(SessionOver.WeClosedClean, running.end.await())
             assertEquals(EndpointDid.Wrote(dataFrame(closeCapsule(0)), fin = true), running.peer.did.first())
         }
 
@@ -62,8 +95,7 @@ class WebTransportSessionLocalEndTests {
             val thrown = IllegalStateException("the application failed")
             val running = runSession { throw thrown }
 
-            val end = assertIs<WebTransportSessionEnd.AbortedByLocal>(running.end.await())
-            assertSame(thrown, assertIs<WebTransportAbort.HandlerFailed>(end.why).thrown)
+            assertSame(thrown, assertIs<End.Threw>(running.end.await().end).cause)
             val internal = Http3ErrorCode.INTERNAL_ERROR
             assertEquals(listOf(EndpointDid.Reset(internal), EndpointDid.Stopped(internal)), running.peer.did)
         }
@@ -76,9 +108,8 @@ class WebTransportSessionLocalEndTests {
             running.end.cancel()
             assertFailsWith<CancellationException> { running.end.await() }
 
-            val cancelled = WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.Cancelled)
-            assertEquals(SessionState.Ended(cancelled), running.session.state())
             val code = Http3ErrorCode.REQUEST_CANCELLED
+            assertTells(SessionState.Ended(SessionOver.weReset(code)), running.session.state())
             assertEquals(listOf(EndpointDid.Reset(code), EndpointDid.Stopped(code)), running.peer.did)
             assertEquals(0, running.table.size)
         }
@@ -88,13 +119,10 @@ class WebTransportSessionLocalEndTests {
         recordedTest {
             val running = runSession()
             val control = running.control.await()
-            val first = close(1u, "first")
 
-            assertEquals(WebTransportCloseOutcome.Closed, control.close(first))
-            assertEquals(
-                WebTransportCloseOutcome.EndedFirst(WebTransportSessionEnd.ByLocal(first)),
-                control.close(close(2u, "second")),
-            )
+            val first = control.close(1u, "first")
+            assertTells(End.WeClosed(RawCode(1)), first)
+            assertSame(first, control.close(2u, "second"))
             running.end.await()
             assertEquals(1, running.peer.did.count { it is EndpointDid.Wrote })
         }
@@ -105,29 +133,28 @@ class WebTransportSessionLocalEndTests {
             val running = runSession()
             val control = running.control.await()
 
-            assertEquals(WebTransportDrainAsk.Asked, control.drain())
-            assertEquals(WebTransportDrainAsk.AlreadyAsked, control.drain())
-            assertEquals(SessionState.Draining(DrainBy.Local), control.state())
-            assertEquals(WebTransportDrain.Asked(DrainBy.Local), control.awaitDrain())
+            repeat(2) { assertEquals(Outcome.Ok, control.askDrain()) }
+            assertSame(SessionState.Draining, control.state())
+            assertEquals(Outcome.Ok, control.awaitDrain())
             advanceUntilIdle()
             assertEquals<List<EndpointDid>>(listOf(EndpointDid.Wrote(dataFrame(drainCapsule), fin = false)), running.peer.did)
 
-            assertEquals(WebTransportCloseOutcome.Closed, control.close())
+            control.close(0u, "")
             assertEquals(2, running.peer.did.count { it is EndpointDid.Wrote })
         }
 
     @Test
-    fun aSecondAskStaysAlreadyAskedWhenThePeersEndOvertookIt() =
+    fun aSecondAskIsAnsweredAsTheFirstWhenThePeersEndOvertookIt() =
         recordedTest {
             val running = runSession()
             val control = running.control.await()
-            assertEquals(WebTransportDrainAsk.Asked, control.drain())
+            assertEquals(Outcome.Ok, control.askDrain())
             // The forced interleaving behind the alpha06 dry-run red: the peer answers the first ask with its end before the second ask.
             running.peer.fin()
             val end = running.end.await()
 
-            assertEquals(WebTransportDrainAsk.AlreadyAsked, control.drain())
-            assertIs<WebTransportSessionEnd.ByPeer>(end)
+            assertEquals(Outcome.Ok, control.askDrain())
+            assertTells(PeerClosedClean, end)
         }
 
     @Test
@@ -135,10 +162,10 @@ class WebTransportSessionLocalEndTests {
         recordedTest {
             val running = runSession()
             val control = running.control.await()
-            control.close()
+            val end = control.close(0u, "")
 
-            assertEquals(WebTransportDrainAsk.Ended(WebTransportSessionEnd.ByLocal(WebTransportClose.Clean)), control.drain())
-            assertEquals(WebTransportDrain.Ended(WebTransportSessionEnd.ByLocal(WebTransportClose.Clean)), control.awaitDrain())
+            assertSame<Any>(end, control.askDrain().failure())
+            assertSame<Any>(end, control.awaitDrain().failure())
         }
 
     @Test
@@ -148,23 +175,17 @@ class WebTransportSessionLocalEndTests {
             running.peer.fin()
             val end = running.end.await()
 
-            assertEquals(WebTransportCloseOutcome.EndedFirst(end), running.control.await().close())
+            assertSame(end.end, running.control.await().close(3u, "too late"))
         }
 
     @Test
-    fun aCloseWhoseCapsuleQuicRefusesEndsTheSessionByLocalAndSaysSo() =
+    fun aCloseWhoseCapsuleQuicRefusesEndsTheSessionByLocal() =
         recordedTest {
             val running = runSession()
             val refusal = Gone.ConnectionEnded(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError))
             running.stream.send.refuseWith = refusal
 
-            assertEquals(WebTransportCloseOutcome.ClosedUnsent(CloseUnsent.Refused(refusal)), running.control.await().close())
-            assertEquals(WebTransportSessionEnd.ByLocal(WebTransportClose.Clean), running.end.await())
+            assertTells(SessionOver.WeClosedClean.end, running.control.await().close(0u, ""))
+            assertTells(SessionOver.WeClosedClean, running.end.await())
         }
-
-    @Test
-    fun aCloseReasonOver1024Utf8BytesDoesNotConstruct() {
-        assertEquals(WebTransportCloseOf.ReasonTooLong(1026.bytes), WebTransportClose.of(0u, "é".repeat(513)))
-        assertIs<WebTransportCloseOf.Made>(WebTransportClose.of(0u, "é".repeat(512)))
-    }
 }

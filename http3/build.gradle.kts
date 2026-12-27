@@ -62,6 +62,7 @@ val http3AllocationGateClass = "com.ditchoom.http.h3.Http3AllocationGates"
 
 kotlin {
     jvmToolchain(25)
+    explicitApi()
 
     androidTarget {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)

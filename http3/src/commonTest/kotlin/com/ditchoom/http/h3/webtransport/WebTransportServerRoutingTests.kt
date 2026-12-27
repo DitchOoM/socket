@@ -12,10 +12,12 @@ import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.countedPool
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.io.Arrival
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
@@ -48,7 +50,7 @@ class WebTransportServerRoutingTests {
         recordedTest {
             val rig = serverRig()
             val got = CompletableDeferred<List<Int>>()
-            val session = open(rig.admitted(0), Handles { (it as WebTransportReceiveStream).read { got.complete(taken(this)) } })
+            val session = open(rig.admitted(0), Handles(uni = { stream -> stream.read { got.complete(taken(this)) }.fold({ }, { }) }))
             val peer = ConnectStreamPeer().apply { send(uniHeader(0) + listOf(1, 2, 3)) }
             rig.arrive(peerStream(2, peer))
 
@@ -61,22 +63,25 @@ class WebTransportServerRoutingTests {
     fun aBidiStreamForAnOpenSessionIsAnsweredOnItsOwnSendingDirection() =
         recordedTest {
             val rig = serverRig()
-            val echoed = CompletableDeferred<WebTransportWrite>()
+            val echoed = CompletableDeferred<Outcome<Unit>>()
             val session =
                 open(
                     rig.admitted(0),
                     Handles { stream ->
-                        val sendReceivePair = stream as WebTransportStream
-                        val send = sendReceivePair.send
-                        val receive = sendReceivePair.receive
-                        receive.read { echoed.complete(send.write(unguarded(), SendEnd.Finish)) }
+                        stream.receive.read { echoed.complete(stream.send.write(unguarded())) }.fold({ }, { })
+                        stream.closeWrite().fold({ }, { })
                     },
                 )
             val peer = ConnectStreamPeer().apply { send(bidiHeader(0) + listOf(7, 8)) }
             rig.arrive(peerStream(4, peer))
 
-            assertEquals(WebTransportWrite.Written, echoed.await())
-            assertEquals(EndpointDid.Wrote(listOf(7, 8), fin = true), peer.did.first())
+            assertEquals(Outcome.Ok, echoed.await())
+            runCurrent()
+            assertEquals(
+                listOf(EndpointDid.Wrote(listOf(7, 8), fin = false), EndpointDid.Finished),
+                peer.did.take(2),
+                "the answer and its end",
+            )
             session.connect.fin()
             rig.end()
         }
@@ -110,7 +115,7 @@ class WebTransportServerRoutingTests {
             assertEquals(emptyList(), peer.did, "a held stream is not refused")
 
             val got = CompletableDeferred<List<Int>>()
-            val session = open(rig.admitted(4), Handles { (it as WebTransportReceiveStream).read { got.complete(taken(this)) } })
+            val session = open(rig.admitted(4), Handles(uni = { stream -> stream.read { got.complete(taken(this)) }.fold({ }, { }) }))
 
             assertEquals(listOf(9), got.await())
             assertEquals(0, rig.holds.count)
@@ -156,7 +161,7 @@ class WebTransportServerRoutingTests {
     fun aStreamForASessionThatEndedIsToldTheSessionIsGoneAtOnce() =
         recordedTest {
             val rig = serverRig()
-            val session = open(rig.admitted(0), Handles { })
+            val session = open(rig.admitted(0), Handles())
             session.control.await()
             session.connect.fin()
             session.end.await()
@@ -179,7 +184,7 @@ class WebTransportServerRoutingTests {
         }
 
     @Test
-    fun anOpenSessionWithNoHandlerYetHoldsItsStreamsUntilOneIsRegistered() =
+    fun anOpenSessionKeepsTheStreamsNobodyAcceptedYetForTheAccepterThatComes() =
         recordedTest {
             val rig = serverRig()
             val session = open(rig.admitted(0))
@@ -187,14 +192,14 @@ class WebTransportServerRoutingTests {
             val peer = ConnectStreamPeer().apply { send(uniHeader(0) + listOf(5)) }
             rig.arrive(peerStream(2, peer))
             runCurrent()
-            assertEquals(1, rig.holds.count)
+            assertEquals(0, rig.holds.count, "its session is there: it waits in it, for as long as the session lives")
+            advanceTimeBy(60.seconds)
+            assertEquals(emptyList(), peer.did, "and is not refused")
 
             val got = CompletableDeferred<List<Int>>()
             backgroundScope.launch {
-                control.handleStreams {
-                    (it as WebTransportReceiveStream).read {
-                        got.complete(taken(this))
-                    }
+                control.streams.acceptUniEach { arrival ->
+                    (arrival as Arrival.Confirmed).stream.read { got.complete(taken(this)) }.fold({ }, { })
                 }
             }
             assertEquals(listOf(5), got.await())

@@ -81,7 +81,7 @@ internal class PagePipe {
 /** One of two pages whose sessions reach each other. */
 internal class MemoryPage : BrowserPage {
     lateinit var peer: MemoryPage
-    private val ended = CompletableDeferred<WebTransportCloseInfo>()
+    private val ended = CompletableDeferred<BrowserClosed>()
 
     /** What an open waits for, as a peer whose stream limit is reached makes it. */
     var opens = CompletableDeferred(Unit)
@@ -122,7 +122,19 @@ internal class MemoryPage : BrowserPage {
     override val bidi = Incoming<BrowserBidi>()
     override val uni = Incoming<BrowserReader>()
 
-    override suspend fun closed(): WebTransportCloseInfo = ended.await()
+    override val subprotocol: WebTransportSubprotocol get() = WebTransportSubprotocol.None
+
+    /** What the other side asks for a drain with. */
+    val drains = CompletableDeferred<Unit>()
+
+    override suspend fun draining() = drains.await()
+
+    override suspend fun closed(): BrowserClosed = ended.await()
+
+    /** The browser lost the session's connection. */
+    fun loses() {
+        ended.completeExceptionally(IllegalStateException("the connection was lost"))
+    }
 
     override suspend fun openBidi(): BrowserBidi {
         opens.await()
@@ -147,7 +159,7 @@ internal class MemoryPage : BrowserPage {
         reason: String,
     ) {
         for (page in listOf(this, peer)) {
-            page.ended.complete(WebTransportCloseInfo(code, reason))
+            page.ended.complete(BrowserClosed(code, reason))
             page.bidi.ends()
             page.uni.ends()
         }

@@ -1,11 +1,13 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.h3.Http3Setting
 import com.ditchoom.http.h3.Http3SettingId
 import com.ditchoom.http.h3.Http3Violation
 
 /** The WebTransport-over-HTTP/3 wire variants an endpoint can speak. */
-enum class WebTransportVersion {
+@ExperimentalHttpApi
+public enum class WebTransportVersion {
     /** The draft-02 and draft-07 codepoints (`ENABLE_WEBTRANSPORT`, `WEBTRANSPORT_MAX_SESSIONS`) and the `webtransport` token. */
     Legacy,
 
@@ -14,7 +16,8 @@ enum class WebTransportVersion {
 }
 
 /** A capability WebTransport needs from a peer. */
-enum class WebTransportRequirement {
+@ExperimentalHttpApi
+public enum class WebTransportRequirement {
     /** `SETTINGS_ENABLE_CONNECT_PROTOCOL` = 1 (RFC 9220), required of a server. */
     ExtendedConnect,
 

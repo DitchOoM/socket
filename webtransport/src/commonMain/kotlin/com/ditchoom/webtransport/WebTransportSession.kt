@@ -7,38 +7,17 @@ import com.ditchoom.io.UniStreams
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.InternalSocketApi
-
-/**
- * Why a WebTransport session ended: the application [code] and human-readable [reason]. [code] is the
- * 32-bit unsigned WebTransport session error code (draft §5; the `unsigned long` the browser's
- * `WebTransportCloseInfo.closeCode` uses), hence [UInt].
- */
-@Value
-class WebTransportCloseInfo(
-    val code: UInt = 0u,
-    val reason: String = "",
-)
-
-/**
- * A WebTransport (RFC 9220 + draft-ietf-webtrans-http3) failure surfaced through the neutral API. The
- * typed reason is [failure] (see [WebTransportFailure]); the exception [message] is rendered from it and
- * any underlying transport error is chained as [cause]. Consumers switch on [failure] rather than parsing
- * the message.
- */
-open class WebTransportException(
-    val failure: WebTransportFailure,
-    cause: Throwable? = null,
-) : Exception(failure.describe(), cause)
 
 /**
  * An established WebTransport session (RFC 9220 + draft-ietf-webtrans-http3) — **platform-neutral**.
  *
  * This is the one type common code names. It is backed by:
- *  - jvm / android / native → an Extended-CONNECT session over HTTP/3 on QUIC (the `http3` module implements it and dials it), and
+ *  - jvm / android / native → an Extended-CONNECT session over HTTP/3 on QUIC (the `http3` module implements it, for a client and a server), and
  *  - the browser            → the platform's `WebTransport` object (HTTP/3 done inside the browser).
  *
+ * A client opens one with [connectWebTransport]; a server is offered each as a [WebTransportOffer] and has a [WebTransportServerSession].
  * Both backings expose the same capabilities — streams + datagrams + graceful close — so neither is a throwing stub.
  *
  * ### Streams
@@ -58,24 +37,23 @@ open class WebTransportException(
 interface WebTransportSession :
     BidiStreams<WebTransportStream>,
     UniStreams<WebTransportSendStream, WebTransportReceiveStream> {
-    /** True once the session has ended (locally via [close] or because the peer closed it). */
-    val isClosed: Boolean
-
-    /** Non-null once the session has ended; null while open. */
-    val closeInfo: WebTransportCloseInfo?
+    /** The application protocol both ends agreed for the session. */
+    val subprotocol: WebTransportSubprotocol
 
     /**
-     * Suspends until the session ends, returning the close code and reason. A session that ended without a close
-     * (a lost connection, a reset or a violation) answers code 0 and no reason, the same as a clean close: use
-     * [awaitEnd] to tell them apart.
-     */
-    suspend fun awaitClosed(): WebTransportCloseInfo
-
-    /**
-     * Suspends until the session ends, returning how: [End.PeerClosed] or [End.WeClosed] for a close with a code,
-     * [End.PeerReset] when the peer reset the session, [End.Lost], [End.Violated] or [End.Threw] when nobody closed it.
+     * Suspends until the session ended, and answers how, the same to every caller: [End.PeerClosed] when the peer closed it, with its
+     * code and reason, [End.WeClosed] when this side did, [End.PeerReset] when the peer reset it without a close, [End.Violated] when the peer
+     * broke a rule of the protocol, [End.Lost] when the connection was lost, [End.WeReset] or [End.Threw] when this side cut it (its block
+     * was cancelled, or threw). Only a close is ever told as a close.
      */
     suspend fun awaitEnd(): End
+
+    /**
+     * Suspends until the session is asked to wind down (`WT_DRAIN_SESSION`, or its connection's GOAWAY; draft section 4.7): finish what is under way,
+     * start nothing new and [close]. The session stays usable meanwhile. The session's end, when it ended with nobody asking. A browser
+     * that does not tell its page of a drain answers only at the end.
+     */
+    suspend fun awaitDrain(): Outcome<Unit>
 
     /**
      * The session's datagrams (draft section 4.4): the one datagram endpoint every transport shares: one peer (the server or client at
@@ -87,7 +65,7 @@ interface WebTransportSession :
      * plain QUIC connection can lack them). WebTransport over HTTP/3 requires them (draft section 4.4, with RFC 9297 section 2.1.1):
      * a session is established only when the QUIC peer's `max_datagram_frame_size` transport parameter is above 0 (RFC 9221 section 3),
      * the HTTP/3 SETTINGS_H3_DATAGRAM = 1 came from the peer, and a WebTransport setting names a version this end speaks. A connection
-     * whose peer lacks one refuses the CONNECT as `WebTransportRefusal.PeerLacks`, so no session exists without datagrams (0-RTT
+     * whose peer lacks one refuses the CONNECT as [WebTransportFailure.PeerDoesNotSupport], so no session exists without datagrams (0-RTT
      * included: there is no session before the CONNECT is answered). The browser backing answers its own datagram streams.
      *
      * Available on every platform with a WebTransport backing: JVM/Android, Linux, macOS and iOS (quiche carries datagrams and
@@ -97,10 +75,23 @@ interface WebTransportSession :
     val datagrams: Datagrams.OnePeer
 
     /**
-     * Close the session gracefully with an application [code] + [reason] (draft §6). Idempotent.
+     * Closes the session with [code] and [reason] (`WT_CLOSE_SESSION`, draft section 6), ends its streams with it, and answers how the session
+     * ended: [End.WeClosed] when this call or an earlier one closed it, and the end it had when it was over already. The reason is
+     * diagnostic: what is past the 1024 bytes of UTF-8 a close may carry is cut off, never in the middle of a character.
      */
     suspend fun close(
-        code: UInt = 0u,
+        code: WebTransportAppErrorCode = WebTransportAppErrorCode.None,
         reason: String = "",
-    )
+    ): End
+}
+
+/** A session as the server that accepted it has it: it alone can ask for the session to be wound down, because a browser's page cannot. */
+@ExperimentalIoApi
+@SubclassOptInRequired(InternalSocketApi::class)
+interface WebTransportServerSession : WebTransportSession {
+    /**
+     * Asks the client to wind the session down (`WT_DRAIN_SESSION`, sent once, whoever asks again); its [awaitDrain] answers. The session
+     * stays usable until a side closes it. The session's end, when it ended before this side asked.
+     */
+    fun drain(): Outcome<Unit>
 }

@@ -1,36 +1,27 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Status
 import com.ditchoom.http.kindOf
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.Wait
 import com.ditchoom.transport.PlatformDetail
 
 /**
- * A typed WebTransport (RFC 9220 + draft-ietf-webtrans-http3) failure surfaced through the **neutral**
- * cross-platform API — the reason a [WebTransportException] is raised. This is the platform-neutral twin
- * of `com.ditchoom.http.h3.webtransport.WebTransportFailure`: the native backing maps the http3 failure onto one
- * of these by TYPE (never by parsing a message), and the browser backing maps the platform
- * `WebTransportError` onto one too, so common code reasons about a failure by **exhaustive `when`**.
- *
- * Kept a separate sealed type from the http3 one on purpose: the neutral module's `commonMain` has no
- * dependency on `http3` (the browser targets exclude it), the same reason [WebTransportCloseInfo]
- * is duplicated across the two modules. The adapter ([connectWebTransport]'s backings) is the single seam
- * that maps http3 → neutral.
- *
- * [describe] renders the exception message from the typed fields, so anything that reads `.message`
- * still sees the typed reason.
+ * Why no WebTransport session was made (RFC 9220, draft-ietf-webtrans-http3), what a [WebTransportRejected] holds. Every engine
+ * answers with one of these: the HTTP/3 one and the browser's. What a server's answer to an offer came to is the group [Offer].
  */
+@ExperimentalIoApi
 @OptIn(ExperimentalHttpApi::class, InternalHttpApi::class)
 sealed interface WebTransportFailure {
     /** What to do about it, and what to say. */
     val kind: FailureKind
 
-    /** A human-readable diagnostic built from this failure's typed fields (used as the exception message). */
+    /** A human-readable diagnostic built from this failure's typed fields. */
     fun describe(): String
 
     /** WebTransport was not enabled locally (no options at bootstrap) — a local misconfiguration. */
@@ -50,11 +41,24 @@ sealed interface WebTransportFailure {
         override fun describe(): String = "a browser does not say which address it dials, so the config's dial check cannot be asked"
     }
 
-    /** The peer did not advertise WebTransport support — a structural capability gap on the far end. */
-    data object PeerDoesNotSupport : WebTransportFailure {
+    /**
+     * The options pin the server's certificate, and the connection the session was to open on was made before: a pin is checked in the
+     * handshake, so it cannot be asked any more. Nothing was sent.
+     */
+    data object PinsAfterTheHandshake : WebTransportFailure {
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
+        override fun describe(): String = "the certificate pins cannot be checked: the connection was made before"
+    }
+
+    /** The peer did not advertise WebTransport support, a structural capability gap on the far end: [missing] names what its settings lack. */
+    @Value
+    class PeerDoesNotSupport(
+        val missing: PlatformDetail,
+    ) : WebTransportFailure {
         override val kind: FailureKind get() = FailureKind.declined
 
-        override fun describe(): String = "the peer did not advertise WebTransport support"
+        override fun describe(): String = "the peer did not advertise WebTransport support" + missing.suffix()
     }
 
     /**
@@ -65,11 +69,11 @@ sealed interface WebTransportFailure {
      */
     @Value
     class ConnectRejected(
-        val status: Int,
+        val status: Status,
     ) : WebTransportFailure {
-        override val kind: FailureKind get() = kindOf(Status(status), Wait.Unstated)
+        override val kind: FailureKind get() = kindOf(status, Wait.Unstated)
 
-        override fun describe(): String = "WebTransport session was rejected with status $status"
+        override fun describe(): String = "WebTransport session was rejected with status ${status.code}"
     }
 
     /**
@@ -83,33 +87,6 @@ sealed interface WebTransportFailure {
         override val kind: FailureKind get() = FailureKind.busy
 
         override fun describe(): String = "the peer's WebTransport session limit is reached ($attempts CONNECTs rejected)"
-    }
-
-    /** A datagram was sent but the underlying connection has no datagram support enabled. */
-    data object DatagramsNotEnabled : WebTransportFailure {
-        override val kind: FailureKind get() = FailureKind.wrongCall
-
-        override fun describe(): String = "datagrams are not enabled on this WebTransport connection"
-    }
-
-    /** The peer's certificate was rejected while establishing the session: untrusted chain, hostname mismatch, expiry or pin mismatch. [detail] is the underlying diagnostic. */
-    @Value
-    class TlsBadCertificate(
-        val detail: PlatformDetail,
-    ) : WebTransportFailure {
-        override val kind: FailureKind get() = FailureKind.notSecure
-
-        override fun describe(): String = "WebTransport TLS certificate rejected" + detail.suffix()
-    }
-
-    /** The TLS/QUIC handshake failed while establishing the session, and not for a certificate. [detail] is the underlying diagnostic. */
-    @Value
-    class TlsHandshakeFailed(
-        val detail: PlatformDetail,
-    ) : WebTransportFailure {
-        override val kind: FailureKind get() = FailureKind.noConnection
-
-        override fun describe(): String = "WebTransport TLS handshake failed" + detail.suffix()
     }
 
     /** [open] sessions are open on the connection and neither end's limit allows another. */
@@ -192,50 +169,6 @@ sealed interface WebTransportFailure {
         override fun describe(): String = "the connection ended" + end.suffix()
     }
 
-    /** The session ended; [end] is the transport's rendering of how, and [kind] is that end's own. */
-    @Value
-    class SessionEnded(
-        val end: PlatformDetail,
-        override val kind: FailureKind,
-    ) : WebTransportFailure {
-        override fun describe(): String = "the session ended" + end.suffix()
-    }
-
-    /** The session is not established. */
-    data object SessionNotEstablished : WebTransportFailure {
-        override val kind: FailureKind get() = FailureKind.wrongCall
-
-        override fun describe(): String = "the session is not established"
-    }
-
-    /** A datagram of [needed] exceeds the [max] the session carries. */
-    @Value
-    class PayloadTooLarge(
-        val needed: ByteCount,
-        val max: ByteCount,
-    ) : WebTransportFailure {
-        override val kind: FailureKind get() = FailureKind.wrongCall
-
-        override fun describe(): String = "payload of $needed exceeds $max"
-    }
-
-    /** Another datagram receive is already running. */
-    data object DatagramReceiverBusy : WebTransportFailure {
-        override val kind: FailureKind get() = FailureKind.wrongCall
-
-        override fun describe(): String = "another datagram receive is running"
-    }
-
-    /** The close reason of [size] is over the 1024-byte limit. */
-    @Value
-    class CloseReasonTooLong(
-        val size: ByteCount,
-    ) : WebTransportFailure {
-        override val kind: FailureKind get() = FailureKind.wrongCall
-
-        override fun describe(): String = "close reason of $size is too long"
-    }
-
     /**
      * A platform failed with [detail] (a browser's `WebTransportError` text, the connect that failed) and gave nothing the cases above name.
      * The one place a platform's words reach this type, diagnostic only.
@@ -247,5 +180,55 @@ sealed interface WebTransportFailure {
         override val kind: FailureKind get() = FailureKind.noConnection
 
         override fun describe(): String = detail.textOr("WebTransport failed")
+    }
+
+    /** What a server's answer to a [WebTransportOffer] came to when it was not taken: no session came of it. */
+    sealed interface Offer : WebTransportFailure {
+        /** The offer was answered before: nothing was sent. */
+        data object AlreadyAnswered : Offer {
+            override val kind: FailureKind get() = FailureKind.wrongCall
+
+            override fun describe(): String = "the offer was answered before"
+        }
+
+        /** The answer chose the subprotocol [name], which the client did not offer. Nothing was sent, and the offer is still open. */
+        @Value
+        class SubprotocolNotOffered(
+            val name: String,
+        ) : Offer {
+            override val kind: FailureKind get() = FailureKind.wrongCall
+
+            override fun describe(): String = "the client did not offer the subprotocol $name"
+        }
+
+        /** The answer's fields break HTTP's rules, as [violation] says. Nothing was sent, and the offer is still open. */
+        @Value
+        class AnswerNotSendable(
+            val violation: PlatformDetail,
+        ) : Offer {
+            override val kind: FailureKind get() = FailureKind.wrongCall
+
+            override fun describe(): String = "the answer cannot be sent" + violation.suffix()
+        }
+
+        /** [status] refuses nothing: it is not a 4xx or 5xx. Nothing was sent, and the offer is still open. */
+        @Value
+        class NotAnErrorStatus(
+            val status: Status,
+        ) : Offer {
+            override val kind: FailureKind get() = FailureKind.wrongCall
+
+            override fun describe(): String = "an offer is refused with a 4xx or 5xx, not with ${status.code}"
+        }
+
+        /** The answer could not be written: the client reset the request, or its connection ended, as [end] says. */
+        @Value
+        class ClientGone(
+            val end: End,
+        ) : Offer {
+            override val kind: FailureKind get() = end.kind
+
+            override fun describe(): String = "the client was gone before the answer: $end"
+        }
     }
 }

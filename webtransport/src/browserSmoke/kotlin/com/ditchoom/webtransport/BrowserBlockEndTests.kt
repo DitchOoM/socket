@@ -37,7 +37,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private fun PagePair.close() {
     // The close of a page does not wait.
-    CoroutineScope(EmptyCoroutineContext).launch(start = CoroutineStart.UNDISPATCHED) { local.close(0u, "") }
+    CoroutineScope(EmptyCoroutineContext).launch(start = CoroutineStart.UNDISPATCHED) { local.close() }
 }
 
 /** The browser session's openers answer the contract every engine's do. */

@@ -122,8 +122,7 @@ Freeing twice is harmless. Using a buffer after freeing it throws instead of rea
 - **HTTP/3 bodies** follow the borrow rule. A server's `respond(head, content)`, a request body's `write(chunk)` and a streamed response's `write`
   read your buffer in place and never free it. A response `body` is a `ByteIn`: its bytes are lent. `body.readAll(limit) { all -> }` holds every chunk for the block and releases them when it
   ends; `body.retainAll(limit)` keeps them as `KeptBytes` you close, and `kept.contiguous()` is the one copy when a library needs one buffer.
-- **WebTransport streams** have `write(bytes)` (borrowed, you free it) and `write(value, encoder)` (the library owns it). They
-  have no builder and no `ByteSegments` write. Their reads are lent as on a socket.
+- **WebTransport streams** are `ByteOut` and `ByteIn` too: the same writes, and reads lent as on a socket.
 
 ## Common mistakes
 

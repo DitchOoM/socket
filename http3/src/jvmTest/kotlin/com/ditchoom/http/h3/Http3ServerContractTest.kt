@@ -19,8 +19,8 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.client.Http3Connection
+import com.ditchoom.http.h3.client.Http3Content
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.RequestBody
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.server.ServerExchange
@@ -114,7 +114,7 @@ class Http3ServerContractTest {
                     method = method,
                     authority = Authority("localhost"),
                     path = RequestTarget(path),
-                    body = if (body.isEmpty()) RequestBody.None else RequestBody.Bytes(content),
+                    body = if (body.isEmpty()) Http3Content.None else Http3Content.Bytes(content),
                 )
             try {
                 return try {

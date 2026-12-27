@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.webtransport.WebTransportSubprotocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

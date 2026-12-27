@@ -3754,8 +3754,10 @@ public final class com/ditchoom/quic/ReadAtLeast {
 public final class com/ditchoom/quic/ReadAtLeast$Companion {
 	public final fun getAny-oNHx2s4 ()J
 	public final fun getMAX_BYTES-6dmygjs ()J
+	public final fun getMAX_FRAME_BYTES-6dmygjs ()J
 	public final fun moreThan-pmHY3lE (I)J
 	public final fun of-PM0DW1w (J)J
+	public final fun ofFrame-PM0DW1w (J)J
 }
 
 public abstract interface class com/ditchoom/quic/ReceivedFrame : com/ditchoom/quic/NextFrame {

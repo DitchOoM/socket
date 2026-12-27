@@ -28,10 +28,10 @@ import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.Http3RequestIntercepted
-import com.ditchoom.http.h3.webtransport.WebTransportConnect
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.h3.webtransport.withSession
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -298,9 +298,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 val probe = Probe()
                 http3(connectionOptions.withInterceptor(probe)) {
-                    assertIs<WebTransportConnect.Established<*>>(
-                        connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) { },
-                    )
+                    withSession(WebTransportRequest(Authority("localhost"), "/wt")) { }.fold({ }, { fail("no session: $it") })
                 }
                 assertEquals(1, probe.count("SessionOpen"), "${probe.calls}")
                 assertEquals(0, probe.count("StreamOpen"), "${probe.calls}")
@@ -313,10 +311,10 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 http3(connectionOptions.withInterceptor(Breaks("SessionOpen"))) {
                     val refused =
-                        assertIs<WebTransportConnect.Intercepted>(
-                            connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) { },
-                        )
-                    assertEquals(BusyKind.Queue, assertIs<Busy>(refused.failure).what)
+                        withSession(
+                            WebTransportRequest(Authority("localhost"), "/wt"),
+                        ) { }.fold({ fail("the interceptor let it through") }, { it })
+                    assertEquals(BusyKind.Queue, assertIs<Busy>(refused).what)
                 }
             }
         }

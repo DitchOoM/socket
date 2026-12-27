@@ -35,6 +35,8 @@ import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.webtransport.WebTransportSession
+import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -54,8 +56,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.webtransport.WebTransportSession as NeutralSession
-import com.ditchoom.webtransport.WebTransportStream as NeutralStreamView
 
 /**
  * An accept that is cancelled, over real quiche on a virtual clock. The acceptor runs on a dispatcher that takes one step when the test says so,
@@ -95,13 +95,13 @@ class WebTransportCancelledAcceptVirtualTest {
     private class Rig(
         val pair: VirtualPair,
         val scope: CoroutineScope,
-        val server: NeutralSession,
-        val client: NeutralSession,
+        val server: WebTransportSession,
+        val client: WebTransportSession,
     ) {
         val lane = ByHand()
         private val accepts = ArrayList<Job>()
 
-        fun accepting(each: suspend (NeutralStreamView) -> Unit = { }): Job =
+        fun accepting(each: suspend (WebTransportStream) -> Unit = { }): Job =
             scope.launch(lane) { server.acceptEach { each(it.stream()) } }.also { accepts += it }
 
         /** Also after a failed test: an accept that still waits would keep the pair's scope open. */
@@ -126,14 +126,14 @@ class WebTransportCancelledAcceptVirtualTest {
             before: suspend () -> Unit,
         ) {
             scope.launch {
-                val stream = assertIs<StreamOpen.Opened<NeutralStreamView>>(client.open()).stream
+                val stream = assertIs<StreamOpen.Opened<WebTransportStream>>(client.open()).stream
                 stream.send.closeWrite().fold({ }, { error("$it") })
                 before()
                 end.complete(stream.receive.readEach { heard += remaining.also { skip() } })
             }
         }
 
-        private suspend fun com.ditchoom.io.Arrival<NeutralStreamView>.stream() =
+        private suspend fun com.ditchoom.io.Arrival<WebTransportStream>.stream() =
             when (this) {
                 is com.ditchoom.io.Arrival.Confirmed -> stream
                 is com.ditchoom.io.Arrival.Early -> confirmed().fold({ it }, { error("$it") })
@@ -146,8 +146,8 @@ class WebTransportCancelledAcceptVirtualTest {
             pair.runUntil(within = 60.seconds) { accepted.isCompleted }
             val server = accepted.await().public()
             val client = pair.client.connection.public()
-            val ofServer = CompletableDeferred<NeutralSession>()
-            val ofClient = CompletableDeferred<NeutralSession>()
+            val ofServer = CompletableDeferred<WebTransportSession>()
+            val ofClient = CompletableDeferred<WebTransportSession>()
             val over = CompletableDeferred<Unit>()
             val serving =
                 launch {
@@ -155,7 +155,7 @@ class WebTransportCancelledAcceptVirtualTest {
                         options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                         onWebTransport = { offer ->
                             offer.accept {
-                                ofServer.complete(neutral())
+                                ofServer.complete(this)
                                 over.await()
                             }
                         },
@@ -165,8 +165,8 @@ class WebTransportCancelledAcceptVirtualTest {
             val clientRun =
                 launch {
                     client.overHttp3(webTransport = WebTransportUse.On()) {
-                        connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) {
-                            ofClient.complete(neutral())
+                        withSession(WebTransportRequest(Authority("localhost"), "/wt")) {
+                            ofClient.complete(this)
                             over.await()
                         }
                     }
@@ -283,8 +283,8 @@ class WebTransportCancelledAcceptVirtualTest {
      * peer reads all of it and its end. [write] writes it, more than the peer's window; [waiting] is where the block's finish waits.
      */
     private fun aFinishThatWaitsIsKept(
-        write: suspend NeutralStreamView.() -> Long,
-        waiting: (NeutralStreamView) -> String,
+        write: suspend WebTransportStream.() -> Long,
+        waiting: (WebTransportStream) -> String,
         expected: String,
     ) = run {
         val read = CompletableDeferred<Unit>()

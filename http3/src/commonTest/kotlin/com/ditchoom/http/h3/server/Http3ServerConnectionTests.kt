@@ -46,8 +46,6 @@ import com.ditchoom.http.h3.client.Http3ConnectionTests
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.pairs
 import com.ditchoom.http.h3.peerStream
-import com.ditchoom.http.h3.webtransport.read
-import com.ditchoom.http.h3.webtransport.resetCode
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.retainAll

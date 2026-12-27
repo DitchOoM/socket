@@ -8,13 +8,18 @@ import com.ditchoom.io.testkit.contract.UniConnection
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportReceiveStream
 import com.ditchoom.webtransport.WebTransportSendStream
+import com.ditchoom.webtransport.WebTransportServerSession
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.WebTransportStream
 
-/** The two ends of one established WebTransport session: what [client] opened, [server] accepts, and the other way round. */
+/**
+ * The two ends of one established WebTransport session: what [client] opened, [server] accepts, and the other way round. [failServer] makes
+ * the block that has the server's end throw, which resets the session with no close.
+ */
 class WebTransportSessions(
     val client: WebTransportSession,
-    val server: WebTransportSession,
+    val server: WebTransportServerSession,
+    val failServer: () -> Unit,
 )
 
 /**

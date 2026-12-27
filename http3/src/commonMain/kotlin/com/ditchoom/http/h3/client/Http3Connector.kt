@@ -2,6 +2,7 @@ package com.ditchoom.http.h3.client
 
 import com.ditchoom.http.ClientConnection
 import com.ditchoom.http.ClientConnector
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Origin
@@ -19,6 +20,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /** What `HttpSettings.withHttp3` installs: dials `https` origins with [engine] on connections that belong to [owner], the client's own. */
+@ExperimentalHttpApi
 @InternalHttpApi
 public class Http3Connector(
     private val owner: ConnectionScope,

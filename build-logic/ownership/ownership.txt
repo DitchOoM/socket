@@ -23,7 +23,7 @@ owned com/ditchoom/quic/quiche/core/edge/CoreQuicConnection close
 # carries <class that holds something owned: it has no end of its own>
 # What arrives from a peer and waits for a taker: a stream (its credit too), a datagram, a piece of a message.
 carries com/ditchoom/quic/quiche/core/edge/PeerStream
-carries com/ditchoom/http/h3/webtransport/NeutralWebTransportSession.Held
+carries com/ditchoom/http/h3/webtransport/Held
 carries com/ditchoom/udp/NodeDatagramChannelCore.Arrival
 carries com/ditchoom/tcp/SocketDataRead
 carries com/ditchoom/tcp/MemoryLink.Step
@@ -88,11 +88,10 @@ owned com/ditchoom/http/h3/client/Http3Lane abort
 owned com/ditchoom/http/h3/client/Http3Response close
 owned com/ditchoom/http/h3/server/Http3ServerRequest release
 owned com/ditchoom/http/h3/server/Http3ServerResponse close
-owned com/ditchoom/http/h3/webtransport/NeutralWebTransportSession close
 owned com/ditchoom/http/h3/webtransport/SessionDatagramRing close leave
 owned com/ditchoom/http/h3/webtransport/SessionDatagrams close
-owned com/ditchoom/http/h3/webtransport/WebTransportSession close
-owned com/ditchoom/http/h3/webtransport/WebTransportSessionControl close
+owned com/ditchoom/http/h3/webtransport/Http3WebTransportSession close
+owned com/ditchoom/http/h3/webtransport/WebTransportSessionCore close
 owned com/ditchoom/http/h3/webtransport/WebTransportStreamHolds release
 owned com/ditchoom/http/server/ClippedSends close
 owned com/ditchoom/http/server/Lengthened release

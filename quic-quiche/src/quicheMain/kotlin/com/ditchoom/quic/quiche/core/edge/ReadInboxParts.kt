@@ -69,8 +69,7 @@ internal enum class Unread { Dropped, Kept }
 internal enum class Pass { Passed, InRead }
 
 /**
- * What a read waits for, in one word: [need] bytes in one piece in the low bits, at most [ReadAtLeast.MAX_BYTES] for a
- * read of bytes and [FRAME_MAX_BYTES] for a frame, and what becomes of the bytes its block leaves ([unread]) above them.
+ * What a read waits for, in one word: [need] bytes in one piece in the low bits, at most [FRAME_MAX_BYTES], and what becomes of the bytes its block leaves ([unread]) above them.
  */
 @JvmInline
 internal value class ReadWant private constructor(

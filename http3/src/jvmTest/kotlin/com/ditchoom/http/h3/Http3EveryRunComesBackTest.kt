@@ -9,8 +9,8 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
+import com.ditchoom.http.h3.client.Http3Content
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.RequestBody
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.leakkit.Reader
@@ -56,7 +56,7 @@ class Http3EveryRunComesBackTest {
                 try {
                     val response =
                         connection.request(
-                            Http3Request(Method.Post, Authority("localhost"), RequestTarget("/x"), body = RequestBody.Bytes(body())),
+                            Http3Request(Method.Post, Authority("localhost"), RequestTarget("/x"), body = Http3Content.Bytes(body())),
                         )
                     try {
                         client.read(response.body)

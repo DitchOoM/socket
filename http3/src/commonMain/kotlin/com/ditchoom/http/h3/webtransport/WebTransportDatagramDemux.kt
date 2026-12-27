@@ -35,7 +35,7 @@ internal sealed interface DatagramDemuxEnd {
  */
 internal class WebTransportDatagramDemux(
     private val link: QuicLink,
-    /** Makes the queued sessions' slot rings. */
+    /** Makes the sessions' slot rings. */
     private val factory: BufferFactory,
 ) {
     // Few sessions (one without flow control): an array scanned by id, so routing boxes no key.
@@ -49,23 +49,12 @@ internal class WebTransportDatagramDemux(
     val unrouted: Long get() = unroutedCount.load()
 
     /** [core]'s datagrams, queued up to [bound] and read with `receive`. */
-    fun registerQueued(
+    fun register(
         core: WebTransportSessionCore,
         carried: LinkDatagrams.Negotiated,
         bound: DatagramQueueBound = DatagramQueueBound.Default,
-    ): SessionDatagrams.Queued = add(SessionDatagrams.Queued(core, carried, factory, bound), core)
-
-    /** [core]'s datagrams, each lent to [receiver] on the demux coroutine: it must not suspend, block, or keep the bytes. */
-    fun registerDirect(
-        core: WebTransportSessionCore,
-        carried: LinkDatagrams.Negotiated,
-        receiver: WebTransportDatagramReceiver,
-    ): SessionDatagrams.Direct = add(SessionDatagrams.Direct(core, carried, receiver), core)
-
-    private fun <S : SessionDatagrams> add(
-        session: S,
-        core: WebTransportSessionCore,
-    ): S {
+    ): SessionDatagrams {
+        val session = SessionDatagrams(core, carried, factory, bound)
         while (true) {
             val now = sessions.load()
             if (sessions.compareAndSet(now, now + session)) break

@@ -26,14 +26,14 @@ internal class Http3RedirectHop(
     override suspend fun send(request: RedirectRequest): Outcome<RedirectReply> {
         val body =
             when (val content = request.content) {
-                is RedirectContent.Again -> RequestBody.Bytes(content.content)
-                RedirectContent.None, RedirectContent.Once -> RequestBody.None
+                is RedirectContent.Again -> Http3Content.Bytes(content.content)
+                RedirectContent.None, RedirectContent.Once -> Http3Content.None
             }
         val http3 =
             Http3Request(request.method, request.url.origin.authority, request.url.target, request.url.origin.scheme, request.fields, body)
         return when (body) {
-            RequestBody.None -> sent(http3)
-            is RequestBody.Bytes -> {
+            Http3Content.None -> sent(http3)
+            is Http3Content.Bytes -> {
                 val start = body.content.position()
                 try {
                     sent(http3)

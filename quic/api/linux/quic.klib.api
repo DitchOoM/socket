@@ -6206,9 +6206,12 @@ final value class com.ditchoom.quic/ReadAtLeast { // com.ditchoom.quic/ReadAtLea
             final fun <get-Any>(): com.ditchoom.quic/ReadAtLeast // com.ditchoom.quic/ReadAtLeast.Companion.Any.<get-Any>|<get-Any>(){}[0]
         final val MAX_BYTES // com.ditchoom.quic/ReadAtLeast.Companion.MAX_BYTES|{}MAX_BYTES[0]
             final fun <get-MAX_BYTES>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/ReadAtLeast.Companion.MAX_BYTES.<get-MAX_BYTES>|<get-MAX_BYTES>(){}[0]
+        final val MAX_FRAME_BYTES // com.ditchoom.quic/ReadAtLeast.Companion.MAX_FRAME_BYTES|{}MAX_FRAME_BYTES[0]
+            final fun <get-MAX_FRAME_BYTES>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/ReadAtLeast.Companion.MAX_FRAME_BYTES.<get-MAX_FRAME_BYTES>|<get-MAX_FRAME_BYTES>(){}[0]
 
         final fun moreThan(kotlin/Int): com.ditchoom.quic/ReadAtLeast // com.ditchoom.quic/ReadAtLeast.Companion.moreThan|moreThan(kotlin.Int){}[0]
         final fun of(com.ditchoom.buffer/ByteCount): com.ditchoom.quic/ReadAtLeast // com.ditchoom.quic/ReadAtLeast.Companion.of|of(com.ditchoom.buffer.ByteCount){}[0]
+        final fun ofFrame(com.ditchoom.buffer/ByteCount): com.ditchoom.quic/ReadAtLeast // com.ditchoom.quic/ReadAtLeast.Companion.ofFrame|ofFrame(com.ditchoom.buffer.ByteCount){}[0]
     }
 }
 

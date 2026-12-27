@@ -8,6 +8,7 @@ package com.ditchoom.http.h3.client
 
 import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.MiB
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -134,7 +135,8 @@ private val HTTP3_ABORT_CODES =
  * With [WebTransportUse.On] the client advertises WebTransport, turns QUIC datagrams on and lets the server open bidirectional
  * streams, so [Http3Connection.connectWebTransport] can open sessions.
  */
-suspend fun ConnectionScope.connectHttp3(
+@ExperimentalHttpApi
+public suspend fun ConnectionScope.connectHttp3(
     engine: QuicEngine,
     origin: Origin.Https,
     quicOptions: QuicOptions = QuicOptions.Default,
@@ -154,7 +156,8 @@ suspend fun ConnectionScope.connectHttp3(
  * return or a cancellation, as [onThrow] says after a throw (which goes on to the caller). The failure is only the connect's;
  * [block] did not run then.
  */
-suspend fun <R> ConnectionScope.connectHttp3(
+@ExperimentalHttpApi
+public suspend fun <R> ConnectionScope.connectHttp3(
     engine: QuicEngine,
     origin: Origin.Https,
     quicOptions: QuicOptions = QuicOptions.Default,
@@ -167,7 +170,8 @@ suspend fun <R> ConnectionScope.connectHttp3(
         .fold({ connection -> Outcome.ok(connection.ran(onThrow, block)) }, { Outcome.failed(it) })
 
 /** [connectHttp3] with an owner of its own for [block]: the connection ends when [block] does. The owner's [config] and [onThrow] are the connect's. */
-suspend fun <R> connectHttp3(
+@ExperimentalHttpApi
+public suspend fun <R> connectHttp3(
     engine: QuicEngine,
     origin: Origin.Https,
     quicOptions: QuicOptions = QuicOptions.Default,

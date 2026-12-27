@@ -45,11 +45,11 @@ repositories {
 
 // WebTransport (RFC 9220 + draft-ietf-webtrans-http3): the session and its streams, as the io stream halves and openers.
 //
-// ONE neutral API (the session, its streams, its failures), two honest backings:
-//   - jvm / android / native  -> :http3 (it depends on THIS module and implements the session over Extended CONNECT on QUIC;
-//                                its `connectWebTransport(engine, url)` dials). This module depends on neither :http3 nor :quic.
-//   - browser (js / wasmJs)    -> the platform's own `WebTransport` object; `connectWebTransport(url)` is this module's, in
-//                                `browserMain`. The browser does HTTP/3 internally, so there is no throwing stub anywhere.
+// ONE API (`connectWebTransport(engine, url)`, the session, its streams, its failures, and a server's offer), two engines:
+//   - jvm / android / native  -> :http3's `Http3WebTransport` (it depends on THIS module and implements the session over Extended
+//                                CONNECT on QUIC) and its `serveWebTransport`. This module depends on neither :http3 nor :quic.
+//   - browser (js / wasmJs)    -> `BrowserWebTransport`, in `browserMain`, over the platform's own `WebTransport` object. The browser
+//                                does HTTP/3 internally, so there is no throwing stub anywhere.
 //
 // Target matrix mirrors :http3 (host-gated): Apple targets only on macOS, Linux-native only on Linux.
 kotlin {
@@ -114,7 +114,7 @@ kotlin {
     }
 
     if (appleTargets) {
-        // The Apple targets carry the neutral session only; its HTTP/3 backing is :http3's. tvOS/watchOS have no quiche target.
+        // The Apple targets carry the API only; its HTTP/3 backing is :http3's. tvOS/watchOS have no quiche target.
         macosArm64()
         iosArm64()
         iosSimulatorArm64()
@@ -125,14 +125,18 @@ kotlin {
     }
 
     if (linuxTargets) {
-        // The Linux targets carry the neutral session only; its HTTP/3 backing is :http3's.
+        // The Linux targets carry the API only; its HTTP/3 backing is :http3's.
         linuxX64()
         linuxArm64()
     }
 
     applyDefaultHierarchyTemplate()
     sourceSets {
-        all { languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi") }
+        all {
+            languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi")
+            // The module's whole public API carries it.
+            languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
+        }
         commonMain.dependencies {
             // The neutral API speaks the io stream halves and openers, buffer types and coroutines.
             // No :http3 / :quic-quiche here: :http3 depends on this module, not the other way round.

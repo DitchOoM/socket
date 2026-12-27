@@ -10,6 +10,7 @@ import com.ditchoom.buffer.codec.annotations.ProtocolMessage
 import com.ditchoom.buffer.codec.annotations.RemainingBytes
 import com.ditchoom.buffer.codec.annotations.UnknownVariant
 import com.ditchoom.buffer.codec.annotations.UseCodec
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.outcome.Value
 import kotlin.jvm.JvmInline
@@ -45,6 +46,7 @@ import kotlin.jvm.JvmInline
  * left at its default — it exists because the generated codec re-reads the
  * type as the variant's first field; it is not a user-settable knob.
  */
+@ExperimentalHttpApi
 @ProtocolMessage
 @DispatchOn(Http3FrameType::class)
 @FramedBy(Http3LengthCodec::class, after = "frameType")
@@ -170,8 +172,8 @@ public sealed interface Http3Frame {
     @UnknownVariant
     @Value
     public class Unknown(
-        val type: Long,
-        val payload: ReadBuffer,
+        public val type: Long,
+        public val payload: ReadBuffer,
     ) : Http3Frame
 }
 
@@ -180,6 +182,7 @@ public sealed interface Http3Frame {
  * The companion carries the type codes (RFC 9114 §11.2.1) the rest of the module
  * references as `Http3FrameType.DATA` etc.
  */
+@ExperimentalHttpApi
 @JvmInline
 @ProtocolMessage
 @InternalHttpApi
@@ -243,6 +246,7 @@ public value class Http3FrameType(
  *
  * `@ProtocolMessage` generates `Http3SettingCodec` (two QUIC varints via [VarIntCodec]).
  */
+@ExperimentalHttpApi
 @ProtocolMessage
 public data class Http3Setting(
     @UseCodec(VarIntCodec::class) val identifier: Long,
@@ -250,6 +254,7 @@ public data class Http3Setting(
 )
 
 /** Known SETTINGS identifiers (RFC 9114 §7.2.4.1 / RFC 9204 §5). */
+@ExperimentalHttpApi
 public object Http3SettingId {
     public const val QPACK_MAX_TABLE_CAPACITY: Long = 0x01
     public const val MAX_FIELD_SECTION_SIZE: Long = 0x06
@@ -305,6 +310,7 @@ public object Http3SettingId {
  * uni stream identifies its role. A client opens [CONTROL] + the two QPACK streams; the
  * server opens its own set. Unknown types are reserved/GREASE and ignored.
  */
+@ExperimentalHttpApi
 @InternalHttpApi
 public object Http3StreamType {
     public const val CONTROL: Long = 0x00
@@ -323,6 +329,7 @@ public object Http3StreamType {
  * asked about [Http3StreamType.PUSH] or a GREASE type — those are legitimately repeatable, and a
  * duplicate-detection state keyed by a raw `Long` would happily and wrongly accept them.
  */
+@ExperimentalHttpApi
 public enum class CriticalStreamType(
     /** The §6.2 stream-type prefix that identifies this stream on the wire. */
     public val wireType: Long,

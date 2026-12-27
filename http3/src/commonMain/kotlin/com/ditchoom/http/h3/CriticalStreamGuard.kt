@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -30,6 +31,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * compare-and-set, and every downstream single-reader assumption is restored at the door instead of being
  * defended separately in each component.
  */
+@ExperimentalHttpApi
 @InternalHttpApi
 public class CriticalStreamGuard {
     // A bit for each type claimed, by its ordinal.

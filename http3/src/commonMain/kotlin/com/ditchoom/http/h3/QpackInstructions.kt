@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.outcome.Value
 
@@ -16,33 +17,34 @@ import com.ditchoom.outcome.Value
  * An instruction an encoder sends to the peer's decoder on the QPACK **encoder stream** (RFC 9204
  * §4.3): it mutates the decoder's dynamic table. [QpackEncoderInstructionCodec] is the byte format.
  */
+@ExperimentalHttpApi
 @InternalHttpApi
 public sealed interface QpackEncoderInstruction {
     /** Set Dynamic Table Capacity (§4.3.1): `001` + 5-bit capacity. */
     @Value
     public class SetCapacity(
-        val capacity: Long,
+        public val capacity: Long,
     ) : QpackEncoderInstruction
 
     /** Insert with Name Reference (§4.3.2): `1` + T (static) + 6-bit name index, then the value literal. */
     @Value
     public class InsertWithNameRef(
-        val nameIndex: Long,
-        val isStatic: Boolean,
-        val value: String,
+        public val nameIndex: Long,
+        public val isStatic: Boolean,
+        public val value: String,
     ) : QpackEncoderInstruction
 
     /** Insert with Literal Name (§4.3.3): `01` + H + 5-bit name length, then name + value literals. */
     @Value
     public class InsertWithLiteralName(
-        val name: String,
-        val value: String,
+        public val name: String,
+        public val value: String,
     ) : QpackEncoderInstruction
 
     /** Duplicate (§4.3.4): `000` + 5-bit relative index of an existing entry. */
     @Value
     public class Duplicate(
-        val index: Long,
+        public val index: Long,
     ) : QpackEncoderInstruction
 }
 
@@ -50,18 +52,19 @@ public sealed interface QpackEncoderInstruction {
  * An instruction a decoder sends back to the peer's encoder on the QPACK **decoder stream** (RFC 9204
  * §4.4): it tells the encoder which entries are safely referenceable / no longer needed.
  */
+@ExperimentalHttpApi
 @InternalHttpApi
 public sealed interface QpackDecoderInstruction {
     /** Section Acknowledgment (§4.4.1): `1` + 7-bit stream id — a field section on that stream decoded. */
     @Value
     public class SectionAck(
-        val streamId: Http3StreamId,
+        public val streamId: Http3StreamId,
     ) : QpackDecoderInstruction
 
     /** Stream Cancellation (§4.4.2): `01` + 6-bit stream id — the stream was reset/abandoned. */
     @Value
     public class StreamCancellation(
-        val streamId: Http3StreamId,
+        public val streamId: Http3StreamId,
     ) : QpackDecoderInstruction
 
     /**
@@ -72,11 +75,12 @@ public sealed interface QpackDecoderInstruction {
      */
     @Value
     public class InsertCountIncrement(
-        val increment: InsertCountDelta,
+        public val increment: InsertCountDelta,
     ) : QpackDecoderInstruction
 }
 
 /** Byte format for [QpackEncoderInstruction] (RFC 9204 §4.3). */
+@ExperimentalHttpApi
 @InternalHttpApi
 public object QpackEncoderInstructionCodec {
     private const val INSERT_NAME_REF = 0x80 // 1.......
@@ -187,6 +191,7 @@ public object QpackEncoderInstructionCodec {
 }
 
 /** Byte format for [QpackDecoderInstruction] (RFC 9204 §4.4). */
+@ExperimentalHttpApi
 @InternalHttpApi
 public object QpackDecoderInstructionCodec {
     private const val SECTION_ACK = 0x80 // 1.......
@@ -240,6 +245,7 @@ public object QpackDecoderInstructionCodec {
 }
 
 /** A QPACK encoder-stream instruction (RFC 9204 §4.3) written where the QUIC stream encodes it, its exact size first. */
+@ExperimentalHttpApi
 @InternalHttpApi
 public object QpackEncoderInstructionEncoder : Encoder<QpackEncoderInstruction> {
     override fun encode(
@@ -268,6 +274,7 @@ public object QpackEncoderInstructionEncoder : Encoder<QpackEncoderInstruction> 
 }
 
 /** A QPACK decoder-stream instruction (RFC 9204 §4.4) written where the QUIC stream encodes it, its exact size first. */
+@ExperimentalHttpApi
 @InternalHttpApi
 public object QpackDecoderInstructionEncoder : Encoder<QpackDecoderInstruction> {
     override fun encode(

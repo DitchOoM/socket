@@ -141,7 +141,7 @@ class Http3StoppedContentTest {
             Sender.Library ->
                 heard {
                     http3.request(
-                        Http3Request(Method.Post, Authority("h.test"), RequestTarget("/up"), body = RequestBody.Bytes(content())),
+                        Http3Request(Method.Post, Authority("h.test"), RequestTarget("/up"), body = Http3Content.Bytes(content())),
                     )
                 }
             Sender.CallersLambda ->

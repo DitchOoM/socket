@@ -8,13 +8,11 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.webtransport.RawStream
 import com.ditchoom.http.h3.webtransport.SessionAdmit
-import com.ditchoom.http.h3.webtransport.WebTransportSessionControl
+import com.ditchoom.http.h3.webtransport.SessionOver
 import com.ditchoom.http.h3.webtransport.WebTransportSessionCore
-import com.ditchoom.http.h3.webtransport.WebTransportSessionEnd
 import com.ditchoom.http.h3.webtransport.WebTransportSessions
 import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.http.h3.webtransport.testSessions
-import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
@@ -231,10 +229,10 @@ internal class RunningSession(
     val session: WebTransportSessionCore,
     /** The session's buffer pool and its exact count of buffers out. */
     val counted: CountedPool,
-    /** The control the session's block was given. */
-    val control: CompletableDeferred<WebTransportSessionControl>,
+    /** The session once its block runs: what the block and any other caller act on. */
+    val control: CompletableDeferred<WebTransportSessionCore>,
     /** What [WebTransportSessionCore.run] returned. */
-    val end: Deferred<WebTransportSessionEnd>,
+    val end: Deferred<SessionOver>,
 )
 
 /** Admits a session on CONNECT stream 0 and runs it, its block [block] (by default, waiting for the end). */
@@ -242,18 +240,18 @@ internal fun TestScope.runSession(
     peer: ConnectStreamPeer = ConnectStreamPeer(),
     /** The session's buffer pool, the library's default sizing, over a factory that counts what is out. */
     counted: CountedPool = CountedPool(),
-    block: suspend (WebTransportSessionControl) -> Unit = { it.awaitEnd() },
+    block: suspend (WebTransportSessionCore) -> Unit = { it.awaitEnd() },
 ): RunningSession {
     countedPool(counted)
     val table = testSessions()
     val session = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
     val stream = FakeStream(0, peer)
-    val control = CompletableDeferred<WebTransportSessionControl>()
+    val control = CompletableDeferred<WebTransportSessionCore>()
     val end =
         async {
             session.run(RawStream.Both(stream.send, stream.receive), counted.pool, TransportConfig.Default.leaked()) {
-                control.complete(it)
-                block(it)
+                control.complete(session)
+                block(session)
             }
         }
     return RunningSession(peer, stream, table, session, counted, control, end)

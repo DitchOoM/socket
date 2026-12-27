@@ -34,6 +34,7 @@ import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -45,7 +46,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.webtransport.WebTransportStream as NeutralStreamView
 
 /**
  * What the opener of a stream hears once the block that took it returned, over real quiche on a virtual clock: the orders are forced by the
@@ -89,8 +89,8 @@ class WebTransportBlockEndVirtualTest {
 
     /** One stream the client opens and writes four bytes on; [served] is the server's block, and [opener] goes on with the client's side. */
     private fun run(
-        served: suspend (NeutralStreamView) -> Unit,
-        opener: suspend CoroutineScope.(NeutralStreamView, Heard) -> Unit,
+        served: suspend (WebTransportStream) -> Unit,
+        opener: suspend CoroutineScope.(WebTransportStream, Heard) -> Unit,
         steps: suspend (VirtualPair, CompletableDeferred<Unit>, Heard) -> Unit,
     ) = VirtualPair.with(options.forHttp3Server(WebTransportTransport.On), oneWay = 5.milliseconds) { pair ->
         val accepted = async { pair.accept() }
@@ -105,7 +105,7 @@ class WebTransportBlockEndVirtualTest {
                     options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                     onWebTransport = { offer ->
                         offer.accept {
-                            neutral().acceptEach {
+                            acceptEach {
                                 served((it as Arrival.Confirmed).stream)
                                 returned.complete(Unit)
                             }
@@ -117,8 +117,8 @@ class WebTransportBlockEndVirtualTest {
         val clientRun =
             launch {
                 client.overHttp3(webTransport = WebTransportUse.On()) {
-                    connectWebTransport(WebTransportRequest(Authority("localhost"), "/wt")) {
-                        val stream = assertIs<StreamOpen.Opened<NeutralStreamView>>(neutral().open()).stream
+                    withSession(WebTransportRequest(Authority("localhost"), "/wt")) {
+                        val stream = assertIs<StreamOpen.Opened<WebTransportStream>>(open()).stream
                         stream.send.write(7, Filler(4)).fold({ }, { error("$it") })
                         opener(stream, heard)
                         awaitEnd()
@@ -134,7 +134,7 @@ class WebTransportBlockEndVirtualTest {
         }
     }
 
-    private suspend fun NeutralStreamView.readToEnd(heard: Heard) {
+    private suspend fun WebTransportStream.readToEnd(heard: Heard) {
         heard.end.complete(receive.readEach { heard.bytes += remaining.also { skip() } })
     }
 

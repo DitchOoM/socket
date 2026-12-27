@@ -55,38 +55,12 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * What a session's datagrams allocate, per datagram: nothing to route one to a lent receiver or into the session's slot
+ * What a session's datagrams allocate, per datagram: nothing to route one into the session's slot
  * ring, nothing to send one on a real connection, and only `receive`'s answer to take one from the ring. Each round feeds
  * or sends a batch, and the smallest of the rounds is asserted (a C2 compile request can charge string resolution to the
  * thread in one round, never in all).
  */
 class WebTransportDatagramAllocationTest {
-    @Test
-    fun aDatagramLentToADirectReceiverAllocatesNothing() {
-        val lent: PlatformBuffer = BufferFactory.Default.allocate(32.bytes)
-        repeat(32) { lent.writeByte(it.toByte()) }
-        lent.resetForRead()
-        val feed = RepeatingDatagrams(lent)
-        val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig.Default)
-        val demux =
-            WebTransportDatagramDemux(link, BufferFactory.Default)
-        val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
-        val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
-        var seen = 0L
-        demux.registerDirect(core, link.carried()) { seen += remaining }
-        val id = Thread.currentThread().id
-
-        val perRound =
-            recordedBlocking {
-                (1..WARM_UP).forEach { demux.run() }
-                AllocationWindows.roundsOn(longArrayOf(id), ROUNDS) { demux.run() }.all(0)
-            }
-        val smallest = perRound.min()
-        println("[webtransport datagram demux allocation] smallest of $ROUNDS rounds: $smallest bytes for $PER_ROUND datagrams")
-        assertEquals(PER_ROUND.toLong() * (ROUNDS + WARM_UP) * 31, seen)
-        assertTrue(smallest < PER_ROUND, "routing allocated $smallest bytes over $PER_ROUND datagrams: more than one byte each")
-    }
-
     /**
      * Queued receive: each datagram is copied into the session's slot ring and lent to `receive`'s block from there. The
      * answer is a value class over the block's value: with a block that returns a reference ([Unit] here), a datagram
@@ -101,7 +75,7 @@ class WebTransportDatagramAllocationTest {
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         val bound = (DatagramQueueBound.of(PER_ROUND) as DatagramQueueBoundOf.Made).bound
-        val queued = demux.registerQueued(core, link.carried(), bound)
+        val queued = demux.register(core, link.carried(), bound)
         var seen = 0L
         val id = Thread.currentThread().id
 
@@ -138,7 +112,7 @@ class WebTransportDatagramAllocationTest {
             WebTransportDatagramDemux(link, BufferFactory.Default)
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
-        val queued = demux.registerQueued(core, link.carried())
+        val queued = demux.register(core, link.carried())
         val id = Thread.currentThread().id
 
         val perRound =
@@ -181,7 +155,7 @@ class WebTransportDatagramAllocationTest {
                                 val demux = WebTransportDatagramDemux(link, link.bufferFactory)
                                 val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
                                 val core = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session.also { it.opened() }
-                                val session = demux.registerQueued(core, link.carried())
+                                val session = demux.register(core, link.carried())
                                 val payload = BufferPool.io.allocate(SENT_PAYLOAD.bytes)
                                 repeat(SENT_PAYLOAD) { payload.writeByte(it.toByte()) }
                                 payload.resetForRead()

@@ -8,14 +8,17 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.quic.QuicVarInt
 
 /** The most bytes a frame, or a QPACK instruction, is received in: one piece of the stream's own buffer. */
+@ExperimentalHttpApi
 @InternalHttpApi
 public const val MAX_RECEIVED_FRAME_BYTES: Int = 16 * 1024 * 1024 - 1
 
 /** What precedes every HTTP/3 frame's payload (RFC 9114 §7.1): its [type], the payload's [length], and the [headerBytes] both took. */
+@ExperimentalHttpApi
 @InternalHttpApi
 public class Http3FrameHeadValue(
     public val type: Long,
@@ -24,6 +27,7 @@ public class Http3FrameHeadValue(
 )
 
 /** An HTTP/3 frame's head alone, received as a frame of its own: the payload after it stays with the stream. */
+@ExperimentalHttpApi
 @InternalHttpApi
 public object Http3FrameHead : Decoder<Http3FrameHeadValue>, FrameDetector {
     override fun frameSize(
@@ -43,6 +47,7 @@ public object Http3FrameHead : Decoder<Http3FrameHeadValue>, FrameDetector {
 }
 
 /** The size of the frame head in the first [available] bytes, as [byteAt] shows them: whole, or more needed. */
+@ExperimentalHttpApi
 @InternalHttpApi
 public inline fun headSize(
     available: Int,

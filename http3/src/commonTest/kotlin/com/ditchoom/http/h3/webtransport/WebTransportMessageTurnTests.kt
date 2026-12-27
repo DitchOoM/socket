@@ -12,6 +12,7 @@ import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.SeamSendStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
@@ -24,7 +25,6 @@ import com.ditchoom.transport.TransportConfig
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** A message on a WebTransport stream may be several writes on its QUIC stream: the caller gives its thread up after the last, never between two. */
@@ -89,15 +89,15 @@ class WebTransportMessageTurnTests {
             val table = WebTransportSessions(WebTransportSessionLimit(8u), link)
             val session = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
             val live = LiveStream(session, RawStream.SendOnly(FakeStream(4, ConnectStreamPeer()).send))
-            val stream = WebTransportSendStream(quic, live, HeaderDue.Owed(WebTransportWire.WT_UNI_STREAM_TYPE, 0))
+            val stream = SessionSendStream(quic, live, HeaderDue.Owed(WebTransportWire.WT_UNI_STREAM_TYPE, 0))
             val message = FixtureBuffers.allocate((4 * MOST).bytes)
             repeat(4 * MOST) { message.writeByte(1) }
             message.resetForRead()
-            assertSame(WebTransportWrite.Written, stream.write(message))
-            assertEquals(listOf("too large", "value", "bytes", "turn"), quic.told)
+            assertEquals(Outcome.Ok, stream.write(message))
+            assertEquals(listOf("too large", "value", "bytes"), quic.told)
             quic.told.clear()
-            // A message in several runs, on the neutral stream: its verb counts for itself, and none of the runs gives a turn.
-            val sent = NeutralSendStream(stream) { FixtureBuffers }.write { repeat(4) { writeBytes(ByteArray(RUN) { 1 }, 0, RUN) } }
+            // A message in several runs: its verb counts for itself, and none of the runs gives a turn.
+            val sent = stream.write { repeat(4) { writeBytes(ByteArray(RUN) { 1 }, 0, RUN) } }
             assertTrue(sent.fold({ true }, { false }))
             assertTrue(quic.told.size > 1, "the message was one run, so the test measures nothing")
             assertEquals(setOf("bytes"), quic.told.toSet())

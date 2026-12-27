@@ -10,6 +10,7 @@ import com.ditchoom.buffer.codec.PeekedInteger
 import com.ditchoom.buffer.codec.VariableLengthCodec
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.quic.QuicVarInt
 
@@ -45,6 +46,7 @@ import com.ditchoom.quic.QuicVarInt
  * caller-supplied buffer — a varint must not depend on how the surrounding
  * buffer happened to be allocated.
  */
+@ExperimentalHttpApi
 @InternalHttpApi
 public object VarIntCodec : VariableLengthCodec<Long> {
     /** Largest value representable in a QUIC varint: 2^62 − 1. */

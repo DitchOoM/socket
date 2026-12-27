@@ -2,12 +2,15 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.putCode
 import com.ditchoom.http.tell
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.asEnd
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
@@ -20,6 +23,8 @@ import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
 import com.ditchoom.sansio.put
+import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.WebTransportSubprotocol
 import kotlin.time.Duration
 
 /**
@@ -28,18 +33,21 @@ import kotlin.time.Duration
  * unread. A session is told [at] its CONNECT stream (`h3#4/s0`), the stream whose id names it. What a session's streams
  * carry never appears; a reason text of a peer's close prints only where the disclosure shows everything.
  */
-sealed interface WebTransportObserved : Observed
+@ExperimentalHttpApi
+public sealed interface WebTransportObserved : Observed
 
 /** The layer of an HTTP/3 connection's WebTransport facts: `config.observe(WebTransport.Info, logger)`. */
-object WebTransport : Layer<WebTransportObserved>("WebTransport", { it is WebTransportObserved })
+@ExperimentalHttpApi
+public object WebTransport : Layer<WebTransportObserved>("WebTransport", { it is WebTransportObserved })
 
 /** The session [at] is established: [role] opened it (the client sent the CONNECT, the server answered it 2xx) as [version], with [subprotocol] agreed. */
+@ExperimentalHttpApi
 @Value
-class SessionOpened internal constructor(
+public class SessionOpened internal constructor(
     override val at: Where.Stream,
-    val role: H3Role,
-    val version: WebTransportVersion,
-    val subprotocol: WebTransportSubprotocol,
+    public val role: H3Role,
+    public val version: WebTransportVersion,
+    public val subprotocol: WebTransportSubprotocol,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level get() = Level.Info
@@ -55,55 +63,59 @@ class SessionOpened internal constructor(
 }
 
 /** The client sent no CONNECT, for [refusal]: a limit, a setting the server lacks, GOAWAY, or a connection that ended. */
+@ExperimentalHttpApi
 @Value
-class SessionNotSent internal constructor(
+public class SessionNotSent internal constructor(
     override val at: Where.Link,
-    val refusal: WebTransportRefusal,
+    public val refusal: WebTransportFailure,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level get() = Level.Warning
 
-    override fun write(out: FactWriter) = out.put("refusal", refusal)
+    override fun write(out: FactWriter): Unit = out.put("refusal", refusal)
 }
 
 /** The client's CONNECT was sent, and no session came of it, for [failure]: [at] its stream, or the connection when it was sent more than once. */
+@ExperimentalHttpApi
 @Value
-class SessionRejected internal constructor(
+public class SessionRejected internal constructor(
     override val at: Where,
-    val failure: WebTransportConnectFailure,
+    public val failure: WebTransportFailure,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level get() = Level.Warning
 
-    override fun write(out: FactWriter) = out.put("failure", failure)
+    override fun write(out: FactWriter): Unit = out.put("failure", failure)
 }
 
 /** Why this end, a server, answered a CONNECT with no session. */
-sealed interface WebTransportServerRefusal {
+@ExperimentalHttpApi
+public sealed interface WebTransportServerRefusal {
     /** The client's SETTINGS did not arrive within the read deadline. */
-    data object SettingsNotInTime : WebTransportServerRefusal
+    public data object SettingsNotInTime : WebTransportServerRefusal
 
     /** The CONNECT asked for what the client's own SETTINGS or transport parameters do not support. */
-    data object ClientLacksSupport : WebTransportServerRefusal
+    public data object ClientLacksSupport : WebTransportServerRefusal
 
     /** The connection already carried [limit] sessions. */
     @Value
-    class OverSessionLimit(
-        val limit: UInt,
+    public class OverSessionLimit(
+        public val limit: UInt,
     ) : WebTransportServerRefusal
 
     /** The application's handler answered [status], or none: 404 when it returned without answering, 500 when it threw. */
     @Value
-    class Answered(
-        val status: Int,
+    public class Answered(
+        public val status: Int,
     ) : WebTransportServerRefusal
 }
 
 /** This end, a server, refused the CONNECT [at] its stream, for [why]. */
+@ExperimentalHttpApi
 @Value
-class SessionRefusedByUs internal constructor(
+public class SessionRefusedByUs internal constructor(
     override val at: Where.Stream,
-    val why: WebTransportServerRefusal,
+    public val why: WebTransportServerRefusal,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level get() = Level.Warning
@@ -123,15 +135,16 @@ class SessionRefusedByUs internal constructor(
 }
 
 /** [by] asked the session [at] to wind down: it goes on until its streams are done or it is closed. Told once, for the first ask. */
+@ExperimentalHttpApi
 @Value
-class SessionDraining internal constructor(
+public class SessionDraining internal constructor(
     override val at: Where.Stream,
-    val by: DrainBy,
+    public val by: DrainBy,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level get() = Level.Info
 
-    override fun write(out: FactWriter) = out.put("by", Shown(by.name))
+    override fun write(out: FactWriter): Unit = out.put("by", Shown(by.name))
 }
 
 /**
@@ -139,23 +152,23 @@ class SessionDraining internal constructor(
  * them with their receiving direction open: those keep what QUIC holds for them until read or swept
  * ([StreamsLeftUnread]). Told once, by the side that settled the end.
  */
+@ExperimentalHttpApi
 @Value
-class SessionEnded internal constructor(
+public class SessionEnded internal constructor(
     override val at: Where.Stream,
-    val end: WebTransportSessionEnd,
-    val streams: Int,
-    val receiving: Int,
+    public val end: End,
+    public val streams: Int,
+    public val receiving: Int,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level
         get() =
             when (end) {
-                is WebTransportSessionEnd.ByLocal -> if (end.close == WebTransportClose.Clean) Level.Info else Level.Warning
-                is WebTransportSessionEnd.ByPeer -> if (end.close == WebTransportClose.Clean) Level.Info else Level.Warning
-                is WebTransportSessionEnd.AbortedByPeer, is WebTransportSessionEnd.ConnectionEnded -> Level.Warning
-                is WebTransportSessionEnd.AbortedByLocal ->
-                    if (end.why is WebTransportAbort.HandlerFailed) Level.Problem else Level.Warning
-                is WebTransportSessionEnd.PeerViolated -> Level.Problem
+                is End.PeerClosed -> if (end.code.isClean()) Level.Info else Level.Warning
+                is End.WeClosed -> if (end.code.isClean()) Level.Info else Level.Warning
+                is End.Threw, is End.Violated -> Level.Problem
+                End.PeerFinished, End.WeFinished, is End.PeerReset, is End.WeReset, is End.Lost, is End.Truncated, is End.Overrun ->
+                    Level.Warning
             }
 
     override fun write(out: FactWriter) {
@@ -169,11 +182,12 @@ class SessionEnded internal constructor(
  * The app left the ended session [at] while [streams] of its streams (by id, [ids]) had their receiving direction open: what QUIC
  * held for them, bytes nobody read, was dropped, and each was stopped with `WT_SESSION_GONE`. Not told when there were none.
  */
+@ExperimentalHttpApi
 @Value
-class StreamsLeftUnread internal constructor(
+public class StreamsLeftUnread internal constructor(
     override val at: Where.Stream,
-    val streams: Int,
-    val ids: List<QuicStreamId>,
+    public val streams: Int,
+    public val ids: List<QuicStreamId>,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level get() = Level.Warning
@@ -194,11 +208,12 @@ class StreamsLeftUnread internal constructor(
 }
 
 /** The stream [at], named for session [session] that is not known yet, waits up to [within] for it: its CONNECT may still be coming. */
+@ExperimentalHttpApi
 @Value
-class StreamHeld internal constructor(
+public class StreamHeld internal constructor(
     override val at: Where.Stream,
-    val session: WebTransportSessionId,
-    val within: Duration,
+    public val session: WebTransportSessionId,
+    public val within: Duration,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level get() = Level.Info
@@ -213,94 +228,40 @@ class StreamHeld internal constructor(
 internal inline fun WebTransportSessionCore.tell(crossinline make: Disclosure.(Where.Stream) -> Fact) =
     table.link.watch.tell { link -> make(Where.Stream(link, id.id)) }
 
-private fun FactWriter.put(
-    name: String,
-    refusal: WebTransportRefusal,
-) {
-    when (refusal) {
-        WebTransportRefusal.NotEnabledLocally -> put(name, Shown("NotEnabledLocally"))
-        is WebTransportRefusal.PeerLacks ->
-            group(name, Shown("PeerLacks")) { put("missing", Shown(refusal.missing.joinToString(", ") { it.name })) }
-        is WebTransportRefusal.SessionLimit -> group(name, Shown("SessionLimit")) { put("open", refusal.open.toLong()) }
-        WebTransportRefusal.ConnectionGoingAway -> put(name, Shown("ConnectionGoingAway"))
-        WebTransportRefusal.SettingsDeadlinePassed -> put(name, Shown("SettingsDeadlinePassed"))
-        is WebTransportRefusal.SubprotocolUnencodable -> group(name, Shown("SubprotocolUnencodable")) { put("name", Foreign(refusal.name)) }
-        is WebTransportRefusal.ConnectionEnded -> group(name, Shown("ConnectionEnded")) { put("end", refusal.end.asEnd()) }
-    }
-}
+/** Code 0, what a close says that has nothing to say. */
+private fun EndCode.isClean(): Boolean = this is RawCode && wire == 0L
 
+// What a failure carries that the peer wrote, or that quotes it, is foreign text.
 private fun FactWriter.put(
     name: String,
-    failure: WebTransportConnectFailure,
+    failure: WebTransportFailure,
 ) {
     when (failure) {
-        is WebTransportConnectFailure.Rejected -> group(name, Shown("Rejected")) { put("status", failure.status.code) }
-        is WebTransportConnectFailure.SubprotocolMismatch ->
-            group(name, Shown("SubprotocolMismatch")) {
-                put("answered", Foreign(failure.answered))
-            }
-        is WebTransportConnectFailure.StreamReset -> group(name, Shown("StreamReset")) { putCode("code", failure.code) }
-        is WebTransportConnectFailure.PeerSessionLimit -> group(name, Shown("PeerSessionLimit")) { put("attempts", failure.attempts) }
-        is WebTransportConnectFailure.MalformedResponse -> group(name, Shown("MalformedResponse")) { put("violation", failure.violation) }
-        WebTransportConnectFailure.DeadlinePassed -> put(name, Shown("DeadlinePassed"))
-        is WebTransportConnectFailure.ConnectionEnded -> group(name, Shown("ConnectionEnded")) { put("end", failure.end.asEnd()) }
-    }
-}
-
-private fun FactWriter.put(
-    name: String,
-    close: WebTransportClose,
-) {
-    group(name, Shown("Close")) {
-        put("code", close.code.toLong())
-        if (close.reasonBytes.inWholeBytes > 0) put("reason", Foreign(close.reason))
-    }
-}
-
-internal fun FactWriter.put(
-    name: String,
-    end: WebTransportSessionEnd,
-) {
-    when (end) {
-        is WebTransportSessionEnd.ByPeer -> group(name, Shown("ByPeer")) { put("close", end.close) }
-        is WebTransportSessionEnd.ByLocal -> group(name, Shown("ByLocal")) { put("close", end.close) }
-        is WebTransportSessionEnd.AbortedByPeer -> group(name, Shown("AbortedByPeer")) { putCode("code", end.code.value) }
-        is WebTransportSessionEnd.AbortedByLocal -> group(name, Shown("AbortedByLocal")) { put("why", end.why) }
-        is WebTransportSessionEnd.PeerViolated -> group(name, Shown("PeerViolated")) { put("violation", end.violation) }
-        is WebTransportSessionEnd.ConnectionEnded -> group(name, Shown("ConnectionEnded")) { put("end", end.end.asEnd()) }
-    }
-}
-
-private fun FactWriter.put(
-    name: String,
-    why: WebTransportAbort,
-) {
-    when (why) {
-        is WebTransportAbort.HandlerFailed -> group(name, Shown("HandlerFailed")) { put("thrown", why.thrown) }
-        WebTransportAbort.Cancelled -> put(name, Shown("Cancelled"))
-        WebTransportAbort.ControlStreamBusy -> put(name, Shown("ControlStreamBusy"))
-        is WebTransportAbort.CapsuleTooLarge ->
-            group(name, Shown("CapsuleTooLarge")) {
-                put("needed", why.neededBytes)
-                put("max", why.maxBytes)
-            }
-        is WebTransportAbort.WriteDeadlinePassed -> group(name, Shown("WriteDeadlinePassed")) { put("taken", why.bytesTaken) }
-    }
-}
-
-private fun FactWriter.put(
-    name: String,
-    violation: WebTransportViolation,
-) {
-    when (violation) {
-        is WebTransportViolation.CloseTooShort -> group(name, Shown("CloseTooShort")) { put("bytes", violation.bytes) }
-        WebTransportViolation.ReasonNotUtf8 -> put(name, Shown("ReasonNotUtf8"))
-        is WebTransportViolation.ReasonTooLong -> group(name, Shown("ReasonTooLong")) { put("bytes", violation.bytes) }
-        is WebTransportViolation.DrainNotEmpty -> group(name, Shown("DrainNotEmpty")) { put("bytes", violation.bytes) }
-        is WebTransportViolation.ProhibitedCapsule -> group(name, Shown("ProhibitedCapsule")) { put("type", violation.type) }
-        WebTransportViolation.BytesAfterClose -> put(name, Shown("BytesAfterClose"))
-        is WebTransportViolation.CapsuleTruncated -> group(name, Shown("CapsuleTruncated")) { put("bytes", violation.bytes) }
-        is WebTransportViolation.FrameOnConnectStream -> group(name, Shown("FrameOnConnectStream")) { put("wireType", violation.wireType) }
-        is WebTransportViolation.Framing -> group(name, Shown("Framing")) { put("violation", violation.violation) }
+        WebTransportFailure.NotEnabledLocally -> put(name, Shown("NotEnabledLocally"))
+        WebTransportFailure.DialCheckNotPossible -> put(name, Shown("DialCheckNotPossible"))
+        WebTransportFailure.PinsAfterTheHandshake -> put(name, Shown("PinsAfterTheHandshake"))
+        is WebTransportFailure.PeerDoesNotSupport ->
+            group(
+                name,
+                Shown("PeerDoesNotSupport"),
+            ) { put("missing", Shown(failure.missing.textOr("?"))) }
+        is WebTransportFailure.ConnectRejected -> group(name, Shown("ConnectRejected")) { put("status", failure.status.code) }
+        is WebTransportFailure.PeerSessionLimit -> group(name, Shown("PeerSessionLimit")) { put("attempts", failure.attempts) }
+        is WebTransportFailure.SessionLimitReached -> group(name, Shown("SessionLimitReached")) { put("open", failure.open.toLong()) }
+        WebTransportFailure.ConnectionGoingAway -> put(name, Shown("ConnectionGoingAway"))
+        WebTransportFailure.SettingsDeadlinePassed -> put(name, Shown("SettingsDeadlinePassed"))
+        is WebTransportFailure.SubprotocolUnencodable -> group(name, Shown("SubprotocolUnencodable")) { put("name", Foreign(failure.name)) }
+        is WebTransportFailure.SubprotocolMismatch ->
+            group(
+                name,
+                Shown("SubprotocolMismatch"),
+            ) { put("answered", Foreign(failure.answered)) }
+        is WebTransportFailure.ConnectStreamReset -> group(name, Shown("ConnectStreamReset")) { putCode("code", failure.code) }
+        is WebTransportFailure.MalformedConnectResponse ->
+            group(name, Shown("MalformedConnectResponse")) { put("violation", Foreign(failure.violation.textOr("?"))) }
+        WebTransportFailure.ConnectDeadlinePassed -> put(name, Shown("ConnectDeadlinePassed"))
+        is WebTransportFailure.ConnectionEnded -> group(name, Shown("ConnectionEnded")) { put("end", Foreign(failure.end.textOr("?"))) }
+        is WebTransportFailure.PlatformFailed -> group(name, Shown("PlatformFailed")) { put("detail", Foreign(failure.detail.textOr("?"))) }
+        is WebTransportFailure.Offer -> put(name, Shown("Offer"))
     }
 }

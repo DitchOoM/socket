@@ -8,7 +8,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.OwnedStream
-import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult

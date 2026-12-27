@@ -44,7 +44,8 @@ import kotlinx.coroutines.test.runCurrent
 
 /** Where a session stood after a row's script, what this side wrote to the CONNECT stream, and whether it kept any buffer. */
 internal data class ConnectVerdict(
-    val state: SessionState,
+    /** As it tells of itself: an end is its codes and texts, not an object. */
+    val state: String,
     val wrote: List<EndpointDid>,
     /** Pool buffers still out once the session had ended (0 when it had not: a reader mid-capsule holds its bytes). */
     val leaked: Int,
@@ -64,29 +65,26 @@ private fun capsuleId(
 
 private val GONE = WebTransportWire.WT_SESSION_GONE
 
-private fun closeOf(
+private val open = ConnectVerdict(SessionState.Open.toString(), emptyList(), 0)
+
+private fun draining() = ConnectVerdict(SessionState.Draining.toString(), emptyList(), 0)
+
+private fun closedByPeer(
     code: UInt,
     reason: String = "",
-) = (WebTransportClose.of(code, reason) as WebTransportCloseOf.Made).close
-
-private val open = ConnectVerdict(SessionState.Open, emptyList(), 0)
-
-private fun draining(by: DrainBy = DrainBy.PeerSession) = ConnectVerdict(SessionState.Draining(by), emptyList(), 0)
-
-private fun closedByPeer(close: WebTransportClose) =
-    ConnectVerdict(
-        SessionState.Ended(WebTransportSessionEnd.ByPeer(close)),
-        listOf(EndpointDid.Finished, EndpointDid.Stopped(GONE)),
-        0,
-    )
+) = ConnectVerdict(
+    SessionState.Ended(SessionOver.peerClosed(code, reason)).toString(),
+    listOf(EndpointDid.Finished, EndpointDid.Stopped(GONE)),
+    0,
+)
 
 private fun violated(
-    violation: WebTransportViolation,
+    violation: Http3Violation,
     code: Long = Http3ErrorCode.MESSAGE_ERROR,
     /** The connection error the session hands its connection: set for a frame error, which is the connection's (RFC 9114 §7.1, §7.2). */
     escalated: Http3Violation? = null,
 ) = ConnectVerdict(
-    SessionState.Ended(WebTransportSessionEnd.PeerViolated(violation)),
+    SessionState.Ended(SessionOver.violated(violation)).toString(),
     listOf(EndpointDid.Reset(code), EndpointDid.Stopped(code)),
     0,
     escalated,
@@ -183,10 +181,10 @@ private fun rows(): List<Row> {
         row(capsuleId("1.2", "Type and Length need not use the shortest varint form"), draining()) {
             bytes(dataFrame(wide(WebTransportWire.WT_DRAIN_SESSION, 4) + wide(0, 8)))
         }
-        row(capsuleId("1.2", "a close capsule's Type and Length may be written wide"), closedByPeer(closeOf(7u, "wide"))) {
+        row(capsuleId("1.2", "a close capsule's Type and Length may be written wide"), closedByPeer(7u, "wide")) {
             bytes(dataFrame(wide(WebTransportWire.WT_CLOSE_SESSION, 8) + wide(8, 2) + listOf(0, 0, 0, 7) + utf8("wide")))
         }
-        row(capsuleId("3.2", "a capsule may span HTTP/3 DATA frames"), closedByPeer(closeOf(0x1234_5678u, "split"))) {
+        row(capsuleId("3.2", "a capsule may span HTTP/3 DATA frames"), closedByPeer(0x1234_5678u, "split")) {
             val whole = closeCapsule(0x1234_5678, utf8("split"))
             bytes(dataFrame(whole.take(3)), dataFrame(whole.drop(3).take(2)), dataFrame(whole.drop(5)))
         }
@@ -218,21 +216,21 @@ private fun rows(): List<Row> {
         // ---- RFC 9297 §3.3: a malformed or truncated capsule is a malformed message -------------------------------
         row(
             capsuleId("3.3", "the stream's FIN inside a capsule header is a malformed message"),
-            violated(WebTransportViolation.CapsuleTruncated(1.bytes)),
+            violated(Http3Violation.WebTransportH3.WebTransportCapsuleTruncated(1.bytes)),
         ) {
             bytes(dataFrame(listOf(0x68)))
             fin()
         }
         row(
             capsuleId("3.3", "the stream's FIN inside a close capsule's value is a malformed message"),
-            violated(WebTransportViolation.CapsuleTruncated(5.bytes)),
+            violated(Http3Violation.WebTransportH3.WebTransportCapsuleTruncated(5.bytes)),
         ) {
             bytes(dataFrame(closeCapsule(7, utf8("bye")).take(5)))
             fin()
         }
         row(
             capsuleId("3.3", "the stream's FIN inside a skipped capsule's value is a malformed message"),
-            violated(WebTransportViolation.CapsuleTruncated(6.bytes)),
+            violated(Http3Violation.WebTransportH3.WebTransportCapsuleTruncated(6.bytes)),
         ) {
             bytes(dataFrame(varint(0x29) + varint(10) + listOf(1, 2, 3, 4)))
             fin()
@@ -240,7 +238,7 @@ private fun rows(): List<Row> {
         row(
             capsuleId("3.3", "the stream's FIN inside a DATA frame is a frame error"),
             violated(
-                WebTransportViolation.Framing(Http3Violation.Frame.FrameTruncatedAtEnd(6.bytes)),
+                Http3Violation.Frame.FrameTruncatedAtEnd(6.bytes),
                 Http3ErrorCode.FRAME_ERROR,
                 Http3Violation.Frame.FrameTruncatedAtEnd(6.bytes),
             ),
@@ -250,7 +248,7 @@ private fun rows(): List<Row> {
         }
         row(
             wtId("§4.7", "a WT_DRAIN_SESSION carries no value: Length is 0"),
-            violated(WebTransportViolation.DrainNotEmpty(3.bytes)),
+            violated(Http3Violation.WebTransportH3.WebTransportDrainNotEmpty(3.bytes)),
         ) {
             bytes(dataFrame(capsule(WebTransportWire.WT_DRAIN_SESSION, listOf(1, 2, 3))))
         }
@@ -262,7 +260,7 @@ private fun rows(): List<Row> {
         ) {
             bytes(dataFrame(drainCapsule))
         }
-        row(wtId("§4.7", "a session that drained may still be closed by the peer"), closedByPeer(closeOf(1u))) {
+        row(wtId("§4.7", "a session that drained may still be closed by the peer"), closedByPeer(1u)) {
             bytes(dataFrame(drainCapsule), dataFrame(closeCapsule(1)))
         }
         row(wtId("§4.7", "a drain asked twice is one drain"), draining()) {
@@ -272,28 +270,28 @@ private fun rows(): List<Row> {
         // ---- draft-17 §6: WT_CLOSE_SESSION and session termination ------------------------------------------------
         row(
             wtId("§6", "a close capsule of a code and no message ends the session; this side finishes and stops reading"),
-            closedByPeer(closeOf(0x2au)),
+            closedByPeer(0x2au),
         ) {
             bytes(dataFrame(closeCapsule(0x2a)))
         }
-        row(wtId("§6", "the 32-bit Application Error Code is carried whole"), closedByPeer(closeOf(0xFFFF_FFFFu, "bye"))) {
+        row(wtId("§6", "the 32-bit Application Error Code is carried whole"), closedByPeer(0xFFFF_FFFFu, "bye")) {
             bytes(dataFrame(closeCapsule(0xFFFF_FFFFL, utf8("bye"))))
         }
-        row(wtId("§6", "the message is UTF-8, multi-byte characters included"), closedByPeer(closeOf(3u, "é€😀"))) {
+        row(wtId("§6", "the message is UTF-8, multi-byte characters included"), closedByPeer(3u, "é€😀")) {
             bytes(dataFrame(closeCapsule(3, utf8("é€😀"))))
         }
-        row(wtId("§6", "a message of exactly 1024 bytes is accepted"), closedByPeer(closeOf(3u, "a".repeat(1024)))) {
+        row(wtId("§6", "a message of exactly 1024 bytes is accepted"), closedByPeer(3u, "a".repeat(1024))) {
             bytes(dataFrame(closeCapsule(3, utf8("a".repeat(1024)))))
         }
         row(
             wtId("§6", "a message over 1024 bytes: the receiver resets the stream with H3_MESSAGE_ERROR"),
-            violated(WebTransportViolation.ReasonTooLong(1025.bytes)),
+            violated(Http3Violation.WebTransportH3.WebTransportCloseReasonTooLong(1025.bytes)),
         ) {
             bytes(dataFrame(closeCapsule(3, utf8("a".repeat(1025)))))
         }
         row(
             wtId("§6", "a message over 1024 bytes is refused from its Length, before the bytes arrive"),
-            violated(WebTransportViolation.ReasonTooLong(((1L shl 40) - 4).bytes)),
+            violated(Http3Violation.WebTransportH3.WebTransportCloseReasonTooLong(((1L shl 40) - 4).bytes)),
         ) {
             bytes(dataFrame(varint(WebTransportWire.WT_CLOSE_SESSION) + varint(1L shl 40)))
         }
@@ -310,7 +308,7 @@ private fun rows(): List<Row> {
         ) {
             row(
                 wtId("§6", "a message that is not UTF-8 ($name): the receiver resets the stream with H3_MESSAGE_ERROR"),
-                violated(WebTransportViolation.ReasonNotUtf8),
+                violated(Http3Violation.WebTransportH3.WebTransportCloseReasonNotUtf8()),
             ) {
                 bytes(dataFrame(closeCapsule(3, utf8("ok") + reason)))
             }
@@ -318,35 +316,35 @@ private fun rows(): List<Row> {
         for (length in 0..3) {
             row(
                 wtId("§6", "a close capsule whose value is $length bytes has no room for its 4-byte code"),
-                violated(WebTransportViolation.CloseTooShort(length.bytes)),
+                violated(Http3Violation.WebTransportH3.WebTransportCloseCapsuleTooShort),
             ) {
                 bytes(dataFrame(capsule(WebTransportWire.WT_CLOSE_SESSION, List(length) { 0 })))
             }
         }
-        row(wtId("§6", "a clean FIN with no capsule is a close with code 0 and no message"), closedByPeer(WebTransportClose.Clean)) {
+        row(wtId("§6", "a clean FIN with no capsule is a close with code 0 and no message"), closedByPeer(0u)) {
             fin()
         }
-        row(wtId("§6", "a FIN after the close capsule is the stream's clean end"), closedByPeer(closeOf(9u, "done"))) {
+        row(wtId("§6", "a FIN after the close capsule is the stream's clean end"), closedByPeer(9u, "done")) {
             bytes(dataFrame(closeCapsule(9, utf8("done"))))
             fin()
         }
         val closeThenData = dataFrame(closeCapsule(9, utf8("done")))
         row(
             wtId("§6", "stream data after the close capsule, in the read that brought it: the stream is reset with H3_MESSAGE_ERROR"),
-            violated(WebTransportViolation.BytesAfterClose),
+            violated(Http3Violation.WebTransportH3.WebTransportBytesAfterClose),
             readBoundary = closeThenData.size,
         ) {
             bytes(closeThenData, dataFrame(listOf(1)))
         }
         row(
             wtId("§6", "a second capsule after the close capsule, in one DATA frame: the stream is reset with H3_MESSAGE_ERROR"),
-            violated(WebTransportViolation.BytesAfterClose),
+            violated(Http3Violation.WebTransportH3.WebTransportBytesAfterClose),
         ) {
             bytes(dataFrame(closeCapsule(9) + drainCapsule))
         }
         row(
             wtId("§6", "an empty DATA frame after the close capsule, in the read that brought it, is stream data after the close"),
-            violated(WebTransportViolation.BytesAfterClose),
+            violated(Http3Violation.WebTransportH3.WebTransportBytesAfterClose),
             readBoundary = closeThenData.size,
         ) {
             bytes(closeThenData, dataFrame(emptyList()))
@@ -356,7 +354,7 @@ private fun rows(): List<Row> {
                 "§6",
                 "bytes that arrive after the session has ended are not read: it ended by the peer's close and STOP_SENDING told the peer so",
             ),
-            closedByPeer(closeOf(9u, "done")),
+            closedByPeer(9u, "done"),
         ) {
             bytes(closeThenData)
             bytes(dataFrame(listOf(1)))
@@ -399,7 +397,7 @@ private fun rows(): List<Row> {
         ) {
             row(
                 wtId("§5.4", "$name is prohibited over HTTP/3: receiving it is a session error"),
-                violated(WebTransportViolation.ProhibitedCapsule(type)),
+                violated(Http3Violation.WebTransportH3.WebTransportCapsuleProhibited(type)),
             ) {
                 bytes(dataFrame(capsule(type, varint(100))))
             }
@@ -413,7 +411,7 @@ private fun rows(): List<Row> {
             row(
                 wtId("§4.3", "the HTTP/2 frame type 0x${type.toString(16)} is reserved and is not skipped (RFC 9114 §7.2.8)"),
                 violated(
-                    WebTransportViolation.Framing(Http3Violation.Placement.ReservedHttp2Frame(type)),
+                    Http3Violation.Placement.ReservedHttp2Frame(type),
                     Http3ErrorCode.FRAME_UNEXPECTED,
                     Http3Violation.Placement.ReservedHttp2Frame(type),
                 ),
@@ -439,13 +437,9 @@ private fun rows(): List<Row> {
                     "a $name frame on an established session's CONNECT stream is a connection error of H3_FRAME_UNEXPECTED, and ends the session",
                 ),
                 violated(
-                    WebTransportViolation.FrameOnConnectStream(type),
+                    unexpectedOnConnect(type),
                     Http3ErrorCode.FRAME_UNEXPECTED,
-                    if (type == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
-                        Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace
-                    } else {
-                        Http3Violation.Placement.UnexpectedFrame(type, Http3FrameContext.WEBTRANSPORT_CONNECT_STREAM)
-                    },
+                    unexpectedOnConnect(type),
                 ),
             ) {
                 bytes(frame(type, listOf(0)))
@@ -455,9 +449,17 @@ private fun rows(): List<Row> {
     return all.rows
 }
 
+/** The rule a frame of [type] breaks where it is. */
+internal fun unexpectedOnConnect(type: Long): Http3Violation =
+    if (type == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
+        Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace
+    } else {
+        Http3Violation.Placement.UnexpectedFrame(type, Http3FrameContext.WEBTRANSPORT_CONNECT_STREAM)
+    }
+
 private fun connectionEnded(): ConnectVerdict {
     val end = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
-    return ConnectVerdict(SessionState.Ended(WebTransportSessionEnd.ConnectionEnded(end)), emptyList(), 0)
+    return ConnectVerdict(SessionState.Ended(SessionOver.connectionEnded(end)).toString(), emptyList(), 0)
 }
 
 internal class WebTransportConnectStreamConformanceTest : ConformanceTable<ConnectVerdict>("webtransport-connect-stream") {
@@ -517,7 +519,7 @@ internal class WebTransportConnectStreamConformanceTest : ConformanceTable<Conne
         val escalated = if (running.table.escalated.isCompleted) running.table.escalated.getCompleted() else null
         val verdict =
             ConnectVerdict(
-                state,
+                state.toString(),
                 running.peer.did.toList(),
                 if (state is SessionState.Ended) running.counted.outstanding() else 0,
                 escalated,

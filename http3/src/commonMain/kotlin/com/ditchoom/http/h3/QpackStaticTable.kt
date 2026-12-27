@@ -4,15 +4,17 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.outcome.Value
 
 /** A QPACK header field: a [name] and its [value] (RFC 9204). The codec's own shape: HTTP/3's public API speaks `Fields`. */
+@ExperimentalHttpApi
 @InternalHttpApi
 @Value
 public class QpackHeaderField(
-    val name: String,
-    val value: String,
+    public val name: String,
+    public val value: String,
 )
 
 /**
@@ -26,6 +28,7 @@ public class QpackHeaderField(
  * [findName] support an encoder picking representations; both return the lowest
  * matching index, per the usual encoder convention.
  */
+@ExperimentalHttpApi
 @InternalHttpApi
 public object QpackStaticTable {
     public val entries: List<QpackHeaderField> =

@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Authority
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.EndpointDid
@@ -14,10 +13,10 @@ import com.ditchoom.http.h3.Http3SettingId
 import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.OpenCriticalStream
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.io.read
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.ReadAtLeast
-import com.ditchoom.quic.WaitEnd
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.InternalSocketApi
@@ -28,7 +27,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
 /**
@@ -57,7 +55,7 @@ class WebTransportSweepTests {
                 open(
                     rig.admitted(0),
                     Runs {
-                        it.openStream()
+                        it.openedBidi()
                         throw bug
                     },
                 )
@@ -71,7 +69,7 @@ class WebTransportSweepTests {
      * go back with the session when it does not.
      */
     @Test
-    fun aStreamThatEndedShortOfAReadIsStoppedWithItsSession() =
+    fun aStreamThatEndedShortOfAReadKeepsTheRestForASmallerReadAndIsNotStopped() =
         recordedTest {
             fun short() =
                 ConnectStreamPeer().apply {
@@ -87,11 +85,11 @@ class WebTransportSweepTests {
                     rig.admitted(0),
                     Runs { control ->
                         repeat(2) { n ->
-                            val stream = assertIs<WebTransportStreamOpen.Opened<WebTransportStream>>(control.openStream()).stream.receive
-                            assertIs<WebTransportRead.End.PeerReset>(stream.readNextKeeping(WaitEnd.Never, ReadAtLeast.of(8.bytes)))
+                            val stream = control.openedBidi().receive
+                            assertIs<End.PeerReset>(stream.read(atLeast = 8) { skip() }.failure())
                             if (n == 1) {
-                                stream.read { answers.add(taken(this)) }
-                                answers.add(stream.read { }.fold({ "bytes" }, { it }))
+                                stream.read { answers.add(taken(this)) }.fold({ }, { })
+                                answers.add(stream.read { skip() }.failure())
                             }
                         }
                         throw IllegalStateException("the application is done")
@@ -99,9 +97,13 @@ class WebTransportSweepTests {
                 )
             session.end.await()
             assertEquals(listOf(1, 2), answers.first(), "the rest is read")
-            assertIs<WebTransportRead.End.PeerReset>(answers.last())
-            assertEquals(onceGone, stopped(unread))
-            assertEquals(emptyList(), stopped(read), "read to its end")
+            assertIs<End.PeerReset>(answers.last())
+            for (peer in listOf(
+                unread,
+                read,
+            )) {
+                assertEquals(emptyList(), stopped(peer), "QUIC's stream was read to its end: there is nothing to stop")
+            }
             rig.end()
         }
 
@@ -114,7 +116,7 @@ class WebTransportSweepTests {
                 open(
                     rig.admitted(0),
                     Runs {
-                        it.openStream()
+                        it.openedBidi()
                         awaitCancellation()
                     },
                 )
@@ -136,12 +138,8 @@ class WebTransportSweepTests {
             val datagrams = FakeDatagrams()
             val (rig, client) = clientRig(bidi = listOf(connect, FakeStream(4, unread)), datagrams = datagrams)
             settingsArrive(rig)
-            val established =
-                assertIs<WebTransportConnect.Established<WebTransportSession>>(
-                    client.connectWebTransport(WebTransportRequest(Authority("h.test"), "/")),
-                )
-            val session = established.value
-            assertIs<WebTransportStreamOpen.Opened<WebTransportStream>>(session.openStream())
+            val session = client.connectWebTransport(WebTransportRequest(Authority("h.test"), "/")).session()
+            session.core.openedBidi()
             // The close capsule is held on its way out: the close waits for QUIC to take it.
             val gate = CompletableDeferred<Unit>()
             connect.send.writeGate = gate
@@ -152,53 +150,6 @@ class WebTransportSweepTests {
             assertEquals(onceGone, stopped(unread))
             gate.complete(Unit)
             runCurrent()
-            endClient(rig, datagrams)
-        }
-
-    @Test
-    fun aClientBlockThatThrowsLeavesItsUnreadStreamsStopped() =
-        recordedTest {
-            val unread = ConnectStreamPeer()
-            val connectPeer = ConnectStreamPeer().apply { send(wireOf(headersOf(":status" to "200"))) }
-            val datagrams = FakeDatagrams()
-            val (rig, client) = clientRig(bidi = listOf(FakeStream(0, connectPeer), FakeStream(4, unread)), datagrams = datagrams)
-            settingsArrive(rig)
-            val bug = IllegalStateException("the application failed")
-            val thrown =
-                assertFailsWith<IllegalStateException> {
-                    client.connectWebTransport<Unit>(WebTransportRequest(Authority("h.test"), "/")) {
-                        openStream()
-                        throw bug
-                    }
-                }
-            assertEquals(bug, thrown)
-            assertEquals(onceGone, stopped(unread))
-            endClient(rig, datagrams)
-        }
-
-    @Test
-    fun aClientCallerThatIsCancelledLeavesItsUnreadStreamsStopped() =
-        recordedTest {
-            val unread = ConnectStreamPeer()
-            val connectPeer = ConnectStreamPeer().apply { send(wireOf(headersOf(":status" to "200"))) }
-            val datagrams = FakeDatagrams()
-            val (rig, client) = clientRig(bidi = listOf(FakeStream(0, connectPeer), FakeStream(4, unread)), datagrams = datagrams)
-            settingsArrive(rig)
-            val opened = CompletableDeferred<Unit>()
-            val caller =
-                async {
-                    client.connectWebTransport<Unit>(WebTransportRequest(Authority("h.test"), "/")) {
-                        openStream()
-                        opened.complete(Unit)
-                        awaitCancellation()
-                    }
-                }
-            opened.await()
-            runCurrent()
-            assertEquals(emptyList(), stopped(unread), "the app is still using the session")
-            caller.cancel()
-            runCurrent()
-            assertEquals(onceGone, stopped(unread))
             endClient(rig, datagrams)
         }
 

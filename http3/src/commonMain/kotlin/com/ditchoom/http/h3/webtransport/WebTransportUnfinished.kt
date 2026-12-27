@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.quic.QuicStreamUnfinished
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
@@ -16,9 +17,10 @@ import com.ditchoom.sansio.group
  * that owed the peer bytes, in the stream's own delivery words (as `QuicUnfinished.streams` lists them). A stream the session had
  * already left on both sides is not listed here, though the connection's own `QuicUnfinished` still lists it if bytes were owed.
  */
-class WebTransportSessionUnfinished internal constructor(
-    val id: WebTransportSessionId,
-    val streams: List<QuicStreamUnfinished>,
+@ExperimentalHttpApi
+public class WebTransportSessionUnfinished internal constructor(
+    public val id: WebTransportSessionId,
+    public val streams: List<QuicStreamUnfinished>,
 ) {
     override fun toString(): String = "WebTransportSessionUnfinished(${id.connectStream}, streams=${streams.size})"
 }
@@ -29,11 +31,12 @@ class WebTransportSessionUnfinished internal constructor(
  * [datagramsNotSent] that never left the connection (a datagram that left has no ack and is never listed). [why] says what cut them
  * short. A connection whose sessions all ended is not listed.
  */
-class WebTransportUnfinished internal constructor(
+@ExperimentalHttpApi
+public class WebTransportUnfinished internal constructor(
     override val at: Where.Link,
     override val why: UnfinishedWhy,
-    val sessions: List<WebTransportSessionUnfinished>,
-    val datagramsNotSent: Int,
+    public val sessions: List<WebTransportSessionUnfinished>,
+    public val datagramsNotSent: Int,
 ) : Unfinished {
     override fun describe(out: FactWriter) {
         for (session in sessions) {

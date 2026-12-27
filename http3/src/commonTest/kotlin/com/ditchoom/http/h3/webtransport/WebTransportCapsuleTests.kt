@@ -3,6 +3,7 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.deterministic
@@ -71,13 +72,11 @@ class WebTransportCapsuleTests {
     fun aCloseReasonWithAnUnpairedSurrogateIsSizedAndWrittenAsItsReplacement() {
         // Built from a char code: a lone surrogate written as a string literal can reach Kotlin/JS's output as '?'.
         val reason = "bad" + Char(0xD800) + "end"
-        val close = (WebTransportClose.of(7u, reason) as WebTransportCloseOf.Made).close
         val written = "bad\uFFFDend"
-        assertEquals(written.utf8Size().bytes, close.reasonBytes)
 
         val size = WebTransportWire.closeSessionCapsuleSize(written.utf8Size())
         val buffer = BufferFactory.deterministic().allocate(size.bytes)
-        WebTransportWire.writeCloseSessionCapsule(buffer, 7, close.reason, close.reasonBytes.toIntOrThrow())
+        WebTransportWire.writeCloseSessionCapsule(buffer, 7, reason, Utf8.Lenient.size(reason).toInt())
         assertEquals(size, buffer.position(), "the Length written first names the bytes that follow it")
         buffer.resetForRead()
         VarIntCodec.decode(buffer, DecodeContext.Empty)

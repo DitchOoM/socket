@@ -5,6 +5,7 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3FrameType
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.bufferOf
@@ -37,9 +38,9 @@ internal data class EscalationVerdict(
     /** The code of the CONNECTION_CLOSE the connection sent, or null if it stayed up. */
     val connectionClosedWith: Long?,
     /** The session whose peer broke the rule. */
-    val offender: SessionState,
+    val offender: String,
     /** The session of another peer on the same connection. */
-    val bystander: SessionState,
+    val bystander: String,
 )
 
 private val CONNECTION_GONE = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
@@ -63,7 +64,7 @@ private fun rows(): List<EscalationRow> {
     fun connectionError(
         rule: String,
         code: Long,
-        violation: WebTransportViolation,
+        violation: Http3Violation,
         bytes: List<Int>,
         fin: Boolean = false,
         section: String = "§4.3",
@@ -75,15 +76,15 @@ private fun rows(): List<EscalationRow> {
                 fin,
                 EscalationVerdict(
                     code,
-                    SessionState.Ended(WebTransportSessionEnd.PeerViolated(violation)),
-                    SessionState.Ended(WebTransportSessionEnd.ConnectionEnded(CONNECTION_GONE)),
+                    SessionState.Ended(SessionOver.violated(violation)).toString(),
+                    SessionState.Ended(SessionOver.connectionEnded(CONNECTION_GONE)).toString(),
                 ),
             )
     }
 
     fun sessionError(
         rule: String,
-        violation: WebTransportViolation,
+        violation: Http3Violation,
         bytes: List<Int>,
         fin: Boolean = false,
     ) {
@@ -92,14 +93,14 @@ private fun rows(): List<EscalationRow> {
                 wtId("§6", rule),
                 bytes,
                 fin,
-                EscalationVerdict(null, SessionState.Ended(WebTransportSessionEnd.PeerViolated(violation)), SessionState.Open),
+                EscalationVerdict(null, SessionState.Ended(SessionOver.violated(violation)).toString(), SessionState.Open.toString()),
             )
     }
     val unexpected = Http3ErrorCode.FRAME_UNEXPECTED
     connectionError(
         "a WT_STREAM frame on a CONNECT stream closes the connection with H3_FRAME_UNEXPECTED, ending the other session too",
         unexpected,
-        WebTransportViolation.FrameOnConnectStream(WebTransportWire.WT_BIDI_STREAM_SIGNAL),
+        Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace,
         frame(WebTransportWire.WT_BIDI_STREAM_SIGNAL, listOf(0)),
     )
     for (
@@ -114,47 +115,47 @@ private fun rows(): List<EscalationRow> {
         connectionError(
             "a $name frame on a CONNECT stream closes the connection with H3_FRAME_UNEXPECTED, ending the other session too",
             unexpected,
-            WebTransportViolation.FrameOnConnectStream(type),
+            Http3Violation.Placement.UnexpectedFrame(type, Http3FrameContext.WEBTRANSPORT_CONNECT_STREAM),
             frame(type, listOf(0)),
         )
     }
     connectionError(
         "a reserved HTTP/2 frame type on a CONNECT stream closes the connection with H3_FRAME_UNEXPECTED, ending the other session too",
         unexpected,
-        WebTransportViolation.Framing(Http3Violation.Placement.ReservedHttp2Frame(0x02)),
+        Http3Violation.Placement.ReservedHttp2Frame(0x02),
         frame(0x02, listOf(0)),
     )
     connectionError(
         "a DATA frame the stream's FIN cuts short closes the connection with H3_FRAME_ERROR, ending the other session too",
         Http3ErrorCode.FRAME_ERROR,
-        WebTransportViolation.Framing(Http3Violation.Frame.FrameTruncatedAtEnd(6.bytes)),
+        Http3Violation.Frame.FrameTruncatedAtEnd(6.bytes),
         varint(Http3FrameType.DATA) + varint(10) + listOf(0x29, 0x0a, 1, 2),
         fin = true,
         section = "§6",
     )
     sessionError(
         "a close message that is not UTF-8 resets the CONNECT stream and leaves the connection and the other session up",
-        WebTransportViolation.ReasonNotUtf8,
+        Http3Violation.WebTransportH3.WebTransportCloseReasonNotUtf8(),
         dataFrame(closeCapsule(3, utf8("ok") + listOf(0xFF))),
     )
     sessionError(
         "a close capsule too short for its code resets the CONNECT stream and leaves the connection up",
-        WebTransportViolation.CloseTooShort(2.bytes),
+        Http3Violation.WebTransportH3.WebTransportCloseCapsuleTooShort,
         dataFrame(capsule(WebTransportWire.WT_CLOSE_SESSION, listOf(0, 0))),
     )
     sessionError(
         "a drain capsule with a value resets the CONNECT stream and leaves the connection up",
-        WebTransportViolation.DrainNotEmpty(1.bytes),
+        Http3Violation.WebTransportH3.WebTransportDrainNotEmpty(1.bytes),
         dataFrame(capsule(WebTransportWire.WT_DRAIN_SESSION, listOf(1))),
     )
     sessionError(
         "a prohibited capsule resets the CONNECT stream and leaves the connection up",
-        WebTransportViolation.ProhibitedCapsule(WebTransportWire.WT_MAX_STREAM_DATA),
+        Http3Violation.WebTransportH3.WebTransportCapsuleProhibited(WebTransportWire.WT_MAX_STREAM_DATA),
         dataFrame(capsule(WebTransportWire.WT_MAX_STREAM_DATA, listOf(1))),
     )
     sessionError(
         "a capsule the FIN cuts short resets the CONNECT stream and leaves the connection up",
-        WebTransportViolation.CapsuleTruncated(1.bytes),
+        Http3Violation.WebTransportH3.WebTransportCapsuleTruncated(1.bytes),
         dataFrame(listOf(0x68)),
         fin = true,
     )
@@ -205,7 +206,7 @@ internal class WebTransportEscalationConformanceTest : ConformanceTable<Escalati
             bystander.connect.connectionGone(CONNECTION_GONE)
             scope.runCurrent()
         }
-        val verdict = EscalationVerdict(closed, offender.core.state(), bystander.core.state())
+        val verdict = EscalationVerdict(closed, offender.core.state().toString(), bystander.core.state().toString())
         scope.cancel()
         return verdict
     }

@@ -20,6 +20,7 @@ import com.ditchoom.http.h3.client.webTransport
 import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.webtransport.AvailableProtocols
+import com.ditchoom.http.h3.webtransport.Http3WebTransportOffer
 import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.PeerTransportSeen
 import com.ditchoom.http.h3.webtransport.ServedConnect
@@ -28,8 +29,6 @@ import com.ditchoom.http.h3.webtransport.SessionRefusedByUs
 import com.ditchoom.http.h3.webtransport.SettingsSender
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
 import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
-import com.ditchoom.http.h3.webtransport.WebTransportOffer
-import com.ditchoom.http.h3.webtransport.WebTransportOrigin
 import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
 import com.ditchoom.http.h3.webtransport.WebTransportServerRefusal
 import com.ditchoom.http.h3.webtransport.WebTransportSubprotocols
@@ -37,6 +36,8 @@ import com.ditchoom.http.tell
 import com.ditchoom.io.within
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.webtransport.WebTransportOffer
+import com.ditchoom.webtransport.WebTransportOrigin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
@@ -121,7 +122,7 @@ internal class WebTransportServing(
                 SessionAdmit.OverLimit, SessionAdmit.GoingAway -> return ConnectServed.Served
             }
         val offer =
-            WebTransportOffer(
+            Http3WebTransportOffer(
                 authority = authority,
                 path = fields.firstOrNull { it.name == ":path" }?.value ?: "/",
                 origin =
@@ -141,10 +142,10 @@ internal class WebTransportServing(
             throw cancelled
         } catch (_: Throwable) {
             // A handler that threw before answering answered 500; after, its session has ended for it already.
-            offer.reject(Status.InternalServerError)
+            offer.refuse(Status.InternalServerError).let { }
             return ConnectServed.Served
         }
-        offer.reject(Status.NotFound)
+        offer.refuse(Status.NotFound).let { }
         return ConnectServed.Served
     }
 

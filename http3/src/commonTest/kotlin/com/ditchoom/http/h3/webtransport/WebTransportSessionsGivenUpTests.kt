@@ -8,6 +8,7 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.IgnoredInput
 import com.ditchoom.http.h3.StreamsGivenUp
 import com.ditchoom.http.h3.capsule
@@ -45,7 +46,7 @@ class WebTransportSessionsGivenUpTests {
                 val session = open(rig.admitted(id))
                 repeat(IgnoredInput.MOST / ignored.size + 1) { session.connect.send(ignored) }
                 runCurrent()
-                assertIs<WebTransportSessionEnd.PeerViolated>(session.end.await())
+                assertIs<Http3Violation.Abuse.NothingButIgnored>(session.end.await().end)
             }
             assertEquals(Http3ErrorCode.EXCESSIVE_LOAD, rig.connection.closeErrorCode.await())
             rig.end()

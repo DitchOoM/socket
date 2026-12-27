@@ -11,6 +11,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Authority
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestHead
@@ -88,7 +89,6 @@ import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.webtransport.StreamRouted
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
 import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
-import com.ditchoom.http.h3.webtransport.WebTransportOffer
 import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
@@ -104,6 +104,7 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.webtransport.WebTransportOffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -134,7 +135,8 @@ import kotlin.concurrent.atomics.AtomicLong
  * This server never pushes (RFC 9114 §4.6): browsers do not accept it and neither endpoint here implements it. A client's
  * MAX_PUSH_ID is accepted and its value ignored (§7.2.7), and a CANCEL_PUSH or PRIORITY_UPDATE naming a push id is H3_ID_ERROR, since none was promised.
  */
-class Http3ServerConnection internal constructor(
+@ExperimentalHttpApi
+public class Http3ServerConnection internal constructor(
     private val scope: CoroutineScope,
     private val link: QuicLink,
     private val config: TransportConfig,
@@ -242,7 +244,7 @@ class Http3ServerConnection internal constructor(
      * that ends before the server's own streams are open (a client that closed right after its handshake) ends the
      * role as any end does.
      */
-    suspend fun serve(): QuicConnectionEnd {
+    public suspend fun serve(): QuicConnectionEnd {
         try {
             link.openUniStream().also {
                 writeControlStreamHeader(it)
@@ -1132,7 +1134,7 @@ class Http3ServerConnection internal constructor(
         return Pseudo.Absent
     }
 
-    companion object {
+    public companion object {
         /** The largest client-initiated bidirectional stream id: the first GOAWAY names it, so it refuses nothing (RFC 9114 §5.2). */
         private const val LARGEST_REQUEST_ID: Long = (1L shl 62) - 4
 

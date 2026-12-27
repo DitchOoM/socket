@@ -16,11 +16,9 @@ import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.TrackingBuffers
-import com.ditchoom.http.h3.carried
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -32,6 +30,7 @@ import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -46,10 +45,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
-import com.ditchoom.webtransport.WebTransportStream as NeutralStreamView
 
 /** What a stream's writes keep for reuse goes back to the connection's memory with the stream's sending direction, however that ends. */
-class NeutralStreamMemoryTests {
+class WebTransportStreamMemoryTests {
     /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
     @AfterTest
     fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
@@ -76,7 +74,7 @@ class NeutralStreamMemoryTests {
 
     private fun ConnectStreamPeer.sent(): List<Int> = did.filterIsInstance<EndpointDid.Wrote>().flatMap { it.bytes }
 
-    private suspend fun NeutralStreamView.write(how: Write) {
+    private suspend fun WebTransportStream.write(how: Write) {
         when (how) {
             Write.Value -> send.write(7, Number)
             Write.Block -> send.write { writeInt(7) }
@@ -99,14 +97,7 @@ class NeutralStreamMemoryTests {
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
         val session: OpenSession = scope.open(core, HoldsAfterEnd(CompletableDeferred(Unit)))
 
-        suspend fun neutral(): NeutralWebTransportSession {
-            val control = session.control.await()
-            val facts = WebTransportFacts(WebTransportSessionId(core.id), WebTransportVersion.entries.first(), WebTransportSubprotocol.None)
-            val datagrams = WebTransportDatagramDemux(link, FixtureBuffers).registerQueued(core, link.carried())
-            return NeutralWebTransportSession(WebTransportSession(control, facts, datagrams))
-        }
-
-        suspend fun opened(): NeutralStreamView = assertIs<StreamOpen.Opened<NeutralStreamView>>(neutral().open()).stream
+        suspend fun opened(): WebTransportStream = session.control.await().openedBidi()
 
         fun assertAllBack(what: String) {
             scope.runCurrent()
@@ -118,7 +109,7 @@ class NeutralStreamMemoryTests {
 
     private fun ended(
         what: String,
-        end: suspend Rig.(NeutralStreamView) -> Unit,
+        end: suspend Rig.(WebTransportStream) -> Unit,
     ) = recordedTest {
         for (how in Write.entries) {
             val rig = Rig(this)
@@ -257,20 +248,14 @@ class NeutralStreamMemoryTests {
     private suspend fun TestScope.accepted(
         rig: Rig,
         raw: FakeStream,
-        block: suspend (NeutralStreamView) -> Unit,
+        block: suspend (WebTransportStream) -> Unit,
     ): Job {
-        val neutral = rig.neutral()
-        backgroundScope.launch { neutral.acceptEach { block((it as Arrival.Confirmed).stream) } }
-        // The session registers its handler on a thread of its own; a stream before that would be held, which is not what this shows.
-        while (rig.core.streams.handling() !is StreamHandling.Handling) yield()
-        return launch {
-            rig.core.streams.runIncoming(RawStream.Both(raw.send, raw.receive), { live ->
-                WebTransportStream(
-                    WebTransportSendStream(raw.send, live, HeaderDue.Clear),
-                    WebTransportReceiveStream(raw.receive, live),
-                )
-            }) { (rig.core.streams.handling() as StreamHandling.Handling).handler(it) }
-        }
+        val streams =
+            rig.session.control
+                .await()
+                .streams
+        backgroundScope.launch { streams.acceptEach { block((it as Arrival.Confirmed).stream) } }
+        return launch { streams.incoming(RawStream.Both(raw.send, raw.receive)) }
     }
 
     @Test

@@ -8,20 +8,27 @@ import com.ditchoom.outcome.Value
 import kotlin.jvm.JvmInline
 
 /**
- * An application's 32-bit error code on a WebTransport stream (draft-ietf-webtrans-http3-17 section 4.3, the `unsigned long` the
+ * An application's 32-bit error code, on a session's close and on a WebTransport stream (draft-ietf-webtrans-http3-17 section 4.3, the `unsigned long` the
  * browser's `WebTransportError.streamErrorCode` is), as a QUIC stream's code is QUIC's: what a reset or stop sends, before it is
  * mapped into HTTP/3's code space (`first + n + floor(n / 0x1e)`, the mapping the HTTP/3 module owns). What a peer's arrived as is a
  * [WebTransportStreamCode]. The code the other side's read or write fails with is [end]: the application number itself.
  */
+@ExperimentalIoApi
 @OptIn(ExperimentalIoApi::class)
 @JvmInline
 value class WebTransportAppErrorCode(
     val value: UInt,
 ) : StreamCode {
     override val end: EndCode get() = RawCode(value.toLong())
+
+    companion object {
+        /** Code 0: nothing went wrong. */
+        val None: WebTransportAppErrorCode = WebTransportAppErrorCode(0u)
+    }
 }
 
 /** What a peer's RESET_STREAM or STOP_SENDING carried on a session's stream: an [Application] code, or one of WebTransport's own. */
+@ExperimentalIoApi
 sealed interface WebTransportStreamCode {
     /** An application code inside WebTransport's slice of the HTTP/3 code space. */
     @Value
@@ -46,6 +53,7 @@ sealed interface WebTransportStreamCode {
  * The stream error codes draft-ietf-webtrans-http3-17 section 9.5 registers for WebTransport itself, in HTTP/3's code space
  * (the codes an application sends are the `unsigned long` [WebTransportAppErrorCode], mapped in by the HTTP/3 module).
  */
+@ExperimentalIoApi
 object WebTransportErrorCodes {
     /** `WT_BUFFERED_STREAM_REJECTED`: a data stream with no session to join was refused. */
     const val BUFFERED_STREAM_REJECTED: Long = 0x3994bd84
@@ -59,6 +67,7 @@ object WebTransportErrorCodes {
  * and [WebTransportStreamCode.BufferedStreamRejected] as the numbers [WebTransportErrorCodes] registers, and a code outside
  * WebTransport's slice as the wire number it carried.
  */
+@ExperimentalIoApi
 val WebTransportStreamCode.end: EndCode
     get() =
         when (this) {

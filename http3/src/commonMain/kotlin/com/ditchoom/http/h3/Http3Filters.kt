@@ -39,19 +39,19 @@ import com.ditchoom.io.ExperimentalIoApi
 /** The request-handler shape [bindHttp3] already accepts for `onRequest`. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-typealias Http3RequestHandler = suspend Http3ServerExchange.() -> Responded
+public typealias Http3RequestHandler = suspend Http3ServerExchange.() -> Responded
 
 /** Wraps a [Http3RequestHandler] to produce another. Compose with [then]; apply by [then]-ing a handler. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-typealias Http3RequestFilter = (Http3RequestHandler) -> Http3RequestHandler
+public typealias Http3RequestFilter = (Http3RequestHandler) -> Http3RequestHandler
 
 /** Compose two filters: `a.then(b)` runs `a`'s wrapping OUTSIDE `b`'s (outermost-first). */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-infix fun Http3RequestFilter.then(next: Http3RequestFilter): Http3RequestFilter = { handler -> this(next(handler)) }
+public infix fun Http3RequestFilter.then(next: Http3RequestFilter): Http3RequestFilter = { handler -> this(next(handler)) }
 
 /** Apply this filter (chain) to the terminal [handler], yielding the value to hand to `onRequest`. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-fun Http3RequestFilter.then(handler: Http3RequestHandler): Http3RequestHandler = this(handler)
+public fun Http3RequestFilter.then(handler: Http3RequestHandler): Http3RequestHandler = this(handler)

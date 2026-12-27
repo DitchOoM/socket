@@ -17,7 +17,7 @@ class WebTransportFinishingLincheckTest {
     private val second = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session.also { it.opened() }
 
     private fun WebTransportSessionCore.endAndFinish() {
-        settle(WebTransportSessionEnd.ByLocal(WebTransportClose.Clean))
+        settle(SessionOver.WeClosedClean)
         wireFinished()
     }
 

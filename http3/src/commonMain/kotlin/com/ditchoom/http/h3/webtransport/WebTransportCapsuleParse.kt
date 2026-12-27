@@ -4,7 +4,7 @@ import com.ditchoom.outcome.Value
 
 /** Why a WebTransport session ended: the application error [code] and human-readable [reason]. */
 @Value
-class WebTransportCloseInfo(
+internal class WebTransportCloseInfo(
     val code: Int = 0,
     val reason: String = "",
 )

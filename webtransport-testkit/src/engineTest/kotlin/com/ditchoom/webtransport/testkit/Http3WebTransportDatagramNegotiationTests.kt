@@ -8,7 +8,7 @@ import com.ditchoom.webtransport.WebTransportFailure
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -33,7 +33,7 @@ class Http3WebTransportDatagramNegotiationTests {
     @Test
     fun aPeerThatCarriesNoDatagramsIsRefusedBeforeAnySession() =
         runTest {
-            assertEquals(WebTransportFailure.PeerDoesNotSupport, rig().plainServerDial())
+            assertIs<WebTransportFailure.PeerDoesNotSupport>(rig().plainServerDial())
         }
 
     @AfterTest

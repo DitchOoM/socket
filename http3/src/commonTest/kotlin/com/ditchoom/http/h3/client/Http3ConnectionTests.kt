@@ -46,7 +46,6 @@ import com.ditchoom.http.h3.StreamEnding
 import com.ditchoom.http.h3.bootstrapClient
 import com.ditchoom.http.h3.pairs
 import com.ditchoom.http.h3.peerStream
-import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.retainAll
@@ -1341,7 +1340,7 @@ class Http3ConnectionTests {
                             method = Method.Post,
                             authority = Authority("h.test"),
                             path = RequestTarget("/upload"),
-                            body = RequestBody.Bytes(asciiBuffer("body!")),
+                            body = Http3Content.Bytes(asciiBuffer("body!")),
                         ),
                     )
 
@@ -1774,7 +1773,7 @@ class Http3ConnectionTests {
                         method = Method.Post,
                         authority = Authority("example.test"),
                         path = RequestTarget("/"),
-                        body = RequestBody.Bytes(body),
+                        body = Http3Content.Bytes(body),
                     ),
                 )
             response.close()

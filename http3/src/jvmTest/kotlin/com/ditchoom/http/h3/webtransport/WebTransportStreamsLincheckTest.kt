@@ -39,7 +39,7 @@ class WebTransportStreamSetLincheckTest {
 
     @Operation
     fun end(): String =
-        when (session.settle(WebTransportSessionEnd.ByLocal(WebTransportClose.Clean))) {
+        when (session.settle(SessionOver.WeClosedClean)) {
             Settled.Won -> "won"
             is Settled.Lost -> "lost"
         }

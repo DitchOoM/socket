@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import kotlin.jvm.JvmInline
 
@@ -15,6 +16,7 @@ import kotlin.jvm.JvmInline
  * Bit 0 is the initiator (0 = client) and bit 1 the directionality (0 = bidirectional), the encoding of
  * RFC 9000 §2.1 that HTTP/3 inherits.
  */
+@ExperimentalHttpApi
 @JvmInline
 public value class Http3StreamId
     @InternalHttpApi

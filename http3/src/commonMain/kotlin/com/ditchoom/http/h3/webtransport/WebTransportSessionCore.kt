@@ -4,6 +4,8 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.tell
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicStreamId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.selects.select
@@ -15,8 +17,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * reads capsules and writes them) and callers on any thread. Every transition is a compare-and-set on [state]; the end
  * is set once, before anything acts on it, so every later call answers it.
  */
-@PublishedApi
-internal class WebTransportSessionCore internal constructor(
+internal class WebTransportSessionCore(
     /** The session id: its CONNECT stream's id. */
     val id: QuicStreamId,
     /** The connection's sessions, this one among them. */
@@ -31,7 +32,7 @@ internal class WebTransportSessionCore internal constructor(
     internal val streams = WebTransportSessionStreams(this)
 
     /** Completed with the end once [state] holds it. */
-    internal val ended = CompletableDeferred<WebTransportSessionEnd>()
+    internal val ended = CompletableDeferred<SessionOver>()
 
     /** Completed when the CONNECT was refused or could not be answered: the session never was. */
     internal val refused = CompletableDeferred<Unit>()
@@ -39,65 +40,105 @@ internal class WebTransportSessionCore internal constructor(
     /** Completed once this side asks to drain; the owner writes WT_DRAIN_SESSION for it once. */
     internal val drainAsked = CompletableDeferred<Unit>()
 
-    /** Who asked to drain first, once anyone has: set before [drainSeen] completes. */
+    /** Whether anyone asked to drain: set before [drainSeen] completes. */
     private val firstDrain = AtomicReference<DrainAsk>(DrainAsk.NotYet)
 
-    /** Completed with whoever asked to drain first, once [state] shows it. */
-    private val drainSeen = CompletableDeferred<DrainBy>()
+    /** Completed once anyone asked to drain and [state] shows it. */
+    private val drainSeen = CompletableDeferred<Unit>()
 
-    /** What a local close's capsule came to, completed by the owner once it has written it or could not. */
-    internal val closeSent = CompletableDeferred<WebTransportCloseOutcome>()
+    /** Completed by the owner once what the end owes the CONNECT stream was written, or could not be. */
+    internal val closeSent = CompletableDeferred<Unit>()
 
     /** Where the session is now. */
     fun state(): SessionState = state.load()
 
-    /** Suspends until the session has ended, and answers how. */
-    suspend fun awaitEnd(): WebTransportSessionEnd = ended.await()
+    /** Runs [ended] with the session's end when it has one. */
+    inline fun ifEnded(ended: (SessionOver) -> Unit) {
+        when (val now = state()) {
+            is SessionState.Ended -> ended(now.over)
+            SessionState.Pending, SessionState.NotEstablished, SessionState.Open, SessionState.Draining -> Unit
+        }
+    }
 
-    /** Suspends until either side asks to drain, or the session ends first. */
-    suspend fun awaitDrain(): WebTransportDrain =
+    /** Suspends until the session has ended, and answers how. */
+    suspend fun awaitEnd(): End = ended.await().end
+
+    /** Suspends until either side asks to drain, or the session ends first, which is the failure. */
+    suspend fun awaitDrain(): Outcome<Unit> =
         select {
-            drainSeen.onAwait { WebTransportDrain.Asked(it) }
-            ended.onAwait { WebTransportDrain.Ended(it) }
+            drainSeen.onAwait { Outcome.Ok }
+            ended.onAwait { Outcome.failed(it.end) }
         }
 
     /**
-     * Asks the peer to wind the session down (WT_DRAIN_SESSION, sent once); the session stays usable. A second ask answers
-     * [WebTransportDrainAsk.AlreadyAsked] even if the session has ended since: that is this side's own history, so it does
+     * Ends the session with a close of [code] and [reason], unless it has ended: answers how it ended, once QUIC took the capsule or refused
+     * it. What the streams of the session still hold that nobody read goes back.
+     */
+    suspend fun close(
+        code: UInt,
+        reason: String,
+    ): End = endedBy(SessionOver.weClosed(code, reason))
+
+    /** Ends the session because the app's block threw [thrown]: a reset and no close. */
+    suspend fun cut(thrown: Throwable) {
+        endedBy(SessionOver.threw(thrown))
+    }
+
+    private suspend fun endedBy(over: SessionOver): End {
+        try {
+            when (settle(over)) {
+                Settled.Won -> closeSent.await()
+                is Settled.Lost -> Unit
+            }
+        } finally {
+            // Also when the caller is cancelled while it waits: the session has ended by then, so nothing more is read.
+            streams.sweep()
+        }
+        return awaitEnd()
+    }
+
+    /**
+     * Suspends until the ended session needs its connection no more: its end is on the wire, and what its streams hold was read or given back.
+     * A connection closed before that would tell the peer of its own end and not of the session's.
+     */
+    suspend fun awaitLeft() {
+        closeSent.await()
+        streams.allRead.await()
+    }
+
+    /**
+     * Asks the peer to wind the session down (WT_DRAIN_SESSION, sent once); the session stays usable. A second ask is
+     * answered as the first was even if the session has ended since: that is this side's own history, so it does
      * not depend on whether the peer's close overtook the call.
      */
-    fun askDrain(): WebTransportDrainAsk {
-        if (drainAsked.isCompleted) return WebTransportDrainAsk.AlreadyAsked
-        when (val now = state()) {
-            is SessionState.Ended -> return WebTransportDrainAsk.Ended(now.end)
-            SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
-        }
-        if (!drainAsked.complete(Unit)) return WebTransportDrainAsk.AlreadyAsked
-        drained(DrainBy.Local)
-        return WebTransportDrainAsk.Asked
+    fun askDrain(): Outcome<Unit> {
+        if (drainAsked.isCompleted) return Outcome.Ok
+        ifEnded { return Outcome.failed(it.end) }
+        if (drainAsked.complete(Unit)) drained(DrainBy.Local)
+        return Outcome.Ok
     }
 
     /** The peer's GOAWAY: the connection is going away, so the session should be wound down. */
     fun connectionGoingAway() = drained(DrainBy.PeerConnection)
 
     /**
-     * Ends the session with [end] unless it has ended already, and takes it out of the table: an ended session no
+     * Ends the session as [over] says unless it has ended already, and takes it out of the table: an ended session no
      * longer counts against the connection's limit, so a peer that saw it end may open the next at once. The end is in
      * [state] before [ended] completes, so a caller that saw [ended] sees it there too.
      */
-    internal fun settle(end: WebTransportSessionEnd): Settled {
+    internal fun settle(over: SessionOver): Settled {
         while (true) {
             when (val now = state.load()) {
-                is SessionState.Ended -> return Settled.Lost(now.end)
-                SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining ->
-                    if (state.compareAndSet(now, SessionState.Ended(end))) {
+                is SessionState.Ended -> return Settled.Lost(now.over)
+                SessionState.Pending, SessionState.NotEstablished, SessionState.Open, SessionState.Draining ->
+                    if (state.compareAndSet(now, SessionState.Ended(over))) {
                         if (now.isRunning() && wire.compareAndSet(WireEnd.Idle, WireEnd.Owed)) table.finishingBegan()
                         // draft-17 §6: every stream of the session is reset and stopped with WT_SESSION_GONE.
-                        val open = streams.sessionGone(end)
+                        val open = streams.sessionGone(over)
                         // A running session the connection's end cut short is one its connection's close left unfinished.
-                        if (now.isRunning() && end is WebTransportSessionEnd.ConnectionEnded) table.cutByConnection(id, open.ids)
-                        tell { SessionEnded(it, end, open.streams, open.receiving) }
-                        ended.complete(end)
+                        if (now.isRunning() && over.owes === ConnectOwes.Nothing) table.cutByConnection(id, open.ids)
+                        tell { SessionEnded(it, over.end, open.streams, open.receiving) }
+                        ended.complete(over)
                         leaveTable()
                         return Settled.Won
                     }
@@ -106,14 +147,13 @@ internal class WebTransportSessionCore internal constructor(
     }
 
     /**
-     * [by] asked to drain: the first asker is the one [state] names. [state] moves before the waiters are woken, so a
+     * [by] asked to drain: the observer is told of the first who does. [state] moves before the waiters are woken, so a
      * caller that saw [awaitDrain] answer sees the drain there too. A pending session takes it when it opens.
      */
     internal fun drained(by: DrainBy) {
-        if (firstDrain.compareAndSet(DrainAsk.NotYet, DrainAsk.By(by))) tell { SessionDraining(it, by) }
+        if (firstDrain.compareAndSet(DrainAsk.NotYet, DrainAsk.Asked)) tell { SessionDraining(it, by) }
         drainOpen()
-        val first = firstDrain.load()
-        if (first is DrainAsk.By) drainSeen.complete(first.by)
+        drainSeen.complete(Unit)
     }
 
     /**
@@ -131,9 +171,9 @@ internal class WebTransportSessionCore internal constructor(
 
     // Open becomes Draining once a drain was seen; any other state keeps what it has.
     private fun drainOpen() {
-        when (val first = firstDrain.load()) {
+        when (firstDrain.load()) {
             DrainAsk.NotYet -> Unit
-            is DrainAsk.By -> state.compareAndSet(SessionState.Open, SessionState.Draining(first.by))
+            DrainAsk.Asked -> state.compareAndSet(SessionState.Open, SessionState.Draining)
         }
     }
 
@@ -168,7 +208,7 @@ private sealed interface WireEnd {
 
 private fun SessionState.isRunning(): Boolean =
     when (this) {
-        SessionState.Open, is SessionState.Draining -> true
+        SessionState.Open, SessionState.Draining -> true
         SessionState.Pending, SessionState.NotEstablished, is SessionState.Ended -> false
     }
 
@@ -177,17 +217,15 @@ internal sealed interface Settled {
     /** It did. */
     data object Won : Settled
 
-    /** The session had ended already, as [end] says. */
-    data class Lost(
-        val end: WebTransportSessionEnd,
+    /** The session had ended already, as [over] says. */
+    class Lost(
+        val over: SessionOver,
     ) : Settled
 }
 
-/** Whether anyone has asked to drain the session yet, and who asked first. */
+/** Whether anyone has asked to drain the session yet. */
 private sealed interface DrainAsk {
     data object NotYet : DrainAsk
 
-    class By(
-        val by: DrainBy,
-    ) : DrainAsk
+    data object Asked : DrainAsk
 }

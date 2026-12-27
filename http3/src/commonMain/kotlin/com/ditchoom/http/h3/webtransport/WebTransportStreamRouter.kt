@@ -42,7 +42,7 @@ internal sealed interface WebTransportRouting {
 
 /** What routing one WebTransport stream came to. */
 internal sealed interface StreamRouted {
-    /** The stream went to its session's handler, which returned, or it was held or refused as the draft says. */
+    /** The stream went to its session, which is done with it, or it was held or refused as the draft says. */
     data object Done : StreamRouted
 
     /** The stream broke a connection-wide rule: the HTTP/3 connection closes with [error]. */
@@ -92,10 +92,9 @@ private sealed interface Route {
     /** Where the stream goes, decided. */
     sealed interface Settled : Route
 
-    /** To [session]'s [handler]. */
+    /** To [session]'s streams. */
     class Deliver(
         val session: WebTransportSessionCore,
-        val handler: suspend (WebTransportIncomingStream) -> Unit,
     ) : Settled
 
     /** Back to the peer, reset and stopped with [code]. */
@@ -104,13 +103,13 @@ private sealed interface Route {
         val why: ResetWhy,
     ) : Settled
 
-    /** Nowhere yet: its session is not known, not answered, or not handling streams. */
+    /** Nowhere yet: its session is not known, or not answered. */
     data object Wait : Route
 }
 
 /**
  * Takes a WebTransport stream from HTTP/3's routers once its first varint (0x54, or 0x41 on a bidirectional stream) is
- * read: reads the session id under the head deadline, then gives the stream to its session's handler, holds it, or
+ * read: reads the session id under the head deadline, then gives the stream to its session, holds it, or
  * resets it (draft-17 §4, §4.6, §6). Holding is waiting, not queueing: the stream's own routing handler suspends until
  * the table changes, its place among the connection's [holds] taken, for at most [config]'s read deadline.
  */
@@ -120,7 +119,7 @@ internal class WebTransportStreamRouter(
     private val config: TransportConfig,
 ) {
     /**
-     * Routes [stream], whose type or signal [frames] has read; returns once the session's handler has, or the stream was
+     * Routes [stream], whose type or signal [frames] has read; returns once its session is done with the stream, or it was
      * refused. The rest of its header is waited for [until] the end of the wait of [headWait] that its first byte was waited for with.
      */
     suspend fun route(
@@ -232,11 +231,7 @@ internal class WebTransportStreamRouter(
                     SessionState.Pending -> Route.Wait
                     SessionState.NotEstablished -> REJECTED_BUFFERED
                     is SessionState.Ended -> Route.Reject(WebTransportWire.WT_SESSION_GONE, ResetWhy.SessionGone)
-                    SessionState.Open, is SessionState.Draining ->
-                        when (val handling = found.session.streams.handling()) {
-                            StreamHandling.NotYet -> Route.Wait
-                            is StreamHandling.Handling -> Route.Deliver(found.session, handling.handler)
-                        }
+                    SessionState.Open, SessionState.Draining -> Route.Deliver(found.session)
                 }
         }
 
@@ -244,23 +239,9 @@ internal class WebTransportStreamRouter(
         stream: H3Stream,
         route: Route.Deliver,
     ) {
-        val raw =
-            when (val handed = stream.handOver()) {
-                is StreamHandOver.Handed -> handed.stream
-                StreamHandOver.AlreadyHandedOver -> return
-            }
-        val streams = route.session.streams
-        when (raw) {
-            is RawStream.Both ->
-                streams.runIncoming(raw, {
-                    WebTransportStream(
-                        WebTransportSendStream(raw.send.seam, it, HeaderDue.Clear),
-                        WebTransportReceiveStream(raw.receive.seam, it),
-                    )
-                }, route.handler)
-            is RawStream.ReceiveOnly -> streams.runIncoming(raw, { WebTransportReceiveStream(raw.receive.seam, it) }, route.handler)
-            // A stream the peer opened always has a receiving direction (H3Stream.incoming makes no other).
-            is RawStream.SendOnly -> Unit
+        when (val handed = stream.handOver()) {
+            is StreamHandOver.Handed -> route.session.streams.incoming(handed.stream)
+            StreamHandOver.AlreadyHandedOver -> Unit
         }
     }
 

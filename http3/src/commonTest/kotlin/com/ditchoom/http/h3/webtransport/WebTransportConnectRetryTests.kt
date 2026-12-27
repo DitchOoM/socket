@@ -20,6 +20,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.webtransport.WebTransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
@@ -84,11 +85,11 @@ class WebTransportConnectRetryTests {
         recordedTest {
             val r = rig(3)
             r.peers[0].send(ok)
-            val first = assertIs<WebTransportConnect.Established<WebTransportSession>>(r.client.connectWebTransport(request("/a")))
+            val first = r.client.connectWebTransport(request("/a")).session()
             // The first session's close capsule and FIN are held on their way out: it has ended but is still finishing.
             val gate = CompletableDeferred<Unit>()
             r.streams[0].send.writeGate = gate
-            val closing = async { first.value.close() }
+            val closing = async { first.close() }
             runCurrent()
             assertEquals(0, r.rig.sessions.size, "an ended session no longer counts against the limit")
             r.peers[1].resetWith(rejected)
@@ -103,9 +104,9 @@ class WebTransportConnectRetryTests {
             gate.complete(Unit)
             runCurrent()
             closing.await()
-            val established = assertIs<WebTransportConnect.Established<WebTransportSession>>(second.await())
+            val established = second.await().session()
             assertEquals(1, r.connectsOn(2), "the CONNECT was sent again, once")
-            established.value.close()
+            established.close()
             r.end()
         }
 
@@ -116,10 +117,10 @@ class WebTransportConnectRetryTests {
             r.peers[0].resetWith(rejected)
             r.peers[1].send(ok)
 
-            val connected = assertIs<WebTransportConnect.Established<WebTransportSession>>(r.client.connectWebTransport(request("/a")))
+            val connected = r.client.connectWebTransport(request("/a")).session()
             assertEquals(1, r.connectsOn(0))
             assertEquals(1, r.connectsOn(1))
-            connected.value.close()
+            connected.close()
             r.end()
         }
 
@@ -129,8 +130,8 @@ class WebTransportConnectRetryTests {
             val r = rig(5)
             r.peers.forEach { it.resetWith(rejected) }
 
-            val answer = assertIs<WebTransportConnect.Failed>(r.client.connectWebTransport(request("/a")))
-            assertEquals(WebTransportConnectFailure.PeerSessionLimit(attempts = 4), answer.failure)
+            val answer = r.client.connectWebTransport(request("/a")).why()
+            assertEquals<Any>(WebTransportFailure.PeerSessionLimit(attempts = 4), answer)
             assertEquals(listOf(1, 1, 1, 1, 0), r.peers.indices.map { r.connectsOn(it) }, "the first CONNECT and three sends again")
             assertEquals(0, r.rig.sessions.size)
             r.end()
@@ -143,8 +144,8 @@ class WebTransportConnectRetryTests {
             r.peers[0].resetWith(Http3ErrorCode.REQUEST_CANCELLED)
             r.peers[1].send(ok)
 
-            val answer = assertIs<WebTransportConnect.Failed>(r.client.connectWebTransport(request("/a")))
-            assertEquals(WebTransportConnectFailure.StreamReset(Http3ErrorCode.REQUEST_CANCELLED), answer.failure)
+            val answer = r.client.connectWebTransport(request("/a")).why()
+            assertEquals<Any>(WebTransportFailure.ConnectStreamReset(Http3ErrorCode.REQUEST_CANCELLED), answer)
             assertEquals(0, r.connectsOn(1))
             r.end()
         }
@@ -156,8 +157,8 @@ class WebTransportConnectRetryTests {
             r.peers[0].send(wireOf(headersOf(":status" to "503")))
             r.peers[1].send(ok)
 
-            val answer = assertIs<WebTransportConnect.Failed>(r.client.connectWebTransport(request("/a")))
-            assertEquals(503, assertIs<WebTransportConnectFailure.Rejected>(answer.failure).status.code)
+            val answer = r.client.connectWebTransport(request("/a")).why()
+            assertEquals(503, assertIs<WebTransportFailure.ConnectRejected>(answer).status.code)
             assertEquals(0, r.connectsOn(1))
             r.end()
         }
@@ -167,10 +168,10 @@ class WebTransportConnectRetryTests {
         recordedTest {
             val r = rig(3)
             r.peers[0].send(ok)
-            val first = assertIs<WebTransportConnect.Established<WebTransportSession>>(r.client.connectWebTransport(request("/a")))
+            val first = r.client.connectWebTransport(request("/a")).session()
             val gate = CompletableDeferred<Unit>()
             r.streams[0].send.writeGate = gate
-            val closing = async { first.value.close() }
+            val closing = async { first.close() }
             runCurrent()
             r.peers[1].resetWith(rejected)
             r.peers[2].send(ok)
@@ -186,9 +187,9 @@ class WebTransportConnectRetryTests {
             gate.complete(Unit)
             runCurrent()
             closing.await()
-            val third = assertIs<WebTransportConnect.Established<WebTransportSession>>(r.client.connectWebTransport(request("/c")))
+            val third = r.client.connectWebTransport(request("/c")).session()
             assertEquals(1, r.connectsOn(2), "the limit has room: nothing was counted")
-            third.value.close()
+            third.close()
             r.end()
         }
 }

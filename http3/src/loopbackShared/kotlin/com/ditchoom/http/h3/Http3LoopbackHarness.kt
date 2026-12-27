@@ -17,7 +17,6 @@ import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.server.Http3Server
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.server.Http3ServerOptions
-import com.ditchoom.http.h3.webtransport.WebTransportOffer
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -34,6 +33,7 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.webtransport.WebTransportOffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

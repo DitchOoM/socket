@@ -1,4 +1,4 @@
-@file:OptIn(InternalHttpApi::class)
+@file:OptIn(InternalHttpApi::class, ExperimentalHttpApi::class)
 
 package com.ditchoom.benchmark
 
@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField

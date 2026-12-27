@@ -11,7 +11,6 @@ import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.forHttp3Server
-import com.ditchoom.http.h3.webtransport.WebTransportOffer
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.routing
 import com.ditchoom.http.h3.webtransport.transport
@@ -30,6 +29,7 @@ import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.webtransport.WebTransportOffer
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +46,7 @@ import kotlinx.coroutines.withContext
  * and belongs to the owner it was bound on.
  */
 @ExperimentalHttpApi
-class Http3Server internal constructor(
+public class Http3Server internal constructor(
     private val listener: QuicListener,
     private val live: LiveHttp3Connections,
 ) : HttpServer {
@@ -80,7 +80,7 @@ class Http3Server internal constructor(
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-suspend fun ConnectionScope.bindHttp3(
+public suspend fun ConnectionScope.bindHttp3(
     engine: QuicEngine,
     tls: QuicTlsConfig,
     at: BindTo = BindTo.Ephemeral,
@@ -102,7 +102,7 @@ suspend fun ConnectionScope.bindHttp3(
 /** [bindHttp3] presenting a generated [certificate], whose private key touches disk only while the server binds. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-suspend fun ConnectionScope.bindHttp3(
+public suspend fun ConnectionScope.bindHttp3(
     engine: QuicEngine,
     certificate: PeerCertificate,
     at: BindTo = BindTo.Ephemeral,
@@ -119,7 +119,7 @@ suspend fun ConnectionScope.bindHttp3(
 /** [bindHttp3] on this owner, then [block] with the server as its receiver; the server stops accepting ([Http3Server.stopAccepting]) when [block] ends. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-suspend fun <R> ConnectionScope.bindHttp3(
+public suspend fun <R> ConnectionScope.bindHttp3(
     engine: QuicEngine,
     tls: QuicTlsConfig,
     at: BindTo = BindTo.Ephemeral,
@@ -157,7 +157,7 @@ private suspend fun <R> Outcome<Http3Server>.running(block: suspend Http3Server.
 /** [bindHttp3]'s block form presenting a generated [certificate]. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-suspend fun <R> ConnectionScope.bindHttp3(
+public suspend fun <R> ConnectionScope.bindHttp3(
     engine: QuicEngine,
     certificate: PeerCertificate,
     at: BindTo = BindTo.Ephemeral,
@@ -175,7 +175,7 @@ suspend fun <R> ConnectionScope.bindHttp3(
 /** [bindHttp3] with an owner of its own for [block]: the server, its connections and its socket end when [block] does. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-suspend fun <R> bindHttp3(
+public suspend fun <R> bindHttp3(
     engine: QuicEngine,
     tls: QuicTlsConfig,
     at: BindTo = BindTo.Ephemeral,
@@ -193,7 +193,7 @@ suspend fun <R> bindHttp3(
 /** [bindHttp3] with an owner of its own, presenting a generated [certificate]. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-suspend fun <R> bindHttp3(
+public suspend fun <R> bindHttp3(
     engine: QuicEngine,
     certificate: PeerCertificate,
     at: BindTo = BindTo.Ephemeral,
@@ -308,7 +308,7 @@ internal class LiveHttp3Connections {
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-suspend fun QuicConnection.serveHttp3(
+public suspend fun QuicConnection.serveHttp3(
     connectionOptions: TransportConfig = TransportConfig.Default,
     options: Http3ServerOptions = Http3ServerOptions.Default,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},

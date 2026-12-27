@@ -12,6 +12,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Huffman
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.valueBytes
@@ -49,6 +50,7 @@ internal object QpackScratchPoolKey : DecodeKey<BufferPool>
  * so [decode] consumes representations until the buffer is exhausted and
  * [frameSize] reports [FrameSize.Unframed].
  */
+@ExperimentalHttpApi
 @InternalHttpApi
 public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
     // First-byte flag bits (the low prefix bits stay 0 — see QpackPrefixedInteger).

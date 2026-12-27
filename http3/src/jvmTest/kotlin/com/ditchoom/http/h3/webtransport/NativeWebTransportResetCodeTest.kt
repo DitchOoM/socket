@@ -13,6 +13,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.io.Arrival
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -22,7 +23,6 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.webtransport.WebTransportAppErrorCode
@@ -68,8 +68,8 @@ class NativeWebTransportResetCodeTest {
             options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
             onWebTransport = { offer ->
                 offer.accept {
-                    handleStreams {
-                        val stream = this as WebTransportStream
+                    acceptEach { arrival ->
+                        val stream = (arrival as Arrival.Confirmed).stream
                         stream.receive.read { readString() }
                         stream.send.reset(WebTransportAppErrorCode(resetCode))
                     }

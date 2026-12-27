@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import kotlin.jvm.JvmInline
 
@@ -22,6 +23,7 @@ import kotlin.jvm.JvmInline
  * delta, the next *jumps* to an absolute. With distinct types the confusion is unrepresentable
  * rather than merely tested-for.
  */
+@ExperimentalHttpApi
 @JvmInline
 @InternalHttpApi
 public value class InsertCount(
@@ -87,6 +89,7 @@ public value class InsertCount(
  * conversion from a delta to an [InsertCount] at all, which is what makes emitting a bare `1` where
  * a difference belongs unwriteable.
  */
+@ExperimentalHttpApi
 @JvmInline
 public value class InsertCountDelta(
     public val value: Long,

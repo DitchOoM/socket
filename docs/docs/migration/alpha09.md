@@ -191,14 +191,15 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.http.h3.webtransport.connectWebTransport
+import com.ditchoom.http.h3.webtransport.Http3WebTransport
 import com.ditchoom.sansio.Fields
+import com.ditchoom.webtransport.connectWebTransport
 
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) { /* this: QuicConnection */ }
 bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.of("cert.pem", "key.pem")) { serve { } }
 connectHttp3(Quiche, Origin.Https("example.com", 443)) { /* this: Http3Connection */ }
 bindHttp3(Quiche, QuicTlsConfig.of("cert.pem", "key.pem"), at = BindTo.Ephemeral, onRequest = { respond(ResponseHead(Status.Ok, HttpVersion.Http3, Fields.Empty)) }) { awaitCancellation() }
-connectWebTransport(Quiche, Url.Https("https://example.com/wt")) { /* this: WebTransportSession */ }
+connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt")) { /* this: WebTransportSession */ }
 ```
 
 HTTP/1.1 and HTTP/2 clients live on an owner and take an `Origin`:
@@ -315,7 +316,7 @@ The `"::"` string sentinel for "every address" is gone. `BindTo.anyAddress(port,
 connectWebTransport("https://example.com:4433/wt") { ... }    // a bad URL failed at run time as InvalidUrl
 ```
 
-```kotlin
+```kotlin skip="the alpha09 entry point; since alpha17 it is connectWebTransport(Http3WebTransport(Quiche), url), see the WebTransport page"
 // alpha09
 import com.ditchoom.http.UrlParse
 import com.ditchoom.http.h3.webtransport.connectWebTransport

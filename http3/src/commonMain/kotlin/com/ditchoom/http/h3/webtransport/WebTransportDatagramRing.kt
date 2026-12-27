@@ -35,7 +35,6 @@ internal enum class RingOffer {
  * datagram published for the reader. The producer writes [bytes] (made again only for a larger datagram) and [length]
  * before publishing; the reader reads them after it took the position.
  */
-@PublishedApi
 internal class RingSlot(
     position: Long,
     var bytes: PlatformBuffer,
@@ -45,7 +44,6 @@ internal class RingSlot(
 }
 
 /** The ring's slots, or [Unmade] before the first datagram. */
-@PublishedApi
 internal sealed interface RingParts {
     data object Unmade : RingParts
 
@@ -71,12 +69,10 @@ private sealed interface Waiter {
  * counted instead. Lock-free: positions are claimed by compare-and-set on [head], each slot published by its sequence.
  * [close] refuses every later offer and take; the memory goes once no offer or take is inside.
  */
-@PublishedApi
 internal class SessionDatagramRing(
     bound: DatagramQueueBound,
     private val factory: BufferFactory,
 ) {
-    @PublishedApi
     internal val capacity: Int = bound.datagrams
     private val parts = AtomicReference<RingParts>(RingParts.Unmade)
     private val head = AtomicLong(0)
@@ -228,26 +224,21 @@ internal class SessionDatagramRing(
         if (now is Waiter.Parked && waiter.compareAndSet(now, Waiter.None)) now.reader.resume(Unit)
     }
 
-    @PublishedApi
     internal fun enter(): Boolean {
         if (inside.incrementAndFetch() and CLOSED == 0) return true
         leave()
         return false
     }
 
-    @PublishedApi
     internal fun leave() {
         if (inside.decrementAndFetch() == CLOSED) free()
     }
 
-    @PublishedApi
     internal fun partsNow(): RingParts = parts.load()
 
-    @PublishedApi
     internal fun slotIndex(at: Long): Int = (at % capacity).toInt()
 
     /** [slot]'s datagram, from its start to its length. */
-    @PublishedApi
     internal fun lend(slot: RingSlot): ReadBuffer {
         val bytes = slot.bytes
         bytes.position(0)
@@ -255,10 +246,8 @@ internal class SessionDatagramRing(
         return bytes
     }
 
-    @PublishedApi
     internal fun headNow(): Long = head.load()
 
-    @PublishedApi
     internal fun claimHead(at: Long): Boolean = head.compareAndSet(at, at + 1)
 
     private fun free() {

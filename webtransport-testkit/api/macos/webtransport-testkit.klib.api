@@ -30,7 +30,12 @@ abstract class com.ditchoom.webtransport.testkit.contract/WebTransportResettable
 abstract class com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract { // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.webtransport.testkit.contract/WebTransportContractRig>) // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.webtransport.testkit.contract.WebTransportContractRig>){}[0]
 
-    final fun aCloseReasonPastTheCapsuleLimitIsRefusedAndTheSessionGoesOn() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aCloseReasonPastTheCapsuleLimitIsRefusedAndTheSessionGoesOn|aCloseReasonPastTheCapsuleLimitIsRefusedAndTheSessionGoesOn(){}[0]
+    final fun aCloseAnswersTheEndTheSessionHadAlready() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aCloseAnswersTheEndTheSessionHadAlready|aCloseAnswersTheEndTheSessionHadAlready(){}[0]
+    final fun aCloseReasonPastTheCapsuleLimitIsCutAndTheSessionCloses() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aCloseReasonPastTheCapsuleLimitIsCutAndTheSessionCloses|aCloseReasonPastTheCapsuleLimitIsCutAndTheSessionCloses(){}[0]
+    final fun aServersBlockThatThrowsResetsTheSessionAndIsNoCloseToEitherSide() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aServersBlockThatThrowsResetsTheSessionAndIsNoCloseToEitherSide|aServersBlockThatThrowsResetsTheSessionAndIsNoCloseToEitherSide(){}[0]
+    final fun aServersCloseIsTheClientsPeerClose() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aServersCloseIsTheClientsPeerClose|aServersCloseIsTheClientsPeerClose(){}[0]
+    final fun aServersDrainIsToldAndTheSessionGoesOnUntilItIsClosed() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aServersDrainIsToldAndTheSessionGoesOnUntilItIsClosed|aServersDrainIsToldAndTheSessionGoesOnUntilItIsClosed(){}[0]
+    final fun aSessionThatEndsUndrainedAnswersItsEndToWhoWaitsForADrain() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aSessionThatEndsUndrainedAnswersItsEndToWhoWaitsForADrain|aSessionThatEndsUndrainedAnswersItsEndToWhoWaitsForADrain(){}[0]
     final fun aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason|aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason(){}[0]
     final fun afterTheCloseEveryOpenAnswersTheEndOfItsSide() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.afterTheCloseEveryOpenAnswersTheEndOfItsSide|afterTheCloseEveryOpenAnswersTheEndOfItsSide(){}[0]
     final fun everyApplicationCodeReachesThePeerAsTheSameNumber() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.everyApplicationCodeReachesThePeerAsTheSameNumber|everyApplicationCodeReachesThePeerAsTheSameNumber(){}[0]
@@ -45,10 +50,12 @@ abstract class com.ditchoom.webtransport.testkit.contract/WebTransportUniStreams
 }
 
 final class com.ditchoom.webtransport.testkit.contract/WebTransportSessions { // com.ditchoom.webtransport.testkit.contract/WebTransportSessions|null[0]
-    constructor <init>(com.ditchoom.webtransport/WebTransportSession, com.ditchoom.webtransport/WebTransportSession) // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.<init>|<init>(com.ditchoom.webtransport.WebTransportSession;com.ditchoom.webtransport.WebTransportSession){}[0]
+    constructor <init>(com.ditchoom.webtransport/WebTransportSession, com.ditchoom.webtransport/WebTransportServerSession, kotlin/Function0<kotlin/Unit>) // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.<init>|<init>(com.ditchoom.webtransport.WebTransportSession;com.ditchoom.webtransport.WebTransportServerSession;kotlin.Function0<kotlin.Unit>){}[0]
 
     final val client // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.client|{}client[0]
         final fun <get-client>(): com.ditchoom.webtransport/WebTransportSession // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.client.<get-client>|<get-client>(){}[0]
+    final val failServer // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.failServer|{}failServer[0]
+        final fun <get-failServer>(): kotlin/Function0<kotlin/Unit> // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.failServer.<get-failServer>|<get-failServer>(){}[0]
     final val server // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.server|{}server[0]
-        final fun <get-server>(): com.ditchoom.webtransport/WebTransportSession // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.server.<get-server>|<get-server>(){}[0]
+        final fun <get-server>(): com.ditchoom.webtransport/WebTransportServerSession // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.server.<get-server>|<get-server>(){}[0]
 }

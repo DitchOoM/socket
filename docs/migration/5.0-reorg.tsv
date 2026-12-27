@@ -327,12 +327,12 @@ type	com.ditchoom.socket.http3.codec.QpackStream	com.ditchoom.http.h3.QpackStrea
 type	com.ditchoom.socket.http3.codec.ReadBufferViewCodec	internal
 type	com.ditchoom.socket.http3.codec.VarIntCodec	internal
 type	com.ditchoom.socket.http3.codec.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode
-type	com.ditchoom.socket.http3.codec.WebTransportCloseInfo	com.ditchoom.http.h3.webtransport.WebTransportCloseInfo
+type	com.ditchoom.socket.http3.codec.WebTransportCloseInfo	(deleted in alpha17: End.PeerClosed(code, reason) or End.WeClosed(code) from WebTransportSession.awaitEnd() and close(code, reason))
 type	com.ditchoom.socket.http3.codec.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
 type	com.ditchoom.socket.http3.codec.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
 type	com.ditchoom.socket.http3.codec.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode
-type	com.ditchoom.socket.http3.codec.WebTransportSubprotocol	com.ditchoom.http.h3.webtransport.WebTransportSubprotocol
-type	com.ditchoom.socket.http3.codec.WebTransportSubprotocolResolution	com.ditchoom.http.h3.webtransport.WebTransportSubprotocolResolution
+type	com.ditchoom.socket.http3.codec.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportSubprotocol
+type	com.ditchoom.socket.http3.codec.WebTransportSubprotocolResolution	(deleted in alpha17: WebTransportSession.subprotocol, or WebTransportFailure.SubprotocolMismatch from the connect)
 type	com.ditchoom.socket.http3.codec.WebTransportVersion	com.ditchoom.http.h3.webtransport.WebTransportVersion
 type	com.ditchoom.buffer.flow.AddressFamily	com.ditchoom.address.IpFamily
 type	com.ditchoom.buffer.flow.AddressedDatagramChannel	com.ditchoom.udp.AddressedDatagramChannel
@@ -724,14 +724,14 @@ type	com.ditchoom.socket.http3.Http3Settings	com.ditchoom.http.h3.client.Http3Se
 type	com.ditchoom.socket.http3.Http3TransportException	com.ditchoom.http.h3.Http3TransportException
 type	com.ditchoom.socket.http3.Http3TransportFailure	com.ditchoom.http.h3.Http3TransportFailure
 type	com.ditchoom.socket.http3.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode
-type	com.ditchoom.socket.http3.WebTransportCloseInfo	com.ditchoom.http.h3.webtransport.WebTransportCloseInfo
-type	com.ditchoom.socket.http3.WebTransportConnect	com.ditchoom.http.h3.webtransport.WebTransportConnect
+type	com.ditchoom.socket.http3.WebTransportCloseInfo	(deleted in alpha17: End.PeerClosed(code, reason) or End.WeClosed(code) from WebTransportSession.awaitEnd() and close(code, reason))
+type	com.ditchoom.socket.http3.WebTransportConnect	(deleted in alpha17: connectWebTransport(engine, url) answers Outcome<WebTransportSession>)
 type	com.ditchoom.socket.http3.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
-type	com.ditchoom.socket.http3.WebTransportRefusal	com.ditchoom.http.h3.webtransport.WebTransportRefusal
+type	com.ditchoom.socket.http3.WebTransportRefusal	com.ditchoom.webtransport.WebTransportFailure (alpha17: the failure of WebTransportRejected)
 type	com.ditchoom.socket.http3.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
 type	com.ditchoom.socket.http3.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode
-type	com.ditchoom.socket.http3.WebTransportSubprotocol	com.ditchoom.http.h3.webtransport.WebTransportSubprotocol
-type	com.ditchoom.socket.http3.WebTransportSubprotocolResolution	com.ditchoom.http.h3.webtransport.WebTransportSubprotocolResolution
+type	com.ditchoom.socket.http3.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportSubprotocol
+type	com.ditchoom.socket.http3.WebTransportSubprotocolResolution	(deleted in alpha17: WebTransportSession.subprotocol, or WebTransportFailure.SubprotocolMismatch from the connect)
 type	com.ditchoom.socket.http3.WebTransportVersion	com.ditchoom.http.h3.webtransport.WebTransportVersion
 type	com.ditchoom.socket.io.CancelledCaller	com.ditchoom.io.chunk.CancelledCaller
 type	com.ditchoom.socket.io.ChunkReads	com.ditchoom.io.chunk.ChunkReads
@@ -1264,13 +1264,13 @@ type	com.ditchoom.socket.webtransport.WebTransport	com.ditchoom.webtransport.Web
 type	com.ditchoom.socket.webtransport.WebTransportBidirectionalStreamJs	com.ditchoom.webtransport.WebTransportBidirectionalStreamJs
 type	com.ditchoom.socket.webtransport.WebTransportByteStreamMux	(deleted in alpha09 with ByteStreamMux: WebTransportSession.openBidiStream, openUniStream, incomingBidiStreams and incomingUniStreams, read in place)
 type	com.ditchoom.socket.webtransport.WebTransportCertificateHash	com.ditchoom.webtransport.WebTransportCertificateHash
-type	com.ditchoom.socket.webtransport.WebTransportCloseInfo	com.ditchoom.webtransport.WebTransportCloseInfo
+type	com.ditchoom.socket.webtransport.WebTransportCloseInfo	(deleted in alpha17: End.PeerClosed(code, reason) or End.WeClosed(code) from WebTransportSession.awaitEnd() and close(code, reason))
 type	com.ditchoom.socket.webtransport.WebTransportCloseInfoJs	com.ditchoom.webtransport.WebTransportCloseInfoJs
 type	com.ditchoom.socket.webtransport.WebTransportDatagramDuplexStream	com.ditchoom.webtransport.WebTransportDatagramDuplexStream
-type	com.ditchoom.socket.webtransport.WebTransportException	com.ditchoom.webtransport.WebTransportException
+type	com.ditchoom.socket.webtransport.WebTransportException	(deleted in alpha17: connectWebTransport answers an Outcome, whose failure is WebTransportRejected(failure))
 type	com.ditchoom.socket.webtransport.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
 type	com.ditchoom.socket.webtransport.WebTransportFailure.SessionError	com.ditchoom.webtransport.WebTransportFailure.PlatformFailed (or the case that names the failure: ConnectionEnded, SessionEnded, SessionLimitReached, ...)
-type	com.ditchoom.socket.webtransport.WebTransportFailure.TlsHandshake	com.ditchoom.webtransport.WebTransportFailure.TlsBadCertificate (badCertificate = true) or com.ditchoom.webtransport.WebTransportFailure.TlsHandshakeFailed
+type	com.ditchoom.socket.webtransport.WebTransportFailure.TlsHandshake	com.ditchoom.transport.TransportFailure (alpha17: a connection that was not made fails as every connect does)
 type	com.ditchoom.socket.webtransport.WebTransportFailure.StreamAborted	(deleted in alpha10 A4: End.PeerReset(code) on the read or write)
 type	com.ditchoom.socket.webtransport.WebTransportFailure.StreamAbortedWithoutCode	(deleted in alpha10 A4: End.PeerReset(EndCode.None))
 type	com.ditchoom.socket.webtransport.WebTransportOptions	com.ditchoom.webtransport.WebTransportOptions
@@ -1970,7 +1970,7 @@ type	com.ditchoom.transport.ClientToServerSocket	com.ditchoom.tcp.TcpClientConne
 type	com.ditchoom.transport.ServerSocket	com.ditchoom.tcp.TcpListener
 member	com.ditchoom.quic.DatagramSend.Sent	com.ditchoom.quic.DatagramSend.Queued (the value entered our queue)
 member	com.ditchoom.http.h3.webtransport.WebTransportDatagramSend.Sent	com.ditchoom.http.h3.webtransport.WebTransportDatagramSend.Queued
-member	com.ditchoom.http.h3.webtransport.WebTransportSend.Sent	com.ditchoom.http.h3.webtransport.WebTransportSend.Queued
+member	com.ditchoom.http.h3.webtransport.WebTransportSend.Sent	(deleted in alpha17: write(bytes) answers an Outcome)
 member	QuicConnectionStats.bytesAcknowledged	bytesAcked
 member	QuicCloseLinger.UntilAcknowledged	QuicCloseLinger.UntilAcked
 member	CloseWaits.PeerAcknowledgement	CloseWaits.PeerAcks
@@ -2387,3 +2387,38 @@ type	com.ditchoom.http.h1.WaitOutOfRange	com.ditchoom.http.WaitOutOfRange
 type	com.ditchoom.http.h2.WaitNotPositive	com.ditchoom.http.WaitOutOfRange
 type	com.ditchoom.sansio.call.SendStream	com.ditchoom.io.SendStream
 type	com.ditchoom.sansio.call.ReceiveStream	com.ditchoom.io.ReceiveStream
+type	com.ditchoom.socket.webtransport.WebTransportFailure.DatagramsNotEnabled	com.ditchoom.webtransport.WebTransportFailure.PeerDoesNotSupport (alpha17: a session that opened has datagrams)
+type	com.ditchoom.socket.http3.codec.WebTransportFailure.DatagramsNotEnabled	com.ditchoom.webtransport.WebTransportFailure.PeerDoesNotSupport (alpha17: a session that opened has datagrams)
+type	com.ditchoom.http.h3.client.RequestBody	com.ditchoom.http.h3.client.Http3Content
+type	com.ditchoom.http.h3.webtransport.WebTransportSession	com.ditchoom.webtransport.WebTransportSession (alpha17)
+type	com.ditchoom.http.h3.webtransport.WebTransportSendStream	com.ditchoom.webtransport.WebTransportSendStream (alpha17)
+type	com.ditchoom.http.h3.webtransport.WebTransportReceiveStream	com.ditchoom.webtransport.WebTransportReceiveStream (alpha17)
+type	com.ditchoom.http.h3.webtransport.WebTransportStream	com.ditchoom.webtransport.WebTransportStream (alpha17)
+type	com.ditchoom.http.h3.webtransport.WebTransportOffer	com.ditchoom.webtransport.WebTransportOffer (alpha17)
+type	com.ditchoom.http.h3.webtransport.WebTransportAnswer	com.ditchoom.webtransport.WebTransportAnswer (alpha17)
+type	com.ditchoom.http.h3.webtransport.WebTransportOrigin	com.ditchoom.webtransport.WebTransportOrigin (alpha17)
+type	com.ditchoom.http.h3.webtransport.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportSubprotocol (alpha17)
+type	com.ditchoom.http.h3.webtransport.WebTransportSessionEnd	(deleted in alpha17: com.ditchoom.outcome.End from awaitEnd() and close(code, reason))
+type	com.ditchoom.http.h3.webtransport.WebTransportCloseInfo	(deleted in alpha17: End.PeerClosed(code, reason))
+type	com.ditchoom.http.h3.webtransport.WebTransportClose	(deleted in alpha17: close(code, reason))
+type	com.ditchoom.http.h3.webtransport.WebTransportCloseOutcome	(deleted in alpha17: the End that close(code, reason) answers)
+type	com.ditchoom.http.h3.webtransport.WebTransportConnect	(deleted in alpha17: connectWebTransport(engine, url) answers Outcome<WebTransportSession>)
+type	com.ditchoom.http.h3.webtransport.WebTransportConnectFailure	(deleted in alpha17: com.ditchoom.webtransport.WebTransportFailure, in WebTransportRejected)
+type	com.ditchoom.http.h3.webtransport.WebTransportRefusal	(deleted in alpha17: com.ditchoom.webtransport.WebTransportFailure, in WebTransportRejected)
+type	com.ditchoom.http.h3.webtransport.WebTransportAccept	(deleted in alpha17: offer.accept { } answers an Outcome with a WebTransportFailure.Offer)
+type	com.ditchoom.http.h3.webtransport.WebTransportReject	(deleted in alpha17: offer.refuse(status) answers an Outcome with a WebTransportFailure.Offer)
+type	com.ditchoom.http.h3.webtransport.WebTransportDrain	(deleted in alpha17: awaitDrain() answers an Outcome)
+type	com.ditchoom.http.h3.webtransport.WebTransportDrainAsk	(deleted in alpha17: drain() answers an Outcome)
+type	com.ditchoom.http.h3.webtransport.WebTransportLife	(deleted in alpha17: awaitDrain() and awaitEnd())
+type	com.ditchoom.http.h3.webtransport.WebTransportSend	(deleted in alpha17: write(bytes) answers an Outcome)
+type	com.ditchoom.http.h3.webtransport.WebTransportWrite	(deleted in alpha17: write(bytes) answers an Outcome)
+type	com.ditchoom.http.h3.webtransport.WebTransportRoom	(deleted in alpha17: write(bytes) waits for room)
+type	com.ditchoom.http.h3.webtransport.WebTransportRead	(deleted in alpha17: read { } answers an Outcome)
+type	com.ditchoom.http.h3.webtransport.WebTransportStreamOpen	(deleted in alpha17: com.ditchoom.io.StreamOpen)
+type	com.ditchoom.http.h3.webtransport.WebTransportStreamsHandled	(deleted in alpha17: acceptEach { } and acceptUniEach { })
+type	com.ditchoom.http.h3.webtransport.WebTransportIncomingStream	(deleted in alpha17: com.ditchoom.io.Arrival, from acceptEach { } and acceptUniEach { })
+type	com.ditchoom.http.h3.webtransport.WebTransportDatagramDelivery	(deleted in alpha17: datagrams.receive { } lends each datagram from the queue)
+type	com.ditchoom.http.h3.webtransport.WebTransportDatagramReceiver	(deleted in alpha17: datagrams.receive { } lends each datagram from the queue)
+type	com.ditchoom.http.h3.webtransport.WebTransportViolation	(deleted in alpha17: com.ditchoom.outcome.End.Violated)
+type	com.ditchoom.http.h3.webtransport.WebTransportAbort	(deleted in alpha17: com.ditchoom.outcome.End.WeReset or End.Threw)
+type	com.ditchoom.http.h3.webtransport.WebTransportRequest	(deleted in alpha17: connectWebTransport(engine, url, options) with Http3WebTransportOptions)
