@@ -39,6 +39,93 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-26: the native memory of an idle connection is gated again
+
+No change of the library. The retained-memory gates read the JDK's direct buffers, and the pool makes none: the row said 0 for every connection and could not fail.
+They read what the C allocator has out (`malloc_zone_statistics`, `mallinfo2`) less what the JVM took for itself.
+
+Bytes an idle connection holds outside the heap, arm64 Mac, JDK 25, two runs: QUIC client 61,600 and 61,996, before its first stream 59,828 and 59,805; QUIC server
+42,473, before a stream 42,096 and 42,066; ended and unread 864 and 9; a finished stream 7. All ten TCP and TLS rows: -174 to 108, which is none.
+x64 Linux, one run, QUIC to 4,000 connections: client 55,667, before a stream 53,679; server 37,941 and 37,572; ended and unread 61; a finished stream 13; TCP and TLS -48 to 42.
+- The JVM's own `malloc` moves by up to 30 KB a connection between runs (its collector's tables), so it is taken off by its own account.
+- The count waits 11 s: a connection keeps its read memory five to ten seconds after its last read, and what was still held at the first count hid 4 and 6 KB a connection.
+- The JVM's account puts a few bytes before each 64 KiB slab, and macOS then hands out 80 KiB: the pool's part reads a quarter high on a Mac.
+
+## 2026-12-26: does a held wake cost the small message its tail
+
+A round trip of 64 B on one connection beside 255 that send 1, 60 or 64 KiB, get a byte back and go on (`tcpTail*`, `tlsTail*`). Median of 5 interleaved rounds; "others" is what the 255 moved meanwhile.
+
+| native Linux, 8 processors | p50 ms | p99 ms | p99.9 ms | others MiB/s |
+|---|---|---|---|---|
+| TCP, 1 KiB | 2.8 -> 1.5 | 7.7 -> 5.2 | 12.0 -> 10.5 | 84 -> 157 |
+| TCP, 60 KiB (every read is short, every wake held) | 5.1 -> 4.6 | 10.3 -> 9.2 | 13.0 -> 13.9 | 2921 -> 4021 |
+| TCP, 64 KiB | 5.4 -> 5.1 | 12.8 -> 10.5 | 15.7 -> 13.9 | 2933 -> 3749 |
+| TLS, 60 KiB | 5.2 -> 4.8 | 15.7 -> 11.2 | 20.8 -> 16.4 | 2764 -> 2974 |
+
+The 13.0 -> 13.9 is inside the ranges ([11.4..15.3], [8.8..16.3]). JVM on macOS: all four within the spread. The wait is the queue of the dispatcher, not the loop's turn; a bound of held wakes by bytes or time was not needed.
+Peak memory of the native process (3 runs): 1000 connections 107 to 138 -> 96 to 99 MiB, 255 x 60 KiB 128 to 160 -> 137 to 191, bulk on 100 connections 141 to 158 -> 113 to 123.
+
+The comparison of the entry below, repeated on its tip (5 rounds): 100 connections TCP +22 % messages at 14 % less CPU, TLS +20 % at 16 % less, 1000 connections TCP +56 % at 32 % less; UDP echo and QUIC (which has loops of its own) the same;
+bulk down on 100 connections 6.9 [6.5..7.1] -> 6.3 [5.7..6.9] GiB/s: the second measurement that says 8 % less, so it is taken as real.
+
+## 2026-12-26: many busy connections, what a message really costs, and is io_uring still worth it
+
+Perf (native Linux, median and range of 8 interleaved rounds, bulk 6 to 7; "new" is the default now on 8 processors: both cures and two loops; a message is a round trip of 64 B, client and server in one process):
+
+| case | io_uring (alpha14) | epoll before | both cures, 4 loops | **new (2 loops)** | both cures, 1 loop |
+|---|---|---|---|---|---|
+| TCP, 1 connection: p50, CPU a message | 158 us, 64.0 [58.8..68.6] us | 155, 48.8 [45.1..51.1] | 149, 46.4 [43.3..48.1] | **155, 47.4 [44.3..48.6]** | 151, 46.1 |
+| TCP, 10 connections: thousand/s, CPU | 26.4, 65.8 [62.7..69.8] | 23.5, 72.9 [71.6..76.3] | 24.8, 70.5 [67.4..75.2] | **25.5, 63.3 [58.7..66.1]** | 27.5, 57.8 |
+| TCP, 100 connections | 78.3 [75.4..81.8], 53.1 [51.1..53.9] | 62.9 [58.3..69.1], 60.7 [56.5..63.3] | 68.8 [65.3..74.5], 56.8 [53.8..59.2] | **79.9 [72.8..84.3], 50.5 [48.2..53.9]** | 84.6, 45.5 |
+| TCP, 1000 connections | 79.8 [78.0..81.2], 52.6 [51.7..54.1] | 84.8 [83.1..85.9], 55.3 [54.5..56.9] | 128 [126..132], 40.0 [39.3..41.1] | **130 [127..133], 38.2 [37.8..38.7]** | 111, 37.6 |
+| TLS, 1 connection | 160 us, 67.1 [64.1..72.3] | 165, 58.4 [55.3..61.1] | 163, 58.6 [50.8..60.3] | **166, 55.7 [51.5..61.0]** | 162, 56.5 |
+| TLS, 10 connections | 25.1, 72.5 [70.5..75.2] | 22.5, 80.5 [78.9..83.0] | 23.8, 76.6 [74.5..78.3] | **24.4, 70.1 [67.6..73.2]** | 24.9, 69.8 |
+| TLS, 100 connections | 86.3 [82.9..87.4], 52.6 [51.9..54.4] | 64.1 [59.8..66.1], 67.5 [65.1..70.9] | 71.3 [67.9..74.5], 61.0 [59.0..63.7] | **79.1 [75.2..81.7], 55.0 [53.4..57.1]** | 84.4, 51.4 |
+| TLS, 1000 connections | 113 [109..114], 43.0 [42.7..43.7] | 80.9 [79.0..82.2], 63.3 [61.3..64.5] | 113 [107..117], 45.8 [44.4..48.0] | **113 [111..114], 44.4 [43.6..45.3]** | 99.8, 44.2 |
+| TCP bulk up, 100 connections: GiB/s, CPU a MiB | 6.0, 810 [774..945] | 5.5, 938 [926..1023] | 6.2, 928 [910..1122] | **5.7, 844 [801..978]** | 5.7, 754 |
+| TCP bulk down, 100 connections | 6.0, 884 [862..1035] | 6.4, 902 [891..975] | 6.6, 910 [901..971] | **5.9, 883 [860..964]** | 5.7, 794 |
+
+Clear: 100 connections do 27 % (TCP) and 23 % (TLS) more messages a second than before at 17 and 19 % less CPU, 1000 connections 53 and 39 % more at 31 and 30 % less. Bulk on 1 and on 100 connections (TCP, TLS), the TLS
+handshake and a UDP round trip are within the spread (the box was loaded by others in some of those rounds, so their ranges are wide).
+
+**The cause was not the read that finds nothing.** Counted from inside the process (a preloaded library over `recv`, `send`, `epoll_*`, `write`; `strace` slows the calls 20 times and hid the batching), a round trip at 1 / 10 / 100 / 1000 connections costs:
+
+| | reads | of them empty | waits | events a wait | `epoll_ctl`, wakes of the loop | thread sleeps |
+|---|---|---|---|---|---|---|
+| native, before | 4.0 / 4.0 / 4.0 / 4.0 | 2.0 at every count | 2.0 / 1.3 / 0.34 / 0.10 | 1.0 / 1.5 / 5.9 / 20 | 0 / 0 / 0 / 0.04 and 0.01 | 4.0 / 4.9 / 3.8 / 2.6 |
+| io_uring | 2.0 (all empty, the bytes come by the ring) | 2.0 | not counted | not counted | none | 6.0 / 3.8 / 2.9 / 2.1 |
+| JVM selector loops, before | 4.1 / 4.1 / 4.0 / 4.0 | 2.0 at every count | 2.0 / 1.4 / 0.46 / 0.09 | 1.0 / 1.5 / 4.4 / 24 | 0 / 0 / 0 / 0.02 and 0.01 | 4.2 / 3.9 / 0.9 / 0.4 |
+
+TLS is alike. The empty read is each side's look before it waits, on the JVM too (one seat code), and it costs about 1 to 3 us of 50. What grows is the hand-off: the loop read one connection, woke a thread for it, and that thread
+had gone to sleep again before the loop read the next. The JVM's dispatcher looks around before it sleeps, so it pays a quarter of that. The ring had one poller thread that took everybody's arrivals at once; epoll had four loops with a few each.
+
+What was tried, one at a time:
+
+- **Kept: a loop wakes the readers of one turn together, once it has read every channel that was ready** (`HeldWakes`, common code). 1000 connections: 2.7 -> 1.5 sleeps a message; TCP 84 -> 132 thousand/s, TLS 81 -> 107 (3 rounds). 100 connections:
+  +7 to +10 % messages. At most 256 are held: 64 cost 10 % and 16 cost 19 % of the messages at 1000 connections, no bound gave nothing more. A full chunk (bulk) wakes everybody held at once, so nobody waits for a row of copies.
+- **Kept: no look at a channel that the loop's last read emptied** (common code). Reads a message 4 -> 2, empty 2 -> 0. CPU: 1 connection 49.1 -> 45.9 us, 1000 TLS connections 47.0 [46.1..47.4] -> 45.5 [44.5..45.9]; elsewhere within the noise,
+  never worse; two objects less a TLS message.
+- **Kept, native Linux only: two loops, not four, for 4 to 11 processors.** 100 connections +16 % (TCP) and +11 % (TLS) messages, CPU 11 and 10 % less; 1000 connections the same. The bulk medians on 100 connections are 9 to 11 % lower, inside ranges that overlap widely.
+  Measured on 8 processors only; from 16 on it is four as before. `socket.loop.threads` still sets it.
+- Rejected: one loop. The best at 10 and 100 connections, 12 to 15 % fewer messages than two at 1000. Rejected on the JVM: any fewer than today: 1000 connections fall from 252 to 163 (two loops) and 139 (one) thousand/s.
+- Rejected: a look without waiting before the loop sleeps. It finds nothing with one connection and in a third to three quarters of the looks with more; no rate changed (one run of each case, not rounds).
+- Nothing to gain: more events a wait (the array holds 1024, a wait brought 20 at most on average with four loops, 100 with one) and fewer wakes (a loop that is awake is not woken since the loops exist: 0.1 a message at the most).
+
+What others do about the read (their published sources): Netty reads again only after a read that filled its buffer when level-triggered, and until nothing is left when edge-triggered (`EpollRecvByteAllocatorHandle.maybeMoreDataToRead`); libuv returns from the read
+callback after a partial read, "to save a system call", and lets level triggering bring the rest (`uv__read`); tokio clears a socket's readiness after a partial read, so the next read waits (`PollEvented::poll_read`);
+nginx does the same after a partial read, unless the event already told it of the peer's end (`ngx_unix_recv`, `pending_eof`). We are level-triggered, so a short read followed by a wait loses nothing:
+an end (`EPOLLRDHUP`, `EPOLLHUP`) that came with the bytes is reported for as long as it is there.
+
+**JVM** (JDK 25, same box, before against the finished change, 5 interleaved rounds): 1000 connections TCP 241 [239..247] -> 254 [251..266] thousand/s at 23.3 [23.1..23.7] -> 20.7 [19.9..21.1] us, TLS 190 [187..197] -> 202 [195..202] at
+32.8 [32.0..33.1] -> 29.5 [28.7..29.8] us. 1 and 100 connections within the spread (100: 2 to 3 % fewer messages at 2 to 5 % less CPU). Bulk on 100 connections within the spread: up 6.2 [5.9..6.7] -> 5.9 [5.4..6.4] GiB/s at 897 -> 882 us a MiB, down 6.3 -> 6.2 at 914 -> 927.
+
+**Is an optional io_uring module worth it?** Not for speed. What is left of the gap, new against io_uring, at 100 connections: TCP none (+2 % messages, 5 % less CPU: 50.5 against 53.1 us), TLS 8 % fewer messages at 5 % more CPU (55.0 against 52.6 us). At 1000 connections: TCP 62 % more
+messages at 27 % less CPU (38.2 against 52.6 us), TLS the same rate at 3 % more CPU (44.4 against 43.0 us). A TLS handshake costs 12 % more CPU (807 against 718 us), as before. The rest of the TLS gap is the number of loops and not the ring: with one loop epoll is level with it at 100 connections.
+
+- Not measured: arm64, a real network, more or fewer than 8 processors, clients and server in processes of their own, Android.
+
+Rig: x64 Linux in a VM, 8 CPUs pinned, K/N release executables with the same benchmark sources; base 5.0.0-alpha15, new with two loops, io_uring 5.0.0-alpha14.
+
 ## 2026-12-26: native Linux on epoll against the io_uring engine of alpha14 (49cea23d0d -> 5.0.0-alpha15)
 
 Perf (median io_uring -> epoll, range of 8 interleaved rounds; client and server in one process, a message is a round trip of 64 B):
@@ -70,6 +157,43 @@ of one connection's round trip (21 % less), and a half to two thirds of the obje
 
 Rig: x64 Linux in a VM, 8 CPUs pinned, K/N release executables with the same benchmark sources; base 49cea23d0d, new 5.0.0-alpha15.
 
+## 2026-12-26: HTTP/2 server uploads are packed too, and unread pieces are counted
+
+Memory (exact, virtual time, defaults): a server's link holds at most 33 MiB of uploads that nobody reads.
+
+Perf (this library's client and server in one process, 256 MiB a transfer, median of 25 transfers after 15, 3 runs a side, MiB/s): upload in 64 KiB writes 516, 456, 389 -> 586, 629, 506; upload in 512 B writes
+28, 27, 23 -> 29, 29, 28; download 585, 493, 522 -> 561, 528, 557. Within noise, no slower.
+Rig: Apple silicon desktop Mac, JDK 25, cleartext over loopback; sides alternating; other programs used the machine too.
+
+- HTTP/3 clients: the first connection window is 100 MiB instead of 10 MiB, so that much may be held before anything is read; the most is 128 MiB as before.
+- Not measured: a network path, native targets, TLS, HTTP/3's speed with the larger first window.
+
+## 2026-12-26: what paused HTTP/2 downloads hold is packed
+
+Memory (exact, virtual time): 98 paused downloads whose content comes in between that of a live one stop neither that nor a small call. A link holds at most an
+eighth of its bound where bytes arrived, the bytes not read, and two read buffers for each stream that has some (`KeptMemory`): 130 MiB with the defaults.
+
+Perf (`HttpClientCompare`, GET 256 MiB, defaults, median [range] of 4 runs, wall): HTTP/1.1 130 [121..135] ms before both changes, 125 [122..132] with the first, 128 [125..131] with both; HTTP/2 156 [131..163],
+145 [138..168], 144 [139..151]. CPU a call moves the same way, bytes allocated within 0.4 %. All within noise: reading on into a buffer that is held anyway (the first) costs bulk reads nothing that shows.
+Rig: Apple silicon desktop Mac, JDK 25, TLS over loopback, Node server; sides rotating, 1 minute each; other programs used the machine too (quiet limit half of it), 4 of the 12 runs had one to three
+disturbed rounds of about 40.
+
+- What a paused download costs: one copy of each byte that is packed, at most its window (1 MiB), and only once kept pieces hold a sixteenth of the link's buffers. Not timed.
+- Not measured: a network path, native targets.
+
+## 2026-12-26: HTTP/2 client credit for the connection as content arrives
+
+Perf (`HttpClientCompare`, "h2, defaults", median [range] of the runs' medians, wall time a call): GET 100 B one at a time 108.6 [85.6..118.1] -> 99.6 [92.3..103.4] us, 100 at a time
+24.9 [22.9..25.3] -> 23.3 [23.1..24.9] us, GET 256 MiB 147.6 [136.8..151.3] -> 150.2 [144.2..158.2] ms; CPU and bytes a call the same: all within noise.
+OkHttp in the same runs moved as much (104.2 -> 96.8 us, 33.2 -> 30.5 us, 253 -> 232 ms).
+Rig: Apple silicon desktop Mac, JDK 25, TLS over loopback, Node server; 5 runs before, 4 after, 90 s each, sides alternating; other programs used 2 to 9 cores, so the comparison's own
+quiet limit was raised from a tenth to half of the machine for both sides.
+
+- Memory of answers nobody reads (exact, virtual time): a connection keeps their windows, 1 MiB each with the defaults, 101 MiB at most, where 16 MiB of them stopped it before.
+- A read now goes on in the buffer that is held anyway while a sixteenth of it is
+  free, for every byte-link session, so in one 40-answer test the read buffers held are at most 16/15 of the windows.
+- Not measured: a network path, native targets.
+
 ## 2026-12-26: an idle connection on native Linux keeps no buffer of an injected factory either
 
 Memory: a client and a server under TLS that exchanged one message and went quiet, over one pool on a counted factory: 2 buffers of 64 KiB kept for good -> 0 after one to two seconds
@@ -98,6 +222,27 @@ Rig: x64 Linux in a VM, 8 CPUs pinned, other programs on the other CPUs (load 7 
 
 Perf (Mac, 36 cores, JDK 25, FFM, 2 million calls in a row, five rounds after the first): one ask a turn of a connection, 4.3 to 5.5 ns and 0 B with room. With the window used up quiche also looks at each stream
 for a gap: 76 ns with 90 streams, 0 B; the peer sends nothing new then. A change between the two allocates one small object.
+
+## 2026-12-26: the same on paths with a round trip
+
+Perf (one answer of 48 MiB through the client's lane, real quiche at both ends of a simulated link on virtual time, so the numbers are exact for one draw of the losses;
+ms before -> after). RTT 50 ms: 100 Mbit/s 4447 -> 4447, with 1 % loss 4615 -> 4616; 1 Gbit/s 893 -> 893, with 0.1 % loss 1022 -> 1021. RTT 200 ms: 100 Mbit/s
+5779 -> 5779, with 1 % loss 7138 -> 7337; 1 Gbit/s 2735 -> 2735, with 0.1 % loss 3370 -> 3370. Eight answers of 8 MiB at 200 Mbit/s: 3115 -> 3115 and 4724 -> 4724.
+
+- A block that reads as bytes come loses nothing: what fills a long path is QUIC's window, and the bound only holds what the block has not read.
+- A block that stops for 50 ms after each MiB (writes a file, say): 1 Gbit/s 2706 -> 2765 (50 ms), 4118 -> 4211 (200 ms), at most 5 % with loss.
+- A block that looks only every 20 ms and takes what is there gets 256 KiB a look, 12.5 MiB/s: 1 Gbit/s 905 -> 4194 (50 ms), 2751 -> 5443 (200 ms). At 100 Mbit/s 0 to 6 %.
+  It held up to 6 MiB before, and nothing limited that; HTTP/2 gives it 1 MiB a look.
+- Rig: virtual clock, no processor time counted; the benchmark is not committed. Not measured: a real long path.
+
+## 2026-12-26: HTTP/3 answers are held up to a quarter of the stream's window
+
+Perf (download over HTTP/3 through the public client, median and range of 8 interleaved rounds): one answer of 512 MiB 377 [337..449] -> 373 [332..452] MiB/s, CPU of the client 2.65 -> 2.65 ms/MiB;
+100 answers of 5 MiB at once 406 [354..482] -> 443 [361..479] MiB/s, CPU 2.76 -> 2.55 ms/MiB; all within noise. A small GET allocates the same (the lane's share 656 B C2, 1,902 B C1).
+Rig: Mac, 36 cores, other programs running, loopback, JDK 25, client and server in separate processes; the benchmark is not committed.
+
+- The pieces after an answer's first are parts of chunks that are used again; before, each was a buffer of its own.
+- Not measured: a network path with a real round trip, Android, Kotlin/Native.
 
 ## 2026-12-25 b5/a14-apple-pool: a loop's pass has an autorelease pool of its own on Apple, and a link's sends make no Kotlin block (ebafe725b6 -> this branch)
 

@@ -1,21 +1,21 @@
 {
- "release": "5.0.0-alpha14",
+ "release": "5.0.0-alpha15",
  "metric": "heap bytes per idle connection",
  "values": {
-  "QuicRetainedMemoryTest.quic-client-idle (Linux)": 33913.5,
-  "QuicRetainedMemoryTest.quic-client-no-stream (Linux)": 30001.0,
-  "QuicRetainedMemoryTest.quic-server-ended-unread (Linux)": 16621.5,
-  "QuicRetainedMemoryTest.quic-server-idle (Linux)": 23354.6,
-  "QuicRetainedMemoryTest.quic-server-no-stream (Linux)": 22834.8,
-  "RetainedMemoryTest.session-client-idle (Linux)": 9309.3,
-  "RetainedMemoryTest.session-tls-client-idle (Linux)": 15958.5,
-  "RetainedMemoryTest.tcp-client-idle (Linux)": 3984.5,
-  "RetainedMemoryTest.tcp-client-parked-read (Linux)": 4667.8,
-  "RetainedMemoryTest.tcp-server-no-read (Linux)": 4548.3,
-  "RetainedMemoryTest.tcp-server-parked-read (Linux)": 5122.2,
-  "RetainedMemoryTest.tls-client-idle (Linux)": 9271.6,
-  "RetainedMemoryTest.tls-client-parked-read (Linux)": 10181.7,
-  "RetainedMemoryTest.tls-server-no-read (Linux)": 10372.1,
-  "RetainedMemoryTest.tls-server-parked-read (Linux)": 10968.5
+  "QuicRetainedMemoryTest.quic-client-idle (Linux)": 34030.9,
+  "QuicRetainedMemoryTest.quic-client-no-stream (Linux)": 30094.1,
+  "QuicRetainedMemoryTest.quic-server-ended-unread (Linux)": 16720.3,
+  "QuicRetainedMemoryTest.quic-server-idle (Linux)": 23459.0,
+  "QuicRetainedMemoryTest.quic-server-no-stream (Linux)": 22960.7,
+  "RetainedMemoryTest.session-client-idle (Linux)": 9345.0,
+  "RetainedMemoryTest.session-tls-client-idle (Linux)": 16023.8,
+  "RetainedMemoryTest.tcp-client-idle (Linux)": 4003.6,
+  "RetainedMemoryTest.tcp-client-parked-read (Linux)": 4635.8,
+  "RetainedMemoryTest.tcp-server-no-read (Linux)": 4560.4,
+  "RetainedMemoryTest.tcp-server-parked-read (Linux)": 5131.4,
+  "RetainedMemoryTest.tls-client-idle (Linux)": 9311.2,
+  "RetainedMemoryTest.tls-client-parked-read (Linux)": 10195.8,
+  "RetainedMemoryTest.tls-server-no-read (Linux)": 10440.8,
+  "RetainedMemoryTest.tls-server-parked-read (Linux)": 10961.6
  }
 }
