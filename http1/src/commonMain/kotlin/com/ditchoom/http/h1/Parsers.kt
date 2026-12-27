@@ -176,6 +176,8 @@ public class ReceivedRequest internal constructor(
         }
         if (hosts > 1) return V.DUPLICATE_HOST
         if (hosts == 0 && scanner.minor >= 1) return V.MISSING_HOST
+        // An empty host is refused in every version, `OPTIONS *` too (RFC 9112 section 3.2 would allow an empty Host line there):
+        // isAuthority is false for nothing. A target whose own host is empty is no target (Scanner: InvalidTarget).
         if (hosts == 1 && !AuthorityRules.isAuthority(f.buffer, f.valueStart(host), f.valueEnd(host))) return V.INVALID_HOST
         settleAuthority(host)
         val http10 = scanner.minor == 0

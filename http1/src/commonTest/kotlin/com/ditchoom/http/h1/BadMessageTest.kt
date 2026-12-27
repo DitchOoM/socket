@@ -148,6 +148,10 @@ class BadMessageTest {
                     "hostMissing" -> request("GET / HTTP/1.1\r\n\r\n")
                     "hostInvalid" -> request("GET / HTTP/1.1\r\nHost: user@h\r\n\r\n")
                     "hostTwice" -> request("GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n")
+                    "hostEmpty" -> request("GET / HTTP/1.1\r\nHost:\r\n\r\n")
+                    "hostBlank" -> request("GET / HTTP/1.1\r\nHost:  \t \r\n\r\n")
+                    "hostPortOnly" -> request("GET / HTTP/1.1\r\nHost: :8080\r\n\r\n")
+                    "optionsStarEmptyHost" -> request("OPTIONS * HTTP/1.1\r\nHost:\r\n\r\n")
                     "fieldNameWithASpace" -> request("${head}x y: 1\r\n\r\n")
                     "fieldValueWithNul" -> request("${head}X: a\u0000b\r\n\r\n")
                     "foldedLine" -> request("${head}X: a\r\n b\r\n\r\n")
@@ -155,5 +159,13 @@ class BadMessageTest {
                 }
             }
         assertEquals(emptyList(), failures)
+    }
+
+    // A target whose own host is empty is no target at all in HTTP/1.1 (a port alone reads as no host): 400 as InvalidTarget, which is no shared kind.
+    @Test
+    fun aTargetWhoseHostIsEmptyIsRefused() {
+        assertEquals(H1Violation.StartLine.InvalidTarget, request("GET http://:8080/ HTTP/1.1\r\nHost: h\r\n\r\n"))
+        assertEquals(H1Violation.StartLine.InvalidTarget, request("CONNECT :8080 HTTP/1.1\r\nHost: h:8080\r\n\r\n"))
+        assertEquals(H1Violation.StartLine.InvalidTarget, request("CONNECT h: HTTP/1.1\r\nHost: h\r\n\r\n"))
     }
 }

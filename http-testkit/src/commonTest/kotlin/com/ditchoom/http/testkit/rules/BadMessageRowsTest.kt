@@ -120,7 +120,21 @@ class BadMessageRowsTest {
     @Test
     fun everyKindHasARowAndTheHostMistakesAreThere() {
         for (kind in BadKind.entries) assertTrue(BadMessageRows.rows.any { it.kind == kind }, "$kind")
-        for (id in listOf("hostMissing", "hostInvalid", "hostTwice", "hostDiffersFromAuthority", "authorityInvalid")) {
+        val hostRows =
+            listOf(
+                "hostMissing",
+                "hostInvalid",
+                "hostTwice",
+                "hostDiffersFromAuthority",
+                "authorityInvalid",
+                "hostEmpty",
+                "hostBlank",
+                "hostPortOnly",
+                "authorityEmpty",
+                "authorityPortOnly",
+                "optionsStarEmptyHost",
+            )
+        for (id in hostRows) {
             assertEquals(BadKind.Host, BadMessageRows.rows.single { it.id == id }.kind, id)
         }
     }

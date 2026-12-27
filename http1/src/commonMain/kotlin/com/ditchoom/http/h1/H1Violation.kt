@@ -131,7 +131,7 @@ public sealed class H1Violation(
         /** A request with more than one Host line (§3.2). */
         public object DuplicateHost : Host(Status.BadRequest, "RFC 9112 section 3.2", "Http1/Host/DuplicateHost"), BadMessage.Host
 
-        /** A Host value that is not `uri-host [":" port]` (§3.2). */
+        /** A Host value that is not `uri-host [":" port]` (§3.2), an empty one included (also on `OPTIONS *`: refused as in HTTP/2 and HTTP/3). */
         public object InvalidHost : Host(Status.BadRequest, "RFC 9112 section 3.2", "Http1/Host/InvalidHost"), BadMessage.Host
     }
 

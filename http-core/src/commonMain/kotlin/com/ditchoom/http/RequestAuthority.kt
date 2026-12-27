@@ -92,18 +92,23 @@ public object AuthorityRules {
         return if (at < 0) none() else one(at)
     }
 
-    /** Whether the octets of [buffer] at `[from, to)` are `uri-host [":" port]` with no user information (RFC 9110 section 7.2), or empty. */
+    /**
+     * Whether the octets of [buffer] at `[from, to)` are `uri-host [":" port]` with no user information (RFC 9110 section 7.2) that names a
+     * host: empty is none (a port alone, `:8080`, is already no host to the reading of a host). Every version of this library's server refuses
+     * a request whose host is empty (RFC 9112 section 3.2 would allow an empty Host on `OPTIONS *`, and it is refused there too), so no caller asks "or empty".
+     */
     public fun isAuthority(
         buffer: ReadBuffer,
         from: Int,
         to: Int,
     ): Boolean =
-        from == to || readAuthority(to - from, ends = { false }) { buffer[from + it].toInt() and 0xFF }.fold({ _, _, _ -> true }, { false })
+        from < to &&
+            readAuthority(to - from, ends = { false }) { buffer[from + it].toInt() and 0xFF }.fold({ _, _, _ -> true }, { false })
 
     /**
      * Holds the Host fields of a request about to be sent to what a server of this library reads.
      *
-     * @throws InvalidSyntax when a Host value is neither an [Authority] nor empty, or when there is a second Host (its offset is the field's index).
+     * @throws InvalidSyntax when a Host value is not an [Authority] that names a host (an empty one is refused by every server of this library), or when there is a second Host (its offset is the field's index).
      */
     public fun checkSent(fields: Fields) {
         var hosts = 0

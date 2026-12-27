@@ -12,6 +12,7 @@ import com.ditchoom.sansio.FieldName
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** The one authority a request is for: its target's when it names one, whatever Host says (RFC 9112 section 3.2.2), else Host. */
 class RequestAuthorityTest {
@@ -45,7 +46,8 @@ class RequestAuthorityTest {
     @Test
     fun aRequestMayNameNone() {
         assertEquals("RequestAuthority.Unnamed -", authority("GET / HTTP/1.0"))
-        assertEquals("RequestAuthority.Unnamed ", authority("GET / HTTP/1.1", "Host:"))
+        // An empty Host names none, and is refused: no request of this library's server names an empty host.
+        assertTrue("Http1/Host/InvalidHost" in authority("GET / HTTP/1.1", "Host:"))
         assertEquals("RequestAuthority.Unnamed b", authority("GET urn:x HTTP/1.1", "Host: b"))
     }
 
@@ -70,7 +72,7 @@ class RequestAuthorityTest {
     // This side never sends a Host it would refuse to read.
     @Test
     fun aHostThatIsNoAuthorityIsNotSent() {
-        for (host in listOf("u@h", "0x7f.1", "h:99999", "a..b")) {
+        for (host in listOf("u@h", "0x7f.1", "h:99999", "a..b", "", ":8080")) {
             assertFailsWith<InvalidSyntax>(host) {
                 H1Writer.write(requestHead(Method.Get, "/", "host" to host), BufferFactory.managed().allocate(256.bytes))
             }

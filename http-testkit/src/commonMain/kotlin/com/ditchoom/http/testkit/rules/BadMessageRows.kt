@@ -45,6 +45,12 @@ public object BadMessageRows {
     private const val NO_AUTHORITY =
         "HTTP/1.1 has no `:authority`: the Host field is the " +
             "only place that names the host (RFC 9112 section 3.2)"
+    private const val NO_BLANK =
+        "HTTP/2 and HTTP/3 refuse a field value that starts or ends with whitespace as a field mistake of its own, " +
+            "so a blank Host is never read as a host (RFC 9113 section 8.2.1, RFC 9114 section 4.2)"
+    private const val NO_ASTERISK_RULE =
+        "HTTP/2 and HTTP/3 have no exception for `*`: an empty :authority or Host is " +
+            "the hostEmpty and authorityEmpty rows whatever :path says (RFC 9113 section 8.3.1)"
     private const val NO_CODINGS =
         "HTTP/2 and HTTP/3 have no transfer codings: transfer-encoding is " +
             "a field they refuse (RFC 9113 section 8.2.2, RFC 9114 section 4.2)"
@@ -110,6 +116,23 @@ public object BadMessageRows {
             BadMessageRow("hostTwice", BadKind.Host, "two Host fields"),
             BadMessageRow("authorityInvalid", BadKind.Host, ":authority: user@h", mapOf(Wire.Http1 to NO_AUTHORITY)),
             BadMessageRow("hostDiffersFromAuthority", BadKind.Host, "host: g next to :authority: h", mapOf(Wire.Http1 to NO_AUTHORITY)),
+            // An empty host, in every place a request names one: no version of our server passes it on to the app.
+            BadMessageRow("hostEmpty", BadKind.Host, "a Host field with nothing after it, and no :authority"),
+            BadMessageRow(
+                "hostBlank",
+                BadKind.Host,
+                "a Host field of only whitespace, and no :authority",
+                mapOf(Wire.Http2 to NO_BLANK, Wire.Http3 to NO_BLANK),
+            ),
+            BadMessageRow("hostPortOnly", BadKind.Host, "host: :8080, a port with an empty name"),
+            BadMessageRow("authorityEmpty", BadKind.Host, "an empty :authority", mapOf(Wire.Http1 to NO_AUTHORITY)),
+            BadMessageRow("authorityPortOnly", BadKind.Host, ":authority: :8080", mapOf(Wire.Http1 to NO_AUTHORITY)),
+            BadMessageRow(
+                "optionsStarEmptyHost",
+                BadKind.Host,
+                "OPTIONS * with an empty Host (RFC 9112 section 3.2 allows it, this library does not)",
+                mapOf(Wire.Http2 to NO_ASTERISK_RULE, Wire.Http3 to NO_ASTERISK_RULE),
+            ),
             // Header
             BadMessageRow("fieldNameWithASpace", BadKind.Header, "a field named `x y`"),
             BadMessageRow("fieldValueWithNul", BadKind.Header, "a field whose value holds a NUL"),

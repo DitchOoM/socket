@@ -201,7 +201,16 @@ class TargetReadTest {
     fun aRequestThatIsSentHasOneHostThatIsAnAuthority() {
         AuthorityRules.checkSent(fields("x" to "u@h"))
         AuthorityRules.checkSent(fields("Host" to "a:1", "x" to "y"))
-        AuthorityRules.checkSent(fields("host" to ""))
+        // Our own client sends no empty host either: nothing, a blank, a port alone (the server table is BadMessageRows, whose host rows these are).
+        for (host in listOf("", " ", ":8080")) {
+            val refused = assertFailsWith<InvalidSyntax>("[$host]") { AuthorityRules.checkSent(fields("host" to host)) }
+            assertEquals(SyntaxKind.FieldValue, refused.kind)
+        }
+        for (target in listOf("http://:8080/x", "https://:443")) {
+            assertFailsWith<InvalidSyntax>(target) {
+                AuthorityRules.checkSent(RequestHead(Method.Get, RequestTarget(target), HttpVersion.Http11, fields("Host" to "h")))
+            }
+        }
         assertEquals(SyntaxKind.FieldValue, assertFailsWith<InvalidSyntax> { AuthorityRules.checkSent(fields("host" to "u@h")) }.kind)
         assertEquals(1, assertFailsWith<InvalidSyntax> { AuthorityRules.checkSent(fields("host" to "h", "host" to "h")) }.offset)
     }

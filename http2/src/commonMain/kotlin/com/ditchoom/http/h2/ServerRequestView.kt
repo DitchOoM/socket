@@ -79,7 +79,8 @@ internal class ServerRequestView(
             authorityStart = f.valueStart(host)
             authorityEnd = f.valueEnd(host)
         }
-        if (!AuthorityRules.isAuthority(arena, authorityStart, authorityEnd)) return false
+        // A request that names no host at all is allowed (RFC 9113 section 8.3.1); one that names an empty host is not, whichever place says it.
+        if ((named || host != NO_HOST) && !AuthorityRules.isAuthority(arena, authorityStart, authorityEnd)) return false
         if (!named || host == NO_HOST) return true
         val from = f.valueStart(host)
         val to = f.valueEnd(host)
