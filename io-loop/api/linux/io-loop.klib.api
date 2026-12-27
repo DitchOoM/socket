@@ -619,6 +619,8 @@ final class com.ditchoom.io.loop/ChannelLoop : kotlinx.coroutines/Runnable { // 
     final fun selectAgain() // com.ditchoom.io.loop/ChannelLoop.selectAgain|selectAgain(){}[0]
     final fun start(): com.ditchoom.io.loop/ChannelLoop.Start // com.ditchoom.io.loop/ChannelLoop.start|start(){}[0]
     final fun submit(com.ditchoom.io.loop/LoopTask) // com.ditchoom.io.loop/ChannelLoop.submit|submit(com.ditchoom.io.loop.LoopTask){}[0]
+    final fun wake(kotlinx.coroutines/CancellableContinuation<kotlin/Unit>) // com.ditchoom.io.loop/ChannelLoop.wake|wake(kotlinx.coroutines.CancellableContinuation<kotlin.Unit>){}[0]
+    final fun wakeHeld() // com.ditchoom.io.loop/ChannelLoop.wakeHeld|wakeHeld(){}[0]
 
     sealed interface Start { // com.ditchoom.io.loop/ChannelLoop.Start|null[0]
         final class NoThread : com.ditchoom.io.loop/ChannelLoop.Start { // com.ditchoom.io.loop/ChannelLoop.Start.NoThread|null[0]

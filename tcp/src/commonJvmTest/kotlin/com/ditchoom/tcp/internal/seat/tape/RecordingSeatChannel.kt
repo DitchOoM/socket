@@ -26,6 +26,7 @@ internal class RecordingSeatChannel(
 ) : SeatChannel by inner {
     override fun read(into: PlatformBuffer): Int {
         val before = into.position()
+        val room = into.remaining()
         val n =
             try {
                 inner.read(into)
@@ -34,7 +35,7 @@ internal class RecordingSeatChannel(
                 gate.read(-1)
                 throw e
             }
-        gate.read(n)
+        gate.read(n, room)
         if (n > 0) lane.tell("read", copyOf(into, before, n), n.toLong()) else lane.tell("read", n.toLong())
         return n
     }

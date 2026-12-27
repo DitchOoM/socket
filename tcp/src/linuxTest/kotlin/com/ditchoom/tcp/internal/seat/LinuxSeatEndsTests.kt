@@ -4,15 +4,18 @@ package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.ChannelLoop
+import com.ditchoom.io.loop.LastWord
 import com.ditchoom.io.loop.LoopStopped
 import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.io.loop.PollHandle
 import com.ditchoom.io.loop.SeatedDescriptor
 import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.edge.awaitDescriptorClosesEnded
 import com.ditchoom.tcp.AdaptiveReadSize
 import com.ditchoom.tcp.OurDirection
 import com.ditchoom.tcp.setNonBlocking
@@ -21,7 +24,10 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import platform.posix.AF_UNIX
@@ -34,11 +40,12 @@ import platform.posix.write
 import kotlin.concurrent.AtomicInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
-/** How a seat's graceful close goes on when the kernel is short of something: on a pair of descriptors and a real loop. */
+/** How a seat reads to the end, and how its graceful close goes on when the kernel is short of something: on a pair of descriptors and a real loop. */
 class LinuxSeatEndsTests {
     private fun pair(): IntArray {
         val ends = IntArray(2)
@@ -67,6 +74,23 @@ class LinuxSeatEndsTests {
             )
             ran.await()
         }
+
+    /** [block] runs while the loop is inside a task, so the loop looks at its sockets only after it. */
+    private suspend fun ChannelLoop.whileHeld(block: () -> Unit) {
+        val ran = CompletableDeferred<Unit>()
+        submit(
+            object : LoopTask() {
+                override fun run(loop: ChannelLoop) {
+                    ran.completeWith(runCatching(block))
+                }
+
+                override fun gone(end: LoopStopped) {
+                    ran.completeExceptionally(end.cause)
+                }
+            },
+        )
+        ran.await()
+    }
 
     /** What the kernel refuses to watch (the user's limit of watches, no memory), stood in for by a regular file. */
     @Test
@@ -108,6 +132,70 @@ class LinuxSeatEndsTests {
             assertEquals(listOf("end", "close"), calls)
             close(ends[1])
             close(file)
+        }
+
+    private fun IntArray.peerSends(vararg bytes: Byte) =
+        assertEquals(bytes.size, bytes.usePinned { write(this[1], it.addressOf(0), bytes.size.convert()) }.toInt())
+
+    /** What the kernel answered each read of a seat on the first of [ends]. */
+    private class Answers(
+        private val descriptor: SeatedDescriptor,
+        val list: ArrayList<Int> = ArrayList(),
+        private val real: SeatChannel = LinuxSeatChannel(descriptor, OurDirection()),
+    ) : SeatChannel by real {
+        override fun read(into: PlatformBuffer): Int = real.read(into).also { list += it }
+
+        /** As a connection closes: the seat lets go of the descriptor, and its owner shuts it. */
+        suspend fun close(seat: TcpSeat) {
+            seat.close()
+            descriptor.shut(LastWord.End)
+            awaitDescriptorClosesEnded()
+        }
+    }
+
+    /** The next bytes, and how many the last chunk had. */
+    private suspend fun TcpSeat.readSome(): Int {
+        val bytes = withTimeout(10.seconds) { read(Duration.INFINITE) { EndOfStream() } }
+        return bytes.remaining().also { chunks.giveBack(bytes) }
+    }
+
+    /**
+     * Bytes and the peer's end reach the socket before the loop looks. The chunk does not fill its buffer, so the next read does not ask
+     * the kernel, and the end behind the chunk must reach it all the same: the kernel reports it for as long as it is there.
+     */
+    @Test
+    fun anEndThatCameWithTheLastBytesIsReadAfterThemWithNoCallThatFindsNothing() =
+        runBlocking<Unit> {
+            val ends = pair()
+            val answers = Answers(SeatedDescriptor(ends[0]))
+            val seat = seatOn(answers)
+            val first = async(start = CoroutineStart.UNDISPATCHED) { seat.readSome() }
+            seat.loop.whileHeld {
+                ends.peerSends(1, 2, 3)
+                close(ends[1])
+            }
+            assertEquals(3, first.await())
+            assertFailsWith<EndOfStream> { seat.readSome() }
+            assertEquals(listOf(0, 3, -1), answers.list, "the first look found nothing, and no other did")
+            answers.close(seat)
+        }
+
+    /** Bytes that come once the last chunk was taken, whichever side meets them first: the loop with nobody waiting, or the wait. */
+    @Test
+    fun bytesThatComeBetweenTwoReadsAreReadWithNoCallThatFindsNothing() =
+        runBlocking<Unit> {
+            val ends = pair()
+            val answers = Answers(SeatedDescriptor(ends[0]))
+            val seat = seatOn(answers)
+            val first = async(start = CoroutineStart.UNDISPATCHED) { seat.readSome() }
+            ends.peerSends(1)
+            assertEquals(1, first.await())
+            ends.peerSends(1, 2)
+            seat.loop.turns()
+            assertEquals(2, seat.readSome(), "the loop saw them first, and stopped watching")
+            assertEquals(listOf(0, 1, 2), answers.list)
+            answers.close(seat)
+            close(ends[1])
         }
 
     /** The kernel has bytes for us and no memory to give them with: the socket stays readable, and the drain must wait its pause out. */

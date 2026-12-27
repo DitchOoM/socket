@@ -74,6 +74,7 @@ internal fun wrapJvmException(
                 ex,
             )
         }
+        if (ranOutOfMemory(ex, errnos)) return outOfMemory(context, ex)
     }
 
     return when (ex) {
@@ -90,17 +91,7 @@ internal fun wrapJvmException(
             TransportException(ClosedFault.Closed, ex)
         is ClosedChannelException ->
             TransportException(ClosedFault.Closed, ex)
-        is OutOfMemoryError ->
-            reasonFailure(
-                context,
-                TransportFailure.Resource.OutOfMemory(PlatformDetail.of(ex.message)),
-                ex,
-            ) {
-                TransportException(
-                    TransportFailure.Connect.OutOfMemory(it, PlatformDetail.of(ex.message)),
-                    ex,
-                )
-            }
+        is OutOfMemoryError -> outOfMemory(context, ex)
         is SSLHandshakeException ->
             // A chain our own check refused is a verdict, and is told by what the check threw, never by words: neither an alert the text
             // names nor a text about certificates is one.
@@ -146,6 +137,9 @@ internal fun wrapJvmException(
                             msg.contains("host is down")
                     ) ->
                     TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.of(ex.message)), ex)
+                // ENETDOWN: this device's own network is down, which no timer had to find out.
+                context is WhileDialing.Not && msg.contains("network is down") ->
+                    TransportException(TransportFailure.Closed.LinkLost(LossKind.NetworkGone, PlatformDetail.of(ex.message)), ex)
                 // L26 (tcp_diag.c:642-653 @ linux v6.18; Android netd NetlinkHandler.cpp:124-155): the system destroyed the socket (ECONNABORTED).
                 context is WhileDialing.Not && msg.contains("software caused connection abort") ->
                     TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.of(ex.message)), ex)
@@ -155,6 +149,9 @@ internal fun wrapJvmException(
                         TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, PlatformDetail.of(ex.message)),
                         ex,
                     )
+                // L14, L15, J18: ENOMEM and ENOBUFS (and Windows's WSAENOBUFS, below) by their words, for a host with no table. As at every
+                // other call the errno is one the system may not give a moment later, so it is busy and never "unexpected".
+                msg.contains(NO_BUFFER_SPACE) || msg.contains("cannot allocate memory") -> outOfMemory(context, ex)
                 msg.contains("broken pipe") ->
                     TransportException(TransportFailure.Closed.BrokenPipe(), ex)
                 // J6: the JDK's own fixed "Connection reset" (SocketChannelImpl.java:399 on Windows) and "Connection reset by peer" (a Windows write,
@@ -238,6 +235,33 @@ private fun descriptorsExhausted(
         TransportException(TransportFailure.Connect.DescriptorsExhausted(it, exhaustion, detail), ex)
     }
 
+/** What the system says when it had no memory for the call: the JVM's own error, or the kernel's `ENOMEM`, `ENOBUFS` or `WSAENOBUFS`. */
+private fun outOfMemory(
+    context: WhileDialing,
+    ex: Throwable,
+): TransportException {
+    val detail = PlatformDetail.of(ex.message)
+    return reasonFailure(context, TransportFailure.Resource.OutOfMemory(detail), ex) {
+        TransportException(TransportFailure.Connect.OutOfMemory(it, detail), ex)
+    }
+}
+
+/**
+ * Whether [ex] or a cause is `ENOMEM` or `ENOBUFS` in [errnos], in any language. On Windows this is what reads an accept's `WSAENOBUFS`,
+ * whose text is the system's; a connect's or a bind's is the JDK's own ([WINSOCK_FIXED]).
+ */
+private fun ranOutOfMemory(
+    ex: java.io.IOException,
+    errnos: JdkErrnoTable,
+): Boolean =
+    generateSequence<Throwable>(ex) { it.cause?.takeIf { next -> next !== it } }
+        .take(MAX_CHECKED_CAUSES)
+        .map { errnos.errnoOf(it.message.orEmpty()) }
+        .any { it == JdkErrnoTable.ENOBUFS || it == JdkErrnoTable.ENOMEM }
+
+/** `ENOBUFS`, lowercased, in the words of glibc, bionic, Darwin and the JDK's Windows table. */
+private const val NO_BUFFER_SPACE = "no buffer space available"
+
 /**
  * The words of an IOException the English arms read. Windows: only the JDK's own fixed texts ([windowsFixedPhrase]), because every
  * other Windows text is the system's, in the user's language.
@@ -295,6 +319,8 @@ private val WINSOCK_FIXED: List<String> =
         "No route to host", // net_util_md.c:68 (WSAEHOSTUNREACH)
         "Network is unreachable", // net_util_md.c:77 (WSAENETUNREACH)
         "Connection timed out", // net_util_md.c:89 (WSAETIMEDOUT)
+        // WSAENOBUFS: the system had no buffers, or no local port was left to give. The JDK does not say which, and both pass.
+        "No buffer space available (maximum connections reached?)",
     )
 
 /**
@@ -350,6 +376,14 @@ private fun byErrno(
                 }
             } else {
                 linkLost(LossKind.PeerUnanswered, detail, ex)
+            }
+        JdkErrnoTable.ENETDOWN ->
+            if (ex is ConnectException || context !is WhileDialing.Not) {
+                connectFailure(context, { context.unmapped(code, detail) }, ex) {
+                    TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail), ex)
+                }
+            } else {
+                linkLost(LossKind.NetworkGone, detail, ex)
             }
         JdkErrnoTable.EHOSTUNREACH ->
             if (ex is ConnectException || context !is WhileDialing.Not) {
@@ -478,7 +512,10 @@ private fun unreachableOf(
     msg: String,
 ): TransportException? =
     when {
-        msg.contains("network is unreachable") || msg.contains("enetunreach") ->
+        msg.contains("network is unreachable") ||
+            msg.contains("enetunreach") ||
+            msg.contains("network is down") ||
+            msg.contains("enetdown") ->
             connectFailure(context, { context.unmapped(PlatformCode.Jdk(ex::class.java.name), PlatformDetail.of(ex.message)) }, ex) {
                 TransportException(
                     TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.of(ex.message)),

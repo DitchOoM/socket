@@ -20,17 +20,27 @@ internal class ScriptedChannel : ChannelRead {
     private val sent = AtomicInt(0)
     private val taken = AtomicInt(0)
 
+    private val asked = AtomicInt(0)
+    private val over = AtomicInt(0)
+
     /** Chunks the channel handed out. */
     val handedOut: Int get() = taken.load()
+
+    /** Times it was asked, whatever it answered: each is a system call on a socket. */
+    val asks: Int get() = asked.load()
+
+    /** The peer finished: the end is read after what was [sent]. */
+    fun finish() = over.store(1)
 
     fun send(chunks: Int = 1) {
         sent.addAndFetch(chunks)
     }
 
     override fun read(into: PlatformBuffer): Int {
+        asked.incrementAndFetch()
         while (true) {
             val next = taken.load()
-            if (next >= sent.load()) return 0
+            if (next >= sent.load()) return if (over.load() == 1) -1 else 0
             if (taken.compareAndSet(next, next + 1)) {
                 into.writeByte((next + 1).toByte())
                 return 1

@@ -4,12 +4,15 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsAlert
@@ -87,17 +90,17 @@ class AppleExceptionMappingTests {
     fun tlsError_aPeerAlertStatusNamesTheAlertAndItsAdvice() {
         val statuses =
             mapOf(
-                -9824 to (40 to FailureFacts.Retry.NotAsIs), // errSSLPeerHandshakeFail
-                -9826 to (43 to FailureFacts.Retry.NotAsIs), // errSSLPeerUnsupportedCert
-                -9828 to (45 to FailureFacts.Retry.NotAsIs), // errSSLPeerCertExpired
-                -9831 to (48 to FailureFacts.Retry.NotAsIs), // errSSLPeerUnknownCA
-                -9836 to (70 to FailureFacts.Retry.NotAsIs), // errSSLPeerProtocolVersion
-                -9838 to (80 to FailureFacts.Retry.Transient), // errSSLPeerInternalError
+                -9824 to (40 to Retry.NotAsIs), // errSSLPeerHandshakeFail
+                -9826 to (43 to Retry.NotAsIs), // errSSLPeerUnsupportedCert
+                -9828 to (45 to Retry.NotAsIs), // errSSLPeerCertExpired
+                -9831 to (48 to Retry.NotAsIs), // errSSLPeerUnknownCA
+                -9836 to (70 to Retry.NotAsIs), // errSSLPeerProtocolVersion
+                -9838 to (80 to Retry.Soon), // errSSLPeerInternalError
             )
         for ((status, expected) in statuses) {
             val fault = assertIs<TlsFault.RefusedByPeer>(tls(status, dialing), "status $status")
             assertEquals(TlsAlert(expected.first), fault.alert, "status $status")
-            assertEquals<FailureFacts.Retry>(expected.second, fault.retry, "status $status")
+            assertEquals<Retry>(expected.second, fault.kind.retry, "status $status")
         }
     }
 
@@ -107,7 +110,7 @@ class AppleExceptionMappingTests {
         for (status in SEC_TRUST_REFUSALS) {
             val failed = tls(status, dialing)
             assertIs<TlsFault.HandshakeFailed>(failed, "status $status")
-            assertEquals<FailureFacts.Retry>(FailureFacts.Retry.Transient, failed.retry, "status $status")
+            assertEquals<Retry>(Retry.Soon, failed.kind.retry, "status $status")
         }
     }
 
@@ -118,7 +121,7 @@ class AppleExceptionMappingTests {
             val fault = assertIs<TlsFault.RefusedByPeerAs>(tls(-9808, WhileDialing.Not(site)))
             assertEquals(listOf(TlsAlert(42)), fault.oneOf)
             assertEquals(phase, fault.phase)
-            assertEquals<FailureFacts.Retry>(FailureFacts.Retry.NotAsIs, fault.retry)
+            assertEquals<Retry>(Retry.NotAsIs, fault.kind.retry)
         }
     }
 
@@ -181,13 +184,13 @@ class AppleExceptionMappingTests {
 
     @Test
     fun x4_timedOut_onAnEstablishedLink_isPeerUnanswered() {
-        assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(posix(ETIMEDOUT)).kind)
+        assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(posix(ETIMEDOUT)).why)
     }
 
     @Test
     fun x5_theKeptIcmpErrnos_onAnEstablishedLink_arePeerUnanswered() {
         listOf(EHOSTUNREACH, ENETUNREACH, EHOSTDOWN).forEach { code ->
-            assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(posix(code), "code $code").kind)
+            assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(posix(code), "code $code").why)
         }
     }
 
@@ -198,12 +201,12 @@ class AppleExceptionMappingTests {
 
     @Test
     fun x12_ebadfFromADefunctSocket_isDestroyedByOs() {
-        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(posix(EBADF)).kind)
+        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(posix(EBADF)).why)
     }
 
     @Test
     fun x12_ebadfAtConnect_isTheOsDestroyingTheSocketWhileConnecting() {
-        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Connect.LinkLost>(posix(EBADF, dialing)).kind)
+        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Connect.LinkLost>(posix(EBADF, dialing)).why)
     }
 
     @Test
@@ -231,6 +234,24 @@ class AppleExceptionMappingTests {
         assertIs<TransportFailure.Connect.NetworkUnreachable>(posix(ENETUNREACH, dialing))
     }
 
+    /**
+     * ENETDOWN is this device's own network. Assumption: ENETDOWN is what Network.framework says at a connect in
+     * airplane mode. That the number is mapped so is proven here; that this is the number of airplane mode is not.
+     */
+    @Test
+    fun posixError_networkDown_isThisDevicesNetwork() {
+        assertIs<TransportFailure.Connect.NetworkUnreachable>(posix(ENETDOWN, dialing))
+        assertEquals(LossKind.NetworkGone, assertIs<TransportFailure.Closed.LinkLost>(posix(ENETDOWN)).why)
+    }
+
+    @Test
+    fun posixError_notPermittedAtConnect_isTheSystemsPolicyAsOnLinux() {
+        for (errno in listOf(EACCES, EPERM)) {
+            val denied = assertIs<TransportFailure.Connect.AccessDenied>(posix(errno, dialing), "errno $errno")
+            assertEquals(NetworkAccess.SystemPolicy, denied.access)
+        }
+    }
+
     @Test
     fun posixError_noRouteToHost_mapsToHostUnreachable() {
         // Darwin's EHOSTUNREACH reads "No route to host": the old text arm looked for "host" and "unreachable" and fell to IoFault.Platform.
@@ -244,7 +265,10 @@ class AppleExceptionMappingTests {
 
     @Test
     fun posixError_outOfMemory_whileDialing_mapsToConnectOutOfMemory() {
-        assertIs<TransportFailure.Connect.OutOfMemory>(posix(ENOMEM, dialing))
+        for (errno in listOf(ENOMEM, ENOBUFS)) {
+            assertEquals<FailureKind>(FailureKind.busy, assertIs<TransportFailure.Connect.OutOfMemory>(posix(errno, dialing)).kind)
+            assertIs<TransportFailure.Resource.OutOfMemory>(posix(errno, binding))
+        }
     }
 
     @Test
@@ -277,8 +301,7 @@ class AppleExceptionMappingTests {
     @Test
     fun x4_theSystemGivingUpAtAConnectIsOsTimedOutAndItsFactsAreTheNetworks() {
         val leaf = assertIs<TransportFailure.Connect.OsTimedOut>(posix(ETIMEDOUT, dialing))
-        assertEquals(FailureFacts.Cause.Network, leaf.cause)
-        assertEquals(FailureFacts.Retry.Transient, leaf.retry)
+        assertEquals<FailureKind>(FailureKind.noConnection, leaf.kind)
     }
 
     @Test
@@ -297,7 +320,7 @@ class AppleExceptionMappingTests {
 
     @Test
     fun a15_a16_theArgumentsAndStatesOfOurOwnCallAreCallRejected() {
-        listOf(EACCES, EPERM, EAFNOSUPPORT, EINVAL, EMSGSIZE).forEach {
+        listOf(EAFNOSUPPORT, EINVAL, EMSGSIZE).forEach {
             val rejected = assertIs<IoFault.CallRejected>(posix(it, dialing), "errno $it")
             assertEquals(PlatformCode.Errno(it), rejected.code)
             assertEquals(SocketOperation.Connect, rejected.operation)
@@ -312,13 +335,13 @@ class AppleExceptionMappingTests {
 
     @Test
     fun theErrnosNoRowNamesAreUnmappedAtTheirSiteWithTheErrnoKept() {
-        // ETIME 101 (T4), ENETDOWN (X14), ENOBUFS (X10), EPROTO, ESHUTDOWN, EAGAIN, EINTR (A21): kept raw.
-        listOf(ETIME, ENETDOWN, ENOBUFS, EPROTO, ESHUTDOWN, EAGAIN, EINTR).forEach {
+        // ETIME 101 (T4), EPROTO, ESHUTDOWN, EAGAIN, EINTR (A21): kept raw.
+        listOf(ETIME, EPROTO, ESHUTDOWN, EAGAIN, EINTR).forEach {
             val unmapped = assertIs<IoFault.Unmapped>(posix(it), "errno $it")
             assertEquals(PlatformCode.Errno(it), unmapped.code)
             assertEquals(SocketOperation.Read, unmapped.site)
-            assertEquals(FailureFacts.Cause.Unknown, unmapped.cause)
-            assertEquals(FailureFacts.Retry.NotAsIs, unmapped.retry)
+            assertEquals<FailureKind>(FailureKind.unexpected, unmapped.kind)
+            assertEquals<Retry>(Retry.NotAsIs, unmapped.kind.retry)
         }
     }
 

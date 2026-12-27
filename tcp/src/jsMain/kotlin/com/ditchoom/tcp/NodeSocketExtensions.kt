@@ -10,6 +10,7 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.PlatformCode
@@ -37,18 +38,18 @@ private fun jsClearTimeout(handle: dynamic) {
 }
 
 internal suspend fun connect(
-    tls: Boolean,
+    wire: NodeWire,
     tcpOptions: Options,
     dialed: Dialed,
     timeout: Duration? = null,
-): Socket = connect(tls, tcpOptions, timeout, emptyList(), dialed) {}
+): Socket = connect(wire, tcpOptions, timeout, emptyList(), dialed) {}
 
 /**
  * [connect], where a TLS server's `no_application_protocol` alert fails it with [NoApplicationProtocolException] naming
  * [offered]. [onCreated] has the socket before it connects.
  */
 internal suspend fun connect(
-    tls: Boolean,
+    wire: NodeWire,
     tcpOptions: Options,
     timeout: Duration?,
     offered: List<ApplicationProtocol>,
@@ -61,30 +62,24 @@ internal suspend fun connect(
         suspendCancellableCoroutine<Unit> { cont ->
             var timeoutHandle: dynamic = null
 
+            fun opened() {
+                if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
+                if (!cont.isCompleted) cont.resume(Unit)
+            }
+
             val socket =
-                if (tls) {
-                    // The TCP socket under the TLS layer is made here, so that an abort can reset it (Node cannot reset a TLSSocket).
-                    // It connects as `tls.connect` would have connected it (same options, a literal address and no Node racing),
-                    // and `tls.connect` then runs the handshake over it with the same options and this socket.
-                    val transport = nodeNet().connect(tcpOptions) {}
-                    val over = js("Object.assign({}, tcpOptions)")
-                    over.socket = transport
-                    val secure =
-                        nodeTls().connect(over.unsafeCast<Options>()) {
-                            if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
-                            if (!cont.isCompleted) {
-                                cont.resume(Unit)
-                            }
-                        }
-                    secure.asDynamic()[TRANSPORT] = transport
-                    secure
-                } else {
-                    nodeNet().connect(tcpOptions) {
-                        if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
-                        if (!cont.isCompleted) {
-                            cont.resume(Unit)
-                        }
+                when (wire) {
+                    is NodeWire.Tls -> {
+                        // The TCP socket under the TLS layer is made here, so that an abort can reset it (Node cannot reset a TLSSocket).
+                        // It connects as `tls.connect` would have connected it (same options, a literal address and no Node racing),
+                        // and `tls.connect` then runs the handshake over it with the same options and this socket.
+                        val transport = nodeNet().connect(tcpOptions) {}
+                        val secure = nodeTls().connect(wire.server.dial(tcpOptions, transport))
+                        secure.on("secureConnect") { opened() }
+                        secure.asDynamic()[TRANSPORT] = transport
+                        secure
                     }
+                    NodeWire.Tcp -> nodeNet().connect(tcpOptions) { opened() }
                 }
 
             onCreated(socket)
@@ -107,7 +102,7 @@ internal suspend fun connect(
             socket.on("error") { e ->
                 if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
                 if (!cont.isCompleted) {
-                    if (!tls && isResetAtConnect(e)) {
+                    if (wire is NodeWire.Tcp && isResetAtConnect(e)) {
                         // The kernel reports a reset on a connect only after the peer's SYN-ACK (a refusal is ECONNREFUSED): the peer
                         // accepted and reset, which every other platform reports as a connection whose reads end with the reset.
                         socket.asDynamic()[RESET_AT_CONNECT] = true
@@ -115,10 +110,12 @@ internal suspend fun connect(
                         return@on
                     }
                     cont.resumeWithException(
-                        if (errorCode(e) == NO_APPLICATION_PROTOCOL_ALERT) {
-                            TransportException(TransportFailure.Tls.NoApplicationProtocol(offered))
-                        } else {
-                            wrapNodeError(e, WhileDialing.To(dialed))
+                        when {
+                            // Our own check's ([NodeServerCheck]), as Node was given it.
+                            e is TransportException -> e
+                            errorCode(e) == NO_APPLICATION_PROTOCOL_ALERT ->
+                                TransportException(TransportFailure.Tls.NoApplicationProtocol(offered))
+                            else -> wrapNodeError(e, WhileDialing.To(dialed))
                         },
                     )
                 }
@@ -185,6 +182,9 @@ internal fun wrapNodeError(
         // N6 (win/error.c:100-101,131-132): on a read or write these are L8 / X5, the ICMP errno the kernel kept when its timer gave up.
         (code == "ENETUNREACH" || code == "EHOSTUNREACH" || code == "EHOSTDOWN") && context is WhileDialing.Not ->
             TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, detail))
+        // ENETDOWN: this device's own network is down, which no timer had to find out.
+        code == "ENETDOWN" && context is WhileDialing.Not ->
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.NetworkGone, detail))
         // N22 (linux tcp_diag.c:642-653, android netd NetlinkHandler.cpp:124-155): the system destroyed the socket. On Windows this is WSAECONNABORTED,
         // which the JVM there words "Software caused connection abort" and JvmExceptionMapping files the same way. libuv (win/tcp.c, Node 20 to 24) passes
         // it on from a connect and from a write that Windows answered at once (uv__tcp_try_write). A read tells it as ECONNRESET, which nothing
@@ -204,7 +204,7 @@ internal fun wrapNodeError(
             TransportException(TransportFailure.Closed.ConnectionReset(detail))
         code == "EPIPE" ->
             TransportException(TransportFailure.Closed.BrokenPipe(detail))
-        code == "ENETUNREACH" ->
+        code == "ENETUNREACH" || code == "ENETDOWN" ->
             connectFailure(
                 context,
                 { context.unmapped(raw, detail) },
@@ -224,7 +224,7 @@ internal fun wrapNodeError(
                 TransportException(TransportFailure.Connect.DescriptorsExhausted(it, exhaustion, detail))
             }
         }
-        code == "ENOMEM" ->
+        code == "ENOMEM" || code == "ENOBUFS" ->
             reasonFailure(context, TransportFailure.Resource.OutOfMemory(detail)) {
                 TransportException(TransportFailure.Connect.OutOfMemory(it, detail))
             }
@@ -249,6 +249,11 @@ internal fun wrapNodeError(
         context is WhileDialing.Binding && code == "EACCES" ->
             TransportException(
                 TransportFailure.Listen.PermissionDenied(context.port, detail),
+            )
+        // L18: a firewall or a policy of this system, as it is on Linux.
+        context is WhileDialing.To && (code == "EACCES" || code == "EPERM") ->
+            TransportException(
+                TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.SystemPolicy, detail),
             )
         // X9 / L22: at a connect, EADDRNOTAVAIL is no free local port, on every unix.
         context is WhileDialing.To && code == "EADDRNOTAVAIL" ->

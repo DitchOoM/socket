@@ -66,3 +66,9 @@ actual fun hostSetting(name: String): HostSetting =
     }
 
 internal actual fun hostProcessors(): Int = hostProcessorsAvailable()
+
+/**
+ * As on the JVM up to four processors, then one for four of them. The dispatcher's threads sleep between any two tasks here, where the
+ * JVM's look around first: the fewer loops wake them, each with more at once, the fewer sleeps a message costs.
+ */
+internal actual fun loopsFor(processors: Int): Int = minOf(processors / 2, maxOf(2, processors / 4)).coerceIn(1, 4)

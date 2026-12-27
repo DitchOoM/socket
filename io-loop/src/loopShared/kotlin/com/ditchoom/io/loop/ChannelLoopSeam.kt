@@ -126,3 +126,6 @@ expect fun hostSetting(name: String): HostSetting
 
 /** The processors this process may use. */
 internal expect fun hostProcessors(): Int
+
+/** How many loops a process with [processors] has unless it says so itself: what was measured best on this runtime, 1 to 4. */
+internal expect fun loopsFor(processors: Int): Int

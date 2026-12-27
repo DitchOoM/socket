@@ -138,7 +138,8 @@ class SelectorPoller internal constructor(
             none = { select(Wait.Forever, 0L) },
             due = { due ->
                 val nanos = due - now.value
-                // The selector counts whole milliseconds; a shorter wait rounds up so a deadline is never early.
+                // The selector counts whole milliseconds; a shorter wait rounds up, so a wait of less than one is never rounded to none (the loop
+                // would spin on it). The system may still end it a timer tick early (Windows): the loop's clock decides what is due.
                 if (nanos <= 0) {
                     select(Wait.Now, 0L)
                 } else {

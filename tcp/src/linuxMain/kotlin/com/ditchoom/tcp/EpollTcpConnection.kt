@@ -77,6 +77,7 @@ import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.admitWithin
+import com.ditchoom.transport.asThisDeviceSays
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
@@ -253,10 +254,14 @@ internal abstract class EpollTcpConnection(
     }
 
     private inner class SeatChunks : ChunkReads {
-        override fun now(): Any {
+        override fun now(): Any = asked { seat.reader.readNow(endOfStream) }
+
+        override fun look(): Any = asked { seat.reader.look(endOfStream) }
+
+        private inline fun asked(channel: () -> Any): Any {
             if (!isOpen || layer !== Layer.Plain || !readMutex.tryLock()) return NotNow
             try {
-                return seat.reader.readNow(endOfStream)
+                return channel()
             } finally {
                 readMutex.unlock()
             }
@@ -618,22 +623,25 @@ internal class EpollTcpClientConnection(
     private val contexts: LinuxTlsContexts = LinuxTlsContexts.Process,
 ) : EpollTcpConnection(config, TcpSeat.loops),
     TcpClientConnection {
+    /** The channel of the attempt that won, ended by a close as well as by its own outcome. */
+    private suspend fun dialled(to: Dial) =
+        raceUnlessClosed(closeRequested, closeWon = { it.close() }) {
+            connectRace(
+                candidates = config.transport.endpointsOf(to),
+                dialedOf = { Dialed.Endpoint(it, to) },
+                pacing = config.connectPacing,
+                verdict = AttemptVerdict::of,
+                close = { it.close() },
+            ) { candidate ->
+                config.transport.admitWithin(candidate, to, DialTransport.Stream)
+                attempt(candidate, Dialed.Endpoint(candidate, to))
+            }
+        }
+
     override suspend fun open(to: Dial) {
         val began = linkClock.now()
         try {
-            val won =
-                raceUnlessClosed(closeRequested, closeWon = { it.close() }) {
-                    connectRace(
-                        candidates = config.transport.endpointsOf(to),
-                        dialedOf = { Dialed.Endpoint(it, to) },
-                        pacing = config.connectPacing,
-                        verdict = AttemptVerdict::of,
-                        close = { it.close() },
-                    ) { candidate ->
-                        config.transport.admitWithin(candidate, to, DialTransport.Stream)
-                        attempt(candidate, Dialed.Endpoint(candidate, to))
-                    }
-                }
+            val won = asThisDeviceSays { dialled(to) }
             if (!seated(won)) throw closedWhileOpening(SocketOperation.Connect)
             try {
                 val tls = config.tls

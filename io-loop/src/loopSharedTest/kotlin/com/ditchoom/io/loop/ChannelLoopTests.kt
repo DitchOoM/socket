@@ -1,5 +1,13 @@
 package com.ditchoom.io.loop
 
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -121,6 +129,172 @@ class ChannelLoopTests {
         assertEquals("ready ${Ops.READ} on the loop: true", next.next())
         assertTrue(gone.events.isEmpty, "a detached seat heard something")
         assertNotSame(firstKey, secondKey)
+    }
+
+    /** What the seats and the wakes of one turn did, in order; written on the loop. */
+    private class Log {
+        val lines = ArrayList<String>()
+    }
+
+    /** A caller that waits on a dispatcher which logs its wake where the loop makes it. */
+    private fun waiter(
+        name: String,
+        log: Log,
+    ): CancellableContinuation<Unit> {
+        var waiting: CancellableContinuation<Unit>? = null
+        val logs =
+            object : CoroutineDispatcher() {
+                override fun dispatch(
+                    context: CoroutineContext,
+                    block: Runnable,
+                ) {
+                    log.lines += "woke $name"
+                }
+            }
+        CoroutineScope(logs).launch(start = CoroutineStart.UNDISPATCHED) { suspendCancellableCoroutine { waiting = it } }
+        return waiting!!
+    }
+
+    /** [count] channels, all ready at the loop's next look, whose seats wake a caller each; [then] is what a seat does after its wake. */
+    private fun readyTogether(
+        count: Int,
+        log: Log,
+        then: (Int) -> Unit = {},
+    ) = onLoop { on ->
+        repeat(count) { n ->
+            val pipe = pipe()
+            val caller = waiter("$n", log)
+            on.attach(
+                pipe.source,
+                Ops.READ,
+                object : ChannelSeat {
+                    private var told = 0
+
+                    override fun ready(ops: Int) {
+                        if (told++ != 0) return
+                        log.lines += "read"
+                        on.wake(caller)
+                        then(n)
+                    }
+
+                    override fun loopStopped(end: LoopStopped) = Unit
+                },
+            )
+            // Written before the loop looks: this is its own thread.
+            pipe.write()
+        }
+    }
+
+    @Test
+    fun theCallersOfOneTurnAreWokenOnceEveryReadyChannelWasRead() {
+        val log = Log()
+        readyTogether(3, log)
+        onLoop { }
+        onLoop { assertEquals(listOf("read", "read", "read", "woke", "woke", "woke"), log.lines.map { it.substringBefore(' ') }) }
+    }
+
+    /** With no poller, which says for itself how many ready channels one wait answers. */
+    @Test
+    fun aLongTurnHandsItsCallersOnBeforeItsEnd() {
+        val log = Log()
+        val held = HeldWakes()
+        held.during {
+            repeat(HeldWakes.MOST + 1) {
+                log.lines += "read"
+                held.wake(waiter("$it", log))
+            }
+        }
+        val kinds = log.lines.map { it.substringBefore(' ') }
+        assertEquals(HeldWakes.MOST, kinds.indexOf("woke"), "the first wake waited for more reads than the bound")
+        assertEquals(HeldWakes.MOST + 1, kinds.count { it == "woke" })
+    }
+
+    /** A caller waiting on a dispatcher that runs [dispatched] where the loop wakes it, and answers [needed] to whether it must be asked at all. */
+    private fun callerOn(
+        needed: () -> Boolean = { true },
+        dispatched: () -> Unit,
+    ): CancellableContinuation<Unit> {
+        var waiting: CancellableContinuation<Unit>? = null
+        val dispatcher =
+            object : CoroutineDispatcher() {
+                override fun isDispatchNeeded(context: CoroutineContext): Boolean = needed()
+
+                override fun dispatch(
+                    context: CoroutineContext,
+                    block: Runnable,
+                ) = dispatched()
+            }
+        CoroutineScope(dispatcher).launch(start = CoroutineStart.UNDISPATCHED) { suspendCancellableCoroutine { waiting = it } }
+        return waiting!!
+    }
+
+    /** An executor that runs what it is handed at once: the woken caller goes on inside its wake, and closes a connection whose reader waits. */
+    @Test
+    fun aCallerWokenFromInsideAnothersWakeIsWokenToo() {
+        val woken = ArrayList<String>()
+        val held = HeldWakes()
+        val second = callerOn { woken += "second" }
+        held.during {
+            held.wake(
+                callerOn {
+                    woken += "first"
+                    held.wake(second)
+                },
+            )
+            held.handOn()
+        }
+        assertEquals(listOf("first", "second"), woken)
+    }
+
+    /** One caller's own dispatcher fails: that is its caller's loss, and nobody else's. */
+    @Test
+    fun aDispatcherThatThrowsKeepsNobodyElseHeld() {
+        val woken = ArrayList<String>()
+        val held = HeldWakes()
+        var broken = false
+        held.during {
+            held.wake(callerOn(needed = { if (broken) throw IllegalStateException("dispatcher broke") else true }) { })
+            held.wake(callerOn { woken += "second" })
+            broken = true
+        }
+        assertEquals(listOf("second"), woken)
+    }
+
+    @Test
+    fun aSeatThatTookLongHandsOnTheCallersHeldUntilThen() {
+        val log = Log()
+        readyTogether(3, log) { if (log.lines.size == 2) loop.wakeHeld() }
+        onLoop { }
+        onLoop { assertEquals("read, read, woke, woke, read, woke", log.lines.joinToString { it.substringBefore(' ') }) }
+    }
+
+    /** A seat that throws ends the loop: the callers whose bytes were read before it still learn of them. */
+    @Test
+    fun aTurnThatThrowsStillWakesTheCallersOfTheChannelsReadBefore() {
+        val log = Log()
+        val stopped = Mailbox<String>()
+        onLoop {
+            it.attach(
+                pipe().source,
+                Ops.READ,
+                object : ChannelSeat {
+                    override fun ready(ops: Int) = Unit
+
+                    override fun loopStopped(end: LoopStopped) = stopped.put(log.lines.joinToString { line -> line.substringBefore(' ') })
+                },
+            )
+        }
+        readyTogether(1, log) { throw IllegalStateException("seat broke") }
+        assertEquals("read, woke", stopped.next())
+    }
+
+    @Test
+    fun aWakeOutsideATurnAtTheChannelsIsMadeAtOnce() {
+        val log = Log()
+        onLoop {
+            it.wake(waiter("task", log))
+            assertEquals(listOf("woke task"), log.lines)
+        }
     }
 
     @Test

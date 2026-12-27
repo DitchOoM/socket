@@ -40,6 +40,7 @@ import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.PlatformCode
@@ -77,9 +78,11 @@ import platform.posix.EHOSTUNREACH
 import platform.posix.EINVAL
 import platform.posix.EMFILE
 import platform.posix.EMSGSIZE
+import platform.posix.ENETDOWN
 import platform.posix.ENETRESET
 import platform.posix.ENETUNREACH
 import platform.posix.ENFILE
+import platform.posix.ENOBUFS
 import platform.posix.ENOMEM
 import platform.posix.ENOTCONN
 import platform.posix.EPERM
@@ -687,6 +690,14 @@ internal open class NWSocketWrapper(
                 // X5 (tcp_subr.c:2104-2115,1471 @ xnu-12377.121.6): the ICMP errno kept as the soft error when that timer dropped an established link.
                 (errorCode == ENETUNREACH || errorCode == EHOSTUNREACH || errorCode == EHOSTDOWN) && context is WhileDialing.Not ->
                     TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text(message)))
+                // ENETDOWN: this device's own network is down, which no timer had to find out.
+                errorCode == ENETDOWN && context is WhileDialing.Not ->
+                    TransportException(TransportFailure.Closed.LinkLost(LossKind.NetworkGone, PlatformDetail.Text(message)))
+                // A firewall or a policy of this system, as Linux says it at a connect.
+                (errorCode == EACCES || errorCode == EPERM) && context is WhileDialing.To ->
+                    TransportException(
+                        TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.SystemPolicy, PlatformDetail.Text(message)),
+                    )
                 // X12 (uipc_socket.c:7504,7594-7597 @ xnu-12377.121.6): `sodefunct` leaves EBADF in `so_error`; its other codes (EPIPE, ENOTCONN) are not told from a close.
                 errorCode == EBADF && context is WhileDialing.Not ->
                     TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.Text(message)))
@@ -733,8 +744,8 @@ internal open class NWSocketWrapper(
                         TransportException(TransportFailure.Connect.DescriptorsExhausted(it, exhaustion, detail))
                     }
                 }
-                // ENOMEM during establishment: a typed connect failure.
-                ENOMEM ->
+                // ENOMEM, and ENOBUFS (X10), the same shortage of the kernel's: a typed connect failure while dialing.
+                ENOMEM, ENOBUFS ->
                     reasonFailure(context, TransportFailure.Resource.OutOfMemory(detail)) {
                         TransportException(TransportFailure.Connect.OutOfMemory(it, detail))
                     }
@@ -743,7 +754,8 @@ internal open class NWSocketWrapper(
                     connectFailure(context, { context.rejected(code, detail) }) {
                         TransportException(TransportFailure.Connect.Refused(it, detail))
                     }
-                ENETUNREACH ->
+                // Airplane mode is taken to say ENETDOWN: a route is there, and its interface is down.
+                ENETUNREACH, ENETDOWN ->
                     connectFailure(context, { context.unmapped(code, detail) }) {
                         TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail))
                     }
@@ -754,7 +766,7 @@ internal open class NWSocketWrapper(
                     }
                 // A15, A16 (bind(2), connect(2), send(2) man pages): EACCES is a broadcast without SO_BROADCAST, the rest are arguments or states of our own call.
                 EACCES, EPERM, EAFNOSUPPORT, EINVAL, EBADF, EMSGSIZE -> TransportException(context.rejected(code, detail))
-                // ETIME (101, a STREAM ioctl timeout), ENETDOWN, ENOBUFS, EPROTO, ESHUTDOWN, EAGAIN, EINTR and every other errno: kept raw.
+                // ETIME (101, a STREAM ioctl timeout), EPROTO, ESHUTDOWN, EAGAIN, EINTR and every other errno: kept raw.
                 else -> TransportException(context.unmapped(code, detail))
             }
         }

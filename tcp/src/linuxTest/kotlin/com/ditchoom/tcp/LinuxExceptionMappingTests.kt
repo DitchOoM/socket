@@ -4,8 +4,11 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.UserAction
+import com.ditchoom.outcome.retry
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.IoFault
@@ -35,8 +38,11 @@ import platform.posix.EINTR
 import platform.posix.EINVAL
 import platform.posix.EISCONN
 import platform.posix.EMSGSIZE
+import platform.posix.ENETDOWN
 import platform.posix.ENETUNREACH
+import platform.posix.ENOBUFS
 import platform.posix.ENODEV
+import platform.posix.ENOMEM
 import platform.posix.ENONET
 import platform.posix.ENOPROTOOPT
 import platform.posix.ENOTCONN
@@ -81,7 +87,7 @@ class LinuxExceptionMappingTests {
     fun l26b_econnaborted_atConnect_isTheOsDestroyingTheSocketWhileConnecting() {
         val ex = mapErrnoToException(ECONNABORTED, "connect", dialing)
         val leaf = assertIs<TransportFailure.Connect.LinkLost>(assertIs<TransportException>(ex).failure)
-        assertEquals(LossKind.DestroyedByOs, leaf.kind)
+        assertEquals(LossKind.DestroyedByOs, leaf.why)
     }
 
     private fun failureOf(
@@ -95,14 +101,14 @@ class LinuxExceptionMappingTests {
     @Test
     fun l26_econnaborted_onReadOrSend_isDestroyedByOs() {
         listOf("recv", "send").forEach { op ->
-            assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(failureOf(ECONNABORTED, op)).kind, op)
+            assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(failureOf(ECONNABORTED, op)).why, op)
         }
     }
 
     @Test
     fun l10_etimedout_onReadOrSend_isPeerUnanswered() {
         listOf("recv", "send", "sendmsg", "shutdown").forEach { op ->
-            assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(failureOf(ETIMEDOUT, op)).kind, op)
+            assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(failureOf(ETIMEDOUT, op)).why, op)
         }
     }
 
@@ -117,6 +123,14 @@ class LinuxExceptionMappingTests {
     }
 
     @Test
+    fun enetdown_isThisDevicesNetwork() {
+        assertIs<TransportFailure.Connect.NetworkUnreachable>(failureOf(ENETDOWN, "connect", dialing))
+        for (op in listOf("recv", "send")) {
+            assertEquals(LossKind.NetworkGone, assertIs<TransportFailure.Closed.LinkLost>(failureOf(ENETDOWN, op), op).why, op)
+        }
+    }
+
+    @Test
     fun l9_etimedout_atConnect_isTheSystemGivingUp() {
         assertIs<TransportFailure.Connect.OsTimedOut>(failureOf(ETIMEDOUT, "connect", dialing))
     }
@@ -125,7 +139,7 @@ class LinuxExceptionMappingTests {
     fun l8_theKernelsSoftErrors_onReadOrSend_arePeerUnanswered() {
         listOf(ENETUNREACH, EHOSTUNREACH, EHOSTDOWN, ENONET, EPROTO, ENOPROTOOPT, EOPNOTSUPP, EMSGSIZE).forEach { errno ->
             val lost = assertIs<TransportFailure.Closed.LinkLost>(failureOf(errno, "recv"), "errno $errno")
-            assertEquals(LossKind.PeerUnanswered, lost.kind, "errno $errno")
+            assertEquals(LossKind.PeerUnanswered, lost.why, "errno $errno")
         }
     }
 
@@ -140,7 +154,7 @@ class LinuxExceptionMappingTests {
         listOf(EACCES, EPERM).forEach { errno ->
             val denied = assertIs<TransportFailure.Connect.AccessDenied>(failureOf(errno, "connect", dialing), "errno $errno")
             assertEquals(NetworkAccess.SystemPolicy, denied.access)
-            assertEquals(FailureFacts.Cause.Local, denied.cause)
+            assertEquals<FailureKind>(FailureKind.needsUser(UserAction.ChangeSystemPolicy), denied.kind)
         }
     }
 
@@ -288,6 +302,11 @@ class LinuxExceptionMappingTests {
             "connect",
             dialing,
         ) { assertEquals(PlatformCode.Errno(EADDRINUSE), assertIs<IoFault.Unmapped>(it).code) }
+        // L14, L15: the kernel had no memory or buffers for the call.
+        for (errno in listOf(ENOMEM, ENOBUFS)) {
+            row("L14/L15 dial", errno, "connect", dialing) { assertIs<TransportFailure.Connect.OutOfMemory>(it) }
+            row("L14/L15 bind", errno, "bind", binding) { assertIs<TransportFailure.Resource.OutOfMemory>(it) }
+        }
         // L30, L31, L32: ICMP errors that arrive in SYN_SENT.
         row("L30", ENOPROTOOPT, "connect", dialing) { assertIs<TransportFailure.Connect.Refused>(it) }
         row("L31", EOPNOTSUPP, "connect", dialing) { assertIs<TransportFailure.Connect.HostUnreachable>(it) }
@@ -326,8 +345,8 @@ class LinuxExceptionMappingTests {
         val calls = listOf(EAGAIN to "connect", EPROTO to "connect", EINVAL to "bind", ENOTCONN to "recv", 999 to "x")
         calls.forEach { (errno, op) ->
             val failure = failureOf(errno, op, notDialing(op))
-            assertEquals(FailureFacts.Retry.NotAsIs, failure.retry, "errno $errno @ $op")
-            assertTrue(failure.cause == FailureFacts.Cause.Unknown || failure.cause == FailureFacts.Cause.Defect, "errno $errno @ $op")
+            assertEquals<Retry>(Retry.NotAsIs, failure.kind.retry, "errno $errno @ $op")
+            assertEquals<FailureKind>(FailureKind.unexpected, failure.kind, "errno $errno @ $op")
         }
     }
 

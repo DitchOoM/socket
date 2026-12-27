@@ -54,8 +54,9 @@ interface FullSource : PollSource {
  * The contract of [Poller], the loop's one blocking call. A subclass gives a fresh poller and a source that poller can
  * watch; every rule runs against it. A rule its [capabilities] exclude is reported `NOT VERIFIED`, never passed.
  *
- * The rules: a wake from any thread ends the current or the next wait, so none is lost; a timed wait never ends before
- * its deadline and one already due does not block; a readable source is reported with its token, and again at every
+ * The rules: a wake from any thread ends the current or the next wait, so none is lost; a timed wait with nothing to report ends
+ * as a deadline, and is not cut off at once (it may end a timer tick before its time, as Windows' selector does: the loop, not the
+ * poller, keeps a deadline from running early, see `EarlyWakeTests`), and one already due does not block; a readable source is reported with its token, and again at every
  * wait until drained (level-triggered); a removed token is never reported, and its number may name another source; tokens
  * beyond the ready array's room show up in the next wait; write interest reports write readiness at every wait, also for a
  * source watched again, alone it reports nothing else, and none stops it; close is idempotent, and no wake after or during it reaches what it freed; a
@@ -141,14 +142,16 @@ abstract class PollerContract {
 
     @Test
     @JupiterTest
-    fun aTimedWaitNeverEndsBeforeItsDeadline() =
+    fun aTimedWaitWithNothingToReportEndsAsADeadlineAndIsNotCutOffAtOnce() =
         rig {
             val began = KitClock.now()
             val now = KitClock.now()
             val cause = poller.await(NextDue.at((now + TIMED_MILLIS * NANOS_PER_MILLI).value), ReadyTokens(CAPACITY), now)
             val took = KitClock.now() - began
             assertEquals(WakeCause.Deadline, cause)
-            assertTrue(took >= TIMED_MILLIS * NANOS_PER_MILLI, "woke after ${took / 1_000} us, before its $TIMED_MILLIS ms deadline")
+            // Not "at or after its deadline": a system's timer may end a wait a tick early (Windows did, after 19.4 ms of 20), and the loop
+            // runs a deadline only when its own clock has reached it. A wait cut off at once ends in microseconds, whatever the tick.
+            assertTrue(took >= NANOS_PER_MILLI, "a $TIMED_MILLIS ms wait was cut off after ${took / 1_000} us")
             assertTrue(took < BOUND_MILLIS * NANOS_PER_MILLI, "a $TIMED_MILLIS ms wait took ${took / NANOS_PER_MILLI} ms")
         }
 

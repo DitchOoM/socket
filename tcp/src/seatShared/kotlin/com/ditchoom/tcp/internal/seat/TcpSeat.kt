@@ -96,13 +96,22 @@ internal class TcpSeat(
     private val readDeadline =
         SeatReadDeadline(loop) { due, stall ->
             hand(HandoffKind.ReadTimerFired)
-            reader.expire(due, stall)
+            // It looks at the channel, with a buffer of the application's own factory: what fails there ends the seat, as in a turn at the
+            // channel, or the read would wait on with no deadline left.
+            try {
+                reader.expire(due, stall)
+            } catch (e: Exception) {
+                failAll(wrapIo(e))
+            }
         }
 
     /** How the peer's side ended, told by the first of this seat's reads and writes that learns it. */
     private val ends = StreamEnds { known -> reader.ended(known) }
 
-    val reader: SeatReader = SeatReader(channel, chunks, { submit(Job.ArmRead) }, deadlines = readDeadline, ends = ends)
+    /** On the loop: the reader's wake goes with the others of the loop's turn. Elsewhere (a close): at once. */
+    private val wake = Wake { reader -> if (loop.onLoop) loop.wake(reader) else Wake.OffThisThread.wake(reader) }
+
+    val reader: SeatReader = SeatReader(channel, chunks, { submit(Job.ArmRead) }, wake, readDeadline, ends)
 
     private val gathers =
         SeatGathers(
@@ -300,10 +309,14 @@ internal class TcpSeat(
         try {
             if (ops and Ops.CONNECT != 0) finishConnect()
             if (ops and Ops.READ != 0 && !draining) {
+                // A receiver's code runs in here: nobody of the turn waits for it, and it may wait for one of them.
+                if (reader.hasReceiver) loop.wakeHeld()
                 if (reader.readable()) {
                     pauseReads()
                 } else {
                     drop(Ops.READ)
+                    // A full chunk was copied, most often: one of those is what many small ones cost, and nobody waits for a row of them.
+                    loop.wakeHeld()
                 }
             }
             if (ops and Ops.WRITE != 0) {

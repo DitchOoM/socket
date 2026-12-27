@@ -146,11 +146,15 @@ internal abstract class SeatTcpConnection(
 
     /** Scoped reads' bytes: the seat's own buffers, with no handle, or what TLS decrypted. */
     private inner class SeatChunks : ChunkReads {
-        override fun now(): Any {
+        override fun now(): Any = asked { seat.reader.readNow(endOfStream) }
+
+        override fun look(): Any = asked { seat.reader.look(endOfStream) }
+
+        private inline fun asked(channel: () -> Any): Any {
             if (!isOpen) return TransportException(ClosedFault.Closed)
             if (tlsHandler != null || onAndroidMainThread() || !readMutex.tryLock()) return NotNow
             try {
-                return seat.reader.readNow(endOfStream)
+                return channel()
             } finally {
                 readMutex.unlock()
             }

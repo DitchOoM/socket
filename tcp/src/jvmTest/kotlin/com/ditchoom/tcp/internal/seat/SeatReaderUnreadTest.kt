@@ -125,7 +125,8 @@ class SeatReaderUnreadTest {
         assertSame(first, read())
         chunks.giveBack(first)
         channel.send(1)
-        val second = read()
+        // Asked of the channel itself: a read would wait for the loop, whose turn this is.
+        val second = reader.look { EndOfStream() } as PlatformBuffer
         reader.unread(second)
         assertEquals(true, reader.dropInterestAhead(), "the loop's step after its look")
         assertSame(second, read(), "the next read got the chunk left unread, not the one given back")

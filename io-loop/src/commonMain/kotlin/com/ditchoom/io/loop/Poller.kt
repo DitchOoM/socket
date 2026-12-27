@@ -42,6 +42,11 @@ interface Poller {
     /**
      * Blocks until a socket is ready, [wake] is called or [until] passes, timed from [now], the loop's reading as its pass
      * ended; fills [ready] with the ready tokens.
+     *
+     * A wait that ends with [WakeCause.Deadline] says only that nothing else ended it: it may be a timer tick (some milliseconds
+     * on Windows) before [until], because a system counts its waits in its own units. Whoever calls this reads its own clock after the
+     * return and takes a deadline as due only when that clock has reached it (the loop's pass does: `LoopPort.fireDue`); a wait
+     * that is short of its time is waited again, for the rest.
      */
     @IgnorableReturnValue
     fun await(

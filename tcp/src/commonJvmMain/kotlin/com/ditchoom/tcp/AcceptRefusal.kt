@@ -25,8 +25,9 @@ internal sealed interface AcceptRefusal {
 internal fun acceptRefusal(e: IOException): AcceptRefusal {
     val text = generateSequence<Throwable>(e) { it.cause }.mapNotNull { it.message?.lowercase() }.joinToString(" | ")
     return when {
+        // Descriptors or memory, by errno in any language where the host has a table.
         wrapJvmException(e, WhileDialing.Not(com.ditchoom.transport.SocketOperation.Accept)).failure is
-            com.ditchoom.transport.TransportFailure.Resource.DescriptorsExhausted -> AcceptRefusal.Shortage
+            com.ditchoom.transport.TransportFailure.Resource -> AcceptRefusal.Shortage
         SHORTAGE_WORDS.any { it in text } -> AcceptRefusal.Shortage
         DROPPED_WORDS.any { it in text } -> AcceptRefusal.Dropped
         else -> AcceptRefusal.Unnamed

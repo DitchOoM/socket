@@ -6,7 +6,9 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.JdkErrnoTable
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
@@ -52,15 +54,11 @@ class JvmErrorLeavesTests {
         host: JvmHost = JvmHost.Other,
     ): TransportFailure = assertIs<TransportException>(wrapJvmException(ex, context, host, JdkErrnoTable.NotLocalized)).failure
 
-    private fun assertFacts(
+    private fun assertKind(
         failure: TransportFailure,
-        state: FailureFacts.State,
-        cause: FailureFacts.Cause,
-        retry: FailureFacts.Retry,
+        kind: FailureKind,
     ) {
-        assertEquals(state, failure.state, "$failure")
-        assertEquals(cause, failure.cause, "$failure")
-        assertEquals(retry, failure.retry, "$failure")
+        assertEquals(kind, failure.kind, "$failure")
     }
 
     // ---- Connect.OsTimedOut (J2, L9) ----
@@ -69,7 +67,7 @@ class JvmErrorLeavesTests {
     fun j2_aConnectTimeoutByErrnoInAnyLanguageIsOsTimedOut() {
         val failure = viaTable(JdkErrnoTable.ETIMEDOUT, ::ConnectException, dialing)
         assertIs<TransportFailure.Connect.OsTimedOut>(failure)
-        assertFacts(failure, FailureFacts.State.NeverOpened, FailureFacts.Cause.Network, FailureFacts.Retry.Transient)
+        assertKind(failure, FailureKind.noConnection)
     }
 
     @Test
@@ -92,7 +90,7 @@ class JvmErrorLeavesTests {
     fun l22_eaddrnotavailAtAConnectIsNoLocalPortInAnyLanguage() {
         val failure = viaTable(JdkErrnoTable.EADDRNOTAVAIL, ::BindException, dialing)
         assertIs<TransportFailure.Connect.NoLocalPort>(failure)
-        assertFacts(failure, FailureFacts.State.NeverOpened, FailureFacts.Cause.Local, FailureFacts.Retry.Transient)
+        assertKind(failure, FailureKind.busy)
     }
 
     @Test
@@ -109,20 +107,60 @@ class JvmErrorLeavesTests {
         assertEquals(SocketOperation.Connect, failure.site)
     }
 
+    // ---- OutOfMemory (L14, L15, WSAENOBUFS) ----
+
+    private fun assertOutOfMemory(
+        text: String,
+        read: (WhileDialing) -> TransportFailure,
+    ) {
+        assertKind(assertIs<TransportFailure.Connect.OutOfMemory>(read(dialing), "connect: $text"), FailureKind.busy)
+        for (context in listOf(binding, WhileDialing.Not(SocketOperation.Accept))) {
+            assertKind(assertIs<TransportFailure.Resource.OutOfMemory>(read(context), "$context: $text"), FailureKind.busy)
+        }
+    }
+
+    @Test
+    fun l15_noMemoryAndNoBuffersAreOutOfMemoryAtAConnectABindAndAnAccept() {
+        for (errno in listOf(JdkErrnoTable.ENOMEM, JdkErrnoTable.ENOBUFS)) {
+            assertOutOfMemory("errno $errno") { viaTable(errno, ::SocketException, it) }
+        }
+        for (text in listOf("No buffer space available", "Cannot allocate memory")) {
+            assertOutOfMemory(text) { viaEnglish(SocketException(text), it) }
+        }
+    }
+
+    /** The JDK's own words for WSAENOBUFS (`net_util_md.c`), as a Windows runner said them at a connect. */
+    @Test
+    fun onWindowsTheJdksWordsForNoBufferSpaceAreOutOfMemory() {
+        for (call in listOf("connect", "bind", "listen")) {
+            val text = "No buffer space available (maximum connections reached?): $call"
+            assertOutOfMemory(text) { viaEnglish(SocketException(text), it, JvmHost.Windows) }
+        }
+    }
+
+    /** An accept words it from the system's table, in the user's language: read by the table built from the same call. */
+    @Test
+    fun onWindowsTheSystemsWordsForNoBufferSpaceAreReadThroughTheTable() {
+        val table = JdkErrnoTable.Built(arrayOf("Dem System fehlte Pufferspeicher"), intArrayOf(JdkErrnoTable.ENOBUFS))
+        val accept = WhileDialing.Not(SocketOperation.Accept)
+        val refused = IOException("Dem System fehlte Pufferspeicher")
+        assertIs<TransportFailure.Resource.OutOfMemory>(wrapJvmException(refused, accept, JvmHost.Windows, table).failure)
+    }
+
     // ---- Listen.* (L19, L20, L21; J11, J12, J12b) ----
 
     @Test
     fun l20_anAddressInUseAtABindIsAddressInUseInAnyLanguage() {
         val failure = viaTable(JdkErrnoTable.EADDRINUSE, ::BindException, binding)
         assertEquals(port, assertIs<TransportFailure.Listen.AddressInUse>(failure).port)
-        assertFacts(failure, FailureFacts.State.NeverOpened, FailureFacts.Cause.Local, FailureFacts.Retry.Transient)
+        assertKind(failure, FailureKind.busy)
     }
 
     @Test
     fun l21_anAddressNotLocalAtABindIsAddressNotLocalInAnyLanguage() {
         val failure = viaTable(JdkErrnoTable.EADDRNOTAVAIL, ::BindException, binding)
         assertIs<TransportFailure.Listen.AddressNotLocal>(failure)
-        assertFacts(failure, FailureFacts.State.NeverOpened, FailureFacts.Cause.Local, FailureFacts.Retry.OnNetworkChange)
+        assertKind(failure, FailureKind.wrongCall)
     }
 
     @Test
@@ -139,7 +177,7 @@ class JvmErrorLeavesTests {
     fun l19_aPermissionDeniedAtABindIsPermissionDeniedInAnyLanguage() {
         val failure = viaTable(JdkErrnoTable.EACCES, ::BindException, binding)
         assertEquals(port, assertIs<TransportFailure.Listen.PermissionDenied>(failure).port)
-        assertFacts(failure, FailureFacts.State.NeverOpened, FailureFacts.Cause.Local, FailureFacts.Retry.NotAsIs)
+        assertKind(failure, FailureKind.declined)
     }
 
     @Test
@@ -180,8 +218,8 @@ class JvmErrorLeavesTests {
             val rejected = assertIs<IoFault.CallRejected>(failure, "$site")
             assertEquals(site, rejected.operation)
             assertEquals(PlatformCode.Errno(JdkErrnoTable.ENOTCONN), rejected.code)
-            assertEquals(FailureFacts.Cause.Defect, rejected.cause)
-            assertEquals(FailureFacts.Retry.NotAsIs, rejected.retry)
+            assertEquals<FailureKind>(FailureKind.unexpected, rejected.kind)
+            assertEquals<Retry>(Retry.NotAsIs, rejected.kind.retry)
         }
     }
 
@@ -189,8 +227,8 @@ class JvmErrorLeavesTests {
     fun j3_enotconnAtAConnectHasNoPathAndIsUnmapped() {
         val failure = viaTable(JdkErrnoTable.ENOTCONN, ::ConnectException, dialing)
         assertEquals(PlatformCode.Errno(JdkErrnoTable.ENOTCONN), assertIs<IoFault.Unmapped>(failure).code)
-        assertEquals(FailureFacts.Cause.Unknown, failure.cause)
-        assertEquals(FailureFacts.Retry.NotAsIs, failure.retry)
+        assertEquals<FailureKind>(FailureKind.unexpected, failure.kind)
+        assertEquals<Retry>(Retry.NotAsIs, failure.kind.retry)
     }
 
     @Test
@@ -213,8 +251,8 @@ class JvmErrorLeavesTests {
             assertEquals(site, unmapped.site)
             assertEquals(PlatformCode.Jdk("java.io.IOException"), unmapped.code)
             assertEquals(PlatformDetail.Text("Disk error or something"), unmapped.platform)
-            assertEquals(FailureFacts.Cause.Unknown, unmapped.cause)
-            assertEquals(FailureFacts.Retry.NotAsIs, unmapped.retry)
+            assertEquals<FailureKind>(FailureKind.unexpected, unmapped.kind)
+            assertEquals<Retry>(Retry.NotAsIs, unmapped.kind.retry)
         }
     }
 

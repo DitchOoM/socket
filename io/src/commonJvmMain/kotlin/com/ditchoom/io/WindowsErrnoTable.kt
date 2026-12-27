@@ -46,7 +46,7 @@ object WindowsErrnoTable {
 
     private const val MIN_TRIMMED = 3
 
-    /** The Winsock error (`WSAE*`) and the Linux errno of [JdkErrnoTable] it means. EPERM, EPIPE and ENFILE have no Winsock error. */
+    /** The Winsock error (`WSAE*`) and the Linux errno of [JdkErrnoTable] it means. EPERM, EPIPE, ENFILE and ENOMEM have no Winsock error. */
     private val WINSOCK: List<Pair<Int, Int>> =
         listOf(
             10013 to JdkErrnoTable.EACCES, // WSAEACCES
@@ -58,6 +58,7 @@ object WindowsErrnoTable {
             10051 to JdkErrnoTable.ENETUNREACH, // WSAENETUNREACH
             10053 to JdkErrnoTable.ECONNABORTED, // WSAECONNABORTED
             10054 to JdkErrnoTable.ECONNRESET, // WSAECONNRESET
+            10055 to JdkErrnoTable.ENOBUFS, // WSAENOBUFS
             10057 to JdkErrnoTable.ENOTCONN, // WSAENOTCONN
             10060 to JdkErrnoTable.ETIMEDOUT, // WSAETIMEDOUT
             10061 to JdkErrnoTable.ECONNREFUSED, // WSAECONNREFUSED

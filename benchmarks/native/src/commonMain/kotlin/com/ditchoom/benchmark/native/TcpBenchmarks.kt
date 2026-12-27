@@ -27,9 +27,11 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
@@ -530,5 +532,89 @@ internal class TcpBulks(
     private companion object {
         const val MIB = 100
         const val CHUNK = 64 * 1024
+    }
+}
+
+/**
+ * One op is a round trip of [SIZE] bytes on one connection while [beside] others move [chunk] bytes each way of asking: the peer reads a chunk
+ * and answers with a byte, and the next chunk follows at once. How long the small one waits for the others is its tail. A [chunk] below the
+ * read buffer's room is a read that empties its socket, one at or above it a read that does not.
+ */
+internal class TcpTail(
+    private val beside: Int,
+    private val chunk: Int,
+    private val carries: Carries = Carries.Plain,
+) : Bench("${carries.label}Tail${chunk / 1024}kx$beside", Bench.Kind.Latency) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var echo: TcpListener
+    private lateinit var sink: TcpListener
+    private lateinit var client: TcpConnection
+    private lateinit var others: List<TcpConnection>
+    private lateinit var pouring: List<Job>
+    private lateinit var request: PlatformBuffer
+    private val moved = AtomicLong(0)
+
+    /** 1 once the others begin no further exchange: one that ends in the middle of a chunk keeps its close waiting for the peer. */
+    private val ending = AtomicLong(0)
+
+    override suspend fun setUp(config: Config) {
+        echo = carries.listener(config)
+        sink = carries.listener(config)
+        scope.launch { echo.serve { echoAll(this) } }
+        scope.launch {
+            sink.serve {
+                val answer = filled(1)
+                try {
+                    while (true) {
+                        drop(chunk)
+                        moved.addAndFetch(chunk.toLong())
+                        answer.position(0)
+                        writeFully(answer, IO_TIMEOUT)
+                    }
+                } catch (_: Exception) {
+                    // Teardown closed the connection.
+                }
+            }
+        }
+        client = carries.dial(echo)
+        request = filled(SIZE)
+        others = List(beside) { carries.dial(sink) }
+        pouring =
+            others.map { other ->
+                scope.launch {
+                    val bytes = filled(chunk)
+                    while (ending.load() == 0L) {
+                        bytes.position(0)
+                        other.writeFully(bytes, IO_TIMEOUT)
+                        other.drop(1)
+                    }
+                }
+            }
+    }
+
+    /** An op lasts milliseconds beside the others, and what they allocate is counted with it: a pass of the usual 2000 says nothing and lasts minutes. */
+    override val allocationOps: Int = 16
+
+    override fun moved(): Long = moved.load()
+
+    override suspend fun op() {
+        request.position(0)
+        client.writeFully(request, IO_TIMEOUT)
+        client.drop(SIZE)
+    }
+
+    override suspend fun tearDown() {
+        ending.store(1)
+        pouring.joinAll()
+        client.close()
+        others.forEach { it.close() }
+        scope.cancel()
+        echo.stopAccepting()
+        sink.stopAccepting()
+        request.freeIfNeeded()
+    }
+
+    private companion object {
+        const val SIZE = 64
     }
 }

@@ -14,13 +14,17 @@ class SeatTapeFileTests {
         name: String,
     ): ByteArray = SeatTapeFileTests::class.java.getResourceAsStream("/seat-tapes/$platform/$name.rec")!!.use { it.readBytes() }
 
+    /** Their calls changed when a read after a chunk that emptied the socket stopped asking for nothing; the others stay as files of the older format. */
+    private val recordedAgain = listOf(SeatScenarios.resetAfterData, SeatScenarios.halfCloseByPeer)
+
     @Test
-    fun everyTapeIsASyntheticV5FileWithItsProvenance() {
+    fun everyTapeIsASyntheticFileOfItsFormatWithItsProvenance() {
         for (platform in SeatTapes.platforms) {
             for (scenario in SeatScenarios.all) {
                 val file = bytes(platform, scenario.name)
                 val head = file.copyOf(minOf(file.size, 600)).decodeToString().lines()
-                assertEquals("socket-recording v5 SYNTHETIC test tools only, no user data", head[0])
+                val version = if (scenario in recordedAgain) 10 else 5
+                assertEquals("socket-recording v$version SYNTHETIC test tools only, no user data", head[0])
                 assertEquals("began unknown", head[1])
                 assertEquals("case seat-tape ${scenario.name}/$platform", head[2])
                 assertTrue(head[3].startsWith("tool socket-seat-tape v1 commit "), head[3])

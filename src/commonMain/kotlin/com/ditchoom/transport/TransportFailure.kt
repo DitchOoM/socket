@@ -7,11 +7,11 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.LocalPort
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.LocalStall
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureException
-import com.ditchoom.outcome.FailureFacts
-import com.ditchoom.outcome.FailureFacts.Cause
-import com.ditchoom.outcome.FailureFacts.Retry
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -22,8 +22,8 @@ import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.time.Duration
 
 /**
- * Every way a transport call fails, nested coarse to fine, each leaf with its three facts ([state][FailureFacts.state],
- * [cause][FailureFacts.cause], [retry][FailureFacts.retry]) set on the leaf itself:
+ * Every way a transport call fails, nested coarse to fine, each leaf with its [kind]: ask that first, and the leaf where you need
+ * what only it knows.
  *
  * ```
  * TransportFailure
@@ -40,18 +40,19 @@ import kotlin.time.Duration
  * └── Io        IoFault.* (CallRejected and Unmapped among them)
  * ```
  *
- * One final [TransportException] carries a failure where a throw is forced. Match the fine leaf for the detail and read the
- * facts for the policy:
+ * One final [TransportException] carries a failure where a throw is forced. Match the fine leaf for the detail and ask its kind
+ * for the policy:
  *
  * ```kotlin
  * when (val failure = exception.failure) {
  *     is TransportFailure.Closed -> reconnect()
  *     is TransportFailure.Connect.Refused -> showServerDown()
- *     else -> when (failure.retry) { Retry.Transient -> backoff(); else -> giveUp() }
+ *     else -> when (failure.kind.retry) { Retry.Soon -> backoff(); else -> giveUp() }
  * }
  * ```
  */
-sealed interface TransportFailure : FailureFacts {
+@OptIn(ProtocolAuthor::class)
+sealed interface TransportFailure : Failure {
     /** A one-line rendering, derived on demand: nothing is built on the throw path. The leaf is the API; this is for a log. */
     val description: String
 
@@ -63,9 +64,7 @@ sealed interface TransportFailure : FailureFacts {
             val platform: PlatformDetail = PlatformDetail.None,
         ) : Closed {
             override val description: String get() = "Connection reset by peer" + platform.suffix()
-            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-            override val cause: Cause get() = Cause.Peer
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /** A write reached a peer that had already closed its end (EPIPE). [platform] is the platform's own words, diagnostic only. */
@@ -74,17 +73,13 @@ sealed interface TransportFailure : FailureFacts {
             val platform: PlatformDetail = PlatformDetail.None,
         ) : Closed {
             override val description: String get() = "Broken pipe" + platform.suffix()
-            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-            override val cause: Cause get() = Cause.Peer
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /** A clean end: the peer closed the connection gracefully (a read of no bytes). */
         data object EndOfStream : Closed {
             override val description: String get() = "Connection closed by peer"
-            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-            override val cause: Cause get() = Cause.Peer
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /**
@@ -97,30 +92,24 @@ sealed interface TransportFailure : FailureFacts {
          */
         data object EndUnconfirmed : Closed {
             override val description: String get() = "The connection ended without TLS close_notify"
-            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-            override val cause: Cause get() = Cause.Peer
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /**
-         * The link was lost for [kind] while nobody ended it: the operating system's TCP gave up on a silent peer
+         * The link was lost for [why] while nobody ended it: the operating system's TCP gave up on a silent peer
          * ([LossKind.PeerUnanswered]), or the operating system destroyed the socket ([LossKind.DestroyedByOs], such as Android
          * dropping the sockets of a removed address). Not the peer's reset: that is [ConnectionReset]. [platform] is the platform's
          * own words, diagnostic only.
          *
-         * Branch on [kind] to choose between "reconnect when the network changes" ([retry] is [Retry.OnNetworkChange]) and a peer
-         * that said something. `LossKind` is an open set: keep an `else`. The [cause][FailureFacts.cause] is derived from [kind], never
-         * stored beside it: [LossKind.DestroyedByOs] is [Cause.Local] (this device's system ended it), every other kind is [Cause.Network].
+         * `LossKind` is an open set: keep an `else`.
          */
         @Value
         class LinkLost(
-            val kind: LossKind,
+            val why: LossKind,
             val platform: PlatformDetail = PlatformDetail.None,
         ) : Closed {
-            override val description: String get() = "The link was lost: $kind" + platform.suffix()
-            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-            override val cause: Cause get() = kind.causeOfLoss()
-            override val retry: Retry get() = Retry.OnNetworkChange
+            override val description: String get() = "The link was lost: $why" + platform.suffix()
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
     }
 
@@ -143,33 +132,27 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
             override val description: String get() = "Connection refused by peer: $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Peer
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
-        /** No route to the destination network (ENETUNREACH). */
+        /** This device has no network that leads anywhere (ENETUNREACH, ENETDOWN). */
         @Value
         class NetworkUnreachable(
             override val dialed: Dialed,
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
             override val description: String get() = "Network is unreachable: $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Network
-            override val retry: Retry get() = Retry.OnNetworkChange
+            override val kind: FailureKind get() = FailureKind.offline
         }
 
-        /** No route to the destination host (EHOSTUNREACH). */
+        /** No way to the destination, while the device has a network (EHOSTUNREACH; an IPv6 address from a network with only IPv4). */
         @Value
         class HostUnreachable(
             override val dialed: Dialed,
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
             override val description: String get() = "No route to host: $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Network
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /** The peer reset the connection while it was being made: a reset racing the connect. Nothing was ever open. */
@@ -179,27 +162,23 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
             override val description: String get() = "Connection reset while connecting: $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Peer
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /**
-         * The operating system destroyed the socket while it was still connecting, for [kind]: the same reasons as [Closed.LinkLost]
+         * The operating system destroyed the socket while it was still connecting, for [why]: the same reasons as [Closed.LinkLost]
          * on an open connection ([LossKind.DestroyedByOs], such as Android dropping the sockets of a removed address). Not the peer's
-         * reset ([ResetWhileConnecting]) and not a timeout. Nothing was sent. Retry when the network changes. `LossKind` is an open set:
-         * keep an `else`. The [cause][FailureFacts.cause] is derived from [kind] as in [Closed.LinkLost].
+         * reset ([ResetWhileConnecting]) and not a timeout. Nothing was sent. `LossKind` is an open set:
+         * keep an `else`.
          */
         @Value
         class LinkLost(
             override val dialed: Dialed,
-            val kind: LossKind,
+            val why: LossKind,
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
-            override val description: String get() = "The link was lost while connecting: $kind, $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = kind.causeOfLoss()
-            override val retry: Retry get() = Retry.OnNetworkChange
+            override val description: String get() = "The link was lost while connecting: $why, $dialed${platform.suffix()}"
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /**
@@ -218,14 +197,13 @@ sealed interface TransportFailure : FailureFacts {
                 get() = "The peer closed the handshake with transport error 0x${code.toString(
                     16,
                 )}${reasonSuffix(reason)}: $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Peer
-            override val retry: Retry get() = Retry.NotAsIs
+            override val kind: FailureKind get() = quicTransportErrorKind(code)
         }
 
         /**
          * The peer answered the handshake with an application CONNECTION_CLOSE (frame type 0x1d) carrying [code], its application
-         * protocol's error, and said [reason] (empty when it sent none).
+         * protocol's error, and said [reason] (empty when it sent none). What the number means is that protocol's to say and is not known
+         * here, so it is [FailureKind.NoConnection], as the close of an open connection is: a server that restarts ends a handshake so too.
          */
         @Value
         class HandshakeClosedByPeerApplication(
@@ -238,16 +216,14 @@ sealed interface TransportFailure : FailureFacts {
                 get() = "The peer closed the handshake with application error 0x${code.toString(
                     16,
                 )}${reasonSuffix(reason)}: $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Peer
-            override val retry: Retry get() = Retry.NotAsIs
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /**
          * Something withholds [access] from this app, so there is no path until it changes: the user's settings (Apple's Local Network
          * privacy grant, cellular or Wi-Fi data turned off), or a policy of this host ([NetworkAccess.SystemPolicy],
-         * [NetworkAccess.RoutePolicy]). Retrying cannot help; say what to change. Every one of them is on this side, so the
-         * [cause][FailureFacts.cause] is [Cause.Local].
+         * [NetworkAccess.RoutePolicy]). Retrying cannot help until then: its [kind] names what to
+         * change ([FailureKind.NeedsUser.action]), where there is a switch an app could name.
          */
         @Value
         class AccessDenied(
@@ -256,21 +232,20 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
             override val description: String get() = "${access.description}: $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Local
-            override val retry: Retry get() = Retry.NotAsIs
+            override val kind: FailureKind get() = FailureKind.needsUser(access.action)
         }
 
-        /** The platform could not allocate memory to establish the connection (ENOMEM). */
+        /**
+         * The platform had no memory or buffers to establish the connection (`ENOMEM`, `ENOBUFS`). Windows answers the same
+         * (`WSAENOBUFS`) when no local port is left to connect from. It passes: a later connect may succeed.
+         */
         @Value
         class OutOfMemory(
             override val dialed: Dialed,
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
             override val description: String get() = "Out of memory establishing connection: $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Local
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.busy
         }
 
         /** No file descriptor was left for the socket, as [exhaustion] says (`EMFILE` / `ENFILE`). */
@@ -281,9 +256,7 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
             override val description: String get() = "Socket could not be created: ${exhaustion.description}: $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Local
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.busy
         }
 
         /**
@@ -297,9 +270,7 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
             override val description: String get() = "The system gave up connecting: $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Network
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /**
@@ -312,9 +283,7 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
             override val description: String get() = "No local port was free to connect from: $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Local
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.busy
         }
 
         /**
@@ -331,27 +300,13 @@ sealed interface TransportFailure : FailureFacts {
             /** The platform was never asked. */
             override val platform: PlatformDetail get() = PlatformDetail.None
             override val description: String get() = "Not allowed to connect ($why): $dialed"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause
-                get() =
-                    when (why) {
-                        is DialRefusal.TranslationUnknown -> Cause.Network
-                        is DialRefusal.NotPublic, DialRefusal.CloudInternal, is DialRefusal.Stated, is DialRefusal.CheckThrew,
-                        -> Cause.Local
-                    }
-            override val retry: Retry
-                get() =
-                    when (why) {
-                        is DialRefusal.TranslationUnknown -> Retry.OnNetworkChange
-                        is DialRefusal.NotPublic, DialRefusal.CloudInternal, is DialRefusal.Stated, is DialRefusal.CheckThrew,
-                        -> Retry.NotAsIs
-                    }
+            override val kind: FailureKind get() = why.kind
         }
 
         /**
          * A connect failure this library does not (yet) classify; [platform] keeps the platform's own words, diagnostic only. If a
-         * new condition needs portable handling, promote it to its own leaf and map it in every platform mapper. Its facts are
-         * the cautious ones: the cause is not known, so it is not retried as it is.
+         * new condition needs portable handling, promote it to its own leaf and map it in every platform mapper. Nobody
+         * knows what it is, so it is not retried as it is.
          */
         @Value
         class Unclassified(
@@ -359,9 +314,7 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail,
         ) : Connect {
             override val description: String get() = "Unclassified connection failure: $dialed${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Local
-            override val retry: Retry get() = Retry.NotAsIs
+            override val kind: FailureKind get() = FailureKind.unexpected
         }
     }
 
@@ -380,23 +333,19 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Listen {
             override val description: String get() = "Address already in use: port $port${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Local
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.busy
         }
 
         /**
-         * The address to bind is not assigned to this host (EADDRNOTAVAIL at bind). It becomes valid only when the host's addresses
-         * change, so retry when the network does.
+         * The address to bind is not assigned to this host (EADDRNOTAVAIL at bind). The call names it, so it is the
+         * call that changes.
          */
         @Value
         class AddressNotLocal(
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Listen {
             override val description: String get() = "The address is not assigned to this host" + platform.suffix()
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Local
-            override val retry: Retry get() = Retry.OnNetworkChange
+            override val kind: FailureKind get() = FailureKind.wrongCall
         }
 
         /** This process may not bind [port]: a reserved port without the privilege, or a security module refused (EACCES at bind). */
@@ -406,9 +355,7 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Listen {
             override val description: String get() = "Permission denied to bind port $port${platform.suffix()}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Local
-            override val retry: Retry get() = Retry.NotAsIs
+            override val kind: FailureKind get() = FailureKind.declined
         }
     }
 
@@ -423,9 +370,7 @@ sealed interface TransportFailure : FailureFacts {
             override val name: Host.Name,
         ) : UnknownHost {
             override val description: String get() = "Failed to get a socket address for hostname: $name (no address)"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Peer
-            override val retry: Retry get() = Retry.NotAsIs
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /** The resolver could not answer, for [why]. */
@@ -435,17 +380,7 @@ sealed interface TransportFailure : FailureFacts {
             val why: ResolveFailure,
         ) : UnknownHost {
             override val description: String get() = "Failed to get a socket address for hostname: $name ($why)"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Network
-            override val retry: Retry
-                get() =
-                    when (why) {
-                        // Only the lookups of this process stood in the way, and they end.
-                        ResolveFailure.NotAsked -> Retry.Transient
-                        ResolveFailure.NotFound, ResolveFailure.Unexplained, ResolveFailure.NoNetwork, ResolveFailure.TimedOut,
-                        ResolveFailure.Unsupported, is ResolveFailure.Os,
-                        -> Retry.OnNetworkChange
-                    }
+            override val kind: FailureKind get() = why.kind
         }
     }
 
@@ -465,9 +400,7 @@ sealed interface TransportFailure : FailureFacts {
             override val localStall: LocalStall,
         ) : Timeout {
             override val description: String get() = "Connection to $dialed timed out after $deadline"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Time
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /**
@@ -481,9 +414,7 @@ sealed interface TransportFailure : FailureFacts {
             override val localStall: LocalStall,
         ) : Timeout {
             override val description: String get() = "The dial check had not answered about $dialed after $deadline"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Time
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /**
@@ -495,9 +426,7 @@ sealed interface TransportFailure : FailureFacts {
             override val localStall: LocalStall,
         ) : Timeout {
             override val description: String get() = "The handshake timed out"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Time
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.noConnection
         }
 
         /** A read exceeded [deadline] (the `Deadline.Within` contract). */
@@ -507,9 +436,7 @@ sealed interface TransportFailure : FailureFacts {
             override val localStall: LocalStall,
         ) : Timeout {
             override val description: String get() = "Read timed out after $deadline"
-            override val state: FailureFacts.State get() = TransportStates.usableSentNoAck
-            override val cause: Cause get() = Cause.Time
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.tooSlow
         }
 
         /** A write exceeded [deadline]. */
@@ -519,9 +446,7 @@ sealed interface TransportFailure : FailureFacts {
             override val localStall: LocalStall,
         ) : Timeout {
             override val description: String get() = "Write timed out after $deadline"
-            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-            override val cause: Cause get() = Cause.Time
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.tooSlow
         }
 
         /**
@@ -535,9 +460,7 @@ sealed interface TransportFailure : FailureFacts {
             override val localStall: LocalStall,
         ) : Timeout {
             override val description: String get() = "Stream open timed out after $deadline waiting for the peer's stream limit"
-            override val state: FailureFacts.State get() = TransportStates.usableNotSent
-            override val cause: Cause get() = Cause.Time
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.busy
         }
     }
 
@@ -550,15 +473,13 @@ sealed interface TransportFailure : FailureFacts {
         /** What the platform said beyond the leaf. Diagnostic only. */
         val platform: PlatformDetail
 
-        /** The platform could not allocate memory (ENOMEM). */
+        /** The platform had no memory or buffers (`ENOMEM`, `ENOBUFS`; `WSAENOBUFS` on Windows, at a bind also when no local port is left). */
         @Value
         class OutOfMemory(
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Resource {
             override val description: String get() = "Out of memory" + platform.suffix()
-            override val state: FailureFacts.State get() = TransportStates.usableNotSent
-            override val cause: Cause get() = Cause.Local
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.busy
         }
 
         /** No file descriptor was left, as [exhaustion] says (`EMFILE` / `ENFILE`). */
@@ -568,9 +489,7 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Resource {
             override val description: String get() = "Socket could not be created: ${exhaustion.description}" + platform.suffix()
-            override val state: FailureFacts.State get() = TransportStates.usableNotSent
-            override val cause: Cause get() = Cause.Local
-            override val retry: Retry get() = Retry.Transient
+            override val kind: FailureKind get() = FailureKind.busy
         }
     }
 
@@ -585,9 +504,7 @@ sealed interface TransportFailure : FailureFacts {
             val offered: List<ApplicationProtocol>,
         ) : Tls {
             override val description: String get() = "The server accepts none of the offered application protocols $offered"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Peer
-            override val retry: Retry get() = Retry.NotAsIs
+            override val kind: FailureKind get() = FailureKind.declined
         }
 
         /**
@@ -599,9 +516,7 @@ sealed interface TransportFailure : FailureFacts {
             val failure: CertificateHashPinningFailure,
         ) : Tls {
             override val description: String get() = failure.description
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Trust
-            override val retry: Retry get() = Retry.NotAsIs
+            override val kind: FailureKind get() = FailureKind.notSecure
         }
 
         /**
@@ -613,9 +528,7 @@ sealed interface TransportFailure : FailureFacts {
             val rejection: PeerCertificateRejection,
         ) : Tls {
             override val description: String get() = rejection.description
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Trust
-            override val retry: Retry get() = Retry.NotAsIs
+            override val kind: FailureKind get() = FailureKind.notSecure
         }
 
         /**
@@ -627,9 +540,7 @@ sealed interface TransportFailure : FailureFacts {
             val rejection: PeerCertificateRejection,
         ) : Tls {
             override val description: String get() = rejection.description
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Trust
-            override val retry: Retry get() = Retry.NotAsIs
+            override val kind: FailureKind get() = FailureKind.notSecure
         }
 
         /**
@@ -641,9 +552,7 @@ sealed interface TransportFailure : FailureFacts {
             val fault: TlsIdentityFault,
         ) : Tls {
             override val description: String get() = "TLS identity unusable: ${fault.description}"
-            override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Caller
-            override val retry: Retry get() = Retry.NotAsIs
+            override val kind: FailureKind get() = FailureKind.wrongCall
         }
     }
 
@@ -742,7 +651,7 @@ enum class TlsIdentityFault(
 /**
  * The one exception the transport throws, where a throw is forced: the throwing form of a verb, a misuse, a callback that threw,
  * an interop caller. It carries the [failure] and derives its message from it, so nothing is built on the throw path.
- * Match `exception.failure` for the leaf; `failureFacts()` gives the facts of any module's exception alike.
+ * Match `exception.failure` for the leaf; `failureFacts()` gives the failure of any module's exception alike.
  */
 class TransportException(
     override val failure: TransportFailure,
@@ -754,6 +663,3 @@ class TransportException(
 
     override fun describe(out: FactWriter) = failure.describeTo(out)
 }
-
-/** Who is behind a lost link, derived from its [LossKind]: the operating system's own destruction is this device's, every other loss the path's. */
-internal fun LossKind.causeOfLoss(): Cause = if (this == LossKind.DestroyedByOs) Cause.Local else Cause.Network

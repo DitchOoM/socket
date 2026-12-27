@@ -94,6 +94,8 @@ io-loop/src/jvmTest/kotlin/com/ditchoom/io/loop/LateLoopTests.kt|RT|5|(b) a real
 io-loop/src/jvmTest/kotlin/com/ditchoom/io/loop/LateLoopTests.kt|TC|3|(b) a real loop thread is held inside a pass and read from another thread; the latches force the order and their timeouts are hang guards
 io-loop/src/jvmTest/kotlin/com/ditchoom/io/loop/LoopStopAndClockTests.kt|RT|5|(b) a real ChannelLoop thread on a real selector and kernel pipes; the latch and queue timeouts are hang guards, the loop's clock is already moved by the test
 io-loop/src/jvmTest/kotlin/com/ditchoom/io/loop/LoopStopAndClockTests.kt|TC|1|(b) a real ChannelLoop thread on a real selector and kernel pipes; the latch and queue timeouts are hang guards, the loop's clock is already moved by the test
+io-loop/src/jvmTest/kotlin/com/ditchoom/io/loop/ChannelLoopEarlyWakeTests.kt|RT|1|(b) a real ChannelLoop thread on a real selector; the latch timeout is a hang guard, the loop's clock is the test's
+io-loop/src/jvmTest/kotlin/com/ditchoom/io/loop/ChannelLoopEarlyWakeTests.kt|TC|2|(b) a real ChannelLoop thread on a real selector; the bound of the wait for its passes is a hang guard, the loop's clock is the test's
 io-loop/src/linuxTest/kotlin/com/ditchoom/io/loop/uring/IoUringExpiryFollowsTheClockTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 io-loop/src/linuxTest/kotlin/com/ditchoom/io/loop/uring/IoUringExpiryFollowsTheClockTests.kt|TC|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 io-loop/src/linuxTest/kotlin/com/ditchoom/io/loop/uring/IoUringKernelAnswersTests.kt|RT|2|the ring's own thread has to go round twice with a ring the kernel does not run: its counter of turns is polled, nothing is timed
@@ -705,6 +707,7 @@ tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeResetAtConnectTests.kt|RT|2|real inte
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerCloseTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerTlsTests.kt|RT|16|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeTlsReconnectTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerNameTests.kt|RT|1|real sockets: Node's own TLS decides when it asks for the name (not on a resumed session); no clock to hold
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeRenegotiationTests.kt|RT|1|real sockets: Node's own TLS client renegotiates with our server; Node's library decides, there is no clock to hold
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeWriteBackpressureTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeWriteLeavesTheSourceTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -1147,6 +1150,7 @@ testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicDatagramTestSuit
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicLargePayloadTestSuite.kt|B|2|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
 udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxDatagramChannel.kt|B|1|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
 webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportCertificateHash.kt|B|1|burn-down: a loop over buffer memory one byte a turn, listed when rule B was added; becomes a bulk call (moveWithin, write(source, offset, length), validateUtf8, indexOf, mismatch) or gets a `// per-byte: <reason>` line
+sans-io/src/commonMain/kotlin/com/ditchoom/sansio/FailureCodec.kt|KE|3|a recording keeps a kind beside an end only where it is not exactly the usual one: a finer case is not, so the value is compared
 io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/IoUringEngine.kt|BW|3|a close, a stop and a failure report wait for the loop's answer; each returns before the wait when it runs on the loop's own thread (IoUringInlineCallerTests)
 io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/IoUringReport.kt|BW|1|a failure report waits for the loop's answer; it returns before the wait when it runs on the loop's own thread (IoUringInlineCallerTests)
 testkit/src/blockingMain/kotlin/com/ditchoom/testkit/flight/RecordedBlocking.kt|BW|1|the test kit's own runBlocking: it is what a test's thread waits in
@@ -1180,7 +1184,8 @@ network-monitor/src/nativeInterop/cinterop/netlink_helpers.h|Z:inherited-descrip
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/PemFileProbe.native.kt|Z:inherited-descriptor|2|reads one PEM file with fopen mode "re" and closes it in the same call
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/PemFiles.native.kt|Z:inherited-descriptor|2|a temporary PEM file made by mkstemp and put under close-on-exec at once (closeOnExec), deleted after use
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/QlogFiles.native.kt|Z:inherited-descriptor|2|the qlog file is opened with fopen mode "ae" (close-on-exec)
-src/linuxMain/kotlin/com/ditchoom/transport/PlatformHostResolver.linux.kt|Z:inherited-descriptor|2|a route probe: a datagram socket made with SOCK_CLOEXEC and closed in the same call
+src/linuxMain/kotlin/com/ditchoom/transport/RouteProbe.linux.kt|Z:inherited-descriptor|2|a route probe: a datagram socket made with SOCK_CLOEXEC and closed by its one caller
+src/appleNativeImpl/kotlin/com/ditchoom/transport/RouteProbe.apple.kt|Z:inherited-descriptor|2|a route probe put under close-on-exec at once (Darwin has no socket flag) and closed by its one caller
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/TrustAnchors.native.kt|Z:inherited-descriptor|2|a temporary trust-anchor file made by mkstemp and put under close-on-exec at once (closeOnExec), deleted after use
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketReport.native.kt|Z:inherited-descriptor|2|reads a /proc table with fopen mode "re" and closes it in the same call
 sans-io/src/linuxMain/kotlin/com/ditchoom/sansio/SystemEntropy.linux.kt|Z:inherited-descriptor|2|opens /dev/urandom with O_CLOEXEC, the only source of the library entropy
@@ -1463,7 +1468,8 @@ quic-quiche/src/quicheTest/kotlin/com/ditchoom/quic/quiche/PeerCertificateGenera
 quic-quiche/src/quicheTest/kotlin/com/ditchoom/quic/quiche/core/sched/HandlerPoolDrivenTests.kt|TC|1|burn-down: convert to a clock of the test's own
 quic-quiche/src/quicheTest/kotlin/com/ditchoom/quic/quiche/core/testing/HeldClock.kt|TC|3|the system's clock until a test holds it, for rigs over the kernel's loopback
 quic-quiche/src/sharedQuicheTestSuites/kotlin/com/ditchoom/quic/quiche/HoldbackDatagramChannel.kt|TC|1|burn-down: convert to a clock of the test's own
-sans-io/src/commonMain/kotlin/com/ditchoom/sansio/Ends.kt|CE|2|asEnd itself, which puts the failure into the end it makes (one site for each of its two failure branches)
+sans-io/src/commonMain/kotlin/com/ditchoom/sansio/Ends.kt|CE|1|asEnd itself, which puts the failure into the end it makes
+sans-io/src/commonMain/kotlin/com/ditchoom/sansio/FailureCodec.kt|CE|1|a recorded end read back with the cause it was recorded with, restated
 sans-io/src/jvmTest/kotlin/com/ditchoom/sansio/RecorderAllocationTest.kt|TC|2|CPU or allocation proof: it counts what the real loops cost
 sans-io/src/jvmTest/kotlin/com/ditchoom/sansio/ReplayAllocationTest.kt|TC|4|CPU or allocation proof: it counts what the real loops cost
 tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/SeatedLink.kt|CE|2|the other end is End.Threw with the cause in it; the else is a state that never failed: a plain finish

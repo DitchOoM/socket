@@ -23,6 +23,9 @@ internal abstract class Bench(
     abstract suspend fun op()
 
     abstract suspend fun tearDown()
+
+    /** Bytes that others moved beside the ops so far, for a benchmark that has others. */
+    open fun moved(): Long = 0L
 }
 
 internal class Config(
@@ -39,7 +42,11 @@ internal class Iteration(
     val meanNanos: Double,
     val p50Nanos: Long,
     val p99Nanos: Long,
+    val p999Nanos: Long,
+    val worstNanos: Long,
     val unitsPerSecond: Double,
+    /** What the others moved meanwhile ([Bench.moved]), in MiB a second. */
+    val besideMibPerSecond: Double,
 )
 
 /** Objects allocated per op by every thread of the process (exact), as the least, median and most of the rounds. */
@@ -125,6 +132,7 @@ private suspend fun iterate(
 ): Iteration {
     var samples = LongArray(1 shl 14)
     var n = 0
+    val movedBefore = bench.moved()
     val start = TimeSource.Monotonic.markNow()
     var total = 0L
     while (true) {
@@ -137,6 +145,7 @@ private suspend fun iterate(
         if (start.elapsedNow().inWholeMilliseconds >= iterationMillis) break
     }
     val seconds = start.elapsedNow().inWholeNanoseconds / 1e9
+    val beside = (bench.moved() - movedBefore) / seconds / (1024 * 1024)
     samples.sort(0, n)
     return Iteration(
         ops = n.toLong(),
@@ -144,6 +153,9 @@ private suspend fun iterate(
         meanNanos = total.toDouble() / n,
         p50Nanos = samples[(n * 0.5).toInt().coerceAtMost(n - 1)],
         p99Nanos = samples[(n * 0.99).toInt().coerceAtMost(n - 1)],
+        p999Nanos = samples[(n * 0.999).toInt().coerceAtMost(n - 1)],
+        worstNanos = samples[n - 1],
+        besideMibPerSecond = beside,
         unitsPerSecond = n.toDouble() * bench.unitsPerOp / seconds,
     )
 }
@@ -170,6 +182,9 @@ private fun json(
             append(",\"mean_ns\":").append(it.meanNanos)
             append(",\"p50_ns\":").append(it.p50Nanos)
             append(",\"p99_ns\":").append(it.p99Nanos)
+            append(",\"p999_ns\":").append(it.p999Nanos)
+            append(",\"worst_ns\":").append(it.worstNanos)
+            append(",\"beside_mib_s\":").append(it.besideMibPerSecond)
             append(",\"units_per_s\":").append(it.unitsPerSecond).append('}')
         }
         append("],\"gc\":{\"collections\":").append(gc.collections).append(",\"heap_bytes_after_last\":").append(gc.heapBytesAfterLast).append(",\"cpu_s\":").append(gc.cpuSeconds).append('}')

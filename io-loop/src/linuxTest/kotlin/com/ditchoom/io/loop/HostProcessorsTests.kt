@@ -44,6 +44,12 @@ class HostProcessorsTests {
     }
 
     @Test
+    fun aProcessHasTwoLoopsFromFourProcessorsOnAndFourFromSixteen() {
+        val loops = listOf(1, 2, 3, 4, 6, 8, 12, 16, 64).associateWith { loopsFor(it) }
+        assertEquals(mapOf(1 to 1, 2 to 1, 3 to 1, 4 to 2, 6 to 2, 8 to 2, 12 to 3, 16 to 4, 64 to 4), loops)
+    }
+
+    @Test
     fun thisHostHasAtLeastOneProcessor() {
         assertTrue(hostProcessors() >= 1)
     }

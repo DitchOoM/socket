@@ -4,10 +4,13 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
-import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.SocketOperation
@@ -70,7 +73,7 @@ class WrapNodeErrorMappingTests {
     @Test
     fun n5b_etimedoutOnReadOrWrite_isPeerUnanswered() {
         val result = wrapNodeError(nodeError("ETIMEDOUT", "read ETIMEDOUT"), WhileDialing.Not(SocketOperation.Read))
-        assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind)
+        assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).why)
     }
 
     @Test
@@ -79,7 +82,7 @@ class WrapNodeErrorMappingTests {
             val result = wrapNodeError(nodeError(code, "write $code"), WhileDialing.Not(SocketOperation.Read))
             assertEquals(
                 LossKind.PeerUnanswered,
-                assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind,
+                assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).why,
                 code,
             )
         }
@@ -88,14 +91,14 @@ class WrapNodeErrorMappingTests {
     @Test
     fun n22_econnabortedOnReadOrWrite_isDestroyedByOsOnEveryHost() {
         val result = wrapNodeError(nodeError("ECONNABORTED", "read ECONNABORTED"), WhileDialing.Not(SocketOperation.Read))
-        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind)
+        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).why)
     }
 
     @Test
     fun n22_econnabortedAtConnect_isTheOsDestroyingTheSocketWhileConnectingOnEveryHost() {
         val dialing = WhileDialing.To(Dialed.Target(Dial("example.com", 80)))
         val result = wrapNodeError(nodeError("ECONNABORTED", "connect ECONNABORTED"), dialing)
-        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Connect.LinkLost>(assertIs<TransportException>(result).failure).kind)
+        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Connect.LinkLost>(assertIs<TransportException>(result).failure).why)
     }
 
     // ==================== ECONNRESET ====================
@@ -115,6 +118,14 @@ class WrapNodeErrorMappingTests {
     }
 
     // ==================== ENETUNREACH ====================
+
+    @Test
+    fun enetdown_isThisDevicesNetwork() {
+        val dialed = assertIs<TransportException>(wrapNodeError(nodeError("ENETDOWN", "connect ENETDOWN 192.0.2.1:80"), dialing)).failure
+        assertIs<TransportFailure.Connect.NetworkUnreachable>(dialed)
+        val read = wrapNodeError(nodeError("ENETDOWN", "read ENETDOWN"), WhileDialing.Not(SocketOperation.Read))
+        assertEquals(LossKind.NetworkGone, assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(read).failure).why)
+    }
 
     @Test
     fun enetunreach_mapsToNetworkUnreachable() {
@@ -196,7 +207,9 @@ class WrapNodeErrorMappingTests {
     fun theSameCodesOutsideAListenAreNotTheListenLeaves() {
         assertIs<TransportFailure.Connect.NoLocalPort>(failureOf("EADDRNOTAVAIL", dialing))
         assertEquals(PlatformCode.Node.Code("EADDRINUSE"), assertIs<IoFault.Unmapped>(failureOf("EADDRINUSE", dialing)).code)
-        assertEquals(PlatformCode.Node.Code("EACCES"), assertIs<IoFault.Unmapped>(failureOf("EACCES", dialing)).code)
+        for (code in listOf("EACCES", "EPERM")) {
+            assertEquals(NetworkAccess.SystemPolicy, assertIs<TransportFailure.Connect.AccessDenied>(failureOf(code, dialing), code).access)
+        }
     }
 
     @Test
@@ -228,11 +241,11 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun n9_n16_n19_n21_theCodesNoRowNamesAreUnmappedWithTheCodeKept() {
-        listOf("ENETDOWN", "ENOBUFS", "ERR_SOCKET_CONNECTION_TIMEOUT", "UNKNOWN", "ENOENT", "EAI_FAIL").forEach { code ->
+        listOf("ERR_SOCKET_CONNECTION_TIMEOUT", "UNKNOWN", "ENOENT", "EAI_FAIL").forEach { code ->
             val unmapped = assertIs<IoFault.Unmapped>(failureOf(code, reading), code)
             assertEquals(PlatformCode.Node.Code(code), unmapped.code)
-            assertEquals(FailureFacts.Cause.Unknown, unmapped.cause)
-            assertEquals(FailureFacts.Retry.NotAsIs, unmapped.retry)
+            assertEquals<FailureKind>(FailureKind.unexpected, unmapped.kind)
+            assertEquals<Retry>(Retry.NotAsIs, unmapped.kind.retry)
         }
         // A missing code is NoCode, never an empty name.
         assertEquals(
@@ -257,7 +270,7 @@ class WrapNodeErrorMappingTests {
     fun aWriteTheSystemAbortedOnWindowsIsNotOurOwnClose() {
         assertEquals(
             LossKind.DestroyedByOs,
-            assertIs<TransportFailure.Closed.LinkLost>(failureOf("ECANCELED", reading, NodeHost.Windows)).kind,
+            assertIs<TransportFailure.Closed.LinkLost>(failureOf("ECANCELED", reading, NodeHost.Windows)).why,
         )
         assertIs<ClosedFault.ClosedDuring>(failureOf("ECANCELED", dialing, NodeHost.Windows))
     }
@@ -275,8 +288,10 @@ class WrapNodeErrorMappingTests {
     fun n7_n8_aResourceOutsideADialIsAResource() {
         assertIs<TransportFailure.Resource.DescriptorsExhausted>(failureOf("EMFILE", WhileDialing.Not(SocketOperation.Accept)))
         assertIs<TransportFailure.Connect.DescriptorsExhausted>(failureOf("ENFILE", dialing))
-        assertIs<TransportFailure.Resource.OutOfMemory>(failureOf("ENOMEM", WhileDialing.Not(SocketOperation.Accept)))
-        assertIs<TransportFailure.Connect.OutOfMemory>(failureOf("ENOMEM", dialing))
+        for (code in listOf("ENOMEM", "ENOBUFS")) {
+            assertIs<TransportFailure.Resource.OutOfMemory>(failureOf(code, WhileDialing.Not(SocketOperation.Accept)), code)
+            assertIs<TransportFailure.Connect.OutOfMemory>(failureOf(code, dialing), code)
+        }
     }
 
     // ==================== a peer's TLS alert: by the number in OpenSSL's text, or by the alert in Node's code ====================
@@ -286,13 +301,13 @@ class WrapNodeErrorMappingTests {
     fun aPeersAlertIsTypedByItsNumberWithTheTablesAdvice() {
         val rows =
             listOf(
-                Triple("ERR_SSL_TLSV1_ALERT_UNKNOWN_CA", 48, FailureFacts.Retry.NotAsIs),
-                Triple("ERR_SSL_SSLV3_ALERT_CERTIFICATE_EXPIRED", 45, FailureFacts.Retry.NotAsIs),
-                Triple("ERR_SSL_SSLV3_ALERT_BAD_CERTIFICATE", 42, FailureFacts.Retry.NotAsIs),
-                Triple("ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED", 116, FailureFacts.Retry.NotAsIs),
-                Triple("ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION", 70, FailureFacts.Retry.NotAsIs),
-                Triple("ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE", 40, FailureFacts.Retry.NotAsIs),
-                Triple("ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR", 80, FailureFacts.Retry.Transient),
+                Triple("ERR_SSL_TLSV1_ALERT_UNKNOWN_CA", 48, Retry.NotAsIs),
+                Triple("ERR_SSL_SSLV3_ALERT_CERTIFICATE_EXPIRED", 45, Retry.NotAsIs),
+                Triple("ERR_SSL_SSLV3_ALERT_BAD_CERTIFICATE", 42, Retry.NotAsIs),
+                Triple("ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED", 116, Retry.NotAsIs),
+                Triple("ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION", 70, Retry.NotAsIs),
+                Triple("ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE", 40, Retry.NotAsIs),
+                Triple("ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR", 80, Retry.Soon),
             )
         for ((code, number, retry) in rows) {
             for (context in listOf(dialing, WhileDialing.Not(SocketOperation.Read))) {
@@ -307,7 +322,7 @@ class WrapNodeErrorMappingTests {
                         code,
                     )
                 assertEquals(TlsAlert(number), fault.alert, code)
-                if (context === dialing) assertEquals<FailureFacts.Retry>(retry, fault.retry, code)
+                if (context === dialing) assertEquals<Retry>(retry, fault.kind.retry, code)
                 // Without the text the code's own alert says the same.
                 val codeOnly =
                     assertIs<TlsFault.RefusedByPeer>(
@@ -362,7 +377,7 @@ class WrapNodeErrorMappingTests {
                     "alert $number",
                 )
             assertEquals(TlsAlert(number), fault.alert, "alert $number")
-            assertEquals<FailureFacts.Retry>(TlsAlert(number).retryAfter(TlsIoPhase.Handshake), fault.retry, "alert $number")
+            assertEquals<Retry>(TlsAlert(number).kindIn(TlsIoPhase.Handshake).retry, fault.kind.retry, "alert $number")
         }
     }
 }

@@ -92,6 +92,26 @@ class SeatReaderDeadlineTest {
         assertEquals(emptyList(), chunks.freedWithBytes())
     }
 
+    /**
+     * A read that begins its wait without a look, with bytes there already, and whose deadline passes before the loop polled: the bytes were
+     * there when it began, so they are its answer.
+     */
+    @Test
+    fun aDeadlineThatFiresBeforeTheLoopPolledFindsTheBytesThatWereThereAsTheReadBegan() {
+        val first = read()
+        steps.runAll()
+        channel.send(1)
+        assertTrue(reader.readable())
+        steps.runAll()
+        assertEquals(0, first.getCompleted())
+        channel.send(1)
+        val second = read()
+        steps.runAll()
+        reader.expire(2, stall)
+        steps.runAll()
+        assertEquals(1, second.getCompleted(), "the read ended with a timeout though its bytes had arrived before it began")
+    }
+
     @Test
     fun aDeadlineThatFiresAfterTheLoopDeliveredDoesNothing() {
         val read = read()

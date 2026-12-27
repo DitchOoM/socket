@@ -46,8 +46,10 @@ import platform.posix.EINVAL
 import platform.posix.EISCONN
 import platform.posix.EMFILE
 import platform.posix.EMSGSIZE
+import platform.posix.ENETDOWN
 import platform.posix.ENETUNREACH
 import platform.posix.ENFILE
+import platform.posix.ENOBUFS
 import platform.posix.ENODEV
 import platform.posix.ENOMEM
 import platform.posix.ENONET
@@ -133,6 +135,9 @@ internal fun mapErrnoToException(
         // or with the ICMP errno it kept as the soft error (platform-error-map-2026-12-20 section 11.1 finding 1: the same event).
         established && errorCode in TIMER_GAVE_UP ->
             TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, detail))
+        // ENETDOWN (tcp_ipv4.c, ipv6/route.c): this device's own network is down, which no timer had to find out.
+        established && errorCode == ENETDOWN ->
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.NetworkGone, detail))
         // L26 (tcp_diag.c:642-653, tcp.c:5014-5060 @ v6.18; Android netd NetlinkHandler.cpp:124-155): SOCK_DESTROY, as netd does to a removed address's sockets.
         established && errorCode == ECONNABORTED ->
             TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, detail))
@@ -234,7 +239,7 @@ private fun mapPlainErrno(
                     else -> context.unmapped(code, detail)
                 },
             )
-        ENETUNREACH ->
+        ENETUNREACH, ENETDOWN ->
             connectFailure(context, {
                 context.unmapped(code, detail)
             }) { TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail)) }
@@ -256,7 +261,8 @@ private fun mapPlainErrno(
         // L10 outside an established link: ETIMEDOUT at an accept, a bind or an open has no row.
         // The kernel could not allocate memory for the operation — a typed connect failure
         // rather than an opaque I/O error, so callers can branch on TransportFailure.Connect.OutOfMemory.
-        ENOMEM ->
+        // ENOBUFS (L15; socket(2) "insufficient memory") is the same shortage.
+        ENOMEM, ENOBUFS ->
             reasonFailure(context, TransportFailure.Resource.OutOfMemory(detail)) {
                 TransportException(TransportFailure.Connect.OutOfMemory(it, detail))
             }

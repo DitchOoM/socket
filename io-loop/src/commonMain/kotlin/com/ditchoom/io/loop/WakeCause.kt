@@ -2,7 +2,10 @@ package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
 
-/** Why a [Poller.await] returned. */
+/**
+ * Why a [Poller.await] returned. [Deadline] means only that nothing else ended the wait: the wait may be short of its time (see
+ * [Poller.await]), so no caller takes it for "the deadline has passed".
+ */
 @InternalIoApi
 enum class WakeCause { Readable, Writable, Woken, Deadline }
 

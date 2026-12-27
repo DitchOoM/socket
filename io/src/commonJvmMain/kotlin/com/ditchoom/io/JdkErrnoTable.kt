@@ -57,6 +57,7 @@ sealed interface JdkErrnoTable {
         const val NO_ERRNO = 0
 
         const val EPERM = 1
+        const val ENOMEM = 12
         const val EACCES = 13
         const val EINVAL = 22
         const val EPIPE = 32
@@ -69,6 +70,7 @@ sealed interface JdkErrnoTable {
         const val EMFILE = 24
         const val EADDRINUSE = 98
         const val EADDRNOTAVAIL = 99
+        const val ENOBUFS = 105
         const val ENOTCONN = 107
         const val ECONNREFUSED = 111
         const val EHOSTDOWN = 112
@@ -94,6 +96,8 @@ sealed interface JdkErrnoTable {
                 EADDRINUSE,
                 EADDRNOTAVAIL,
                 ENOTCONN,
+                ENOMEM,
+                ENOBUFS,
             )
     }
 }

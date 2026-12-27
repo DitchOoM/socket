@@ -1,6 +1,7 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.io.chunk.NotNow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -9,6 +10,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -44,6 +46,8 @@ class SeatReaderInterleavingTest {
         assertEquals(0, second.getCompleted(), "the next read gets the chunk the loop read for the cancelled one")
         val third = read()
         steps.runAll()
+        assertEquals(true, reader.readable(), "the channel is readable still: the poller says so again, and the third read waits for it")
+        steps.runAll()
         assertEquals(1, third.getCompleted())
         assertEquals(emptyList(), chunks.freedWithBytes(), "the seat freed a chunk nobody read")
     }
@@ -73,7 +77,7 @@ class SeatReaderInterleavingTest {
     /**
      * `a90508af2`'s interleaving: R1 waits and is cancelled (Abandoned); R2 looks and sees Abandoned; the loop then reads
      * B for the abandoned read (Ahead); R2 goes on into its wait from that stale look. R2 must get exactly B, with no
-     * new arm, and the read after it must find the state Idle and read the channel inline. R2's look
+     * new arm, and the read after it must find the state Idle. R2's look
      * is the state the test left; [SeatReader.awaitLoop] is R2's step after it.
      */
     @Test
@@ -97,7 +101,9 @@ class SeatReaderInterleavingTest {
         assertEquals(1, arms.armCount, "R2 asked for no read interest: the loop kept it on")
         val third = read()
         steps.runAll()
-        assertEquals(1, third.getCompleted(), "the state was Idle: the next read read the channel inline")
+        assertEquals(true, reader.readable())
+        steps.runAll()
+        assertEquals(1, third.getCompleted(), "the state was Idle: the next read waited for the loop, which watched the channel still")
         assertEquals(2, channel.handedOut)
         assertEquals(0, (bytes as Counted).freeCount, "the seat freed the chunk R2 took")
         assertEquals(emptyList(), chunks.freedWithBytes())
@@ -122,42 +128,129 @@ class SeatReaderInterleavingTest {
     }
 
     /**
-     * The race the kept interest opens: the reader's inline read finds nothing, and before its wait is published the
-     * loop sees the channel readable with nobody owed the bytes and drops read interest. The wait must ask for it
-     * again, or it waits with interest off and nothing will ever wake it.
+     * The race the kept interest opens: the reader sees interest on, and before its wait is published the loop sees the channel
+     * readable with nobody owed the bytes and drops interest. The wait must ask for it again, or it waits with interest off and nothing
+     * will ever wake it. The reader's look is the state the test left; [SeatReader.awaitLoop] is its step after it.
      */
     @Test
     fun aWaitPublishedAfterTheLoopDroppedIdleInterestAsksForItAgain() {
-        var between: () -> Unit = {}
-        val hooked =
-            ChannelRead { into ->
-                channel.read(into).also {
-                    if (it == 0) {
-                        val run = between
-                        between = {}
-                        run()
-                    }
-                }
+        drainedOnce()
+        // The reader looked here and saw interest on. Then bytes come, and the loop's turn:
+        channel.send(1)
+        assertEquals(false, reader.readable(), "readiness with nobody owed the bytes drops read interest")
+        val second =
+            scope.async {
+                reader.awaitLoop()
+                idOf(reader.read { EndOfStream() })
             }
-        val seat = SeatReader(hooked, chunks, arms)
+        steps.runAll()
+        assertEquals(2, arms.armCount, "the wait after the drop did not ask for read interest: stranded")
+        assertEquals(true, reader.readable(), "the poller reports the bytes that are there still")
+        steps.runAll()
+        assertEquals(1, second.getCompleted())
+    }
 
-        fun read() = scope.async { idOf(seat.read { EndOfStream() }) }
+    /** A reader that got one short chunk from the loop, with a scripted channel and the loop's interest still on. */
+    private fun drainedOnce() {
         val first = read()
         steps.runAll()
         channel.send(1)
-        seat.readable()
+        assertEquals(true, reader.readable(), "a short chunk emptied the channel, and interest stays")
         steps.runAll()
         assertEquals(0, first.getCompleted())
-        val armsBefore = arms.armCount
-        // The loop's turn lands between the second read's empty inline read and its wait.
-        between = { assertEquals(false, seat.readable(), "readiness with nobody owed the bytes drops read interest") }
+    }
+
+    /** A chunk that did not fill its buffer emptied the channel: the read after it would only be told so. */
+    @Test
+    fun aReadAfterAChunkThatEmptiedTheChannelDoesNotAskItAgain() {
+        drainedOnce()
+        val asks = channel.asks
         val second = read()
         steps.runAll()
-        assertEquals(armsBefore + 1, arms.armCount, "the wait after the drop did not ask for read interest: stranded")
+        assertEquals(asks, channel.asks, "the channel was asked for bytes that the last chunk had shown are not there")
         channel.send(1)
-        seat.readable()
+        assertEquals(true, reader.readable())
         steps.runAll()
         assertEquals(1, second.getCompleted())
+        assertEquals(asks + 1, channel.asks, "one arrival is one call")
+        assertEquals(1, arms.armCount)
+    }
+
+    /** Bytes that came between the short chunk and the read, seen by the loop before the read: interest went off, so the read must look. */
+    @Test
+    fun bytesTheLoopSawBeforeTheReadAreReadWithNoWait() {
+        drainedOnce()
+        channel.send(1)
+        assertEquals(false, reader.readable(), "nobody waits: the loop leaves them to the reader and stops watching")
+        val second = read()
+        steps.runAll()
+        assertEquals(1, second.getCompleted(), "a read waited for bytes that no poller will report")
+    }
+
+    /** The same bytes, which the loop has not seen when the wait begins: the poller reports what is there, so the wait is told. */
+    @Test
+    fun bytesThereBeforeTheWaitThatTheLoopHasNotSeenYetReachTheWait() {
+        drainedOnce()
+        channel.send(1)
+        val second = read()
+        steps.runAll()
+        assertTrue(second.isActive)
+        assertEquals(true, reader.readable())
+        steps.runAll()
+        assertEquals(1, second.getCompleted())
+    }
+
+    /** Data and the end of the stream arrive at once: the short chunk hides the end behind it, and the poller reports the end. */
+    @Test
+    fun anEndThatArrivedWithTheBytesIsToldToTheNextReadWhicheverSideMeetsIt() {
+        for (loopFirst in listOf(true, false)) {
+            val channel = ScriptedChannel()
+            val reader = SeatReader(channel, chunks, arms)
+
+            fun read() = scope.async { runCatching { idOf(reader.read { EndOfStream() }) } }
+            val first = read()
+            steps.runAll()
+            channel.send(1)
+            channel.finish()
+            assertEquals(true, reader.readable(), "the chunk is short, and says nothing of an end")
+            steps.runAll()
+            assertEquals(0, first.getCompleted().getOrThrow())
+            if (loopFirst) assertEquals(false, reader.readable(), "the end is there and nobody waits")
+            val second = read()
+            steps.runAll()
+            if (!loopFirst) {
+                assertEquals(false, reader.readable(), "the loop read the end for the wait")
+                steps.runAll()
+            }
+            assertTrue(second.getCompleted().exceptionOrNull() is EndOfStream, "loop first: $loopFirst")
+        }
+    }
+
+    /** A read that waited without a look is cancelled as bytes come: they are the next read's. */
+    @Test
+    fun aWaitWithNoLookThatIsCancelledLosesNoBytes() {
+        drainedOnce()
+        val second = read()
+        steps.runAll()
+        second.cancel()
+        channel.send(1)
+        assertEquals(true, reader.readable(), "the loop read for the wait before its reader learned of the cancel")
+        steps.runAll()
+        assertTrue(second.isCancelled)
+        val third = read()
+        steps.runAll()
+        assertEquals(1, third.getCompleted())
+        assertEquals(emptyList(), chunks.freedWithBytes())
+    }
+
+    /** A half-close looks for a loss: it asks the channel, whatever the last chunk showed. */
+    @Test
+    fun aLookThatIsNoReadAsksTheChannelAfterAShortChunkToo() {
+        drainedOnce()
+        assertSame(NotNow, reader.readNow { EndOfStream() })
+        channel.finish()
+        assertSame(NotNow, reader.readNow { EndOfStream() }, "a read goes on to its wait, which is told of the end")
+        assertTrue(reader.look { EndOfStream() } is EndOfStream)
     }
 
     /** Bytes arrive while a delivery still waits to be taken: the loop drops interest, and the wait after them arms again. */

@@ -37,6 +37,8 @@ public final class com/ditchoom/io/loop/ChannelLoop : java/lang/Runnable {
 	public final fun selectAgain ()V
 	public final fun start ()Lcom/ditchoom/io/loop/ChannelLoop$Start;
 	public final fun submit (Lcom/ditchoom/io/loop/LoopTask;)V
+	public final fun wake (Lkotlinx/coroutines/CancellableContinuation;)V
+	public final fun wakeHeld ()V
 }
 
 public abstract interface class com/ditchoom/io/loop/ChannelLoop$Start {

@@ -4,6 +4,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.LateLoops
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -156,6 +157,17 @@ class ChannelLoop internal constructor(
             override fun gone(end: LoopStopped) = Unit
         }
 
+    private val held = HeldWakes()
+
+    /**
+     * Loop thread. Wakes [caller] off this thread. From a seat's [ChannelSeat.ready] the wake leaves once the loop has been at the other
+     * channels that are ready with it ([HeldWakes]); from anywhere else, at once.
+     */
+    fun wake(caller: CancellableContinuation<Unit>) = held.wake(caller)
+
+    /** Loop thread, from a seat's [ChannelSeat.ready] that took long: the callers held until now wait no longer for the rest of the turn. */
+    fun wakeHeld() = held.handOn()
+
     /** Any thread. The loop selects once more after this call, whichever thread made it and however many did at once. */
     fun selectAgain() = submit(sweep)
 
@@ -263,11 +275,13 @@ class ChannelLoop internal constructor(
             callbacksBegan = clock.nanos()
             port.passBegan(Nanos(callbacksBegan))
         }
-        for (i in 0 until ready.count) {
-            when (val slot = seats[ready.tokenAt(i)]) {
-                is Slot.Held -> slot.seat.ready(ready.opsAt(i))
-                // Vacated earlier in this pass: its key was cancelled, and the next select drops it.
-                Slot.Vacant -> Unit
+        held.during {
+            for (i in 0 until ready.count) {
+                when (val slot = seats[ready.tokenAt(i)]) {
+                    is Slot.Held -> slot.seat.ready(ready.opsAt(i))
+                    // Vacated earlier in this pass: its key was cancelled, and the next select drops it.
+                    Slot.Vacant -> Unit
+                }
             }
         }
         port.endPass()

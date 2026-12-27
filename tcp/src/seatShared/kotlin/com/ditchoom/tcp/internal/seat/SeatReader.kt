@@ -23,6 +23,12 @@ import kotlin.time.Duration
  * when nothing is there waits for the loop, which reads into a pooled buffer, parks it as read ahead and wakes the
  * reader to take it. One reader at a time (the socket's read mutex); the loop's side runs only on the loop.
  *
+ * A chunk that did not fill its buffer emptied the channel, so the read after it finds nothing and would be a system call for that
+ * answer: while the loop still watches the channel and has not seen it readable again, a read waits without looking. Nothing is lost
+ * by it, because the loop's poller reports a channel for as long as it is readable ([com.ditchoom.io.loop.Reports.WhileReady]): bytes,
+ * or an end, that came between are reported to the wait, or were reported before it, which turned interest off and sends the read to
+ * the channel itself.
+ *
  * Read interest stays on after a delivery, so the next wait (a request's reply, say) costs no hop to the loop; the
  * loop drops it only when the channel turns readable with nobody owed the bytes, and the state records that
  * ([ReadState.Idle.Unarmed]), so the next wait asks for it again.
@@ -118,7 +124,9 @@ internal class SeatReader(
                     val bytes = slot.buffer
                     if (state.compareAndSet(now, now.then)) return bytes
                 }
-                is ReadState.Idle -> return readInline() ?: continue
+                // The loop's last read emptied the channel and the loop has seen nothing since: it reads what comes, with no look here.
+                ReadState.Idle.Armed -> awaitLoop()
+                ReadState.Idle.Unarmed -> return readInline() ?: continue
                 ReadState.Abandoned -> awaitLoop()
                 ReadState.Finished -> throw eof()
                 is ReadState.Failed -> throw now.cause
@@ -128,8 +136,14 @@ internal class SeatReader(
         }
     }
 
+    /**
+     * Reader only: [look], but for a channel that the loop's last read emptied and that the loop has seen nothing on since
+     * ([ReadState.Idle.Armed]): [NotNow] with no call, and the [read] that follows waits for the loop, which watches the channel already.
+     */
+    fun readNow(eof: () -> Throwable): Any = if (state.load() === ReadState.Idle.Armed) NotNow else look(eof)
+
     /** Reader only: the bytes there now; [NotNow] when a [read] must wait for them; or the failure, or [eof], it would throw. */
-    fun readNow(eof: () -> Throwable): Any {
+    fun look(eof: () -> Throwable): Any {
         looked = Looked.NotYet
         while (true) {
             when (val now = state.load()) {
@@ -219,11 +233,18 @@ internal class SeatReader(
      * Loop thread: the read deadline named [due] fired, with [stall] what the loop showed. A wait still waiting under that
      * name is abandoned and its reader woken to learn it; a wait the loop delivered to, or that another deadline names,
      * is left alone.
+     *
+     * The channel is asked once more first: a read may have begun its wait with no look of its own, and bytes that were there when it began
+     * are its answer, however short its deadline.
      */
     fun expire(
         due: Long,
         stall: LocalStall,
     ) {
+        val waits = state.load()
+        if (waits !is ReadState.Timed || waits.due != due) return
+        // Whether interest stays is the loop's next readiness to say: a state that has it off turns it off then.
+        readFor()
         val now = state.load()
         if (now is ReadState.Timed && now.due == due && state.compareAndSet(now, ReadState.Abandoned)) {
             expiry = Expiry.Fired(due, stall)
@@ -348,6 +369,9 @@ internal class SeatReader(
     }
 
     // ---- a receiver that has the connection ----
+
+    /** Whether what the loop reads goes to a receiver, whose code [readable] then runs. */
+    val hasReceiver: Boolean get() = state.load() === ReadState.Pushing
 
     @Volatile
     private var pushed: FrameFeed<*>? = null

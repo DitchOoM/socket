@@ -51,6 +51,9 @@ actual fun hostSetting(name: String): HostSetting =
 
 internal actual fun hostProcessors(): Int = Runtime.getRuntime().availableProcessors()
 
+/** One for two processors: with fewer, a thousand busy connections move a third fewer messages. */
+internal actual fun loopsFor(processors: Int): Int = (processors / 2).coerceIn(1, 4)
+
 /**
  * The key scan this runtime has: `Selector.select(Consumer)` on every JDK we run on (Java 11 and later) and on Android from
  * API 33, else the key set. One answer for the loops of every module; no lookup by name.

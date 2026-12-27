@@ -11,6 +11,7 @@ class WindowsErrnoTableTests {
     private fun german(winsock: Int): String =
         when (winsock) {
             10024 -> "Es sind zu viele Sockets geoeffnet.\r\n"
+            10055 -> "Ein Socketvorgang konnte nicht ausgefuehrt werden, da dem System Pufferspeicher fehlte.\r\n"
             10061 -> "Es konnte keine Verbindung hergestellt werden, da der Zielcomputer die Verbindung verweigerte."
             else -> "Winsock-Fehler $winsock"
         }
@@ -23,6 +24,10 @@ class WindowsErrnoTableTests {
         assertEquals(
             JdkErrnoTable.ECONNREFUSED,
             table.errnoOf("Es konnte keine Verbindung hergestellt werden, da der Zielcomputer die Verbindung verweigerte: connect"),
+        )
+        assertEquals(
+            JdkErrnoTable.ENOBUFS,
+            table.errnoOf("Ein Socketvorgang konnte nicht ausgefuehrt werden, da dem System Pufferspeicher fehlte"),
         )
         assertEquals(JdkErrnoTable.NO_ERRNO, table.errnoOf("Connection refused: connect"))
     }

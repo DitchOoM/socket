@@ -58,8 +58,9 @@ internal class ScriptedSeatChannel(
             is SeatStep.Read -> {
                 if (into.remaining() < step.bytes.size) throw diverge("read into ${into.remaining()} bytes of room")
                 cursor++
+                val room = into.remaining()
                 for (b in step.bytes) into.writeByte(b)
-                gate.read(step.bytes.size)
+                gate.read(step.bytes.size, room)
                 return step.bytes.size
             }
             SeatStep.ReadNothing -> {
@@ -177,8 +178,9 @@ internal class ScriptedSeatChannel(
 }
 
 /**
- * Which operations the seat has parked on, from the results the channel gave: a read that found nothing waits for the poller's
- * read, a write that took less than it was offered waits for its write. Only a live run reads it (to know what to wait for).
+ * Which operations the loop watches the socket for, from the results the channel gave: a read that did not fill its room emptied the
+ * socket, so the next waits for the poller's read; a write that took less than it was offered waits for its write. Only a live run reads
+ * it (to know what to wait for).
  */
 internal class ReadyGate {
     var readWaits = false
@@ -186,8 +188,12 @@ internal class ReadyGate {
     var writeWaits = false
         private set
 
-    fun read(result: Int) {
-        readWaits = result == 0
+    /** What a read gave, or a drop of what arrived; [room] is what it had, 1 for one that says only whether something was there. */
+    fun read(
+        result: Int,
+        room: Int = 1,
+    ) {
+        readWaits = result in 0 until room
     }
 
     fun write(

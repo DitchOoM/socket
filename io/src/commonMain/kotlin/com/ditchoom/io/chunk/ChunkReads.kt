@@ -20,8 +20,12 @@ interface ChunkReads {
     /**
      * The next bytes without waiting: a [ReadBuffer] of them, the [Throwable] the link's read ended with, or [NotNow],
      * after which [next] is called. As one reference, not a sealed result, so a read that finds bytes allocates nothing.
+     * [NotNow] may also say that asking the link is not worth a call, since [next] is told of what comes.
      */
     fun now(): Any = NotNow
+
+    /** [now], and the link itself is asked whatever a read would expect of it: for one who does not go on to [next]. */
+    fun look(): Any = now()
 
     /**
      * The next bytes, waiting at most [deadline]; throws as the link's reads do. The answer is an `Outcome<ReadBuffer>`
