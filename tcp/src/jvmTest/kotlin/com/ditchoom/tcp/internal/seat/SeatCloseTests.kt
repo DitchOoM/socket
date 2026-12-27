@@ -129,7 +129,10 @@ class SeatCloseTests {
             assertEquals(1, kept.freeCount, "the bytes TLS kept outlived the socket")
         }
 
-    /** A close beside the reset of a cut message: the peer reads the reset. */
+    /**
+     * A writer gave up with a part of its message out, which queues the reset, and the app closes before the loop comes to it. The peer
+     * reads a reset: an end would tell it that the part is all.
+     */
     @Test
     fun aCloseThatPassesTheResetOfACutMessageSendsNoEnd(): Unit =
         runBlocking(Dispatchers.Default) {

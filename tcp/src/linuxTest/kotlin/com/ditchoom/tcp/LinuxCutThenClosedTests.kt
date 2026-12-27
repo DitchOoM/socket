@@ -21,7 +21,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
-/** A close beside the reset of a cut message, on the epoll engine: the peer reads the reset. */
+/** A connection whose message was cut is closed before its loop came to the reset: the peer must not be told that the part was all. */
 class LinuxCutThenClosedTests {
     @Test
     fun aCloseThatPassesTheResetOfACutMessageSendsNoEnd() =

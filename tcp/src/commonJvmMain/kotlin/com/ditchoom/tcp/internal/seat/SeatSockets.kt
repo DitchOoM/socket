@@ -31,6 +31,7 @@ import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.admitWithin
+import com.ditchoom.transport.asThisDeviceSays
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.toInetSocketAddress
@@ -43,7 +44,7 @@ internal class SeatTcpClientConnection(
     config: TcpConfig,
 ) : SeatTcpConnection(config),
     TcpClientConnection {
-    override suspend fun open(to: Dial) = offTheAndroidMainThread { connect(to) }
+    override suspend fun open(to: Dial) = offTheAndroidMainThread { asThisDeviceSays { connect(to) } }
 
     private suspend fun connect(to: Dial) {
         preparedToOpen(WhileDialing.Not(SocketOperation.Open))

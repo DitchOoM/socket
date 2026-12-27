@@ -9,7 +9,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.FailureFacts.Retry
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.linux.ERR_LIB_SSL
@@ -51,14 +52,14 @@ class LinuxTlsOpenAlertTests {
             val heard = openFault(phase, PeerProof.Made)
             assertEquals(TlsAlert.BadCertificate, assertIs<TlsFault.RefusedByPeer>(heard, "$phase: $heard").alert)
             assertEquals(phase, heard.phase, "$phase")
-            assertEquals<Retry>(Retry.NotAsIs, heard.retry, "$phase")
+            assertEquals<Retry>(Retry.NotAsIs, heard.kind.retry, "$phase")
             // Every byte comes out with its number, and only one about our certificate says that the next connection ends the same way.
             for (number in 1..255) {
                 queued(ALERT_REASON_OFFSET + number)
                 val fault = assertIs<TlsFault.RefusedByPeer>(openFault(phase, PeerProof.Made), "alert $number, $phase")
                 assertEquals(TlsFault.RefusedByPeer(TlsAlert(number), phase, PeerProof.Made), fault)
                 val forGood = number in setOf(42, 43, 44, 45, 46, 48, 49, 116)
-                assertEquals<Retry>(if (forGood) Retry.NotAsIs else Retry.Transient, fault.retry, "alert $number, $phase")
+                assertEquals<Retry>(if (forGood) Retry.NotAsIs else Retry.Soon, fault.kind.retry, "alert $number, $phase")
             }
             // No alert: the phase is the one that failed.
             queued(1)
@@ -99,7 +100,7 @@ class LinuxTlsOpenAlertTests {
                     peer.write(byteArrayOf(0x15, 0x03, 0x03, 0x00, 0x02, 2, 42))
                     val refusal = assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure
                     assertEquals(TlsAlert.BadCertificate, assertIs<TlsFault.RefusedByPeer>(refusal, refusal.description).alert)
-                    assertEquals<Retry>(Retry.NotAsIs, refusal.retry)
+                    assertEquals<Retry>(Retry.NotAsIs, refusal.kind.retry)
                 } finally {
                     peer.close()
                 }

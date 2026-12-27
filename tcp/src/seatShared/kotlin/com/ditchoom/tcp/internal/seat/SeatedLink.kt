@@ -213,7 +213,8 @@ internal fun TcpSeat.finishWithin(
 
 /**
  * The end a connection's close gives its seat, whatever the platform: the graceful one within [limit] on [clock], or, on a seat that ended
- * before (a message was cut), the reset that end asked for. Nobody else ends the socket.
+ * before (a message was cut), the reset that end asked for. Nobody else ends the socket: an end put on the wire beside that reset could pass
+ * it, and would tell the peer that a part of a message is all.
  */
 internal fun TcpSeat.endWithin(
     limit: Duration,

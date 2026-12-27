@@ -22,7 +22,10 @@ private enum class Families(
     Every(1),
 }
 
-/** [platformHostResolver], waiting for both families. A connect may start with the first family that is there. */
+/**
+ * [platformHostResolver], waiting for both families: an answer of one alone is no answer. A connect may start with the first family that is
+ * there; what a network makes of IPv6 addresses is known only once the IPv6 answer has come.
+ */
 internal val everyFamilyResolver: HostResolver = DnsServiceHostResolver(Families.Every)
 
 /** The longest a lookup runs before it is [ResolveFailure.TimedOut]. */

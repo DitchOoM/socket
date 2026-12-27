@@ -50,6 +50,7 @@ import com.ditchoom.transport.TlsSetupStep
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.admitWithin
+import com.ditchoom.transport.asThisDeviceSays
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
@@ -159,7 +160,7 @@ class LinuxTcpConnection internal constructor(
         try {
             // One moment for the whole dial (connect, then TLS), fixed before either.
             val until = expiryAfter(timeout, config.clocks.marks)
-            descriptor.adopt(connectUnlessClosed(to, timeout))
+            descriptor.adopt(asThisDeviceSays { connectUnlessClosed(to, timeout) })
             if (tlsConfig != null) {
                 descriptor.withOpen { fd -> initTls(fd, to, tlsConfig, timeout, until) }
             }

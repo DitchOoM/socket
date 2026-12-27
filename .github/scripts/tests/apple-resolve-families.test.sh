@@ -26,7 +26,7 @@ static DNSServiceErrorType fakeStart(DNSServiceRef *ref, DNSServiceFlags f, uint
 static void fakeSetQueue(DNSServiceRef ref, dispatch_queue_t queue) {
     dispatch_async(queue, ^{
         struct sockaddr_in v4 = { .sin_len = sizeof v4, .sin_family = AF_INET };
-        inet_pton(AF_INET, "192.0.2.1", &v4.sin_addr);
+        inet_pton(AF_INET, "192.0.0.170", &v4.sin_addr);
         replyTo(ref, kDNSServiceFlagsAdd, 0, 0, "x", (struct sockaddr *)&v4, 1, contextOf);
     });
     if (sixes == Never) return;
@@ -34,7 +34,7 @@ static void fakeSetQueue(DNSServiceRef ref, dispatch_queue_t queue) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), queue, ^{
         if (mine != run) return;
         struct sockaddr_in6 v6 = { .sin6_len = sizeof v6, .sin6_family = AF_INET6 };
-        inet_pton(AF_INET6, "2001:db8::1", &v6.sin6_addr);
+        inet_pton(AF_INET6, "2001:db8::c000:aa", &v6.sin6_addr);
         replyTo(ref, kDNSServiceFlagsAdd, 0, sixes == Fails ? kDNSServiceErr_Refused : 0, "x", (struct sockaddr *)&v6, 1, contextOf);
     });
 }
@@ -54,8 +54,8 @@ static void expect(const char *what, int six, int families, NSString *want) {
     else printf("ok %s\n", what);
 }
 int main(void) { @autoreleasepool {
-    expect("a connect starts with the family that is there", Late, 0, @"0 192.0.2.1");
-    expect("both families are waited for", Late, 1, @"0 192.0.2.1,2001:db8::1");
+    expect("a connect starts with the family that is there", Late, 0, @"0 192.0.0.170");
+    expect("both families are waited for", Late, 1, @"0 192.0.0.170,2001:db8::c000:aa");
     expect("one family alone is timed out", Never, 1, @"2 none");
     expect("one family alone is that family's error", Fails, 1, @"3 none");
     return failures;

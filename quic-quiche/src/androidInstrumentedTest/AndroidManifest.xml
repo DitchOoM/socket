@@ -43,7 +43,9 @@
       core's per-connection datagram storage (about 200 KB each) counts against it. The 1024-connection
       echo needs more than the default 192 MB.
     -->
-    <application android:largeHeap="true">
+    <application
+        android:largeHeap="true"
+        android:networkSecurityConfig="@xml/trust_test_config">
         <!-- DeviceHandoffProbe's dead man's switch: posts "probe stopped" when its alarm was not pushed back. -->
         <receiver
             android:name="com.ditchoom.quic.quiche.ProbeStoppedReceiver"

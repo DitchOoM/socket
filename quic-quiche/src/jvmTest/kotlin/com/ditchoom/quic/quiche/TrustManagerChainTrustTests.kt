@@ -61,7 +61,7 @@ class TrustManagerChainTrustTests {
 
     @Test
     fun aChainToATrustedRootForItsNameIsTrusted() =
-        assertEquals(SystemTrustVerdict.Trusted, verdict("server.test", chain("app.crt")) { managersOver("app.ca.crt") })
+        assertEquals(SystemTrustVerdict.Trusted, verdict("anchored.test", chain("app.crt")) { managersOver("app.ca.crt") })
 
     @Test
     fun aNameTheCertificateDoesNotHaveIsRefused() =
@@ -69,7 +69,7 @@ class TrustManagerChainTrustTests {
 
     @Test
     fun aChainToAnotherRootIsRefusedAndTold() {
-        val refused = verdict("server.test", chain("app.crt", "app.ca.crt")) { managersOver("user.ca.crt") }
+        val refused = verdict("anchored.test", chain("app.crt", "app.ca.crt")) { managersOver("user.ca.crt") }
         assertEquals(ChainFault.UntrustedIssuer, fault(refused))
         val rejection = (refused as SystemTrustVerdict.Refused).rejection as PeerCertificateRejection.ChainNotVerified
         assertEquals(2, assertIs<PresentedChain.Certificates>(rejection.chain).certificates.size)
@@ -77,13 +77,13 @@ class TrustManagerChainTrustTests {
 
     @Test
     fun aCheckThatCannotRunRefuses() {
-        fault(verdict("server.test", chain("app.crt")) { emptyArray() })
-        fault(verdict("server.test", chain("app.crt")) { throw IllegalStateException("no trust store") })
-        fault(verdict("server.test", chain("app.crt")) { arrayOf(Manager { _, _ -> throw NullPointerException() }) })
-        fault(verdict("server.test", chain("app.crt")) { arrayOf(Manager { _, _ -> throw NoSuchMethodError() }) })
-        fault(verdict("server.test", chain("app.crt")) { throw NoClassDefFoundError() })
-        fault(verdict("server.test", listOf(der(ByteArray(40)))) { managersOver("app.ca.crt") })
-        fault(verdict("server.test", listOf(der(certificate("app.crt").encoded + 0))) { managersOver("app.ca.crt") })
+        fault(verdict("anchored.test", chain("app.crt")) { emptyArray() })
+        fault(verdict("anchored.test", chain("app.crt")) { throw IllegalStateException("no trust store") })
+        fault(verdict("anchored.test", chain("app.crt")) { arrayOf(Manager { _, _ -> throw NullPointerException() }) })
+        fault(verdict("anchored.test", chain("app.crt")) { arrayOf(Manager { _, _ -> throw NoSuchMethodError() }) })
+        fault(verdict("anchored.test", chain("app.crt")) { throw NoClassDefFoundError() })
+        fault(verdict("anchored.test", listOf(der(ByteArray(40)))) { managersOver("app.ca.crt") })
+        fault(verdict("anchored.test", listOf(der(certificate("app.crt").encoded + 0))) { managersOver("app.ca.crt") })
     }
 
     /** What a manager reads a name and a wish for the name check from. */
@@ -96,14 +96,14 @@ class TrustManagerChainTrustTests {
                 seen += engine.sslParameters.endpointIdentificationAlgorithm
                 seen += "${engine.handshakeSession.peerCertificates.contentEquals(chain)}"
             }
-        assertEquals(SystemTrustVerdict.Trusted, verdict("server.test", chain("app.crt")) { arrayOf(asking) })
-        assertEquals(listOf("server.test", "HTTPS", "true"), seen)
+        assertEquals(SystemTrustVerdict.Trusted, verdict("anchored.test", chain("app.crt")) { arrayOf(asking) })
+        assertEquals(listOf("anchored.test", "HTTPS", "true"), seen)
     }
 
     @Test
     fun aTrustedChainStillHasToNameTheServer() {
         val accepting = arrayOf<TrustManager>(Manager { _, _ -> })
-        assertEquals(SystemTrustVerdict.Trusted, verdict("server.test", chain("app.crt")) { accepting })
+        assertEquals(SystemTrustVerdict.Trusted, verdict("anchored.test", chain("app.crt")) { accepting })
         assertEquals(ChainFault.NameMismatch, fault(verdict("other.test", chain("app.crt")) { accepting }))
         assertEquals(ChainFault.NameMismatch, fault(verdict("127.0.0.1", chain("app.crt")) { accepting }))
     }
@@ -119,9 +119,9 @@ class TrustManagerChainTrustTests {
                     over.checkServerTrusted(chain, keyExchange)
                 },
             )
-        assertEquals(SystemTrustVerdict.Trusted, verdict("server.test", chain("app.crt")) { plain })
+        assertEquals(SystemTrustVerdict.Trusted, verdict("anchored.test", chain("app.crt")) { plain })
         assertEquals(ChainFault.NameMismatch, fault(verdict("other.test", chain("app.crt")) { plain }))
-        assertEquals(ChainFault.UntrustedIssuer, fault(verdict("server.test", chain("user.crt")) { plain }))
+        assertEquals(ChainFault.UntrustedIssuer, fault(verdict("anchored.test", chain("user.crt")) { plain }))
         assertEquals(List(3) { KEY_EXCHANGE }, said)
     }
 
@@ -139,7 +139,7 @@ class TrustManagerChainTrustTests {
             recordedBlocking {
                 val asked =
                     async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) {
-                        trustManagerChainTrust(KEY_EXCHANGE, chainAlone) { arrayOf(blocking) }.evaluate("server.test", chain("app.crt"))
+                        trustManagerChainTrust(KEY_EXCHANGE, chainAlone) { arrayOf(blocking) }.evaluate("anchored.test", chain("app.crt"))
                     }
                 inside.await()
                 assertNotNull(withTimeoutOrNull(10.seconds) { asked.cancelAndJoin() }, "the cancelled check waited for the manager")

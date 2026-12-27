@@ -3794,8 +3794,9 @@ jobs:
   browser-interop:
     name: "WebTransport interop (headless Chrome)"
     needs: natives
-    # Off until WebTransport returns on the 5.0 core in alpha02: its server (BrowserInteropServer) left with
-    # the 4.x WebTransport, and 5.0 answers a WebTransport connect with a typed refusal until then.
+    # Off until the server it needs exists again. WebTransport is back on the 5.0 core (the :webtransport module, its sessions tested in :http3),
+    # but the external server this job starts (BrowserInteropServer, run by webtransport/scripts/browser-interop.sh) left with the 4.x
+    # WebTransport: no class of that name is in the repository, so the job would fail at its first step, not test a browser.
     if: ${{ false && !inputs.natives-only }}
     runs-on: ubuntu-24.04
     # 10 for the setup, the test step's lid is 20, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.

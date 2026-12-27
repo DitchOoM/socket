@@ -12,7 +12,7 @@ Socket provides suspend-based async socket I/O with platform-native implementati
 
 ## Why Socket?
 
-- **One-line TLS** — `connectTcp(dial, tls = TlsConfig.Default)` handles SSLEngine, Network.framework, OpenSSL, and Node tls module
+- **One-line TLS** — `connectTcp(dial, tls = TlsConfig.Default)` handles SSLEngine, Network.framework, BoringSSL, and Node tls module
 - **Streaming** — `readEach { }` with backpressure and cancellation: a slow block holds the peer back
 - **Buffer pooling** — a read lends you the socket's own pooled memory; a write builds in place with `write { }`
 - **Compression** — `compress` and `decompress` from `buffer-compression` work on any buffer

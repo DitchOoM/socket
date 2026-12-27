@@ -26,7 +26,7 @@ import kotlin.test.assertFailsWith
  * One is in its turn, another waits for its own. Then the first leaves, somebody cancels the second and the connection is released, in every
  * order: what was held is freed once, after the last turn, and nobody used it after that.
  *
- * Two controls MUST fail: [LooksOnceItLeft] frees from a turn that ended when it finds the lock free, which a waiter
+ * Two controls MUST fail, both rules this code had: [LooksOnceItLeft] frees from a turn that ended when it finds the lock free, which a waiter
  * that is cancelled as it is handed the lock prevents; [LooksBeforeItLeaves] looks for a release while it still has the lock, and one that comes
  * between the look and the unlock finds it taken.
  */

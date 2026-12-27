@@ -28,8 +28,10 @@ import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.admitWithin
+import com.ditchoom.transport.asThisDeviceSays
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
+import com.ditchoom.transport.lookedUpAsThisDeviceSays
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.Tls
@@ -67,7 +69,7 @@ internal class NWTcpConnection internal constructor(
         claim.dialing(letGo = { withRelease { it.abort() } }) {
             val ready =
                 try {
-                    connectAll(to, identity)
+                    asThisDeviceSays { connectAll(to, identity) }
                 } catch (e: Throwable) {
                     // A close or an abort during the connect cancelled its attempt: that is the close's doing, not a failed connect.
                     if (closedLocally && e !is kotlinx.coroutines.CancellationException) throw closedWhileOpening(SocketOperation.Connect)
@@ -105,7 +107,10 @@ internal class NWTcpConnection internal constructor(
                     is Dialling.Checked -> raceEndpoints(config.transport.endpointsOf(to), to, identity)
                     Dialling.Unchecked ->
                         when (to) {
-                            is Dial.HostPort -> connectTo(to.host.nwText(), to.port.number, to.identity, Dialed.Target(to), identity)
+                            is Dial.HostPort ->
+                                lookedUpAsThisDeviceSays {
+                                    connectTo(to.host.nwText(), to.port.number, to.identity, Dialed.Target(to), identity)
+                                }
                             is Dial.Endpoints -> raceEndpoints(to.all, to, identity)
                         }
                 }

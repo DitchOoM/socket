@@ -192,7 +192,7 @@ class CorePeerClosesAtOnceTests {
             val storeChecks = coreTestOptions.withPeerVerification(PeerVerification.Required)
             val store =
                 when (val trust = platformChainTrust(storeChecks)) {
-                    // Only where the platform's store checks after the handshake (SecTrust on iOS, tvOS, watchOS; Android's trust manager).
+                    // Only where the platform's store checks after the handshake (Apple's SecTrust, Android's trust manager).
                     is PlatformChainTrust.InHandshake -> return@recordedBlocking
                     is PlatformChainTrust.AfterHandshake -> trust
                 }

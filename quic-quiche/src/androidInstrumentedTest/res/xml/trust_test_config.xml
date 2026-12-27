@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The rules of AndroidSystemTrustTests. A name that is not listed has the base configuration. -->
+<network-security-config>
+    <base-config>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/trust_test_default_root" />
+        </trust-anchors>
+    </base-config>
+    <domain-config>
+        <domain includeSubdomains="false">anchored.test</domain>
+        <domain includeSubdomains="false">not-in-the-certificate.test</domain>
+        <trust-anchors>
+            <certificates src="@raw/trust_test_root" />
+        </trust-anchors>
+    </domain-config>
+    <domain-config>
+        <domain includeSubdomains="false">pin-right.test</domain>
+        <trust-anchors>
+            <certificates src="@raw/trust_test_root" />
+        </trust-anchors>
+        <pin-set>
+            <pin digest="SHA-256">lMCRUtGhUCSgWCt1c5Ww/nYnmQckaW6PTT+t5Bnrhlc=</pin>
+        </pin-set>
+    </domain-config>
+    <domain-config>
+        <domain includeSubdomains="false">pin-wrong.test</domain>
+        <pin-set>
+            <pin digest="SHA-256">A3KUWCmUY54MRowZz2UfIGlBmbFgDMFFebKlnBzzoAM=</pin>
+        </pin-set>
+    </domain-config>
+    <domain-config>
+        <domain includeSubdomains="false">user-allowed.test</domain>
+        <trust-anchors>
+            <certificates src="user" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

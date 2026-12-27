@@ -10,7 +10,7 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 | Concern | Without | With socket + buffer |
 |---------|---------|---------------------|
 | **Platform I/O** | Separate NIO, NWConnection, epoll, net.Socket (and quiche per-platform for QUIC) | `connectTcp()` / `connectQuic()` |
-| **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, tls separately | `connectTcp(dial, tls = TlsConfig.Default)` |
+| **TLS** | Configure SSLEngine, SecureTransport, BoringSSL, tls separately | `connectTcp(dial, tls = TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `ReadBuffer` / `WriteBuffer` everywhere via `BufferFactory` |
 | **Memory** | Manual pool or GC pressure | `BufferPool.io`: reads lend you its memory, `write { }` builds in it |
 | **Partial reads** | Roll your own accumulator | A read leaves the bytes it does not take for the next read |

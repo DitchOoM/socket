@@ -22,6 +22,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -65,7 +66,9 @@ class LoopStopAndClockTests {
         val trigger = pipe()
         val bystander = pipe()
         val heard = ArrayBlockingQueue<String>(4)
+        val loopThread = ArrayBlockingQueue<Thread>(1)
         onLoop(loop) {
+            loopThread.put(Thread.currentThread())
             // Token 0: throws when the loop stops; token 1 must still be told.
             it.attach(
                 trigger.source(),
@@ -97,6 +100,9 @@ class LoopStopAndClockTests {
             },
         )
         assertEquals("gone: seat broke", after.poll(10, TimeUnit.SECONDS), "the inbox was never shut")
+        // The selector closes last, after the inbox was handed back: once the loop's thread has ended, it is closed or was left open.
+        val ended = loopThread.take().apply { join(10_000) }
+        assertFalse(ended.isAlive, "the loop's thread is still there")
         assertFailsWith<ClosedSelectorException>("the selector was left open") {
             loop.attach(pipe().source(), SelectionKey.OP_READ, Silent)
         }

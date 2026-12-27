@@ -5,7 +5,8 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureFacts.Retry
+import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
@@ -40,7 +41,7 @@ class LinuxTlsAlertOutcomeTests {
         listOf(
             Row(42, "bad_certificate (42)", TlsFault.RefusedByPeer::class, Retry.NotAsIs),
             Row(70, "protocol_version (70)", TlsFault.RefusedByPeer::class, Retry.NotAsIs),
-            Row(80, "internal_error (80)", TlsFault.RefusedByPeer::class, Retry.Transient),
+            Row(80, "internal_error (80)", TlsFault.RefusedByPeer::class, Retry.Soon),
             Row(116, "certificate_required (116)", TlsFault.RefusedByPeer::class, Retry.NotAsIs),
         )
 
@@ -51,7 +52,7 @@ class LinuxTlsAlertOutcomeTests {
                 val failure: TransportFailure = answeredWith(byteArrayOf(0x15, 0x03, 0x03, 0x00, 0x02, 2, row.alert.toByte()))
                 assertIs<TlsFault>(failure, row.name)
                 assertEquals<KClass<*>>(row.type, failure::class, "${row.name}: ${failure.description}")
-                assertEquals<Retry>(row.retry, failure.retry, row.name)
+                assertEquals<Retry>(row.retry, failure.kind.retry, row.name)
                 assertTrue(row.name in failure.description, failure.description)
             }
         }
@@ -66,8 +67,8 @@ class LinuxTlsAlertOutcomeTests {
                     it.close()
                     error("connected")
                 }, { it })
-            // What the dial says of trying again is what the fault says.
-            return assertIs<Unreachable>(refused, "the dial's answer: $refused").also { assertEquals(it.why.retry, it.retry) }.why
+            // The dial is of the kind of its fault.
+            return assertIs<Unreachable>(refused, "the dial's answer: $refused").also { assertEquals(it.why.kind, it.kind) }.why
         } finally {
             answer.await()
             peer.close()
@@ -83,7 +84,7 @@ class LinuxTlsAlertOutcomeTests {
                 val failure: TransportFailure = answeredWith(byteArrayOf(0x15, 0x03, 0x03, 0x00, 0x02, 2, number.toByte()))
                 val refused = assertIs<TlsFault.RefusedByPeer>(failure, "alert $number: ${failure.description}")
                 assertEquals(TlsAlert(number), refused.alert, "alert $number")
-                assertEquals<Retry>(TlsAlert(number).retryAfter(TlsIoPhase.Handshake), failure.retry, "alert $number")
+                assertEquals<Retry>(TlsAlert(number).kindIn(TlsIoPhase.Handshake).retry, failure.kind.retry, "alert $number")
             }
         }
 }

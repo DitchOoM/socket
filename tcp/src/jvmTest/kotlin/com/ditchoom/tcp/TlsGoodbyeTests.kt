@@ -198,7 +198,7 @@ class TlsGoodbyeTests {
             assertTrue(Seen.CloseNotify !in seen && seen.last() != Seen.Fin, "a cut write ended as a normal end: $seen")
         }
 
-    /** A close beside the reset of a cut message under TLS: the peer reads the reset, and no close_notify of ours. */
+    /** The reset of a cut message waits for the loop as the close runs: neither our close_notify nor an end goes ahead of it. */
     @Test
     fun aCloseThatPassesTheResetSendsNoCloseNotify() =
         withSession { s ->

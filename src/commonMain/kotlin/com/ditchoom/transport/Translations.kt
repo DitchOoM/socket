@@ -28,8 +28,10 @@ internal sealed interface Translations {
 
     /**
      * Found as RFC 7050 says: [resolver], the network's own, is asked for `ipv4only.arpa`, which has only IPv4 addresses, so an IPv6 one
-     * it answers was made with the network's prefix. Only the name's own addresses say that a network
-     * translates nothing.
+     * it answers was made with the network's prefix. Only the addresses themselves say that a network translates nothing: the name always has
+     * its two IPv4 ones, so any answer without them tells only that the network was not heard.
+     *
+     * One case cannot be told: a resolver that answers for IPv4 and fails for IPv6 alone looks like a network without a prefix.
      */
     class ByDns(
         val resolver: HostResolver,

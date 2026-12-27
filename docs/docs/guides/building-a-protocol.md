@@ -49,7 +49,7 @@ val response: Outcome<String> =
 ```
 
 **What the library handles for you:**
-- TLS handshake (SSLEngine on JVM, Network.framework on Apple, OpenSSL on Linux)
+- TLS handshake (SSLEngine on JVM, Network.framework on Apple, BoringSSL on Linux)
 - SNI (Server Name Indication) for virtual hosting
 - Certificate validation against system trust stores
 - Coroutine-friendly suspend I/O (no callbacks, no thread pools)
@@ -237,7 +237,7 @@ The key value of this stack is what you **don't** have to write:
 |---------|---------------------|---------------------|
 | **Platform I/O** | Separate implementations for NIO, NWConnection, epoll, net.Socket | One `connectTcp()` call |
 | **QUIC backend** | Bind quiche (or another stack) per platform yourself | One `connectQuic()` call — quiche everywhere |
-| **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, and Node tls module separately | `connectTcp(dial, tls = TlsConfig.Default)` |
+| **TLS** | Configure SSLEngine, SecureTransport, BoringSSL, and Node tls module separately | `connectTcp(dial, tls = TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `PlatformBuffer` everywhere |
 | **Memory** | Manual pool management or GC pressure | `BufferPool.io`, lent to every read |
 | **Partial reads** | Roll your own accumulator | A read leaves the bytes it does not take for the next read |
