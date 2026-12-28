@@ -148,7 +148,7 @@ internal class TlsRecords(
      * PLAINTEXT bytes consumed, which is what its caller counts and resumes
      * from. The ciphertext each record adds is drained to the wire by [sendRecord]
      * and never surfaces in the count. A record that produces no ciphertext means the engine cannot
-     * make progress, so the write returns the partial count for the caller to resume or report.
+     * make progress, so the write fails with why.
      *
      * [timeout] is one bound for all of it, the wait for the writes ahead included, however many records it makes ([beginWrite]).
      */
@@ -219,7 +219,8 @@ internal class TlsRecords(
      * already ended keeps what arrived before, and an engine that is done with our direction has nothing to cut.
      */
     private fun cutBy(e: Throwable) {
-        outbound = Outbound.Cut
+        // A write refused after our close_notify cut nothing: our direction ended before it.
+        if (outbound !== Outbound.Finished) outbound = Outbound.Cut
         val theSocketEnded = e is TransportException && e.failure !is TransportFailure.Timeout.Write
         if (!theSocketEnded && !engine.isOutboundDone) onCut()
     }
@@ -232,7 +233,7 @@ internal class TlsRecords(
     }
 
     /** Whether our direction can still say more than an alert. */
-    private fun isWhole(): Boolean = outbound === Outbound.Whole && inbound.get() !is Inbound.Refused
+    private fun isWhole(): Boolean = outbound !== Outbound.Cut && inbound.get() !is Inbound.Refused
 
     /** With the turn: a record after a message that is not whole would have the peer read the two as one. After an alert nothing follows. */
     private fun refuseAfterACut() {
@@ -256,25 +257,33 @@ internal class TlsRecords(
     }
 
     /**
-     * The [consumed] bytes of [plainText] that were sealed. Nothing sealed and plaintext left: the engine will not seal any more. Returning
-     * the empty count would have a caller that writes until the buffer is empty spin on it for ever. With the outbound done this is a closed
-     * write side: our close_notify went out (closeWrite or a goodbye), so our direction is over. Where a record of the peer's was refused
-     * the engine had only its alert left to say: the writer is told that refusal, the cause every read fails with, and not that our side
-     * is finished, which says nothing of why.
+     * The [consumed] bytes of [plainText], all of it. Plaintext left: the engine will not seal any more, and the write fails with why
+     * ([noMoreSealed]), whatever part of it went: a count short of the message would have its caller go on for ever, or take it for sent.
      */
     private fun sealed(
         consumed: Int,
         plainText: BaseJvmBuffer,
     ): BytesWritten {
-        if (consumed == 0 && plainText.hasRemaining()) {
-            val refused = inbound.get()
-            throw when {
-                refused is Inbound.Refused -> refused.why
-                engine.isOutboundDone -> TransportException(ClosedFault.WriteFinished)
-                else -> steps.sealedNothing()
-            }
-        }
+        if (plainText.hasRemaining()) throw noMoreSealed()
         return BytesWritten(consumed)
+    }
+
+    /**
+     * Why the engine seals no more. Our direction is over by our own word only when we said it ([Outbound.Finished]: closeWrite or a goodbye).
+     * An engine also ends it by itself: at a record of the peer's it refused, which is the cause every read fails with, and at the peer's
+     * close_notify, where that says the peer takes nothing more either (every one before TLS 1.3, RFC 8446 section 6.1; one behind a
+     * user_canceled, as the JDK's own `SSLSocket.close` sends it; any to Conscrypt). A write there met a peer that had closed, as on a socket.
+     */
+    private fun noMoreSealed(): TransportException {
+        val seen = inbound.get()
+        return when {
+            seen is Inbound.Refused -> seen.why
+            !engine.isOutboundDone -> steps.sealedNothing()
+            outbound === Outbound.Finished -> TransportException(ClosedFault.WriteFinished)
+            seen is Inbound.Failed -> seen.why
+            engine.isInboundDone -> TransportException(TransportFailure.Closed.BrokenPipe())
+            else -> TransportException(ClosedFault.WriteFinished)
+        }
     }
 
     /**
@@ -476,6 +485,7 @@ internal class TlsRecords(
      */
     private suspend fun sealCloseNotify(timeout: Duration): GoodbyeOutcome {
         beginWrite(timeout)
+        outbound = Outbound.Finished
         if (!engine.isOutboundDone) engine.closeOutbound()
         val empty = emptyPlainText()
         var outcome: GoodbyeOutcome = GoodbyeOutcome.AlreadySent
@@ -873,8 +883,8 @@ internal class TlsRecords(
         SendingAndOwed,
     }
 
-    /** Whether our direction is still whole ([outbound]). */
-    private enum class Outbound { Whole, Cut }
+    /** Whether our direction is still whole ([outbound]), and whether we ended it: its engine calls it done for the peer's close_notify too. */
+    private enum class Outbound { Whole, Finished, Cut }
 
     /** Whether the read under way has begun to wait ([wait]): one whose bytes are there at its first look asks the clock once at most. */
     private enum class ReadWait { NotBegun, Begun }

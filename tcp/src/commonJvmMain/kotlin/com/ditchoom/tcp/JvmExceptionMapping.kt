@@ -40,8 +40,8 @@ import javax.net.ssl.SSLHandshakeException
  * @param context the call the exception answers: a connect to [Dialed] (which a refusal or an unreachable names), a bind of a port
  * (which an address in use, not local or denied names), or another call on a socket (whose site names an error no row covers)
  * @param host the OS the JVM runs on, read once at the edge ([JvmHost.running]): on [JvmHost.Windows] only the JDK's own fixed English
- * texts are matched (see [windowsFixedPhrase]); an error the exception's TYPE does not name and whose text is the system's
- * (`FormatMessage`, in the user's language) is [IoFault.Unmapped], the JDK's message kept as detail
+ * texts are matched (see [windowsFixedPhrase]), and of an open connection's reads and writes the system's text ([errnos]); an error that
+ * neither names is [IoFault.Unmapped], the JDK's message kept as detail
  * @param errnos this process's libc texts ([hostErrnoTable]): the errno behind an IOException whose message is strerror's
  */
 @OptIn(InternalSocketApi::class)
@@ -55,8 +55,9 @@ internal fun wrapJvmException(
     if (ex is TransportException) return ex
 
     // The JDK's message is strerror(errno) plus a fixed suffix (OpenJDK jni_util_md.c getErrorString), in the process's locale; the
-    // table holds the same call's text, so the errno is exact in any language. Windows words its own errors: no table there.
-    if (ex is java.io.IOException && host !is JvmHost.Windows) {
+    // table holds the same call's text, so the errno is exact in any language. On Windows that is the system's text of a read, a write or a
+    // shutdown on an open connection ([wordedBySystem]); every other call there is worded by the JDK, or read below.
+    if (ex is java.io.IOException && (host !is JvmHost.Windows || context.wordedBySystem)) {
         val errno = errnos.errnoOf(ex.message.orEmpty())
         if (errno != JdkErrnoTable.NO_ERRNO) byErrno(errno, ex, context)?.let { return it }
     }
@@ -169,6 +170,13 @@ internal fun wrapJvmException(
         else -> unmappedJdk(context, ex, PlatformDetail.of(ex.message))
     }
 }
+
+/**
+ * Whether Windows words this call's errors itself, but for the resets of [windowsFixedPhrase]: the reads and writes of an open connection
+ * (`SocketDispatcher.c`). That one is gone is then known by its Winsock number, through the table of the same texts, in any language.
+ */
+private val WhileDialing.wordedBySystem: Boolean
+    get() = this is WhileDialing.Not && (site == SocketOperation.Read || site == SocketOperation.Write || site == SocketOperation.Shutdown)
 
 /** An error no row names: the exception's class kept as the code (the JDK gives none) and its words as detail. */
 private fun unmappedJdk(
@@ -473,8 +481,8 @@ private fun linkLost(
  *
  * Windows TCP already runs on our own selector loop over `SocketChannel` (`JvmTcpTransport.OwnedLoop`), and the JDK's `SocketChannel`
  * path words its errors two ways: from a fixed English table inside the JDK (read, see [windowsFixedPhrase]), or from the system's
- * `FormatMessage` in the user's language (never read: such an error is named by the exception's type, or is [IoFault.Unmapped] with
- * the JDK's message as detail). Nothing here reads the Winsock error number: the JDK does not hand it over.
+ * `FormatMessage` in the user's language, which is read through the table of the same call's texts (JDK 21 and newer), never by its words.
+ * The JDK does not hand over the Winsock error number: without the table such an error is [IoFault.Unmapped] with its message as detail.
  */
 internal sealed interface JvmHost {
     data object Windows : JvmHost

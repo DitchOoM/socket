@@ -12,6 +12,7 @@ import com.ditchoom.http.client.ClientRig.Companion.A
 import com.ditchoom.http.client.ClientRig.Companion.PLAIN
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Observation
@@ -106,7 +107,7 @@ class ResendTest {
                 val before = told().size
                 val call = async { peer.rig.http.send(HttpRequest.of(method, peer.url), Bodies.Discard) }
                 runCurrent()
-                old.end(End.PeerReset(com.ditchoom.outcome.EndCode.None))
+                old.end(End.PeerReset(EndCode.None))
                 runCurrent()
                 assertEquals(dials + 1, peer.rig.net(peer.origin).dials, "$method, http2=${peer.two}")
                 val fresh = peer.link()
@@ -120,6 +121,24 @@ class ResendTest {
             }
         }
 
+    /** What a link calls its own end (a TLS engine that answered the server's close) is no choice of the caller, who still waits. */
+    @Test
+    fun aConnectionThatCallsItsEndItsOwnIsGotOverTheSameWay() =
+        rows { peer ->
+            for (end in listOf(End.WeFinished, End.WeClosed(EndCode.None), End.WeReset(EndCode.None))) {
+                val old = warm(peer)
+                val call = async { peer.rig.http.get(peer.url, Bodies.Discard) }
+                runCurrent()
+                old.end(end)
+                runCurrent()
+                val fresh = peer.link()
+                peer.answer(fresh)
+                call.await().success()
+                fresh.lose()
+                runCurrent()
+            }
+        }
+
     @Test
     fun aRequestThatSaysNeverIsSentOnceWhateverTheClientsSettings() =
         rows { peer ->
@@ -127,7 +146,7 @@ class ResendTest {
             val dials = peer.rig.net(peer.origin).dials
             val call = async { peer.rig.http.send(HttpRequest.of(Method.Get, peer.url).withResend(Resend.Never), Bodies.Discard) }
             runCurrent()
-            old.end(End.PeerReset(com.ditchoom.outcome.EndCode.None))
+            old.end(End.PeerReset(EndCode.None))
             runCurrent()
             assertIs<HttpResult.NoResponse>(call.await())
             assertEquals(dials, peer.rig.net(peer.origin).dials, "http2=${peer.two}")

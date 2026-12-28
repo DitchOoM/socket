@@ -444,10 +444,12 @@ of two ways. Connect, finishConnect and shutdown build the message from a fixed 
 `winsock_errors`), the same in every display language, and a read that meets `WSAECONNRESET` is the fixed `"Connection reset"`,
 and a write the fixed `"Connection reset by peer"`. Those texts are read: `ConnectionReset`, `NetworkUnreachable` (a connect's
 `"Network is unreachable: connect"`), `LinkLost` (`"Software caused connection abort"`, `"Host is down"`) and the rest hold in
-any language. Every other read, write, accept and close error is worded by the system (`FormatMessage`), in the user's language: no
-phrase of it is read, and an error the exception's type does not name (`ConnectException`, `NoRouteToHostException`) is
-`IoFault.Unmapped` (the exception's class as its code, the JDK's message as its detail). Nothing here is waiting for a change: the JDK does not hand
-over the Winsock error number, so the text of the fixed table and the exception's type are all there is to read. At a bind the fixed
+any language. Every other read, write, accept and close error is worded by the system (`FormatMessage`), in the user's language. The JDK
+does not hand over the Winsock error number, so on JDK 21 and newer the library asks the system for the text of each number it has a rule
+for, as on Linux, and matches a read's or a write's message against them: a connection the system aborted (`WSAECONNABORTED`) is
+`LinkLost(DestroyedByOs)`, one whose peer went silent (`WSAETIMEDOUT`, `WSAENETRESET`) `LinkLost(PeerUnanswered)`, in any language. What that
+does not name either, and every such error on JDK 17, is `IoFault.Unmapped` (the exception's class as its code, the JDK's message as its
+detail), unless the exception's type names it (`ConnectException`, `NoRouteToHostException`). At a bind the fixed
 table's `"Address already in use"`, `"Cannot assign requested address"` and `"Permission denied"` are read (`Listen.*`).
 
 ### Bind failures: `Listen`

@@ -56,6 +56,7 @@ object WindowsErrnoTable {
             10049 to JdkErrnoTable.EADDRNOTAVAIL, // WSAEADDRNOTAVAIL
             10050 to JdkErrnoTable.ENETDOWN, // WSAENETDOWN
             10051 to JdkErrnoTable.ENETUNREACH, // WSAENETUNREACH
+            10052 to JdkErrnoTable.ETIMEDOUT, // WSAENETRESET: of a stream, its keep-alive found the peer gone, which Linux says so
             10053 to JdkErrnoTable.ECONNABORTED, // WSAECONNABORTED
             10054 to JdkErrnoTable.ECONNRESET, // WSAECONNRESET
             10055 to JdkErrnoTable.ENOBUFS, // WSAENOBUFS

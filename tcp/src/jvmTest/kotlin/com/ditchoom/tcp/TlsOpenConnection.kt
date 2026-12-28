@@ -163,8 +163,10 @@ internal class Open(
     fun write(text: String) = runBlocking { writing(text) }
 
     /** [write] on the caller's coroutine: it waits there while the socket is full. */
-    suspend fun writing(text: String) =
-        records.wrap(BufferFactory.managed().wrap(text.encodeToByteArray()).unwrapFully() as BaseJvmBuffer, Duration.INFINITE)
+    suspend fun writing(text: String): BytesWritten {
+        engine.startsAnew()
+        return records.wrap(BufferFactory.managed().wrap(text.encodeToByteArray()).unwrapFully() as BaseJvmBuffer, Duration.INFINITE)
+    }
 }
 
 internal fun open(

@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.io.JdkErrnoTable
+import com.ditchoom.io.WindowsErrnoTable
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.IoFault
@@ -91,7 +92,12 @@ class JvmExceptionMessageMappingTests {
         )) {
             val failure =
                 assertIs<TransportException>(
-                    wrapJvmException(IOException(text), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Windows),
+                    wrapJvmException(
+                        IOException(text),
+                        WhileDialing.Not(SocketOperation.Read),
+                        host = JvmHost.Windows,
+                        errnos = JdkErrnoTable.Unavailable("JDK 17"),
+                    ),
                 ).failure
             val unmapped = assertIs<IoFault.Unmapped>(failure, text)
             assertEquals(PlatformDetail.Text(text), unmapped.platform)
@@ -103,6 +109,30 @@ class JvmExceptionMessageMappingTests {
                 wrapJvmException(java.net.NoRouteToHostException("anything"), dialing, JvmHost.Windows),
             ).failure,
         )
+    }
+
+    /** Every Winsock error that says a connection is gone, on its reads, writes and shutdowns, by its number and not by its words. */
+    @Test
+    fun onWindowsAnOpenConnectionThatIsGoneIsNamedByItsNumberInAnyLanguage() {
+        val table = WindowsErrnoTable.build { winsock -> "Winsock-Fehler Nummer $winsock.\r\n" }
+        val said =
+            listOf(
+                10050 to LossKind.NetworkGone, // WSAENETDOWN
+                10051 to LossKind.PeerUnanswered, // WSAENETUNREACH
+                10052 to LossKind.PeerUnanswered, // WSAENETRESET
+                10053 to LossKind.DestroyedByOs, // WSAECONNABORTED
+                10060 to LossKind.PeerUnanswered, // WSAETIMEDOUT
+                10064 to LossKind.PeerUnanswered, // WSAEHOSTDOWN
+                10065 to LossKind.PeerUnanswered, // WSAEHOSTUNREACH
+            )
+        for (site in listOf(SocketOperation.Read, SocketOperation.Write, SocketOperation.Shutdown)) {
+            fun failureOf(winsock: Int) =
+                wrapJvmException(IOException("Winsock-Fehler Nummer $winsock"), WhileDialing.Not(site), JvmHost.Windows, table).failure
+            for ((winsock, why) in said) {
+                assertEquals(why, assertIs<TransportFailure.Closed.LinkLost>(failureOf(winsock), "$site $winsock").why, "$site $winsock")
+            }
+            assertIs<TransportFailure.Closed.ConnectionReset>(failureOf(10054), "$site")
+        }
     }
 
     @Test

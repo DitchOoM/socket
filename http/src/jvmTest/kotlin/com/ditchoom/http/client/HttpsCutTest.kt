@@ -1,18 +1,47 @@
+@file:OptIn(
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.sansio.EngineApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+)
+
 package com.ditchoom.http.client
 
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.http.Method
+import com.ditchoom.io.ByteLink
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.LinkReads
+import com.ditchoom.io.LinkWrites
+import com.ditchoom.io.Portion
+import com.ditchoom.io.drive
+import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Driven
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TlsConfig
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.transport
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File
@@ -160,6 +189,91 @@ class HttpsCutTest {
                 }
             }
         }
+
+    /**
+     * The one order the rounds above meet by chance: the TLS engine has opened the server's close_notify, so it refuses the next write, and the
+     * pump, not yet told of the end, puts the next call on the connection.
+     */
+    @Test
+    fun aCallThatMeetsTheServersCloseBeforeItsConnectionKnowsOfItGoesOnAFreshOne() =
+        runBlocking {
+            val transport = EndToldLate()
+            val http =
+                httpForTest(
+                    transport,
+                    com.ditchoom.http.Origin
+                        .Http("127.0.0.1", origin.localPort),
+                    BufferFactory.Default,
+                )
+            try {
+                val serving =
+                    thread(isDaemon = true) {
+                        for (content in listOf("1", "2")) {
+                            val c = next()
+                            c.answer("HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\n$content")
+                            c.close(Close.WithNotify)
+                        }
+                    }
+                assertEquals("1", get(http).ok())
+                withTimeout(20.seconds) { transport.endRead.await() }
+                assertEquals("2", get(http).ok())
+                transport.tell.complete(Unit)
+                serving.join(10_000)
+            } finally {
+                transport.tell.complete(Unit)
+                http.endNow()
+            }
+        }
+
+    /** Real TLS connections whose peer's end is read, [endRead], and told to the pump only at [tell]. */
+    private inner class EndToldLate : Transport {
+        val endRead = CompletableDeferred<Unit>()
+        val tell = CompletableDeferred<Unit>()
+        private val config = TransportConfig.Default.leaked()
+        private val owner = ConnectionScope(CoroutineScope(SupervisorJob()), config)
+
+        override val clock: Clock get() = config.clocks.monotonic
+
+        override val memory: BufferFactory get() = config.bufferFactory
+
+        override suspend fun run(session: Driven): Failure {
+            val dial = Dial("127.0.0.1", origin.localPort)
+            val connection = owner.connectTcp(dial, tls = TlsConfig.Insecure).orReturn { return it }
+            return drive(Link(connection), session, clock, Limits.Default, config.io.readBufferSize, memory)
+        }
+
+        private inner class Link(
+            private val connection: TcpConnection,
+        ) : ByteLink {
+            override val info: LinkInfo get() = LinkInfo.ByteStream
+
+            override suspend fun read(
+                into: WriteBuffer,
+                to: LinkReads,
+            ) = connection.read(Deadline.UntilClosed) { readInto(into) }.fold({ to.bytes(it) }, { why ->
+                if (why === End.PeerFinished) {
+                    endRead.complete(Unit)
+                    tell.await()
+                    to.finished()
+                } else {
+                    to.ended(why.asEnd())
+                }
+            })
+
+            override suspend fun write(
+                portion: Portion,
+                to: LinkWrites,
+            ) = connection.scopedSends.write(portion, written = { to.written() }, failed = { to.ended(it.asEnd()) })
+
+            override suspend fun finish(to: LinkWrites) = connection.closeWrite().fold({ to.written() }, { to.ended(it.asEnd()) })
+
+            override fun stop(code: EndCode) = Unit
+
+            override suspend fun abort(code: EndCode) = connection.abort()
+
+            override suspend fun close() = connection.close()
+        }
+    }
 
     private companion object {
         /** A self-signed certificate `keytool` makes: the client here trusts any. */

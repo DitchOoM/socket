@@ -845,8 +845,18 @@ internal class Exchange(
         }
     }
 
-    /** Whether [end] is the connection's, not a reset of this one stream (which has a code) nor this side's own. */
-    private fun endedByConnection(end: Failure): Boolean = end !is End.ByUs && !(end is End.PeerReset && end.code is WireCode)
+    /**
+     * Whether [end] is the connection's, not a reset of this one stream (which has a code). An end of this side's own is the connection's too:
+     * the caller is still here (one that left asks for nothing more), so what ended was the connection it was lent, for a reason that is not its
+     * own. Only the client's own end is asked for, and nothing is sent again then.
+     */
+    private fun endedByConnection(end: Failure): Boolean =
+        when (end) {
+            is End.PeerReset -> end.code !is WireCode
+            is End.WeReset -> end.code !is WireCode && !state.isClosed
+            is End.ByUs -> !state.isClosed
+            else -> true
+        }
 
     /** Begins the attempt and takes the lent connection's one place: false, the attempt not processed, when it could not. */
     private fun place(): Boolean {
