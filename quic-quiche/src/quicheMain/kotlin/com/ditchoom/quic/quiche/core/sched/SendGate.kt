@@ -6,8 +6,10 @@ import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.GateState
 import com.ditchoom.quic.quiche.core.observe.HandOffOutcome
+import com.ditchoom.quic.quiche.core.udp.DatagramFault
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.quic.quiche.core.udp.SendFault
+import com.ditchoom.quic.quiche.core.udp.SocketFault
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -47,17 +49,24 @@ internal fun SendGateCell.handedOff(
     }
 }
 
-/** The hand-off outcome a refusal of [error] records. */
-internal fun outcomeOf(error: UdpError): HandOffOutcome =
-    when (error) {
-        UdpError.WouldBlock -> HandOffOutcome.WouldBlock
-        UdpError.MessageTooLarge -> HandOffOutcome.MessageTooLarge
-        UdpError.NetworkUnreachable -> HandOffOutcome.NetworkUnreachable
-        UdpError.HostUnreachable -> HandOffOutcome.HostUnreachable
-        UdpError.PortUnreachable -> HandOffOutcome.PortUnreachable
-        UdpError.NoBufferSpace -> HandOffOutcome.NoBufferSpace
-        UdpError.PermissionDenied -> HandOffOutcome.PermissionDenied
-        UdpError.SocketClosed -> HandOffOutcome.SocketClosed
-        UdpError.Replaced -> HandOffOutcome.Replaced
-        is UdpError.Unnamed -> HandOffOutcome.Unnamed
+/** The hand-off outcome a refused datagram records, for [fault], what its refusal means. */
+internal fun outcomeOf(fault: SendFault): HandOffOutcome =
+    when (fault) {
+        is SendFault.Full -> HandOffOutcome.WouldBlock
+        is SendFault.Replaced -> HandOffOutcome.Replaced
+        is SendFault.Datagram ->
+            when (fault.why) {
+                DatagramFault.TooLarge -> HandOffOutcome.MessageTooLarge
+                DatagramFault.NetworkUnreachable -> HandOffOutcome.NetworkUnreachable
+                DatagramFault.HostUnreachable -> HandOffOutcome.HostUnreachable
+                DatagramFault.PortUnreachable -> HandOffOutcome.PortUnreachable
+                DatagramFault.NoBufferSpace -> HandOffOutcome.NoBufferSpace
+                DatagramFault.PermissionDenied -> HandOffOutcome.PermissionDenied
+                DatagramFault.Unnamed -> HandOffOutcome.Unnamed
+            }
+        is SendFault.Socket ->
+            when (fault.fault) {
+                is SocketFault.Closed -> HandOffOutcome.SocketClosed
+                is SocketFault.Unnamed, is SocketFault.ReopenRefused, is SocketFault.MoveRefused -> HandOffOutcome.Unnamed
+            }
     }

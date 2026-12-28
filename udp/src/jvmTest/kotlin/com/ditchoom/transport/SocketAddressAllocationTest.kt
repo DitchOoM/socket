@@ -17,8 +17,7 @@ import kotlin.test.assertTrue
  * packet. The design's
  * answer is that a [SocketAddress] *owns* its resolved platform representation from construction — on
  * JVM, an interned `InetSocketAddress` — so a platform sink extracts the send target with a field
- * read, never a resolve-and-pin. This is exactly what deletes the `PathKey → InetSocketAddress`
- * reconstruction the current quiche `NioUdpChannel` 1-entry `lastDest` cache exists to amortize.
+ * read, never a resolve-and-pin.
  *
  * This test measures per-thread bytes allocated (HotSpot `ThreadMXBean`) while extracting the send
  * target across 1000 DISTINCT destinations, two ways:

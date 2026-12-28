@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.SendTarget
@@ -12,10 +13,9 @@ import com.ditchoom.quic.quiche.core.testing.Limits
 import com.ditchoom.quic.quiche.core.testing.RecordingWork
 import com.ditchoom.quic.quiche.core.testing.batchWith
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -31,12 +31,12 @@ class SendOrderTests {
     private val taken = ArrayList<Int>()
     private var room = Room.Open
     private val io =
-        object : DatagramBatchIo by fake {
-            override fun send(batch: SendBatch): SendBatchResult =
+        object : EndpointLinks by fake {
+            override fun send(batch: SendBatch): BatchSent =
                 when (room) {
-                    Room.Full -> SendBatchResult.Partial(0, UdpError.WouldBlock)
-                    Room.Dead -> SendBatchResult.Partial(0, UdpError.SocketClosed)
-                    Room.Open -> SendBatchResult.AllTaken.also { taken.add(batch.lane) }
+                    Room.Full -> BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock)
+                    Room.Dead -> BatchSent.UpTo(0, DatagramRefusal.LinkRefusal.Closed)
+                    Room.Open -> BatchSent.All.also { taken.add(batch.lane) }
                 }
         }
     private val port = loopPort(FakePoller())
@@ -114,7 +114,7 @@ class SendOrderTests {
     @Test
     fun aLaneHandedOverAfterItsSocketDiedIsDroppedOnceTheLoopDropsWhatWaits() {
         deferredLane()
-        socket.receiveFailed(UdpError.SocketClosed)
+        socket.receiveFailed(DatagramRefusal.LinkRefusal.Closed)
         port.runWork()
         socket.dropWaiting()
         assertEquals(emptyList(), taken)

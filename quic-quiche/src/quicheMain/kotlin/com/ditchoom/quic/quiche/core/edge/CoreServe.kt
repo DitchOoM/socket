@@ -4,13 +4,13 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServeWatch
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.core.conn.Ledgers
@@ -29,7 +29,7 @@ import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listForFailures
@@ -163,7 +163,7 @@ private class ShutServer(
  * to see what the loop sends and receives.
  */
 internal suspend fun coreServe(
-    bind: PathKey,
+    bind: PeerKey,
     tls: QuicTlsConfig,
     options: QuicOptions,
     factory: BufferFactory,
@@ -171,7 +171,7 @@ internal suspend fun coreServe(
     readPolicy: Deadline,
     writePolicy: Deadline,
     config: ServerConfig,
-    wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    wrapIo: (EndpointLinks) -> EndpointLinks = { it },
     buffers: SocketBuffers = SocketBuffers.Default,
     clock: LoopClock,
     driver: LoopDriver = LoopDriver.OwnThread,
@@ -182,7 +182,7 @@ internal suspend fun coreServe(
     sends: SendRule = sendRuleOfThisRuntime,
     starter: (Loop, String) -> LoopStart = ::startLoop,
     /** The ceiling of the interface an address is on: the host's table, which a test replaces with the link it builds. */
-    pathCeiling: (PathKey) -> PathCeiling = laneMtus::ceilingOf,
+    pathCeiling: (PeerKey) -> PathCeiling = laneMtus::ceilingOf,
     /** The links a server's socket can be opened as: the platform's, which a test wraps to count what its sockets do. */
     links: (NetStack) -> NativeLinks = NetStack::platformLinks,
 ): CoreServer =
@@ -222,7 +222,7 @@ internal suspend fun coreServeLent(
     readPolicy: Deadline,
     writePolicy: Deadline,
     config: ServerConfig,
-    wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    wrapIo: (EndpointLinks) -> EndpointLinks = { it },
     clock: LoopClock,
     stack: NetStack,
 ): CoreServer =
@@ -249,7 +249,7 @@ private suspend fun coreServe(
     readPolicy: Deadline,
     writePolicy: Deadline,
     config: ServerConfig,
-    wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
+    wrapIo: (EndpointLinks) -> EndpointLinks,
     buffers: SocketBuffers = SocketBuffers.Default,
     clock: LoopClock,
     driver: LoopDriver = LoopDriver.OwnThread,
@@ -259,7 +259,7 @@ private suspend fun coreServe(
     mismatch: MismatchResponse = MismatchResponse.Unpaced,
     sends: SendRule = sendRuleOfThisRuntime,
     starter: (Loop, String) -> LoopStart = ::startLoop,
-    pathCeiling: (PathKey) -> PathCeiling = laneMtus::ceilingOf,
+    pathCeiling: (PeerKey) -> PathCeiling = laneMtus::ceilingOf,
     links: (NetStack) -> NativeLinks = NetStack::platformLinks,
 ): CoreServer {
     // Before the setup lane, a socket or a file: a serve whose option values cannot be honoured opens nothing.

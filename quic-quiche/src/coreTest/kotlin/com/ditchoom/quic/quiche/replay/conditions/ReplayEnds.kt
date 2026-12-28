@@ -10,6 +10,7 @@ import com.ditchoom.buffer.use
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.IdleTimeout
@@ -22,7 +23,6 @@ import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.ServeWatch
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.ReceiveCeiling
@@ -73,7 +73,6 @@ import com.ditchoom.quic.quiche.core.loop.LoopIds
 import com.ditchoom.quic.quiche.core.loop.LoopSend
 import com.ditchoom.quic.quiche.core.loop.Readiness
 import com.ditchoom.quic.quiche.core.loop.RunningLoop
-import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.loop.SpareMade
 import com.ditchoom.quic.quiche.core.loop.loopIo
 import com.ditchoom.quic.quiche.core.loop.platformLinks
@@ -88,15 +87,14 @@ import com.ditchoom.quic.quiche.core.sched.PoolSlot
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -132,9 +130,9 @@ import kotlin.time.Duration.Companion.hours
  * datagrams on the link, not on that socket, but the socket is the kernel's and a closed connection or server gives it
  * back: a replay that left it open would take an ephemeral port for the rest of the process.
  */
-internal fun DatagramBatchIo.closingAlso(opened: DatagramBatchIo): DatagramBatchIo {
+internal fun EndpointLinks.closingAlso(opened: EndpointLinks): EndpointLinks {
     val link = this
-    return object : DatagramBatchIo by link {
+    return object : EndpointLinks by link {
         override fun close(): SocketClosed {
             opened.close()
             return link.close()
@@ -163,7 +161,7 @@ internal class ReplayClient(
     val loop: Loop,
     val scope: CoroutineScope,
     /** The client socket's address, as the server sees it. */
-    val local: PathKey,
+    val local: PeerKey,
     /** The session ticket the client offered, and whether its first flight waits for 0-RTT. */
     val offer: Offer,
     /** The pool its handlers run on beside the loop's: whoever closes the loop stops it after, as a server's close does. */
@@ -188,7 +186,7 @@ internal suspend fun replayServer(
     api: QuicheApi,
     options: QuicOptions,
     factory: BufferFactory,
-    io: DatagramBatchIo,
+    io: EndpointLinks,
     clock: VirtualClock,
     tls: QuicTlsConfig = platformTlsConfig(),
     config: ServerConfig,
@@ -201,7 +199,7 @@ internal suspend fun replayServer(
     val size = if (ceiling is PathCeiling.Known) DatagramSize.Probed else DatagramSize.Configured
     val datagrams = options.datagramsOn(size, ceiling)
     return ServerSetup(
-        port = ServerPort.Bound(pathKeyOf(LOCALHOST, 0)),
+        port = ServerPort.Bound(peerKeyOf(LOCALHOST, 0)),
         tls = tls,
         options = options.sizedBy(size),
         ceiling = options.ceilingOn(size, ceiling, datagrams),
@@ -235,7 +233,7 @@ internal suspend fun replayClient(
     api: QuicheApi,
     options: QuicOptions,
     factory: BufferFactory,
-    io: DatagramBatchIo,
+    io: EndpointLinks,
     clock: VirtualClock,
     /** The replay's time for what the connection waits on and dates: [clock]'s, which the replay wakes. */
     clocks: Clocks,
@@ -248,7 +246,7 @@ internal suspend fun replayClient(
     /** What the client advertises it receives and probes up to; its buffers hold it. */
     ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
     /** The address the client has on the replay's link, from the one the host's stack gave its socket. */
-    onLink: (PathKey) -> PathKey = { it },
+    onLink: (PeerKey) -> PeerKey = { it },
 ): ReplayClient {
     val memory = EdgeMemory(factory)
     val datagram =
@@ -257,24 +255,23 @@ internal suspend fun replayClient(
             is ReceiveCeiling.OfPath -> maxOf(DATAGRAM, ceiling.payload)
         }
     val limits = BatchLimits(maxDatagrams = BATCH, maxDatagramSize = datagram)
-    val buffers = List(BATCH) { ReceiveBuffer(it, memory.native(datagram + 1)) }
     val loop =
         Loop(
             id = LoopIds.next(),
             name = "condition-replay-client",
             poller = FakePoller(),
             clock = clock,
-            receive = ReceiveBatch(FixedPool(BATCH) { buffers[it] }, limits),
+            receive = ReceiveBatch(memory.native(BATCH * datagram), limits),
             freeOnStop = { },
         )
-    val peerKey = pathKeyOf(LOCALHOST, serverPort)
+    val peerKey = peerKeyOf(LOCALHOST, serverPort)
     // A real socket, bound and connected on the host's own stack, so the loop has an address of its own; the replay's io
     // stands in for it, and the link, not the kernel, carries the datagrams.
     val loopIo = testNetStack.loopIo(::linksOpenedInPlace)
     val opened =
         openClientLink(
             loopIo,
-            pathKeyOf(LOCALHOST, 0),
+            peerKeyOf(LOCALHOST, 0),
             SocketPeer.Connected(peerKey),
             SocketBuffers.Default,
             UdpBatching.PublicCallsOnly,
@@ -324,8 +321,6 @@ internal suspend fun replayClient(
     val planned = offerPlanned(QuicheConnRef(api, handle), plan, factory)
     val offer = planned.offer
     val scope = CoroutineScope(SupervisorJob())
-    // The replay frees its loop's memory with the client's, not through the hold: the slab a link-lane client made goes with it.
-    val slabs = SlabSource(BatchLimits(1, datagram), factory).also { memory.alsoReleases(it::free) }
     val handlers = PoolSlot(HandlerThreads.ByLoopCaller, "condition-replay-handler", HandlerPool.DEFAULT_STALL_BOUND, clock)
     val wiring =
         ClientWiring(
@@ -353,7 +348,6 @@ internal suspend fun replayClient(
                 ),
                 FixedPool(1) { SessionScratch(it, memory.native(ClientSession.TICKET_BYTES)) },
                 handlers,
-                slabs,
             ),
             socket,
             { opened -> io.closingAlso(opened) },

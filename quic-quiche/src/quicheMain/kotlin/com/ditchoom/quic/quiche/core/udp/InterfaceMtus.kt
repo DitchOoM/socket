@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 
 /** The headers ahead of a UDP payload: 20 bytes of IPv4 or 40 of IPv6, and 8 of UDP. */
 internal const val UDP_IPV4_HEADERS = 28
@@ -14,7 +14,7 @@ internal enum class InterfaceReach {
 
 /** One address of an interface that is up, with the interface's MTU. [address]'s port is 0. */
 internal class InterfaceMtu(
-    val address: PathKey,
+    val address: PeerKey,
     val mtu: Int,
     val reach: InterfaceReach,
 )

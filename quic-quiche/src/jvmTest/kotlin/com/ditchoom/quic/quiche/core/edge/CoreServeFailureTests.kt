@@ -11,6 +11,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
+import com.ditchoom.quic.quiche.SocketMemoryFailed
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.AddressValidation
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -19,9 +20,9 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
-import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -31,6 +32,7 @@ import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -76,7 +78,9 @@ class CoreServeFailureTests {
     fun aServeWhoseTokenKeysFailPartwayFreesTheKeysItMadeOnce(): Unit =
         recordedBlocking {
             val rig = Rig(FreeCountingFactory.Refusal.At(FreeCountingFactory.Site.AddressTokens, nth = 3))
-            assertFailsWith<FreeCountingFactory.Refused> { rig.serve(wrapIo = { it }) }
+            val thrown = assertFailsWith<SocketMemoryFailed> { rig.serve(wrapIo = { it }) }
+            // A coroutine that rethrows it wraps it in a copy of itself: what the factory threw is at the end.
+            assertIs<FreeCountingFactory.Refused>(generateSequence(thrown as Throwable) { it.cause }.last())
             val made = rig.factory.edgeBuffers().count { it.site == FreeCountingFactory.Site.AddressTokens }
             assertEquals(2, made, "the token keys' buffers made before the refused one")
             rig.assertEachReleasedOnce()
@@ -130,8 +134,8 @@ class CoreServeFailureTests {
             }
 
         /** Counts its closes, and fails the loop's placing of it. */
-        fun countingIoFailingPlaced(inner: DatagramBatchIo): DatagramBatchIo =
-            object : DatagramBatchIo by inner {
+        fun countingIoFailingPlaced(inner: EndpointLinks): EndpointLinks =
+            object : EndpointLinks by inner {
                 override fun placed(): Unit = throw InjectedFailure()
 
                 override fun close(): SocketClosed {
@@ -140,11 +144,11 @@ class CoreServeFailureTests {
                 }
             }
 
-        fun serve(wrapIo: (DatagramBatchIo) -> DatagramBatchIo) =
+        fun serve(wrapIo: (EndpointLinks) -> EndpointLinks) =
             recordedBlocking {
                 coreServe(
                     mismatch = MismatchResponse.Fail,
-                    bind = InetSocketAddress("127.0.0.1", 0).toPathKey(),
+                    bind = InetSocketAddress("127.0.0.1", 0).toPeerKey(),
                     tls = coreTlsConfig(),
                     options = options(),
                     factory = factory,

@@ -15,7 +15,7 @@ import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.time.WakeState
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.quic.quiche.migrationSimOptions
 import com.ditchoom.quic.tuning.CongestionControl
@@ -192,7 +192,7 @@ class PacingCollapseTests {
         val next: NextDue
 
         init {
-            io.onSend = { SendBatchResult.AllTaken }
+            io.onSend = { BatchSent.All }
             repeat(2) { api.stub.connSendQueue.addLast(FULL) }
             next = rig.pass(writtenNanos)
         }

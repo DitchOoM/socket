@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.network.StandbyLink
+import com.ditchoom.quic.quiche.core.testing.withLo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -21,7 +22,7 @@ class FailedPathRevalidationTests {
                 pair.runFor(5.seconds)
                 // The NAT rebinds the client; nothing the server sends arrives until its validation of the new address
                 // has failed and it has gone back to the old one, which the client no longer sends from.
-                pair.natSees = { key -> key.copy(lo = REBOUND_HOST) }
+                pair.natSees = { key -> key.withLo(REBOUND_HOST) }
                 pair.lose(End.Server, Int.MAX_VALUE)
                 pair.runFor(VALIDATION_FAILED)
                 pair.lose(End.Server, 0)

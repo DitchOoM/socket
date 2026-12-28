@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.io.LocalStall
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.demux.BusyKit.answer
 import com.ditchoom.quic.quiche.core.demux.BusyKit.host
 import com.ditchoom.quic.quiche.core.demux.BusyKit.initial
@@ -35,7 +35,7 @@ class RetriedClientTests {
 
     private fun connectionsOf(
         rig: ServerRig,
-        peer: PathKey = client,
+        peer: PeerKey = client,
     ) = rig.accepted.count { it.peer == peer }
 
     private fun redeemed(rig: ServerRig) = retried(rig, client).first().let { initial(it.newDcid, it.token) }

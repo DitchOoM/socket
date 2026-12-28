@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -14,8 +14,8 @@ import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.stubClientPaths
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,7 +30,7 @@ class EgressRefusalTests {
     fun aRefusedWriteIsReportedWithQuichesCodeAndKeepsWhatWasWrittenBeforeIt() {
         val api = StubQuicheApi()
         val q = QuicheConnRef(api, QuicheConn(1L))
-        val flight = ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, StillClock)
+        val flight = ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PeerKey.v4(1, 1L), TraceCapture.Off, 0L, StillClock)
         val out = SendBatch(nativeBytes(4 * 1500), BatchLimits(4, 1500))
         api.connSendQueue.addAll(listOf(100, BUFFER_TOO_SHORT))
         val egress = Egress(q, ConnCounts(), { Nanos(0) })
@@ -73,7 +73,7 @@ class EgressRefusalTests {
         var sent = 0
         io.onSend = { pending ->
             sent += pending
-            SendBatchResult.AllTaken
+            BatchSent.All
         }
         val rig = ConnRig(api, io = io)
         api.connSendQueue.addLast(1200)

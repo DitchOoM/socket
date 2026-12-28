@@ -23,12 +23,12 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -40,7 +40,7 @@ import com.ditchoom.quic.quiche.core.testing.RigClock
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -225,11 +225,11 @@ private class CountedBuffer(
 internal suspend fun withCoreServer(
     clock: RigClock,
     config: ServerConfig = ServerConfig(clocks = clock.clocks),
-    bind: PathKey = loopbackV4(),
+    bind: PeerKey = loopbackV4(),
     api: QuicheApi = platformQuicheApi(),
     options: QuicOptions = coreTestOptions,
     tls: QuicTlsConfig = platformTlsConfig(),
-    wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    wrapIo: (EndpointLinks) -> EndpointLinks = { it },
     sends: SendRule = sendRuleOfThisRuntime,
     factory: BufferFactory = leakedMemory(),
     stack: NetStack = testNetStack,

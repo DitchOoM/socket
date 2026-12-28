@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
@@ -48,8 +48,8 @@ class AbandonedMoveCloseOrderTests {
                             is SocketAsk.OpenBeside ->
                                 rig.loop.move(rig.endpoint, ask.ticket, ask.wanted.bind, ask.wanted.prior, ask.wanted.network)
                             is SocketAsk.Promote -> rig.loop.promote(rig.endpoint, ask.ticket)
-                            is SocketAsk.CloseSecond -> {
-                                rig.loop.closeSecond(rig.endpoint, ask.ticket)
+                            is SocketAsk.CloseBeside -> {
+                                rig.loop.closeBeside(rig.endpoint, ask.ticket)
                                 // A caller's flight read arrives while the turn giving the move up is still inside.
                                 rig.conn.submit(read)
                             }
@@ -92,6 +92,6 @@ class AbandonedMoveCloseOrderTests {
 
         /** Past the ask's abandonment bound: the loop never finished making the socket. */
         val GIVEN_UP = 10.seconds.inWholeNanoseconds
-        val OTHER = PathKey(4, 0, 0L, 0x7F000002L)
+        val OTHER = PeerKey.v4(0, 0x7F000002L)
     }
 }

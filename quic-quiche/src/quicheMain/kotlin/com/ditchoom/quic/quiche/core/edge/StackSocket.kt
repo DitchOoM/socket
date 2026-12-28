@@ -4,23 +4,19 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.LinkWaits
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.notPolledRef
-import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.quiche.LinkSlabFailed
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.loop.Readiness
-import com.ditchoom.quic.quiche.core.loop.SlabMade
-import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
-import com.ditchoom.quic.quiche.core.ready.SocketRefs
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.loop.SocketRefs
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.Granted
 import com.ditchoom.quic.quiche.core.udp.GrantedBuffers
 import com.ditchoom.quic.quiche.core.udp.IoDrops
 import com.ditchoom.quic.quiche.core.udp.LentDrops
 import com.ditchoom.quic.quiche.core.udp.SocketReport
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.link.LinkLedger
-import com.ditchoom.quic.quiche.link.ReceiveSlab
 
 /**
  * A socket opened for a loop, on that loop's stack: a link of the stack's datagram engine (qnet's, epoll, Network.framework and POSIX
@@ -41,7 +37,7 @@ internal sealed interface StackSocket {
     class Lent(
         val channel: LentChannel,
         val peers: LentPeers,
-        val local: PathKey,
+        val local: PeerKey,
         val factory: BufferFactory,
         val drops: LentDrops = LentDrops(),
     ) : StackSocket
@@ -73,11 +69,11 @@ internal fun StackSocket.ownership(): SocketOwnership =
 
 /** Where a socket was bound, and the buffer sizes the operating system granted it. */
 internal class SocketBound(
-    val local: PathKey,
+    val local: PeerKey,
     val granted: GrantedBuffers,
 )
 
-internal fun StackSocket.local(): PathKey =
+internal fun StackSocket.local(): PeerKey =
     when (this) {
         is StackSocket.Linked -> bound.local
         is StackSocket.Lent -> local
@@ -115,61 +111,29 @@ internal fun StackSocket.readiness(): Readiness =
         is StackSocket.Lent -> Readiness.EveryPass
     }
 
-/** Whose socket an io serves: a client's connection, or a server's listener. */
-internal sealed interface SocketRole {
-    /** A client's connection; [slabs] makes the block its socket receives into. */
-    class Client(
-        val slabs: SlabSource,
-        /** The endpoint's tally of open sockets, which this connection's links are counted in. */
-        val ledger: LinkLedger,
-    ) : SocketRole
-
-    /** A listener's: one any-peer socket, receiving into the block [slabs] makes. */
-    class Server(
-        val slabs: SlabSource,
-        /** The listener's tally of open sockets. */
-        val ledger: LinkLedger,
-    ) : SocketRole
-}
-
-/** The tally of open sockets every link of this role is counted in. */
-internal fun SocketRole.ledgerOf(): LinkLedger =
-    when (this) {
-        is SocketRole.Client -> ledger
-        is SocketRole.Server -> ledger
-    }
-
-/** What makes the block a link of this role receives into. */
-internal fun SocketRole.slabsOf(): SlabSource =
-    when (this) {
-        is SocketRole.Client -> slabs
-        is SocketRole.Server -> slabs
-    }
-
-/** The loop's receive slab for a link of [role], or the connect's typed failure when the factory cannot make it. */
-internal fun SocketRole.slab(): ReceiveSlab =
-    when (val made = slabsOf().slab()) {
-        is SlabMade.Made -> made.slab
-        is SlabMade.Failed -> raise(Raised.SocketRefused(LinkSlabFailed(made.failure)), QuicCloseCircumstance.HandshakeFailed)
-    }
-
-/** A socket's batch io and the handles its loop's poller watches. */
+/** An endpoint's links and the handles its loop's poller watches. */
 internal class SocketIo(
-    val io: DatagramBatchIo,
+    val io: EndpointLinks,
     val refs: SocketRefs,
 )
 
 /**
- * The io of [this] socket, serving [role]. A socket that reports by completion calls [wake] when the loop has news to read.
+ * The io of [this] socket, whose links are counted in [ledger], the tally of its client connect or its listener; a lent channel is the caller's
+ * and is counted in none. A socket that reports by completion calls [wake] when the loop has news to read.
  */
 internal fun StackSocket.ioOf(
-    role: SocketRole,
+    ledger: LinkLedger,
     wake: () -> Unit,
 ): SocketIo =
     when (this) {
         is StackSocket.Linked -> {
-            val link = socket.io(role.slab(), role.ledgerOf(), wake)
-            SocketIo(link, SocketRefs(socket.links.watch { link.carryingWaits() }, socket.links.watch { link.secondWaits() }))
+            val link = socket.io(ledger, wake)
+            SocketIo(
+                link,
+                SocketRefs(
+                    socket.links.watch { link.carryingWaits() },
+                ) { ticket -> socket.links.watch { link.waitsOf(SocketTicket(ticket)) } },
+            )
         }
-        is StackSocket.Lent -> SocketIo(LentIo(channel, peers, factory, drops, wake), SocketRefs(notPolledRef(), notPolledRef()))
+        is StackSocket.Lent -> SocketIo(links(wake), SocketRefs(notPolledRef()) { notPolledRef() })
     }

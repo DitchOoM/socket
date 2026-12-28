@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.loop
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.network.NetworkId
+import com.ditchoom.quic.quiche.core.conn.BesideLostWork
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
 import com.ditchoom.quic.quiche.core.conn.Collected
 import com.ditchoom.quic.quiche.core.conn.Conn
@@ -12,7 +13,6 @@ import com.ditchoom.quic.quiche.core.conn.MovedWork
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.conn.PromotedWork
-import com.ditchoom.quic.quiche.core.conn.SecondLostWork
 import com.ditchoom.quic.quiche.core.conn.SendsRefusedWork
 import com.ditchoom.quic.quiche.core.conn.SocketLostWork
 import com.ditchoom.quic.quiche.core.demux.ServerPhase
@@ -30,10 +30,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
-/** Which of an endpoint's sockets a poller slot reports: the carrying one, or the second one opened beside it. */
-internal enum class Via { Carrying, Probing }
-
-/** A place in a loop's socket table: an endpoint, or empty. */
+/** A place among a loop's sockets, by its poller token: an endpoint, or empty. */
 internal sealed interface LoopSlot {
     data object Empty : LoopSlot
 
@@ -42,8 +39,8 @@ internal sealed interface LoopSlot {
         val endpoint: Endpoint,
     ) : LoopSlot
 
-    /** [endpoint]'s second socket, the one its [Via.Probing] names: read here, served from its endpoint's own slot. */
-    class Second(
+    /** One of [endpoint]'s sockets beside its carrying one, which the token names there: read here, served from its endpoint's own slot. */
+    class Beside(
         val endpoint: Endpoint,
     ) : LoopSlot
 }
@@ -142,7 +139,7 @@ internal fun Route.told(fact: MoveFact) {
         is MoveFact.Moved -> conn.submitFromLoop(MovedWork(fact.to))
         is MoveFact.Refused -> conn.submitFromLoop(MoveRefusedWork(fact.ticket, fact.why))
         is MoveFact.Promoted -> conn.submitFromLoop(PromotedWork(fact.ticket))
-        is MoveFact.SecondLost -> conn.submitFromLoop(SecondLostWork(fact.ticket))
+        is MoveFact.BesideLost -> conn.submitFromLoop(BesideLostWork(fact.ticket))
         is MoveFact.LeftClosed -> conn.submitFromLoop(LeftClosedWork(fact.ticket, fact.why))
         is MoveFact.OnNetwork -> conn.submitFromLoop(NetworkWork(NetworkChange.Usable))
     }
@@ -170,7 +167,7 @@ internal fun Route.deliver(
 ) {
     when (this) {
         is Route.Fixed -> for (i in 0 until batch.count) {
-            conn.received(batch.bufferAt(i).bytes, batch.lengthAt(i), batch.fromAt(i), at, on)
+            conn.received(batch.bytesAt(i), batch.lengthAt(i), batch.fromAt(i), at, on)
         }
         is Route.Demux -> {
             traced(TraceSection.Demux) { demux.route(batch, out.batch, at, on) }

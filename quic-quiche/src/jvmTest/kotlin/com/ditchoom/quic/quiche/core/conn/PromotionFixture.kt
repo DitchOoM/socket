@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuichePathEventType
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.PromotionIds.MOST_PASSES
@@ -14,9 +14,9 @@ import com.ditchoom.quic.quiche.core.path.SocketAsk
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.assertEquals
@@ -109,12 +109,12 @@ internal class TakeATurn : ConnWork() {
 }
 
 /** A socket that records which socket the connection named for each datagram it sent. */
-internal class TicketsSent : DatagramBatchIo by FakeIo() {
+internal class TicketsSent : EndpointLinks by FakeIo() {
     val tickets = ArrayList<SocketTicket>()
 
-    override fun send(batch: SendBatch): SendBatchResult {
+    override fun send(batch: SendBatch): BatchSent {
         for (n in 0 until batch.pending) tickets += batch.socketOf(n)
-        return SendBatchResult.AllTaken
+        return BatchSent.All
     }
 }
 
@@ -139,7 +139,7 @@ internal object PromotionIds {
 
     /** A quiche error a refused migration reports. */
     const val INVALID_STATE = -6
-    val OTHER = PathKey(4, 0, 0L, 0x7F000002L)
-    val ELSEWHERE = PathKey(4, 0, 0L, 0x7F000003L)
-    val THIRD = PathKey(4, 0, 0L, 0x7F000004L)
+    val OTHER = PeerKey.v4(0, 0x7F000002L)
+    val ELSEWHERE = PeerKey.v4(0, 0x7F000003L)
+    val THIRD = PeerKey.v4(0, 0x7F000004L)
 }

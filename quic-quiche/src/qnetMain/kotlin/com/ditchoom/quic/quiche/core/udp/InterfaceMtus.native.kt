@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.peerKeyOf
 import com.ditchoom.udp.qnet.QN_MTU_BYTES
 import com.ditchoom.udp.qnet.QN_MTU_LOOPBACK
 import com.ditchoom.udp.qnet.QN_MTU_RECORD
@@ -26,7 +26,7 @@ internal actual fun scanInterfaceMtus(): List<InterfaceMtu> =
         List(there.coerceIn(0, MOST_ADDRESSES)) { i ->
             val at = i * QN_MTU_RECORD
             InterfaceMtu(
-                PathKey(ints[at / 4], 0, longs[(at + ADDRESS_HI) / 8], longs[(at + ADDRESS_LO) / 8]),
+                peerKeyOf(ints[at / 4], 0, longs[(at + ADDRESS_HI) / 8], longs[(at + ADDRESS_LO) / 8]),
                 ints[(at + QN_MTU_BYTES) / 4],
                 if (ints[(at + QN_MTU_LOOPBACK) / 4] == 1) InterfaceReach.Loopback else InterfaceReach.LeavesHost,
             )

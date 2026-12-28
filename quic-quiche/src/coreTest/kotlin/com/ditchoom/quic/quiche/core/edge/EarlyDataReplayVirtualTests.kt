@@ -7,6 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -25,7 +26,6 @@ import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.session.QuicEarlyDataChange
@@ -189,7 +189,7 @@ class EarlyDataReplayVirtualTests {
             val client = pair.reconnect(options().withResumption(resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
             pair.runFor(1.milliseconds)
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 1.seconds) { client.connection.end() is EdgeEnd.Ended }
             assertIs<ConnEnd.SocketFailed>(assertIs<EdgeEnd.Ended>(client.connection.end()).end)
             assertEquals(0, pair.opensAsked)

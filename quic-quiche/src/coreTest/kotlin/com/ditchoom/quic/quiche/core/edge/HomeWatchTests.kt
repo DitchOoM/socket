@@ -9,7 +9,7 @@ import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.quiche.core.testing.testBinding
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -202,7 +202,7 @@ class HomeWatchTests {
     @Test
     fun aSocketThatLandsForTheWayBackOffTheStandbyLinkIsNotJudgedAsAReadingIs() {
         val cell = NetworkId.Link(NetworkKind.Cellular, 2L)
-        val onStandby = Carried(SocketTicket(2), pathKeyOf("198.51.100.7", 0), cell, SocketPin.Network(cell, testBinding()))
+        val onStandby = Carried(SocketTicket(2), peerKeyOf("198.51.100.7", 0), cell, SocketPin.Network(cell, testBinding()))
         val landed = carried("192.0.2.10", before, ticket = 3)
         val renewed = RouteSource.Resolved("203.0.113.9")
         val watch = HomeWatch(OnMove.Migrate)
@@ -236,7 +236,7 @@ internal fun carried(
     host: String,
     network: NetworkId,
     ticket: Int = 1,
-): Carried = Carried(SocketTicket(ticket), pathKeyOf(host, 0), network)
+): Carried = Carried(SocketTicket(ticket), peerKeyOf(host, 0), network)
 
 /** A reading of a monitor that reports no addresses. */
 internal fun HomeWatch.up(

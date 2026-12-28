@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.address.IpAddress
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Span
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
@@ -8,7 +9,6 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -96,14 +96,14 @@ class RebindFeedTests {
         override val carried: CarriedCell,
         private val rig: () -> ConnRig,
     ) : FeedTarget {
-        val migrates = ArrayList<PathKey>()
+        val migrates = ArrayList<PeerKey>()
         var rehomes = 0
         var reopens = 0
 
         override fun network(change: NetworkChange) = rig().conn.submit(NetworkWork(change))
 
         override fun migrate(
-            bind: PathKey,
+            bind: PeerKey,
             prior: RttPrior,
             network: NetworkId,
             named: NetworkId,
@@ -115,7 +115,7 @@ class RebindFeedTests {
 
         override fun stays(
             ticket: SocketTicket,
-            bind: PathKey,
+            bind: PeerKey,
             prior: RttPrior,
             network: NetworkId,
             named: NetworkId,
@@ -130,7 +130,7 @@ class RebindFeedTests {
         }
 
         override fun reopen(
-            bind: PathKey,
+            bind: PeerKey,
             prior: RttPrior,
             network: NetworkId,
         ) {
@@ -138,7 +138,7 @@ class RebindFeedTests {
         }
 
         override fun rebind(
-            bind: PathKey,
+            bind: PeerKey,
             prior: RttPrior,
             network: NetworkId,
             pin: SocketPin,
@@ -212,8 +212,8 @@ class RebindFeedTests {
         const val WIFI_ADDRESS = "192.0.2.10"
         const val CELLULAR_ADDRESS = "198.51.100.20"
         val WIFI = NetworkId.Link(NetworkKind.Wifi, 1L)
-        val WIFI_KEY = PathKey(4, 0, 0L, 0xC000020AL)
-        val CELLULAR_KEY = PathKey(4, 0, 0L, 0xC6336414L)
+        val WIFI_KEY = PeerKey.v4(0, 0xC000020AL)
+        val CELLULAR_KEY = PeerKey.v4(0, 0xC6336414L)
 
         fun stats(probes: Long) =
             QuicPathStats(

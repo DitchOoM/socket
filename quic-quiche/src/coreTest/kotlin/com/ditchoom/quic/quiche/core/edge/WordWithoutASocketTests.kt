@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.conn.NetworkWork
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -85,7 +85,7 @@ class WordWithoutASocketTests {
         run.pair.runFor(5.seconds)
         run.pair.refuseOpens = refuses
         run.pair.defaultDark = !refuses
-        run.pair.carryingDies(UdpError.SocketClosed)
+        run.pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
         body(run)
         assertIs<EdgeEnd.Open>(
             run.pair.client.connection

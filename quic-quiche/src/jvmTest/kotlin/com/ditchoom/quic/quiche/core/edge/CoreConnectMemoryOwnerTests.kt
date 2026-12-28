@@ -9,9 +9,9 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
@@ -94,11 +94,11 @@ class CoreConnectMemoryOwnerTests {
      * after the send until [cancelled] opens.
      */
     private class FirstSendHeld(
-        private val inner: DatagramBatchIo,
+        private val inner: EndpointLinks,
         private val sender: CompletableDeferred<Thread>,
         private val cancelled: CountDownLatch,
-    ) : DatagramBatchIo by inner {
-        override fun send(batch: SendBatch): SendBatchResult {
+    ) : EndpointLinks by inner {
+        override fun send(batch: SendBatch): BatchSent {
             val sent = inner.send(batch)
             if (sender.complete(Thread.currentThread())) {
                 holdingALoopOnPurpose("the loop waits in its first send so nothing it does can come before the cancelled connect returns") {

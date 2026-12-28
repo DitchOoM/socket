@@ -2,11 +2,11 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.pool.Hold
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnectionIdentity
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.conn.Carried
@@ -34,7 +34,7 @@ import com.ditchoom.quic.quiche.core.loop.SharedBatch
 import com.ditchoom.quic.quiche.core.loop.SocketDiedNotice
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
 import com.ditchoom.quic.quiche.core.loop.Telling
-import com.ditchoom.quic.quiche.core.loop.closeSecond
+import com.ditchoom.quic.quiche.core.loop.closeBeside
 import com.ditchoom.quic.quiche.core.loop.move
 import com.ditchoom.quic.quiche.core.loop.promote
 import com.ditchoom.quic.quiche.core.loop.rehome
@@ -89,7 +89,7 @@ internal class ClientParts(
         }
     private val socketIo =
         w.socket.ioOf(
-            SocketRole.Client(w.running.slabs, w.ledgers.links),
+            w.ledgers.links,
             w.running.loop.port::poke,
         )
     private val io = w.wrapIo(socketIo.io)
@@ -134,7 +134,7 @@ internal class ClientParts(
             is SocketAsk.OpenBeside ->
                 loop.move(endpoint, asked.ticket, asked.wanted.bind, asked.wanted.prior, asked.wanted.network, asked.wanted.pin)
             is SocketAsk.Promote -> loop.promote(endpoint, asked.ticket)
-            is SocketAsk.CloseSecond -> loop.closeSecond(endpoint, asked.ticket)
+            is SocketAsk.CloseBeside -> loop.closeBeside(endpoint, asked.ticket)
         }
     }
     val conn: Conn =
@@ -269,7 +269,7 @@ internal class ClientParts(
      */
     fun stays(
         ticket: SocketTicket,
-        bind: PathKey,
+        bind: PeerKey,
         prior: RttPrior,
         network: NetworkId,
         named: NetworkId,
@@ -282,7 +282,7 @@ internal class ClientParts(
      * new one does, and carries on if no new one can be opened.
      */
     fun reopen(
-        bind: PathKey,
+        bind: PeerKey,
         prior: RttPrior,
         network: NetworkId,
     ) = when (w.pin) {
@@ -302,7 +302,7 @@ internal class ClientParts(
      * refused here, at once: no socket can replace the caller's, and a pinned one never leaves its network.
      */
     fun migrate(
-        bind: PathKey,
+        bind: PeerKey,
         prior: RttPrior,
         network: NetworkId,
         named: NetworkId = network,
@@ -327,7 +327,7 @@ internal class ClientParts(
      * is open, and migrates as [migrate].
      */
     fun rebind(
-        bind: PathKey,
+        bind: PeerKey,
         prior: RttPrior,
         network: NetworkId,
         pin: SocketPin = SocketPin.Default,

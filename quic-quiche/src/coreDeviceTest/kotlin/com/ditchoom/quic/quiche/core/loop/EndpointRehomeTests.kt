@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.edge.CloseWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -84,11 +84,11 @@ class EndpointRehomeTests {
     /** A promotion the loop runs after the connection's close point publishes nothing: nothing reads where it went. */
     @Test
     fun aPromotionAfterTheCloseIsNotPublished() {
-        val io = FakeIo().apply { besideAnswer = Beside.Opened(PathKey(4, 0, 0L, 0x7F000002L)) }
+        val io = FakeIo().apply { besideAnswer = Beside.Opened(PeerKey.v4(0, 0x7F000002L)) }
         val rig = ConnRig(StubQuicheApi(), io = io)
         rig.pass(0)
         val second = SocketTicket.FIRST.next()
-        rig.loop.move(rig.endpoint, second, PathKey(4, 0, 0L, 0L), RttPrior.CONFIGURED, TEST_NETWORK)
+        rig.loop.move(rig.endpoint, second, PeerKey.v4(0, 0L), RttPrior.CONFIGURED, TEST_NETWORK)
         rig.pass(1 * ms)
         rig.conn.submit(CloseWork(QuicError.NoError))
         rig.pass(2 * ms)

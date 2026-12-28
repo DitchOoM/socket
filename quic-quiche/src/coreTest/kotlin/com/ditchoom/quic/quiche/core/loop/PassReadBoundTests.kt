@@ -1,14 +1,14 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.quic.DatagramOptions
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.testing.put
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -20,10 +20,13 @@ import kotlin.test.assertTrue
  */
 class PassReadBoundTests {
     /** A socket that always holds more: every receive takes [PER_READ] datagrams, short of a full batch. */
-    private class Flooded : DatagramBatchIo by FakeIo() {
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-            repeat(PER_READ) { into.received(into.take() as ReceiveBuffer, LENGTH, PEER, ArrivedOn.Unreported) }
-            return ReceiveBatchResult.Got
+    private class Flooded : EndpointLinks by FakeIo() {
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            repeat(PER_READ) { into.put(it, LENGTH, PEER) }
+            return ReceiveResult.Backlog(PER_READ)
         }
     }
 
@@ -45,6 +48,6 @@ class PassReadBoundTests {
         const val PER_READ = 60
         const val BATCH = 64
         const val LENGTH = 1_000
-        val PEER = PathKey(4, 443, 0L, 0x7F000001L)
+        val PEER = PeerKey.v4(443, 0x7F000001L)
     }
 }

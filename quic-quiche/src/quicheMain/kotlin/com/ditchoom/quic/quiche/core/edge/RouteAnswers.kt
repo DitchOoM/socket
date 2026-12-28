@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.network.NetworkMonitor
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import kotlin.concurrent.atomics.AtomicLong
@@ -56,11 +56,11 @@ internal class RouteAnswers(
     private val kept: Int = ROUTE_ANSWERS_KEPT,
 ) {
     /** The last answer for each peer, least recently probed first. */
-    private val answers = LinkedHashMap<PathKey, Answer>()
+    private val answers = LinkedHashMap<PeerKey, Answer>()
 
     /** Where the route to [peer] through [route] leaves from, for [ask]. */
     suspend fun routeFor(
-        peer: PathKey,
+        peer: PeerKey,
         route: UdpSocketChannelFactory,
         ask: RouteAsk,
     ): RouteSource {

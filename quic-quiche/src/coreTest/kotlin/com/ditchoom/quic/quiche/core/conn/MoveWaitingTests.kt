@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.demux.BoundedIo
@@ -148,6 +148,6 @@ class MoveWaitingTests {
 
         /** Short of the three probe timeouts of silence that make a waiting move final. */
         val IDLE = 2.seconds.inWholeNanoseconds
-        val OTHER = PathKey(4, 0, 0L, 0x7F000002L)
+        val OTHER = PeerKey.v4(0, 0x7F000002L)
     }
 }

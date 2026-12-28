@@ -6,13 +6,13 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.quiche.LocalEndpointSupport
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.quiche.hostSockAddrLayout
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -132,7 +132,7 @@ class RouteQuestionsVirtualTests {
     private fun oneAfterAnother(
         count: Int,
         platform: Platform,
-        peer: PathKey = PEER,
+        peer: PeerKey = PEER,
         links: LinkReports = LinkReports.NotReported,
     ): Cost =
         asking(platform, peer, links) {
@@ -142,7 +142,7 @@ class RouteQuestionsVirtualTests {
     /** [STORM] connects to [peer] that all asked for the lane before the first had it, and what the platform says [then]. */
     private fun storm(
         platform: Platform,
-        peer: PathKey = PEER,
+        peer: PeerKey = PEER,
         then: List<SaidAt> = emptyList(),
     ): Cost =
         asking(platform, peer, LinkReports.NotReported) {
@@ -152,7 +152,7 @@ class RouteQuestionsVirtualTests {
 
     private fun asking(
         platform: Platform,
-        peer: PathKey,
+        peer: PeerKey,
         links: LinkReports,
         connects: suspend Lane.() -> Unit,
     ): Cost {
@@ -167,7 +167,7 @@ class RouteQuestionsVirtualTests {
     /** The setup lane, its routes and its platform, as the connects and their feeds share them. */
     private class Lane(
         private val platform: Platform,
-        private val peer: PathKey,
+        private val peer: PeerKey,
         private val route: UdpSocketChannelFactory,
         private val links: LinkReports,
     ) {
@@ -194,7 +194,7 @@ class RouteQuestionsVirtualTests {
             val before = device.heardSoFar()
             answers.routeFor(peer, route, ask)
             repeat(platform.words) { device.says(Says.A) }
-            val on = openedOn(reachOf(peer), FirstPin.Default, before, device.heardSoFar(), pathKeyOf("127.0.0.1", 0))
+            val on = openedOn(reachOf(peer), FirstPin.Default, before, device.heardSoFar(), peerKeyOf("127.0.0.1", 0))
             val rig = NetworkOrdersRig(turns) { _, question -> answers.routeFor(peer, route, RouteAsk(device, probe, question.asked)) }
             return rig to rig.begin(Opened(checkNotNull(Says.A.spot), on, before, device, later, links, reachOf(peer)))
         }
@@ -204,7 +204,7 @@ class RouteQuestionsVirtualTests {
         }
     }
 
-    private suspend fun routeTo(peer: PathKey) =
+    private suspend fun routeTo(peer: PeerKey) =
         UdpSocketChannelFactory(
             UdpSocket.resolve(Host("192.0.2.1"), Port(peer.port)).getOrElse { error("$it") },
             SocketAddressCodec(hostSockAddrLayout),
@@ -219,7 +219,7 @@ class RouteQuestionsVirtualTests {
 
         /** What the connection sends when it is told that its network is usable, as its socket gets that network's name. */
         const val WORD_PROBES = 2
-        val PEER = pathKeyOf("192.0.2.1", 4433)
-        val LOOPBACK = pathKeyOf("127.0.0.1", 4433)
+        val PEER = peerKeyOf("192.0.2.1", 4433)
+        val LOOPBACK = peerKeyOf("127.0.0.1", 4433)
     }
 }

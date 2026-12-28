@@ -20,9 +20,9 @@ import com.ditchoom.quic.quiche.core.testing.HeldClock
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
@@ -331,8 +331,8 @@ internal object MainCaller : MainCoroutineDispatcher() {
  * threads make while that one waits.
  */
 private class HeldLoopSend(
-    private val real: DatagramBatchIo,
-) : DatagramBatchIo by real {
+    private val real: EndpointLinks,
+) : EndpointLinks by real {
     val holding = CountDownLatch(1)
     val release = CountDownLatch(1)
     val overtaking = AtomicInteger()
@@ -340,7 +340,7 @@ private class HeldLoopSend(
 
     fun holdNextLoopSend() = phase.set(ARMED)
 
-    override fun send(batch: SendBatch): SendBatchResult {
+    override fun send(batch: SendBatch): BatchSent {
         if (!Thread.currentThread().name.startsWith(LOOP_THREAD)) {
             if (phase.get() == HOLDING) overtaking.incrementAndGet()
             return real.send(batch)

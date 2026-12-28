@@ -1,11 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -30,8 +31,9 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.Endpoint
 import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Route
+import com.ditchoom.quic.quiche.core.loop.SocketRefs
 import com.ditchoom.quic.quiche.core.loop.Telling
-import com.ditchoom.quic.quiche.core.loop.closeSecond
+import com.ditchoom.quic.quiche.core.loop.closeBeside
 import com.ditchoom.quic.quiche.core.loop.move
 import com.ditchoom.quic.quiche.core.loop.promote
 import com.ditchoom.quic.quiche.core.loop.rehome
@@ -42,7 +44,6 @@ import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
 import com.ditchoom.quic.quiche.core.path.SocketAsk
 import com.ditchoom.quic.quiche.core.path.WantCause
-import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.testing.CoreTestRules
@@ -52,7 +53,7 @@ import com.ditchoom.quic.quiche.core.testing.RecordingWork
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.loopOver
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testBindFailure
 import com.ditchoom.quic.quiche.core.testing.testConn
@@ -60,20 +61,19 @@ import com.ditchoom.quic.quiche.core.testing.testLoopMemory
 import com.ditchoom.quic.quiche.core.testing.testSessions
 import com.ditchoom.quic.quiche.core.testing.unwatchedRest
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.quic.quiche.core.udp.BatchCapability
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.trace.TraceCapture
+import com.ditchoom.quic.quiche.withPort
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -150,7 +150,7 @@ internal class NetworkOrdersRig(
         private var left = false
         private val endpoint =
             Endpoint(
-                SocketRefs(notPolledRef(), notPolledRef()),
+                SocketRefs(notPolledRef()) { notPolledRef() },
                 io,
                 SendPort(io, loop.port, CallerLanes.None, RecordingWork(), loop.counts, loop.callerCounts),
                 Route.Fixed(conn, OwnBatch(batch), cell, unwatchedRest(loop)),
@@ -164,7 +164,7 @@ internal class NetworkOrdersRig(
                 is SocketAsk.OpenBeside ->
                     loop.move(endpoint, asked.ticket, asked.wanted.bind, asked.wanted.prior, asked.wanted.network, asked.wanted.pin)
                 is SocketAsk.Promote -> loop.promote(endpoint, asked.ticket)
-                is SocketAsk.CloseSecond -> loop.closeSecond(endpoint, asked.ticket)
+                is SocketAsk.CloseBeside -> loop.closeBeside(endpoint, asked.ticket)
             }
 
         fun start() {
@@ -180,7 +180,7 @@ internal class NetworkOrdersRig(
                     opened.before,
                     turns,
                     FeedTimer.OnClock(clock),
-                ) { host -> pathKeyOf(host, 0) }
+                ) { host -> peerKeyOf(host, 0) }
         }
 
         fun sayAll(at: ConnectStep) = opened.later.filter { it.at == at }.forEach { device.says(it.says) }
@@ -237,7 +237,7 @@ internal class NetworkOrdersRig(
             override fun network(change: NetworkChange) = conn.submit(NetworkWork(change))
 
             override fun migrate(
-                bind: PathKey,
+                bind: PeerKey,
                 prior: RttPrior,
                 network: NetworkId,
                 named: NetworkId,
@@ -251,21 +251,21 @@ internal class NetworkOrdersRig(
             ) = loop.rehome(endpoint, ticket, network, telling)
 
             override fun reopen(
-                bind: PathKey,
+                bind: PeerKey,
                 prior: RttPrior,
                 network: NetworkId,
             ) = conn.submit(ReopenWork(MoveWanted(bind, prior, network, network, need = Need.Optional, asked = WantCause.Reopen)))
 
             override fun stays(
                 ticket: SocketTicket,
-                bind: PathKey,
+                bind: PeerKey,
                 prior: RttPrior,
                 network: NetworkId,
                 named: NetworkId,
             ) = conn.submit(StaysWork(ticket, MoveWanted(bind, prior, network, named)))
 
             override fun rebind(
-                bind: PathKey,
+                bind: PeerKey,
                 prior: RttPrior,
                 network: NetworkId,
                 pin: SocketPin,
@@ -274,37 +274,37 @@ internal class NetworkOrdersRig(
         }
 
         /** The client's sockets: each is where the device was when it was opened. */
-        private inner class Sockets : DatagramBatchIo {
+        private inner class Sockets : EndpointLinks {
             val spots = hashMapOf<SocketTicket, Spot?>(SocketTicket.FIRST to this@Run.opened.opensAt)
             var carrying = SocketTicket.FIRST
             var opened = 0
             var promoted = 0
-            private var second = SocketTicket.FIRST
-            override val capability: BatchCapability = BatchCapability.OneByOne
 
-            override fun send(batch: SendBatch): SendBatchResult = SendBatchResult.AllTaken
+            override fun send(batch: SendBatch): BatchSent = BatchSent.All
 
-            override fun receive(into: ReceiveBatch): ReceiveBatchResult = ReceiveBatchResult.Nothing
+            override fun receive(
+                ticket: SocketTicket,
+                into: ReceiveBatch,
+            ): ReceiveResult = ReceiveResult.Empty
 
             override fun probe(): SocketProbe = SocketProbe.Open
 
-            override fun openBeside(
-                bind: PathKey,
+            override fun open(
                 ticket: SocketTicket,
+                bind: PeerKey,
                 pin: SocketPin,
             ): Beside {
                 val at = device.spotOf(bind) ?: return Beside.Refused(Thrown(testBindFailure("Can't assign requested address")))
                 opened++
                 spots[ticket] = at
-                second = ticket
                 return Beside.Opened(
-                    pathKeyOf(device.literal(at.address), 0).copy(port = FIRST_KEY.port + opened),
+                    peerKeyOf(device.literal(at.address), 0).withPort(FIRST_KEY.port + opened),
                 )
             }
 
-            override fun promote() {
+            override fun carry(ticket: SocketTicket) {
                 promoted++
-                carrying = second
+                carrying = ticket
             }
 
             override fun close(): SocketClosed = SocketClosed
@@ -319,7 +319,7 @@ internal class NetworkOrdersRig(
                     availableDcids = SPARE_IDS
                 },
         ) : QuicheApi by stub {
-            private val due = ArrayDeque<Pair<Long, PathKey>>()
+            private val due = ArrayDeque<Pair<Long, PeerKey>>()
 
             /** When the next answer arrives. One that arrived and that nobody asks for any more stays where it is. */
             fun nextEvent(): Long = due.firstOrNull { it.first > clock.at.value }?.first ?: Long.MAX_VALUE
@@ -355,7 +355,9 @@ internal class NetworkOrdersRig(
             /** Where the stub was last told to write an event's address: it keeps that in its own books, not in memory. */
             private var eventsAt = 0L
 
-            private fun keyAt(addr: Long) = PathKey(sockAddrFamily(addr), sockAddrPort(addr), 0L, sockAddrV4(addr))
+            private fun keyAt(addr: Long) =
+                com.ditchoom.quic.quiche
+                    .peerKeyOf(sockAddrFamily(addr), sockAddrPort(addr), 0L, sockAddrV4(addr))
 
             override fun sockAddrFamily(addr: Long) = 4
 
@@ -386,7 +388,7 @@ internal class NetworkOrdersRig(
         val REAL =
             com.ditchoom.quic.quiche.core.testing
                 .platformQuicheApi()
-        val FIRST_KEY = PathKey(4, 50_000, 0L, 0x7F000001L)
+        val FIRST_KEY = PeerKey.v4(50_000, 0x7F000001L)
         const val ROUND_TRIP_NANOS = 60_000_000L
         const val SPARE_IDS = 7L
 

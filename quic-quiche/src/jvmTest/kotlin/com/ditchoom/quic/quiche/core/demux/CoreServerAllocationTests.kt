@@ -28,7 +28,7 @@ private val realClock = RealClock(RealTime.Cost)
  * What the server's loop thread allocates per 64-byte echo from one connection, measured with the JVM's per-thread
  * allocation counter after warm-up. The echo handler runs on the application's threads and enters the connection in
  * place, so what is counted is the loop's own work for one datagram in and one datagram out. That work allocates nothing:
- * one peer keeps sending, so the JDK hands back the same sender object and the seam reuses its path key, the connection
+ * one peer keeps sending, so the JDK hands back the same sender object and the batch reuses its key, the connection
  * is found in the route table by its id without a key object, and quiche reads the datagram where the socket wrote it.
  * About 104 bytes per echo remain, and both are what a suspended read forces on whoever resumes it: the task kotlinx
  * makes to dispatch the resumed read to the application's dispatcher, and the completed-continuation state it keeps so a

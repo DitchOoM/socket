@@ -9,6 +9,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
+import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.async
@@ -62,7 +63,7 @@ class WakeSweepVirtualTests {
             pair.loseInFlight(End.Server)
             val old = pair.clientAddress()
             pair.unbound += old
-            pair.natSees = { old.copy(port = old.port + 7) }
+            pair.natSees = { old.withPort(old.port + 7) }
             pair.runFor(2.seconds)
             fault.armed = true
             pair.life()
@@ -141,7 +142,7 @@ class WakeSweepVirtualTests {
             pair.loseInFlight(End.Server)
             val old = pair.clientAddress()
             pair.unbound += old
-            pair.natSees = { old.copy(port = old.port + 7) }
+            pair.natSees = { old.withPort(old.port + 7) }
             pair.runFor(HANDSHAKE_BOUND + 2.seconds)
             assertEquals(1, server.freed, "the server still holds the connection whose handshake ended at ${pair.now()} ns")
             pair.life(30.seconds)

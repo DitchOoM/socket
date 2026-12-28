@@ -10,7 +10,6 @@ import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
-import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.testing.CoreTestRules
@@ -122,10 +121,7 @@ class LoopClockReadsTests {
         val batch = OwnBatch(SendBatch(nativeBytes(MAX_DATAGRAMS * DATAGRAM), BatchLimits(MAX_DATAGRAMS, DATAGRAM)))
         loop.attach(
             Endpoint(
-                SocketRefs(
-                    SocketRef(channel),
-                    SocketRef(channel),
-                ),
+                SocketRefs(SocketRef(channel)) { SocketRef(channel) },
                 io,
                 socket,
                 Route.Fixed(conn, batch, unreadCarried(), unwatchedRest(loop)),
@@ -168,7 +164,7 @@ class LoopClockReadsTests {
                 val channel = DatagramChannel.open().also { channels.add(it) }
                 val endpoint =
                     Endpoint(
-                        SocketRefs(SocketRef(channel), SocketRef(channel)),
+                        SocketRefs(SocketRef(channel)) { SocketRef(channel) },
                         io,
                         socket,
                         Route.Fixed(

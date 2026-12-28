@@ -7,13 +7,15 @@ import androidx.test.uiautomator.Until
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.regex.Pattern
 
 internal const val TARGET_PACKAGE = "com.ditchoom.benchmark.app"
 
 /**
- * Records the library methods :benchmark-android-app runs for its first requests (TCP round trips, a
- * QUIC handshake, stream round trips, stream-per-request). The app's build filters the result to
- * com.ditchoom.socket.** and distributeBaselineProfile splits it into the libraries' AARs.
+ * Records the library methods :benchmark-android-app runs: its first requests (TCP round trips, a QUIC handshake, stream round trips,
+ * stream-per-request), an app's file calls and its web requests (HTTP/1.1, HTTP/2 and HTTP/3 over TLS, a GET and a POST of a small JSON-like
+ * body each). distributeBaselineProfile splits the result into the libraries' AARs. A step of the workload that is not as expected fails the
+ * run: the app says "failed: ..." and [awaitWorkload] fails with it.
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
@@ -29,11 +31,12 @@ class BaselineProfileGenerator {
         }
 }
 
-/** The app shows "done" (or "failed: ...") when its workload finishes; a failure fails the run. */
+/** The app shows "done" (or "failed: ..." with the reason) when its workload finishes; a failure fails the run at once. */
 internal fun androidx.benchmark.macro.MacrobenchmarkScope.awaitWorkload() {
-    val done = device.wait(Until.findObject(By.text("done")), 60_000)
-    if (done == null) {
+    val ended = device.wait(Until.findObject(By.text(Pattern.compile("done|failed.*", Pattern.DOTALL))), 180_000)
+    if (ended == null) {
         val shown = device.findObject(By.pkg(TARGET_PACKAGE).depth(1))?.text
-        error("the workload did not finish within 60 s (screen shows: $shown)")
+        error("the workload did not finish within 180 s (screen shows: $shown)")
     }
+    check(ended.text == "done") { "the workload ${ended.text}" }
 }

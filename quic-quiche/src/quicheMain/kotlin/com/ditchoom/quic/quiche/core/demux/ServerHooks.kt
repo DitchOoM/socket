@@ -1,11 +1,11 @@
 
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Counter
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnSink
@@ -33,7 +33,7 @@ internal sealed interface Encoding {
 
 /** Who the server accepted, told to the edge before the connection is built: its address and the id the server picked. */
 internal class AcceptedPeer(
-    val peer: PathKey,
+    val peer: PeerKey,
     val scid0: Long,
     val scid1: Long,
 )
@@ -51,7 +51,7 @@ internal class Opened(
  * connection around the [ConnBuild] it is given and returns the connection that build made.
  */
 internal class ServerHooks(
-    val encode: (PathKey) -> Encoding,
+    val encode: (PeerKey) -> Encoding,
     val open: (AcceptedPeer, ConnBuild) -> Opened,
 )
 

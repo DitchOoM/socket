@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Poller
-import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicError
@@ -36,7 +35,6 @@ import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Readiness
 import com.ditchoom.quic.quiche.core.loop.ReceiveRest
 import com.ditchoom.quic.quiche.core.loop.Route
-import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.loop.SocketDiedNotice
 import com.ditchoom.quic.quiche.core.loop.loopIo
 import com.ditchoom.quic.quiche.core.loop.waitsOf
@@ -54,10 +52,8 @@ import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.udp.Addressed
-import com.ditchoom.quic.quiche.core.udp.BatchLimits
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.encodeToNative
@@ -85,7 +81,7 @@ internal class ServerSetup(
     private val readPolicy: Deadline,
     private val writePolicy: Deadline,
     private val config: ServerConfig,
-    private val wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
+    private val wrapIo: (EndpointLinks) -> EndpointLinks,
     private val buffers: SocketBuffers,
     private val clock: LoopClock,
     private val driver: LoopDriver,
@@ -102,6 +98,7 @@ internal class ServerSetup(
 ) {
     /** The memory this server holds from [factory]: freed by the setup's [SetupOwner] until the loop is built, then by the loop. */
     private val memory = EdgeMemory(factory)
+    private val opening = factory.whileOpening()
 
     fun start(): CoreServer {
         var owner: SetupOwner = SetupOwner.Allocating(memory)
@@ -116,7 +113,6 @@ internal class ServerSetup(
     private fun opened(moved: (SetupOwner) -> Unit): CoreServer {
         val traces = serverTraceMemory(options, config.clocks, memory)
         val batches = ServerBatches(memory, datagrams, port, sends)
-        val limits = batches.limits
         val send = batches.send
         val lanes = batches.lanes
         val backlog = InitialBacklog(config.admission.backlog) { chunkOf(InitialBacklog.CHUNK_BYTES) }
@@ -141,16 +137,16 @@ internal class ServerSetup(
         moved(SetupOwner.Polled(memory, poller))
         val quicheConfig = api.configNew(QUIC_V1)
         moved(SetupOwner.Configured(memory, poller, quicheConfig))
-        configureServer(api, quicheConfig, tls, options, factory, handshake, ceiling)
+        configureServer(api, quicheConfig, tls, options, opening, handshake, ceiling)
         val socket = port.open(loopIo, buffers, batching, factory)
         moved(SetupOwner.Bound(memory, poller, quicheConfig, socket))
         val socketIo =
             socket.ioOf(
-                SocketRole.Server(SlabSource(limits, factory).also { memory.alsoReleases(it::free) }, ledgers.links),
+                ledgers.links,
                 poller::wake,
             )
         moved(SetupOwner.Opened(memory, poller, quicheConfig, socketIo.io))
-        return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, batches.receive, backlog, scratch, traces, moved)
+        return serve(socket, socketIo, poller, quicheConfig, send, lanes, batches.receive, backlog, scratch, traces, moved)
     }
 
     private fun serve(
@@ -158,10 +154,9 @@ internal class ServerSetup(
         socketIo: SocketIo,
         poller: Poller,
         quicheConfig: QuicheConfig,
-        limits: BatchLimits,
         send: SendBatch,
         lanes: CallerLanes,
-        receiveBuffers: List<ReceiveBuffer>,
+        receive: ReceiveBatch,
         backlog: InitialBacklog,
         scratch: DemuxScratch,
         traces: TraceMemory,
@@ -169,7 +164,7 @@ internal class ServerSetup(
         moved: (SetupOwner) -> Unit,
     ): CoreServer {
         val localKey = socket.local()
-        val local = localKey.encodeToNative(factory)
+        val local = localKey.encodeToNative(opening)
         moved(SetupOwner.Addressed(memory, poller, quicheConfig, socketIo.io, local))
         // The loop alone draws from it: a shared source's lock would let a client thread hold up the receive phase.
         val ids = SystemEntropy.unshared()
@@ -177,7 +172,7 @@ internal class ServerSetup(
         val serverFacts = ServerFacts.of(observe, Where.Server(localKey.port), passes)
         val counts = ServerCounts(serverFacts)
         val resets = ResetTokens(config.statelessReset, ids)
-        val stateless = Stateless(api, Tokens.of(config, factory, ids), ids, resets, localKey, counts)
+        val stateless = Stateless(api, Tokens.of(config, opening, ids), ids, resets, localKey, counts)
         val hold =
             MemoryHold<LoopEnd>(
                 Runnable {
@@ -195,7 +190,7 @@ internal class ServerSetup(
                 name = SERVER_THREAD,
                 poller = poller,
                 clock = clock,
-                receive = ReceiveBatch(FixedPool(limits.maxDatagrams) { receiveBuffers[it] }, limits),
+                receive = receive,
                 freeOnStop = { end -> hold.founding.release(end) },
                 time = QuicheTime.of(api, clock),
                 handlerStallBound = config.handlerStallBound,

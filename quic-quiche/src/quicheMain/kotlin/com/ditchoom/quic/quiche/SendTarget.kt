@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.datagram.PeerKey
+
 /**
  * Where one outgoing datagram goes — and, when the platform has a choice, which local address it must
  * leave from.
@@ -31,11 +33,11 @@ internal sealed interface SendTarget {
      * and Linux disagree about which address the kernel picks — Darwin matches the destination, Linux
      * the primary — which is why the identical server passes on one and is deaf on the other.
      *
-     * [from] is a [ReplySource] rather than a bare [PathKey] because "quiche named no source" is a real
+     * [from] is a [ReplySource] rather than a bare [PeerKey] because "quiche named no source" is a real
      * state that must not be spelled as a sentinel — see that type.
      */
     data class ServerReply(
-        val to: PathKey,
+        val to: PeerKey,
         val from: ReplySource,
     ) : SendTarget
 }
@@ -43,7 +45,7 @@ internal sealed interface SendTarget {
 /**
  * What quiche said about the local address a server reply must leave from.
  *
- * Exists because the alternative is a sentinel: `decodePathKey` answers `PathKey(family = 0, …)` for a
+ * Exists because the alternative is a sentinel: `decodePeerKey` answers `PeerKey(family = 0, …)` for a
  * backend that decodes no egress address (a test double, or any channel whose [QuicheApi] leaves the
  * sockaddr accessors unbound), and branching on `family == 0` would spread that magic number across
  * every server egress channel. It is converted **once**, at the driver's boundary with quiche, and the
@@ -55,9 +57,9 @@ internal sealed interface SendTarget {
  * a bug in this server's own bookkeeping.
  */
 internal sealed interface ReplySource {
-    /** quiche named a local address for this path; [key] is its decoded [PathKey]. */
+    /** quiche named a local address for this path; [key] is its decoded [PeerKey]. */
     data class Recorded(
-        val key: PathKey,
+        val key: PeerKey,
     ) : ReplySource
 
     /** This backend decodes no egress address at all, so there is nothing to pin. */

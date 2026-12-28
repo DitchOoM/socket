@@ -185,6 +185,19 @@ jobs:
       gradle-args: ${{ needs.check-release.outputs.gradle-args }}
       version: ${{ needs.version.outputs.version }}
 
+  # The Android baseline profile, generated here (an emulator) and put into the AARs that publish takes. A release without one is red: this
+  # job fails when the emulator does not come up (`require`). See baseline-profile.yaml.
+  baseline-profile:
+    needs: [check-release, version]
+    if: needs.check-release.outputs.flow != 'skip'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/baseline-profile.yaml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      require: true
+
   validate:
     needs: [check-release, version, build-linux, build-apple]
     if: needs.check-release.outputs.flow != 'skip'
@@ -329,7 +342,7 @@ jobs:
   # `needs: validate` is load-bearing on the release path and must stay: validate depends on
   # build-linux + build-apple, so nothing reaches Central until every platform's tests are green.
   publish:
-    needs: [check-release, version, validate]
+    needs: [check-release, version, validate, baseline-profile]
     if: needs.check-release.outputs.flow == 'draft' || needs.check-release.outputs.flow == 'release'
     uses: ./.github/workflows/publish-to-central.yaml
     with:

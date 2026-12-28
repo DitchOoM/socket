@@ -3,14 +3,15 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.MigrateOutcome
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicheRecvInfo
+import com.ditchoom.quic.quiche.anyOfItsFamily
 import com.ditchoom.quic.quiche.connPeerMigrationPermission
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.PeerAddress
@@ -197,7 +198,7 @@ internal class ClientPaths(
      */
     fun move(
         now: Nanos,
-        local: PathKey,
+        local: PeerKey,
         prior: RttPrior,
         ticket: SocketTicket,
     ): MoveAnswer {
@@ -425,7 +426,7 @@ internal class ClientPaths(
     }
 
     /** Wherever the default route leaves from, in the family of the socket the connection carries on. */
-    private fun anywhere(): MoveWanted = MoveWanted(PathKey(move.carrying().key.family, 0, 0L, 0L), RttPrior.CONFIGURED)
+    private fun anywhere(): MoveWanted = MoveWanted(move.carrying().key.anyOfItsFamily(), RttPrior.CONFIGURED)
 
     /** Whether a move is open ([Move.moving]); without a carrying socket one that quiche follows unvalidated can still be given up. */
     private fun moving(): Moving =

@@ -6,7 +6,7 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.udp.EncodedSockAddr
 import kotlinx.coroutines.Runnable
 
@@ -51,7 +51,7 @@ internal sealed interface SetupOwner {
         val memory: EdgeMemory,
         val poller: Poller,
         val config: QuicheConfig,
-        val socket: DatagramBatchIo,
+        val socket: EndpointLinks,
     ) : SetupOwner
 
     /** The setup also frees the server's own address, encoded for quiche. */
@@ -59,7 +59,7 @@ internal sealed interface SetupOwner {
         val memory: EdgeMemory,
         val poller: Poller,
         val config: QuicheConfig,
-        val socket: DatagramBatchIo,
+        val socket: EndpointLinks,
         val local: EncodedSockAddr,
     ) : SetupOwner
 
@@ -69,14 +69,14 @@ internal sealed interface SetupOwner {
      */
     class Held(
         val poller: Poller,
-        val socket: DatagramBatchIo,
+        val socket: EndpointLinks,
         val hold: MemoryHold<LoopEnd>,
     ) : SetupOwner
 
     /** The loop owns the poller, and its memory hold the memory and the config; the setup still closes the socket. */
     class Built(
         val loop: Loop,
-        val socket: DatagramBatchIo,
+        val socket: EndpointLinks,
     ) : SetupOwner
 
     /** The loop owns the socket too, through its endpoint: its stop, on this thread, releases everything once. */

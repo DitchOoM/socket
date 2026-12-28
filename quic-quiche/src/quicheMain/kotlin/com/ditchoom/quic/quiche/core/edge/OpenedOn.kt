@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.networkId
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.udp.sameNetwork
 import com.ditchoom.quic.quiche.hostLiteral
 
@@ -36,7 +36,7 @@ internal enum class PeerReach {
 }
 
 /** Where [peer] is, by its address alone. */
-internal fun reachOf(peer: PathKey): PeerReach = if (peer.unmapped().isLoopback()) PeerReach.ThisHost else PeerReach.OverANetwork
+internal fun reachOf(peer: PeerKey): PeerReach = if (peer.isLoopback()) PeerReach.ThisHost else PeerReach.OverANetwork
 
 /** The socket is pinned to it. */
 private class ByPin(
@@ -65,7 +65,7 @@ internal fun openedOn(
     pin: FirstPin,
     before: Heard,
     after: Heard,
-    local: PathKey,
+    local: PeerKey,
 ): OpenedOn =
     when (pin) {
         is FirstPin.Radio -> ByPin(pin.pin.id)

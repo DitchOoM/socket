@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.PinAnswer
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheClockPin
@@ -18,7 +18,7 @@ import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.time.QuicheTime
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -111,7 +111,7 @@ class PacingClockMismatchTests {
 
     @Test
     fun theFlightRecordingNamesAMismatchAsATypedError() {
-        val flight = ConnFlight(FlightSize(8), FlightArena(nativeBytes(64)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, StillClock)
+        val flight = ConnFlight(FlightSize(8), FlightArena(nativeBytes(64)), PeerKey.v4(1, 1L), TraceCapture.Off, 0L, StillClock)
         flight.pacingClockMismatch(Nanos(5 * ms), offsetNanos = -123_456L)
         val seen = ArrayList<TraceEvent>()
 
@@ -158,7 +158,7 @@ class PacingClockMismatchTests {
         init {
             io.onSend = { pending ->
                 sent += pending
-                SendBatchResult.AllTaken
+                BatchSent.All
             }
             repeat(dueTimes.size) { api.stub.connSendQueue.addLast(1200) }
         }

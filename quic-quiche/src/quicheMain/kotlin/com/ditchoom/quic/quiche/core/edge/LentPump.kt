@@ -7,16 +7,17 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.datagram.DatagramDrop
 import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceivedDatagram
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.LentDrop
 import com.ditchoom.quic.quiche.core.udp.LentDrops
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.toPathKey
+import com.ditchoom.quic.quiche.isSameEnd
+import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -188,9 +189,9 @@ internal class LentPump(
 
     private fun learns(
         source: SocketAddress,
-        key: PathKey,
+        key: PeerKey,
     ): Boolean {
-        if (!isSamePeer(source.toPathKey(), key)) return false
+        if (!source.toPeerKey().isSameEnd(key)) return false
         learned = Learned.Form(source)
         return true
     }

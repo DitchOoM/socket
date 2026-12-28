@@ -1,0 +1,31 @@
+# The modules whose Android AAR carries a baseline profile, and the artifactId of that AAR: ONE place, read by
+#   - build.gradle.kts (root): the profile slot of each module and the one-line notice of a build without a profile,
+#   - benchmarks/android-app: distributeBaselineProfile, which splits the app's profile by these modules,
+#   - scripts/BaselineProfileApply.java: puts a generated profile into the built AARs,
+#   - scripts/BaselineProfileClassesCheck.java: a RELEASE fails when one of these AARs has no profile, an empty one,
+#     or a rule for a class that is not in its classes.jar.
+# A line is `<gradle path> <artifactId>`. A module belongs here when the benchmark app's workload runs code of it
+# (the generation fails when it records no rule for it); a module the workload never reaches does not.
+:	transport-android
+:io	io-android
+:file-path	file-path-android
+:file	file-android
+:network-monitor	network-monitor-android
+:quic-quiche	quic-quiche-android
+:tcp	tcp-android
+:udp	udp-android
+:address	address-android
+:outcome	outcome-android
+:sans-io	sans-io-android
+:sans-io-call	sans-io-call-android
+:io-loop	io-loop-android
+:transport-network	transport-network-android
+:udp-natives	udp-natives-android
+:quic	quic-android
+:http-core	http-core-android
+:http	http-android
+:http1	http1-android
+:http2	http2-android
+:http3	http3-android
+:http-quic	http-quic-android
+:trace	trace-android

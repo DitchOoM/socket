@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.testing
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
@@ -11,7 +12,6 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.SendTarget
@@ -53,6 +53,7 @@ import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Route
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
+import com.ditchoom.quic.quiche.core.loop.SocketRefs
 import com.ditchoom.quic.quiche.core.loop.rehome
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
@@ -64,7 +65,6 @@ import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.path.SilenceRule
 import com.ditchoom.quic.quiche.core.path.SinglePath
 import com.ditchoom.quic.quiche.core.path.SocketAsk
-import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.Entrant
 import com.ditchoom.quic.quiche.core.sched.SendPort
@@ -72,11 +72,10 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.MadeMemory
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -147,7 +146,7 @@ internal fun loopOver(
         clock = clock,
         receive =
             ReceiveBatch(
-                FixedPool(maxDatagrams) { ReceiveBuffer(it, rig.native(1500)) },
+                rig.native(maxDatagrams * 1500),
                 BatchLimits(maxDatagrams = maxDatagrams, maxDatagramSize = 1500),
             ),
         freeOnStop = { },
@@ -184,7 +183,7 @@ internal fun testConn(
     sink: ConnSink,
     counts: ConnCounts,
     access: AccessGuard = AccessGuard.Unguarded,
-    peer: PathKey = PathKey(4, 443, 0L, 0x7F000001L),
+    peer: PeerKey = PeerKey.v4(443, 0x7F000001L),
     memory: ConnMemory = ConnMemory(testLoopMemory(), leakedMemory(), nativeBytes(255)),
     silence: SilenceRule = QUIET_RULE,
     ask: (SocketAsk) -> Unit = NO_MOVES,
@@ -212,7 +211,7 @@ internal fun testConn(
                 SockAddr(0L, 0),
                 SockAddr(0L, 0),
                 peer,
-                PathKey(4, 50_000, 0L, 0x7F000001L),
+                PeerKey.v4(50_000, 0x7F000001L),
                 target,
                 SocketTicket.FIRST,
             ),
@@ -245,7 +244,7 @@ internal val CoreTestRules: SlotRules =
 internal class ConnRig(
     val api: QuicheApi = StubQuicheApi(),
     rules: SlotRules = CoreTestRules,
-    val io: DatagramBatchIo = FakeIo(),
+    val io: EndpointLinks = FakeIo(),
     target: SendTarget = SendTarget.ConnectedPeer,
     maxDatagrams: Int = 64,
     capture: TraceCapture = TraceCapture.Off,
@@ -253,7 +252,7 @@ internal class ConnRig(
     poller: Poller = FakePoller(),
     time: QuicheTime = QuicheTime.Own,
     access: AccessGuard = AccessGuard.Unguarded,
-    peer: PathKey = PathKey(4, 443, 0L, 0x7F000001L),
+    peer: PeerKey = PeerKey.v4(443, 0x7F000001L),
     lanes: CallerLanes = CallerLanes.None,
     /** What the rig makes for itself: freed when its connection is, at the end of the test. */
     private val own: RigMemory = RigMemory(),
@@ -278,7 +277,7 @@ internal class ConnRig(
     private var networks = 0L
     val endpoint =
         Endpoint(
-            SocketRefs(notPolledRef(), notPolledRef()),
+            SocketRefs(notPolledRef()) { notPolledRef() },
             io,
             socket,
             Route.Fixed(
@@ -306,6 +305,11 @@ internal class ConnRig(
         clock.at = Nanos(at)
         return loop.pass(Nanos(at))
     }
+}
+
+/** The poller reports every socket the endpoint has beside its carrying one; a token none of them has changes nothing. */
+internal fun ConnRig.besideReadable() {
+    for (token in 0 until 8) if (token != endpoint.token) endpoint.readable(token)
 }
 
 /** A client's paths over [q], as a connect builds them, with every address zero. */

@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.path.AtLimit
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.testing.StillClock
@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
  */
 class DriverActionsAllocationTests {
     private val flight =
-        ConnFlight(FlightSize(64), FlightArena(nativeBytes(64)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, StillClock)
+        ConnFlight(FlightSize(64), FlightArena(nativeBytes(64)), PeerKey.v4(1, 1L), TraceCapture.Off, 0L, StillClock)
     private val close = QuicError.ApplicationError(7L)
 
     @Test
@@ -48,7 +48,7 @@ class DriverActionsAllocationTests {
         ConnFlight(
             FlightSize(records),
             FlightArena(nativeBytes(64)),
-            PathKey(4, 1, 0L, 1L),
+            PeerKey.v4(1, 1L),
             TraceCapture.On(QuicTraceRecorder(LateTraceSink.to { }, Clocks.System.marks.markNow())),
             0L,
             MonotonicClock,

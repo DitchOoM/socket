@@ -5,12 +5,12 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -31,7 +31,7 @@ internal val scenarioOptions: QuicOptions =
         .withPmtuDiscovery(PmtuDiscovery.Off)
 
 /** What a move's new socket is asked to bind to: its own address, a port it picks. */
-internal val SCENARIO_ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+internal val SCENARIO_ANY = PeerKey.v4(0, 0L)
 
 /** The client's loop is asked to move now, to a network no earlier move of this pair named. */
 internal fun VirtualPair.moveNow() = client.parts.migrate(SCENARIO_ANY, RttPrior.CONFIGURED, freshNetwork())
@@ -144,7 +144,7 @@ internal class LandedMoves(
 internal fun millis(nanos: Long): Long = nanos / 1_000_000L
 
 /** At no moment had the server sent [address] more than three times what had come from it (RFC 9000 section 8.1); sending it nothing is fine. */
-internal fun VirtualPair.assertWithinThreeTimes(address: PathKey) {
+internal fun VirtualPair.assertWithinThreeTimes(address: PeerKey) {
     var total = 0L
     for (hop in repliedTo.filter { it.address == address }) {
         total += hop.size

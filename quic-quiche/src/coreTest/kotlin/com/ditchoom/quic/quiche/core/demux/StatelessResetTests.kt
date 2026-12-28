@@ -7,12 +7,13 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.quiche.MoveOutcome
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
 import com.ditchoom.quic.quiche.core.edge.CoreServer
@@ -25,11 +26,11 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.describe
 import com.ditchoom.quic.quiche.moveOnce
 import com.ditchoom.quic.quiche.wildcardOf
@@ -134,8 +135,8 @@ class StatelessResetTests {
 
     private suspend fun serve(
         config: ServerConfig,
-        bind: PathKey,
-        wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
+        bind: PeerKey,
+        wrapIo: (EndpointLinks) -> EndpointLinks,
     ): CoreServer =
         coreServe(
             mismatch = MismatchResponse.Fail,
@@ -154,9 +155,9 @@ class StatelessResetTests {
 
     /** Records the first byte and length of every datagram sent, and the length of the largest received. */
     private class SeenIo(
-        private val real: DatagramBatchIo,
+        private val real: EndpointLinks,
         private val facts: Facts,
-    ) : DatagramBatchIo by real {
+    ) : EndpointLinks by real {
         class Sent(
             val first: Int,
             val length: Int,
@@ -169,15 +170,18 @@ class StatelessResetTests {
             val largestReceived = AtomicInt(0)
         }
 
-        override fun send(batch: SendBatch): SendBatchResult {
+        override fun send(batch: SendBatch): BatchSent {
             val now = ArrayList<Sent>(batch.pending)
             for (n in 0 until batch.pending) now += Sent(batch.storage.byteAt(batch.offsetOf(n)), batch.lengthOf(n))
             facts.sent.store(facts.sent.load() + now)
             return real.send(batch)
         }
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-            val result = real.receive(into)
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            val result = real.receive(ticket, into)
             for (i in 0 until into.count) facts.largestReceived.store(maxOf(facts.largestReceived.load(), into.lengthAt(i)))
             return result
         }

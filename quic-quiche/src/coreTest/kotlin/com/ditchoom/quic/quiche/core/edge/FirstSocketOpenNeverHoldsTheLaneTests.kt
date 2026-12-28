@@ -6,7 +6,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.InternalLinkLoopApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.LoopWake
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
@@ -96,7 +96,7 @@ open class FirstSocketOpenNeverHoldsTheLaneTests {
         }
 
     private companion object {
-        val LOOPBACK = PathKey(family = 4, port = 0, hi = 0L, lo = 0x7F000001L)
-        val PEER = PathKey(family = 4, port = 9998, hi = 0L, lo = 0x7F000001L)
+        val LOOPBACK = PeerKey.v4(0, 0x7F000001L)
+        val PEER = PeerKey.v4(9998, 0x7F000001L)
     }
 }

@@ -23,7 +23,7 @@ layer(LayerGroup.Support) {
 // transport stacks — TCP `:socket`, UDP `:udp`, QUIC `:quic*`) can reuse the neutral
 // recorder/replay machinery without dragging quiche in. P0 lands the trace model here (TraceSink /
 // TraceEvent / the v1 line codec), which is now in `:trace`; the
-// quiche-backed `QuicTraceRecorder` (one module downstream) keeps projecting quiche's PathKey /
+// quiche-backed `QuicTraceRecorder` (one module downstream) keeps projecting io's PeerKey and quiche's
 // QuicPathStats onto these neutral types. Later phases add FaultSchedule + the neutral Tier-A pipe.
 //
 // `:trace` (com.ditchoom.trace) is re-exported here with `api`.

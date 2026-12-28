@@ -14,6 +14,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
@@ -42,12 +43,12 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -309,17 +310,20 @@ class CorePinnedRadioLifeTests {
 
     /** A socket that, once [dead], sends nothing and hears nothing: the path goes silent and the connection idles out. */
     private class Silent(
-        val real: DatagramBatchIo,
-    ) : DatagramBatchIo by real {
+        val real: EndpointLinks,
+    ) : EndpointLinks by real {
         @Volatile var dead = false
 
-        override fun send(batch: SendBatch): SendBatchResult = if (dead) SendBatchResult.AllTaken else real.send(batch)
+        override fun send(batch: SendBatch): BatchSent = if (dead) BatchSent.All else real.send(batch)
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-            val got = real.receive(into)
-            if (!dead || got !is ReceiveBatchResult.Got && got !is ReceiveBatchResult.GotLast) return got
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            val got = real.receive(ticket, into)
+            if (!dead || got !is ReceiveResult.Got) return got
             into.release()
-            return ReceiveBatchResult.Nothing
+            return ReceiveResult.Empty
         }
     }
 

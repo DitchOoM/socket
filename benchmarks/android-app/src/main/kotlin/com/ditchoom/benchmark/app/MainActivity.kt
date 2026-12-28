@@ -68,6 +68,9 @@ import java.io.File
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
 
+/** The launch extra that limits the workload to one first request ("tcp", "quic", "h1", "h2", "h3"); absent, the whole workload. */
+internal const val SCENARIO = "scenario"
+
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
@@ -79,7 +82,13 @@ private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
  *  3. reportFullyDrawn(): time-to-full-display is therefore cold start through the first TCP and QUIC
  *     exchanges, which is what FirstRequestBenchmark compares with and without the baseline profile.
  *  4. [ROUNDS] more round trips on each (TCP 64 B, QUIC 64 B and 1 KiB on the stream, QUIC
- *     stream-per-request) and an app's file calls ([fileWorkload]), so the profile generator also records the steady-state code. Then "done".
+ *     stream-per-request) and an app's file calls ([fileWorkload]), so the profile generator also records the steady-state code.
+ *  5. What most apps do first, over TLS ([HttpWorkload]): HTTP/1.1, HTTP/2 and HTTP/3 calls, each a GET and a POST of a small JSON-like body
+ *     answered by one, against servers of this process. Then "done".
+ *
+ * Every step is awaited and checked: a step that is not as expected ends the workload with "failed: ..." on the screen, which fails the
+ * generation. The extra [SCENARIO] limits a launch to one first request ([Scenario]): FirstRequestBenchmark times a cold start through the
+ * first TCP, QUIC or HTTP/2 request of its own, with and without the profile.
  */
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -88,8 +97,9 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         status = TextView(this).apply { text = "running" }
         setContentView(status)
+        val scenario = Scenario.of(intent.getStringExtra(SCENARIO))
         thread(name = "workload") {
-            val result = runCatching { runBlocking(Dispatchers.IO) { workload() } }
+            val result = runCatching { runBlocking(Dispatchers.IO) { workload(scenario) } }
             runOnUiThread {
                 status.text = result.fold({ "done" }, { "failed: $it" })
                 // Reached only if the workload failed before its first requests completed.
@@ -107,7 +117,68 @@ class MainActivity : Activity() {
         }
     }
 
-    private suspend fun workload() =
+    private suspend fun workload(scenario: Scenario) {
+        when (scenario) {
+            Scenario.All -> fullWorkload()
+            Scenario.Tcp -> tcpFirstRequest()
+            Scenario.Quic -> quicFirstRequest()
+            Scenario.Http2 -> httpWorkload().run(Web.Http2, 0, ::firstRequestsDone)
+            Scenario.Http3 -> httpWorkload().run(Web.Http3, 0, ::firstRequestsDone)
+            Scenario.Http11 -> httpWorkload().run(Web.Http11, 0, ::firstRequestsDone)
+        }
+    }
+
+    private fun httpWorkload() = HttpWorkload(tcpOwner, ::tlsIdentity, ::tlsConfig, OPTIONS)
+
+    /** Only the first TCP round trip: a server, one connection, 64 bytes there and back. */
+    private suspend fun tcpFirstRequest() =
+        coroutineScope {
+            val tcpServer = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+            val tcpEcho = launch { tcpServer.serve { echo(this) } }
+            val client = tcpOwner.connectTcp(Dial("127.0.0.1", tcpServer.port)).orReturn { error("no connection: $it") }
+            val request = filled(BufferFactory.Default, 64, ECHO)
+            try {
+                roundTrip(client, request)
+                firstRequestsDone()
+            } finally {
+                request.freeIfNeeded()
+                client.close()
+                tcpServer.stopAccepting()
+                tcpEcho.cancel()
+            }
+        }
+
+    /** Only the first QUIC exchange: a server, the handshake, one stream, 64 bytes there and back. */
+    private suspend fun quicFirstRequest() =
+        coroutineScope {
+            bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), BENCH_ALPN, tlsConfig(), OPTIONS) {
+                val listener = this
+                val quicEcho = launch { listener.serve { handleStreams { echoQuic(this) } } }
+                try {
+                    connectQuic(
+                        Quiche,
+                        Dial("127.0.0.1", listener.port),
+                        BENCH_ALPN,
+                        OPTIONS,
+                        TransportConfig.Default.withConnectTimeout(30.seconds),
+                    ) {
+                        val stream = open().getOrElse { error("no stream was opened: $it") }
+                        val small = filled(bufferFactory, 64, ECHO)
+                        try {
+                            roundTrip(stream, small)
+                            firstRequestsDone()
+                        } finally {
+                            small.freeIfNeeded()
+                            stream.send.closeWrite()
+                        }
+                    }.getOrElse { error("the QUIC connection was not made: $it") }
+                } finally {
+                    quicEcho.cancel()
+                }
+            }.getOrElse { error("the QUIC server was not served: $it") }
+        }
+
+    private suspend fun fullWorkload() =
         coroutineScope {
             val tcpServer = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
             val tcpEcho = launch { tcpServer.serve { echo(this) } }
@@ -152,6 +223,7 @@ class MainActivity : Activity() {
                                             receive.drain(Int.MAX_VALUE)
                                         }.getOrElse { error("no stream was opened: $it") }
                                 }
+                                httpWorkload().runAll(HTTP_ROUNDS)
                             } finally {
                                 small.freeIfNeeded()
                                 large.freeIfNeeded()
@@ -307,23 +379,49 @@ class MainActivity : Activity() {
         return buffer
     }
 
-    private fun tlsConfig(): QuicTlsConfig {
+    private fun tlsConfig(): QuicTlsConfig = QuicTlsConfig.of(tlsIdentity())
+
+    /** The benchmark certificate, new each time: an identity that was handed to a server is consumed. */
+    private fun tlsIdentity(): TlsIdentity {
         fun extract(name: String): String {
             val out = File(cacheDir, name)
             val input = javaClass.classLoader!!.getResourceAsStream("certs/$name") ?: error("certs/$name missing")
             input.use { src -> out.outputStream().use { dst -> src.copyTo(dst) } }
             return out.absolutePath
         }
-        return QuicTlsConfig.of(
-            TlsIdentity.pem(
-                BufferFactory.Default.wrap(File(extract("cert.crt")).readBytes()),
-                BufferFactory.Default.wrap(File(extract("cert.key")).readBytes()),
-            ),
+        return TlsIdentity.pem(
+            BufferFactory.Default.wrap(File(extract("cert.crt")).readBytes()),
+            BufferFactory.Default.wrap(File(extract("cert.key")).readBytes()),
         )
+    }
+
+    /** What one launch does: everything (the profile generation), or only the first request of one kind (the first-request benchmark). */
+    private enum class Scenario(
+        val extra: String,
+    ) {
+        All("all"),
+        Tcp("tcp"),
+        Quic("quic"),
+        Http11("h1"),
+        Http2("h2"),
+        Http3("h3"),
+        ;
+
+        companion object {
+            fun of(extra: String?): Scenario =
+                if (extra ==
+                    null
+                ) {
+                    All
+                } else {
+                    entries.firstOrNull { it.extra == extra } ?: error("unknown scenario $extra")
+                }
+        }
     }
 
     private companion object {
         const val ROUNDS = 50
+        const val HTTP_ROUNDS = 20
         const val ECHO: Byte = 'E'.code.toByte()
         val TIMEOUT = 10.seconds
         const val SCRATCH_BYTES = 64 * 1024

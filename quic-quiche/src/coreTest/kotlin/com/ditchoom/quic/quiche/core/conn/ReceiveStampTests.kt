@@ -1,18 +1,18 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.testing.put
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import kotlin.test.Test
@@ -31,15 +31,17 @@ class ReceiveStampTests {
     /** Returns the [reads] in order, one per receive call, then nothing. */
     private class Reads(
         private vararg val reads: Int,
-    ) : DatagramBatchIo by FakeIo() {
+    ) : EndpointLinks by FakeIo() {
         private var next = 0
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-            if (next == reads.size) return ReceiveBatchResult.Nothing
-            repeat(reads[next++]) {
-                into.received(into.take() as ReceiveBuffer, LENGTH, PathKey(4, 443, 0L, 0x7F000001L), ArrivedOn.Unreported)
-            }
-            return ReceiveBatchResult.Got
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            if (next == reads.size) return ReceiveResult.Empty
+            val n = reads[next++]
+            for (slot in 0 until n) into.put(slot, LENGTH, PeerKey.v4(443, 0x7F000001L))
+            return if (next == reads.size) ReceiveResult.Got(n) else ReceiveResult.Backlog(n)
         }
     }
 
@@ -49,7 +51,7 @@ class ReceiveStampTests {
     @Test
     fun datagramsTwoReadsOfOneReceivePhaseReturnedAreRecordedWhenQuicheReadEach() = assertReadByQuiche(Reads(1, 1))
 
-    private fun assertReadByQuiche(io: DatagramBatchIo) {
+    private fun assertReadByQuiche(io: EndpointLinks) {
         val api = StubQuicheApi()
         val rig = ConnRig(api, io = io)
         api.onConnRecv = { rig.clock.at = Nanos(rig.clock.at.value + QUICHE_TAKES) }

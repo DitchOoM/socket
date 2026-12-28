@@ -21,7 +21,7 @@ import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
@@ -213,7 +213,7 @@ class CoreDatagramTests {
             val go = CompletableDeferred<Unit>()
             val refused = CompletableDeferred<List<Int>>()
             // Callers serve in place on both ends, as on Linux and Android: the client's receive enters its connection.
-            val stalling = { io: DatagramBatchIo -> StallingIo(io, stall) }
+            val stalling = { io: EndpointLinks -> StallingIo(io, stall) }
             withCoreServer(realClock, options = small, wrapIo = stalling, sends = SendRule.InPlace, onConnection = { connection ->
                 val channel = connection.datagramChannel()
                 go.await()

@@ -14,14 +14,13 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.observe.TraceSection
 import com.ditchoom.quic.quiche.core.observe.traced
-import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.sched.Shutdown
 import com.ditchoom.quic.quiche.core.sched.SocketHealth
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -38,7 +37,7 @@ import kotlinx.coroutines.Runnable
 @LoopOnly
 internal class Endpoint(
     val refs: SocketRefs,
-    private val io: DatagramBatchIo,
+    private val io: EndpointLinks,
     private val socket: SendPort,
     private val route: Route,
     /** Runs on the loop once the socket has left it, after the connection ended and its last output went out. */
@@ -75,10 +74,14 @@ internal class Endpoint(
         seats: Loop,
     ) = when (answer) {
         PollerAnswer.Taken -> Unit
-        is PollerAnswer.Refused -> ioThrew(Thrown(answer.failure), Via.Carrying, poller, seats)
+        is PollerAnswer.Refused -> carryingThrew(Thrown(answer.failure), poller, seats)
     }
 
-    fun readable(via: Via) = sockets.readable(via)
+    /** The poller reports the socket polled as [at]: this endpoint's own token, or one beside it. */
+    fun readable(at: Int) {
+        if (at == token) return sockets.carryingReadable()
+        onPolled(at) { it.input.mayHold() }
+    }
 
     /**
      * Whether the io holds datagrams the poller will never signal: the loop's next pass must not wait. A server that reads
@@ -86,34 +89,14 @@ internal class Endpoint(
      */
     fun hasBacklog(): Boolean = interest !== WriteInterest.Alone && sockets.backlog(seat.carriage())
 
-    /** Each pass: a second socket being made is looked at, and once ready the connection told. */
+    /** Each pass: the sockets being made are looked at, and once one is ready the connection told. */
     fun settle(
         poller: Poller,
         seats: Loop,
     ) = step(BesideEvent.Made, poller, seats)
 
-    /** Receives what waits on the socket [via] names and hands it to the route ([CarriageIo.receiveCarrying]). */
+    /** Receives what waits on the carrying socket and hands it to the route ([CarriageIo.receiveCarrying]). */
     fun receive(
-        via: Via,
-        batch: ReceiveBatch,
-        counts: LoopCounts,
-        clock: LoopClock,
-        budget: ReceiveBudget,
-        poller: Poller,
-        seats: Loop,
-    ) {
-        when (via) {
-            Via.Carrying -> receiveCarrying(batch, counts, clock, budget, poller, seats)
-            Via.Probing ->
-                when (val now = seat.carriage()) {
-                    is Carriage.Two -> readBeside(now.beside.ticket, batch, counts, clock, poller, seats)
-                    is Carriage.Draining -> readBeside(now.left.ticket, batch, counts, clock, poller, seats)
-                    is Carriage.Single, is Carriage.Opening -> Unit
-                }
-        }
-    }
-
-    private fun receiveCarrying(
         batch: ReceiveBatch,
         counts: LoopCounts,
         clock: LoopClock,
@@ -153,19 +136,43 @@ internal class Endpoint(
         if (carries() !== Carries.Live || socket.health() is SocketHealth.Dead) return
         watched(poller.add(refs.carrying, token), poller, seats)
         if (interest !== WriteInterest.None) watched(poller.interest(token, interest), poller, seats)
-        sockets.readable(Via.Carrying)
+        sockets.carryingReadable()
     }
 
-    private fun readBeside(
-        ticket: SocketTicket,
+    /** Receives what waits on the socket beside the carrying one that is polled as [at], and hands it to the route. */
+    fun receiveBeside(
+        at: Int,
         batch: ReceiveBatch,
         counts: LoopCounts,
         clock: LoopClock,
         poller: Poller,
         seats: Loop,
-    ) = when (sockets.readBeside(ticket, route, batch, counts, clock)) {
-        BesideRead.Read -> Unit
-        BesideRead.Closed -> step(BesideEvent.BesideLost(ticket), poller, seats)
+    ) = onPolled(at) {
+        when (sockets.readBeside(it, route, batch, counts, clock)) {
+            BesideRead.Read -> Unit
+            BesideRead.Closed -> step(BesideEvent.BesideLost(it.held.ticket), poller, seats)
+        }
+    }
+
+    /** [then] is done with the socket beside the carrying one that is polled as [at], if there is one. Read each pass: it allocates nothing. */
+    private inline fun onPolled(
+        at: Int,
+        then: (BesideSocket.Polled) -> Unit,
+    ) {
+        val beside = seat.carriage().beside()
+        for (i in beside.indices) {
+            val one = beside[i]
+            if (one is BesideSocket.Polled && one.token == at) return then(one)
+        }
+    }
+
+    /** [then] is done with each socket a landing left. Read each pass: it allocates nothing. */
+    private inline fun eachLeft(then: (BesideSocket.Left) -> Unit) {
+        val beside = seat.carriage().beside()
+        for (i in beside.indices) {
+            val one = beside[i]
+            if (one is BesideSocket.Left) then(one)
+        }
     }
 
     /**
@@ -194,11 +201,8 @@ internal class Endpoint(
         out.served()
         // No spare could keep what the socket refused: dropped, it holds no connection, and one with work again is served now.
         if (send.pending == 0 && route.sent() === Collected.MoreWaiting) port.poke()
-        when (val now = seat.carriage()) {
-            // Past the close point nothing the left socket holds matters: its drain ends.
-            is Carriage.Draining -> if (!route.runs()) step(BesideEvent.DrainOver(now.left.ticket), poller, seats)
-            is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
-        }
+        // Past the close point nothing a left socket holds matters: its drain ends.
+        if (!route.runs()) eachLeft { step(BesideEvent.DrainOver(it.held.ticket), poller, seats) }
         noticeSocket(poller, seats)
         dropLate(send, now)
         if (route.ended() && (!out.holds() || carries() !== Carries.Live) && !socket.hasWaiting()) {
@@ -281,31 +285,24 @@ internal class Endpoint(
         poller: Poller,
         seats: Loop,
     ) {
-        when (val now = seat.carriage()) {
-            is Carriage.Draining -> if (event.closesLeft(now)) seats.readLeft(this, poller)
-            is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
-        }
+        eachLeft { if (event.closes(it)) seats.readLeft(this, it, poller) }
         step(event, poller, seats)
     }
 
-    private fun Asked.closesLeft(now: Carriage.Draining): Boolean =
+    private fun Asked.closes(left: BesideSocket.Left): Boolean =
         when (this) {
             is MoveEvent.OpenBeside -> true
-            is MoveEvent.CloseSecond -> ticket == now.left.ticket
+            is MoveEvent.CloseBeside -> ticket == left.held.ticket
             is BesideEvent.DrainOver -> false
         }
 
-    /** Reads the left socket until it holds nothing, handing what it holds to the route ([CarriageIo.readBesideEmpty]). */
+    /** Reads the [left] socket until it holds nothing, handing what it holds to the route ([CarriageIo.readBesideEmpty]). */
     fun readLeftEmpty(
+        left: BesideSocket.Left,
         batch: ReceiveBatch,
         counts: LoopCounts,
         clock: LoopClock,
-    ) {
-        when (val now = seat.carriage()) {
-            is Carriage.Draining -> sockets.readBesideEmpty(now.left.ticket, route, batch, counts, clock)
-            is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
-        }
-    }
+    ) = sockets.readBesideEmpty(left, route, batch, counts, clock)
 
     /** The socket a landing left, [ticket], was closed as [why] says: the connection records it. */
     fun leftClosed(
@@ -314,7 +311,7 @@ internal class Endpoint(
     ) = route.told(MoveFact.LeftClosed(ticket, why))
 
     /**
-     * The second socket [ticket] names carries from now on and the connection is told; the one it leaves is read until an
+     * The socket [ticket] names carries from now on and the connection is told; the one it leaves is read until an
      * event ends it, or, past the close point, when nothing it holds matters, closed at once.
      */
     fun promote(
@@ -330,24 +327,31 @@ internal class Endpoint(
             is SocketHealth.Dead -> LeftRead.None
         }
 
-    /** The io threw on the socket [via] names: a carrying socket is lost with it ([noticeSocket]), a second one's move ends. */
-    fun ioThrew(
+    /** The io threw on the carrying socket, which is lost with it ([noticeSocket]). */
+    fun carryingThrew(
         thrown: Thrown,
-        via: Via,
         poller: Poller,
         seats: Loop,
-    ) = when (via) {
-        Via.Carrying -> {
-            socket.failed(SocketFault.Unnamed(thrown))
-            noticeSocket(poller, seats)
+    ) {
+        socket.failed(SocketFault.Unnamed(thrown))
+        noticeSocket(poller, seats)
+    }
+
+    /** The io threw on the socket beside the carrying one that is polled as [at], which alone is lost. */
+    fun besideThrew(
+        at: Int,
+        poller: Poller,
+        seats: Loop,
+    ) = onPolled(at) { step(BesideEvent.BesideLost(it.held.ticket), poller, seats) }
+
+    /** The io threw as the sockets being made were looked at: they are lost, and the moves they were for refused. */
+    fun makingThrew(
+        poller: Poller,
+        seats: Loop,
+    ) {
+        for (one in seat.carriage().beside()) {
+            if (one is BesideSocket.Making) step(BesideEvent.BesideLost(one.held.ticket), poller, seats)
         }
-        Via.Probing ->
-            when (val now = seat.carriage()) {
-                is Carriage.Opening -> step(BesideEvent.BesideLost(now.beside.ticket), poller, seats)
-                is Carriage.Two -> step(BesideEvent.BesideLost(now.beside.ticket), poller, seats)
-                is Carriage.Draining -> step(BesideEvent.BesideLost(now.left.ticket), poller, seats)
-                is Carriage.Single -> Unit
-            }
     }
 
     /**
@@ -391,10 +395,7 @@ internal class Endpoint(
                 if (route.runs()) {
                     route.onLoss
                 } else {
-                    when (seat.carriage()) {
-                        is Carriage.Two, is Carriage.Opening -> route.onLoss
-                        is Carriage.Single, is Carriage.Draining -> OnSocketLoss.Ends
-                    }
+                    if (seat.carriage().beside().any { it !is BesideSocket.Left }) route.onLoss else OnSocketLoss.Ends
                 }
         }
 
@@ -430,7 +431,7 @@ internal class Endpoint(
 
     /**
      * The one place the seat changes: [event]'s step is taken, and what it says is told or ends the connection. A
-     * server's seat has no second socket and takes no move: a client's event leaves it as it is.
+     * server's seat has no socket beside the carrying one and takes no move: a client's event leaves it as it is.
      */
     private fun step(
         event: CarriageEvent,
@@ -465,7 +466,7 @@ internal class Endpoint(
                 rest.left()
                 socket.replaced(fact.ticket)
             }
-            is MoveFact.None, is MoveFact.Moved, is MoveFact.Refused, is MoveFact.SecondLost,
+            is MoveFact.None, is MoveFact.Moved, is MoveFact.Refused, is MoveFact.BesideLost,
             is MoveFact.LeftClosed,
             is MoveFact.OnNetwork,
             -> Unit
@@ -473,7 +474,7 @@ internal class Endpoint(
         route.told(fact)
         when (fact) {
             is MoveFact.Promoted -> tookOver(fact.polled, poller, seats)
-            is MoveFact.None, is MoveFact.Moved, is MoveFact.Refused, is MoveFact.SecondLost,
+            is MoveFact.None, is MoveFact.Moved, is MoveFact.Refused, is MoveFact.BesideLost,
             is MoveFact.LeftClosed,
             is MoveFact.OnNetwork,
             -> Unit
@@ -489,12 +490,11 @@ internal class Endpoint(
         when (polled.leaves) {
             PollerAnswer.Taken -> Unit
             is PollerAnswer.Refused ->
-                when (val now = seat.carriage()) {
-                    is Carriage.Draining -> {
-                        seats.readLeft(this, poller)
-                        step(BesideEvent.BesideLost(now.left.ticket), poller, seats)
+                eachLeft {
+                    if (it.held.ticket == polled.left) {
+                        seats.readLeft(this, it, poller)
+                        step(BesideEvent.BesideLost(polled.left), poller, seats)
                     }
-                    is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
                 }
         }
         watched(polled.carries, poller, seats)

@@ -8,7 +8,6 @@ import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
-import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.EchoQuiche
@@ -16,9 +15,8 @@ import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test
@@ -95,7 +93,7 @@ class LoopStopTests {
             name = "stop-test",
             poller = poller,
             clock = VirtualClock(),
-            receive = ReceiveBatch(FixedPool(1) { ReceiveBuffer(it, nativeBytes(1500)) }, BatchLimits(1, 1500)),
+            receive = ReceiveBatch(nativeBytes(1500), BatchLimits(1, 1500)),
             freeOnStop = freeOnStop,
         )
 }
@@ -136,7 +134,7 @@ private class CountingPoller(
 /** A socket whose close counts and throws. */
 private class ThrowingCloseIo(
     private val inner: FakeIo = FakeIo(),
-) : DatagramBatchIo by inner {
+) : EndpointLinks by inner {
     var closes = 0
         private set
 

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -96,6 +97,4 @@ class IngressTests {
     }
 }
 
-private val FROM =
-    com.ditchoom.quic.quiche
-        .PathKey(4, 443, 0L, 0x7F000001L)
+private val FROM = PeerKey.v4(443, 0x7F000001L)

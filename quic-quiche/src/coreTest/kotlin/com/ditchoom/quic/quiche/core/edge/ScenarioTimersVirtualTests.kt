@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.withPort
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,7 +53,7 @@ class ScenarioTimersVirtualTests {
                 if (now - lastOutbound > NAT_FORGETS.inWholeNanoseconds) {
                     pair.unbound += mapping
                     rebinds++
-                    mapping = base.copy(port = base.port + 1000 + rebinds)
+                    mapping = base.withPort(base.port + 1000 + rebinds)
                 }
                 lastOutbound = now
                 mapping

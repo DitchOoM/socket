@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.testing
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.SelectorPoller
-import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -15,11 +14,11 @@ import com.ditchoom.quic.quiche.core.loop.Endpoint
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Route
+import com.ditchoom.quic.quiche.core.loop.SocketRefs
 import com.ditchoom.quic.quiche.core.loop.startLoopThread
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.ready.NativePoller
 import com.ditchoom.quic.quiche.core.ready.PollerOpened
-import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.SendPort
@@ -27,19 +26,18 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
-import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.link.ClientSockets
 import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.NativeLinks
-import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.jdkLinks
 import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.quiche.toInetSocketAddress
-import com.ditchoom.quic.quiche.toPathKey
+import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -64,7 +62,6 @@ internal class LinkEcho(
     private val stamp: LoopClock = MonotonicClock,
 ) {
     private val limits = BatchLimits(maxDatagrams = 64, maxDatagramSize = 1500)
-    private val receiveBuffers = List(limits.maxDatagrams) { ReceiveBuffer(it, nativeBytes(limits.maxDatagramSize)) }
     private val send = SendBatch(nativeBytes(limits.maxDatagrams * limits.maxDatagramSize), limits)
     private val links: NativeLinks =
         when (stack) {
@@ -84,7 +81,7 @@ internal class LinkEcho(
         assertIs<Opened.Link>(
             links.engine.open(
                 specOf(
-                    InetSocketAddress("127.0.0.1", 0).toPathKey(),
+                    InetSocketAddress("127.0.0.1", 0).toPeerKey(),
                     SocketPeer.Unconnected,
                     SocketBuffers.Default,
                     ClientSockets.ConnectedToPeer,
@@ -93,21 +90,18 @@ internal class LinkEcho(
         )
 
     /** Where the echo listens. */
-    val address: InetSocketAddress = opened.local.toPathKey().toInetSocketAddress() ?: throw AssertionError("no local address")
+    val address: InetSocketAddress = opened.local.toInetSocketAddress() ?: throw AssertionError("no local address")
     val sink = RecordingSink()
     private val io =
         LinkedSocket(opened, links, SocketPeer.Unconnected, SocketBuffers.Default, UdpBatching.Newest, links.clients)
-            .io(
-                ReceiveSlab(nativeBytes(limits.maxDatagrams * limits.maxDatagramSize), limits.maxDatagrams, limits.maxDatagramSize),
-                LinkLedger(),
-            ) { }
+            .io(LinkLedger()) { }
     val loop =
         Loop(
             id = 3,
             name = threadName,
             poller = poller,
             clock = MonotonicClock,
-            receive = ReceiveBatch(FixedPool(limits.maxDatagrams) { receiveBuffers[it] }, limits),
+            receive = ReceiveBatch(nativeBytes(limits.maxDatagrams * limits.maxDatagramSize), limits),
             freeOnStop = { },
         )
     private val sendPort = SendPort(io, loop.port, CallerLanes.None, RecordingWork(), loop.counts, loop.callerCounts)
@@ -127,7 +121,7 @@ internal class LinkEcho(
                 // quiche stamps its datagrams on the clock the loop reads, as libquiche does.
                 EchoQuiche(StubQuicheApi(stamp)),
                 CoreTestRules,
-                SendTarget.ServerReply(client.toPathKey(), ReplySource.Undecodable),
+                SendTarget.ServerReply(client.toPeerKey(), ReplySource.Undecodable),
                 TraceCapture.Off,
                 loop,
                 sendPort,
@@ -137,7 +131,7 @@ internal class LinkEcho(
             )
         loop.place(
             Endpoint(
-                SocketRefs(links.watch { io.carryingWaits() }, links.watch { io.secondWaits() }),
+                SocketRefs(links.watch { io.carryingWaits() }) { ticket -> links.watch { io.waitsOf(SocketTicket(ticket)) } },
                 io,
                 sendPort,
                 Route.Fixed(conn, OwnBatch(send), unreadCarried(), unwatchedRest(loop)),

@@ -40,7 +40,7 @@ internal object RetainedMeter {
         ) as String
 
     /** Collects until the heap stops shrinking, lets the loops go idle, then reads. */
-    fun settled(pid: Long = ProcessHandle.current().pid()): Reading {
+    private fun settled(pid: Long): Reading {
         var last = Long.MAX_VALUE
         repeat(8) {
             System.gc()
@@ -65,18 +65,11 @@ internal object RetainedMeter {
     }
 
     /**
-     * [settled] five times, with the least native memory seen. A reading takes the JVM's own C memory off by the JVM's account, which holds no
-     * rounding of the allocator: while the compiler works, that rounding is 0.3 to 20 MB on top of what is ours. It comes and goes; what is
-     * ours and kept is in every reading.
+     * What stays: five readings, and of them the one with the least native memory. A reading takes the JVM's own C memory off by the JVM's
+     * account, which holds no rounding of the allocator: while the compiler works, that rounding is 0.3 to 20 MB on top of what is ours. It comes
+     * and goes; what is ours and kept is in every reading. One reading alone is a moment, so nobody outside gets one.
      */
-    fun settledLeast(): Reading {
-        var least = settled()
-        repeat(4) {
-            val next = settled()
-            if (next.nativeBytes < least.nativeBytes) least = next
-        }
-        return least
-    }
+    fun settledLeast(pid: Long = ProcessHandle.current().pid()): Reading = List(5) { settled(pid) }.minBy { it.nativeBytes }
 
     fun rssKb(pid: Long): Long =
         try {

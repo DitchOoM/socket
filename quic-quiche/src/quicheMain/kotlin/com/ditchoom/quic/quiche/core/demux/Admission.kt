@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Counter
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.pool.Hold
@@ -7,7 +9,6 @@ import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.AcceptRefusal
 import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheAccept
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -17,7 +18,6 @@ import com.ditchoom.quic.quiche.core.conn.ConnAddress
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.life.SpareId
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -141,8 +141,8 @@ internal class Admission(
         cid: CidRead,
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         on: SocketTicket,
     ): Joined {
         val held = backlog.heldOf(cid, from)
@@ -159,8 +159,8 @@ internal class Admission(
         cid: CidRead,
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         on: SocketTicket,
     ) {
         if (full()) return counts.admissionDropped()
@@ -179,7 +179,7 @@ internal class Admission(
         cid: CidRead,
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
+        from: PeerKey,
         on: SocketTicket,
     ) {
         if (mode == DemuxMode.Admitting) return counts.unknownDropped(DropReason.EarlyDataUnclaimed)
@@ -218,8 +218,8 @@ internal class Admission(
         id: ServerId,
         datagram: NativeBytes,
         header: PacketHeader,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         on: SocketTicket,
         scratch: DemuxScratch,
     ): Accepted {
@@ -264,11 +264,11 @@ internal class Admission(
                 is Encoding.Unencodable -> return refused(AcceptRefusal.PeerAddressUnencodable, from)
             }
         val local =
-            when (to) {
-                is ArrivedOn.Unreported -> ConnLocal.Bound(parts.local, parts.localKey)
-                is ArrivedOn.At ->
-                    when (val encoded = hooks.encode(to.local)) {
-                        is Encoding.Encoded -> ConnLocal.Arrived(encoded.sockAddr, to.local)
+            when (to.family) {
+                PeerFamily.Unknown -> ConnLocal.Bound(parts.local, parts.localKey)
+                PeerFamily.V4, PeerFamily.V6 ->
+                    when (val encoded = hooks.encode(to)) {
+                        is Encoding.Encoded -> ConnLocal.Arrived(encoded.sockAddr, to)
                         is Encoding.Unencodable -> {
                             peerAddress.free()
                             return refused(AcceptRefusal.LocalAddressUnencodable, from)
@@ -342,7 +342,7 @@ internal class Admission(
 
     private fun refused(
         why: AcceptRefusal,
-        from: PathKey,
+        from: PeerKey,
     ): Accepted {
         counts.acceptRefused(why, from)
         return Accepted.Refused

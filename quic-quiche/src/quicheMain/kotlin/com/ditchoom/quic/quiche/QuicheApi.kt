@@ -1229,7 +1229,7 @@ internal interface QuicheApi {
     // Reverse of SockAddrUtil's encode. The JNI backend forwards to native helpers in
     // quiche_jni.c (native code knows the platform's sockaddr layout — BSD sin_len,
     // AF_INET6 = 10/30/23); FFM and cinterop read the struct directly. Used to turn the
-    // raw sockaddr quiche fills (sendInfo.from, path-event addresses) into a [PathKey].
+    // raw sockaddr quiche fills (sendInfo.from, path-event addresses) into a [PeerKey].
 
     /** IP version of the sockaddr at native [addr]: 4 (IPv4), 6 (IPv6), or 0 (unknown). */
     fun sockAddrFamily(addr: Long): Int

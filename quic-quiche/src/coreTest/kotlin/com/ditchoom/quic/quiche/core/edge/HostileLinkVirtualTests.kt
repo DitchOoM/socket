@@ -13,7 +13,7 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.testing.ByteSink
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.readEach
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
@@ -132,7 +132,7 @@ class HostileLinkVirtualTests {
                 launch {
                     val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                     assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(SMALL), SendEnd.More))
-                    pair.link.rebind(End.Client, pathKeyOf("127.0.0.1", pair.clientPort() + REBOUND_BY))
+                    pair.link.rebind(End.Client, peerKeyOf("127.0.0.1", pair.clientPort() + REBOUND_BY))
                     assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(SMALL), SendEnd.Finish))
                     assertEquals(ScopedRead.End.PeerFinished, stream.receive.seam.readEach { echoed += it.remaining() })
                     done = true

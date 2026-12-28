@@ -9,6 +9,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
@@ -23,7 +24,6 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -32,7 +32,7 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.serveQuicOnCore
-import com.ditchoom.quic.quiche.toPathKey
+import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.quic.quiche.toTracePath
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
@@ -146,7 +146,7 @@ class CoreCandidateRaceTests {
                     )
                 val race = assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were offered, so this was a race")
                 assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "the blackhole was still handshaking when loopback won")
-                val blackhole = UdpSocket.resolve(Host(BLACKHOLE), Port(listener.port.number)).getOrElse { error("$it") }.toPathKey()
+                val blackhole = UdpSocket.resolve(Host(BLACKHOLE), Port(listener.port.number)).getOrElse { error("$it") }.toPeerKey()
                 val ended = withTimeoutOrNull(ABANDON_BOUND) { while (!endedSendingTo(blackhole)) delay(10) }
                 assertTrue(ended != null, "the abandoned candidate's connection was still open $ABANDON_BOUND after the race")
                 connected.value.close(Shutdown.Immediate)
@@ -157,7 +157,7 @@ class CoreCandidateRaceTests {
      * A client connection that sent to [peer] ended since the test began: this test's own, as the evidence also keeps
      * whatever another test's connection hands it on ending while this one runs.
      */
-    private fun endedSendingTo(peer: PathKey): Boolean {
+    private fun endedSendingTo(peer: PeerKey): Boolean {
         val path = peer.toTracePath()
         return FlightEvidence.kept().any { kept ->
             kept is EndedFlight &&

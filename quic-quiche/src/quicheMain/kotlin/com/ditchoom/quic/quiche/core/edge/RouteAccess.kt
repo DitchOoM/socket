@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.ProbeRefusal
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
@@ -19,7 +19,7 @@ import com.ditchoom.quic.quiche.refusal
  */
 internal fun unresolved(
     reason: RouteProbeFailure,
-    peer: PathKey,
+    peer: PeerKey,
     access: AccessGuard,
     turn: ProbeTurn,
 ): Raised =

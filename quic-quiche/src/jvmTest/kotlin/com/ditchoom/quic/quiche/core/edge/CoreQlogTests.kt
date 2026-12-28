@@ -13,7 +13,7 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.qlogsWritten
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
@@ -205,9 +205,9 @@ class CoreQlogTests {
 
     /** Holds the socket's close until [read] opens, or [HOLD_SECONDS] passed. */
     private class CloseAfter(
-        private val inner: DatagramBatchIo,
+        private val inner: EndpointLinks,
         private val read: CountDownLatch,
-    ) : DatagramBatchIo by inner {
+    ) : EndpointLinks by inner {
         override fun close(): SocketClosed {
             holdingALoopOnPurpose("the socket's close is held on the loop to prove a stop waits for the connection to be freed") {
                 read.await(HOLD_SECONDS, TimeUnit.SECONDS)

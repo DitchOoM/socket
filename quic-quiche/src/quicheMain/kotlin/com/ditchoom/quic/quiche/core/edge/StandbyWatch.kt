@@ -1,11 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.CallerSide
 import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.StandbyLink
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.anyOfItsFamily
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.path.Leave
 import com.ditchoom.quic.quiche.core.path.PathNews
@@ -328,7 +329,7 @@ private fun NetworkId.isWifi(): Boolean =
     }
 
 /** The socket a move onto the standby link binds: any address of [carrying]'s family, on a port of its own. */
-internal fun standbyBind(carrying: PathKey): PathKey = PathKey(carrying.family, 0, 0L, 0L)
+internal fun standbyBind(carrying: PeerKey): PeerKey = carrying.anyOfItsFamily()
 
 /** The network [carried] carries on: its own, or the one the platform [named] while its socket has none yet. */
 internal fun networkOf(

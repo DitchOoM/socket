@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.KeepAlivePolicy
@@ -20,7 +21,6 @@ import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.Urgency
 import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
 import com.ditchoom.quic.quiche.core.edge.CoreConnection
@@ -39,6 +39,7 @@ import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.edge.writeAndFree
 import com.ditchoom.quic.quiche.core.edge.writeFullyFreeing
 import com.ditchoom.quic.quiche.core.observe.DriverCall
+import com.ditchoom.quic.quiche.core.testing.withLo
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.quic.quiche.jvmSimSkips
@@ -278,7 +279,7 @@ class DriverCallReplayTests {
                 val server = pair.accept()
                 launch { runCatching { while (true) echoOne(server) } }
                 transfer(pair, SMALL)
-                pair.natSees = { it.copy(lo = REBOUND_HOST) }
+                pair.natSees = { it.withLo(REBOUND_HOST) }
                 transfer(pair, SMALL)
                 pair.runFor(3.seconds)
             }
@@ -474,7 +475,7 @@ class DriverCallReplayTests {
         /** The bit of a recorded read that says the stream ended with it. */
         const val END_OF_STREAM = 1L shl 32
         const val LARGE = 3_000_000
-        val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+        val ANY = PeerKey.v4(0, 0L)
 
         /** 127.0.0.10. */
         const val REBOUND_HOST = 0x7F00000AL

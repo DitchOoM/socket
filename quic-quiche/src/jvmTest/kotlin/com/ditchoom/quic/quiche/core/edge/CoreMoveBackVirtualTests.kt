@@ -6,17 +6,17 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.replay.conditions.LOCALHOST
@@ -92,13 +92,13 @@ class CoreMoveBackVirtualTests {
             launch { runCatching { while (true) echoOne(serverSide) } }
             var migrated = 0
             val counting = launch { while (true) migrated = migrations(pair) }
-            val serverAt = InetSocketAddress(LOCALHOST, pair.server.port).toPathKey()
+            val serverAt = InetSocketAddress(LOCALHOST, pair.server.port).toPeerKey()
             move(pair)
             pair.runUntil { migrated == 1 }
             val first = pair.clientPort()
             move(pair)
             pair.runUntil { migrated == 2 }
-            late.challenge(serverAt, InetSocketAddress(LOCALHOST, first).toPathKey())
+            late.challenge(serverAt, InetSocketAddress(LOCALHOST, first).toPeerKey())
             var echoed = 0
             launch { echoed = echo(pair) }
             pair.runUntil(within = 5.seconds) { echoed > 0 }
@@ -120,14 +120,14 @@ class CoreMoveBackVirtualTests {
         VirtualPair.with(options, serverApi = late::over) { pair ->
             val serverSide = pair.accept()
             launch { runCatching { while (true) echoOne(serverSide) } }
-            val serverAt = InetSocketAddress(LOCALHOST, pair.server.port).toPathKey()
+            val serverAt = InetSocketAddress(LOCALHOST, pair.server.port).toPeerKey()
             pair.runFor(1.seconds)
             val spare = pair.clientSpareIds()
             for (n in 1..MOVES_CHALLENGED) {
                 val left = pair.clientPort()
                 move(pair)
                 pair.runUntil(within = 5.seconds) { pair.clientPort() != left }
-                late.challenge(serverAt, InetSocketAddress(LOCALHOST, left).toPathKey())
+                late.challenge(serverAt, InetSocketAddress(LOCALHOST, left).toPeerKey())
                 repeat(2) {
                     var echoed = 0
                     launch { echoed = echo(pair) }
@@ -159,8 +159,8 @@ class CoreMoveBackVirtualTests {
 
         /** The server asks for a PATH_CHALLENGE toward [peer] from [local]. */
         fun challenge(
-            local: PathKey,
-            peer: PathKey,
+            local: PeerKey,
+            peer: PeerKey,
         ) {
             val from = local.encodeToNative(BufferFactory.Default)
             val to = peer.encodeToNative(BufferFactory.Default)
@@ -229,6 +229,6 @@ class CoreMoveBackVirtualTests {
         const val MOVES_CHALLENGED = 9
 
         /** What the pair's socket is asked to bind to; it picks the port itself. */
-        val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+        val ANY = PeerKey.v4(0, 0L)
     }
 }

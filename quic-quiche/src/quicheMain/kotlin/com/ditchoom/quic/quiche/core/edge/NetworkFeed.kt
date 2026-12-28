@@ -3,12 +3,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.IpAddress
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
@@ -24,7 +24,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.sameNetwork
 import com.ditchoom.quic.quiche.hostLiteral
-import com.ditchoom.quic.quiche.pathKeyAt
+import com.ditchoom.quic.quiche.peerKeyAt
 import com.ditchoom.transport.network.defaultRouteOf
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +50,7 @@ internal interface FeedTarget {
 
     /** A move to [bind]'s address, on [network] if known, wanted at a reading that named [named], as [need] says. */
     fun migrate(
-        bind: PathKey,
+        bind: PeerKey,
         prior: RttPrior,
         network: NetworkId,
         named: NetworkId,
@@ -69,14 +69,14 @@ internal interface FeedTarget {
      * of a port of its own at [bind]'s address, on [network], and keeps the socket it has until that one carries.
      */
     fun reopen(
-        bind: PathKey,
+        bind: PeerKey,
         prior: RttPrior,
         network: NetworkId,
     )
 
     /** A fresh port on [bind]'s address for a silent path, on [network], pinned as [pin] says; [next] at the next rung. */
     fun rebind(
-        bind: PathKey,
+        bind: PeerKey,
         prior: RttPrior,
         network: NetworkId,
         pin: SocketPin,
@@ -89,7 +89,7 @@ internal interface FeedTarget {
      */
     fun stays(
         ticket: SocketTicket,
-        bind: PathKey,
+        bind: PeerKey,
         prior: RttPrior,
         network: NetworkId,
         named: NetworkId,
@@ -131,7 +131,7 @@ internal class ClientFeed(
 
     // The feed only rides owned sockets, so the answer is always Asked; a lent ride has no feed.
     override fun migrate(
-        bind: PathKey,
+        bind: PeerKey,
         prior: RttPrior,
         network: NetworkId,
         named: NetworkId,
@@ -147,21 +147,21 @@ internal class ClientFeed(
     ) = parts.rehome(ticket, network, telling)
 
     override fun reopen(
-        bind: PathKey,
+        bind: PeerKey,
         prior: RttPrior,
         network: NetworkId,
     ) = parts.reopen(bind, prior, network)
 
     override fun stays(
         ticket: SocketTicket,
-        bind: PathKey,
+        bind: PeerKey,
         prior: RttPrior,
         network: NetworkId,
         named: NetworkId,
     ) = parts.stays(ticket, bind, prior, network, named)
 
     override fun rebind(
-        bind: PathKey,
+        bind: PeerKey,
         prior: RttPrior,
         network: NetworkId,
         pin: SocketPin,
@@ -209,7 +209,7 @@ internal fun CoroutineScope.feedNetwork(
     opened: Heard,
     context: CoroutineContext = setupLane,
     timer: FeedTimer,
-    bindKey: suspend (String) -> PathKey = ::hostBindKey,
+    bindKey: suspend (String) -> PeerKey = ::hostBindKey,
 ): Job {
     // What the monitor said from the socket's opening on is news, also where it says now what it said then, for it may stand for an address
     // that changed; unless its links have the socket's address on the network it names: there is nothing to ask then. A first reading that
@@ -404,4 +404,4 @@ internal fun NetworkMonitor.heardSoFar(): Heard {
 internal fun NetworkMonitor.reading(): MonitorReading = MonitorReading(state.value, linkAddresses.value)
 
 /** The key of the address [host], for a bind that names no port. */
-internal suspend fun hostBindKey(host: String): PathKey = IpAddress(host).pathKeyAt(0)
+internal suspend fun hostBindKey(host: String): PeerKey = IpAddress(host).peerKeyAt(0)

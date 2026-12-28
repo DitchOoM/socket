@@ -71,6 +71,8 @@ jobs:
             .github/scripts/release-entropy-guard.py
             .github/scripts/release-entropy-lookup.py
             .github/scripts/release-promote.sh
+            scripts/BaselineProfileClassesCheck.java
+            benchmarks/android-app/baseline-profile-modules.txt
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -79,6 +81,15 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
+          path: /tmp/maven-repo
+
+      # The AARs that carry their baseline profile (baseline-profile.yaml), laid over the ones the build made without it: the same paths, so
+      # each file is replaced. A promoted bundle (below) was staged with them already.
+      - name: Download the AARs with their baseline profile
+        if: ${{ inputs.promote-run-id == '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: maven-local-profile
           path: /tmp/maven-repo
 
       # Promotion: no rebuild. The bytes signed below are the ones a dry run validated; they are checked against
@@ -109,6 +120,11 @@ jobs:
           set -euo pipefail
           bash .github/scripts/release-promote.sh verify-manifest /tmp/promote-manifest/manifest.json "$VERSION" "$ALPHA" "$GITHUB_SHA"
           bash .github/scripts/release-promote.sh verify-files /tmp/promote-manifest/manifest.json /tmp/maven-repo
+
+      # A release without a profile never reaches the signing below: every module of benchmarks/android-app/baseline-profile-modules.txt has an
+      # AAR with one that names classes of that AAR. The runner's own java runs the check (a source file, no build).
+      - name: Every AAR that has to carry a baseline profile carries one
+        run: java scripts/BaselineProfileClassesCheck.java --repo /tmp/maven-repo --modules benchmarks/android-app/baseline-profile-modules.txt
 
       - name: Clean local metadata
         run: |

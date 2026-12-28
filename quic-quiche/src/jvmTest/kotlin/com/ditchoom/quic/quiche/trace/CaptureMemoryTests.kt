@@ -10,10 +10,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.conn.Qlog
 import com.ditchoom.quic.quiche.core.conn.QlogWay
@@ -57,7 +57,7 @@ import kotlin.time.Duration.Companion.seconds
  * freed after the last; and what is lost of it, or still in it as the process ends, is told.
  */
 class CaptureMemoryTests {
-    private val peer = PathKey(4, 1, 0L, 1L)
+    private val peer = PeerKey.v4(1, 1L)
 
     private fun event(n: Int) = TraceEvent.Error(n.toLong().nanoseconds, "test.Event", "event-$n")
 

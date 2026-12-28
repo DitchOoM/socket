@@ -8,10 +8,10 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveAsk
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -81,7 +81,7 @@ class CoreLentPeerTests {
                 )
                 assertTrue(eventually { lent.lentDrops(LentDrop.Foreign) == 1L }, "the stranger's datagram was counted")
                 assertSharedPortEchoes(lent.connection.public(), 0)
-                val asked = lent.parts.migrate(PathKey(4, 0, 0L, 0x7F000001L), RttPrior.CONFIGURED, NetworkId.Unidentified)
+                val asked = lent.parts.migrate(PeerKey.v4(0, 0x7F000001L), RttPrior.CONFIGURED, NetworkId.Unidentified)
                 assertEquals<MoveRefusal>(MoveRefusal.SocketLent, assertIs<MoveAsk.Refused>(asked).why)
                 lent.connection.closeNow(QuicError.NoError)
             } finally {

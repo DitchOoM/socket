@@ -17,7 +17,7 @@ import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.loadQuicheApi
@@ -81,7 +81,7 @@ internal suspend fun pinnedConnect(
     radios: RadioSource,
     loops: LoopSet,
     network: suspend () -> NetworkMonitor = { NetworkMonitor.shared() },
-    wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    wrapIo: (EndpointLinks) -> EndpointLinks = { it },
 ): CoreClient =
     onIo {
         coreConnect(

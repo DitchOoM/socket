@@ -1,17 +1,16 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -79,15 +78,15 @@ internal class Stateless(
     val tokens: Tokens,
     private val random: SystemEntropy,
     private val resets: ResetTokens,
-    private val bound: PathKey,
+    private val bound: PeerKey,
     private val counts: ServerCounts,
 ) {
     /** Answers the unsupported-version Initial at [datagram], read into [header], with a Version Negotiation at [now]. */
     fun negotiate(
         header: PacketHeader,
         datagram: NativeBytes,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         on: SocketTicket,
         out: SendBatch,
         now: Nanos,
@@ -115,8 +114,8 @@ internal class Stateless(
     fun refuse(
         header: PacketHeader,
         datagram: NativeBytes,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         on: SocketTicket,
         out: SendBatch,
         now: Nanos,
@@ -148,8 +147,8 @@ internal class Stateless(
     fun reset(
         header: PacketHeader,
         length: Int,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         on: SocketTicket,
         out: SendBatch,
         now: Nanos,
@@ -181,8 +180,8 @@ internal class Stateless(
         header: PacketHeader,
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         on: SocketTicket,
         scratch: DemuxScratch,
         now: Nanos,
@@ -216,8 +215,8 @@ internal class Stateless(
         tokens: Tokens.Of,
         header: PacketHeader,
         datagram: NativeBytes,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         on: SocketTicket,
         scratch: DemuxScratch,
         now: Nanos,
@@ -252,8 +251,8 @@ internal class Stateless(
         tokens: AddressTokens,
         header: PacketHeader,
         datagram: NativeBytes,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         on: SocketTicket,
         scratch: DemuxScratch,
         now: Nanos,
@@ -290,7 +289,7 @@ internal class Stateless(
     fun accepted(
         handle: QuicheConn,
         how: Admit,
-        from: PathKey,
+        from: PeerKey,
         scratch: DemuxScratch,
         now: Nanos,
     ) {

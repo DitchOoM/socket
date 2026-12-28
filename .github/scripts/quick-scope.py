@@ -18,7 +18,7 @@ RULES = (
     ("published native code", r"^(udp-natives|tcp-natives|quic-quiche-natives)/|/src/(jni|nativeInterop|qnetMain)/|^quic-quiche/(cargo|libs)/"),
     ("Apple code", r"/src/\w*([aA]pple|ios|macos|tvos|watchos|[nN]ative|posix)\w*/|^src/\w*([aA]pple|ios|macos|tvos|watchos|[nN]ative|posix)\w*/"),
     ("resources that ship", r"/src/\w+Main/resources/|^src/\w+Main/resources/"),
-    ("a check of the published artifacts", r"^scripts/(LinkCheck|JarModulesCheck|ResourceClashCheck|AarMetadataCheck)\.java$"),
+    ("a check of the published artifacts", r"^scripts/(LinkCheck|JarModulesCheck|ResourceClashCheck|AarMetadataCheck|BaselineProfileClassesCheck|BaselineProfileApply)\.java$"),
 )
 
 

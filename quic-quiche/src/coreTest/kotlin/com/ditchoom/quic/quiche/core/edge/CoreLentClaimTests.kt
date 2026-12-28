@@ -13,6 +13,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
@@ -20,21 +22,24 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
-import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
+import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.serveQuicOnCore
-import com.ditchoom.quic.quiche.toPathKey
+import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -101,15 +106,15 @@ class CoreLentClaimTests {
             val loops = LoopSet(1, clock = realClock, stack = testNetStack)
             try {
                 val lent = lentChannelOf(shared.quic)
-                val peers = onePeerOn(lent, sender.localAddress, sender.localAddress.toPathKey())
+                val peers = onePeerOn(lent, sender.localAddress, sender.localAddress.toPeerKey())
                 // The io a setup made, and a raise right after: nobody closes it; the connect gives its claim back.
                 StackSocket
                     .Lent(
                         lent,
                         peers,
-                        shared.localAddress.toPathKey(),
+                        shared.localAddress.toPeerKey(),
                         BufferPool.io,
-                    ).ioOf(SocketRole.Client(SlabSource(BatchLimits(1, 1500), BufferPool.io), LinkLedger())) { }
+                    ).ioOf(LinkLedger()) { }
                 lent.claim.entryFailed()
                 sender.send(shared.localAddress, quicShaped())
                 val got = assertIs<CopiedReceive.Received>(withTimeout(LENT_WAIT) { shared.quic.receiveCopied() })
@@ -123,6 +128,57 @@ class CoreLentClaimTests {
             }
         }
 
+    /**
+     * What a lent client hears is its peer's, by the one key quiche knows the peer by, whatever key the arriving address itself would make
+     * (an IPv6 one can name its zone where the key holds an index).
+     */
+    @Test
+    fun aLentClientReportsItsPeersOwnKeyWhateverFormTheAddressArrivedIn() =
+        recordedBlocking {
+            val shared =
+                UdpSocket
+                    .bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
+                    .shareQuic(this)
+            val sender = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
+            val news = Channel<Unit>(Channel.CONFLATED)
+            val known = PeerKey.v6(sender.localAddress.port.number, 0L, 1L, scope = 7)
+            val lent = lentChannelOf(shared.quic)
+            val io =
+                StackSocket
+                    .Lent(lent, onePeerOn(lent, sender.localAddress, known), shared.localAddress.toPeerKey(), BufferPool.io)
+                    .ioOf(LinkLedger()) { news.trySend(Unit) }
+                    .io
+            try {
+                io.placed()
+                sender.send(shared.localAddress, quicShaped())
+                val batch = ReceiveBatch(nativeBytes(BATCH * DATAGRAM), BatchLimits(BATCH, DATAGRAM))
+                withTimeout(LENT_WAIT) {
+                    while (io.receive(SocketTicket.FIRST, batch) is ReceiveResult.Empty) news.receive()
+                }
+                assertEquals(1, batch.count)
+                assertEquals(QUIC_SHAPED, batch.lengthAt(0))
+                assertEquals(known, batch.fromAt(0))
+                batch.release()
+            } finally {
+                io.close()
+                sender.close()
+                shared.close()
+            }
+        }
+
+    /** A lent server makes no address object for a sender, so the bits it reads must be the key every other way makes of that address. */
+    @Test
+    fun aSendersBitsAreTheKeyItsAddressMakes() {
+        val batch = ReceiveBatch(nativeBytes(DATAGRAM), BatchLimits(1, DATAGRAM))
+        for (text in listOf("127.0.0.1", "192.0.2.1", "::1", "::ffff:192.0.2.1", "fe80::1%7", "fe80::1%none-such", "2001:db8::1")) {
+            val address = SocketAddress(IpAddress(text), Port(4433))
+            batch.fill(0, 0, 1)
+            batch.cameFrom(0, address)
+            assertEquals(address.toPeerKey(), batch.fromAt(0), text)
+            batch.release()
+        }
+    }
+
     private fun quicShaped() =
         BufferFactory.deterministic().allocate(QUIC_SHAPED.bytes).apply {
             // A short header's first byte: QUIC in RFC 9443's table.
@@ -133,5 +189,7 @@ class CoreLentClaimTests {
 
     private companion object {
         const val QUIC_SHAPED = 40
+        const val BATCH = 4
+        const val DATAGRAM = 1500
     }
 }

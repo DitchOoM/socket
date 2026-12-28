@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.MigrateOutcome
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
@@ -19,7 +19,7 @@ import com.ditchoom.quic.quiche.core.observe.DriverCall
 import com.ditchoom.quic.quiche.core.observe.MORE_PATHS
 import com.ditchoom.quic.quiche.core.observe.RECORDING_EDITION
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.decodePathKey
+import com.ditchoom.quic.quiche.decodePeerKey
 import com.ditchoom.quic.quiche.trace.TraceCapture
 
 /**
@@ -32,7 +32,7 @@ import com.ditchoom.quic.quiche.trace.TraceCapture
 internal class RecordedCalls(
     private val api: QuicheApi,
     private val role: QuicRole,
-    first: PathKey,
+    first: PeerKey,
     private val actions: DriverActions,
     private val clock: LoopClock,
 ) : QuicheApi by api {
@@ -47,7 +47,7 @@ internal class RecordedCalls(
     private var skipped = 0L
 
     private fun numberOf(address: Long): Int =
-        when (val path = paths.of(api.decodePathKey(address))) {
+        when (val path = paths.of(api.decodePeerKey(address))) {
             is PathNumber.Its -> path.value
             is PathNumber.Shared -> {
                 if (claim == Claim.Holds) endClaim()
@@ -314,7 +314,7 @@ internal inline fun QuicheConnRef.recordedAround(
             is TraceCapture.On -> {
                 flight.actions.call(DriverCall.Edition, clock.now().value, 0, RECORDING_EDITION, 0L)
                 flight.actions.call(DriverCall.FirstRtt, clock.now().value, 0, handshake.priorNanos(), handshake.ceilingNanos())
-                QuicheConnRef(RecordedCalls(api, role, api.decodePathKey(address.changing(role)), flight.actions, clock), handle)
+                QuicheConnRef(RecordedCalls(api, role, api.decodePeerKey(address.changing(role)), flight.actions, clock), handle)
             }
         },
         flight,

@@ -171,7 +171,7 @@ owned com/ditchoom/quic/quiche/core/edge/IdleRead close
 owned com/ditchoom/quic/quiche/core/edge/IncomingQueues close
 owned com/ditchoom/quic/quiche/core/edge/LaneHand close
 owned com/ditchoom/quic/quiche/core/edge/LentBytes giveBack
-owned com/ditchoom/quic/quiche/core/edge/LentIo close
+owned com/ditchoom/quic/quiche/core/edge/LentLink close
 owned com/ditchoom/quic/quiche/core/edge/LentPump close
 owned com/ditchoom/quic/quiche/core/edge/LentRing leave
 owned com/ditchoom/quic/quiche/core/edge/ReadHoldCell leave
@@ -198,10 +198,10 @@ owned com/ditchoom/quic/quiche/core/stream/EarlyReplay drop release
 owned com/ditchoom/quic/quiche/core/stream/Replayed drop
 owned com/ditchoom/quic/quiche/core/stream/StreamDrain drop
 owned com/ditchoom/quic/quiche/core/time/LoopPin release
-owned com/ditchoom/quic/quiche/core/udp/DatagramBatchIo close
+owned com/ditchoom/quic/quiche/core/udp/EndpointLinks close
 owned com/ditchoom/quic/quiche/core/udp/ReceiveBatch release
 owned com/ditchoom/quic/quiche/link/Held close
-owned com/ditchoom/quic/quiche/link/LinkBatchIo close
+owned com/ditchoom/quic/quiche/link/HeldLinks close
 owned com/ditchoom/quic/trace/QlogDirectory close
 owned com/ditchoom/quic/trace/QlogRecord close
 owned com/ditchoom/quic/trust/PeerCertificate close

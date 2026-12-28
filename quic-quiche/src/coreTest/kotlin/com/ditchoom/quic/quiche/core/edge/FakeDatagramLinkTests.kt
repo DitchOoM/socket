@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.testkit.fault.FaultSchedule
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,7 +12,7 @@ import kotlin.time.Duration.Companion.milliseconds
 /** What the shared hostile link does to a datagram, with no connection on it: each impairment alone, on a clock the test moves. */
 class FakeDatagramLinkTests {
     private var now = 0L
-    private val client = PathKey(4, 5000, 0L, 0x7F000001L)
+    private val client = PeerKey.v4(5000, 0x7F000001L)
 
     private fun link(seed: Long = 1L) = FakeDatagramLink({ now }, seed)
 
@@ -153,7 +153,7 @@ class FakeDatagramLinkTests {
     fun aRebindingChangesTheSourceTheOtherEndSeesFromThenOn() {
         val link = link()
         link.sendNumbered(1)
-        val moved = PathKey(4, 6000, 0L, 0x7F000001L)
+        val moved = PeerKey.v4(6000, 0x7F000001L)
         link.rebind(End.Client, moved)
         link.sendNumbered(1)
         link.unbind(End.Client)
@@ -192,7 +192,7 @@ class FakeDatagramLinkTests {
 /** The link's fault vocabulary is the testkit's: corruption, which the old link had no word for, and a blackhole. */
 class FakeDatagramLinkFaultTests {
     private var now = 0L
-    private val client = PathKey(4, 5000, 0L, 0x7F000001L)
+    private val client = PeerKey.v4(5000, 0x7F000001L)
 
     @Test
     fun aCorruptedDatagramArrivesWithTheByteFlippedAndTheOriginalIsUntouched() {

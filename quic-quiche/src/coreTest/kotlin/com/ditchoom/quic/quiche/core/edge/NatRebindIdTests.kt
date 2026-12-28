@@ -5,6 +5,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
+import com.ditchoom.quic.quiche.core.testing.withLo
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import kotlin.concurrent.Volatile
 import kotlin.test.Test
@@ -31,7 +32,7 @@ class NatRebindIdTests {
                 fun free(): Long = server.spareIds() + pair.clientScidsLeft()
                 val before = free()
                 repeat(REBINDS) { n ->
-                    pair.natSees = { key -> key.copy(lo = REBOUND_HOST + n) }
+                    pair.natSees = { key -> key.withLo(REBOUND_HOST + n) }
                     pair.runFor(5.seconds)
                     assertIs<EdgeEnd.Open>(pair.client.connection.end(), "rebind $n ended the connection")
                 }
@@ -54,7 +55,7 @@ class NatRebindIdTests {
                 assertEquals(0L, pair.clientScidsLeft(), "the client holds ids it may issue and has not, before any rebind")
                 val spare = server.spareIds()
                 repeat(REBINDS) { n ->
-                    pair.natSees = { key -> key.copy(lo = REBOUND_HOST + n) }
+                    pair.natSees = { key -> key.withLo(REBOUND_HOST + n) }
                     pair.runFor(5.seconds)
                 }
                 assertEquals(spare, server.spareIds(), "the client left the ids the server retired unreplaced")
@@ -74,7 +75,7 @@ class NatRebindIdTests {
             try {
                 pair.runFor(5.seconds)
                 repeat(REBINDS) { n ->
-                    pair.natSees = { key -> key.copy(lo = REBOUND_HOST + n) }
+                    pair.natSees = { key -> key.withLo(REBOUND_HOST + n) }
                     pair.runFor(5.seconds)
                 }
                 val before = run.carried.ticket

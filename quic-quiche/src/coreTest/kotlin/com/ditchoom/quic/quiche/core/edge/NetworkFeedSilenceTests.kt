@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
@@ -229,8 +229,8 @@ class NetworkFeedSilenceTests {
     ) : FeedTarget {
         override val news = PathNewsCell()
         override val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, WIFI_KEY, openedOn))
-        val rebinds = ArrayList<PathKey>()
-        val migrates = ArrayList<PathKey>()
+        val rebinds = ArrayList<PeerKey>()
+        val migrates = ArrayList<PeerKey>()
         var rehomes = 0
         var stays = 0
         var reopens = 0
@@ -241,7 +241,7 @@ class NetworkFeedSilenceTests {
         }
 
         override fun migrate(
-            bind: PathKey,
+            bind: PeerKey,
             prior: RttPrior,
             network: NetworkId,
             named: NetworkId,
@@ -252,7 +252,7 @@ class NetworkFeedSilenceTests {
 
         override fun stays(
             ticket: SocketTicket,
-            bind: PathKey,
+            bind: PeerKey,
             prior: RttPrior,
             network: NetworkId,
             named: NetworkId,
@@ -269,7 +269,7 @@ class NetworkFeedSilenceTests {
         }
 
         override fun reopen(
-            bind: PathKey,
+            bind: PeerKey,
             prior: RttPrior,
             network: NetworkId,
         ) {
@@ -277,7 +277,7 @@ class NetworkFeedSilenceTests {
         }
 
         override fun rebind(
-            bind: PathKey,
+            bind: PeerKey,
             prior: RttPrior,
             network: NetworkId,
             pin: SocketPin,
@@ -331,7 +331,7 @@ class NetworkFeedSilenceTests {
         val WIFI = NetworkId.Link(NetworkKind.Wifi, 1L)
         val WIFI_AFTER = NetworkId.Link(NetworkKind.Wifi, 3L)
         val CELLULAR = NetworkId.Link(NetworkKind.Cellular, 2L)
-        val WIFI_KEY = PathKey(4, 0, 0L, 0xC000020AL)
-        val CELLULAR_KEY = PathKey(4, 0, 0L, 0xC6336414L)
+        val WIFI_KEY = PeerKey.v4(0, 0xC000020AL)
+        val CELLULAR_KEY = PeerKey.v4(0, 0xC6336414L)
     }
 }

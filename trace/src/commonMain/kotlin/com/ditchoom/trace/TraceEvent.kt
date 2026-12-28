@@ -15,10 +15,9 @@ import kotlin.time.Duration
 import com.ditchoom.transport.Liveness as TransportLiveness
 
 /**
- * A network path's identity as it appears in a trace — the neutral projection of the quiche-side
- * `PathKey` (family / port / raw address bits). Defined here in the transport-neutral `:testkit`
- * so the trace model stays free of the quiche backend: the recorder maps `PathKey → TracePath` at its
- * `UdpChannel` choke point, one module downstream. Byte order of [hi]/[lo] is unspecified (a path is only ever
+ * A network path's identity as it appears in a trace — the neutral projection of `:io`'s
+ * `PeerKey` (family / port / raw address bits). Defined here so the trace model depends on no transport: the
+ * recorder maps `PeerKey → TracePath`, one module downstream. Byte order of [hi]/[lo] is unspecified (a path is only ever
  * compared, never reconstructed), mirroring the source type.
  */
 @Value

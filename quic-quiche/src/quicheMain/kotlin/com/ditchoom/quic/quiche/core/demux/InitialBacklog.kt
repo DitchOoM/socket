@@ -1,8 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.LoopOnly
-import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
@@ -36,7 +35,7 @@ private class Chunk(
     private val slots = Array(InitialBacklog.SLOTS_PER_CHUNK) { bytes.window(it * InitialBacklog.SLOT_BYTES, InitialBacklog.SLOT_BYTES) }
     private val lengths = IntArray(InitialBacklog.SLOTS_PER_CHUNK)
     private val froms = Array(InitialBacklog.SLOTS_PER_CHUNK) { EMPTY }
-    private val tos = Array<ArrivedOn>(InitialBacklog.SLOTS_PER_CHUNK) { ArrivedOn.Unreported }
+    private val tos = Array(InitialBacklog.SLOTS_PER_CHUNK) { EMPTY }
     private val ons = IntArray(InitialBacklog.SLOTS_PER_CHUNK)
 
     // Each held Initial's destination id, as [CidRead] holds one.
@@ -54,7 +53,7 @@ private class Chunk(
     /** How many of the Initials held here name [cid] and came [from]. */
     fun heldOf(
         cid: CidRead,
-        from: PathKey,
+        from: PeerKey,
     ): Int {
         var count = 0
         for (i in read until written) if (isOf(i, cid, from)) count++
@@ -64,7 +63,7 @@ private class Chunk(
     /** Withdraws the waiting Initials here that name [cid] and came [from]; answers how many. */
     fun withdraw(
         cid: CidRead,
-        from: PathKey,
+        from: PeerKey,
     ): Int {
         var count = 0
         for (i in read until written) {
@@ -79,7 +78,7 @@ private class Chunk(
     private fun isOf(
         slot: Int,
         cid: CidRead,
-        from: PathKey,
+        from: PeerKey,
     ): Boolean = hashes[slot] == cid.hash && standings[slot] == Standing.Waiting && names(slot, cid) && froms[slot] == from
 
     private fun names(
@@ -95,8 +94,8 @@ private class Chunk(
         cid: CidRead,
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         on: SocketTicket,
     ) {
         slots[written].copyFrom(datagram, 0, 0, length)
@@ -117,16 +116,16 @@ private class Chunk(
 
     fun oldestLength(): Int = lengths[read]
 
-    fun oldestFrom(): PathKey = froms[read]
+    fun oldestFrom(): PeerKey = froms[read]
 
-    fun oldestTo(): ArrivedOn = tos[read]
+    fun oldestTo(): PeerKey = tos[read]
 
     fun oldestOn(): SocketTicket = SocketTicket(ons[read])
 
     /** Drops the oldest datagram; answers whether the chunk is empty, and then starts it over. */
     fun dropOldest(): Emptied {
         froms[read] = EMPTY
-        tos[read] = ArrivedOn.Unreported
+        tos[read] = EMPTY
         read++
         if (read < written) return Emptied.No
         read = 0
@@ -177,7 +176,7 @@ internal class InitialBacklog(
     /** How many of the waiting Initials name [cid] and came [from]: the copies and the other parts of one client's first flight. */
     fun heldOf(
         cid: CidRead,
-        from: PathKey,
+        from: PeerKey,
     ): Int {
         if (named[counterOf(cid.hash)] == 0) return 0
         var count = 0
@@ -188,7 +187,7 @@ internal class InitialBacklog(
     /** The client at [from] left the id [cid]: the Initials held that name it start nothing, and hold their slots until their turn. */
     fun withdraw(
         cid: CidRead,
-        from: PathKey,
+        from: PeerKey,
     ) {
         val counter = counterOf(cid.hash)
         if (named[counter] == 0) return
@@ -205,8 +204,8 @@ internal class InitialBacklog(
         cid: CidRead,
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         on: SocketTicket,
     ): Held {
         if (size == capacity || length > SLOT_BYTES || tail() == Tail.Full) return Held.Full
@@ -223,9 +222,9 @@ internal class InitialBacklog(
 
     fun oldestStanding(): Standing = filling[0].oldestStanding()
 
-    fun oldestFrom(): PathKey = filling[0].oldestFrom()
+    fun oldestFrom(): PeerKey = filling[0].oldestFrom()
 
-    fun oldestTo(): ArrivedOn = filling[0].oldestTo()
+    fun oldestTo(): PeerKey = filling[0].oldestTo()
 
     fun oldestOn(): SocketTicket = filling[0].oldestOn()
 
@@ -281,4 +280,4 @@ internal class InitialBacklog(
 }
 
 /** What an empty slot holds instead of a sender; never read. */
-private val EMPTY = PathKey(family = 0, port = 0, hi = 0L, lo = 0L)
+private val EMPTY = PeerKey.Unknown

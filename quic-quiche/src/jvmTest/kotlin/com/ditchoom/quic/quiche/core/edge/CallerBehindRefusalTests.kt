@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -11,10 +12,9 @@ import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -102,8 +102,8 @@ class CallerBehindRefusalTests {
  * refusal until that retry is let through.
  */
 private class RefusingLoopSend(
-    private val real: DatagramBatchIo,
-) : DatagramBatchIo by real {
+    private val real: EndpointLinks,
+) : EndpointLinks by real {
     val retrying = CountDownLatch(1)
     val release = CountDownLatch(1)
     val overtaking = AtomicInteger()
@@ -111,13 +111,13 @@ private class RefusingLoopSend(
 
     fun refuseNextLoopSend() = phase.set(ARMED)
 
-    override fun send(batch: SendBatch): SendBatchResult {
+    override fun send(batch: SendBatch): BatchSent {
         if (!Thread.currentThread().name.startsWith(LOOP_THREAD)) {
             if (phase.get() >= REFUSED) overtaking.incrementAndGet()
             return real.send(batch)
         }
         if (batch.pending == 0) return real.send(batch)
-        if (phase.compareAndSet(ARMED, REFUSED)) return SendBatchResult.Partial(0, UdpError.WouldBlock)
+        if (phase.compareAndSet(ARMED, REFUSED)) return BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock)
         if (!phase.compareAndSet(REFUSED, HOLDING)) return real.send(batch)
         retrying.countDown()
         holdingALoopOnPurpose("the loop is held on purpose to force the order the test proves") { release.await(10, TimeUnit.SECONDS) }

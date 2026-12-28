@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.SleepPlan
@@ -17,14 +18,13 @@ import com.ditchoom.quic.quiche.core.testing.RecordingWork
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.batchWith
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.core.testing.unnamedRefusal
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -53,7 +53,8 @@ class SendPortTests {
     private val clock = VirtualClock()
     private val flight = FlightRing(64)
     private val socket = SendPort(io, port, lanes, died, loopCounts, callerCounts)
-    private val unnamed = UdpError.Unnamed(Thrown(IllegalStateException()))
+    private val platformError = IllegalStateException()
+    private val unnamed = unnamedRefusal(platformError)
 
     private fun deadFault(): SocketFault = assertIs<SocketHealth.Dead>(socket.health()).fault
 
@@ -69,11 +70,70 @@ class SendPortTests {
     @Test
     fun aFullSocketKeepsTheRestAndAsksForWritability() {
         val batch = batchWith(4)
-        io.onSend = { SendBatchResult.Partial(1, UdpError.WouldBlock) }
+        io.onSend = { BatchSent.UpTo(1, DatagramRefusal.NotNow.WouldBlock) }
         assertEquals(Flushed.Full, socket.flush(batch, flight, clock.at))
         assertEquals(3, batch.pending)
         assertEquals(1L, loopCounts.datagramsOut)
         assertIs<SocketHealth.Live>(socket.health())
+    }
+
+    /** The system answers a send with "port unreachable" for a datagram sent before, and does not send the one it was given. */
+    @Test
+    fun aDatagramRefusedForAnEarlierOneIsSentOnceMore() {
+        val offered = ArrayList<Int>()
+        io.onSend = { pending ->
+            offered += pending
+            if (offered.size == 1) BatchSent.UpTo(1, DatagramRefusal.PeerRefusal.Unreachable.Port) else BatchSent.All
+        }
+        val batch = batchWith(3)
+        assertEquals(Flushed.Sent, socket.flush(batch, flight, clock.at))
+        assertEquals(listOf(3, 2), offered, "the refused datagram and the one behind it")
+        assertEquals(3L, loopCounts.datagramsOut)
+        assertEquals(RefusalNews.None, socket.ledger.takeNews())
+    }
+
+    @Test
+    fun aProtocolRefusalIsForAnEarlierDatagramToo() {
+        var calls = 0
+        io.onSend = { if (calls++ == 0) BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.Unreachable.Protocol) else BatchSent.All }
+        assertEquals(Flushed.Sent, socket.flush(batchWith(1), flight, clock.at))
+        assertEquals(1L, loopCounts.datagramsOut)
+    }
+
+    /** Each datagram is offered twice at most, however long the answers go on: refused again, it is dropped and the next has its own two. */
+    @Test
+    fun aDatagramRefusedTwiceIsDropped() {
+        val offered = ArrayList<Int>()
+        io.onSend = { pending ->
+            offered += pending
+            BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.Unreachable.Port)
+        }
+        val batch = batchWith(2)
+        assertEquals(Flushed.Sent, socket.flush(batch, flight, clock.at))
+        assertEquals(listOf(2, 2, 1, 1), offered)
+        assertEquals(0, batch.pending)
+        assertEquals(RefusalNews.Due, socket.ledger.takeNews(), "nothing was ever taken")
+        socket.flush(batchWith(1), flight, clock.at)
+        assertEquals(6, offered.size, "a slot of the batch that is filled again starts anew")
+    }
+
+    /** What is offered again and meets a full socket waits, and has had its second chance when there is room. */
+    @Test
+    fun aSecondOfferThatMeetsAFullSocketIsNotAThird() {
+        var calls = 0
+        val answers =
+            listOf(
+                BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.Unreachable.Port),
+                BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock),
+                BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.Unreachable.Port),
+            )
+        io.onSend = { answers[calls++] }
+        val batch = batchWith(1)
+        assertEquals(Flushed.Full, socket.flush(batch, flight, clock.at))
+        assertEquals(1, batch.pending)
+        assertEquals(Flushed.Sent, socket.flush(batch, flight, clock.at))
+        assertEquals(0, batch.pending)
+        assertEquals(3, calls)
     }
 
     @Test
@@ -83,10 +143,10 @@ class SendPortTests {
         io.onSend = { pending ->
             if (first) {
                 first = false
-                SendBatchResult.Partial(1, UdpError.PortUnreachable)
+                BatchSent.UpTo(1, DatagramRefusal.PeerRefusal.Unreachable.Host)
             } else {
                 assertEquals(1, pending)
-                SendBatchResult.AllTaken
+                BatchSent.All
             }
         }
         assertEquals(Flushed.Sent, socket.flush(batch, flight, clock.at))
@@ -107,11 +167,11 @@ class SendPortTests {
             calls++
             // The 1st datagram goes, the 2nd and 3rd are refused for memory, the last two go.
             when (calls) {
-                1 -> SendBatchResult.Partial(1, UdpError.NoBufferSpace)
-                2 -> SendBatchResult.Partial(0, UdpError.NoBufferSpace)
+                1 -> BatchSent.UpTo(1, DatagramRefusal.NotNow.NoBuffers)
+                2 -> BatchSent.UpTo(0, DatagramRefusal.NotNow.NoBuffers)
                 else -> {
                     assertEquals(2, pending)
-                    SendBatchResult.AllTaken
+                    BatchSent.All
                 }
             }
         }
@@ -126,17 +186,17 @@ class SendPortTests {
     @Test
     fun anUnnamedErrorOnAClosedSocketEndsItOnTheLoopsFlush() {
         io.probeAnswer = SocketProbe.Closed
-        io.onSend = { SendBatchResult.Partial(0, unnamed) }
+        io.onSend = { BatchSent.UpTo(0, unnamed) }
         val batch = batchWith(2)
         assertEquals(Flushed.Dead, socket.flush(batch, flight, clock.at))
         assertEquals(0, batch.pending)
-        assertSame(unnamed.thrown, assertIs<SocketFault.Unnamed>(deadFault()).thrown)
+        assertSame(platformError, assertIs<SocketFault.Unnamed>(deadFault()).thrown.throwable)
     }
 
     @Test
     fun theSameFaultOnACallersInPlaceSendEndsTheSocketToo() {
         io.probeAnswer = SocketProbe.Closed
-        io.onSend = { SendBatchResult.Partial(0, unnamed) }
+        io.onSend = { BatchSent.UpTo(0, unnamed) }
         val lane = assertIs<CallerSend>(socket.takeLane())
         lane.batch.commit(100, 0L, com.ditchoom.quic.quiche.SendTarget.ConnectedPeer)
         assertEquals(LaneSent.SocketDied, socket.sendInPlace(lane, flight, clock.at))
@@ -146,7 +206,7 @@ class SendPortTests {
     /** The first refusal reaches the loop whichever thread's send drew it, once; the loop hands it to the connection. */
     @Test
     fun theFirstRefusalOfACallersInPlaceSendWakesTheLoopWithNewsTakenOnce() {
-        io.onSend = { SendBatchResult.Partial(0, UdpError.PermissionDenied) }
+        io.onSend = { BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.NotPermitted) }
         assertEquals(SleepPlan.Await, port.beginSleep(NextDue.None))
         port.endSleep()
         val lane = assertIs<CallerSend>(socket.takeLane())
@@ -165,7 +225,7 @@ class SendPortTests {
 
     @Test
     fun theFirstRefusalOfTheLoopsFlushIsNewsWithoutAWake() {
-        io.onSend = { SendBatchResult.Partial(0, UdpError.HostUnreachable) }
+        io.onSend = { BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.Unreachable.Host) }
         socket.flush(batchWith(2), flight, clock.at)
 
         assertEquals(SleepPlan.Await, port.beginSleep(NextDue.None), "the loop is in its pass already")
@@ -175,7 +235,7 @@ class SendPortTests {
     @Test
     fun aSocketTheNetworkTookFromFirstHasNoRefusalNews() {
         socket.flush(batchWith(1), flight, clock.at)
-        io.onSend = { SendBatchResult.Partial(0, UdpError.PermissionDenied) }
+        io.onSend = { BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.NotPermitted) }
         socket.flush(batchWith(1), flight, clock.at)
 
         assertEquals(RefusalNews.None, socket.ledger.takeNews())
@@ -191,7 +251,7 @@ class SendPortTests {
 
     @Test
     fun aClosedSocketIsTheEndWhateverTheProbeSays() {
-        io.onSend = { SendBatchResult.Partial(0, UdpError.SocketClosed) }
+        io.onSend = { BatchSent.UpTo(0, DatagramRefusal.LinkRefusal.Closed) }
         assertEquals(Flushed.Dead, socket.flush(batchWith(1), flight, clock.at))
         assertSame(SocketFault.Closed, deadFault())
     }
@@ -200,7 +260,7 @@ class SendPortTests {
     @Test
     fun aDeadSocketLosesItsOwnDatagramsAndTheOnesBehindThemStillLeave() {
         var calls = 0
-        io.onSend = { if (calls++ < 2) SendBatchResult.Partial(0, UdpError.SocketClosed) else SendBatchResult.AllTaken }
+        io.onSend = { if (calls++ < 2) BatchSent.UpTo(0, DatagramRefusal.LinkRefusal.Closed) else BatchSent.All }
         val batch = batchWith(3)
         assertEquals(Flushed.Dead, socket.flush(batch, flight, clock.at))
         assertEquals(0, batch.pending)
@@ -212,7 +272,7 @@ class SendPortTests {
     fun aFailureSeenOnASocketThatNoLongerCarriesIsNotTheNewOnes() {
         io.onSend = {
             socket.replaced(SocketTicket.FIRST.next())
-            SendBatchResult.Partial(0, UdpError.SocketClosed)
+            BatchSent.UpTo(0, DatagramRefusal.LinkRefusal.Closed)
         }
         socket.flush(batchWith(1), flight, clock.at)
         assertIs<SocketHealth.Live>(socket.health())
@@ -223,7 +283,7 @@ class SendPortTests {
     @Test
     fun aSocketThatRefusesForWantOfANetworkIsLostOnlyWhereAnotherCanReplaceItAndItSaysItIsClosed() {
         val replaced = SendPort(io, port, lanes, died, loopCounts, callerCounts, onLoss = OnSocketLoss.Replaced)
-        io.onSend = { SendBatchResult.Partial(0, UdpError.NetworkUnreachable) }
+        io.onSend = { BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.Unreachable.Network) }
         replaced.flush(batchWith(1), flight, clock.at)
         assertIs<SocketHealth.Live>(replaced.health(), "an open socket: the network may come back to it")
         io.probeAnswer = SocketProbe.Closed
@@ -235,17 +295,17 @@ class SendPortTests {
 
     @Test
     fun aSocketThatRefusesEveryDatagramWithAnUnnamedErrorIsOfferedTheNextOne() {
-        io.onSend = { SendBatchResult.Partial(0, unnamed) }
+        io.onSend = { BatchSent.UpTo(0, unnamed) }
         repeat(100) { assertEquals(Flushed.Sent, socket.flush(batchWith(1), flight, clock.at)) }
         assertIs<SocketHealth.Live>(socket.health())
     }
 
     @Test
     fun theLoopIsToldOnceHoweverManyPathsSeeTheSocketDie() {
-        io.onSend = { SendBatchResult.Partial(0, UdpError.SocketClosed) }
+        io.onSend = { BatchSent.UpTo(0, DatagramRefusal.LinkRefusal.Closed) }
         socket.flush(batchWith(1), flight, clock.at)
         socket.flush(batchWith(1), flight, clock.at)
-        socket.receiveFailed(UdpError.SocketClosed)
+        socket.receiveFailed(DatagramRefusal.LinkRefusal.Closed)
         port.runWork()
         assertEquals(1, died.runs)
     }
@@ -254,7 +314,7 @@ class SendPortTests {
     fun aFullSocketHandsTheCallersLaneToTheLoopWhichFinishesIt() {
         val lane = assertIs<CallerSend>(socket.takeLane())
         repeat(3) { lane.batch.commit(100, 0L, com.ditchoom.quic.quiche.SendTarget.ConnectedPeer) }
-        io.onSend = { SendBatchResult.Partial(1, UdpError.WouldBlock) }
+        io.onSend = { BatchSent.UpTo(1, DatagramRefusal.NotNow.WouldBlock) }
         assertEquals(LaneSent.Deferred, socket.sendInPlace(lane, flight, clock.at))
         assertEquals(1L, callerCounts.datagramsInPlace)
         assertEquals(1L, callerCounts.sendsDeferred)
@@ -262,7 +322,7 @@ class SendPortTests {
 
         port.runWork()
         assertEquals(true, socket.hasWaiting())
-        io.onSend = { SendBatchResult.AllTaken }
+        io.onSend = { BatchSent.All }
         assertEquals(Flushed.Sent, socket.flushWaiting(flight, clock.at))
         assertEquals(false, socket.hasWaiting())
         assertEquals(2, lanes.pool.available())
@@ -278,10 +338,10 @@ class SendPortTests {
         val batch = batchWith(2, writtenNanos = 1_000L)
         batch.storage.putLong(batch.offsetOf(1) + 92, 0x0102030405060708L)
         clock.at = Nanos(1_500L)
-        io.onSend = { SendBatchResult.Partial(1, UdpError.WouldBlock) }
+        io.onSend = { BatchSent.UpTo(1, DatagramRefusal.NotNow.WouldBlock) }
         assertEquals(Flushed.Full, socket.flush(batch, flight, clock.at))
         clock.at = Nanos(138_001_000L)
-        io.onSend = { SendBatchResult.AllTaken }
+        io.onSend = { BatchSent.All }
         assertEquals(Flushed.Sent, socket.flush(batch, flight, clock.at))
         assertEquals(
             listOf(
@@ -307,13 +367,13 @@ class SendPortTests {
         io.onSend = {
             if (first) {
                 first = false
-                SendBatchResult.Partial(0, UdpError.PortUnreachable)
+                BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.Unreachable.Host)
             } else {
-                SendBatchResult.AllTaken
+                BatchSent.All
             }
         }
         assertEquals(Flushed.Sent, socket.flush(batch, flight, clock.at))
-        assertEquals(listOf("20 HandOff PortUnreachable 100 held 10", "20 HandOff Sent 100 held 10"), flight.lines())
+        assertEquals(listOf("20 HandOff HostUnreachable 100 held 10", "20 HandOff Sent 100 held 10"), flight.lines())
     }
 
     /**
@@ -325,12 +385,12 @@ class SendPortTests {
         val lane = assertIs<CallerSend>(socket.takeLane())
         repeat(2) { lane.batch.commit(100, 100L, com.ditchoom.quic.quiche.SendTarget.ConnectedPeer) }
         clock.at = Nanos(200L)
-        io.onSend = { SendBatchResult.Partial(1, UdpError.WouldBlock) }
+        io.onSend = { BatchSent.UpTo(1, DatagramRefusal.NotNow.WouldBlock) }
         assertEquals(LaneSent.Deferred, socket.sendInPlace(lane, flight, clock.at))
         port.runWork()
         val loopFlight = FlightRing(16)
         clock.at = Nanos(5_000_100L)
-        io.onSend = { SendBatchResult.AllTaken }
+        io.onSend = { BatchSent.All }
         assertEquals(Flushed.Sent, socket.flushWaiting(loopFlight, clock.at))
         assertEquals(
             listOf("200 HandOff Sent 100 held 100", "200 HandOff WouldBlock 100 held 100", "200 SendGate Full 1"),

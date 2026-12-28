@@ -13,7 +13,7 @@ import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.WaitResolution
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -139,7 +139,7 @@ class ConnPacingTests {
         var sent = 0
         io.onSend = { pending ->
             sent += pending
-            SendBatchResult.AllTaken
+            BatchSent.All
         }
         val rig =
             ConnRig(
@@ -200,7 +200,7 @@ class ConnPacingTests {
             io.onSend = { pending ->
                 sent += pending
                 batches += pending
-                SendBatchResult.AllTaken
+                BatchSent.All
             }
             repeat(dueTimes.size) { api.stub.connSendQueue.addLast(1200) }
         }

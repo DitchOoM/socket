@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.DeadlineFired
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Rearmable
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.ConnLife
@@ -286,7 +286,7 @@ internal class Inside(
     fun receiveCopy(
         bytes: NativeBytes,
         length: Int,
-        from: PathKey,
+        from: PeerKey,
         on: SocketTicket,
     ) {
         try {

@@ -1,13 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -29,12 +29,12 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
 class ListenerCloseReportTests {
     /** A socket that takes nothing once [full]. */
     private class Filling(
-        private val real: DatagramBatchIo,
-    ) : DatagramBatchIo by real {
+        private val real: EndpointLinks,
+    ) : EndpointLinks by real {
         @Volatile var full = false
 
-        override fun send(batch: SendBatch): SendBatchResult =
-            if (full) SendBatchResult.Partial(0, UdpError.WouldBlock) else real.send(batch)
+        override fun send(batch: SendBatch): BatchSent =
+            if (full) BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock) else real.send(batch)
     }
 
     private val linger = assertIs<QuicCloseLinger.UntilPeerDone.Made.Ok>(QuicCloseLinger.UntilPeerDone.of(100.milliseconds)).linger
@@ -45,7 +45,7 @@ class ListenerCloseReportTests {
             var report: ShutdownReport = ShutdownReport.Clean
             var io: Filling? = null
             val arrived = CompletableDeferred<Unit>()
-            val serving = { real: DatagramBatchIo -> Filling(real).also { io = it } }
+            val serving = { real: EndpointLinks -> Filling(real).also { io = it } }
             withCoreServer(realClock, options = options, wrapIo = serving, onConnection = {
                 arrived.complete(Unit)
                 awaitCancellation()

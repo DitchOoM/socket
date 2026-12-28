@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.trace.TraceEvent
@@ -138,6 +138,6 @@ class CoreStrandedVirtualTests {
     }
 
     private companion object {
-        val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+        val ANY = PeerKey.v4(0, 0L)
     }
 }

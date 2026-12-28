@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -11,7 +12,7 @@ import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.Waiter
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -32,7 +33,7 @@ class ConnTests {
         init {
             io.onSend = { pending ->
                 sent += pending
-                SendBatchResult.AllTaken
+                BatchSent.All
             }
         }
     }
@@ -141,10 +142,10 @@ class ConnTests {
         var sent = 0
         io.onSend = { pending ->
             if (refusing) {
-                SendBatchResult.Partial(0, com.ditchoom.quic.quiche.core.udp.UdpError.NetworkUnreachable)
+                BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.Unreachable.Network)
             } else {
                 sent += pending
-                SendBatchResult.AllTaken
+                BatchSent.All
             }
         }
         val rig = ConnRig(api, io = io)
@@ -262,7 +263,7 @@ class ConnTests {
         val io = FakeIo()
         val rig = ConnRig(api, io = io)
         rig.pass(0)
-        io.onSend = { SendBatchResult.Partial(0, com.ditchoom.quic.quiche.core.udp.UdpError.SocketClosed) }
+        io.onSend = { BatchSent.UpTo(0, DatagramRefusal.LinkRefusal.Closed) }
         api.onProbeNow = { api.connSendQueue.addLast(60) }
 
         rig.conn.submit(NetworkWork(NetworkChange.Moved))

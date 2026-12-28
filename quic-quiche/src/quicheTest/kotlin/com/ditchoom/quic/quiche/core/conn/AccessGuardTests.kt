@@ -1,12 +1,13 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicAccessDenial
 import com.ditchoom.quic.QuicAccessRemedy
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.sched.SendRecord
 import com.ditchoom.quic.quiche.core.udp.AttachedPrefix
 import com.ditchoom.quic.quiche.core.udp.SendRefusal
 import com.ditchoom.quic.quiche.core.udp.Thrown
+import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.transport.NetworkAccess
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,11 +16,11 @@ import kotlin.test.assertSame
 
 /** What a refused connect or handshake says about an app's access, per platform guard, on documentation ranges. */
 class AccessGuardTests {
-    private val onLink = PathKey(4, 4433, 0L, 0xC000_0207L) // 192.0.2.7
-    private val privateRouted = PathKey(4, 4433, 0L, 0x0A01_0203L) // 10.1.2.3, not attached
-    private val internet = PathKey(4, 4433, 0L, 0xCB00_7109L) // 203.0.113.9
-    private val loopback = PathKey(4, 4433, 0L, 0x7F00_0001L)
-    private val attached = { listOf(AttachedPrefix(PathKey(4, 0, 0L, 0xC000_0200L), 24)) }
+    private val onLink = PeerKey.v4(4433, 0xC000_0207L) // 192.0.2.7
+    private val privateRouted = PeerKey.v4(4433, 0x0A01_0203L) // 10.1.2.3, not attached
+    private val internet = PeerKey.v4(4433, 0xCB00_7109L) // 203.0.113.9
+    private val loopback = PeerKey.v4(4433, 0x7F00_0001L)
+    private val attached = { listOf(AttachedPrefix(PeerKey.v4(0, 0xC000_0200L), 24)) }
 
     private fun android(permission: PermissionRead) = AccessGuard.AndroidPermission({ permission }, attached)
 
@@ -30,12 +31,12 @@ class AccessGuardTests {
     /** A handshake to [peer] whose every send was refused, the last for [refusal]. */
     private fun AccessGuard.sends(
         refusal: SendRefusal,
-        peer: PathKey,
+        peer: PeerKey,
     ): AccessVerdict = sendsAccess(peer).judge(SendRecord.Refused(refusal))
 
     private fun AccessGuard.probe(
         refusal: SendRefusal,
-        peer: PathKey,
+        peer: PeerKey,
     ): AccessVerdict = judgeProbe(refusal, peer, ProbeTurn.First)
 
     @Test
@@ -83,7 +84,7 @@ class AccessGuardTests {
     fun androidListsTheInterfacesOnlyForAnAddressItsRangeDoesNotPlace() {
         var listed = 0
         val guard = AccessGuard.AndroidPermission({ PermissionRead.Withheld }, { attached().also { listed++ } })
-        for (peer in listOf(loopback, privateRouted, PathKey(4, 4433, 0L, 0xA9FE_0001L))) guard.sendsAccess(peer)
+        for (peer in listOf(loopback, privateRouted, PeerKey.v4(4433, 0xA9FE_0001L))) guard.sendsAccess(peer)
         assertEquals(0, listed)
         guard.sendsAccess(onLink)
         assertEquals(1, listed)
@@ -130,7 +131,7 @@ class AccessGuardTests {
     fun aPeerIsProbedForTheFirstTimeOnceWhateverItsPortAndOnlyWhileTheRecordHasRoom() {
         val probed = ProbedPeers(limit = 2)
         assertEquals(ProbeTurn.First, probed.probing(onLink))
-        assertEquals(ProbeTurn.Again, probed.probing(onLink.copy(port = 443)))
+        assertEquals(ProbeTurn.Again, probed.probing(onLink.withPort(443)))
         assertEquals(ProbeTurn.First, probed.probing(internet))
         assertEquals(ProbeTurn.Again, probed.probing(privateRouted), "a full record judges no more peers")
     }

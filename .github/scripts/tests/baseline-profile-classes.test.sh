@@ -1,27 +1,52 @@
 #!/usr/bin/env bash
 #
-# scripts/BaselineProfileClassesCheck.java: its selftest builds modules with a profile and an AAR; a rule whose class is not in the AAR is red
-# and named, every class present is green, a profile without an AAR is red, a tree without any profile is red. Then a module read end
-# to end through --root: red naming the class its AAR lacks, green once the AAR holds every class the profile names.
+# scripts/BaselineProfileClassesCheck.java (every module that has to carry a baseline profile carries one that names its own classes) and
+# scripts/BaselineProfileApply.java (puts a generated profile into an AAR and the module metadata that names it): their selftests, and
+# an end-to-end run on a repository made here. A repository with no AAR is red, so a path that changed cannot pass by looking at nothing.
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
 check="$root/scripts/BaselineProfileClassesCheck.java"
+apply="$root/scripts/BaselineProfileApply.java"
 
-out="$(java "$check" --selftest 2>&1)" || { echo "FAIL: selftest"; echo "$out"; exit 1; }
-grep -q "selftest ok" <<<"$out" || { echo "FAIL: selftest did not say ok"; echo "$out"; exit 1; }
+for t in "$check" "$apply"; do
+  out="$(java "$t" --selftest 2>&1)" || { echo "FAIL: selftest of $(basename "$t")"; echo "$out"; exit 1; }
+  grep -q "selftest ok" <<<"$out" || { echo "FAIL: $(basename "$t") selftest did not say ok"; echo "$out"; exit 1; }
+done
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/tcp/src/androidMain/baselineProfiles" "$work/tcp/build/outputs/aar" "$work/jar"
-printf '# generated\nHSPLcom/x/Conn;->read()V\nHSPLcom/x/Gone;->read()V\n' > "$work/tcp/src/androidMain/baselineProfiles/baseline-prof.txt"
-mkdir -p "$work/jar/com/x" && echo x > "$work/jar/com/x/Conn.class"
-(cd "$work/jar" && jar cfM ../classes.jar .)
-(cd "$work" && jar cfM tcp/build/outputs/aar/tcp-release.aar classes.jar)
-if java "$check" --root "$work" >/dev/null 2>&1; then echo "FAIL: green with a rule for a class the AAR lacks"; exit 1; fi
-red="$(java "$check" --root "$work" 2>&1)"
-grep -q "com/x/Gone is not in tcp-release.aar" <<<"$red" || { echo "FAIL: the missing class was not named"; echo "$red"; exit 1; }
-printf '# generated\nHSPLcom/x/Conn;->read()V\n' > "$work/tcp/src/androidMain/baselineProfiles/baseline-prof.txt"
-java "$check" --root "$work" >/dev/null 2>&1 || { echo "FAIL: red with every class present"; java "$check" --root "$work"; exit 1; }
+printf ':\ttransport-android\n:io\tio-android\n' > "$work/modules.txt"
+if java "$check" --repo "$work/repo" --modules "$work/modules.txt" >/dev/null 2>&1; then echo "FAIL: green on a repository with no AAR"; exit 1; fi
+
+# One AAR per module: a classes.jar with one class, no profile yet.
+mk() { # <artifactId> <class path without .class>
+  local d="$work/repo/com/ditchoom/$1/1.0" s="$work/src-$1"
+  mkdir -p "$d" "$s/c"
+  echo x > "$s/c/$(basename "$2").class"
+  mkdir -p "$s/c/$(dirname "$2")" && mv "$s/c/$(basename "$2").class" "$s/c/$2.class"
+  (cd "$s/c" && jar cfM "$s/classes.jar" .)
+  echo '<manifest/>' > "$s/AndroidManifest.xml"
+  (cd "$s" && jar cfM "$d/$1-1.0.aar" classes.jar AndroidManifest.xml)
+  printf '{"files": [{"name": "%s-1.0.aar", "url": "%s-1.0.aar", "size": 1, "sha512": "00", "sha256": "00", "sha1": "00", "md5": "00"}]}\n' "$1" "$1" > "$d/$1-1.0.module"
+}
+mk transport-android com/ditchoom/a/A
+mk io-android com/ditchoom/b/B
+
+red="$(java "$check" --repo "$work/repo" --modules "$work/modules.txt" 2>&1)" && { echo "FAIL: green with AARs that carry no profile"; exit 1; }
+grep -q "transport-android" <<<"$red" && grep -q "io-android" <<<"$red" || { echo "FAIL: the modules without a profile were not named"; echo "$red"; exit 1; }
+
+mkdir -p "$work/bundle/transport-android" "$work/bundle/io-android"
+printf 'HSPLcom/ditchoom/a/A;-><init>()V\n' > "$work/bundle/transport-android/baseline-prof.txt"
+printf 'HSPLcom/ditchoom/zzz/Gone;-><init>()V\n' > "$work/bundle/io-android/baseline-prof.txt"
+java "$apply" --repo "$work/repo" --bundle "$work/bundle" --modules "$work/modules.txt" --delta "$work/delta" >"$work/apply.log" 2>&1 || { echo "FAIL: apply refused a good bundle"; cat "$work/apply.log"; exit 1; }
+[ -f "$work/delta/com/ditchoom/io-android/1.0/io-android-1.0.aar" ] && [ -f "$work/delta/com/ditchoom/io-android/1.0/io-android-1.0.module" ] || { echo "FAIL: the delta lacks the changed files"; exit 1; }
+red="$(java "$check" --repo "$work/repo" --modules "$work/modules.txt" 2>&1)" && { echo "FAIL: green with a rule whose class is not in the AAR"; exit 1; }
+grep -q "io-android" <<<"$red" && ! grep -q "transport-android" <<<"$red" || { echo "FAIL: not exactly the module with the stale rule was named"; echo "$red"; exit 1; }
+if java "$apply" --repo "$work/repo" --bundle "$work/bundle" --modules "$work/modules.txt" >/dev/null 2>&1; then echo "FAIL: apply wrote a second profile into an AAR that has one"; exit 1; fi
+printf 'HSPLcom/ditchoom/b/B;-><init>()V\n' > "$work/bundle/io-android/baseline-prof.txt"
+rm -rf "$work/repo"; mk transport-android com/ditchoom/a/A; mk io-android com/ditchoom/b/B
+java "$apply" --repo "$work/repo" --bundle "$work/bundle" --modules "$work/modules.txt" >/dev/null 2>&1 || { echo "FAIL: apply refused the fixed bundle"; exit 1; }
+java "$check" --repo "$work/repo" --modules "$work/modules.txt" >/dev/null 2>&1 || { echo "FAIL: red with every module carrying its profile"; java "$check" --repo "$work/repo" --modules "$work/modules.txt"; exit 1; }
 echo "PASS baseline-profile-classes"

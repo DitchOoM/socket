@@ -4,7 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
  * and whose connected socket is a Network.framework connection that calls back.
  */
 class AppleNativeLinksTests {
-    private val loopback = PathKey(family = 4, port = 0, hi = 0L, lo = 0x7F000001L)
+    private val loopback = PeerKey.v4(0, 0x7F000001L)
     private val buffers = SocketBuffers(receiveBytes = 1 shl 20, sendBytes = 1 shl 20)
 
     @Test
@@ -36,7 +36,7 @@ class AppleNativeLinksTests {
         try {
             assertTrue(assertIs<LinkWaits.Readiness>(server.link.waits).fd >= 0)
             assertEquals(SocketProbe.Open, links.probe(server.link))
-            val peer = PathKey(4, server.local.port, 0L, 0x7F000001L)
+            val peer = PeerKey.v4(server.local.port, 0x7F000001L)
             val client = assertIs<Opened.Link>(links.engine.open(specOf(loopback, SocketPeer.Connected(peer), buffers, links.clients)))
             try {
                 assertIs<LinkWaits.Callbacks>(client.link.waits)

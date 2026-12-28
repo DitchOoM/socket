@@ -6,6 +6,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -14,11 +15,11 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.quiche.LocalEndpointSupport
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.quic.quiche.hostSockAddrLayout
+import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.SocketAddressCodec
@@ -79,7 +80,7 @@ class RouteAnswersTests {
 
             suspend fun probesAfter(
                 ask: RouteAsk,
-                peer: PathKey = PEER,
+                peer: PeerKey = PEER,
             ): Int {
                 answers.routeFor(peer, route, ask)
                 return probes
@@ -100,7 +101,7 @@ class RouteAnswersTests {
             // Nothing expires by time: an answer goes when newer peers push it out.
             val pushedOut = RouteAsk(monitor, held)
             assertEquals(4, probesAfter(RouteAsk(monitor, held)))
-            assertEquals(5, probesAfter(RouteAsk(monitor, held), PEER.copy(port = PEER.port + 1)))
+            assertEquals(5, probesAfter(RouteAsk(monitor, held), PEER.withPort(PEER.port + 1)))
             assertEquals(6, probesAfter(pushedOut), "asked before the fourth probe began, whose answer another peer's pushed out: its own")
         }
 
@@ -133,7 +134,7 @@ class RouteAnswersTests {
             answers.routeFor(PEER, route, asks[0])
             answers.routeFor(PEER, route, asks[1])
             answers.routeFor(PEER, route, asks[2])
-            answers.routeFor(PEER.copy(port = PEER.port + 1), route, asks[3])
+            answers.routeFor(PEER.withPort(PEER.port + 1), route, asks[3])
             assertEquals(4, probes)
         }
 
@@ -171,7 +172,7 @@ class RouteAnswersTests {
     private companion object {
         const val HERD = 8
         const val LOOPBACK = "127.0.0.1"
-        val PEER = PathKey(4, 4433, 0L, 0x7f000001L)
+        val PEER = PeerKey.v4(4433, 0x7f000001L)
         val WIFI: NetworkState = NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, 1L), InternetAccess.Unobserved)
         val CELLULAR: NetworkState = NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 2L), InternetAccess.Unobserved)
     }

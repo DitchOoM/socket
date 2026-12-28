@@ -15,9 +15,9 @@ import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.qlogsWritten
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
@@ -191,10 +191,10 @@ internal object EntropyProbe {
 
     /** Copies every datagram [io] is asked to send into [sent], then sends it. */
     private class SendTap(
-        private val io: DatagramBatchIo,
+        private val io: EndpointLinks,
         private val sent: ConcurrentLinkedQueue<ByteArray>,
-    ) : DatagramBatchIo by io {
-        override fun send(batch: SendBatch): SendBatchResult {
+    ) : EndpointLinks by io {
+        override fun send(batch: SendBatch): BatchSent {
             for (n in 0 until batch.pending) {
                 val at = batch.offsetOf(n)
                 sent += ByteArray(batch.lengthOf(n)) { batch.storage.owner[at + it] }

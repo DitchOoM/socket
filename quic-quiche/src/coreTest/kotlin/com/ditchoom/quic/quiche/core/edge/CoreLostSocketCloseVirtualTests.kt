@@ -5,6 +5,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
@@ -15,7 +16,6 @@ import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +44,7 @@ class CoreLostSocketCloseVirtualTests {
     @Test
     fun aGracefulCloseWhileTheReplacementValidatesIsFlushedOnIt() =
         flushedOnTheNewSocket { pair ->
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 1.seconds) { pair.clientSockets == 2 }
         }
 
@@ -53,7 +53,7 @@ class CoreLostSocketCloseVirtualTests {
     fun aGracefulCloseWhileTheReplacementOpensIsFlushedOnIt() =
         flushedOnTheNewSocket { pair ->
             pair.opensTake = 300.milliseconds
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runFor(100.milliseconds)
             assertEquals(1, pair.opensAsked, "precondition")
         }
@@ -61,7 +61,7 @@ class CoreLostSocketCloseVirtualTests {
     /** The carrying socket dies after the close was asked, while another one was being probed. */
     @Test
     fun aSocketThatDiesDuringTheFlushLeavesItToTheOneBeingProbed() =
-        flushedOnTheNewSocket(afterClose = { it.carryingDies(UdpError.SocketClosed) }) { pair ->
+        flushedOnTheNewSocket(afterClose = { it.carryingDies(DatagramRefusal.LinkRefusal.Closed) }) { pair ->
             pair.hold(End.Server)
             pair.client.parts.migrate(ANY_V4, RttPrior.CONFIGURED, pair.freshNetwork())
             pair.runUntil(within = 1.seconds) { pair.clientSockets == 2 }
@@ -70,7 +70,7 @@ class CoreLostSocketCloseVirtualTests {
     /** The other socket's path had failed once and waited for its next try, which a closing connection never makes. */
     @Test
     fun aSocketThatDiesDuringTheFlushLeavesItToTheOneWaitingForItsNextTry() =
-        flushedOnTheNewSocket(afterClose = { it.carryingDies(UdpError.SocketClosed) }) { pair ->
+        flushedOnTheNewSocket(afterClose = { it.carryingDies(DatagramRefusal.LinkRefusal.Closed) }) { pair ->
             pair.strandAMove(this)
             pair.hold(End.Server)
         }
@@ -131,7 +131,7 @@ class CoreLostSocketCloseVirtualTests {
     private fun offline(close: suspend CoroutineScope.(VirtualPair) -> Unit) =
         VirtualPair.with(options) { pair ->
             pair.refuseOpens = true
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runFor(1.seconds)
             close(pair)
             pair.runUntil(within = 2.seconds) { pair.client.connection.end() is EdgeEnd.Ended }

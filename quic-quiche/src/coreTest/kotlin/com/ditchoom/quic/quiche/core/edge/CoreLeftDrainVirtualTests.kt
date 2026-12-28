@@ -7,6 +7,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
@@ -15,14 +17,12 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.loop.MAX_PER_PASS
 import com.ditchoom.quic.quiche.core.loop.MoveEvent
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.trace.TraceEvent
@@ -181,7 +181,7 @@ class CoreLeftDrainVirtualTests {
         VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
             move(pair)
             pair.runUntil { pair.promotedAt > 0 }
-            pair.leftFault = UdpError.PortUnreachable
+            pair.leftFault = DatagramRefusal.PeerRefusal.Unreachable.Port
             pair.runFor(FAR_PAST_THE_OLD_BOUND)
             assertTrue(pair.leftPort() != null, "a port unreachable closed the left socket")
             assertEquals(0, pair.leftsClosed)
@@ -193,7 +193,7 @@ class CoreLeftDrainVirtualTests {
         VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
             move(pair)
             pair.runUntil { pair.promotedAt > 0 }
-            pair.leftFault = UdpError.SocketClosed
+            pair.leftFault = DatagramRefusal.LinkRefusal.Closed
             pair.runUntil(within = 5.seconds) { pair.leftsClosed == 1 }
             pair.runFor(ONE_PASS)
             assertTrue("LeftClosedSocketFailed" in marks(pair), "the flight does not say why: ${marks(pair)}")
@@ -204,7 +204,14 @@ class CoreLeftDrainVirtualTests {
      * way) reads it empty first: they reach the connection, where a close first would have lost them.
      */
     @Test
-    fun aLeftSocketTheConnectionClosesIsReadEmptyBeforeItGoes() =
+    fun aLeftSocketTheConnectionClosesIsReadEmptyBeforeItGoes() = theLastLookReadsWhatIsHeld {}
+
+    /** An answer to an earlier datagram waits before them: the read that brings it brings nothing else, and the last look goes on. */
+    @Test
+    fun aLeftSocketIsReadEmptyPastAPortUnreachable() =
+        theLastLookReadsWhatIsHeld { it.leftFault = DatagramRefusal.PeerRefusal.Unreachable.Port }
+
+    private fun theLastLookReadsWhatIsHeld(before: (VirtualPair) -> Unit) =
         VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
             cancellingChildren {
                 val serverSide = pair.accept()
@@ -220,10 +227,11 @@ class CoreLeftDrainVirtualTests {
                 val held = pair.heldForLeft()
                 val readBefore = pair.leftReads
                 pair.releaseLeft()
+                before(pair)
                 // The ask arrives while the datagrams sit unread in the socket: the loop's reads came before its work.
                 val loop = pair.client.loop
                 pair.client.parts.loopEndpoint
-                    .ask(MoveEvent.CloseSecond(SocketTicket.FIRST), loop.poller, loop)
+                    .ask(MoveEvent.CloseBeside(SocketTicket.FIRST), loop.poller, loop)
                 assertEquals(held, pair.leftReads - readBefore, "the datagrams in the left socket's buffer were not read before it closed")
                 assertEquals(1, pair.leftsClosed)
                 pair.runFor(ONE_PASS)
@@ -445,6 +453,6 @@ class CoreLeftDrainVirtualTests {
         /** Far past three PTOs of the 60 ms round trip the left socket used to be read for. */
         val FAR_PAST_THE_OLD_BOUND = 5.seconds
         val ONE_PASS = 1.milliseconds
-        val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+        val ANY = PeerKey.v4(0, 0L)
     }
 }

@@ -38,25 +38,12 @@ class RetainedMeterTest {
     companion object {
         private const val RUNS = 16_384
         private const val RUN_BYTES = 4_096
-        private const val STEADY_BYTES = 256L * 1024
-        private const val READINGS = 20
-
-        /** A young JVM still takes and gives back up to 5 MiB of its own between two readings: counted from is the first that three in a row agree on. */
-        private fun steady(): Long {
-            val seen = ArrayList<Long>()
-            repeat(READINGS) {
-                seen += RetainedMeter.settled().nativeBytes
-                val last = seen.takeLast(3)
-                if (last.size == 3 && last.max() - last.min() <= STEADY_BYTES) return last.last()
-            }
-            error("the native memory never stood still: $seen")
-        }
 
         @JvmStatic
         fun main(args: Array<String>) {
-            val before = steady()
+            val before = RetainedMeter.settledLeast().nativeBytes
             val held = List(RUNS) { BufferPool.io.allocate(RUN_BYTES.bytes) }
-            val grew = RetainedMeter.settled().nativeBytes - before
+            val grew = RetainedMeter.settledLeast().nativeBytes - before
             check(held.size == RUNS)
             println("GREW $grew")
         }

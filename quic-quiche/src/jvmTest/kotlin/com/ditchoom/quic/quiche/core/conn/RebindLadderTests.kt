@@ -1,13 +1,14 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QUICHE_ERR_OUT_OF_IDENTIFIERS
 import com.ditchoom.quic.quiche.QuicPathStats
@@ -16,7 +17,6 @@ import com.ditchoom.quic.quiche.QuichePathEventType
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.loop.Via
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
@@ -29,12 +29,10 @@ import com.ditchoom.quic.quiche.core.path.SocketAsk
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
+import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -171,7 +169,7 @@ class RebindLadderTests {
         f.moved(SocketTicket(1))
         f.arrive()
         f.runFor(100.milliseconds)
-        assertTrue(f.asks.any { it is SocketAsk.CloseSecond }, "the rebind's socket was kept after the old path answered: ${f.asks}")
+        assertTrue(f.asks.any { it is SocketAsk.CloseBeside }, "the rebind's socket was kept after the old path answered: ${f.asks}")
         assertTrue("RebindGaveUp" in f.marks(), "the flight says why: ${f.marks()}")
         assertEquals(1, f.opens(), "the ladder asked again for a path that answers")
     }
@@ -190,7 +188,7 @@ class RebindLadderTests {
         f.arrive()
         f.runFor(100.milliseconds)
         assertTrue(
-            f.asks.any { it is SocketAsk.CloseSecond && it.ticket == asked },
+            f.asks.any { it is SocketAsk.CloseBeside && it.ticket == asked },
             "the rebind was given up and the socket being made for it was kept: ${f.asks}",
         )
         assertTrue("RebindGaveUp" in f.marks(), "the flight says why: ${f.marks()}")
@@ -235,7 +233,7 @@ class RebindLadderTests {
         f.arrive()
         f.runFor(100.milliseconds)
         assertTrue("RebindGaveUp" !in f.marks(), "a landing was counted as a rebind given up: ${f.marks()}")
-        assertTrue(f.asks.none { it is SocketAsk.CloseSecond }, "the landing's socket was closed: ${f.asks}")
+        assertTrue(f.asks.none { it is SocketAsk.CloseBeside }, "the landing's socket was closed: ${f.asks}")
     }
 
     /**
@@ -253,7 +251,7 @@ class RebindLadderTests {
         assertEquals(1, f.opens(), "a rung asked again over an open the loop had not answered: ${f.openTimes()}")
         f.runFor(2.minutes)
         assertTrue(
-            f.asks.any { it is SocketAsk.CloseSecond && it.ticket == asked },
+            f.asks.any { it is SocketAsk.CloseBeside && it.ticket == asked },
             "an open the loop never answered was never given up: ${f.asks}",
         )
         assertTrue(f.opens() > 1, "the ladder never asked again after the open was given up: ${f.openTimes()}")
@@ -391,7 +389,7 @@ class RebindLadderTests {
         f.runFor(500.milliseconds)
         assertEquals(PathNews.Answering, f.news())
         assertEquals(1, f.opens(), "the path answering asked for another socket: ${f.asks}")
-        assertTrue(f.asks.none { it is SocketAsk.CloseSecond }, "the path answering closed the move's socket: ${f.asks}")
+        assertTrue(f.asks.none { it is SocketAsk.CloseBeside }, "the path answering closed the move's socket: ${f.asks}")
     }
 
     /**
@@ -644,7 +642,7 @@ class RebindLadderTests {
         /** A datagram from the peer arrives on the carrying socket. */
         fun arrive() {
             io.pending = 1
-            rig.endpoint.readable(Via.Carrying)
+            rig.endpoint.readable(rig.endpoint.token)
             passAt(now + 1_000_000L)
         }
 
@@ -670,7 +668,7 @@ class RebindLadderTests {
         fun socketGone() = work(SocketLostWork(SocketFault.Closed))
 
         /** The loop lost the second socket [ticket] names. */
-        fun lose(ticket: SocketTicket) = work(SecondLostWork(ticket))
+        fun lose(ticket: SocketTicket) = work(BesideLostWork(ticket))
 
         /** The loop refuses the open last asked for. */
         fun refuse() = work(MoveRefusedWork(lastAsked(), MoveRefusal.Unopened))
@@ -754,16 +752,19 @@ class RebindLadderTests {
     }
 
     /** A socket that delivers [pending] datagrams from the rig's peer at its next read. */
-    private class Arrivals : DatagramBatchIo by FakeIo() {
+    private class Arrivals : EndpointLinks by FakeIo() {
         var pending = 0
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-            if (pending == 0) return ReceiveBatchResult.Nothing
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            if (pending == 0) return ReceiveResult.Empty
             while (pending > 0) {
                 pending--
-                into.received(into.take() as ReceiveBuffer, 100, PathKey(4, 443, 0L, 0x7F000001L), ArrivedOn.Unreported)
+                into.put(0, 100, PeerKey.v4(443, 0x7F000001L))
             }
-            return ReceiveBatchResult.Got
+            return ReceiveResult.Got(1)
         }
     }
 
@@ -793,8 +794,8 @@ class RebindLadderTests {
         /** Far more wakes than a ladder, quiche's timer and the silence watch ask for in any window these tests run. */
         const val MOST_PASSES = 10_000
         val TICK = 100.milliseconds.inWholeNanoseconds
-        val PORT_ZERO = PathKey(4, 0, 0L, 0x7F000001L)
-        val OTHER = PathKey(4, 0, 0L, 0x7F000002L)
+        val PORT_ZERO = PeerKey.v4(0, 0x7F000001L)
+        val OTHER = PeerKey.v4(0, 0x7F000002L)
         val ELSEWHERE = NetworkId.Link(NetworkKind.Cellular, 2L)
 
         /** Only the fields the watch reads are set: the rest are zero on purpose. */

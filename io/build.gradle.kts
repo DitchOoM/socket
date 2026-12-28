@@ -161,12 +161,6 @@ android {
         .getByName("main")
         .manifest
         .srcFile("src/androidMain/AndroidManifest.xml")
-    // The baseline profile this module's AAR ships (generated and split by benchmarks/android-app).
-    (this as com.android.build.api.dsl.LibraryExtension)
-        .sourceSets
-        .getByName("main")
-        .baselineProfiles
-        .srcDir("src/androidMain/baselineProfiles")
     defaultConfig {
         minSdk = 28
     }

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
@@ -12,11 +13,10 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.conn.DropWhy
-import com.ditchoom.quic.quiche.core.loop.closeSecond
+import com.ditchoom.quic.quiche.core.loop.closeBeside
 import com.ditchoom.quic.quiche.core.loop.move
 import com.ditchoom.quic.quiche.core.loop.promote
 import com.ditchoom.quic.quiche.core.path.PathNews
@@ -375,9 +375,9 @@ class CoreSecondSocketVirtualTests {
             val endpoint = pair.client.parts.loopEndpoint
             // The first socket's ticket, and the first move's, which carries now: neither names the open second socket.
             loop.promote(endpoint, SocketTicket.FIRST)
-            loop.closeSecond(endpoint, SocketTicket.FIRST)
+            loop.closeBeside(endpoint, SocketTicket.FIRST)
             loop.promote(endpoint, SocketTicket.FIRST.next())
-            loop.closeSecond(endpoint, SocketTicket.FIRST.next())
+            loop.closeBeside(endpoint, SocketTicket.FIRST.next())
             pair.runFor(ECHO_EVERY)
             assertEquals(2, pair.clientSockets, "the second socket stayed open")
             assertEquals(moved, pair.clientPort(), "the carrying socket stayed the carrying one")
@@ -490,6 +490,6 @@ class CoreSecondSocketVirtualTests {
         val MOVE_GIVEN_UP = 20.seconds
 
         /** What the pair's socket is asked to bind to; it picks the port itself. */
-        val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+        val ANY = PeerKey.v4(0, 0L)
     }
 }

@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.address.Host
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.conn.FlightSize
@@ -56,15 +57,11 @@ internal suspend fun connectCoreClient(
 private val MOVES_FLIGHT = FlightSize(records = 1 shl 15)
 
 /** The wildcard address of [client]'s family: a socket bound there lands on the address the route to the peer leaves from. */
-internal fun wildcardOf(client: CoreClient): PathKey =
-    PathKey(
-        client.parts.carried
-            .read()
-            .local.family,
-        0,
-        0L,
-        0L,
-    )
+internal fun wildcardOf(client: CoreClient): PeerKey =
+    client.parts.carried
+        .read()
+        .local
+        .anyOfItsFamily()
 
 /** What one move came to: carried by the new socket, a typed refusal of its last attempt, or neither within its budget. */
 internal sealed interface MoveOutcome {
@@ -132,7 +129,7 @@ private const val MARK_EVERY = 5
  */
 internal suspend fun moveOnce(
     client: CoreClient,
-    bind: PathKey,
+    bind: PeerKey,
     budget: Duration = 20.seconds,
 ): MoveOutcome {
     val deadline = TimeSource.Monotonic.markNow() + budget

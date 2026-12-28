@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
@@ -46,12 +46,12 @@ class CarriageRefusalTests {
                                 ask.wanted.network,
                             )
                         is SocketAsk.Promote -> rig.loop.promote(rig.endpoint, ask.ticket)
-                        is SocketAsk.CloseSecond -> rig.loop.closeSecond(rig.endpoint, ask.ticket)
+                        is SocketAsk.CloseBeside -> rig.loop.closeBeside(rig.endpoint, ask.ticket)
                     }
                 },
             )
         rig.pass(0)
-        rig.conn.submit(MoveWantedWork(MoveWanted(PathKey(4, 0, 0L, 0x7F000002L), RttPrior.CONFIGURED)))
+        rig.conn.submit(MoveWantedWork(MoveWanted(PeerKey.v4(0, 0x7F000002L), RttPrior.CONFIGURED)))
         for (at in 1L..6L) rig.pass(at)
 
         assertEquals(listOf(SocketTicket.FIRST.next()), io.openedAs, "precondition: the loop was asked for one second socket")

@@ -1,13 +1,14 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.RigClock
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testshared.pathOf
 import kotlinx.coroutines.CoroutineScope
@@ -16,19 +17,22 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** Counts, per thread name, the sends and receives a loop's socket saw. */
 internal class RecordingIo(
-    private val real: DatagramBatchIo,
-) : DatagramBatchIo by real {
+    private val real: EndpointLinks,
+) : EndpointLinks by real {
     private val sends = ConcurrentHashMap<String, AtomicLong>()
     private val receives = ConcurrentHashMap<String, AtomicLong>()
 
-    override fun send(batch: SendBatch): SendBatchResult {
+    override fun send(batch: SendBatch): BatchSent {
         sends.computeIfAbsent(Thread.currentThread().name) { AtomicLong() }.incrementAndGet()
         return real.send(batch)
     }
 
-    override fun receive(into: ReceiveBatch): ReceiveBatchResult {
+    override fun receive(
+        ticket: SocketTicket,
+        into: ReceiveBatch,
+    ): ReceiveResult {
         receives.computeIfAbsent(Thread.currentThread().name) { AtomicLong() }.incrementAndGet()
-        return real.receive(into)
+        return real.receive(ticket, into)
     }
 
     /** Sends by thread name, as they stand. */

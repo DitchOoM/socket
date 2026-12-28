@@ -3,15 +3,15 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.MigrateOutcome
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.decodePathKey
+import com.ditchoom.quic.quiche.decodePeerKey
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.udp.EncodedSockAddr
 
@@ -53,13 +53,13 @@ internal class TowardPeer(
 
     /** The endpoint of the loop's socket [ticket], at [local], toward the peer over a network assumed [prior]. */
     fun endpointAt(
-        local: PathKey,
+        local: PeerKey,
         prior: RttPrior,
         ticket: SocketTicket,
         factory: BufferFactory,
     ): LocalAddr {
         val sockAddr = local.encodeToNative(factory)
-        return LocalAddr(q.api.decodePathKey(sockAddr.address), recvInfoAt(sockAddr), Made.Here(sockAddr), prior, ticket, first.target)
+        return LocalAddr(q.api.decodePeerKey(sockAddr.address), recvInfoAt(sockAddr), Made.Here(sockAddr), prior, ticket, first.target)
     }
 
     private fun recvInfoAt(local: EncodedSockAddr): QuicheRecvInfo =

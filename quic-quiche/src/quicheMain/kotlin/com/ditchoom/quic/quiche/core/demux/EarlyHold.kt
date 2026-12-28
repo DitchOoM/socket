@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.LoopOnly
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
@@ -61,7 +61,7 @@ internal class EarlyHold(
         cid: CidRead,
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
+        from: PeerKey,
         on: SocketTicket,
     ): EarlyHeld {
         val initial = expected.rowOf(cid)
@@ -102,7 +102,7 @@ internal class EarlyHold(
 
     fun takenLength(): Int = lengths[takenAt]
 
-    fun takenFrom(): PathKey = froms[takenAt]
+    fun takenFrom(): PeerKey = froms[takenAt]
 
     fun takenOn(): SocketTicket = SocketTicket(ons[takenAt])
 
@@ -276,4 +276,4 @@ private class CidRows(
 }
 
 /** What an empty row holds instead of a sender; never read. */
-private val NONE = PathKey(family = 0, port = 0, hi = 0L, lo = 0L)
+private val NONE = PeerKey.Unknown

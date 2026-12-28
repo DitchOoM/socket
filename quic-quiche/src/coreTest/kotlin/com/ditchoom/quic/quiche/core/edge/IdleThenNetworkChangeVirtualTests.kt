@@ -8,7 +8,7 @@ import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.RouteSource
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -45,7 +45,7 @@ class IdleThenNetworkChangeVirtualTests {
     fun aRequestSentAtTheMomentOfAChangeOfAddressIsAnsweredSoon() =
         idle { run ->
             run.route = RouteSource.Resolved(CELLULAR_ADDRESS)
-            run.pair.unpinnedHost = pathKeyOf(CELLULAR_ADDRESS, 0)
+            run.pair.unpinnedHost = peerKeyOf(CELLULAR_ADDRESS, 0)
             assertAnswered("at a change of address", run.changeThenRequest(this, Duration.ZERO), TWO_ROUND_TRIPS)
         }
 

@@ -1,14 +1,15 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ReceiveCeiling
 import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.udp.InterfaceMtu
 import com.ditchoom.quic.quiche.core.udp.InterfaceReach
 import com.ditchoom.quic.quiche.core.udp.scanInterfaceMtus
-import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.transport.tls.ApplicationProtocol
 import org.junit.Assume
 import java.net.InetAddress
@@ -25,26 +26,26 @@ import kotlin.test.assertTrue
 class PathCeilingTests {
     @Test
     fun theCeilingIsTheMtuLessTheHeadersOfItsFamily() {
-        assertEquals(1472, payload(ceilingOf(1500, 4)))
-        assertEquals(1452, payload(ceilingOf(1500, 6)))
-        assertEquals(8972, payload(ceilingOf(9000, 4)))
-        assertEquals(8952, payload(ceilingOf(9000, 6)))
-        assertEquals(1252, payload(ceilingOf(1280, 4)))
+        assertEquals(1472, payload(ceilingOf(1500, PeerFamily.V4)))
+        assertEquals(1452, payload(ceilingOf(1500, PeerFamily.V6)))
+        assertEquals(8972, payload(ceilingOf(9000, PeerFamily.V4)))
+        assertEquals(8952, payload(ceilingOf(9000, PeerFamily.V6)))
+        assertEquals(1252, payload(ceilingOf(1280, PeerFamily.V4)))
     }
 
     @Test
     fun aCeilingIsAtMostWhatTheCoreReceives() {
-        assertEquals(9000, payload(ceilingOf(16384, 4)), "macOS loopback")
-        assertEquals(9000, payload(ceilingOf(65536, 6)), "Linux loopback")
-        assertEquals(9000, payload(ceilingOf(9028, 4)))
-        assertEquals(8999, payload(ceilingOf(9027, 4)))
+        assertEquals(9000, payload(ceilingOf(16384, PeerFamily.V4)), "macOS loopback")
+        assertEquals(9000, payload(ceilingOf(65536, PeerFamily.V6)), "Linux loopback")
+        assertEquals(9000, payload(ceilingOf(9028, PeerFamily.V4)))
+        assertEquals(8999, payload(ceilingOf(9027, PeerFamily.V4)))
     }
 
     @Test
     fun anMtuNoPayloadFitsIsUnknown() {
-        assertIs<PathCeiling.Unknown>(ceilingOf(-1, 4), "Windows reports its loopback's MTU as -1")
-        assertIs<PathCeiling.Unknown>(ceilingOf(28, 4))
-        assertIs<PathCeiling.Unknown>(ceilingOf(48, 6))
+        assertIs<PathCeiling.Unknown>(ceilingOf(-1, PeerFamily.V4), "Windows reports its loopback's MTU as -1")
+        assertIs<PathCeiling.Unknown>(ceilingOf(28, PeerFamily.V4))
+        assertIs<PathCeiling.Unknown>(ceilingOf(48, PeerFamily.V6))
     }
 
     @Test
@@ -58,7 +59,7 @@ class PathCeilingTests {
         assertEquals(1452, payload(mtus.ceilingOf(key("::"))), "an IPv6 wildcard: Wi-Fi")
         val loopbackOnly = HostMtus { TABLE.filter { it.reach == InterfaceReach.Loopback } }
         assertEquals(9000, payload(loopbackOnly.ceilingOf(key("0.0.0.0"))), "a wildcard on a host with only loopback")
-        assertEquals(8972, payload(mtus.ceilingOf(PathKey(6, 0, 0L, 0xFFFF_0A00_0002L))), "an IPv4-mapped address is its IPv4 address")
+        assertEquals(8972, payload(mtus.ceilingOf(PeerKey.v6(0, 0L, 0xFFFF_0A00_0002L))), "an IPv4-mapped address is its IPv4 address")
     }
 
     @Test
@@ -133,7 +134,7 @@ class PathCeilingTests {
     private fun advertised(ceiling: ReceiveCeiling): Int = assertIs<ReceiveCeiling.OfPath>(ceiling).payload
 
     private companion object {
-        fun key(host: String): PathKey = InetSocketAddress(InetAddress.getByName(host), 0).toPathKey()
+        fun key(host: String): PeerKey = InetSocketAddress(InetAddress.getByName(host), 0).toPeerKey()
 
         val TABLE =
             listOf(

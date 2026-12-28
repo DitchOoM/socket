@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.quic.quiche.core.demux.BusyKit.answer
 import com.ditchoom.quic.quiche.core.demux.BusyKit.fill
 import com.ditchoom.quic.quiche.core.demux.BusyKit.hello
@@ -97,7 +98,7 @@ class BusyServerTests {
             hello(rig, client, seed = 1_000 + n)
             answer(rig, client)
         }
-        val inNet = rig.accepted.map { it.peer }.count { it.family == 6 }
+        val inNet = rig.accepted.map { it.peer }.count { it.family == PeerFamily.V6 }
         assertEquals(8, inNet, "thirty hosts of one /64 share an eighth of the slots once 48 of 64 are taken")
     }
 

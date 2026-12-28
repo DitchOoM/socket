@@ -11,6 +11,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicStreamId
@@ -31,12 +32,11 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.currentThreadName
 import com.ditchoom.quic.quiche.core.testing.runOnANewThread
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -133,15 +133,15 @@ internal fun withFailureRig(
 
 /** The real socket's io, refusing the next sends a thread other than the loop makes when told to. */
 internal class RefusingIo(
-    private val real: DatagramBatchIo,
-) : DatagramBatchIo by real {
+    private val real: EndpointLinks,
+) : EndpointLinks by real {
     private val refusals = AtomicInt(0)
 
     /** The next [count] sends from a thread other than the loop's are refused as a full socket, taking nothing. */
     fun refuseCallerSends(count: Int) = refusals.store(count)
 
-    override fun send(batch: SendBatch): SendBatchResult =
-        if (!onTheLoop() && refusals.fetchAndDecrement() > 0) SendBatchResult.Partial(0, UdpError.WouldBlock) else real.send(batch)
+    override fun send(batch: SendBatch): BatchSent =
+        if (!onTheLoop() && refusals.fetchAndDecrement() > 0) BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock) else real.send(batch)
 }
 
 internal fun onTheLoop(): Boolean = currentThreadName().startsWith(LOOP_THREAD)

@@ -1,17 +1,17 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicAccessDenial
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.core.udp.AttachedPrefix
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.SendRefusal
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -27,15 +27,15 @@ class AccessDeniedHandshakeTests {
     private val ms = 1_000_000L
     private val bound = 10_000 * ms
     private val api = StubQuicheApi().apply { established = false }
-    private val onLink = PathKey(4, 4433, 0L, 0xC000_0207L) // 192.0.2.7
-    private val internet = PathKey(4, 4433, 0L, 0xCB00_7109L) // 203.0.113.9
-    private val attached = { listOf(AttachedPrefix(PathKey(4, 0, 0L, 0xC000_0200L), 24)) }
+    private val onLink = PeerKey.v4(4433, 0xC000_0207L) // 192.0.2.7
+    private val internet = PeerKey.v4(4433, 0xCB00_7109L) // 203.0.113.9
+    private val attached = { listOf(AttachedPrefix(PeerKey.v4(0, 0xC000_0200L), 24)) }
 
-    private fun refusing(why: UdpError) = FakeIo().apply { onSend = { SendBatchResult.Partial(0, why) } }
+    private fun refusing(why: DatagramRefusal) = FakeIo().apply { onSend = { BatchSent.UpTo(0, why) } }
 
     private fun rig(
         access: AccessGuard,
-        peer: PathKey,
+        peer: PeerKey,
         io: FakeIo,
     ) = ConnRig(
         api,
@@ -65,7 +65,12 @@ class AccessDeniedHandshakeTests {
 
     @Test
     fun aFirstFlightRefusedAsNotPermittedWithThePermissionWithheldEndsInThePassAfterIt() {
-        val rig = rig(AccessGuard.AndroidPermission({ PermissionRead.Withheld }, attached), onLink, refusing(UdpError.PermissionDenied))
+        val rig =
+            rig(
+                AccessGuard.AndroidPermission({ PermissionRead.Withheld }, attached),
+                onLink,
+                refusing(DatagramRefusal.PeerRefusal.NotPermitted),
+            )
         val endedAt = rig.runUntilEnded(bound)
 
         val end = assertIs<ConnEnd.AccessDenied>(rig.sink.ended.single())
@@ -76,7 +81,7 @@ class AccessDeniedHandshakeTests {
     /** A neighbour that stopped answering draws the same refusal of a new socket's first sends for a while. */
     @Test
     fun noRouteToAnOnLinkPeerOnMacosIsNotJudgedAndEndsAtTheBoundAsToday() {
-        val rig = rig(AccessGuard.MacosPrivacy(attached), onLink, refusing(UdpError.HostUnreachable))
+        val rig = rig(AccessGuard.MacosPrivacy(attached), onLink, refusing(DatagramRefusal.PeerRefusal.Unreachable.Host))
         api.connTimeout = 250.milliseconds
         val endedAt = rig.runUntilEnded(2 * bound)
 
@@ -92,7 +97,19 @@ class AccessDeniedHandshakeTests {
         var sends = 0
         val io =
             FakeIo().apply {
-                onSend = { SendBatchResult.Partial(0, if (sends++ == 0) UdpError.NetworkUnreachable else UdpError.PermissionDenied) }
+                onSend =
+                    {
+                        BatchSent.UpTo(
+                            0,
+                            if (sends++ ==
+                                0
+                            ) {
+                                DatagramRefusal.PeerRefusal.Unreachable.Network
+                            } else {
+                                DatagramRefusal.PeerRefusal.NotPermitted
+                            },
+                        )
+                    }
             }
         val rig = rig(AccessGuard.AndroidPermission(permission, attached), onLink, io)
         api.connTimeout = 1.milliseconds
@@ -124,7 +141,7 @@ class AccessDeniedHandshakeTests {
         for ((access, peer) in listOf(held to onLink, withheld to internet)) {
             permissionReads = 0
             interfaceReads = 0
-            val rig = rig(access, peer, refusing(UdpError.PermissionDenied))
+            val rig = rig(access, peer, refusing(DatagramRefusal.PeerRefusal.NotPermitted))
             api.connTimeout = 250.milliseconds
             rig.runUntilEnded(2 * bound)
 
@@ -136,7 +153,7 @@ class AccessDeniedHandshakeTests {
 
     @Test
     fun noRouteToAPeerOffTheLinkIsNotAPermissionProblemAndEndsAtTheBoundAsToday() {
-        val rig = rig(AccessGuard.MacosPrivacy(attached), internet, refusing(UdpError.HostUnreachable))
+        val rig = rig(AccessGuard.MacosPrivacy(attached), internet, refusing(DatagramRefusal.PeerRefusal.Unreachable.Host))
         api.connTimeout = 250.milliseconds
         val endedAt = rig.runUntilEnded(2 * bound)
 
@@ -147,7 +164,7 @@ class AccessDeniedHandshakeTests {
 
     @Test
     fun aRefusalOnAPlatformWithNoGuardEndsAtTheBoundAsToday() {
-        val rig = rig(AccessGuard.Unguarded, onLink, refusing(UdpError.PermissionDenied))
+        val rig = rig(AccessGuard.Unguarded, onLink, refusing(DatagramRefusal.PeerRefusal.NotPermitted))
         api.connTimeout = 250.milliseconds
         val endedAt = rig.runUntilEnded(2 * bound)
 
@@ -170,7 +187,7 @@ class AccessDeniedHandshakeTests {
         }
         assertEquals(1, rig.sink.established.size)
 
-        io.onSend = { SendBatchResult.Partial(0, UdpError.PermissionDenied) }
+        io.onSend = { BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.NotPermitted) }
         val refusedFrom = now
         while (now < refusedFrom + 2 * bound) {
             now += 50 * ms
@@ -183,7 +200,12 @@ class AccessDeniedHandshakeTests {
     /** The phase decides, not the record: a handshake that completed is never judged, whatever its sends came to. */
     @Test
     fun aCompletedHandshakeIsNotJudgedEvenWithEverySendRefused() {
-        val rig = rig(AccessGuard.AndroidPermission({ PermissionRead.Withheld }, attached), onLink, refusing(UdpError.PermissionDenied))
+        val rig =
+            rig(
+                AccessGuard.AndroidPermission({ PermissionRead.Withheld }, attached),
+                onLink,
+                refusing(DatagramRefusal.PeerRefusal.NotPermitted),
+            )
         api.connTimeout = 250.milliseconds
         api.established = true
         var now = 0L
@@ -203,7 +225,7 @@ class AccessDeniedHandshakeTests {
         api.connTimeout = 250.milliseconds
         api.connSendQueue.addLast(1200)
         rig.pass(0)
-        io.onSend = { SendBatchResult.Partial(0, UdpError.PermissionDenied) }
+        io.onSend = { BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.NotPermitted) }
         var now = 0L
         while (rig.sink.ended.isEmpty() && now < 2 * bound) {
             now += 50 * ms

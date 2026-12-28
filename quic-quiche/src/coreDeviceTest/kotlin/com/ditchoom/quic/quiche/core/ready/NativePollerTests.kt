@@ -18,10 +18,10 @@ import com.ditchoom.quic.quiche.core.testing.nativeStack
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
-import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.link.ClientSockets
 import com.ditchoom.quic.quiche.link.nativeLinks
-import com.ditchoom.quic.quiche.toPathKey
+import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import java.net.InetSocketAddress
@@ -85,7 +85,7 @@ class NativePollerTests {
     fun aDatagramMakesItsSocketsTokenReadyAndWriteInterestReportsWritable() {
         val poller = open()
         val server = link(SocketPeer.Unconnected)
-        val client = link(SocketPeer.Connected(server.local.toPathKey()))
+        val client = link(SocketPeer.Connected(server.local))
         try {
             assertSame(PollerAnswer.Taken, poller.add(SocketRef(IntSupplier { descriptorOf(server) }), 3))
             assertSame(PollerAnswer.Taken, poller.add(SocketRef(IntSupplier { descriptorOf(client) }), 9))
@@ -248,7 +248,7 @@ class NativePollerTests {
     private fun link(peer: SocketPeer): Opened.Link =
         assertIs<Opened.Link>(
             nativeLinks(nativeStack(NativePollerTests::class)).engine.open(
-                specOf(InetSocketAddress("127.0.0.1", 0).toPathKey(), peer, SocketBuffers.Default, ClientSockets.ConnectedToPeer),
+                specOf(InetSocketAddress("127.0.0.1", 0).toPeerKey(), peer, SocketBuffers.Default, ClientSockets.ConnectedToPeer),
             ),
         )
 

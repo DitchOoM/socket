@@ -826,6 +826,8 @@ jobs:
           scripts/apple-natives-graphs.sh /tmp/apple-natives-graphs ${{ inputs.gradle-args }}
           python3 -I .github/scripts/apple-natives-check.py --graphs /tmp/apple-natives-graphs
 
+      # The same heap as the step that runs the tests states (its comment says why), word for word: the link is the hungriest part, and one
+      # daemon then serves both steps, not two beside each other on a 7 GB host.
       - name: Compile and link the ${{ matrix.shard.name }} test binaries
         id: link_first
         if: ${{ matrix.shard.linkFirst != '' }}
@@ -833,6 +835,7 @@ jobs:
           .github/scripts/gradle-retry.sh
           ${{ matrix.shard.linkFirst }}
           -Psocket.skipNativeMetadata=true
+          "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g"
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Hand compile outputs on to later runs

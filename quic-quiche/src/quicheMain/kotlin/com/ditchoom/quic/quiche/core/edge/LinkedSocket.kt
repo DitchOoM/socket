@@ -8,28 +8,28 @@ import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.InternalLinkLoopApi
 import com.ditchoom.io.datagram.LinkWaits
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.LinkSocketRefused
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.asNotOpened
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.udp.GrantedBuffers
+import com.ditchoom.quic.quiche.core.udp.HeardKeys
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.isWildcard
 import com.ditchoom.quic.quiche.link.BesideLink
+import com.ditchoom.quic.quiche.link.BoundLink
 import com.ditchoom.quic.quiche.link.ClientSockets
-import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.HeldLinks
 import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.NativeLinks
-import com.ditchoom.quic.quiche.link.ReceiveKeys
-import com.ditchoom.quic.quiche.link.ReceiveSlab
-import com.ditchoom.quic.quiche.link.toPathKey
-import com.ditchoom.quic.quiche.link.toPeerKey
 import com.ditchoom.quic.quiche.offersNoWay
+import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -66,7 +66,7 @@ internal class LinkedSocket(
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal suspend fun openClientLink(
     io: LoopIo,
-    bind: PathKey,
+    bind: PeerKey,
     peer: SocketPeer.Connected,
     buffers: SocketBuffers,
     batching: UdpBatching,
@@ -86,7 +86,7 @@ internal suspend fun openClientLink(
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun openServerLink(
     io: LoopIo,
-    bind: PathKey,
+    bind: PeerKey,
     buffers: SocketBuffers,
     batching: UdpBatching,
 ): StackSocket.Linked {
@@ -128,7 +128,7 @@ private suspend fun LinkInTheMaking.made(): Opened {
 private fun linkedSocketOf(
     opened: Opened,
     links: NativeLinks,
-    bind: PathKey,
+    bind: PeerKey,
     peer: SocketPeer,
     buffers: SocketBuffers,
     batching: UdpBatching,
@@ -163,19 +163,19 @@ private fun linkedSocketOf(
 private fun sourceOf(
     links: NativeLinks,
     opened: Opened.Link,
-    bind: PathKey,
+    bind: PeerKey,
     peer: SocketPeer,
     buffers: SocketBuffers,
     batching: UdpBatching,
     binding: NetworkBinding,
-): PathKey {
-    val local = opened.local.toPathKey()
+): PeerKey {
+    val local = opened.local
     // A server's socket is bound where it was asked to be: no route picks its address.
     if (peer !is SocketPeer.Connected) return local
     if (links.clients != ClientSockets.UnconnectedNamingPeer || local.hi != 0L || local.lo != 0L) return local
     val asked =
         links.engine.openWithoutWaiting(
-            specOf(bind.copy(port = 0), peer, buffers, ClientSockets.ConnectedToPeer, binding, batching),
+            specOf(bind.withPort(0), peer, buffers, ClientSockets.ConnectedToPeer, binding, batching),
         )
     val routed =
         when (asked) {
@@ -187,11 +187,11 @@ private fun sourceOf(
     // The probe's link is closed whatever the answer: it is opened for nothing else.
     val source =
         try {
-            routed.local.toPathKey()
+            routed.local
         } finally {
             routed.link.close()
         }
-    return source.copy(port = local.port)
+    return source.withPort(local.port)
 }
 
 /**
@@ -231,7 +231,7 @@ private fun ByteCount.toInt(): Int = inWholeBytes.toInt()
  */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun specOf(
-    bind: PathKey,
+    bind: PeerKey,
     peer: SocketPeer,
     buffers: SocketBuffers,
     clients: ClientSockets,
@@ -245,7 +245,7 @@ internal fun specOf(
                 when (peer) {
                     is SocketPeer.Unconnected -> Peering.AnyPeer
                     is SocketPeer.Connected ->
-                        if (clients == ClientSockets.UnconnectedNamingPeer) Peering.AnyPeer else Peering.OnePeer(peer.peer.toPeerKey())
+                        if (clients == ClientSockets.UnconnectedNamingPeer) Peering.AnyPeer else Peering.OnePeer(peer.peer)
                 },
         ).withBinding(binding)
         .withBuffers(SocketBufferSizes.Sized(send = buffers.sendBytes.bytes, receive = buffers.receiveBytes.bytes))
@@ -254,10 +254,10 @@ internal fun specOf(
 
 /** The bind of [key]: an IPv6 wildcard takes IPv4 too, as every QUIC socket on one always has. */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
-private fun linkBindOf(key: PathKey): LinkBind =
+private fun linkBindOf(key: PeerKey): LinkBind =
     when {
-        !key.isWildcard() -> LinkBind.At(key.toPeerKey())
-        key.family == 6 -> LinkBind.Wildcard.of(WildcardStack.Dual).withPort(key.port)
+        !key.isWildcard() -> LinkBind.At(key)
+        key.family == PeerFamily.V6 -> LinkBind.Wildcard.of(WildcardStack.Dual).withPort(key.port)
         else -> LinkBind.Wildcard.of(WildcardStack.V4).withPort(key.port)
     }
 
@@ -276,7 +276,7 @@ private fun UdpBatching.toEngine(): com.ditchoom.udp.UdpBatching =
  */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun LinkedSocket.besideOn(
-    bind: PathKey,
+    bind: PeerKey,
     binding: NetworkBinding,
 ): BesideLink =
     when (peer) {
@@ -312,7 +312,7 @@ private class BesideInTheMaking(
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun LinkedSocket.besideOf(
     opening: Opening,
-    bind: PathKey,
+    bind: PeerKey,
     peer: SocketPeer.Connected,
     binding: NetworkBinding,
 ): BesideLink =
@@ -322,7 +322,7 @@ private fun LinkedSocket.besideOf(
             when (val made = opening.opened) {
                 is Opened.Link -> {
                     val source = made.closedIfThrown { sourceOf(links, made, bind, peer, buffers, batching, binding) }
-                    BesideLink.Made(made, source)
+                    BesideLink.Made(BoundLink(made.link, made.local), source)
                 }
                 is Opened.Refused ->
                     if (made.refusal is DatagramRefusal.Pin.Unpinnable) {
@@ -338,41 +338,39 @@ private fun LinkedSocket.besideOf(
  * an IPv6 wildcard socket that also takes IPv4.
  */
 internal fun bindKeyOf(
-    bind: PathKey,
+    bind: PeerKey,
     peer: SocketPeer,
-): PathKey =
+): PeerKey =
     when (peer) {
-        is SocketPeer.Unconnected -> if (bind.isWildcard()) PathKey(6, bind.port, 0L, 0L) else bind
+        is SocketPeer.Unconnected -> if (bind.isWildcard()) PeerKey.v6(bind.port, 0L, 0L) else bind
         is SocketPeer.Connected -> bind
     }
 
 /** The io of a linked socket: a second socket is a link of the same engine, on a port of its own, connected to the same peer. */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun LinkedSocket.io(
-    slab: ReceiveSlab,
     ledger: LinkLedger,
     wake: () -> Unit,
-): LinkBatchIo =
-    LinkBatchIo(
-        opened,
-        { _, bind, pin ->
+): HeldLinks =
+    HeldLinks(
+        BoundLink(opened.link, opened.local),
+        ledger,
+        links.probe,
+        { bind, pin ->
             when (pin) {
                 is SocketPin.Network -> besideOn(bind, pin.binding)
                 is SocketPin.Default -> besideOn(bind, NetworkBinding.DefaultRoute)
             }
         },
-        links.probe,
-        slab,
-        wake = wake,
-        ledger = ledger,
-        senders =
-            when (peer) {
-                is SocketPeer.Connected -> ReceiveKeys.ONE
-                is SocketPeer.Unconnected -> ReceiveKeys.MANY
-            },
         unconnectedTo =
             when (peer) {
-                is SocketPeer.Connected -> if (clients == ClientSockets.UnconnectedNamingPeer) peer.peer else null
-                is SocketPeer.Unconnected -> null
+                is SocketPeer.Connected -> if (clients == ClientSockets.UnconnectedNamingPeer) peer.peer else PeerKey.Unknown
+                is SocketPeer.Unconnected -> PeerKey.Unknown
             },
+        senders =
+            when (peer) {
+                is SocketPeer.Connected -> HeardKeys.ONE
+                is SocketPeer.Unconnected -> HeardKeys.MANY
+            },
+        wake = wake,
     )

@@ -35,8 +35,7 @@ import platform.posix.socklen_t
  * The Linux/K-N [SocketAddress] actual (RFC §4). Holds the resolved endpoint as its [ip] and port; the packed words of a
  * `sockaddr` ([hi], [lo], [scopeId]) are read off [ip] without allocating. No pinned native `sockaddr` is held, so there is
  * nothing to free (GC-safe, no `Cleaner`): reuse as a send target is a zero-alloc materialization of those words into a
- * channel's reused scratch `sockaddr` via [writeSockaddr]. That is what deletes the quiche `PathKey -> sockaddr` 1-entry
- * `lastDest` cache.
+ * channel's reused scratch `sockaddr` via [writeSockaddr].
  *
  * `sin6_scope_id` is the zone of an IPv6 [ip]: the index of the interface the address is scoped to, or 0 for none.
  * It is not decoration. `fe80::/10` is only an address *on an interface*: the same bits can name a different host on every
@@ -113,8 +112,8 @@ val linuxSockAddrLayout: SockAddrLayout = SockAddrLayout(header = SockAddrHeader
 
 /**
  * Materialize [this] address into [storage] as network-order `sockaddr` bytes and return its length —
- * the send-target fast path (zero-alloc; [storage] is a channel-reused scratch buffer). Byte layout
- * matches the proven quiche `PathKey.toSockAddrBuffer` encoding: family in host order (Linux is LE),
+ * the send-target fast path (zero-alloc; [storage] is a channel-reused scratch buffer). Byte layout:
+ * family in host order (Linux is LE),
  * port and address in network order. A foreign [SocketAddress] (a common literal reaching a real
  * socket) is re-parsed from its numeric [SocketAddress.host].
  */

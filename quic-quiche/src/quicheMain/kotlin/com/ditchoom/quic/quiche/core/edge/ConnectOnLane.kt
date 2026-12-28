@@ -11,6 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toHexString
 import com.ditchoom.buffer.use
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.networkId
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
@@ -20,7 +21,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.quiche.LocalEndpointSupport
 import com.ditchoom.quic.quiche.NativeSocketRefusal
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
@@ -38,14 +38,14 @@ import com.ditchoom.quic.quiche.core.loop.Placement
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.Hurry
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.hasNamedZone
 import com.ditchoom.quic.quiche.hostSockAddrLayout
 import com.ditchoom.quic.quiche.keyLogDirectory
 import com.ditchoom.quic.quiche.nameTrafficSecretsLog
-import com.ditchoom.quic.quiche.toPathKey
+import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.trace.another
 import com.ditchoom.quic.quiche.trace.letGo
@@ -81,7 +81,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     deadline: ConnectDeadline,
     readPolicy: Deadline,
     writePolicy: Deadline,
-    wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
+    wrapIo: (EndpointLinks) -> EndpointLinks,
     loops: Loops,
     buffers: SocketBuffers,
     flight: FlightSize,
@@ -99,9 +99,10 @@ internal suspend fun OnSetupLane.connectOnLane(
     ledgers: Ledgers,
     hurry: Hurry,
     /** Whether the peer is this host. */
-    reach: (PathKey) -> PeerReach,
+    reach: (PeerKey) -> PeerReach,
 ): UnstartedClient {
     val memory = EdgeMemory(factory)
+    val opening = factory.whileOpening()
     val capture = connects.another().also { held -> memory.alsoReleases(held::letGo) }
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
     try {
@@ -113,7 +114,7 @@ internal suspend fun OnSetupLane.connectOnLane(
             }
         // The zone names an interface this host does not have: no path leads there, and without the zone it would be another address.
         if (peer.ip.hasNamedZone()) raise(Raised.ConnEnded(ConnEnd.NoUsablePath), QuicCloseCircumstance.HandshakeFailed)
-        val peerKey = peer.toPathKey()
+        val peerKey = peer.toPeerKey()
         val codec = SocketAddressCodec(hostSockAddrLayout)
         val route = UdpSocketChannelFactory(peer, codec, factory, factory, MAX_DATAGRAM, LocalEndpointSupport.Bindable)
         // The loops' buffers hold what the path to the peer may carry, read before the socket is open: a loopback peer's
@@ -128,6 +129,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         Raised.FactoryNotNative(factory.allocate(1.bytes)),
                         QuicCloseCircumstance.HandshakeFailed,
                     )
+                is Placement.MemoryRefused -> memoryRefused(placed.thrown.throwable)
                 is Placement.PollerRefused ->
                     raise(
                         Raised.SocketRefused(NativeSocketRefusal(placed.refusal)),
@@ -151,16 +153,16 @@ internal suspend fun OnSetupLane.connectOnLane(
         val sight = sightOf(pin, monitor, running.loop.clock)
         val handshake =
             clientHandshakeRule(options, linkClassOf(pin.networkOr(after.reading.state.networkId)), deadline.remaining())
-        val peerSockAddr = codec.encodeToNative(peer, factory)
+        val peerSockAddr = codec.encodeToNative(peer, opening)
         setup = ClientSetup.PeerEncoded(opened, peerSockAddr)
-        val localSockAddr = local.encodeToNative(factory)
+        val localSockAddr = local.encodeToNative(opening)
         val encoded = ClientSetup.Encoded(opened, peerSockAddr, localSockAddr)
         setup = encoded
         val (scidHex, handle) =
-            SystemEntropy.shared.connectionId(factory).use { scid ->
+            SystemEntropy.shared.connectionId(opening).use { scid ->
                 scid.toHexString() to
-                    nullTerminated(serverName, factory).use { name ->
-                        withClientConfig(api, options, handshake, ceiling, factory) { shared ->
+                    nullTerminated(serverName, opening).use { name ->
+                        withClientConfig(api, options, handshake, ceiling, opening) { shared ->
                             api.connect(
                                 addressOf(name),
                                 serverName.length,

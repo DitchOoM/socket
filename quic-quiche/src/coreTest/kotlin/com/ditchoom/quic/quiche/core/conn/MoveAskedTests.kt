@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.demux.BoundedIo
@@ -118,6 +118,6 @@ class MoveAskedTests {
         /** A third of the drain: quiche's draining time is three probe timeouts. */
         const val PTO = DRAIN / 3
         const val SPARE_IDS = 4L
-        val OTHER = PathKey(4, 0, 0L, 0x7F000002L)
+        val OTHER = PeerKey.v4(0, 0x7F000002L)
     }
 }

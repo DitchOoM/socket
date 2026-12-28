@@ -130,6 +130,10 @@ The `commonJvmMain`/`commonJvmTest` source sets are manually created (not part o
 
 Apple targets use C helper functions in `tcp/src/nativeInterop/cinterop/nw_helpers.h` that bridge Network.framework's Objective-C/dispatch APIs to K/N-safe types. The cinterop is configured per-target in `build.gradle.kts` via `configureNWHelpersCinterop()` in `tcp/build.gradle.kts` (the base's small DNS-SD resolver has its own cinterop, `NWResolve.def`).
 
+### Android baseline profile
+
+The profile is a build product, never a committed file (`**/src/androidMain/baselineProfiles/` is in `.gitignore`). CI generates it on a Gradle-managed emulator (`.github/workflows/baseline-profile.yaml`, `scripts/baseline-profile.sh`): the benchmark app's workload (TCP, QUIC, file calls, HTTPS over HTTP/1.1, HTTP/2 and HTTP/3 with a small JSON-like body each way, every step checked) is recorded and split per module by `distributeBaselineProfile`. The modules that carry a profile are listed in one place, `benchmarks/android-app/baseline-profile-modules.txt`. The AARs are built as usual, and `scripts/BaselineProfileApply.java` puts each profile in its AAR (only `baseline-prof.txt` is new; module metadata hashes follow) so the emulator is never on the critical path. `scripts/BaselineProfileClassesCheck.java` fails a staged or published AAR whose profile is missing, empty, or names a class the AAR does not hold. A release (`alpha.yaml`, `merged.yaml`) with an emulator that does not come up is red; a full CI run only warns. A local build has no profile and says so in one line; `-PbaselineProfileBundle=<dir>` builds AARs with one (`./gradlew :benchmark-android-app:distributeBaselineProfile` writes `build/baseline-profile/bundle`). `FirstRequestBenchmark` (with and without the profile) stays a manual measurement.
+
 ### TLS/SSL
 
 - JVM: `JvmTlsHandler` runs the `SSLEngine` over the connection's non-blocking `SocketChannel`

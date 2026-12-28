@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.IpAddress
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
@@ -8,9 +9,8 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.asLinkAddress
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
@@ -57,8 +57,8 @@ class NetworkFeedDeviceVirtualTests {
         }
 
         /** Where a socket bound to [bind] is: on the network that really carries its address, else on the one that gives it out. */
-        fun spotOf(bind: PathKey): Pair<NetworkId, String>? {
-            val address = listOf(FIRST, SECOND, TUNNEL).first { pathKeyOf(it, bind.port) == bind }
+        fun spotOf(bind: PeerKey): Pair<NetworkId, String>? {
+            val address = listOf(FIRST, SECOND, TUNNEL).first { peerKeyOf(it, bind.port) == bind }
             return real.takeIf { it.second == address } ?: gives[address]?.let { it to address }
         }
 
@@ -84,7 +84,7 @@ class NetworkFeedDeviceVirtualTests {
         val device = Device(links)
         VirtualPair.with(
             scenarioOptions,
-            openedOn = openedOn(PeerReach.OverANetwork, FirstPin.Default, device.heardSoFar(), device.heardSoFar(), pathKeyOf(FIRST, 0)),
+            openedOn = openedOn(PeerReach.OverANetwork, FirstPin.Default, device.heardSoFar(), device.heardSoFar(), peerKeyOf(FIRST, 0)),
         ) { pair ->
             try {
                 serveEchoes(pair)
@@ -92,7 +92,7 @@ class NetworkFeedDeviceVirtualTests {
                 pair.boundAt = { bind, port ->
                     device.spotOf(bind)?.let {
                         spots[port] = it
-                        pathKeyOf(it.second, 0)
+                        peerKeyOf(it.second, 0)
                     }
                 }
                 val feed =
@@ -104,7 +104,7 @@ class NetworkFeedDeviceVirtualTests {
                         device.heardSoFar(),
                         coroutineContext.minusKey(Job),
                         pair.feedTimer,
-                    ) { pathKeyOf(it, 0) }
+                    ) { peerKeyOf(it, 0) }
                 pair.runFor(1.seconds)
                 script(device, pair)
                 pair.runFor(3.seconds)

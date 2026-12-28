@@ -3,8 +3,8 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuichePathEventType
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 
@@ -34,7 +34,7 @@ internal class PathEvents(
     private var memory: EventMemory = EventMemory.None
 
     /** Reads every event quiche holds and answers the first that decides the path from [local]. */
-    fun verdict(local: PathKey): PathVerdict {
+    fun verdict(local: PeerKey): PathVerdict {
         val scratch =
             when (val held = memory) {
                 is EventMemory.Held -> held.scratch

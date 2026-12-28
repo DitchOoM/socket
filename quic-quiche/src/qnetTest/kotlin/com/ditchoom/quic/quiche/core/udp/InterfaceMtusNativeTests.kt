@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.datagram.PeerFamily
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -12,6 +13,6 @@ class InterfaceMtusNativeTests {
         val loopback = read.filter { it.reach == InterfaceReach.Loopback }
         assertTrue(loopback.isNotEmpty(), "no loopback address in ${read.size} read")
         assertTrue(loopback.all { it.mtu >= 1280 }, "loopback MTUs ${loopback.map { it.mtu }}")
-        assertTrue(loopback.any { it.address.family == 4 && it.address.lo == 0x7F00_0001L }, "127.0.0.1 is not among them")
+        assertTrue(loopback.any { it.address.family == PeerFamily.V4 && it.address.lo == 0x7F00_0001L }, "127.0.0.1 is not among them")
     }
 }

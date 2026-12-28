@@ -9,46 +9,6 @@ public final class com/ditchoom/udp/AnyPeerDatagramChannel$DefaultImpls {
 	public static fun send (Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
 }
 
-public abstract interface class com/ditchoom/udp/Beside {
-}
-
-public final class com/ditchoom/udp/Beside$Arriving : com/ditchoom/udp/Beside {
-	public static final field INSTANCE Lcom/ditchoom/udp/Beside$Arriving;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/Beside$Opened : com/ditchoom/udp/Beside {
-	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getLocal ()Lcom/ditchoom/io/datagram/PeerKey;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/Beside$Refused : com/ditchoom/udp/Beside {
-	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal$OpenRefusal;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal$OpenRefusal;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/Beside$Unpinnable : com/ditchoom/udp/Beside {
-	public static final field INSTANCE Lcom/ditchoom/udp/Beside$Unpinnable;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/Beside$Unsupported : com/ditchoom/udp/Beside {
-	public static final field INSTANCE Lcom/ditchoom/udp/Beside$Unsupported;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/udp/BufferMemory : java/lang/Enum {
 	public static final field AnyBuffer Lcom/ditchoom/udp/BufferMemory;
 	public static final field NativeOnly Lcom/ditchoom/udp/BufferMemory;
@@ -732,11 +692,7 @@ public abstract interface class com/ditchoom/udp/LinkInTheMaking {
 }
 
 public abstract interface class com/ditchoom/udp/LinkPaths {
-	public abstract fun closeSecond ()V
-	public abstract fun openBeside (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/transport/NetworkBinding;)Lcom/ditchoom/udp/Beside;
-	public abstract fun promote ()V
 	public abstract fun reopen ()Lcom/ditchoom/udp/Reopened;
-	public abstract fun settleBeside ()Lcom/ditchoom/udp/Beside;
 }
 
 public final class com/ditchoom/udp/LinkSpec {

@@ -67,7 +67,7 @@ private val realClock = RealClock(RealTime.Cost)
 /**
  * The work the core client does per operation on its hot paths, counted exactly where it crosses one of the core's own
  * seams, after warm-up: CPU proxies that an allocation gate does not see. It counts the network calls (batch sends and
- * receives on the socket's `DatagramBatchIo`, and the loop's waits in its poller), the loop's passes and the
+ * receives on the socket's `EndpointLinks`, and the loop's waits in its poller), the loop's passes and the
  * connection's serves, the timer work (turns that re-armed the connection's timer, re-arms that moved its loop
  * deadline, re-arms the loop took, and one-off deadlines made), the clock readings of the loop's `LoopClock`, which the
  * connection reads too, and the buffers taken from and given back to the factory's pool. libquiche's own clock reads

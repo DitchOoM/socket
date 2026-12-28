@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
@@ -12,7 +13,6 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.read
@@ -111,7 +111,7 @@ class LateWakeUploadVirtualTests {
             val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
             val writing = launch { stream.send.seam.writeAndFree(payload(HELD_TOTAL), SendEnd.Finish, Deadline.Within(5.minutes)) }
             pair.runUntil(within = 10.seconds) { pair.clientFirstPath().pmtu == JUMBO.toLong() }
-            pair.client.parts.migrate(PathKey(family = 4, port = 0, hi = 0L, lo = 0L), RttPrior.CONFIGURED, pair.freshNetwork())
+            pair.client.parts.migrate(PeerKey.v4(0, 0L), RttPrior.CONFIGURED, pair.freshNetwork())
             pair.carries = ETHERNET
             pair.link.bytesPerSecond(End.Server, SLOW)
             val moved = pair.now()

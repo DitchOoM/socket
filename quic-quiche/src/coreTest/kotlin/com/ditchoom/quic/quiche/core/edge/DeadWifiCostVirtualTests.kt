@@ -4,7 +4,7 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.path.sameAddress
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import kotlin.test.Test
 import kotlin.test.assertIs
@@ -72,7 +72,7 @@ class DeadWifiCostVirtualTests {
     fun aNewDefaultRouteThatCarriesNothingIsAskedAFewPacketsAMinute() =
         standbyRun { run ->
             run.pair.runFor(5.seconds)
-            val dead = pathKeyOf(DEAD_WIFI, 0)
+            val dead = peerKeyOf(DEAD_WIFI, 0)
             run.pair.darkHosts += dead
             run.pair.unpinnedHost = dead
             run.route = RouteSource.Resolved(DEAD_WIFI)

@@ -9,6 +9,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
@@ -25,7 +26,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.quiche.MigrateOutcome
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -35,9 +35,9 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
-import com.ditchoom.quic.quiche.decodePathKey
+import com.ditchoom.quic.quiche.decodePeerKey
 import com.ditchoom.quic.quiche.serveQuicOnCore
-import com.ditchoom.quic.quiche.toPathKey
+import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.DialAnswer
 import com.ditchoom.transport.DialCheck
@@ -143,7 +143,7 @@ class CoreDialCheckTests {
     private class PeersAsked(
         private val real: QuicheApi,
     ) : QuicheApi by real {
-        val peers = MutableStateFlow(emptyList<PathKey>())
+        val peers = MutableStateFlow(emptyList<PeerKey>())
 
         override fun connProbePathWith(
             conn: QuicheConn,
@@ -153,7 +153,7 @@ class CoreDialCheckTests {
             peerLen: Int,
             initialRttNanos: Long,
         ): ProbeOutcome {
-            peers.update { it + real.decodePathKey(peerAddr) }
+            peers.update { it + real.decodePeerKey(peerAddr) }
             return real.connProbePathWith(conn, localAddr, localLen, peerAddr, peerLen, initialRttNanos)
         }
 
@@ -164,7 +164,7 @@ class CoreDialCheckTests {
             peerAddr: Long,
             peerLen: Int,
         ): MigrateOutcome {
-            peers.update { it + real.decodePathKey(peerAddr) }
+            peers.update { it + real.decodePeerKey(peerAddr) }
             return real.connMigrate(conn, localAddr, localLen, peerAddr, peerLen)
         }
     }
@@ -186,7 +186,7 @@ class CoreDialCheckTests {
                 val peers = quiche.peers.value
                 assertTrue(peers.size >= 2, "a probe and a migration were seen: $peers")
                 assertEquals(
-                    setOf(UdpSocket.resolve(Host("127.0.0.1"), Port(server.port)).getOrElse { error("$it") }.toPathKey()),
+                    setOf(UdpSocket.resolve(Host("127.0.0.1"), Port(server.port)).getOrElse { error("$it") }.toPeerKey()),
                     peers.toSet(),
                 )
                 client.connection.close(QuicError.NoError)

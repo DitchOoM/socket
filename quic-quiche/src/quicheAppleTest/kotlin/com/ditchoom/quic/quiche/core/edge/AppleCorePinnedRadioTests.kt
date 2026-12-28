@@ -9,13 +9,13 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveAsk
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -86,7 +86,7 @@ class AppleCorePinnedRadioTests {
                     println("SKIPPED-VACUOUS: this host has no Wi-Fi interface with a route")
                     return@recordedBlocking
                 }
-            withCoreEchoServer(realClock, bind = PathKey(4, 0, 0L, 0L)) { server ->
+            withCoreEchoServer(realClock, bind = PeerKey.v4(0, 0L)) { server ->
                 val client =
                     connectCore(
                         realClock,
@@ -103,7 +103,7 @@ class AppleCorePinnedRadioTests {
                     )
                     val payload = Random(5).nextBytes(16 * 1024)
                     assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
-                    val asked = client.parts.migrate(PathKey(4, 0, 0L, 0L), RttPrior.CONFIGURED, NetworkId.Unidentified)
+                    val asked = client.parts.migrate(PeerKey.v4(0, 0L), RttPrior.CONFIGURED, NetworkId.Unidentified)
                     assertSame(MoveRefusal.Pinned, assertIs<MoveAsk.Refused>(asked).why)
                 } finally {
                     client.connection.close(QuicError.NoError)

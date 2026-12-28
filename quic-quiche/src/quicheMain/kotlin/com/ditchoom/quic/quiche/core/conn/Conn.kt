@@ -2,12 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Pushed
 import com.ditchoom.io.loop.Shut
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.RetiredId
@@ -138,7 +138,7 @@ internal class Conn(
     fun received(
         bytes: NativeBytes,
         length: Int,
-        from: PathKey,
+        from: PeerKey,
         at: Nanos,
         on: SocketTicket,
     ) {
@@ -275,7 +275,7 @@ internal class Conn(
     private fun copyForHolder(
         bytes: NativeBytes,
         length: Int,
-        from: PathKey,
+        from: PeerKey,
         on: SocketTicket,
     ) {
         val work =

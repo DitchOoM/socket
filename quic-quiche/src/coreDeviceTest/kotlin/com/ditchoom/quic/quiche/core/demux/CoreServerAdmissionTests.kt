@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -11,9 +12,9 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
@@ -132,9 +133,12 @@ class CoreServerAdmissionTests {
             gate = true
         }
 
-        fun around(real: DatagramBatchIo): DatagramBatchIo =
-            object : DatagramBatchIo by real {
-                override fun receive(into: ReceiveBatch): ReceiveBatchResult = if (gate) real.receive(into) else ReceiveBatchResult.Nothing
+        fun around(real: EndpointLinks): EndpointLinks =
+            object : EndpointLinks by real {
+                override fun receive(
+                    ticket: SocketTicket,
+                    into: ReceiveBatch,
+                ): ReceiveResult = if (gate) real.receive(ticket, into) else ReceiveResult.Empty
             }
     }
 

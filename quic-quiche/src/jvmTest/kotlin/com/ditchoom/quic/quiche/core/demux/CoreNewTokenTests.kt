@@ -7,11 +7,11 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.AddressTokenMemory
 import com.ditchoom.quic.quiche.KeptToken
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheSendInfo
@@ -25,6 +25,8 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.quiche.core.testing.withLo
+import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -221,14 +223,14 @@ class CoreNewTokenTests {
     @Test
     fun aNewTokenIsBoundToTheClientsIpAddressNotItsPort() {
         val tokens = AddressTokens(BufferFactory.Default, SystemEntropy.shared, lifetimeNanos = 1_000L, futureLifetimeNanos = 1_000L)
-        val peer = PathKey(family = 4, port = 5_000, hi = 0L, lo = 0x7f000001L)
+        val peer = PeerKey.v4(5_000, 0x7f000001L)
         val anyCid = CidRead().apply { set(10L, 20L, 0L, 16) }
         val token = BufferFactory.Default.allocate(256.bytes)
         val length = tokens.mintFuture(token, nowNanos = 100L, peer)
 
         assertSame(TokenCheck.Proven, tokens.check(token, length, 200L, anyCid, peer))
-        assertSame(TokenCheck.Proven, tokens.check(token, length, 200L, anyCid, peer.copy(port = 6_000)), "a new connection's new port")
-        assertSame(TokenCheck.Unproven, tokens.check(token, length, 200L, anyCid, peer.copy(lo = 0x7f000002L)), "another address")
+        assertSame(TokenCheck.Proven, tokens.check(token, length, 200L, anyCid, peer.withPort(6_000)), "a new connection's new port")
+        assertSame(TokenCheck.Unproven, tokens.check(token, length, 200L, anyCid, peer.withLo(0x7f000002L)), "another address")
         assertSame(TokenCheck.Unproven, tokens.check(token, length, 1_101L, anyCid, peer), "expired")
         assertSame(TokenCheck.Unproven, tokens.check(token, length - 1, 200L, anyCid, peer), "truncated")
         val elsewhere = AddressTokens(BufferFactory.Default, SystemEntropy.unshared(), lifetimeNanos = 1_000L)
@@ -244,7 +246,7 @@ class CoreNewTokenTests {
     @Test
     fun retryAndNewTokenTokensAreNeverTakenForEachOther() {
         val tokens = AddressTokens(BufferFactory.Default, SystemEntropy.shared, lifetimeNanos = 1_000L)
-        val peer = PathKey(family = 4, port = 5_000, hi = 0L, lo = 0x7f000001L)
+        val peer = PeerKey.v4(5_000, 0x7f000001L)
         val newCid = CidRead().apply { set(10L, 20L, 0L, 16) }
         val retry = BufferFactory.Default.allocate(256.bytes)
         val retryLength = tokens.mint(retry, 100L, CidRead().apply { set(1L, 2L, 3L, 20) }, newCid.c0, newCid.c1, peer)
@@ -261,7 +263,7 @@ class CoreNewTokenTests {
     @Test
     fun everyNewTokenIsUniqueAndCarriesNoAddressOrTimeInTheClear() {
         val tokens = AddressTokens(BufferFactory.Default, SystemEntropy.shared, lifetimeNanos = 1_000L)
-        val peer = PathKey(family = 4, port = 5_000, hi = 0L, lo = 0x7f000001L)
+        val peer = PeerKey.v4(5_000, 0x7f000001L)
         val a = BufferFactory.Default.allocate(256.bytes)
         val b = BufferFactory.Default.allocate(256.bytes)
         val length = tokens.mintFuture(a, 100L, peer)

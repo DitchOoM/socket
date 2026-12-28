@@ -599,12 +599,6 @@ kotlin {
 
 android {
     compileSdk = 37
-    // The baseline profile this module's AAR ships (generated and split by benchmarks/android-app).
-    (this as com.android.build.api.dsl.LibraryExtension)
-        .sourceSets
-        .getByName("main")
-        .baselineProfiles
-        .srcDir("src/androidMain/baselineProfiles")
     // AGP 9 + legacy-DSL opt-out: the `sourceSets[...]` Kotlin accessor casts to the
     // removed old API. Reach the source set via the new DSL interface instead.
     (this as com.android.build.api.dsl.LibraryExtension)

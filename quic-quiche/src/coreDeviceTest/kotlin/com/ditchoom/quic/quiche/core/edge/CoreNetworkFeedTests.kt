@@ -6,6 +6,8 @@ import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -13,7 +15,6 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
@@ -21,16 +22,17 @@ import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.SocketView
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.HeldLinks
+import com.ditchoom.quic.quiche.link.LinkNotHeld
 import com.ditchoom.quic.quiche.loadQuicheApi
+import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -91,8 +93,8 @@ class CoreNetworkFeedTests {
      * until a socket is opened beside it on the new network.
      */
     private class DeadAfterOutage(
-        val real: DatagramBatchIo,
-    ) : DatagramBatchIo by real {
+        val real: EndpointLinks,
+    ) : EndpointLinks by real {
         @Volatile var dead = false
 
         @Volatile var opened = 0
@@ -102,31 +104,34 @@ class CoreNetworkFeedTests {
 
         @Volatile var promoteArrived = false
 
-        override fun promote() {
+        override fun carry(ticket: SocketTicket) {
             promoteArrived = true
             holdingALoopOnPurpose("the loop's promote is held to show the old socket carries until it runs") {
                 promoteGate?.await(10, TimeUnit.SECONDS)
             }
-            real.promote()
+            real.carry(ticket)
         }
 
-        override fun openBeside(
-            bind: PathKey,
+        override fun open(
             ticket: SocketTicket,
+            bind: PeerKey,
             pin: SocketPin,
         ): Beside =
-            real.openBeside(bind, ticket, pin).also {
+            real.open(ticket, bind, pin).also {
                 dead = false
                 opened++
             }
 
-        override fun send(batch: SendBatch): SendBatchResult = if (dead) SendBatchResult.AllTaken else real.send(batch)
+        override fun send(batch: SendBatch): BatchSent = if (dead) BatchSent.All else real.send(batch)
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-            val got = real.receive(into)
-            if (!dead || got !is ReceiveBatchResult.Got && got !is ReceiveBatchResult.GotLast) return got
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            val got = real.receive(ticket, into)
+            if (!dead || got !is ReceiveResult.Got) return got
             into.release()
-            return ReceiveBatchResult.Nothing
+            return ReceiveResult.Empty
         }
     }
 
@@ -135,37 +140,46 @@ class CoreNetworkFeedTests {
      * completes once the loop closed a second socket, which can come after the flight marks the move given up.
      */
     private class SecondGoesNowhere(
-        val real: DatagramBatchIo,
-    ) : DatagramBatchIo by real {
+        val real: EndpointLinks,
+    ) : EndpointLinks by real {
         @Volatile var opened = 0
 
         @Volatile var closedSeconds = 0
+
+        /** The ticket of the socket last opened beside the carrying one; the first socket's is never one. */
+        @Volatile var second = SocketTicket.FIRST
+            private set
 
         /** Completed when the move opens its socket beside the carrying one. */
         val secondOpened = CompletableDeferred<Unit>()
 
         val secondClosed = CompletableDeferred<Unit>()
 
-        override fun openBeside(
-            bind: PathKey,
+        override fun open(
             ticket: SocketTicket,
+            bind: PeerKey,
             pin: SocketPin,
         ): Beside =
-            real.openBeside(bind, ticket, pin).also {
+            real.open(ticket, bind, pin).also {
                 opened++
+                second = ticket
                 secondOpened.complete(Unit)
             }
 
-        override fun closeSecond() {
+        override fun close(ticket: SocketTicket) {
             closedSeconds++
-            real.closeSecond()
+            real.close(ticket)
             secondClosed.complete(Unit)
         }
 
-        override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult {
-            real.receiveSecond(into)
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            val got = real.receive(ticket, into)
+            if (ticket != second || second == SocketTicket.FIRST) return got
             into.release()
-            return ReceiveBatchResult.Nothing
+            return ReceiveResult.Empty
         }
     }
 
@@ -174,16 +188,25 @@ class CoreNetworkFeedTests {
         fun open(): Boolean
 
         class Link(
-            private val io: LinkBatchIo,
+            private val io: HeldLinks,
+            private val ticket: SocketTicket,
         ) : SecondHandle {
-            /** The io answers its carrying link's waits for the second once none is open. */
-            override fun open(): Boolean = io.secondWaits() !== io.carryingWaits()
+            /** The io has nothing to watch for a ticket whose socket is not open. */
+            override fun open(): Boolean =
+                try {
+                    io.waitsOf(ticket) !== io.carryingWaits()
+                } catch (_: LinkNotHeld) {
+                    false
+                }
         }
 
         companion object {
-            fun of(io: DatagramBatchIo): SecondHandle =
+            fun of(
+                io: EndpointLinks,
+                ticket: SocketTicket,
+            ): SecondHandle =
                 when (io) {
-                    is LinkBatchIo -> Link(io)
+                    is HeldLinks -> Link(io, ticket)
                     else -> throw AssertionError("no view of ${io::class}")
                 }
         }
@@ -209,7 +232,7 @@ class CoreNetworkFeedTests {
     private suspend fun connectWatched(
         port: Int,
         monitor: NetworkMonitor,
-        wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+        wrapIo: (EndpointLinks) -> EndpointLinks = { it },
         routeSource: suspend (com.ditchoom.quic.quiche.UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
         migration: MigrationPolicy = MigrationPolicy.Automatic,
     ): CoreClient =
@@ -268,10 +291,10 @@ class CoreNetworkFeedTests {
                     // then read which socket carries (until then it is the old one, which the next test holds in place).
                     withTimeout(10.seconds) { while (socket.local() == bound) delay(5) }
                     socket.assertReplaced(before)
-                    val now = socket.local() as PathKey
-                    val was = bound as PathKey
+                    val now = socket.local() as PeerKey
+                    val was = bound as PeerKey
                     assertTrue(now.port != was.port, "the new socket shares no port with the old one: $now, $was")
-                    assertEquals(was.copy(port = now.port), now, "on the same address")
+                    assertEquals(was.withPort(now.port), now, "on the same address")
                     val marks = marksOf(client)
                     assertTrue("Rehomed" in marks && "Moved" in marks && "Migrated" in marks, "the flight recording shows it: $marks")
                     client.connection.close(QuicError.NoError)
@@ -317,7 +340,7 @@ class CoreNetworkFeedTests {
                     gate.countDown()
                     assertContentEquals(payload, withTimeout(30.seconds) { echo.await() })
                     withTimeout(10.seconds) { while (socket.local() == bound) delay(5) }
-                    assertTrue((socket.local() as PathKey).port != (bound as PathKey).port, "the promoted socket has a port of its own")
+                    assertTrue((socket.local() as PeerKey).port != (bound as PeerKey).port, "the promoted socket has a port of its own")
                     client.connection.close(QuicError.NoError)
                 }
             }
@@ -400,7 +423,7 @@ class CoreNetworkFeedTests {
                     monitor.state.value = WIFI_AFTER
                     // The move opens its socket from the loop; the test's own hang guard bounds the wait for that event.
                     withTimeout(5.seconds) { io.secondOpened.await() }
-                    val second = SecondHandle.of(io.real)
+                    val second = SecondHandle.of(io.real, io.second)
                     assertTrue(second.open(), "the move opened a socket beside the carrying one")
                     val payload = Random(7).nextBytes(2_000)
                     withTimeout(MOVE_GIVEN_UP) {

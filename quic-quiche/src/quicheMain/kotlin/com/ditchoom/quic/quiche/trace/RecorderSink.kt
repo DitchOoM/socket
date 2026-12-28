@@ -3,8 +3,8 @@
 package com.ditchoom.quic.quiche.trace
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Published
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.hex
 import com.ditchoom.quic.quiche.toTracePath
 import com.ditchoom.trace.TraceDirection
@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 /** Where a [QuicTraceRecorder] puts what it records. As written here, everything is in the application's sink before the recorder goes on. */
 internal interface RecorderSink : TraceSink {
     /** Where a connection to [peer] records its datagrams. */
-    fun datagrams(peer: PathKey): DatagramTrace {
+    fun datagrams(peer: PeerKey): DatagramTrace {
         val path = peer.toTracePath()
         return DatagramTrace { direction, atNanos, bytes, offset, length ->
             val at = atNanos.nanoseconds

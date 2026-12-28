@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
@@ -10,7 +11,6 @@ import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
-import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.Flushed
@@ -22,10 +22,8 @@ import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.batchWith
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.trace.EndedLoop
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.KeepStart
@@ -53,7 +51,7 @@ class LoopFlightEvidenceTests {
                 name = "evidence-test",
                 poller = poller,
                 clock = clock,
-                receive = ReceiveBatch(FixedPool(1) { ReceiveBuffer(it, nativeBytes(1500)) }, BatchLimits(1, 1500)),
+                receive = ReceiveBatch(nativeBytes(1500), BatchLimits(1, 1500)),
                 freeOnStop = { },
             )
         val io = FakeIo()
@@ -64,10 +62,10 @@ class LoopFlightEvidenceTests {
         var kept = emptyList<KeptRecord>()
         try {
             clock.at = Nanos(2_000L)
-            io.onSend = { SendBatchResult.Partial(0, UdpError.WouldBlock) }
+            io.onSend = { BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock) }
             assertEquals(Flushed.Full, socket.flush(batch, loop.flight.ring, clock.at))
             poller.onWait = {
-                io.onSend = { SendBatchResult.AllTaken }
+                io.onSend = { BatchSent.All }
                 loop.port.submit(Flush { socket.flush(batch, loop.flight.ring, clock.at) })
                 loop.close(Runnable { })
             }

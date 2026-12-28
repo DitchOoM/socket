@@ -40,14 +40,9 @@ internal sealed interface PoolOwner {
     /** Memory kept for the life of a shared client loop or of the process, never by a connection. */
     sealed interface ProcessLong : PoolOwner
 
-    /** What a shared client loop takes when it starts: receive slots, send batch, lanes, copy slots, drain slots, session scratch. Fixed per loop. */
+    /** What a shared client loop takes when it starts: receive block, send batch, lanes, copy slots, drain slots, session scratch. Fixed per loop. */
     data object LoopOwn : ProcessLong {
         override val label = "shared loops' own memory"
-    }
-
-    /** The receive slab the link-lane sockets of a loop share, made by the first of them and kept until the loop stops: one slab, RECEIVE_SLOTS runs, a loop. */
-    data object LoopSlab : ProcessLong {
-        override val label = "shared loops' link receive slab"
     }
 
     /** The copy slots a loop made on use past its own: at most [LoopMemory.COPY_CAP] less [LoopMemory.COPY_SLOTS] a loop, kept until it stops. */
@@ -160,7 +155,6 @@ internal class OwnedFactory private constructor(
                 inMethod("CopySlots", "take") -> PoolOwner.LoopCopySlots
                 frames.any { it.methodName.startsWith("spareOf") } -> PoolOwner.LoopSpareBatches
                 inMethod("LoopSet", "start") -> PoolOwner.LoopOwn
-                inMethod("SlabSource", "slab") -> PoolOwner.LoopSlab
                 else -> PoolOwner.Taker(factory)
             }
         }
@@ -319,7 +313,6 @@ internal class PoolOwners private constructor(
     ): Int =
         when (owner) {
             is PoolOwner.LoopOwn -> loops * LOOP_OWN_RUNS
-            is PoolOwner.LoopSlab -> loops * RECEIVE_SLOTS
             is PoolOwner.LoopCopySlots -> loops * (LoopMemory.COPY_CAP - LoopMemory.COPY_SLOTS)
             is PoolOwner.LoopSpareBatches -> connections
             is PoolOwner.IdleBank -> IdleReadBank.SLOTS
@@ -405,19 +398,18 @@ internal class PoolOwners private constructor(
 
     companion object {
         private val PROCESS_LONG: List<PoolOwner.ProcessLong> =
-            listOf(PoolOwner.LoopOwn, PoolOwner.LoopSlab, PoolOwner.LoopCopySlots, PoolOwner.LoopSpareBatches, PoolOwner.IdleBank)
+            listOf(PoolOwner.LoopOwn, PoolOwner.LoopCopySlots, PoolOwner.LoopSpareBatches, PoolOwner.IdleBank)
 
         /**
-         * The most runs a started client loop holds for itself: its receive slots, its send batch, its lanes, the copy slots made
+         * The most runs a started client loop holds for itself: its receive block, its send batch, its lanes, the copy slots made
          * with it, its drain slots and its session scratch (the native stack's record arrays add a few more).
          */
         val LOOP_OWN_RUNS: Int =
-            RECEIVE_SLOTS + 1 + LOOP_LANES + LoopMemory.COPY_SLOTS + LoopMemory.DRAIN_SLOTS + ClientSession.SCRATCH_SLOTS + 2 + LOOP_LANES
+            1 + 1 + LOOP_LANES + LoopMemory.COPY_SLOTS + LoopMemory.DRAIN_SLOTS + ClientSession.SCRATCH_SLOTS + 2 + LOOP_LANES
 
         private const val NAMES_SHOWN = 6
         private const val SAID_SHOWN = 8
         private const val THREADS_SHOWN = 4
-        private const val RECEIVE_SLOTS = 64
         private const val NANOS_PER_MS = 1_000_000L
 
         /** The pool's runs out and who holds each, read once; read again when a tracked buffer or a loop's memory moved during it. */

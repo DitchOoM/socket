@@ -7,7 +7,7 @@
                                                     local path, header form and the DCID it carries
 
 The path column is the LOCAL endpoint the datagram left from or arrived on (`family:port:hi:lo`, the
-recorder's `PathKey` projection) — a migration probe shows up as a new local port. The DCID is read
+recorder's `PeerKey` projection) — a migration probe shows up as a new local port. The DCID is read
 from the plaintext header, so it is the one number that ties a recorded datagram to the CID
 accounting on both sides: a short-header packet's first 16 bytes after the flags byte (every CID this
 library mints is QUIC_ISSUED_CONN_ID_LEN = 16 bytes; pass --cid-len 20 for a trace recorded by

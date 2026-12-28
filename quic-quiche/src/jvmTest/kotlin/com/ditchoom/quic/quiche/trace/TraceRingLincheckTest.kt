@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.trace
 
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.LincheckBudget
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.FlightArena
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.trace.TraceDirection
@@ -53,7 +53,7 @@ class TraceRingLincheckTest {
         missing(sinks.indexOf(entry.from), entry)
         hear(sinks.indexOf(entry.from), entry.event(arena))
     }
-    private val datagrams = Queued.Datagrams(sinks[1], PathKey(4, 1, 0L, 1L))
+    private val datagrams = Queued.Datagrams(sinks[1], PeerKey.v4(1, 1L))
     private val recorded = Array(2) { AtomicInteger() }
     private val refused = Array(2) { BooleanArray(MOST) }
     private val evicted = AtomicInteger()

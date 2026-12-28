@@ -15,10 +15,6 @@ import com.ditchoom.quic.quiche.core.udp.sameNetwork
 // connection, as its own failure does); the connection, told by its edge, asks for a new socket on a fresh port beside
 // the old one and moves to it once its path is validated, the old socket carrying until then.
 
-/** This move, its leaving carrying socket, on no named network so far, on the one [event] names. */
-private fun Carriage.Two.leaving(event: SocketEvent.Rehome): Carriage.Two =
-    Carriage.Two(Held(carrying.ticket, event.network, carrying.pin), beside, token, at)
-
 /** How a held socket stands against the network a rehome names. */
 internal enum class Stamp {
     /** It is on that network already. */
@@ -58,104 +54,98 @@ private fun <C : Carriage> C.stale(
         Stamp.Taken, Stamp.Other, Stamp.Pinned -> Step.Same
     }
 
+/** What a rehome that names a carrying socket came to. */
+private sealed interface Rehomed {
+    /** Nothing changes, and nobody is told. */
+    data object Nothing : Rehomed
+
+    /** It is on the network named, as [held], and the connection is told. */
+    class On(
+        val held: Held,
+    ) : Rehomed
+
+    class Gone(
+        val look: Look.Gone,
+    ) : Rehomed
+}
+
 /**
- * The carrying socket, when [event] names it. One held on another network is left carrying: the report is a hint, so
+ * This carrying socket, which [event] names. One held on another network is left carrying: the report is a hint, so
  * nothing is closed or replaced here, and the connection moves to a new socket beside it once its edge asks. Only a
  * socket that is gone ends its connection, as [QuicSocketFault.ReopenRefused][SocketFault.ReopenRefused].
  */
+private fun Held.rehomed(
+    event: SocketEvent.Rehome,
+    io: CarriageIo,
+): Rehomed =
+    when (against(event.network)) {
+        Stamp.Same -> Rehomed.On(this)
+        Stamp.Pinned -> Rehomed.Nothing
+        Stamp.Taken -> Rehomed.On(Held(ticket, event.network, pin))
+        Stamp.Other ->
+            when (val looked = io.carryingLook()) {
+                is Look.Open -> Rehomed.Nothing
+                is Look.Gone -> Rehomed.Gone(looked)
+            }
+    }
+
 internal fun Carriage.One.rehome(
     event: SocketEvent.Rehome,
     io: CarriageIo,
 ): Step<Carriage.Single> {
     if (event.ticket != carrying.ticket) return stale(carrying, event)
-    val now = Held(carrying.ticket, event.network, carrying.pin)
-    return when (carrying.against(event.network)) {
-        Stamp.Same -> Step.Moves(this, event.fact)
-        Stamp.Pinned -> Step.Same
-        Stamp.Taken -> Step.Moves(Carriage.One(now), event.fact)
-        Stamp.Other ->
-            when (val looked = io.carryingLook()) {
-                is Look.Open -> Step.Same
-                is Look.Gone -> looked.ends()
-            }
+    return when (val now = carrying.rehomed(event, io)) {
+        is Rehomed.Nothing -> Step.Same
+        is Rehomed.On -> Step.Moves(if (now.held === carrying) this else Carriage.One(now.held), event.fact)
+        is Rehomed.Gone -> now.look.ends()
     }
 }
 
-/** As [Carriage.One.rehome], while a second socket is being made: the one being made is left to its move. */
-internal fun Carriage.Opening.rehome(
-    event: SocketEvent.Rehome,
-    io: CarriageIo,
-): Step<Carriage> {
-    if (event.ticket != carrying.ticket) return stale(carrying, event)
-    val now = Carriage.Opening(Held(carrying.ticket, event.network, carrying.pin), beside, prior)
-    return when (carrying.against(event.network)) {
-        Stamp.Same -> Step.Moves(this, event.fact)
-        Stamp.Pinned -> Step.Same
-        Stamp.Taken -> Step.Moves(now, event.fact)
-        Stamp.Other ->
-            when (val looked = io.carryingLook()) {
-                is Look.Open -> Step.Same
-                is Look.Gone -> {
-                    io.closeBeside()
-                    looked.ends()
-                }
-            }
-    }
-}
-
-/** As [Carriage.One.rehome], while the left socket drains: the left one is never looked at, and a carrying socket that is gone closes it too. */
-internal fun Carriage.Draining.rehome(
+/**
+ * As [Carriage.One.rehome]: the sockets beside the carrying one are never looked at, and one that is gone closes them too. While a move's
+ * socket is open the carrying one is leaving, and is not looked at either: named on another network it is where it was, and were the move given
+ * up, the connection would hold a name its socket never had. A rehome naming that open socket, on another network than the one it was asked on,
+ * ends its move, the connection staying where it is; the edge asks again from what the network reports next.
+ */
+internal fun Carriage.Several.rehome(
     event: SocketEvent.Rehome,
     io: CarriageIo,
     poller: Poller,
     seats: Loop,
 ): Step<Carriage> {
-    if (event.ticket != carrying.ticket) return stale(carrying, event)
-    val now = carryingOn(Held(carrying.ticket, event.network, carrying.pin))
-    return when (carrying.against(event.network)) {
-        Stamp.Same -> Step.Moves(this, event.fact)
-        Stamp.Pinned -> Step.Same
-        Stamp.Taken -> Step.Moves(now, event.fact)
-        Stamp.Other ->
-            when (val looked = io.carryingLook()) {
-                is Look.Open -> Step.Same
-                is Look.Gone -> {
-                    io.dropBeside(poller, seats, token)
-                    looked.ends()
-                }
+    if (event.ticket == carrying.ticket) {
+        if (beside.any { it is BesideSocket.Probed } && carrying.against(event.network) == Stamp.Other) return Step.Moves(this, event.fact)
+        return when (val now = carrying.rehomed(event, io)) {
+            is Rehomed.Nothing -> Step.Same
+            is Rehomed.On -> Step.Moves(if (now.held === carrying) this else Carriage.Several(now.held, beside), event.fact)
+            is Rehomed.Gone -> {
+                for (one in beside) io.drop(poller, seats, one)
+                now.look.ends()
             }
+        }
     }
+    for (one in beside) if (one is BesideSocket.Probed && one.held.ticket == event.ticket) return rehome(one, event, io, poller, seats)
+    return stale(carrying, event)
 }
 
-/**
- * While a move is open: a rehome naming the second socket, whose address is on another network than the one it was asked
- * on, ends that move, the connection staying where it is; the edge asks again from what the network reports next. One
- * naming the carrying socket, which is leaving, gives it the network if it had none; the second keeps the network it was asked on.
- */
-internal fun Carriage.Two.rehome(
+private fun Carriage.Several.rehome(
+    probed: BesideSocket.Probed,
     event: SocketEvent.Rehome,
     io: CarriageIo,
     poller: Poller,
     seats: Loop,
 ): Step.Kept<Carriage> {
-    if (event.ticket == carrying.ticket) {
-        return when (carrying.against(event.network)) {
-            Stamp.Same -> Step.Moves(this, event.fact)
-            Stamp.Taken -> Step.Moves(leaving(event), event.fact)
-            // It is where it was: were the move given up, the connection would hold a name its socket never had.
-            Stamp.Other -> Step.Moves(this, event.fact)
-            Stamp.Pinned -> Step.Same
-        }
-    }
-    if (event.ticket != beside.ticket) return stale(carrying, event)
-    val now = Carriage.Two(carrying, Held(beside.ticket, event.network, beside.pin), token, at)
-    return when (beside.against(event.network)) {
+    val held = probed.held
+    return when (held.against(event.network)) {
         Stamp.Same -> Step.Moves(this, event.fact)
         Stamp.Pinned -> Step.Same
-        Stamp.Taken -> Step.Moves(now, event.fact)
+        Stamp.Taken -> {
+            val now = BesideSocket.Probed(Held(held.ticket, event.network, held.pin), probed.token, probed.input, probed.at)
+            Step.Moves(Carriage.Several(carrying, beside - probed + now), event.fact)
+        }
         Stamp.Other -> {
-            io.dropBeside(poller, seats, token)
-            Step.Moves(Carriage.One(carrying), MoveFact.SecondLost(beside.ticket))
+            io.drop(poller, seats, probed)
+            Step.Moves(without(probed), MoveFact.BesideLost(held.ticket))
         }
     }
 }

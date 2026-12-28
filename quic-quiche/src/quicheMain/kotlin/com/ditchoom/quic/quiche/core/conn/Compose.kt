@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.WorkInbox
 import com.ditchoom.io.loop.pool.FixedPool
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -83,8 +83,8 @@ internal sealed interface ConnSide {
 internal class ConnAddress(
     val peer: SockAddr,
     val local: SockAddr,
-    val peerKey: PathKey,
-    val localKey: PathKey,
+    val peerKey: PeerKey,
+    val localKey: PeerKey,
     val target: SendTarget,
     val on: SocketTicket,
 )

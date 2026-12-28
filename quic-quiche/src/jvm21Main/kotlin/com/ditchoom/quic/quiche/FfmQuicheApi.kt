@@ -1446,7 +1446,7 @@ internal class FfmQuicheApi private constructor(
         // `&info->to` = handle + offset, NOT a pointer value stored at that offset.
         // The old code read 8 bytes at the offset and treated them as a pointer,
         // yielding a garbage address that SIGSEGV'd in sockAddrFamily on every
-        // flush (decodePathKey runs per-send). Mirror sendInfoFromAddr, which
+        // flush (decodePeerKey runs per-send). Mirror sendInfoFromAddr, which
         // returns the inline `from` at offset 0. Matches JNI nSendInfoToAddr (&info->to).
         return info.handle + SEND_INFO_TO_OFFSET
     }

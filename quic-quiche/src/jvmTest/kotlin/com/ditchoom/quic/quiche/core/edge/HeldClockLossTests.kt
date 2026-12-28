@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.quic.quiche.core.demux.echoStream
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.demux.withCoreStreamServer
@@ -11,9 +12,9 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.rescuing
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
@@ -26,6 +27,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -41,10 +43,10 @@ class HeldClockLossTests {
     @Test
     fun anEchoWhoseRequestWasLostFinishesOnlyOnceTheHeldClockMoves() =
         recordedBlocking {
+            val loss = LoseNextSend()
             withCoreEchoServer(realClock) { server ->
                 val held = HeldTime(loadQuicheApi())
                 val loops = LoopSet(1, clock = held, stack = testNetStack)
-                val loss = LoseNextSend()
                 try {
                     val client = connectCore(realClock, server.port, loops = loops, api = held.api, wrapIo = { LosingIo(it, loss) })
                     val stream = client.connection.openStream()
@@ -63,6 +65,32 @@ class HeldClockLossTests {
                             held.rescuing(QUIET, { counts.datagramsIn + counts.datagramsOut }) { echo.await() }
                         }
                     assertContentEquals(payload, echoed)
+                } finally {
+                    loops.close()
+                }
+            }
+        }
+
+    /**
+     * The system answers a send with "port unreachable" when an earlier datagram met a closed port, and does not send the one it was given.
+     * It is sent again at once, so the echo finishes while the connection's clock, and with it every timer, stands still.
+     */
+    @Test
+    fun anEchoWhoseRequestWasRefusedForAnEarlierDatagramFinishesOnAHeldClock() =
+        recordedBlocking {
+            withCoreEchoServer(realClock) { server ->
+                val held = HeldTime(loadQuicheApi())
+                val loops = LoopSet(1, clock = held, stack = testNetStack)
+                val refusal = LoseNextSend(BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.Unreachable.Port))
+                try {
+                    val client = connectCore(realClock, server.port, loops = loops, api = held.api, wrapIo = { LosingIo(it, refusal) })
+                    val stream = client.connection.openStream()
+                    val payload = Random(3).nextBytes(REQUEST_BYTES)
+                    assertContentEquals(payload, echoOver(stream, payload))
+                    held.hold()
+                    refusal.armed.set(true)
+                    assertContentEquals(payload, withTimeout(30.seconds) { echoOver(stream, payload) })
+                    assertTrue(refusal.lost.isCompleted, "precondition: the request was refused")
                 } finally {
                     loops.close()
                 }
@@ -143,7 +171,10 @@ class HeldClockLossTests {
         }
 
     /** Swallows the first request the client sends once [armed]: its batch is reported taken and never reaches the network. */
-    private class LoseNextSend {
+    private class LoseNextSend(
+        /** What the client is told of it: nothing, or that the system refused it. */
+        val told: BatchSent = BatchSent.All,
+    ) {
         val armed = AtomicBoolean(false)
         val lost = CompletableDeferred<Unit>()
 
@@ -152,15 +183,15 @@ class HeldClockLossTests {
     }
 
     private class LosingIo(
-        private val real: DatagramBatchIo,
+        private val real: EndpointLinks,
         private val loss: LoseNextSend,
-    ) : DatagramBatchIo by real {
-        override fun send(batch: SendBatch): SendBatchResult {
+    ) : EndpointLinks by real {
+        override fun send(batch: SendBatch): BatchSent {
             val request = (0 until batch.pending).any { batch.lengthOf(it) >= REQUEST_BYTES }
             if (loss.armed.get()) loss.left.complete(Unit)
             if (request && loss.armed.compareAndSet(true, false)) {
                 loss.lost.complete(Unit)
-                return SendBatchResult.AllTaken
+                return loss.told
             }
             return real.send(batch)
         }

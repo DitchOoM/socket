@@ -4,15 +4,17 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
+import com.ditchoom.quic.quiche.core.testing.withLo
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.replay.conditions.REPLAY_DEADLINE
+import com.ditchoom.quic.quiche.withPort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -59,7 +61,7 @@ class ChangedAddressVirtualTests {
     fun aClientSeenFromManyAddressesInAShortTimeIsServedOnTheLast() =
         changedAddress(Client.Stays) { pair, echoes ->
             val real = pair.clientAddress()
-            val last = real.copy(port = real.port + 7)
+            val last = real.withPort(real.port + 7)
             val sentBefore = pair.sentBy(End.Client).size
             val passing = List(PASSING) { pair.falseAddress(it) }
             pair.unbound += passing
@@ -82,7 +84,7 @@ class ChangedAddressVirtualTests {
         changedAddress(Client.Stays, options = STANDBY_OPTIONS.withActiveConnectionIdLimit(2), clientApi = ids::over) { pair, echoes ->
             val real = pair.clientAddress()
             val first = pair.falseAddress()
-            val second = real.copy(port = real.port + 7)
+            val second = real.withPort(real.port + 7)
             pair.unbound += listOf(real, first, second)
             pair.natSees = { if (pair.receivedAtServer.none { it.address == first }) first else second }
             pair.runUntil(5.seconds) { pair.receivedAtServer.last().address == second }
@@ -197,10 +199,10 @@ internal fun changedAddress(
 }
 
 /** 127.0.0.10 and up: hosts the client never has. */
-internal fun VirtualPair.falseAddress(n: Int = 0): PathKey = clientAddress().copy(lo = 0x7F00000AL + n, port = 61_000)
+internal fun VirtualPair.falseAddress(n: Int = 0): PeerKey = clientAddress().withLo(0x7F00000AL + n).withPort(61_000)
 
 /** At no moment had the server sent [address], which it never validated, more than three times what had come from it (RFC 9000 section 8.1). */
-internal fun VirtualPair.assertNeverPastThreeTimes(address: PathKey) {
+internal fun VirtualPair.assertNeverPastThreeTimes(address: PeerKey) {
     val sent = repliedTo.filter { it.address == address }
     assertTrue(sent.isNotEmpty(), "the server never answered $address")
     var total = 0L

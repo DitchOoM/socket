@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.testing.FixtureGiveBack
@@ -112,14 +112,14 @@ internal object BusyKit {
     fun host(
         n: Int,
         port: Int = 4000,
-    ) = PathKey(family = 4, port = port, hi = 0L, lo = 0x0A000000L + n)
+    ) = PeerKey.v4(port, 0x0A000000L + n)
 
     /** An IPv6 address in the /64 numbered [net], host number [n]. */
     fun host6(
         net: Long,
         n: Long,
         port: Int = 4000,
-    ) = PathKey(family = 6, port = port, hi = net, lo = n)
+    ) = PeerKey.v6(port, net, n)
 
     /** The server of [bounds] that validates when busy, over a stub that reads and writes Retry. */
     fun rig(
@@ -129,7 +129,7 @@ internal object BusyKit {
         stub: RetryingStub = RetryingStub(),
         kernelBuffer: Int = 1_024,
         observe: com.ditchoom.sansio.Watch = com.ditchoom.sansio.Watch.Off,
-        unencodable: Set<PathKey> = emptySet(),
+        unencodable: Set<PeerKey> = emptySet(),
     ): ServerRig {
         val tokens =
             Tokens.of(
@@ -153,7 +153,7 @@ internal object BusyKit {
     /** The Retries the server sent to [client] so far, oldest first. */
     fun retried(
         rig: ServerRig,
-        client: PathKey,
+        client: PeerKey,
     ): List<Retried> =
         rig.io.sent
             .filter {
@@ -164,7 +164,7 @@ internal object BusyKit {
     /** Client [client] sends a first Initial; the pass runs; and, if the server answered with a Retry, the client answers it. */
     fun hello(
         rig: ServerRig,
-        client: PathKey,
+        client: PeerKey,
         seed: Int,
         at: Long = rig.clock.at.value,
     ) {
@@ -188,7 +188,7 @@ internal object BusyKit {
     /** Client [client] answers the latest Retry it got, with the token and the new id. */
     fun answer(
         rig: ServerRig,
-        client: PathKey,
+        client: PeerKey,
         at: Long = rig.clock.at.value,
     ) {
         val retry = retried(rig, client).last()

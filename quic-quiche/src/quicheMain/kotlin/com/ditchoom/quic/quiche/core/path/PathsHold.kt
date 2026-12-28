@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.network.NetworkId
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.connPeerMigrationPermission
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
@@ -21,7 +21,7 @@ import com.ditchoom.quic.quiche.core.udp.sameNetwork
  * to a standby network. [need] says whether the connection must follow it, or only takes it when it costs nothing.
  */
 internal class MoveWanted(
-    val bind: PathKey,
+    val bind: PeerKey,
     val prior: RttPrior,
     val network: NetworkId = NetworkId.Unidentified,
     val named: NetworkId = network,
@@ -181,7 +181,7 @@ private fun MoveWanted.unasked(): Unasked =
     }
 
 /** Whether a socket bound to this key already serves [wanted]: on its address, whatever the port or network. */
-internal fun PathKey.carries(wanted: MoveWanted): Served = if (sameAddress(wanted.bind)) Served.Already else Served.Not
+internal fun PeerKey.carries(wanted: MoveWanted): Served = if (sameAddress(wanted.bind)) Served.Already else Served.Not
 
 /** Whether this pin and [other] route the same way: both by the default route, or both pinned to one network. */
 internal fun SocketPin.sameAs(other: SocketPin): Boolean =
@@ -191,7 +191,7 @@ internal fun SocketPin.sameAs(other: SocketPin): Boolean =
     }
 
 /** Whether this key and [other] name one address, whatever their ports. */
-internal fun PathKey.sameAddress(other: PathKey): Boolean = family == other.family && hi == other.hi && lo == other.lo
+internal fun PeerKey.sameAddress(other: PeerKey): Boolean = family == other.family && hi == other.hi && lo == other.lo
 
 /**
  * This want, asked later than the reading that named its network (a later rung, a move released after waiting): the

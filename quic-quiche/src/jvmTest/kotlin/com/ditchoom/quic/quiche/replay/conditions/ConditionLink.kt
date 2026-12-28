@@ -2,22 +2,21 @@ package com.ditchoom.quic.quiche.replay.conditions
 
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.quic.quiche.SendTarget
+import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
-import com.ditchoom.quic.quiche.core.udp.BatchCapability
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.withPort
 import java.nio.Buffer
 import java.util.PriorityQueue
 import kotlin.random.Random
@@ -40,8 +39,8 @@ internal sealed interface OsNow {
  * The network between a replayed client and server, run by [Conditions]: each datagram is lost or delayed as the
  * window it is sent in says, from one seeded random stream, and nothing crosses an outage. The client's socket is tied
  * to the network it was opened on, as Android ties it: once the OS has another network up (or none), the socket takes
- * what is sent and delivers nothing, until [DatagramBatchIo.reopen] opens it on the network up now. A client socket
- * opened by [DatagramBatchIo.openBeside] is a second one, on the network up now and on a port of its own, beside the
+ * what is sent and delivers nothing, until [EndpointLinks.reopen] opens it on the network up now. A client socket
+ * opened by [EndpointLinks.open] is a second one, on the network up now and on a port of its own, beside the
  * carrying one, which keeps its own network: the server sees the second's datagrams come from there. Promoting it makes
  * it the carrying one and closes the old. Loop thread only.
  */
@@ -55,28 +54,28 @@ internal class ConditionLink(
     private val fates: FateScript? = null,
 ) {
     /** Where each end's datagrams come from, as the other end's socket reports them; set once both are bound. */
-    var client = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
-    var server = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+    var client = PeerKey.v4(0, 0L)
+    var server = PeerKey.v4(0, 0L)
 
     private class InFlight(
         val arrives: Long,
         val order: Long,
         val to: Side,
         /** The client address it was sent from or to. */
-        val client: PathKey,
+        val client: PeerKey,
         val bytes: ByteArray,
     )
 
     private class Waiting(
-        val from: PathKey,
+        val from: PeerKey,
         val bytes: ByteArray,
         /** The client address it arrived at, for a datagram toward the client. */
-        val at: PathKey,
+        val at: PeerKey,
     )
 
     /** The client's second socket: its address, the network it was opened on, and its ticket. */
     private class Second(
-        val key: PathKey,
+        val key: PeerKey,
         val home: NetHandle,
         val ticket: SocketTicket,
     )
@@ -84,17 +83,17 @@ internal class ConditionLink(
     private var second: Second? = null
 
     /** The client addresses that went dark for good ([strand]). */
-    private val dark = HashSet<PathKey>()
+    private val dark = HashSet<PeerKey>()
 
     /** How many of the next promoted sockets go dark the moment they carry. */
     var strandOnPromote = 0
 
     /** The address the client connected from, set at its first send. */
-    private val first: PathKey by lazy { client }
+    private val first: PeerKey by lazy { client }
     private var carrying = SocketTicket.FIRST
 
     /** The address the client's last second socket was opened on. */
-    private var movedTo: PathKey? = null
+    private var movedTo: PeerKey? = null
 
     private val random = Random(seed)
     private val origin = clock.now().value
@@ -138,8 +137,8 @@ internal class ConditionLink(
     /** When each datagram reached the client's socket, in nanoseconds from the script's start. */
     val clientArrivals = ArrayList<Long>()
 
-    val clientIo: DatagramBatchIo = End(Side.Client)
-    val serverIo: DatagramBatchIo = End(Side.Server)
+    val clientIo: EndpointLinks = End(Side.Client)
+    val serverIo: EndpointLinks = End(Side.Server)
 
     /**
      * A NAT in front of the client maps it to a new port, its socket unchanged: the server sees the client's next
@@ -147,7 +146,7 @@ internal class ConditionLink(
      */
     fun rebind() {
         rebinds++
-        client = client.copy(port = client.port + 1)
+        client = client.withPort(client.port + 1)
     }
 
     /** Every client address in use goes dark for good: nothing from or to it crosses again. */
@@ -175,7 +174,7 @@ internal class ConditionLink(
     private fun send(
         from: Side,
         bytes: ByteArray,
-        clientAddress: PathKey,
+        clientAddress: PeerKey,
         now: Long,
     ) {
         moved++
@@ -230,7 +229,7 @@ internal class ConditionLink(
     }
 
     /** Whether the client socket at [address] is open and on the network up now. */
-    private fun clientSocketTakes(address: PathKey): Boolean {
+    private fun clientSocketTakes(address: PeerKey): Boolean {
         if (address in dark) return false
         val home =
             when {
@@ -255,10 +254,8 @@ internal class ConditionLink(
     /** One end's socket. */
     private inner class End(
         private val side: Side,
-    ) : DatagramBatchIo {
-        override val capability: BatchCapability = BatchCapability.OneByOne
-
-        override fun send(batch: SendBatch): SendBatchResult {
+    ) : EndpointLinks {
+        override fun send(batch: SendBatch): BatchSent {
             val view = (batch.storage.owner.unwrapFully() as BaseJvmBuffer).byteBuffer.duplicate()
             for (n in 0 until batch.pending) {
                 (view as Buffer).limit(batch.offsetOf(n) + batch.lengthOf(n)).position(batch.offsetOf(n))
@@ -276,46 +273,44 @@ internal class ConditionLink(
                     }
                 send(side, bytes, clientAddress, clock.now().value)
             }
-            return SendBatchResult.AllTaken
+            return BatchSent.All
         }
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult = receiveAt(into, client)
-
-        override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
-            when (val now = second) {
-                null -> ReceiveBatchResult.Nothing
-                else -> receiveAt(into, now.key)
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult =
+            when {
+                // The server has one socket; the client's tickets are not its own.
+                side == Side.Server || ticket == carrying -> receiveAt(into, client)
+                ticket == second?.ticket -> receiveAt(into, second!!.key)
+                else -> ReceiveResult.Empty
             }
 
         /** What waits for this end; at the client, what arrived at [address]. */
         private fun receiveAt(
             into: ReceiveBatch,
-            address: PathKey,
-        ): ReceiveBatchResult {
+            address: PeerKey,
+        ): ReceiveResult {
             val queue = waiting.getValue(side)
             var got = 0
             val iterator = queue.iterator()
             while (iterator.hasNext()) {
                 val datagram = iterator.next()
                 if (side == Side.Client && datagram.at != address) continue
-                val buffer = into.take()
-                if (buffer !is ReceiveBuffer) break
+                if (got == into.capacity) break
                 iterator.remove()
-                val view = (buffer.bytes.owner.unwrapFully() as BaseJvmBuffer).byteBuffer
-                (view as Buffer).clear()
-                view.put(datagram.bytes)
-                into.received(buffer, datagram.bytes.size, datagram.from, ArrivedOn.Unreported)
-                got++
+                into.put(got++, datagram.bytes, datagram.from)
             }
-            return if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
+            return if (got > 0) ReceiveResult.Got(got) else ReceiveResult.Empty
         }
 
         override fun probe(): SocketProbe = SocketProbe.Open
 
         /** The second socket is on [bind]'s address, as a real socket bound there is, on a port of the link's choosing. */
-        override fun openBeside(
-            bind: PathKey,
+        override fun open(
             ticket: SocketTicket,
+            bind: PeerKey,
             pin: SocketPin,
         ): Beside {
             moves++
@@ -324,13 +319,13 @@ internal class ConditionLink(
                     is OsNow.On -> now.network
                     is OsNow.Offline -> socketHome
                 }
-            val key = bind.copy(port = maxOf(client.port, movedTo?.port ?: 0) + 1)
+            val key = bind.withPort(maxOf(client.port, movedTo?.port ?: 0) + 1)
             second = Second(key, home, ticket)
             movedTo = key
             return Beside.Opened(key)
         }
 
-        override fun promote() {
+        override fun carry(ticket: SocketTicket) {
             val now = second ?: return
             waiting.getValue(Side.Client).removeAll { it.at == client }
             client = now.key
@@ -343,7 +338,7 @@ internal class ConditionLink(
             }
         }
 
-        override fun closeSecond() {
+        override fun close(ticket: SocketTicket) {
             val now = second ?: return
             waiting.getValue(Side.Client).removeAll { it.at == now.key }
             second = null

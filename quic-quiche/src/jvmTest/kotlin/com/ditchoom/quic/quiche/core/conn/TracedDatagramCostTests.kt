@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.trace.OffLoopTraceSink
@@ -49,7 +49,7 @@ class TracedDatagramCostTests {
         ConnFlight(
             FlightSize(64),
             FlightArena(nativeBytes(4 * LENGTH)),
-            PathKey(4, 1, 0L, 1L),
+            PeerKey.v4(1, 1L),
             TraceCapture.On(QuicTraceRecorder(OffLoopTraceSink(sink, delivery), TimeSource.Monotonic.markNow())),
             0L,
             MonotonicClock,

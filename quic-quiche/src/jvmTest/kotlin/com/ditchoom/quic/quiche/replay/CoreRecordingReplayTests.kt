@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
@@ -45,14 +46,14 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
-import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.quic.quiche.jvmSimSkips
 import com.ditchoom.quic.quiche.loadQuicheApi
@@ -101,9 +102,9 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
 class CoreRecordingReplayTests {
     /** Loses the client's first datagram that carries the payload ([carriesPayload]); sends the rest itself. */
     private class LossyLink(
-        private val real: DatagramBatchIo,
+        private val real: EndpointLinks,
         private val host: ClientHost,
-    ) : DatagramBatchIo by real {
+    ) : EndpointLinks by real {
         private var ordinal = 0
         val dropped = CopyOnWriteArrayList<Int>()
 
@@ -135,9 +136,12 @@ class CoreRecordingReplayTests {
                 -> Duration.ZERO
             }
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult =
-            real.receive(into).also {
-                if (it is ReceiveBatchResult.Got) received += into.count
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult =
+            real.receive(ticket, into).also {
+                received += into.count
                 // A slow host reaches quiche well after its socket read returned.
                 if (host == ClientHost.SlowToRead &&
                     into.count > 0
@@ -157,7 +161,7 @@ class CoreRecordingReplayTests {
         /** One single-datagram batch per lane: each datagram the link keeps goes to the real socket on its own. */
         private val single = java.util.concurrent.ConcurrentHashMap<Int, SendBatch>()
 
-        override fun send(batch: SendBatch): SendBatchResult {
+        override fun send(batch: SendBatch): BatchSent {
             val one =
                 single.computeIfAbsent(batch.lane) { lane ->
                     val bytes =
@@ -188,7 +192,7 @@ class CoreRecordingReplayTests {
                     "the replayed stall is a real block on the loop, the thing under test",
                 ) { Thread.sleep(LATE.inWholeMilliseconds) }
             }
-            return SendBatchResult.AllTaken
+            return BatchSent.All
         }
     }
 
@@ -341,7 +345,7 @@ class CoreRecordingReplayTests {
         val server =
             coreServe(
                 mismatch = MismatchResponse.Fail,
-                bind = InetSocketAddress("127.0.0.1", 0).toPathKey(),
+                bind = InetSocketAddress("127.0.0.1", 0).toPeerKey(),
                 // The replay's modelled server serves the RSA certificate: the recorded flight must have its shape.
                 tls = coreTlsConfig(TestCertificate.Rsa2048),
                 options = coreTestOptions.withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { serverRecording += it }))),

@@ -2,12 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.AbortKind
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.Doer
 import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.observe.ConnFacts
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
@@ -33,7 +33,7 @@ import kotlin.test.assertTrue
  * allocates what it did before the facts were there. Named `*AllocationTests`: `coreAllocationTest` runs it.
  */
 class QuicFactsOffAllocationTests {
-    private val peer = PathKey(4, 4433, 0L, 0x7f000001L)
+    private val peer = PeerKey.v4(4433, 0x7f000001L)
 
     /** Every place the core tells from, by name, against [facts] and [counts]. */
     private fun hooks(

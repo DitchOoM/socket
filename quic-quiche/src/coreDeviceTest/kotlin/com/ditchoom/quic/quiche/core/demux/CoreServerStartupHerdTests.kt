@@ -9,13 +9,14 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -34,19 +35,17 @@ import com.ditchoom.quic.quiche.core.edge.coreTlsConfig
 import com.ditchoom.quic.quiche.core.edge.eachConnection
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
-import com.ditchoom.quic.quiche.core.udp.BatchCapability
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
-import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.setThreadVirtualTimeNanos
@@ -162,7 +161,7 @@ class CoreServerStartupHerdTests {
         val server =
             coreServe(
                 mismatch = MismatchResponse.Fail,
-                bind = InetSocketAddress("127.0.0.1", 0).toPathKey(),
+                bind = InetSocketAddress("127.0.0.1", 0).toPeerKey(),
                 tls = coreTlsConfig(),
                 options = coreTestOptions,
                 factory = factory,
@@ -214,7 +213,7 @@ class CoreServerStartupHerdTests {
                     )
                 return Client(
                     i,
-                    local.toPathKey(),
+                    local.toPeerKey(),
                     conn,
                     api.recvInfoNew(peer.address, peer.length, localNative.address, localNative.length),
                 )
@@ -439,7 +438,7 @@ class CoreServerStartupHerdTests {
 
     private class Client(
         val index: Int,
-        val path: PathKey,
+        val path: PeerKey,
         val conn: QuicheConn,
         val recvInfo: com.ditchoom.quic.quiche.QuicheRecvInfo,
     ) {
@@ -450,7 +449,7 @@ class CoreServerStartupHerdTests {
     }
 
     private class Datagram(
-        val path: PathKey,
+        val path: PeerKey,
         val bytes: ByteArray,
     )
 
@@ -460,7 +459,7 @@ class CoreServerStartupHerdTests {
      */
     private class MemoryNetwork(
         private val kernelBuffer: Int,
-    ) : DatagramBatchIo {
+    ) : EndpointLinks {
         var kernelDrops = 0
         var droppedInitials = 0
 
@@ -478,7 +477,6 @@ class CoreServerStartupHerdTests {
             }
         }
 
-        override val capability: BatchCapability = BatchCapability.OneByOne
         var now = 0L
 
         /**
@@ -503,22 +501,19 @@ class CoreServerStartupHerdTests {
         val toServer = ArrayDeque<Datagram>()
         val toClients = ArrayList<Datagram>()
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
             var got = 0
-            while (toServer.isNotEmpty()) {
-                val buffer = into.take()
-                if (buffer !is ReceiveBuffer) break
+            while (toServer.isNotEmpty() && got < into.capacity) {
                 val datagram = toServer.removeFirst()
-                val view = (buffer.bytes.owner.unwrapFully() as BaseJvmBuffer).byteBuffer
-                (view as Buffer).clear()
-                view.put(datagram.bytes)
-                into.received(buffer, datagram.bytes.size, datagram.path, ArrivedOn.Unreported)
-                got++
+                into.put(got++, datagram.bytes, datagram.path)
             }
-            return if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
+            return if (got > 0) ReceiveResult.Got(got) else ReceiveResult.Empty
         }
 
-        override fun send(batch: SendBatch): SendBatchResult {
+        override fun send(batch: SendBatch): BatchSent {
             val view: ByteBuffer = (batch.storage.owner.unwrapFully() as BaseJvmBuffer).byteBuffer.duplicate()
             for (n in 0 until batch.pending) {
                 val target = batch.targetOf(n) as SendTarget.ServerReply
@@ -527,7 +522,7 @@ class CoreServerStartupHerdTests {
                 view.get(bytes)
                 toClients.add(Datagram(target.to, bytes))
             }
-            return SendBatchResult.AllTaken
+            return BatchSent.All
         }
 
         override fun probe(): SocketProbe = SocketProbe.Open

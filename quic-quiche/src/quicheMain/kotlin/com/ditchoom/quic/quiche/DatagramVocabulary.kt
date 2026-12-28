@@ -1,33 +1,15 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.PeerFamily
-import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.pinRefusalOf
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.udp.UdpBatching as EngineBatching
 
 /*
- * The edge between QUIC's words and the datagram engine's. QUIC keeps PathKey, SocketRefusal and its tuning enum; an
- * engine speaks PeerKey, DatagramRefusal and its own batching setting. Each mapping is one exhaustive `when`, so a new
+ * The edge between QUIC's words and the datagram engine's. QUIC keeps SocketRefusal and its tuning enum; an engine
+ * speaks DatagramRefusal and its own batching setting. Each mapping is one exhaustive `when`, so a new
  * case on either side does not compile until it is placed.
  */
-
-/** This path end as the engine's [PeerKey]. */
-internal fun PathKey.toPeerKey(): PeerKey =
-    when (family) {
-        4 -> PeerKey.v4(port, lo)
-        6 -> PeerKey.v6(port, hi, lo, scope)
-        else -> PeerKey.Unknown
-    }
-
-/** The engine's [PeerKey] as QUIC's path end. */
-internal fun PeerKey.toPathKey(): PathKey =
-    when (family) {
-        PeerFamily.V4 -> PathKey(family = 4, port = port, hi = 0L, lo = lo)
-        PeerFamily.V6 -> PathKey(family = 6, port = port, hi = hi, lo = lo, scope = scope)
-        PeerFamily.Unknown -> PathKey(family = 0, port = 0, hi = 0L, lo = 0L)
-    }
 
 /** The engine's refusal for what `qnet` refused. A pin refused carries the platform's own reason as its cause. */
 internal fun NativeSocketRefusal.toDatagramRefusal(): DatagramRefusal =

@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicAppErrorCode
@@ -906,11 +907,11 @@ internal class StubQuicheApi(
     /**
      * Synthetic sockaddr decoding: native pointer → UDP port, for the pointers a test has actually
      * minted. **Empty by default**, so every existing test keeps the `family = 0` answer it has always
-     * had and [decodePathKey] keeps returning `PathKey(0, 0, 0, 0)` — this stub decodes no real memory
+     * had and [decodePeerKey] keeps returning `PeerKey.Unknown` — this stub decodes no real memory
      * and must not pretend to.
      *
      * A migration test registers the sockaddrs it made up ([registerSockAddr]) so the primary path and
-     * each probed path get **distinct** [PathKey]s. Without that they all collide on the zero key, the
+     * each probed path get **distinct** [PeerKey]s. Without that they all collide on the zero key, the
      * probed path silently overwrites the primary in the driver's `paths` map, and a teardown assertion
      * would be measuring the wrong entry.
      */
@@ -1339,7 +1340,7 @@ internal class StubQuicheApi(
         val event = pathEvents.removeFirstOrNull() ?: return null
         // Real quiche fills the caller's out-buffer with the event's local sockaddr, and the driver then
         // decodes THAT pointer to find which path the event is about. Model it by registering the
-        // out-pointer under the event's port, so `decodePathKey(localOut)` yields the same PathKey the
+        // out-pointer under the event's port, so `decodePeerKey(localOut)` yields the same PeerKey the
         // probed path was opened with. Writing bytes would be a lie — this stub decodes no real memory.
         registerSockAddr(localOut, event.localPort, event.localV4)
         return event.type

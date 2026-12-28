@@ -58,7 +58,7 @@ internal class MoveCosts(
     fun promote(ticket: SocketTicket) = ask(SocketAsk.Promote(ticket))
 
     /** Asks the loop to close the second socket [ticket], open or still being made. */
-    fun close(ticket: SocketTicket) = ask(SocketAsk.CloseSecond(ticket))
+    fun close(ticket: SocketTicket) = ask(SocketAsk.CloseBeside(ticket))
 
     /** The second endpoint [local] is left: its path's id retired, its socket closed (once the loop's own close: a no-op), spent. */
     fun dropSecond(local: LocalAddr) {

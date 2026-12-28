@@ -264,7 +264,7 @@ class CoreLentChannelAllocationTests {
         val OWN_CLASSES =
             listOf(
                 "com.ditchoom.quic.quiche.core.edge.Lent",
-                "com.ditchoom.quic.quiche.core.edge.PeerBook",
+                "com.ditchoom.quic.quiche.core.edge.ReplyAddresses",
                 "com.ditchoom.quic.quiche.core.edge.WaiterCell",
                 "com.ditchoom.quic.quiche.core.edge.OpGuard",
                 "com.ditchoom.quic.quiche.core.udp.LentDrops",

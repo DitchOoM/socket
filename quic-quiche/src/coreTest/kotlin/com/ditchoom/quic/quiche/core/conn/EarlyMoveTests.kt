@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.path.MoveWanted
@@ -13,7 +13,7 @@ import com.ditchoom.quic.quiche.core.path.WantCause
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.decodePathKey
+import com.ditchoom.quic.quiche.decodePeerKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -165,10 +165,10 @@ class EarlyMoveTests {
         }
 
         /** The address the rig's socket is bound to, as quiche decodes its sockaddr: the route back home. */
-        fun home(): PathKey = api.decodePathKey(0L)
+        fun home(): PeerKey = api.decodePeerKey(0L)
 
         /** Where each second socket asked of the loop leaves from, in order. */
-        fun opened(): List<PathKey> = asks.filterIsInstance<SocketAsk.OpenBeside>().map { it.wanted.bind }
+        fun opened(): List<PeerKey> = asks.filterIsInstance<SocketAsk.OpenBeside>().map { it.wanted.bind }
     }
 
     /** Work that does nothing: it only has the connection served. */
@@ -190,7 +190,7 @@ class EarlyMoveTests {
         const val SERVES = 3
         val WIFI = NetworkId.Link(NetworkKind.Wifi, 1L)
         val CELL = NetworkId.Link(NetworkKind.Cellular, 2L)
-        val ELSEWHERE = PathKey(4, 0, 0L, 0x7F000002L)
-        val LATER = PathKey(4, 0, 0L, 0x7F000003L)
+        val ELSEWHERE = PeerKey.v4(0, 0x7F000002L)
+        val LATER = PeerKey.v4(0, 0x7F000003L)
     }
 }

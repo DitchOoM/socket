@@ -3,8 +3,8 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheSendInfo
@@ -76,7 +76,7 @@ class EgressDatagramFeedTests {
     }
 
     private val flight =
-        ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, StillClock)
+        ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PeerKey.v4(1, 1L), TraceCapture.Off, 0L, StillClock)
 
     @Test
     fun aQuicheTheWindowHoldsBackIsNotFedAgainOnceItRanDry() {

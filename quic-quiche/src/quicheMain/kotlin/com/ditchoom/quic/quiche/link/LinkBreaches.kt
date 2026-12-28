@@ -1,11 +1,12 @@
 package com.ditchoom.quic.quiche.link
 
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.quic.quiche.core.udp.BatchLimits
 
 /**
- * What the link io throws when its own invariants break. Each is a named type carrying the values that broke it: a caller or a test
- * reads the fields, not a message. They are programming errors (the loop's single-reader discipline, the slab's sizing), never a
- * network outcome; a network outcome is a typed result ([ReceiveBatchResult], [SendBatchResult], [SlabMade]).
+ * What an endpoint's links throw when their own invariants break. Each is a named type carrying the values that broke it: a caller or a
+ * test reads the fields, not a message. They are programming errors (the loop's single-reader discipline, a batch's size), never a
+ * network outcome, which is a typed result.
  */
 internal sealed class LinkBreach(
     message: String = "",
@@ -16,17 +17,31 @@ internal class BatchNotEmpty(
     val held: Int,
 ) : LinkBreach()
 
-/** A slab of [slots] slots of [slotBytes] bytes each cannot be carved from [capacity] bytes (or has no slot). */
-internal class SlabDoesNotFit(
+/** A batch of [slots] slots of [slotBytes] bytes each cannot be laid in [capacity] bytes (or has no slot). */
+internal class BatchDoesNotFit(
     val slots: Int,
     val slotBytes: Int,
     val capacity: Int,
 ) : LinkBreach()
 
-/** The link refused with a [refusal] that has no named [com.ditchoom.quic.quiche.core.udp.UdpError] of its own. */
+/** What the socket of ticket [ticket] waits on was asked for, and no open socket here goes by it. */
+internal class LinkNotHeld(
+    val ticket: Int,
+) : LinkBreach()
+
+/** The link refused with a [refusal] that QUIC has no name of its own for. */
 internal class LinkRefused(
     val refusal: DatagramRefusal,
 ) : LinkBreach(refusal.toString())
 
-/** The loop that owned the receive slab stopped before a socket asked for it. */
-internal class SlabSourceStopped : LinkBreach()
+/** Slots of these limits lie in a block of [capacity] bytes. */
+internal fun BatchLimits.mustFit(capacity: Int) {
+    if (maxDatagrams < 1 || maxDatagramSize < 1 || maxDatagrams.toLong() * maxDatagramSize > capacity) {
+        throw BatchDoesNotFit(maxDatagrams, maxDatagramSize, capacity)
+    }
+}
+
+/** The [held] datagrams of the last read are read: there are none. */
+internal fun mustBeRead(held: Int) {
+    if (held != 0) throw BatchNotEmpty(held)
+}

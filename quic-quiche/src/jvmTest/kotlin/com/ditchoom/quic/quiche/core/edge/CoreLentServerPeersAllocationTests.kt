@@ -41,8 +41,8 @@ import kotlin.test.assertTrue
 private val realClock = RealClock(RealTime.Cost)
 
 /**
- * A lent server with [PEERS] live peers converts each peer's address once: what its loop allocates under the peer
- * book's lookups (JFR allocation samples on the server's loop thread with a [PeerBook] frame) is held to [GATE] per
+ * A lent server with [PEERS] live peers converts each peer's address once in each direction: what its loop allocates under
+ * the lookups (JFR allocation samples on the server's loop thread with a [ReplyAddresses] or a `PeerKeys` frame) is held to [GATE] per
  * datagram echo, with every peer echoing in turn.
  */
 class CoreLentServerPeersAllocationTests {
@@ -94,8 +94,8 @@ class CoreLentServerPeersAllocationTests {
                                                 ?.frames
                                                 .orEmpty()
                                                 .any {
-                                                    it.method.type.name
-                                                        .endsWith(".PeerBook")
+                                                    val type = it.method.type.name
+                                                    type.endsWith(".ReplyAddresses") || type.endsWith(".PeerKeys")
                                                 }
                                         }.sumOf { it.getLong("weight") }
                                         .toDouble() / (MEASURED * PEERS)
@@ -104,7 +104,7 @@ class CoreLentServerPeersAllocationTests {
                             }
                         val inBook = measured.value
                         println("[core lent server, $PEERS peers] ${measured.discarded} measured windows discarded")
-                        println("[core lent server, $PEERS peers] the peer book allocates %.1f B/datagram echo".format(inBook))
+                        println("[core lent server, $PEERS peers] the lookups allocate %.1f B/datagram echo".format(inBook))
                         PerfGates.record(
                             CoreLentServerPeersAllocationTests::class.java,
                             "lent-server-peers",

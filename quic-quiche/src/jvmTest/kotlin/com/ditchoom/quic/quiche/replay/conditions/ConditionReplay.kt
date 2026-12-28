@@ -36,9 +36,9 @@ import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.path.ActiveProbes
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
-import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.jvmSimRandomPin
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.setThreadVirtualTimeNanos
@@ -145,7 +145,7 @@ internal class ConditionReplay(
         val options = replayOptions(conditions).withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
         val link = ConditionLink(conditions, seed, clock, loseToMoved, fates).also { it.strandOnPromote = strandOnPromote }
         val server = replayServer(api, options, factory, seat.io(link.serverIo), clock, config = serverConfig(clocks))
-        link.server = InetSocketAddress(LOCALHOST, server.port).toPathKey()
+        link.server = InetSocketAddress(LOCALHOST, server.port).toPeerKey()
         val monitor = ScriptMonitor(conditions.start)
         val client =
             replayClient(
@@ -158,7 +158,7 @@ internal class ConditionReplay(
                 server.port,
                 seed,
                 linkClassOf(monitor.state.value.networkId),
-                openedOn(PeerReach.OverANetwork, FirstPin.Default, monitor.heardSoFar(), monitor.heardSoFar(), pathKeyOf(LOCALHOST, 0)),
+                openedOn(PeerReach.OverANetwork, FirstPin.Default, monitor.heardSoFar(), monitor.heardSoFar(), peerKeyOf(LOCALHOST, 0)),
             )
         link.client = client.local
         client.parts.start()
@@ -171,7 +171,7 @@ internal class ConditionReplay(
             coroutineContext.minusKey(Job),
             timer = timer,
             // The route's address, a literal, read without leaving the replay's thread; the link picks the port.
-            bindKey = { host -> InetSocketAddress(host, 0).toPathKey() },
+            bindKey = { host -> InetSocketAddress(host, 0).toPeerKey() },
         )
         val accepted = CompletableDeferred<Unit>()
         val serverApp =

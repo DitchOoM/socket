@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.network.NetworkId
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.time.RttPrior
@@ -49,36 +49,36 @@ internal fun Loop.rehome(
 ) = port.submit(RehomeWork(this, endpoint, ticket, network, telling))
 
 /**
- * Any thread: [endpoint] opens a second socket, named [ticket], on [bind]'s address, a new local endpoint on
- * [network], pinned as [pin] says (see [Endpoint.move]).
+ * Any thread: [endpoint] opens a socket, named [ticket], beside the carrying one, on [bind]'s address, a new local endpoint on
+ * [network], pinned as [pin] says (see [Endpoint.ask]).
  */
 internal fun Loop.move(
     endpoint: Endpoint,
     ticket: SocketTicket,
-    bind: PathKey,
+    bind: PeerKey,
     prior: RttPrior,
     network: NetworkId,
     pin: SocketPin = SocketPin.Default,
 ) = port.submit(MoveWork(this, endpoint, ticket, bind, prior, network, pin))
 
-/** Any thread: [endpoint]'s second socket [ticket] names carries from now on, the left one read until an event ends it. */
+/** Any thread: [endpoint]'s socket [ticket] names carries from now on, the left one read until an event ends it. */
 internal fun Loop.promote(
     endpoint: Endpoint,
     ticket: SocketTicket,
 ) = port.submit(PromoteWork(this, endpoint, ticket))
 
-/** Any thread: [endpoint]'s second socket [ticket] names is closed (see [Endpoint.closeSecond]). */
-internal fun Loop.closeSecond(
+/** Any thread: [endpoint]'s socket [ticket] names, which does not carry, is closed (see [Endpoint.ask]). */
+internal fun Loop.closeBeside(
     endpoint: Endpoint,
     ticket: SocketTicket,
-) = port.submit(CloseSecondWork(this, endpoint, ticket))
+) = port.submit(CloseBesideWork(this, endpoint, ticket))
 
-/** Loop work: a second socket, named [ticket], is opened beside the carrying one, on a new local address. */
+/** Loop work: a socket, named [ticket], is opened beside the carrying one, on a new local address. */
 internal class MoveWork(
     private val loop: Loop,
     private val endpoint: Endpoint,
     private val ticket: SocketTicket,
-    private val bind: PathKey,
+    private val bind: PeerKey,
     private val prior: RttPrior,
     private val network: NetworkId,
     private val pin: SocketPin,
@@ -89,7 +89,7 @@ internal class MoveWork(
     override fun gone(end: ConnEnd) = Unit
 }
 
-/** Loop work: the second socket [ticket] names carries from now on; a stale ticket is a no-op. */
+/** Loop work: the socket [ticket] names carries from now on; a stale ticket is a no-op. */
 internal class PromoteWork(
     private val loop: Loop,
     private val endpoint: Endpoint,
@@ -100,13 +100,13 @@ internal class PromoteWork(
     override fun gone(end: ConnEnd) = Unit
 }
 
-/** Loop work: the second socket [ticket] names is closed; a stale ticket is a no-op. */
-internal class CloseSecondWork(
+/** Loop work: the socket [ticket] names, which does not carry, is closed; a stale ticket is a no-op. */
+internal class CloseBesideWork(
     private val loop: Loop,
     private val endpoint: Endpoint,
     private val ticket: SocketTicket,
 ) : LoopWork() {
-    override fun run(port: LoopPort<LoopWork, ConnEnd>) = endpoint.ask(MoveEvent.CloseSecond(ticket), loop.poller, loop)
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = endpoint.ask(MoveEvent.CloseBeside(ticket), loop.poller, loop)
 
     override fun gone(end: ConnEnd) = Unit
 }

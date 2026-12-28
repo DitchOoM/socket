@@ -33,9 +33,8 @@ import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
  * [NetworkBinding.Handle] pins the socket to that Android network before it binds (a pin the platform refuses is
  * [DatagramRefusal.Pin.Refused]).
  *
- * What it does not do, and says so when asked: any other [NetworkBinding] than the default route and a handle ([DatagramRefusal.Pin.Unpinnable]),
- * and a second socket beside the first ([Beside.Unsupported]: a user of the link opens its second as
- * a link of its own). What each datagram tells and what a send may ask is the link's [com.ditchoom.sansio.LinkInfo].
+ * What it does not do, and says so when asked: any other [NetworkBinding] than the default route and a handle ([DatagramRefusal.Pin.Unpinnable]).
+ * What each datagram tells and what a send may ask is the link's [com.ditchoom.sansio.LinkInfo].
  *
  * Memory comes from [factory], which must give native memory (as [BufferFactory.deterministic] does): the link's scratch is made
  * from it, and the blocks lent to a pass must be from a factory of the same kind. A factory that gives managed memory is refused at

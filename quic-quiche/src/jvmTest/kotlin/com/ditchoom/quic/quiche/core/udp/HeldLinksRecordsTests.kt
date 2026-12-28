@@ -2,12 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkWaits
@@ -23,31 +21,20 @@ import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.arrivedOn
 import com.ditchoom.io.datagram.from
 import com.ditchoom.io.datagram.truncated
-import com.ditchoom.io.loop.pool.FixedPool
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
-import com.ditchoom.quic.quiche.core.loop.SlabMade
-import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.link.BatchDoesNotFit
 import com.ditchoom.quic.quiche.link.BatchNotEmpty
 import com.ditchoom.quic.quiche.link.BesideLink
-import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.BoundLink
+import com.ditchoom.quic.quiche.link.HeldLinks
 import com.ditchoom.quic.quiche.link.LinkLedger
-import com.ditchoom.quic.quiche.link.LinkRefused
-import com.ditchoom.quic.quiche.link.ReceiveSlab
-import com.ditchoom.quic.quiche.link.SlabDoesNotFit
-import com.ditchoom.quic.quiche.link.SlabSourceStopped
-import com.ditchoom.quic.quiche.link.udpErrorOf
+import com.ditchoom.quic.quiche.link.LinkNotHeld
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.testshared.AllocationWindows
-import com.ditchoom.udp.Beside
-import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.LinkGroups
-import com.ditchoom.udp.LinkPaths
 import com.ditchoom.udp.Opened
-import com.ditchoom.udp.Reopened
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -56,62 +43,51 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * [LinkBatchIo] against a link that does what the test scripts, in the order it scripts: what a link's receive fills reaches the batch as
+ * [HeldLinks] against a link that does what the test scripts, in the order it scripts: what a link's receive fills reaches the batch as
  * slices of the one slab (no copy, no pool buffer), a coalescing link's already-cut datagrams and a gap left by a dropped one land in the
  * right slots, and what a send hands the link names the GSO groups the engine's send makes. The last two tests pin the link's receive and
  * send at 0 B per datagram.
  */
-@OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
-class LinkBatchIoSlabTests {
+@OptIn(InternalIoApi::class)
+class HeldLinksRecordsTests {
     private val peer = PeerKey.v4(4433, 0x7F000001L)
-    private val peerPath = PathKey(family = 4, port = 4433, hi = 0L, lo = 0x7F000001L)
-    private val strangerPath = PathKey(family = 4, port = 9, hi = 0L, lo = 0x08080808L)
-    private val slab = ReceiveSlab(nativeBytes(SLOTS * DATAGRAM), SLOTS, DATAGRAM)
+    private val peerPath = PeerKey.v4(4433, 0x7F000001L)
+    private val strangerPath = PeerKey.v4(9, 0x08080808L)
 
     private fun io(
         link: ScriptedLink,
-        unconnectedTo: PathKey? = null,
-    ): LinkBatchIo =
-        LinkBatchIo(
-            Opened.Link(link, NoPaths, LinkGroups.None, PeerKey.v4(50000, 0x7F000001L), GrantedSocketBuffers.NotReported),
-            { _, _, _ -> BesideLink.Unsupported },
+        unconnectedTo: PeerKey = PeerKey.Unknown,
+    ): HeldLinks =
+        HeldLinks(
+            BoundLink(link, PeerKey.v4(50000, 0x7F000001L)),
+            LinkLedger(),
             { SocketProbe.Open },
-            slab,
-            unconnectedTo,
-            ledger = LinkLedger(),
+            unconnectedTo = unconnectedTo,
         )
 
-    private fun batch(): ReceiveBatch =
-        ReceiveBatch(
-            FixedPool(SLOTS) {
-                ReceiveBuffer(it, nativeBytes(DATAGRAM))
-            },
-            BatchLimits(SLOTS, DATAGRAM),
-        )
+    private fun batch(): ReceiveBatch = ReceiveBatch(nativeBytes(SLOTS * DATAGRAM), BatchLimits(SLOTS, DATAGRAM))
 
     @Test
-    fun aReadOfSeveralDatagramsReachesTheBatchAsSlicesOfTheOneSlabWithNoCopyAndNoPoolBuffer() {
+    fun aReadOfSeveralDatagramsReachesTheBatchAsSlicesOfItsOneBlockWithNoCopy() {
         val link = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS)))
         link.reads += Read(lengths = intArrayOf(100, 200, 300), firstByte = 10)
         val batch = batch()
-        val pool = batchPool(batch)
         val io = io(link)
-        assertIs<ReceiveBatchResult.GotLast>(io.receive(batch), "a read that stopped short of the room found the socket empty")
+        assertIs<ReceiveResult.Got>(io.receive(SocketTicket.FIRST, batch))
+        assertEquals(ReadRoom.Left, batch.room(), "a read that stopped short of the room found the socket empty")
         assertEquals(3, batch.count)
         for (i in 0 until 3) {
             assertEquals((i + 1) * 100, batch.lengthAt(i))
-            assertEquals(10 + i, batch.bufferAt(i).bytes.byteAt(0), "datagram $i is not the one the link wrote in slot $i")
+            assertEquals(10 + i, batch.bytesAt(i).byteAt(0), "datagram $i is not the one the link wrote in slot $i")
             assertEquals(peerPath, batch.fromAt(i))
         }
         val slot = link.slotBytesSeen
         assertEquals(
             slot.toLong(),
-            batch.bufferAt(1).bytes.address - batch.bufferAt(0).bytes.address,
+            batch.bytesAt(1).address - batch.bytesAt(0).address,
             "the slices are not slots of one block",
         )
-        assertEquals(2L * slot, batch.bufferAt(2).bytes.address - batch.bufferAt(0).bytes.address)
-        batch.release()
-        assertEquals(SLOTS, drained(pool), "a slice went into the loop's pool, or a pool buffer was lost")
+        assertEquals(2L * slot, batch.bytesAt(2).address - batch.bytesAt(0).address)
     }
 
     @Test
@@ -121,13 +97,13 @@ class LinkBatchIoSlabTests {
         link.reads += Read(lengths = intArrayOf(10), firstByte = 50)
         val batch = batch()
         val io = io(link)
-        io.receive(batch)
-        val firstSlice = batch.bufferAt(0)
-        assertEquals(1, firstSlice.bytes.byteAt(0))
+        io.receive(SocketTicket.FIRST, batch)
+        val firstSlice = batch.bytesAt(0)
+        assertEquals(1, firstSlice.byteAt(0))
         batch.release()
-        io.receive(batch)
-        assertTrue(batch.bufferAt(0) === firstSlice, "a second read made a new slice instead of reusing the slab's")
-        assertEquals(50, batch.bufferAt(0).bytes.byteAt(0))
+        io.receive(SocketTicket.FIRST, batch)
+        assertTrue(batch.bytesAt(0) === firstSlice, "a second read made a new slice instead of reusing the slab's")
+        assertEquals(50, batch.bytesAt(0).byteAt(0))
     }
 
     @Test
@@ -138,19 +114,14 @@ class LinkBatchIoSlabTests {
             Read(lengths = intArrayOf(1200, 0, 1200, 700), firstByte = 20, truncatedSlots = intArrayOf(1), backlog = true)
         val batch = batch()
         val io = io(link)
-        assertIs<ReceiveBatchResult.GotWithBacklog>(
-            io.receive(batch),
+        assertIs<ReceiveResult.Backlog>(
+            io.receive(SocketTicket.FIRST, batch),
             "a link that holds datagrams back must be read again before sleeping",
         )
         assertEquals(3, batch.count)
         assertEquals(1, batch.takeTruncated())
         assertEquals(listOf(1200, 1200, 700), (0 until 3).map { batch.lengthAt(it) })
-        assertEquals(listOf(20, 22, 23), (0 until 3).map { batch.bufferAt(it).bytes.byteAt(0) }, "a datagram was read from the wrong slot")
-        val capability = io.capability
-        assertIs<BatchCapability.Segmented>(capability)
-        assertIs<Gro>(capability.receive)
-        assertEquals(Gro.On, capability.receive)
-        assertEquals(16, assertIs<Gso.On>(capability.send).maxSegments)
+        assertEquals(listOf(20, 22, 23), (0 until 3).map { batch.bytesAt(it).byteAt(0) }, "a datagram was read from the wrong slot")
     }
 
     @Test
@@ -159,10 +130,11 @@ class LinkBatchIoSlabTests {
         link.reads += Read(lengths = IntArray(SLOTS) { 5 }, firstByte = 0)
         val batch = batch()
         val io = io(link)
-        assertIs<ReceiveBatchResult.Got>(io.receive(batch))
+        assertIs<ReceiveResult.Got>(io.receive(SocketTicket.FIRST, batch))
+        assertEquals(ReadRoom.Used, batch.room())
         assertEquals(SLOTS, batch.count)
         batch.release()
-        assertIs<ReceiveBatchResult.Nothing>(io.receive(batch))
+        assertIs<ReceiveResult.Empty>(io.receive(SocketTicket.FIRST, batch))
     }
 
     @Test
@@ -172,8 +144,8 @@ class LinkBatchIoSlabTests {
         link.reads += Read(lengths = intArrayOf(10, 10, 10), firstByte = 1, peers = arrayOf(peer, stranger, peer))
         val batch = batch()
         val io = io(link, unconnectedTo = peerPath)
-        io.receive(batch)
-        assertEquals(listOf(1, 3), (0 until batch.count).map { batch.bufferAt(it).bytes.byteAt(0) })
+        io.receive(SocketTicket.FIRST, batch)
+        assertEquals(listOf(1, 3), (0 until batch.count).map { batch.bytesAt(it).byteAt(0) })
     }
 
     @Test
@@ -182,11 +154,11 @@ class LinkBatchIoSlabTests {
         val stranger = PeerKey.v4(9, 0x08080808L)
         link.reads += Read(lengths = intArrayOf(10, 10, 10), firstByte = 1, peers = arrayOf(peer, stranger, peer))
         val batch = batch()
-        val io = io(link, unconnectedTo = null)
-        io.receive(batch)
+        val io = io(link)
+        io.receive(SocketTicket.FIRST, batch)
         assertEquals(
             listOf(1, 2, 3),
-            (0 until batch.count).map { batch.bufferAt(it).bytes.byteAt(0) },
+            (0 until batch.count).map { batch.bytesAt(it).byteAt(0) },
             "a server dropped a peer's datagram",
         )
         assertEquals(listOf(peerPath, strangerPath, peerPath), (0 until batch.count).map { batch.fromAt(it) })
@@ -204,21 +176,20 @@ class LinkBatchIoSlabTests {
                 arrivals = arrayOf(dialled, dialled, other),
             )
         val batch = batch()
-        val io = io(link, unconnectedTo = null)
-        io.receive(batch)
-        val first = assertIs<ArrivedOn.At>(batch.toAt(0))
-        assertEquals(PathKey(family = 4, port = 4433, hi = 0L, lo = 0x0A000001L), first.local)
+        val io = io(link)
+        io.receive(SocketTicket.FIRST, batch)
+        assertEquals(dialled, batch.toAt(0))
         assertTrue(batch.toAt(1) === batch.toAt(0), "a run of datagrams to one address made a value each")
-        assertEquals(0x0A000002L, assertIs<ArrivedOn.At>(batch.toAt(2)).local.lo)
+        assertEquals(0x0A000002L, batch.toAt(2).lo)
         // A reply names the address quiche recorded as its source, and each is cut into a group of its own where the sources differ.
         val sendLimits = BatchLimits(SLOTS, DATAGRAM)
         val replies = SendBatch(nativeBytes(SLOTS * DATAGRAM), sendLimits)
-        val dialledPath = first.local
-        val otherPath = assertIs<ArrivedOn.At>(batch.toAt(2)).local
+        val dialledPath = batch.toAt(0)
+        val otherPath = batch.toAt(2)
         replies.commit(100, 0L, SendTarget.ServerReply(peerPath, ReplySource.Recorded(dialledPath)))
         replies.commit(100, 0L, SendTarget.ServerReply(peerPath, ReplySource.Recorded(otherPath)))
         replies.commit(100, 0L, SendTarget.ServerReply(peerPath, ReplySource.Undecodable))
-        assertIs<SendBatchResult.AllTaken>(io.send(replies))
+        assertIs<BatchSent.All>(io.send(replies))
         assertEquals(listOf(dialled, other, PeerKey.Unknown), link.sends.flatten().map { it.source })
     }
 
@@ -227,20 +198,20 @@ class LinkBatchIoSlabTests {
         val link = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS)))
         link.reads += Read(lengths = intArrayOf(10), firstByte = 1)
         val batch = batch()
-        io(link).receive(batch)
-        assertIs<ArrivedOn.Unreported>(batch.toAt(0))
+        io(link).receive(SocketTicket.FIRST, batch)
+        assertSame(PeerKey.Unknown, batch.toAt(0))
     }
 
     @Test
     fun aServersRepliesAreNamedToTheirPeersOnTheOneLinkInTheOrderQuicheMadeThem() {
         val link = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.OneByOne))
-        val io = io(link, unconnectedTo = null)
+        val io = io(link)
         val limits = BatchLimits(SLOTS, DATAGRAM)
         val batch = SendBatch(nativeBytes(SLOTS * DATAGRAM), limits)
         val stranger = PeerKey.v4(9, 0x08080808L)
         val to = listOf(peerPath, strangerPath, strangerPath, peerPath)
         for (path in to) batch.commit(100, 0L, SendTarget.ServerReply(path, ReplySource.Undecodable))
-        assertIs<SendBatchResult.AllTaken>(io.send(batch))
+        assertIs<BatchSent.All>(io.send(batch))
         // Each record names its own peer, whatever the runs the link was handed.
         assertEquals(listOf(peer, stranger, stranger, peer), link.sends.flatten().map { it.target })
     }
@@ -250,50 +221,116 @@ class LinkBatchIoSlabTests {
         val old = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS)))
         val new = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS)))
         val moved =
-            LinkBatchIo(
-                Opened.Link(old, NoPaths, LinkGroups.None, PeerKey.v4(50000, 0x7F000001L), GrantedSocketBuffers.NotReported),
-                {
-                    _,
-                    _,
-                    _,
-                    ->
-                    BesideLink.Made(
-                        Opened.Link(new, NoPaths, LinkGroups.None, PeerKey.v4(50001, 0x7F000001L), GrantedSocketBuffers.NotReported),
-                        peerPath,
-                    )
-                },
+            HeldLinks(
+                BoundLink(old, PeerKey.v4(50000, 0x7F000001L)),
+                LinkLedger(),
                 { SocketProbe.Open },
-                slab,
-                ledger = LinkLedger(),
+                { _, _ -> BesideLink.Made(BoundLink(new, PeerKey.v4(50001, 0x7F000001L)), peerPath) },
             )
         val second = SocketTicket(1)
-        assertIs<com.ditchoom.quic.quiche.core.udp.Beside.Opened>(moved.openBeside(peerPath, second, SocketPin.Default))
+        assertIs<com.ditchoom.quic.quiche.core.udp.Beside.Opened>(moved.open(second, peerPath, SocketPin.Default))
         // While the second one is probed: datagrams for its ticket leave its link, the carrying one's the old link, and each is read apart.
-        assertIs<SendBatchResult.AllTaken>(moved.send(ticketed(listOf(second, SocketTicket.FIRST))))
+        assertIs<BatchSent.All>(moved.send(ticketed(listOf(second, SocketTicket.FIRST))))
         assertEquals(1, new.sends.size)
         assertEquals(1, old.sends.size)
         new.reads += Read(lengths = intArrayOf(7), firstByte = 70)
         val probed = batch()
-        assertIs<ReceiveBatchResult.GotLast>(moved.receiveSecond(probed))
-        assertEquals(70, probed.bufferAt(0).bytes.byteAt(0))
+        assertIs<ReceiveResult.Got>(moved.receive(second, probed))
+        assertEquals(70, probed.bytesAt(0).byteAt(0))
         probed.release()
-        moved.promote()
+        moved.carry(second)
         // The old link is left, not closed: the server's data still on its way there is read, and nothing is written to it.
         assertEquals(0, old.closes)
-        assertIs<SendBatchResult.AllTaken>(moved.send(ticketed(listOf(second, SocketTicket.FIRST))))
+        assertIs<BatchSent.All>(moved.send(ticketed(listOf(second, SocketTicket.FIRST))))
         assertEquals(2, new.sends.size, "the promoted link did not take its ticket's datagram")
         assertEquals(1, old.sends.size, "a datagram was written to the left link")
         old.reads += Read(lengths = intArrayOf(9), firstByte = 90)
         val left = batch()
-        assertIs<ReceiveBatchResult.GotLast>(moved.receiveSecond(left))
-        assertEquals(90, left.bufferAt(0).bytes.byteAt(0))
+        assertIs<ReceiveResult.Got>(moved.receive(SocketTicket.FIRST, left))
+        assertEquals(90, left.bytesAt(0).byteAt(0))
         left.release()
         assertEquals(0, old.closes, "the left link was closed before the move said the server had switched")
         // Only the move's own event closes it.
-        moved.closeSecond()
+        moved.close(SocketTicket.FIRST)
         assertEquals(1, old.closes)
         assertEquals(0, new.closes)
-        assertIs<ReceiveBatchResult.Nothing>(moved.receiveSecond(batch()))
+        assertIs<ReceiveResult.Empty>(moved.receive(SocketTicket.FIRST, batch()))
+        // Nothing goes by the closed one's ticket any more, and least of all the socket that carries now.
+        assertEquals(SocketTicket.FIRST.value, assertFailsWith<LinkNotHeld> { moved.waitsOf(SocketTicket.FIRST) }.ticket)
+        assertSame(new.waits, moved.waitsOf(second))
+    }
+
+    /**
+     * A datagram in the middle of a run refused for an earlier one: the link sent those behind it, so it takes the place of the run's last
+     * and is what the answer says is left, with its own bytes, length, target and time of writing.
+     */
+    @Test
+    fun aDatagramOfARunRefusedForAnEarlierOneIsTheOneThatIsLeft() {
+        for (told in listOf(DatagramRefusal.PeerRefusal.Unreachable.Port, DatagramRefusal.PeerRefusal.Unreachable.Protocol)) {
+            val link = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.OneByOne))
+            val batch = SendBatch(nativeBytes(SLOTS * DATAGRAM), BatchLimits(SLOTS, DATAGRAM))
+            for (n in 0 until 4) {
+                for (at in 0 until 100 + n) batch.storage.putByte(batch.nextOffset() + at, (n + 1).toByte())
+                batch.commit(100 + n, 1_000L + n, SendTarget.ConnectedPeer)
+            }
+            val lastTag = batch.tagOf(3)
+            link.outcomes += listOf(RecordOutcome.Sent, RecordOutcome.Refused(told))
+            val left = assertIs<BatchSent.UpTo>(io(link).send(batch))
+            assertEquals(3, left.taken)
+            assertSame(told, left.why)
+            assertEquals(listOf(100, 103, 102), (0 until 3).map(batch::lengthOf), "the lengths of what was sent")
+            assertEquals(lastTag, batch.tagOf(1), "the run's last, which was sent, is told by its tag")
+            batch.took(left.taken)
+            assertEquals(1, batch.pending)
+            assertEquals(101, batch.lengthOf(0))
+            assertEquals(1_001L, batch.writtenOf(0))
+            assertEquals(
+                setOf(2),
+                (0 until 101).map { batch.storage.byteAt(batch.offsetOf(0) + it) }.toSet(),
+                "the bytes of the refused one",
+            )
+        }
+    }
+
+    /** The run ends on a full socket: the refused one is what is left before those that wait. */
+    @Test
+    fun aDatagramRefusedForAnEarlierOneBeforeAFullSocketIsLeftFirst() {
+        val link = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.OneByOne))
+        val batch = sendBatch(100, 101, 102, 103)
+        link.outcomes +=
+            listOf(RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Port), RecordOutcome.Sent, RecordOutcome.WouldBlock)
+        val left = assertIs<BatchSent.UpTo>(io(link).send(batch))
+        assertEquals(1, left.taken)
+        assertSame(DatagramRefusal.PeerRefusal.Unreachable.Port, left.why)
+        batch.took(left.taken)
+        assertEquals(listOf(100, 102, 103), (0 until batch.pending).map(batch::lengthOf))
+    }
+
+    /** A probe on a second socket refused for an earlier datagram is offered once more, never a third time. */
+    @Test
+    fun aProbeBesideTheCarryingLinkRefusedForAnEarlierDatagramIsOfferedOnceMore() {
+        val capability = LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS))
+        val new = ScriptedLink(capability)
+        val local = PeerKey.v4(50000, 0x7F000001L)
+        val moving =
+            HeldLinks(
+                BoundLink(ScriptedLink(capability), local),
+                LinkLedger(),
+                { SocketProbe.Open },
+                { _, _ -> BesideLink.Made(BoundLink(new, local), peerPath) },
+            )
+        val second = SocketTicket(1)
+        moving.open(second, peerPath, SocketPin.Default)
+        val port = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Port)
+        new.outcomes += port
+        assertIs<BatchSent.All>(moving.send(ticketed(listOf(second))))
+        assertEquals(2, new.sendCalls, "the probe was lost")
+        new.outcomes += listOf(port, port)
+        assertIs<BatchSent.All>(moving.send(ticketed(listOf(second))))
+        assertEquals(4, new.sendCalls)
+        new.outcomes += RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Host)
+        assertIs<BatchSent.All>(moving.send(ticketed(listOf(second))))
+        assertEquals(5, new.sendCalls, "a refusal of its own is final")
     }
 
     /** A second socket that says it is closed is told once it is read empty, so its slot is free for the next one. */
@@ -304,27 +341,20 @@ class LinkBatchIoSlabTests {
         var probe = SocketProbe.Open
         val local = PeerKey.v4(50000, 0x7F000001L)
         val moving =
-            LinkBatchIo(
-                Opened.Link(ScriptedLink(capability), NoPaths, LinkGroups.None, local, GrantedSocketBuffers.NotReported),
-                {
-                    _,
-                    _,
-                    _,
-                    ->
-                    BesideLink.Made(Opened.Link(new, NoPaths, LinkGroups.None, local, GrantedSocketBuffers.NotReported), peerPath)
-                },
+            HeldLinks(
+                BoundLink(ScriptedLink(capability), local),
+                LinkLedger(),
                 { link -> if (link === new) probe else SocketProbe.Open },
-                slab,
-                ledger = LinkLedger(),
+                { _, _ -> BesideLink.Made(BoundLink(new, local), peerPath) },
             )
-        moving.openBeside(peerPath, SocketTicket(1), SocketPin.Default)
-        assertIs<ReceiveBatchResult.Nothing>(moving.receiveSecond(batch()))
+        moving.open(SocketTicket(1), peerPath, SocketPin.Default)
+        assertIs<ReceiveResult.Empty>(moving.receive(SocketTicket(1), batch()))
         new.reads += Read(lengths = intArrayOf(7), firstByte = 70)
         probe = SocketProbe.Closed
         val last = batch()
-        assertIs<ReceiveBatchResult.GotLast>(moving.receiveSecond(last))
+        assertIs<ReceiveResult.Got>(moving.receive(SocketTicket(1), last))
         last.release()
-        assertSame(UdpError.SocketClosed, assertIs<ReceiveBatchResult.Failed>(moving.receiveSecond(batch())).error)
+        assertSame(DatagramRefusal.LinkRefusal.Closed, assertIs<ReceiveResult.Refused>(moving.receive(SocketTicket(1), batch())).refusal)
     }
 
     /** A batch of one datagram for each of [tickets], in order, to the connection's peer. */
@@ -339,9 +369,8 @@ class LinkBatchIoSlabTests {
     fun aSegmentedLinkIsToldWhichGroupEachDatagramIsCutIn() {
         val link = ScriptedLink(LinkCapability(SendBatching.Segmented(SLOTS, 4), ReceiveBatching.OneByOne))
         val io = io(link)
-        assertIs<BatchCapability.Segmented>(io.capability)
         // [1200 1200 700] a shorter one ends its group; [900 900] and a longer one starts the next; [1000 1000 400].
-        assertIs<SendBatchResult.AllTaken>(io.send(sendBatch(1200, 1200, 700, 900, 900, 1000, 1000, 400)))
+        assertIs<BatchSent.All>(io.send(sendBatch(1200, 1200, 700, 900, 900, 1000, 1000, 400)))
         assertEquals(listOf(1200, 1200, 700, 900, 900, 1000, 1000, 400), link.sends.single().map { it.length })
         assertEquals(listOf(1200, 1200, 1200, 900, 900, 1000, 1000, 1000), link.sends.single().map { it.segmentSize })
     }
@@ -351,7 +380,7 @@ class LinkBatchIoSlabTests {
         val link = ScriptedLink(LinkCapability(SendBatching.Segmented(SLOTS, 2), ReceiveBatching.OneByOne))
         val io = io(link)
         // Two to a group: [1200 1000] ends at the shorter; [1000 1000] is full; the 900 starts [900 800].
-        assertIs<SendBatchResult.AllTaken>(io.send(sendBatch(1200, 1000, 1000, 1000, 900, 800)))
+        assertIs<BatchSent.All>(io.send(sendBatch(1200, 1000, 1000, 1000, 900, 800)))
         assertEquals(listOf(1200, 1200, 1000, 1000, 900, 900), link.sends.single().map { it.segmentSize })
     }
 
@@ -359,8 +388,7 @@ class LinkBatchIoSlabTests {
     fun aLinkWithNoSegmentsIsToldEachDatagramsOwnSize() {
         val link = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.OneByOne))
         val io = io(link)
-        assertIs<BatchCapability.Multi>(io.capability)
-        assertIs<SendBatchResult.AllTaken>(io.send(sendBatch(1200, 1200, 700)))
+        assertIs<BatchSent.All>(io.send(sendBatch(1200, 1200, 700)))
         assertEquals(listOf(1200, 1200, 700), link.sends.single().map { it.segmentSize })
     }
 
@@ -369,7 +397,7 @@ class LinkBatchIoSlabTests {
         val link = ScriptedLink(LinkCapability(SendBatching.Segmented(SLOTS, 64), ReceiveBatching.OneByOne))
         val io = io(link)
         // Seven of 9000 are 63000 bytes, within the 65000 a message carries; an eighth, though shorter, would make 72000 and starts a group.
-        assertIs<SendBatchResult.AllTaken>(io.send(sendBatch(9000, 9000, 9000, 9000, 9000, 9000, 9000, 8000, datagram = 9000)))
+        assertIs<BatchSent.All>(io.send(sendBatch(9000, 9000, 9000, 9000, 9000, 9000, 9000, 8000, datagram = 9000)))
         assertEquals(listOf(9000, 9000, 9000, 9000, 9000, 9000, 9000, 8000), link.sends.single().map { it.segmentSize })
     }
 
@@ -385,10 +413,10 @@ class LinkBatchIoSlabTests {
     fun aBurstIsSentInAtMostOneLinkCallPerBatchOfDatagramsAndASegmentedRunIsOneCall() {
         val multi = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.OneByOne))
         val burst = SLOTS * 2 + SLOTS / 2
-        assertIs<SendBatchResult.AllTaken>(io(multi).send(sendBatch(*IntArray(burst) { 1200 })))
+        assertIs<BatchSent.All>(io(multi).send(sendBatch(*IntArray(burst) { 1200 })))
         assertCallsWithin(multi.sendCalls, burst, SLOTS, "send")
         val segmented = ScriptedLink(LinkCapability(SendBatching.Segmented(SLOTS, 16), ReceiveBatching.OneByOne))
-        assertIs<SendBatchResult.AllTaken>(io(segmented).send(sendBatch(*IntArray(SLOTS) { 1200 })))
+        assertIs<BatchSent.All>(io(segmented).send(sendBatch(*IntArray(SLOTS) { 1200 })))
         assertEquals(1, segmented.sendCalls, "a run of equal-size datagrams to one peer is one call")
     }
 
@@ -411,10 +439,11 @@ class LinkBatchIoSlabTests {
         val batch = batch()
         var delivered = 0
         while (true) {
-            val result = io.receive(batch)
+            val result = io.receive(SocketTicket.FIRST, batch)
             delivered += batch.count
+            val room = batch.room()
             batch.release()
-            if (result is ReceiveBatchResult.GotLast || result is ReceiveBatchResult.Nothing) return delivered
+            if (result is ReceiveResult.Empty || room == ReadRoom.Left) return delivered
         }
     }
 
@@ -433,7 +462,7 @@ class LinkBatchIoSlabTests {
         val io = io(link)
         val bytes =
             measured {
-                io.receive(batch)
+                io.receive(SocketTicket.FIRST, batch)
                 batch.release()
             }
         assertEquals(0L, bytes, "a receive of $SLOTS datagrams allocated")
@@ -482,81 +511,23 @@ class LinkBatchIoSlabTests {
         return batch
     }
 
-    private fun batchPool(batch: ReceiveBatch): FixedPool<ReceiveBuffer> = poolOf(batch)
-
-    private fun drained(pool: FixedPool<ReceiveBuffer>): Int {
-        var n = 0
-        while (pool.tryTake() is ReceiveBuffer) n++
-        return n
-    }
-
-    private fun poolOf(batch: ReceiveBatch): FixedPool<ReceiveBuffer> {
-        val field = ReceiveBatch::class.java.getDeclaredField("pool")
-        field.isAccessible = true
-
-        @Suppress("UNCHECKED_CAST")
-        return field.get(batch) as FixedPool<ReceiveBuffer>
-    }
-
     @Test
     fun aReadIntoABatchStillHoldingTheLastReadsDatagramsBreachesWithTheCountItHeld() {
         val link = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS)))
         link.reads += Read(lengths = intArrayOf(100, 200), firstByte = 1)
         val batch = batch()
         val io = io(link)
-        io.receive(batch)
-        val breach = assertFailsWith<BatchNotEmpty> { io.receive(batch) }
+        io.receive(SocketTicket.FIRST, batch)
+        val breach = assertFailsWith<BatchNotEmpty> { io.receive(SocketTicket.FIRST, batch) }
         assertEquals(2, breach.held)
     }
 
     @Test
-    fun aSlabThatDoesNotFitItsMemoryBreachesWithTheSizesThatBrokeIt() {
-        val tooMany = assertFailsWith<SlabDoesNotFit> { ReceiveSlab(nativeBytes(2 * DATAGRAM), 3, DATAGRAM) }
+    fun aBatchThatDoesNotFitItsMemoryBreachesWithTheSizesThatBrokeIt() {
+        val tooMany = assertFailsWith<BatchDoesNotFit> { ReceiveBatch(nativeBytes(2 * DATAGRAM), BatchLimits(3, DATAGRAM)) }
         assertEquals(Triple(3, DATAGRAM, 2 * DATAGRAM), Triple(tooMany.slots, tooMany.slotBytes, tooMany.capacity))
-        val noSlot = assertFailsWith<SlabDoesNotFit> { ReceiveSlab(nativeBytes(DATAGRAM), 0, DATAGRAM) }
+        val noSlot = assertFailsWith<BatchDoesNotFit> { ReceiveBatch(nativeBytes(DATAGRAM), BatchLimits(0, DATAGRAM)) }
         assertEquals(0, noSlot.slots)
-    }
-
-    /** A datagram that was refused is that datagram's, and by QUIC's own name: only a socket that is gone ends the socket. */
-    @Test
-    fun aRefusalIsNamedByItsParentAndNoRouteToTheHostKeepsItsName() {
-        val names =
-            mapOf(
-                DatagramRefusal.PeerRefusal.Unreachable.Port to UdpError.PortUnreachable,
-                DatagramRefusal.PeerRefusal.Unreachable.Protocol to UdpError.HostUnreachable,
-                DatagramRefusal.PeerRefusal.Unreachable.HeaderRefused to UdpError.HostUnreachable,
-                DatagramRefusal.PeerRefusal.Unreachable.Host to UdpError.HostUnreachable,
-                DatagramRefusal.PeerRefusal.Unreachable.Network to UdpError.NetworkUnreachable,
-                DatagramRefusal.PeerRefusal.Unreachable.Interface to UdpError.NetworkUnreachable,
-                DatagramRefusal.LinkRefusal.NetworkGone to UdpError.NetworkUnreachable,
-                DatagramRefusal.NotNow.NoBuffers to UdpError.NoBufferSpace,
-                DatagramRefusal.NotNow.WouldBlock to UdpError.WouldBlock,
-                DatagramRefusal.LinkRefusal.Closed to UdpError.SocketClosed,
-            )
-        for ((refusal, name) in names) assertSame(name, udpErrorOf(refusal), "$refusal")
-        assertIs<UdpError.Unnamed>(udpErrorOf(DatagramRefusal.PeerRefusal.SendFailed(DatagramRefusal.LinkRefusal.Broken.Io)))
-    }
-
-    @Test
-    fun aRefusalWithNoNamedErrorCarriesTheRefusalItself() {
-        val named = assertIs<UdpError.Unnamed>(udpErrorOf(DatagramRefusal.LinkRefusal.Broken.Invalid))
-        val breach = assertIs<LinkRefused>(named.thrown.throwable)
-        assertEquals(DatagramRefusal.LinkRefusal.Broken.Invalid, breach.refusal)
-        assertEquals("Invalid", breach.message?.substringAfterLast('.'), "a log of the end names the refusal")
-    }
-
-    @Test
-    fun aSocketTheSystemTookBackIsTheSocketsEndAsAClosedOneIs() {
-        assertEquals(UdpError.SocketClosed, udpErrorOf(DatagramRefusal.LinkRefusal.Broken.Aborted))
-        assertEquals(udpErrorOf(DatagramRefusal.LinkRefusal.Closed), udpErrorOf(DatagramRefusal.LinkRefusal.Broken.Aborted))
-    }
-
-    @Test
-    fun aFreedSlabSourceFailsItsNextAskWithTheTypedStop() {
-        val source = SlabSource(BatchLimits(SLOTS, DATAGRAM), BufferFactory.Default)
-        source.free()
-        val failed = assertIs<SlabMade.Failed>(source.slab())
-        assertIs<SlabSourceStopped>(failed.failure)
     }
 
     private companion object {
@@ -651,6 +622,9 @@ private class ScriptedLink(
         return if (read.backlog) backlogged[filled] else got[filled]
     }
 
+    /** What becomes of each record offered, in order; each is sent once these are used up. */
+    val outcomes = ArrayDeque<RecordOutcome>()
+
     override fun send(records: SendRecords): SendResult {
         sendCalls++
         if (record) {
@@ -661,7 +635,11 @@ private class ScriptedLink(
             }
             sends += seen
         }
-        for (i in 0 until records.count) records.settle(i, RecordOutcome.Sent)
+        for (i in 0 until records.count) {
+            val outcome = outcomes.removeFirstOrNull() ?: RecordOutcome.Sent
+            records.settle(i, outcome)
+            if (outcome is RecordOutcome.WouldBlock) return took[i]
+        }
         return took[records.count]
     }
 
@@ -678,20 +656,4 @@ private class ScriptedLink(
     private companion object {
         const val MAX = 128
     }
-}
-
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
-private object NoPaths : LinkPaths {
-    override fun openBeside(
-        local: PeerKey,
-        binding: com.ditchoom.transport.NetworkBinding,
-    ): Beside = Beside.Unsupported
-
-    override fun settleBeside(): Beside = Beside.Unsupported
-
-    override fun promote() = Unit
-
-    override fun reopen(): Reopened = Reopened.SameEndpoint
-
-    override fun closeSecond() = Unit
 }

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
-import com.ditchoom.quic.quiche.PathKey
 
 /** What a recording calls the path of an address. */
 internal sealed interface PathNumber {
@@ -20,11 +20,11 @@ internal sealed interface PathNumber {
  */
 @Confined
 internal class PathNumbers(
-    first: PathKey,
+    first: PeerKey,
 ) {
-    private val numbers = hashMapOf<PathKey, PathNumber>(first to PathNumber.Its(0))
+    private val numbers = hashMapOf<PeerKey, PathNumber>(first to PathNumber.Its(0))
 
-    fun of(address: PathKey): PathNumber =
+    fun of(address: PeerKey): PathNumber =
         numbers[address] ?: when {
             numbers.size < MOST -> PathNumber.Its(numbers.size).also { numbers[address] = it }
             else -> PathNumber.Shared

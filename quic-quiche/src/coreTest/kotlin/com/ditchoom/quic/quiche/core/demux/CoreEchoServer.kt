@@ -2,11 +2,11 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -24,7 +24,7 @@ import com.ditchoom.quic.quiche.core.testing.RigClock
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import kotlinx.coroutines.CancellationException
@@ -36,10 +36,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** 127.0.0.1 at [port]; port 0 lets the system choose one. */
-internal fun loopbackV4(port: Int = 0): PathKey = PathKey(4, port, 0L, LOOPBACK_V4)
+internal fun loopbackV4(port: Int = 0): PeerKey = PeerKey.v4(port, LOOPBACK_V4)
 
 /** The IPv4 wildcard at [port]: a server bound to it listens on both families. */
-internal fun wildcardV4(port: Int = 0): PathKey = PathKey(4, port, 0L, 0L)
+internal fun wildcardV4(port: Int = 0): PeerKey = PeerKey.v4(port, 0L)
 
 /**
  * Serves on a loopback port with [config], echoing every stream of every connection, for the length of [body]; the server
@@ -49,8 +49,8 @@ internal suspend fun withCoreEchoServer(
     clock: RigClock,
     config: ServerConfig = ServerConfig(clocks = clock.clocks),
     opBound: Duration = ECHO_OP_BOUND,
-    bind: PathKey = loopbackV4(),
-    wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    bind: PeerKey = loopbackV4(),
+    wrapIo: (EndpointLinks) -> EndpointLinks = { it },
     api: QuicheApi = platformQuicheApi(),
     onAccepted: (CoreConnection) -> Unit = {},
     unsolicited: suspend CoreConnection.() -> Unit = {},
@@ -82,8 +82,8 @@ internal suspend fun withCoreEchoServer(
 internal suspend fun withCoreStreamServer(
     clock: RigClock,
     config: ServerConfig = ServerConfig(clocks = clock.clocks),
-    bind: PathKey = loopbackV4(),
-    wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    bind: PeerKey = loopbackV4(),
+    wrapIo: (EndpointLinks) -> EndpointLinks = { it },
     api: QuicheApi = platformQuicheApi(),
     onAccepted: (CoreConnection) -> Unit = {},
     unsolicited: suspend CoreConnection.() -> Unit = {},

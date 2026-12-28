@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.quic.quiche.withPort
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,7 +53,7 @@ class ScenarioMovesVirtualTests {
             serveEchoes(pair)
             pair.runFor(1.seconds)
             val old = pair.clientAddress()
-            val moved = old.copy(port = old.port + 7)
+            val moved = old.withPort(old.port + 7)
             pair.hold(End.Client)
             var first = 0
             launch { first = pair.requestOnce(ECHO) }
@@ -86,7 +87,7 @@ class ScenarioMovesVirtualTests {
             val moves = LandedMoves(this, pair)
             pair.runFor(1.seconds)
             val real = pair.clientAddress()
-            val unseen = real.copy(port = real.port + 500)
+            val unseen = real.withPort(real.port + 500)
             pair.link.rebind(End.Client, unseen)
             pair.hold(End.Client)
             launch { pair.requestOnce(ECHO) }

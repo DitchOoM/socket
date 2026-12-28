@@ -234,9 +234,9 @@ internal class Loop(
             when (val slot = slots[i]) {
                 is LoopSlot.Taken -> {
                     settleOn(slot.endpoint)
-                    receiveOn(slot.endpoint, Via.Carrying)
+                    receiveOn(slot.endpoint)
                 }
-                is LoopSlot.Second -> receiveOn(slot.endpoint, Via.Probing)
+                is LoopSlot.Beside -> receiveBeside(slot.endpoint, i)
                 is LoopSlot.Empty -> Unit
             }
         }
@@ -266,21 +266,22 @@ internal class Loop(
         endpoint.watched(poller.add(endpoint.refs.carrying, token), poller, this)
     }
 
-    /** A token naming [slot]: a second socket's, which the poller reports as its [Via.Probing]. */
+    /** A token naming [slot]: that of a socket beside its endpoint's carrying one. */
     internal fun seat(slot: LoopSlot): Int = slots.take(slot)
 
     internal fun unseat(token: Int) = slots.giveBack(token)
 
-    /** Reads [endpoint]'s left socket empty before it is closed: what its io throws is that socket's alone, which fails. */
+    /** Reads [endpoint]'s [left] socket empty before it is closed: what its io throws is that socket's alone, which fails. */
     internal fun readLeft(
         endpoint: Endpoint,
+        left: BesideSocket.Left,
         poller: Poller,
     ) {
         try {
-            endpoint.readLeftEmpty(receive, counts, clock)
-        } catch (failure: Exception) {
+            endpoint.readLeftEmpty(left, receive, counts, clock)
+        } catch (_: Exception) {
             receive.release()
-            endpoint.ioThrew(Thrown(failure), Via.Probing, poller, this)
+            endpoint.besideThrew(left.token, poller, this)
         }
     }
 
@@ -292,24 +293,34 @@ internal class Loop(
         }
     }
 
-    private fun receiveOn(
-        endpoint: Endpoint,
-        via: Via,
-    ) {
+    private fun receiveOn(endpoint: Endpoint) {
         try {
-            endpoint.receive(via, receive, counts, clock, budget, poller, this)
+            endpoint.receive(receive, counts, clock, budget, poller, this)
         } catch (failure: Exception) {
             receive.release()
-            endpoint.ioThrew(Thrown(failure), via, poller, this)
+            endpoint.carryingThrew(Thrown(failure), poller, this)
         }
     }
 
-    /** A second socket being made is looked at: what its io throws is that socket's failure alone. */
+    /** What waits on the socket of [endpoint] polled as [token] is received: what its io throws is that socket's failure alone. */
+    private fun receiveBeside(
+        endpoint: Endpoint,
+        token: Int,
+    ) {
+        try {
+            endpoint.receiveBeside(token, receive, counts, clock, poller, this)
+        } catch (_: Exception) {
+            receive.release()
+            endpoint.besideThrew(token, poller, this)
+        }
+    }
+
+    /** The sockets being made are looked at: what their io throws is their failure alone. */
     private fun settleOn(endpoint: Endpoint) {
         try {
             endpoint.settle(poller, this)
-        } catch (failure: Exception) {
-            endpoint.ioThrew(Thrown(failure), Via.Probing, poller, this)
+        } catch (_: Exception) {
+            endpoint.makingThrew(poller, this)
         }
     }
 
@@ -328,7 +339,7 @@ internal class Loop(
         slots.clear { slot ->
             when (slot) {
                 is LoopSlot.Taken -> outcome = outcome.then { slot.endpoint.loopEnded(end, poller, this) }
-                is LoopSlot.Second, is LoopSlot.Empty -> Unit
+                is LoopSlot.Beside, is LoopSlot.Empty -> Unit
             }
         }
         outcome = outcome.then { poller.close() }

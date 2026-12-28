@@ -260,11 +260,7 @@ abstract interface com.ditchoom.udp/LinkInTheMaking { // com.ditchoom.udp/LinkIn
 }
 
 abstract interface com.ditchoom.udp/LinkPaths { // com.ditchoom.udp/LinkPaths|null[0]
-    abstract fun closeSecond() // com.ditchoom.udp/LinkPaths.closeSecond|closeSecond(){}[0]
-    abstract fun openBeside(com.ditchoom.io.datagram/PeerKey, com.ditchoom.transport/NetworkBinding): com.ditchoom.udp/Beside // com.ditchoom.udp/LinkPaths.openBeside|openBeside(com.ditchoom.io.datagram.PeerKey;com.ditchoom.transport.NetworkBinding){}[0]
-    abstract fun promote() // com.ditchoom.udp/LinkPaths.promote|promote(){}[0]
     abstract fun reopen(): com.ditchoom.udp/Reopened // com.ditchoom.udp/LinkPaths.reopen|reopen(){}[0]
-    abstract fun settleBeside(): com.ditchoom.udp/Beside // com.ditchoom.udp/LinkPaths.settleBeside|settleBeside(){}[0]
 }
 
 abstract interface com.ditchoom.udp/MulticastDatagramChannel : com.ditchoom.udp/AnyPeerDatagramChannel { // com.ditchoom.udp/MulticastDatagramChannel|null[0]
@@ -283,48 +279,6 @@ abstract interface com.ditchoom.udp/OnePeerDatagramChannel : com.ditchoom.io.dat
 
     abstract fun send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.udp/DatagramSendOptions): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.udp/OnePeerDatagramChannel.send|send(com.ditchoom.buffer.ReadBuffer;com.ditchoom.udp.DatagramSendOptions){}[0]
     open fun send(com.ditchoom.buffer/ReadBuffer): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.udp/OnePeerDatagramChannel.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
-}
-
-sealed interface com.ditchoom.udp/Beside { // com.ditchoom.udp/Beside|null[0]
-    final class Opened : com.ditchoom.udp/Beside { // com.ditchoom.udp/Beside.Opened|null[0]
-        constructor <init>(com.ditchoom.io.datagram/PeerKey) // com.ditchoom.udp/Beside.Opened.<init>|<init>(com.ditchoom.io.datagram.PeerKey){}[0]
-
-        final val local // com.ditchoom.udp/Beside.Opened.local|{}local[0]
-            final fun <get-local>(): com.ditchoom.io.datagram/PeerKey // com.ditchoom.udp/Beside.Opened.local.<get-local>|<get-local>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Beside.Opened.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/Beside.Opened.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/Beside.Opened.toString|toString(){}[0]
-    }
-
-    final class Refused : com.ditchoom.udp/Beside { // com.ditchoom.udp/Beside.Refused|null[0]
-        constructor <init>(com.ditchoom.io.datagram/DatagramRefusal.OpenRefusal) // com.ditchoom.udp/Beside.Refused.<init>|<init>(com.ditchoom.io.datagram.DatagramRefusal.OpenRefusal){}[0]
-
-        final val refusal // com.ditchoom.udp/Beside.Refused.refusal|{}refusal[0]
-            final fun <get-refusal>(): com.ditchoom.io.datagram/DatagramRefusal.OpenRefusal // com.ditchoom.udp/Beside.Refused.refusal.<get-refusal>|<get-refusal>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Beside.Refused.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/Beside.Refused.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/Beside.Refused.toString|toString(){}[0]
-    }
-
-    final object Arriving : com.ditchoom.udp/Beside { // com.ditchoom.udp/Beside.Arriving|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Beside.Arriving.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/Beside.Arriving.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/Beside.Arriving.toString|toString(){}[0]
-    }
-
-    final object Unpinnable : com.ditchoom.udp/Beside { // com.ditchoom.udp/Beside.Unpinnable|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Beside.Unpinnable.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/Beside.Unpinnable.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/Beside.Unpinnable.toString|toString(){}[0]
-    }
-
-    final object Unsupported : com.ditchoom.udp/Beside { // com.ditchoom.udp/Beside.Unsupported|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Beside.Unsupported.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/Beside.Unsupported.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/Beside.Unsupported.toString|toString(){}[0]
-    }
 }
 
 sealed interface com.ditchoom.udp/ClaimSources { // com.ditchoom.udp/ClaimSources|null[0]

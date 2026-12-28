@@ -67,7 +67,7 @@ enum class LinksWaitBy {
 @OptIn(InternalIoApi::class)
 sealed interface Opened {
     /**
-     * The socket is open: [link] sends and receives, [paths] opens a second beside it while a client moves, and [groups] joins multicast
+     * The socket is open: [link] sends and receives, [paths] opens the same one again when its network changed, and [groups] joins multicast
      * groups (on a [LinkBind.Group]). [local] is the address the socket is bound to (the port the system chose, when port 0 was asked), and [granted] is
      * what the system gave for the buffer sizes [LinkSpec.buffers] asked for.
      */
@@ -216,56 +216,15 @@ sealed interface SocketBufferSizes {
 }
 
 /**
- * The second socket a client opens beside the carrying one while it moves to another network: the mechanics every
- * user of a link gets. The protocol decides which network, when, and whether to move; the link only carries it out.
+ * What becomes of a link's socket when its network changes. A user that wants a second socket beside it, on another network, opens one more
+ * link with [LinkSpec.withBinding]: which carries is the protocol's to decide.
  */
 @EngineApi
-@OptIn(InternalIoApi::class, InternalSocketApi::class)
+@OptIn(InternalIoApi::class)
 @SubclassOptInRequired(InternalDatagramLoopApi::class)
 interface LinkPaths {
-    /** Opens a socket beside the carrying one, bound to [local] and pinned as [binding] says; a second still open is closed first. */
-    fun openBeside(
-        local: PeerKey,
-        binding: NetworkBinding,
-    ): Beside
-
-    /** Each pass while [openBeside] answered [Beside.Arriving]: whether the second socket is ready. */
-    fun settleBeside(): Beside
-
-    /** The second socket carries from now on; the old one is left, receive-only. */
-    fun promote()
-
     /** Closes the same 4-tuple's socket and opens one on the network that carries that address now. */
     fun reopen(): Reopened
-
-    /** Closes the second socket: the one being made, or a left one. */
-    fun closeSecond()
-}
-
-/** What an [LinkPaths.openBeside] did. */
-@EngineApi
-@OptIn(InternalIoApi::class)
-sealed interface Beside {
-    /** A second socket is bound to [local]; the carrying one is unchanged. */
-    @Value
-    class Opened(
-        val local: PeerKey,
-    ) : Beside
-
-    /** No socket could be opened: the carrying one is unchanged. */
-    @Value
-    class Refused(
-        val refusal: DatagramRefusal.OpenRefusal,
-    ) : Beside
-
-    /** A socket is being made without waiting: [LinkPaths.settleBeside] says when it is ready. */
-    data object Arriving : Beside
-
-    /** This kind of socket follows the device's paths by itself: no second one is opened. */
-    data object Unsupported : Beside
-
-    /** This kind of socket cannot be pinned to the network asked for. */
-    data object Unpinnable : Beside
 }
 
 /** What a [LinkPaths.reopen] did. */

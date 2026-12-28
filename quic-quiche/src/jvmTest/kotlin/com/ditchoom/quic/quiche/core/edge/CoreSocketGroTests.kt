@@ -7,7 +7,7 @@ import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.nativeStack
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
-import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.link.ClientSockets
 import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
@@ -51,7 +51,7 @@ class CoreSocketGroTests {
         val links = nativeLinks(nativeStack(CoreSocketGroTests::class))
         val spec =
             specOf(
-                InetSocketAddress("::1", 0).toPathKey(),
+                InetSocketAddress("::1", 0).toPeerKey(),
                 SocketPeer.Unconnected,
                 SocketBuffers.Default,
                 ClientSockets.ConnectedToPeer,

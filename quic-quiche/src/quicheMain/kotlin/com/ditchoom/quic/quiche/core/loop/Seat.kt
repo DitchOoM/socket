@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
@@ -8,11 +9,11 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 /**
  * Where an endpoint keeps which of its sockets carries: the loop's one record of it. Its kind is fixed by the route: a
  * client's ([OfClient]) holds a [Carriage], a server's ([OfServer]) a [Carriage.Single] for its listener, which has no
- * state with a second socket. Each one's `take` is the only place its state is written. The loop thread only.
+ * state with a socket beside it. Each one's `take` is the only place its state is written. The loop thread only.
  */
 internal sealed interface Seat {
     /**
-     * A client's: its carrying socket and a second one its moves open, stepped by [Carriage.on]. Each step that leaves
+     * A client's: its carrying socket and those its moves open beside it, stepped by [Carriage.on]. Each step that leaves
      * another socket carrying, or the same one held on another network, publishes it to the [route]'s cell, once,
      * while its connection runs: past the close point nothing reads where it went.
      */
@@ -40,7 +41,7 @@ internal sealed interface Seat {
         }
 
         /**
-         * Publishes the socket [now] carries on, and how its second is pinned, unless [was] carried on it with its second
+         * Publishes the socket [now] carries on, and how the one of its move is pinned, unless [was] carried on it with that
          * pinned alike: a promoted one at its own address.
          */
         private fun publish(
@@ -54,7 +55,7 @@ internal sealed interface Seat {
                 }
             val beside = now.besidePin()
             if ((held === was.carryingNow() && beside === was.besidePin()) || !route.runs()) return
-            val local = if (was is Carriage.Two && was.beside === held) was.at else carried.read().local
+            val local = was.probedAt(held, carried.read().local)
             carried.carries(held.ticket, local, held.network, held.pin, beside)
         }
     }
@@ -82,16 +83,25 @@ internal fun Seat.carriage(): Carriage =
         is Seat.OfServer -> held
     }
 
-/** How the second socket a carriage makes or holds is pinned: on the default route when it has none. */
-private fun Carriage.besidePin(): SocketPin =
-    when (this) {
-        is Carriage.Opening -> beside.pin
-        is Carriage.Two -> beside.pin
-        is Carriage.Unplaced, is Carriage.One, is Carriage.Draining, is Carriage.Lent, is Carriage.Dead,
-        is Carriage.Left,
-        ->
-            SocketPin.Default
+/** How the socket a move makes or has open is pinned: on the default route when there is none. */
+private fun Carriage.besidePin(): SocketPin {
+    for (one in beside()) {
+        when (one) {
+            is BesideSocket.Making, is BesideSocket.Probed -> return one.held.pin
+            is BesideSocket.Left -> Unit
+        }
     }
+    return SocketPin.Default
+}
+
+/** Where [held] is bound, if it was a move's open socket here; else [otherwise]. */
+private fun Carriage.probedAt(
+    held: Held,
+    otherwise: PeerKey,
+): PeerKey {
+    for (one in beside()) if (one is BesideSocket.Probed && one.held === held) return one.at
+    return otherwise
+}
 
 /** The state a step leaves: its next one, or [now] when nothing changed. */
 private fun <C : Carriage> Step<C>.nextOr(now: C): C =

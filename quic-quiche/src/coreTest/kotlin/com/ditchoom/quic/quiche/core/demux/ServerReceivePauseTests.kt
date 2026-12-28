@@ -5,9 +5,8 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.quic.ServerReceivePaused
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.StubQuicheApi
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.quic.quiche.core.testing.refusedRead
+import com.ditchoom.quic.quiche.core.testing.unnamedRefusal
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
@@ -46,7 +45,7 @@ class ServerReceivePauseTests {
         ): Int = VN_LENGTH
     }
 
-    private val failure = ReceiveBatchResult.Failed(UdpError.Unnamed(Thrown(IllegalStateException())))
+    private val failure = refusedRead(unnamedRefusal(IllegalStateException()))
 
     private fun ServerRig.readsUntil(end: Duration): List<Duration> {
         val reads = ArrayList<Duration>()

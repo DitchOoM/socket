@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.trace
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import kotlin.concurrent.atomics.AtomicInt
@@ -74,7 +74,7 @@ internal class OffLoopTraceSink(
     override fun emit(event: TraceEvent) = delivery.enqueue(Sorted.Event(this, event))
 
     /** Each is queued as a copy, its text made where the sink is called. */
-    override fun datagrams(peer: PathKey): DatagramTrace {
+    override fun datagrams(peer: PeerKey): DatagramTrace {
         val from = Queued.Datagrams(this, peer)
         return DatagramTrace { direction, atNanos, bytes, offset, length ->
             delivery.enqueue(from, direction, atNanos, bytes, offset, length)

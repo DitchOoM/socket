@@ -7,6 +7,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.Zone
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.InterfaceState
 import com.ditchoom.network.NetworkInterfaceInfo
 import com.ditchoom.network.listNetworkInterfaces
@@ -14,14 +15,13 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.core.testing.withScope
 import com.ditchoom.quic.quiche.isSameEnd
-import com.ditchoom.quic.quiche.link.toPathKey
-import com.ditchoom.quic.quiche.link.toPeerKey
-import com.ditchoom.quic.quiche.pathKeyAt
+import com.ditchoom.quic.quiche.peerKeyAt
 import com.ditchoom.quic.quiche.toIpAddress
+import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TransportFailure
@@ -114,20 +114,18 @@ class ZonedAddressDialTests {
     @Test
     fun theCoresKeyOfAnAddressKeepsItsInterface() {
         val address = IpAddress("fe80::1%7") as IpAddress.V6
-        val key = address.pathKeyAt(443)
-        assertEquals(7, key.scope)
-        assertEquals(7, key.toPeerKey().scope, "the socket is not told the interface")
-        assertEquals(key, key.toPeerKey().toPathKey())
+        val key = address.peerKeyAt(443)
+        assertEquals(7, key.scope, "the socket is not told the interface")
         assertEquals<IpAddress>(address, key.toIpAddress())
-        assertEquals(Zone.None, (IpAddress("fe80::1").pathKeyAt(443).toIpAddress() as IpAddress.V6).zone)
+        assertEquals(Zone.None, (IpAddress("fe80::1").peerKeyAt(443).toIpAddress() as IpAddress.V6).zone)
     }
 
     @Test
     fun aKeyWithNoInterfaceIsTheSameEndOnAnyAndTwoInterfacesAreTwoEnds() {
-        val none = PathKey(6, 443, 0xFE80L shl 48, 1L)
-        val four = none.copy(scope = 4)
+        val none = PeerKey.v6(443, 0xFE80L shl 48, 1L)
+        val four = none.withScope(4)
         assertTrue(none.isSameEnd(four) && four.isSameEnd(none) && four.isSameEnd(four))
-        assertFalse(four.isSameEnd(none.copy(scope = 5)))
-        assertFalse(four.isSameEnd(none.copy(port = 444)))
+        assertFalse(four.isSameEnd(none.withScope(5)))
+        assertFalse(four.isSameEnd(none.withPort(444)))
     }
 }

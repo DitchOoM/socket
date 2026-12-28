@@ -9,7 +9,7 @@ import com.ditchoom.quic.quiche.core.sched.Closer
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.sched.Shutdown
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import kotlinx.coroutines.Runnable
 
 /** Where an ended connection's socket stands with the lanes still out of it. */
@@ -34,7 +34,7 @@ private sealed interface LaneWait {
  */
 @LoopOnly
 internal class SocketClose(
-    private val io: DatagramBatchIo,
+    private val io: EndpointLinks,
     private val socket: SendPort,
 ) {
     private var lanes: LaneWait = LaneWait.NotAsked

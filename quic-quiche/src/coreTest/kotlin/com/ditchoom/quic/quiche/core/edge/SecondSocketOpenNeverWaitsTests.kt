@@ -4,10 +4,8 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
-import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
@@ -16,7 +14,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.NativeLinks
-import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.udp.DatagramEngine
@@ -38,7 +35,7 @@ open class SecondSocketOpenNeverWaitsTests {
     /** The stack the sockets are opened on: this process's. A JVM holds the JDK's too, as Windows runs on it. */
     internal open val stack: NetStack get() = testNetStack
 
-    private val loopback = PathKey(family = 4, port = 0, hi = 0L, lo = 0x7F000001L)
+    private val loopback = PeerKey.v4(0, 0x7F000001L)
     private val buffers = SocketBuffers(receiveBytes = 1 shl 18, sendBytes = 1 shl 18)
 
     /** This platform's engine, whose waiting call is for the first socket only. */
@@ -52,14 +49,14 @@ open class SecondSocketOpenNeverWaitsTests {
     fun aSecondSocketIsAskedForWithoutWaitingAndWakesTheLoopWhenItIsMade() =
         recordedBlocking {
             moving { io, wakes, first ->
-                var beside = io.openBeside(loopback, SocketTicket(1), SocketPin.Default)
+                var beside = io.open(SocketTicket(1), loopback, SocketPin.Default)
                 while (beside === Beside.Arriving) {
                     wakes.receive()
-                    beside = io.settleBeside()
+                    beside = io.settle(SocketTicket(1))
                 }
                 assertNotEquals(first.port, assertIs<Beside.Opened>(beside).local.port, "the second socket shares the first one's port")
-                io.promote()
-                io.closeSecond()
+                io.carry(SocketTicket(1))
+                io.close(SocketTicket.FIRST)
             }
         }
 
@@ -68,29 +65,29 @@ open class SecondSocketOpenNeverWaitsTests {
     fun aSecondSocketGivenUpWhileItIsMadeLeavesRoomForTheNext() =
         recordedBlocking {
             moving { io, wakes, _ ->
-                io.openBeside(loopback, SocketTicket(1), SocketPin.Default)
-                io.closeSecond()
-                assertEquals<Beside>(Beside.Unsupported, io.settleBeside(), "nothing is being made any more")
-                var beside = io.openBeside(loopback, SocketTicket(2), SocketPin.Default)
+                io.open(SocketTicket(1), loopback, SocketPin.Default)
+                io.close(SocketTicket(1))
+                assertEquals<Beside>(Beside.Unsupported, io.settle(SocketTicket(1)), "nothing is being made any more")
+                var beside = io.open(SocketTicket(2), loopback, SocketPin.Default)
                 while (beside === Beside.Arriving) {
                     wakes.receive()
-                    beside = io.settleBeside()
+                    beside = io.settle(SocketTicket(2))
                 }
                 assertIs<Beside.Opened>(beside)
             }
         }
 
-    private suspend fun moving(body: suspend (com.ditchoom.quic.quiche.link.LinkBatchIo, Channel<Unit>, PeerKey) -> Unit) {
+    private suspend fun moving(body: suspend (com.ditchoom.quic.quiche.link.HeldLinks, Channel<Unit>, PeerKey) -> Unit) {
         val links = stack.platformLinks()
         val server = assertIs<Opened.Link>(links.engine.open(specOf(loopback, SocketPeer.Unconnected, buffers, links.clients)))
         try {
-            val peer = SocketPeer.Connected(PathKey(4, server.local.port, 0L, 0x7F000001L))
+            val peer = SocketPeer.Connected(PeerKey.v4(server.local.port, 0x7F000001L))
             val first = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peer, buffers, links.clients)))
             val onLoop = NativeLinks(OffTheLoopOnly(links.engine), links.probe, links.watch, links.clients)
             val wakes = Channel<Unit>(Channel.CONFLATED)
             val io =
                 LinkedSocket(first, onLoop, peer, buffers, UdpBatching.Newest, links.clients)
-                    .io(ReceiveSlab(nativeBytes(SLOTS * DATAGRAM), SLOTS, DATAGRAM), LinkLedger()) { wakes.trySend(Unit) }
+                    .io(LinkLedger()) { wakes.trySend(Unit) }
             try {
                 body(io, wakes, first.local)
             } finally {

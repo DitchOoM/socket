@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.pool.FixedPool
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.MoveWantedWork
@@ -52,7 +52,7 @@ class SocketAskOrderTests {
                                 ask.wanted.network,
                             )
                         is SocketAsk.Promote -> rig.loop.promote(rig.endpoint, ask.ticket)
-                        is SocketAsk.CloseSecond -> rig.loop.closeSecond(rig.endpoint, ask.ticket)
+                        is SocketAsk.CloseBeside -> rig.loop.closeBeside(rig.endpoint, ask.ticket)
                     }
                 },
             )
@@ -76,7 +76,7 @@ class SocketAskOrderTests {
         const val JOIN_MILLIS = 10_000L
         val LIMITS = BatchLimits(maxDatagrams = 8, maxDatagramSize = 1500)
         const val LANE_BYTES = 8 * 1500
-        val ONE = PathKey(4, 0, 0L, 0x7F000002L)
-        val TWO = PathKey(4, 0, 0L, 0x7F000003L)
+        val ONE = PeerKey.v4(0, 0x7F000002L)
+        val TWO = PeerKey.v4(0, 0x7F000003L)
     }
 }

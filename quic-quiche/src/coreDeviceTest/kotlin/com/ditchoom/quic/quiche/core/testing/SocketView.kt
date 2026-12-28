@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.testing
 
 import com.ditchoom.io.datagram.LinkWaits
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.quic.quiche.core.udp.toPathKey
-import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.toPeerKey
+import com.ditchoom.quic.quiche.link.HeldLinks
 import com.ditchoom.quic.quiche.link.channelOf
 import java.net.InetSocketAddress
 import java.net.SocketAddress
@@ -25,7 +25,7 @@ internal sealed interface SocketView {
 
     /** A client on an engine's links: the channel under the carrying link on the JDK engine, the descriptor on qnet's. */
     class Link(
-        private val io: LinkBatchIo,
+        private val io: HeldLinks,
     ) : SocketView {
         override fun identity(): Any =
             when (val waits = io.carryingWaits()) {
@@ -36,7 +36,7 @@ internal sealed interface SocketView {
 
         override fun local(): Any =
             when (val waits = io.carryingWaits()) {
-                is LinkWaits.Channel -> (channelOf(waits).bound() as InetSocketAddress).toPathKey()
+                is LinkWaits.Channel -> (channelOf(waits).bound() as InetSocketAddress).toPeerKey()
                 else -> io.carryingLocal()
             }
 
@@ -48,9 +48,9 @@ internal sealed interface SocketView {
     }
 
     companion object {
-        fun of(io: DatagramBatchIo): SocketView =
+        fun of(io: EndpointLinks): SocketView =
             when (io) {
-                is LinkBatchIo -> Link(io)
+                is HeldLinks -> Link(io)
                 else -> fail("no view of ${io::class}")
             }
     }

@@ -30,8 +30,8 @@ internal class LinkSocketRefused(
     override val message: String get() = refusal.toString()
 }
 
-/** The loop's receive slab for the socket could not be made: [failure] is why. */
-internal class LinkSlabFailed(
+/** The memory a socket's loop, or the connection or server on it, starts with could not be made: [failure] is what its factory threw. */
+internal class SocketMemoryFailed(
     failure: Throwable,
 ) : SocketNotOpened(failure)
 

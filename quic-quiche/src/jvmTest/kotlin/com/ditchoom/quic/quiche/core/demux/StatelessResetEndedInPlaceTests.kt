@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.testkit.Turn
 import com.ditchoom.io.loop.testkit.TurnSignal
@@ -15,7 +16,6 @@ import com.ditchoom.io.loop.testkit.awaitBlocking
 import com.ditchoom.io.loop.testkit.markTurn
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
@@ -38,10 +38,9 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.time.MonotonicClock
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +72,7 @@ private val realClock = RealClock(RealTime.ToConvert)
  * Every step of the order is forced, on any host (the loops are built to send in place whatever the host's own rule):
  * the loop's pass is held before it reads, so the caller's write enters the connection and sends in place; the loop is let go
  * only once that send went out, and the caller leaves its send only after the loop copied the reset for it and went back to sleep. Nothing else
- * wakes the loop: the connection has no datagram left to send and an end disarms its timer.
+ * wakes the loop: the connection has no datagram left to send, and an end disarms its timer.
  */
 class StatelessResetEndedInPlaceTests {
     private val clock = HeldClock()
@@ -98,9 +97,22 @@ class StatelessResetEndedInPlaceTests {
         val key = ResetKey.Shared.drawn()
         val muted = AtomicReference(Muting.Speaking)
         val first = serve(ServerConfig(statelessReset = key, clocks = realClock.clocks), loopbackV4()) { MutedIo(it, muted) }
+        val unheard = AtomicReference(Muting.Speaking)
         val gate = ResetHeldBack()
-        val client = connectCore(realClock, first.port, factory = leakedMemory(), loops = loops, wrapIo = { HeldBackIo(it, gate) })
+        val client =
+            connectCore(realClock, first.port, factory = leakedMemory(), loops = loops, wrapIo = { HeldBackIo(MutedIo(it, unheard), gate) })
         muted.store(Muting.Muted)
+        // Nothing of the client's reaches the port while no server is on it: the system would tell the client's next send that the port was
+        // closed instead of sending it, and that send is the one under test. What its loop was sending when it was muted is out once the loop
+        // has turned; what its timers send from then on goes nowhere, until the loop is held.
+        unheard.store(Muting.Muted)
+        assertEquals(
+            Turn.Ran,
+            client.loop.port
+                .markTurn { Behind(it) }
+                .awaitBlocking(HANG),
+            "the client's last send is out",
+        )
         first.close()
         val second = serve(ServerConfig(statelessReset = key, clocks = realClock.clocks), loopbackV4(first.port)) { it }
         try {
@@ -115,7 +127,7 @@ class StatelessResetEndedInPlaceTests {
             var asked = 0L
             val loopHeld = CountDownLatch(1)
             val loopGoes = CountDownLatch(1)
-            client.loop.port.arm(MonotonicClock.now()) {
+            client.loop.port.arm(clock.now()) {
                 loopHeld.countDown()
                 holdingALoopOnPurpose("the loop's pass is held where it begins, so the caller sends in place") {
                     loopGoes.await(WAIT_SECONDS, TimeUnit.SECONDS)
@@ -124,6 +136,7 @@ class StatelessResetEndedInPlaceTests {
             try {
                 assertTrue(loopHeld.await(WAIT_SECONDS, TimeUnit.SECONDS), "the loop's pass is held before it reads")
                 clock.hold()
+                unheard.store(Muting.Speaking)
                 gate.arm(client.conn.counts, client.loop.port) { clock.moveOn(sendTakes) }
                 asked = callerAsks(client.conn.counts)
                 val write =
@@ -231,16 +244,16 @@ class StatelessResetEndedInPlaceTests {
     }
 
     private class HeldBackIo(
-        private val real: DatagramBatchIo,
+        private val real: EndpointLinks,
         private val gate: ResetHeldBack,
-    ) : DatagramBatchIo by real {
-        override fun send(batch: SendBatch): SendBatchResult = real.send(batch).also { gate.afterSend() }
+    ) : EndpointLinks by real {
+        override fun send(batch: SendBatch): BatchSent = real.send(batch).also { gate.afterSend() }
     }
 
     private suspend fun serve(
         config: ServerConfig,
-        bind: PathKey,
-        wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
+        bind: PeerKey,
+        wrapIo: (EndpointLinks) -> EndpointLinks,
     ): CoreServer =
         coreServe(
             mismatch = MismatchResponse.Fail,

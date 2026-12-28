@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Pushed
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -123,7 +123,7 @@ internal class Turn(
     fun receive(
         bytes: NativeBytes,
         length: Int,
-        from: PathKey,
+        from: PeerKey,
         now: Nanos,
         on: SocketTicket,
     ) {

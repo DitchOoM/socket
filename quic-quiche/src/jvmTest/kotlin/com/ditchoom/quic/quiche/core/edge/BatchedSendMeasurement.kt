@@ -6,6 +6,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnection
@@ -15,7 +16,6 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
@@ -117,7 +117,7 @@ class BatchedSendMeasurement {
                 }
             // `MEASURE_V6=1` measures over ::1: on WSL2 127.0.0.1 is a virtual NIC, not the kernel's loopback.
             val v6 = System.getenv("MEASURE_V6") == "1"
-            val bind = if (v6) PathKey(6, 0, 0L, 1L) else loopbackV4()
+            val bind = if (v6) PeerKey.v6(0, 0L, 1L) else loopbackV4()
             val host = if (v6) "::1" else "127.0.0.1"
 
             // A stream of one byte asks for a download; any other is an upload, drained and counted.

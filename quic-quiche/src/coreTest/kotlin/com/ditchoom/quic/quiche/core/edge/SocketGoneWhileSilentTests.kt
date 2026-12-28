@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -27,7 +27,7 @@ class SocketGoneWhileSilentTests {
                 pair.defaultDark = true
                 pair.runUntil(within = 10.seconds) { run.standby.holds == 1 }
                 pair.runFor(dies)
-                pair.carryingDies(UdpError.SocketClosed)
+                pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
                 pair.runFor(1.seconds)
                 assertIs<EdgeEnd.Open>(pair.client.connection.end(), "died $dies after the claim")
                 assertIs<PathNews.Silent>(
@@ -61,7 +61,7 @@ class SocketGoneWhileSilentTests {
                     .read(),
                 "precondition",
             )
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = SOON) { run.carried.pin is SocketPin.Network }
             assertEquals(1, run.pinned, "a second socket was asked of the same network")
             assertIs<EdgeEnd.Open>(pair.client.connection.end())
@@ -73,7 +73,7 @@ class SocketGoneWhileSilentTests {
         onDemand { run ->
             val pair = run.pair
             pair.refuseOpens = true
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             repeat(50) {
                 pair.runFor(100.milliseconds)
                 assertIs<PathNews.Silent>(
@@ -112,7 +112,7 @@ class SocketGoneWhileSilentTests {
             pair.runFor(100.milliseconds)
             assertIs<SocketPin.Network>(run.carried.pin, "precondition")
             run.standby.detach()
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 3.seconds) { run.carried.pin is SocketPin.Default }
             assertIs<EdgeEnd.Open>(pair.client.connection.end())
         }

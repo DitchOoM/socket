@@ -21,9 +21,9 @@ import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
@@ -69,13 +69,13 @@ class CoreLoopWritesTests {
 
     /** The datagrams of each of the loop's sends since [clear]. Loop thread. */
     private class SendLog(
-        private val real: DatagramBatchIo,
-    ) : DatagramBatchIo by real {
+        private val real: EndpointLinks,
+    ) : EndpointLinks by real {
         val datagrams = ArrayList<Int>()
 
         fun clear() = datagrams.clear()
 
-        override fun send(batch: SendBatch): SendBatchResult {
+        override fun send(batch: SendBatch): BatchSent {
             datagrams += batch.pending
             return real.send(batch)
         }

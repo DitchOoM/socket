@@ -1,15 +1,15 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
@@ -38,17 +38,17 @@ class SharedLoopBatchTests {
 
     /** Records the destination connection id of every datagram it sends; every other send is refused as a full socket. */
     private class Refusing(
-        private val inner: DatagramBatchIo,
+        private val inner: EndpointLinks,
         private val refuses: Boolean,
-    ) : DatagramBatchIo by inner {
+    ) : EndpointLinks by inner {
         val ids: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val refused = AtomicInteger()
         private val calls = AtomicInteger()
 
-        override fun send(batch: SendBatch): SendBatchResult {
+        override fun send(batch: SendBatch): BatchSent {
             if (refuses && calls.incrementAndGet() % 2 == 0) {
                 refused.incrementAndGet()
-                return SendBatchResult.Partial(0, UdpError.WouldBlock)
+                return BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock)
             }
             for (n in 0 until batch.pending) ids.add(destinationOf(batch, batch.offsetOf(n)))
             return inner.send(batch)

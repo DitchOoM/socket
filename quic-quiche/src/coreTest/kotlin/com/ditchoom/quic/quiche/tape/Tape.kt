@@ -54,7 +54,7 @@ internal const val DATAGRAM_HEAD_BYTES = 64
 
 /**
  * Every call a QUIC core made on its three injected interfaces ([com.ditchoom.quic.quiche.QuicheApi],
- * [com.ditchoom.quic.quiche.core.udp.DatagramBatchIo], [com.ditchoom.quic.quiche.core.time.LoopClock]) and the answer each gave, in
+ * [com.ditchoom.quic.quiche.core.udp.EndpointLinks], [com.ditchoom.quic.quiche.core.time.LoopClock]) and the answer each gave, in
  * order, in a growing array of longs. A record is
  *
  * ```

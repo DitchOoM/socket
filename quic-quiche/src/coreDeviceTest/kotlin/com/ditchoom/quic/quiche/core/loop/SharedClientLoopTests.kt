@@ -9,6 +9,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
@@ -48,9 +49,9 @@ import com.ditchoom.quic.quiche.core.testing.LoopScheduling
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -228,7 +229,7 @@ class SharedClientLoopTests {
                 withEchoServer(realClock) { port ->
                     val loops = LoopSet(1, clock = realClock, stack = testNetStack)
                     try {
-                        val doomed = arrayOfNulls<DatagramBatchIo>(1)
+                        val doomed = arrayOfNulls<EndpointLinks>(1)
                         val healthy = withContext(Dispatchers.IO) { connect(port, loops) }
                         val broken = withContext(Dispatchers.IO) { connect(port, loops) { it.also { io -> doomed[0] = io } } }
                         val payload = Random(4).nextBytes(PAYLOAD)
@@ -578,7 +579,7 @@ class SharedClientLoopTests {
     private suspend fun connect(
         port: Int,
         loops: LoopSet,
-        wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+        wrapIo: (EndpointLinks) -> EndpointLinks = { it },
     ): CoreClient =
         coreConnect(
             mismatch = MismatchResponse.Fail,
@@ -618,19 +619,26 @@ class SharedClientLoopTests {
 
     /** The real socket's io, until a failure is planted: then each receive throws it, until another socket carries. */
     private class FailingIo(
-        private val real: DatagramBatchIo,
-    ) : DatagramBatchIo by real {
+        private val real: EndpointLinks,
+    ) : EndpointLinks by real {
         @Volatile
         var plant: Throwable = NOT_PLANTED
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
+        @Volatile
+        private var carrying = SocketTicket.FIRST
+
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
             val now = plant
-            if (now !== NOT_PLANTED) throw now
-            return real.receive(into)
+            if (now !== NOT_PLANTED && ticket == carrying) throw now
+            return real.receive(ticket, into)
         }
 
-        override fun promote() {
-            real.promote()
+        override fun carry(ticket: SocketTicket) {
+            real.carry(ticket)
+            carrying = ticket
             plant = NOT_PLANTED
         }
     }

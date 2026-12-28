@@ -23,7 +23,6 @@ Ownership checks, Apple: the flag on that shard | build-apple.yaml | kn-tests | 
 Test tasks all run or named (test-coverage.py), Linux | build-linux.yaml | linux-native-tests | scripts/test-coverage.py
 Test tasks all run or named (test-coverage.py), Apple | build-apple.yaml | kn-tests | scripts/test-coverage.py
 Every AAR with a native library keeps its native methods (AarJniRulesCheck) | review.yaml | android-minsdk-consumer | scripts/AarJniRulesCheck.java --repo
-Every class a baseline profile names is in its module's AAR (BaselineProfileClassesCheck) | review.yaml | android-minsdk-consumer | scripts/BaselineProfileClassesCheck.java --root
 :udp:jvmTest on a JDK 17 launcher, in a namespace of its own | build-linux.yaml | slow-jvm-modules | .github/scripts/netns-run.sh
 :udp:jvmTest on a JDK 17 launcher | build-linux.yaml | slow-jvm-modules | tasks: ":udp:jvmTest"
 :file and :network-monitor jvmTest on a JDK 17 launcher | build-linux.yaml | slow-jvm-modules | tasks: ":file:jvmTest :network-monitor:jvmTest :http-okhttp:jvmTest"
@@ -45,3 +44,14 @@ Lincheck, quiche | build-linux.yaml | lincheck-quiche | :quic-quiche:lincheckTes
 C self-test of the Windows lock, built | build-linux.yaml | natives | win-rwlock-selftest.sh build
 C self-test of the Windows lock, run | review.yaml | build-windows | win-rwlock-selftest.sh run
 Every run on the release commit is green (release guard) | alpha.yaml | promote-verify | release-commit-runs.py
+Baseline profile generated in CI (scripts/baseline-profile.sh) | baseline-profile.yaml | generate | scripts/baseline-profile.sh generate
+A release without a baseline profile is red | baseline-profile.yaml | generate | inputs.require && steps.generate.outputs.status == 'none'
+Baseline profile put into the AARs (BaselineProfileApply) | baseline-profile.yaml | stage | scripts/BaselineProfileApply.java
+Every module that has to carry a profile does (BaselineProfileClassesCheck), after the apply | baseline-profile.yaml | stage | scripts/BaselineProfileClassesCheck.java
+Every staged AAR carries its baseline profile (BaselineProfileClassesCheck) | alpha.yaml | stage | scripts/BaselineProfileClassesCheck.java
+The dry run waits for the baseline profile before it stages | alpha.yaml | stage | needs.baseline-profile.result == 'success'
+Every published AAR carries its baseline profile (BaselineProfileClassesCheck) | publish-to-central.yaml | publish | scripts/BaselineProfileClassesCheck.java
+The release takes the AARs with their profile | publish-to-central.yaml | publish | maven-local-profile
+The release on main generates the profile | merged.yaml | baseline-profile | baseline-profile.yaml
+The release on main waits for the profile before it publishes | merged.yaml | publish | baseline-profile
+A full CI run generates the profile (a missing emulator is a warning there) | review.yaml | baseline-profile | require: false

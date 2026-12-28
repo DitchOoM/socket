@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.OwedMoment
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -33,7 +33,7 @@ class RecordingCompletenessTests {
         capture: TraceCapture,
         records: Int = RING,
         ops: Int = 0,
-    ) = ConnFlight(FlightSize(records, ops), FlightArena(nativeBytes(64)), PathKey(4, 1, 0L, 1L), capture, 0L, clock)
+    ) = ConnFlight(FlightSize(records, ops), FlightArena(nativeBytes(64)), PeerKey.v4(1, 1L), capture, 0L, clock)
 
     private fun ConnFlight.write(stream: Long) = actions.streamWrite(stream, 1, 1, WriteEnd.More.ordinal)
 
@@ -88,7 +88,7 @@ class RecordingCompletenessTests {
                     ) = 0
                 }
             val flight = flight(capture)
-            val calls = RecordedCalls(api, QuicRole.Server, PathKey(4, 1, 0L, 1L), flight.actions, clock)
+            val calls = RecordedCalls(api, QuicRole.Server, PeerKey.v4(1, 1L), flight.actions, clock)
             val conn = QuicheConn(1L)
             for (n in 1..STRANGERS) {
                 val address = n.toLong()

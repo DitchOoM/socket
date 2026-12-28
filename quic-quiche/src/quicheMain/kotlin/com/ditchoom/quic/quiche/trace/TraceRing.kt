@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.trace
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Published
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.FlightArena
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.trace.TraceDirection
@@ -18,7 +18,7 @@ internal sealed interface Queued {
     /** Made once for a connection, and held by the entry of each of its datagrams. */
     class Datagrams(
         val sink: OffLoopTraceSink,
-        val peer: PathKey,
+        val peer: PeerKey,
     ) : Queued
 }
 

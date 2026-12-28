@@ -1,7 +1,8 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.pool.FixedPool
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend
@@ -13,14 +14,13 @@ import com.ditchoom.quic.quiche.core.testing.Neighbour
 import com.ditchoom.quic.quiche.core.testing.RecordingSink
 import com.ditchoom.quic.quiche.core.testing.TEST_NETWORK
 import com.ditchoom.quic.quiche.core.testing.batchWith
+import com.ditchoom.quic.quiche.core.testing.refusedRead
 import com.ditchoom.quic.quiche.core.testing.testIoFailure
+import com.ditchoom.quic.quiche.core.testing.unnamedRefusal
 import com.ditchoom.quic.quiche.core.time.RttPrior
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -123,7 +123,7 @@ class PollerRefusalTests {
     fun aSocketThatCannotBeWatchedForRoomEndsItsOwnConnection() {
         passes(0L..0L)
         poller.refusedInterests += 0
-        io.onSend = { SendBatchResult.Partial(0, UdpError.WouldBlock) }
+        io.onSend = { BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock) }
         val lane = assertIs<CallerSend>(rig.socket.takeLane())
         assertEquals(LaneSent.Deferred, rig.socket.sendInPlace(lane, rig.loop.flight.ring, rig.clock.at))
         passes(1L..20L)
@@ -133,7 +133,7 @@ class PollerRefusalTests {
 
     @Test
     fun aRestingSocketThatIsRefusedAsItComesBackEndsItsOwnConnection() {
-        io.receiveAnswer = ReceiveBatchResult.Failed(UdpError.Unnamed(Thrown(testIoFailure("no name"))))
+        io.receiveAnswer = refusedRead(unnamedRefusal(testIoFailure("no name")))
         passes(0L..1L)
         assertEquals(setOf(1), poller.watched, "precondition: the socket rests")
         poller.refusedAdds += 3
@@ -146,7 +146,7 @@ class PollerRefusalTests {
     private companion object {
         const val MILLI = 1_000_000L
         val ASKED = SocketTicket.FIRST.next()
-        val BIND = PathKey(4, 0, 0L, 0L)
-        val LOCAL = PathKey(4, 50_001, 0L, 0x7F000001L)
+        val BIND = PeerKey.v4(0, 0L)
+        val LOCAL = PeerKey.v4(50_001, 0x7F000001L)
     }
 }

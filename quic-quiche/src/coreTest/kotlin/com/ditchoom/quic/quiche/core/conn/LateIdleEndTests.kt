@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.sched.LoopWork
@@ -29,7 +29,7 @@ class LateIdleEndTests {
         private val bytes: NativeBytes,
     ) : LoopWork() {
         override fun run(port: LoopPort<LoopWork, ConnEnd>) =
-            rig.conn.received(bytes, 100, PathKey(4, 443, 0L, 0x7F000001L), rig.clock.at, rig.carried.read().ticket)
+            rig.conn.received(bytes, 100, PeerKey.v4(443, 0x7F000001L), rig.clock.at, rig.carried.read().ticket)
 
         override fun gone(end: ConnEnd) = Unit
     }

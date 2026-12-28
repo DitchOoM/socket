@@ -53,8 +53,8 @@ class CoreActiveMoveEchoTests {
                 UdpSocket
                     .resolve(Host(ALIAS), Port(1))
                     .getOrElse { error("$it") }
-                    .toPathKey()
-                    .copy(port = 0)
+                    .toPeerKey()
+                    .withPort(0)
             withEchoListener(ANY, platformTlsConfig(), options) { port ->
                 assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, options) { alias })
             }

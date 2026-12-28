@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,10 +20,10 @@ class ScenarioIpFamilyVirtualTests {
         VirtualPair.with(scenarioOptions) { pair ->
             serveEchoes(pair)
             val moves = LandedMoves(this, pair)
-            val families = ArrayList<Int>()
+            val families = ArrayList<PeerFamily>()
             families += pair.clientAddress().family
             for ((n, host) in listOf(V6_WIFI, V4_CELLULAR, V6_WIFI_AGAIN).withIndex()) {
-                pair.moveHosts.addLast(pathKeyOf(host, 0))
+                pair.moveHosts.addLast(peerKeyOf(host, 0))
                 pair.moveNow()
                 pair.runUntil(within = 10.seconds) { moves.count >= n + 1 }
                 families += pair.clientAddress().family
@@ -32,7 +33,7 @@ class ScenarioIpFamilyVirtualTests {
                 assertEquals(ECHO, echoed, "echo after move ${n + 1} to $host")
             }
             moves.stop()
-            assertEquals(listOf(4, 6, 4, 6), families)
+            assertEquals(listOf(PeerFamily.V4, PeerFamily.V6, PeerFamily.V4, PeerFamily.V6), families)
             assertIs<EdgeEnd.Open>(pair.client.connection.end())
         }
 

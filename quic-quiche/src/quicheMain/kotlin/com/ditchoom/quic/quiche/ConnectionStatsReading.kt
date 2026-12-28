@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicDatagramDrops
@@ -14,7 +15,7 @@ import kotlin.time.Duration
  * the same way on replay.
  *
  * Field subset (documented omissions from the C struct):
- *  - `local_addr`/`peer_addr` sockaddrs — path identity is already carried as [PathKey] at the
+ *  - `local_addr`/`peer_addr` sockaddrs — path identity is already carried as [PeerKey] at the
  *    datagram seam; duplicating raw sockaddr bytes here would re-open the ByteArray door.
  *  - `dgram_recv`/`dgram_sent` — connection-level datagram counters are on [QuicConnStats].
  *  - `max_bandwidth`/`startup_exit_cwnd` — CC-tuning diagnostics, not needed by the trace tier.

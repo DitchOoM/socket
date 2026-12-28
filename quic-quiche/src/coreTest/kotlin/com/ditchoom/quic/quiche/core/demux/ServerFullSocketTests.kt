@@ -3,9 +3,8 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.StubQuicheApi
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.quic.quiche.core.testing.refusedRead
+import com.ditchoom.quic.quiche.core.testing.unnamedRefusal
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -113,7 +112,7 @@ class ServerFullSocketTests {
     @Test
     fun aReadPauseThatEndsWhileTheSocketIsFullDoesNotStartTheReading() {
         val rig = ServerRig(NegotiatingApi())
-        rig.io.failsWith = ReceiveBatchResult.Failed(UdpError.Unnamed(Thrown(IllegalStateException())))
+        rig.io.failsWith = refusedRead(unnamedRefusal(IllegalStateException()))
         rig.io.sendBufferFull = true
         rig.asked(times = 1)
         rig.runUntil(Duration.ZERO)

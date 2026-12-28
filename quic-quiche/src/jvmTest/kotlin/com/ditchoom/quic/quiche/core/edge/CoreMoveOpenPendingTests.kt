@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -28,32 +28,32 @@ private val realClock = RealClock(RealTime.ToConvert)
  * A move whose new socket never finishes opening, as a Network.framework connection that stays `waiting` does (its io
  * answers [Beside.Arriving] while the connection starts): the loop never waits on it, so the socket the connection has
  * carries every echo meanwhile; the next move asks the io again, which lets the pending one go
- * ([DatagramBatchIo.openBeside]), and a close closes the io with it.
+ * ([EndpointLinks.open]), and a close closes the io with it.
  */
 class CoreMoveOpenPendingTests {
     /** A client io whose second socket, while [hold] is set, is being made for ever. */
     private class OpenNeverSettles(
-        private val real: DatagramBatchIo,
-    ) : DatagramBatchIo by real {
+        private val real: EndpointLinks,
+    ) : EndpointLinks by real {
         @Volatile var hold = true
 
         @Volatile var pending = 0
 
         @Volatile var closed = 0
 
-        override fun openBeside(
-            bind: PathKey,
+        override fun open(
             ticket: SocketTicket,
+            bind: PeerKey,
             pin: SocketPin,
         ): Beside =
             if (hold) {
                 pending++
                 Beside.Arriving
             } else {
-                real.openBeside(bind, ticket, pin)
+                real.open(ticket, bind, pin)
             }
 
-        override fun settleBeside(): Beside = if (hold) Beside.Arriving else real.settleBeside()
+        override fun settle(ticket: SocketTicket): Beside = if (hold) Beside.Arriving else real.settle(ticket)
 
         override fun close(): SocketClosed {
             closed++

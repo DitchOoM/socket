@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.SpareId
 import com.ditchoom.quic.quiche.core.path.MoveWanted
@@ -19,7 +19,7 @@ internal class NetworkWork(
 
 /** Where a client's second socket, [ticket], leaves from, and the round trip assumed of the network it is on. */
 internal class MoveTo(
-    val local: PathKey,
+    val local: PeerKey,
     val prior: RttPrior,
     val ticket: SocketTicket,
 )
@@ -119,8 +119,8 @@ internal class MoveRefusedWork(
     override fun gone(end: ConnEnd) = Unit
 }
 
-/** Inside: the loop lost the second socket [ticket] names, which died or could not be reopened; its move ends. */
-internal class SecondLostWork(
+/** Inside: the loop lost the socket [ticket] names, open for a move, which died or could not be reopened; the move ends. */
+internal class BesideLostWork(
     private val ticket: SocketTicket,
 ) : ConnWork() {
     override fun run(inside: Inside) = inside.secondLost(ticket)

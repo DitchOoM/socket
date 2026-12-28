@@ -11,12 +11,12 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPreSendHold.TraceFactory
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
@@ -28,7 +28,7 @@ import com.ditchoom.quic.quiche.core.conn.accessGuardOfThisPlatform
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.Hurry
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.trace.TraceMemory
 import com.ditchoom.quic.quiche.trace.letGo
@@ -59,7 +59,7 @@ internal suspend fun coreConnect(
     deadline: ConnectDeadline,
     readPolicy: Deadline,
     writePolicy: Deadline,
-    wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    wrapIo: (EndpointLinks) -> EndpointLinks = { it },
     loops: Loops,
     buffers: SocketBuffers = SocketBuffers.Default,
     flight: FlightSize = CLIENT_FLIGHT,
@@ -73,7 +73,7 @@ internal suspend fun coreConnect(
     radios: RadioSource = radioSourceOfThisRuntime,
     handlers: HandlerChoice = HandlerChoice.Auto,
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
-    reach: (PathKey) -> PeerReach = ::reachOf,
+    reach: (PeerKey) -> PeerReach = ::reachOf,
     network: suspend () -> NetworkMonitor = { NetworkMonitor.shared() },
 ): CoreClient {
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.

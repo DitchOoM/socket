@@ -4,20 +4,20 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.NettyQuicEchoServer
 import com.ditchoom.quic.quiche.PathDelayRelay
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.loadQuicheApi
@@ -118,58 +118,60 @@ class CoreNettyServerMoveTests {
 
     /** The client's io, counting the datagrams read on its second socket once a promotion left the old one there. */
     private class LeftReads(
-        private val inner: DatagramBatchIo,
+        private val inner: EndpointLinks,
         private val onPromoted: () -> Unit = {},
         private val onLeftClosed: () -> Unit = {},
-    ) : DatagramBatchIo by inner {
+    ) : EndpointLinks by inner {
         /** Whether the client's loop closed the left socket. */
         val leftClosed = AtomicBoolean(false)
 
         private val promoted = AtomicBoolean(false)
+
+        @Volatile
+        private var carrying = SocketTicket.FIRST
 
         /** The [System.nanoTime] of the last promotion; 0 before one. */
         @Volatile
         var promotedAtNanos = 0L
         val reads = AtomicInteger(0)
 
-        override fun promote() {
-            inner.promote()
+        override fun carry(ticket: SocketTicket) {
+            inner.carry(ticket)
+            carrying = ticket
             promotedAtNanos = System.nanoTime()
             promoted.set(true)
             onPromoted()
         }
 
         /** The left socket is closed first, then [onLeftClosed] runs: a signal of the order, not a wait. */
-        override fun closeSecond() {
+        override fun close(ticket: SocketTicket) {
             val wasLeft = promoted.getAndSet(false)
-            inner.closeSecond()
+            inner.close(ticket)
             if (wasLeft) {
                 leftClosed.set(true)
                 onLeftClosed()
             }
         }
 
-        override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
-            inner.receiveSecond(into).also { got ->
-                when (got) {
-                    is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog, is ReceiveBatchResult.GotLast ->
-                        if (promoted.get()) {
-                            reads
-                                .addAndGet(
-                                    into.count,
-                                )
-                        }
-                    is ReceiveBatchResult.Nothing, is ReceiveBatchResult.Failed -> Unit
-                }
-            }
-
-        override fun openBeside(
-            bind: PathKey,
+        override fun receive(
             ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            val got = inner.receive(ticket, into)
+            when (got) {
+                is ReceiveResult.Got, is ReceiveResult.Backlog -> if (promoted.get() && ticket != carrying) reads.addAndGet(into.count)
+                is ReceiveResult.Empty, is ReceiveResult.Refused, is ReceiveResult.PeerRefused -> Unit
+            }
+            return got
+        }
+
+        override fun open(
+            ticket: SocketTicket,
+            bind: PeerKey,
             pin: SocketPin,
         ): Beside {
             promoted.set(false)
-            return inner.openBeside(bind, ticket, pin)
+            return inner.open(ticket, bind, pin)
         }
     }
 
@@ -388,7 +390,7 @@ class CoreNettyServerMoveTests {
     private suspend fun connected(
         mover: RouteMover,
         port: Int,
-        wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+        wrapIo: (EndpointLinks) -> EndpointLinks = { it },
     ): CoreClient =
         connectMoving(realClock, mover, port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default, wrapIo = wrapIo)
             .also { moves?.client = it }

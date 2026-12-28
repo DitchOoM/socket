@@ -3,8 +3,8 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
@@ -12,6 +12,8 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.quiche.core.testing.withLo
+import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.testkit.flight.recordedBlocking
 import org.junit.Rule
@@ -140,7 +142,7 @@ class CoreServerStatelessTests {
     fun aTokenIsCheckedAgainstItsPeerItsConnectionIdItsKeyAndItsLifetime() {
         val factory = BufferFactory.Default
         val tokens = AddressTokens(factory, SystemEntropy.shared, lifetimeNanos = 1_000L)
-        val peer = PathKey(family = 4, port = 5_000, hi = 0L, lo = 0x7f000001L)
+        val peer = PeerKey.v4(5_000, 0x7f000001L)
         val original = CidRead().apply { set(1L, 2L, 3L, 20) }
         val newCid = CidRead().apply { set(10L, 20L, 0L, 16) }
         val token = factory.allocate(256.bytes)
@@ -151,8 +153,8 @@ class CoreServerStatelessTests {
         assertEquals(1L, token.getLong(valid.originalDcidOffset))
 
         assertSame(TokenCheck.Expired, tokens.check(token, length, nowNanos = 1_101L, newCid, peer))
-        assertSame(TokenCheck.Forged, tokens.check(token, length, 200L, newCid, peer.copy(port = 5_001)), "another source port")
-        assertSame(TokenCheck.Forged, tokens.check(token, length, 200L, newCid, peer.copy(lo = 0x7f000002L)), "another source address")
+        assertSame(TokenCheck.Forged, tokens.check(token, length, 200L, newCid, peer.withPort(5_001)), "another source port")
+        assertSame(TokenCheck.Forged, tokens.check(token, length, 200L, newCid, peer.withLo(0x7f000002L)), "another source address")
         assertSame(
             TokenCheck.Forged,
             tokens.check(token, length, 200L, CidRead().apply { set(10L, 21L, 0L, 16) }, peer),
@@ -177,7 +179,7 @@ class CoreServerStatelessTests {
     fun aTokenSurvivesBeingReadBackFromAnotherBuffer() {
         val factory = BufferFactory.Default
         val tokens = AddressTokens(factory, SystemEntropy.shared, lifetimeNanos = 1_000_000L)
-        val peer = PathKey(family = 6, port = 1, hi = 0x20010db800000000L, lo = 1L)
+        val peer = PeerKey.v6(1, 0x20010db800000000L, 1L)
         val newCid = CidRead().apply { set(7L, 8L, 0L, 16) }
         val minted = factory.allocate(256.bytes)
         val length = tokens.mint(minted, 0L, CidRead().apply { set(5L, 0L, 0L, 8) }, newCid.c0, newCid.c1, peer)

@@ -199,6 +199,19 @@ jobs:
       version: ${{ needs.plan.outputs.version }}
       carry: ${{ needs.reuse.outputs.carry }}
 
+  # The Android baseline profile, generated here (an emulator) and put into the AARs that are staged below. A release without one is red: this
+  # job fails when the emulator does not come up (`require`). Not in a partial run, which stages nothing. See baseline-profile.yaml.
+  baseline-profile:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.dry_run && inputs.reuse_from == '' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/baseline-profile.yaml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      require: true
+
   # `reuse` is skipped in every full dry run, and a plain `if` skips a job as soon as ANY job before it, however far back, was
   # skipped. So the jobs from here to `stage` name the results they need.
   validate:
@@ -262,9 +275,9 @@ jobs:
   # conclusion is checked again by the publish run).
   stage:
     name: "Stage the bundle for promotion"
-    needs: [plan, coordinates]
-    # A partial run (reuse_from) stages nothing: its bundle would hold jobs nobody ran on this commit.
-    if: ${{ !cancelled() && inputs.dry_run && inputs.reuse_from == '' && needs.plan.result == 'success' && needs.coordinates.result == 'success' }}
+    needs: [plan, coordinates, baseline-profile]
+    # A partial run (reuse_from) stages nothing: its bundle would hold jobs nobody ran on this commit. Nor does a run whose AARs have no profile.
+    if: ${{ !cancelled() && inputs.dry_run && inputs.reuse_from == '' && needs.plan.result == 'success' && needs.coordinates.result == 'success' && needs.baseline-profile.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -273,6 +286,8 @@ jobs:
           sparse-checkout: |
             .github/scripts/release-promote.sh
             docs/release-notes
+            scripts/BaselineProfileClassesCheck.java
+            benchmarks/android-app/baseline-profile-modules.txt
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -289,6 +304,17 @@ jobs:
         with:
           name: maven-local-merged
           path: staged/repo
+
+      # The AARs with their baseline profile, laid over the ones validate checked (the same paths: each file is replaced).
+      - name: Download the AARs with their baseline profile
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: maven-local-profile
+          path: staged/repo
+
+      # What is staged carries a profile in every module that has to: a dry run that does not is red here, before the manifest exists.
+      - name: Every AAR that has to carry a baseline profile carries one
+        run: java scripts/BaselineProfileClassesCheck.java --repo staged/repo --modules benchmarks/android-app/baseline-profile-modules.txt
 
       # Fails here, before the upload, with the size and the limit named.
       - name: Write the manifest

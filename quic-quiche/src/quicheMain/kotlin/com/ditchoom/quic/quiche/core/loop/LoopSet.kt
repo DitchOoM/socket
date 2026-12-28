@@ -30,7 +30,6 @@ import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
 import com.ditchoom.quic.quiche.link.NativeLinks
@@ -156,36 +155,40 @@ internal class LoopSet(
         seen: Slot,
         factory: BufferFactory,
         api: QuicheApi,
+    ): Placement = LoopAllocation(factory).use { start(index, seen, factory, api, it) }
+
+    private fun start(
+        index: Int,
+        seen: Slot,
+        factory: BufferFactory,
+        api: QuicheApi,
+        memory: LoopAllocation,
     ): Placement {
-        val memory = LoopAllocation(factory)
         val limits = BatchLimits(maxDatagrams = RECEIVE_BATCH, maxDatagramSize = datagrams.bytes)
-        val buffers =
-            List(limits.maxDatagrams) {
-                ReceiveBuffer(it, memory.need(datagrams.receiveSlotBytes) { return memory.freed(Placement.NotJdkMemory) })
-            }
-        val sendBytes = memory.need(datagrams.sendBytes) { return memory.freed(Placement.NotJdkMemory) }
+        val receiveBytes = memory.need(limits.maxDatagrams * limits.maxDatagramSize) { return it }
+        val sendBytes = memory.need(datagrams.sendBytes) { return it }
         val laneBytes =
-            List(sends.laneCount(LOOP_LANES)) { memory.need(datagrams.laneBytes) { return memory.freed(Placement.NotJdkMemory) } }
+            List(sends.laneCount(LOOP_LANES)) { memory.need(datagrams.laneBytes) { return it } }
         val io = stack.loopIo(links)
-        val copies = List(LoopMemory.COPY_SLOTS) { memory.need(datagrams.bytes) { return memory.freed(Placement.NotJdkMemory) } }
-        val drains = List(LoopMemory.DRAIN_SLOTS) { memory.need(LoopMemory.DRAIN_BYTES) { return memory.freed(Placement.NotJdkMemory) } }
-        val arena = memory.need(flightArenaBytes) { return memory.freed(Placement.NotJdkMemory) }
+        val copies = List(LoopMemory.COPY_SLOTS) { memory.need(datagrams.bytes) { return it } }
+        val drains = List(LoopMemory.DRAIN_SLOTS) { memory.need(LoopMemory.DRAIN_BYTES) { return it } }
+        val arena = memory.need(flightArenaBytes) { return it }
         val sessionBytes =
-            List(ClientSession.SCRATCH_SLOTS) { memory.need(ClientSession.TICKET_BYTES) { return memory.freed(Placement.NotJdkMemory) } }
+            List(ClientSession.SCRATCH_SLOTS) { memory.need(ClientSession.TICKET_BYTES) { return it } }
         val poller =
-            when (stack) {
-                is NetStack.Jdk -> jdkPoller(stack)
-                is NetStack.Native ->
-                    when (val opened = NativePoller.open(stack.shim, READY_EVENTS)) {
-                        is PollerOpened.Opened -> opened.poller
-                        is PollerOpened.Refused -> return memory.freed(Placement.PollerRefused(opened.refusal))
-                    }
-            }
+            memory.holds(
+                when (stack) {
+                    is NetStack.Jdk -> jdkPoller(stack)
+                    is NetStack.Native ->
+                        when (val opened = NativePoller.open(stack.shim, READY_EVENTS)) {
+                            is PollerOpened.Opened -> opened.poller
+                            is PollerOpened.Refused -> return Placement.PollerRefused(opened.refusal)
+                        }
+                },
+            )
         val out = LoopSend(SendBatch(sendBytes, datagrams.sendLimits), { spareOf(factory, datagrams) })
-        val receiveBytes = buffers.map { it.bytes }
-        // The receive buffers are the loop's alone, freed when it stops; the rest is shared with its connections.
-        val sharedBytes = memory.all().filter { bytes -> bytes !== sendBytes && receiveBytes.none { it === bytes } }
-        val slabs = SlabSource(limits, factory)
+        // The receive block is the loop's alone, freed when it stops; the rest is shared with its connections.
+        val sharedBytes = memory.all().filter { bytes -> bytes !== sendBytes && bytes !== receiveBytes }
         val passes = PassCounter()
         val shared = LoopMemory(copies, drains, FlightArena(arena)) { factory.nativeBytes(datagrams.bytes) }.countedBy(passes)
         val hold =
@@ -193,7 +196,6 @@ internal class LoopSet(
                 Runnable {
                     shared.close()
                     sharedBytes.forEach { it.free() }
-                    slabs.free()
                     out.free()
                 },
             )
@@ -205,10 +207,10 @@ internal class LoopSet(
                 name = name,
                 poller = poller,
                 clock = clock,
-                receive = ReceiveBatch(FixedPool(limits.maxDatagrams) { buffers[it] }, limits),
+                receive = ReceiveBatch(receiveBytes, limits),
                 freeOnStop =
                     { end ->
-                        receiveBytes.forEach { it.free() }
+                        receiveBytes.free()
                         hold.founding.release(end)
                     },
                 time = QuicheTime.of(api, clock),
@@ -226,9 +228,9 @@ internal class LoopSet(
                 lanes = callerLanesOf(laneBytes.size) { CallerSend(it, SendBatch(laneBytes[it], datagrams.laneLimits, lane = it + 1)) },
                 sessions = FixedPool(sessionBytes.size) { SessionScratch(it, sessionBytes[it]) },
                 handlers = handlers,
-                slabs = slabs,
             )
         val taken = Slot.Running(running)
+        memory.handedOver()
         if (!slots.compareAndSetAt(index, seen, taken)) {
             loop.close(Runnable { })
             begin(loop, name)

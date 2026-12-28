@@ -44,7 +44,7 @@ internal fun ipv4HalfOf(
     when (val probe = links.engine.open(ipv4WildcardAt(port))) {
         is Opened.Link ->
             try {
-                Ipv4Half.Free(probe.local.toPathKey().port)
+                Ipv4Half.Free(probe.local.port)
             } finally {
                 probe.link.close()
             }

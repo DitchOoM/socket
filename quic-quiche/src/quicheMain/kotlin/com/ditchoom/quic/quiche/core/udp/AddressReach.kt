@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
 
 /** Where an address sits from this host, as local-network protection draws the line. */
 internal enum class AddressReach {
@@ -18,21 +19,16 @@ internal enum class AddressReach {
 
 /** The network of one interface address: the first [length] bits of [network] are significant. */
 internal class AttachedPrefix(
-    val network: PathKey,
+    val network: PeerKey,
     val length: Int,
 )
 
-/** Where this address (big-endian, as `toPathKey` builds it) sits, given the networks [attached] to this host. */
-internal fun PathKey.reachFrom(attached: List<AttachedPrefix>): AddressReach =
+/** Where this address (big-endian, as `toPeerKey` builds it) sits, given the networks [attached] to this host. */
+internal fun PeerKey.reachFrom(attached: List<AttachedPrefix>): AddressReach =
     when (family) {
-        4 -> v4Reach(lo and V4_MASK, attached)
-        6 ->
-            if (hi == 0L && lo ushr V4_BITS == V4_MAPPED) {
-                v4Reach(lo and V4_MASK, attached)
-            } else {
-                v6Reach(attached)
-            }
-        else -> AddressReach.Beyond
+        PeerFamily.V4 -> v4Reach(lo and V4_MASK, attached)
+        PeerFamily.V6 -> v6Reach(attached)
+        PeerFamily.Unknown -> AddressReach.Beyond
     }
 
 /** The networks this host's interfaces are attached to now; none when they cannot be read. */
@@ -47,19 +43,19 @@ private fun v4Reach(
         v4 ushr V4_LINK_LOCAL_SHIFT == V4_LINK_LOCAL -> AddressReach.OnLink
         v4 ushr V4_MULTICAST_SHIFT == V4_MULTICAST -> AddressReach.OnLink
         v4 == V4_MASK -> AddressReach.OnLink
-        attached.any { it.network.family == 4 && it.containsV4(v4) } -> AddressReach.OnLink
+        attached.any { it.network.family == PeerFamily.V4 && it.containsV4(v4) } -> AddressReach.OnLink
         v4 ushr V4_PRIVATE_10_SHIFT == V4_PRIVATE_10 -> AddressReach.Private
         v4 ushr V4_PRIVATE_172_SHIFT == V4_PRIVATE_172 -> AddressReach.Private
         v4 ushr V4_PRIVATE_192_SHIFT == V4_PRIVATE_192 -> AddressReach.Private
         else -> AddressReach.Beyond
     }
 
-private fun PathKey.v6Reach(attached: List<AttachedPrefix>): AddressReach =
+private fun PeerKey.v6Reach(attached: List<AttachedPrefix>): AddressReach =
     when {
         hi == 0L && lo == 1L -> AddressReach.Loopback
         hi ushr V6_LINK_LOCAL_SHIFT == V6_LINK_LOCAL -> AddressReach.OnLink
         hi ushr V6_MULTICAST_SHIFT == V6_MULTICAST -> AddressReach.OnLink
-        attached.any { it.network.family == 6 && it.containsV6(hi, lo) } -> AddressReach.OnLink
+        attached.any { it.network.family == PeerFamily.V6 && it.containsV6(hi, lo) } -> AddressReach.OnLink
         hi ushr V6_UNIQUE_LOCAL_SHIFT == V6_UNIQUE_LOCAL -> AddressReach.Private
         else -> AddressReach.Beyond
     }
@@ -85,7 +81,6 @@ private const val V4_BITS = 32
 private const val V6_BITS = 128
 private const val HALF_BITS = 64
 private const val V4_MASK = 0xFFFF_FFFFL
-private const val V4_MAPPED = 0xFFFFL
 private const val V4_LOOPBACK_SHIFT = 24
 private const val V4_LOOPBACK = 127L
 private const val V4_LINK_LOCAL_SHIFT = 16

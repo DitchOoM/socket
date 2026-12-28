@@ -17,7 +17,7 @@ import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -82,7 +82,7 @@ internal suspend fun connectMoving(
     host: String = RouteMover.LOOPBACK,
     api: QuicheApi = platformQuicheApi(),
     factory: BufferFactory = leakedMemory(),
-    wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    wrapIo: (EndpointLinks) -> EndpointLinks = { it },
     flight: FlightSize = MOVE_FLIGHT,
 ): CoreClient =
     coreConnect(

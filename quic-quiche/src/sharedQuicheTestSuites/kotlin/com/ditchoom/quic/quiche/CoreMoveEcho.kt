@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
@@ -40,7 +41,7 @@ internal suspend fun echoAcrossAMove(
     host: String,
     port: Int,
     options: QuicOptions,
-    bind: (CoreClient) -> PathKey,
+    bind: (CoreClient) -> PeerKey,
 ): MoveEcho {
     val client = connectCoreClient(host, port, "localhost", options, CONNECT)
     return client.connection.public().asBlock { connection ->

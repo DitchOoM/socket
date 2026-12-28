@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 
@@ -22,10 +24,9 @@ internal class MemoryNotAddressable : Throwable()
 /** [size] bytes from this factory, with their address; a throw or memory without an address is [MadeMemory.Failed]. */
 internal fun BufferFactory.nativeBytes(size: Int): MadeMemory {
     val buffer =
-        try {
-            allocate(size.bytes)
-        } catch (failure: Throwable) {
-            return MadeMemory.Failed(failure)
+        when (val asked = askFor(size.bytes)) {
+            is Asked.Given -> asked.buffer
+            is Asked.Refused -> return MadeMemory.Failed(asked.failure)
         }
     return when (val addressed = addressOf(buffer)) {
         is Addressing.Done ->
@@ -36,6 +37,29 @@ internal fun BufferFactory.nativeBytes(size: Int): MadeMemory {
         is Addressing.Failed -> MadeMemory.Failed(addressed.failure).also { buffer.freeNativeMemory() }
     }
 }
+
+/** What asking a factory for a buffer came to. */
+internal sealed interface Asked {
+    class Given(
+        val buffer: PlatformBuffer,
+    ) : Asked
+
+    /** The factory threw [failure]: it had no memory, on the JVM an [Error] and no exception. */
+    class Refused(
+        val failure: Throwable,
+    ) : Asked
+}
+
+/** A buffer of [size] bytes from this factory, or what it threw. */
+internal fun BufferFactory.askFor(
+    size: ByteCount,
+    byteOrder: ByteOrder = ByteOrder.BIG_ENDIAN,
+): Asked =
+    try {
+        Asked.Given(allocate(size, byteOrder))
+    } catch (failure: Throwable) {
+        Asked.Refused(failure)
+    }
 
 /** [NativeBytes.of] for [buffer], or what it threw. */
 private sealed interface Addressing {

@@ -16,10 +16,10 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -41,11 +41,11 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
 class CoreDatagramSizeTests {
     /** A link of 1280 bytes: a datagram over it is lost, as the path refuses it with DF set; the others go on. */
     private class SmallLink(
-        private val real: DatagramBatchIo,
-    ) : DatagramBatchIo by real {
+        private val real: EndpointLinks,
+    ) : EndpointLinks by real {
         private val single = ConcurrentHashMap<Int, SendBatch>()
 
-        override fun send(batch: SendBatch): SendBatchResult {
+        override fun send(batch: SendBatch): BatchSent {
             val one =
                 single.computeIfAbsent(batch.lane) { lane ->
                     val bytes =
@@ -63,7 +63,7 @@ class CoreDatagramSizeTests {
                 real.send(one)
                 one.took(one.pending)
             }
-            return SendBatchResult.AllTaken
+            return BatchSent.All
         }
     }
 

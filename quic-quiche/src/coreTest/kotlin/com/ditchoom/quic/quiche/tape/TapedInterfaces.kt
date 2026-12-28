@@ -1,13 +1,13 @@
 package com.ditchoom.quic.quiche.tape
 
-import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.udp.BatchCapability
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.ReadRoom
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
@@ -18,13 +18,12 @@ internal object TapeIoOp {
     const val BASE = 200
     const val SEND = BASE
     const val RECEIVE = BASE + 1
-    const val RECEIVE_SECOND = BASE + 2
     const val PLACED = BASE + 3
     const val PROBE = BASE + 4
-    const val OPEN_BESIDE = BASE + 5
-    const val SETTLE_BESIDE = BASE + 6
-    const val PROMOTE = BASE + 7
-    const val CLOSE_SECOND = BASE + 8
+    const val OPEN = BASE + 5
+    const val SETTLE = BASE + 6
+    const val CARRY = BASE + 7
+    const val CLOSE_ONE = BASE + 8
     const val CLOSE = BASE + 9
     const val CLOCK_NOW = BASE + 10
 
@@ -35,13 +34,12 @@ internal object TapeIoOp {
         mapOf(
             SEND to "io.send",
             RECEIVE to "io.receive",
-            RECEIVE_SECOND to "io.receiveSecond",
             PLACED to "io.placed",
             PROBE to "io.probe",
-            OPEN_BESIDE to "io.openBeside",
-            SETTLE_BESIDE to "io.settleBeside",
-            PROMOTE to "io.promote",
-            CLOSE_SECOND to "io.closeSecond",
+            OPEN to "io.open",
+            SETTLE to "io.settle",
+            CARRY to "io.carry",
+            CLOSE_ONE to "io.close(ticket)",
             CLOSE to "io.close",
             CLOCK_NOW to "clock.now",
             TURN to "turn",
@@ -51,19 +49,22 @@ internal object TapeIoOp {
     val SLOTS =
         mapOf(
             SEND to "pending:1",
-            OPEN_BESIDE to "ticket:1",
+            RECEIVE to "ticket:1",
+            OPEN to "ticket:1",
+            SETTLE to "ticket:1",
+            CARRY to "ticket:1",
+            CLOSE_ONE to "ticket:1",
             CLOCK_NOW to "",
             TURN to "of:1",
         )
 
     val ANSWERS =
         mapOf(
-            SEND to "SendBatchResult",
-            RECEIVE to "ReceiveBatchResult+count",
-            RECEIVE_SECOND to "ReceiveBatchResult+count",
+            SEND to "BatchSent",
+            RECEIVE to "ReceiveResult+count",
             PROBE to "SocketProbe",
-            OPEN_BESIDE to "Beside",
-            SETTLE_BESIDE to "Beside",
+            OPEN to "Beside",
+            SETTLE to "Beside",
             CLOCK_NOW to "Nanos",
             TURN to "Int",
         )
@@ -90,12 +91,10 @@ internal interface CallSink {
 
 /** [io] told to [sink]: each call and its answer, as the tape of the core's calls holds them. */
 internal class TapedDatagramIo(
-    private val io: DatagramBatchIo,
+    private val io: EndpointLinks,
     private val sink: CallSink,
-) : DatagramBatchIo {
-    override val capability: BatchCapability get() = io.capability
-
-    override fun send(batch: SendBatch): SendBatchResult {
+) : EndpointLinks {
+    override fun send(batch: SendBatch): BatchSent {
         sink.open(TapeIoOp.SEND)
         sink.arg(batch.pending.toLong())
         if (batch.pending > 0) {
@@ -106,8 +105,9 @@ internal class TapedDatagramIo(
             val r = io.send(batch)
             sink.answer(
                 when (r) {
-                    is SendBatchResult.AllTaken -> 0L
-                    is SendBatchResult.Partial -> 1L + r.taken
+                    is BatchSent.All -> 0L
+                    is BatchSent.UpTo -> 1L + r.taken
+                    is BatchSent.Replaced -> 1L + r.taken
                 },
             )
             threw = false
@@ -117,26 +117,21 @@ internal class TapedDatagramIo(
         }
     }
 
-    override fun receive(into: ReceiveBatch): ReceiveBatchResult = received(TapeIoOp.RECEIVE, into) { io.receive(into) }
-
-    override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult = received(TapeIoOp.RECEIVE_SECOND, into) { io.receiveSecond(into) }
-
-    private inline fun received(
-        op: Int,
+    override fun receive(
+        ticket: SocketTicket,
         into: ReceiveBatch,
-        read: () -> ReceiveBatchResult,
-    ): ReceiveBatchResult {
-        sink.open(op)
+    ): ReceiveResult {
+        sink.open(TapeIoOp.RECEIVE)
+        sink.arg(ticket.value.toLong())
         var threw = true
         try {
-            val r = read()
+            val r = io.receive(ticket, into)
             sink.answer(
                 when (r) {
-                    is ReceiveBatchResult.Got -> 0L
-                    is ReceiveBatchResult.GotWithBacklog -> 1L
-                    is ReceiveBatchResult.GotLast -> 2L
-                    is ReceiveBatchResult.Nothing -> 3L
-                    is ReceiveBatchResult.Failed -> 4L
+                    is ReceiveResult.Got -> if (into.room() == ReadRoom.Used) 0L else 2L
+                    is ReceiveResult.Backlog -> 1L
+                    is ReceiveResult.Empty -> 3L
+                    is ReceiveResult.Refused, is ReceiveResult.PeerRefused -> 4L
                 },
             )
             sink.answer(into.count.toLong())
@@ -163,15 +158,15 @@ internal class TapedDatagramIo(
         }
     }
 
-    override fun openBeside(
-        bind: PathKey,
+    override fun open(
         ticket: SocketTicket,
+        bind: PeerKey,
         pin: SocketPin,
     ): Beside {
-        sink.open(TapeIoOp.OPEN_BESIDE)
+        sink.open(TapeIoOp.OPEN)
         sink.arg(ticket.value.toLong())
         try {
-            val r = io.openBeside(bind, ticket, pin)
+            val r = io.open(ticket, bind, pin)
             sink.answer(besideCode(r))
             return r
         } finally {
@@ -179,10 +174,11 @@ internal class TapedDatagramIo(
         }
     }
 
-    override fun settleBeside(): Beside {
-        sink.open(TapeIoOp.SETTLE_BESIDE)
+    override fun settle(ticket: SocketTicket): Beside {
+        sink.open(TapeIoOp.SETTLE)
+        sink.arg(ticket.value.toLong())
         try {
-            val r = io.settleBeside()
+            val r = io.settle(ticket)
             sink.answer(besideCode(r))
             return r
         } finally {
@@ -190,14 +186,14 @@ internal class TapedDatagramIo(
         }
     }
 
-    override fun promote() {
-        told(TapeIoOp.PROMOTE)
-        io.promote()
+    override fun carry(ticket: SocketTicket) {
+        told(TapeIoOp.CARRY, ticket)
+        io.carry(ticket)
     }
 
-    override fun closeSecond() {
-        told(TapeIoOp.CLOSE_SECOND)
-        io.closeSecond()
+    override fun close(ticket: SocketTicket) {
+        told(TapeIoOp.CLOSE_ONE, ticket)
+        io.close(ticket)
     }
 
     override fun close(): SocketClosed {
@@ -212,6 +208,16 @@ internal class TapedDatagramIo(
     /** A call with no answer: its record ends before [io] does anything, so what a test's io asks quiche meanwhile has records of its own. */
     private fun told(op: Int) {
         sink.open(op)
+        sink.close(false)
+    }
+
+    /** As [told], of the socket [ticket] names. */
+    private fun told(
+        op: Int,
+        ticket: SocketTicket,
+    ) {
+        sink.open(op)
+        sink.arg(ticket.value.toLong())
         sink.close(false)
     }
 

@@ -35,13 +35,13 @@ class WhoAskedTest {
     }
 
     @Test
-    fun aLoopsSharedSlabAskedThroughAnAllocationHelperIsTheLoops() {
+    fun aLoopsSharedMemoryAskedThroughAnAllocationHelperIsTheLoops() {
         val frames =
             listOf(
                 "com.ditchoom.quic.quiche.core.udp.FactoryMemoryKt.nativeBytes(FactoryMemory.kt:26)",
-                "com.ditchoom.quic.quiche.core.loop.SlabSource.slab(SlabSource.kt:57)",
+                "com.ditchoom.quic.quiche.core.loop.LoopSet.start(LoopSet.kt:176)",
                 "com.ditchoom.quic.quiche.core.edge.ClientParts.<init>(ClientParts.kt:88)",
             )
-        assertTrue(askedByLoop(frames), "the loop's slab source asked; the connect that happened to be first only triggered it")
+        assertTrue(askedByLoop(frames), "the loop's start asked; the connect that happened to be first only triggered it")
     }
 }

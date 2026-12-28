@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.demux.BoundedIo
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -242,6 +242,6 @@ class ConnCloseTests {
         const val LATE = 10
         const val END_TYPE = "com.ditchoom.quic.QuicConnectionEnd"
         const val APP_CODE = 7L
-        val PEER = PathKey(4, 443, 0L, 0x7F000001L)
+        val PEER = PeerKey.v4(443, 0x7F000001L)
     }
 }

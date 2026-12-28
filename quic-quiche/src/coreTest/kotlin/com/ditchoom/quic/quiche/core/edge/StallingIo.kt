@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicReference
@@ -25,10 +25,10 @@ internal sealed interface Stall {
 
 /** Holds the loop that sends through it, once [stall] is armed, until it is released: a loop that gets no CPU. */
 internal class StallingIo(
-    private val real: DatagramBatchIo,
+    private val real: EndpointLinks,
     private val stall: AtomicReference<Stall>,
-) : DatagramBatchIo by real {
-    override fun send(batch: SendBatch): SendBatchResult {
+) : EndpointLinks by real {
+    override fun send(batch: SendBatch): BatchSent {
         if (stall.compareAndSet(Stall.Armed, Stall.Holding)) {
             while (stall.load() == Stall.Holding) Unit
         }

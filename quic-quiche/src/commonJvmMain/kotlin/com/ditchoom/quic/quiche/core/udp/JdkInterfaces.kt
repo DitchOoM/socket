@@ -12,7 +12,7 @@ internal actual fun attachedPrefixes(): List<AttachedPrefix> =
             .asSequence()
             .filter { it.isUp && !it.isLoopback }
             .flatMap { it.interfaceAddresses.asSequence() }
-            .map { AttachedPrefix(InetSocketAddress(it.address, 0).toPathKey(), it.networkPrefixLength.toInt()) }
+            .map { AttachedPrefix(InetSocketAddress(it.address, 0).toPeerKey(), it.networkPrefixLength.toInt()) }
             .toList()
     } catch (unlisted: SocketException) {
         emptyList()

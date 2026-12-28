@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.StandbyLink
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
@@ -183,7 +183,7 @@ class StandbyReleaseTests {
         override fun network(change: NetworkChange) = Unit
 
         override fun migrate(
-            bind: PathKey,
+            bind: PeerKey,
             prior: RttPrior,
             network: NetworkId,
             named: NetworkId,
@@ -192,7 +192,7 @@ class StandbyReleaseTests {
 
         override fun stays(
             ticket: SocketTicket,
-            bind: PathKey,
+            bind: PeerKey,
             prior: RttPrior,
             network: NetworkId,
             named: NetworkId,
@@ -205,13 +205,13 @@ class StandbyReleaseTests {
         ) = Unit
 
         override fun reopen(
-            bind: PathKey,
+            bind: PeerKey,
             prior: RttPrior,
             network: NetworkId,
         ) = Unit
 
         override fun rebind(
-            bind: PathKey,
+            bind: PeerKey,
             prior: RttPrior,
             network: NetworkId,
             pin: SocketPin,
@@ -221,7 +221,7 @@ class StandbyReleaseTests {
 
     private companion object {
         val news = PathNewsCell()
-        val KEY = PathKey(4, 4433, 0L, 0x7F000001L)
+        val KEY = PeerKey.v4(4433, 0x7F000001L)
         val PINNED =
             SocketPin.Network(
                 STANDBY_CELLULAR,

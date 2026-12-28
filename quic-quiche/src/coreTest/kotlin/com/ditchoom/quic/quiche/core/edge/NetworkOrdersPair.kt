@@ -4,7 +4,7 @@ import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicketState
@@ -97,7 +97,7 @@ internal class NetworkOrdersPair(
         pair.boundAt = { bind, port ->
             device.spotOf(bind)?.let {
                 spots[port] = it
-                pathKeyOf(device.literal(it.address), 0)
+                peerKeyOf(device.literal(it.address), 0)
             }
         }
         var questions = 0
@@ -111,7 +111,7 @@ internal class NetworkOrdersPair(
                 opened.before,
                 coroutineContext.minusKey(Job),
                 pair.feedTimer,
-            ) { host -> pathKeyOf(host, 0) }
+            ) { host -> peerKeyOf(host, 0) }
 
         fun say(reading: SaidAt) {
             device.says(reading.says)

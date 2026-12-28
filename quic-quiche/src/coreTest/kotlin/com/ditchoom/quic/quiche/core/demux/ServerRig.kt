@@ -1,15 +1,16 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.Counter
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.MemoryHold
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.SendTarget
@@ -22,10 +23,10 @@ import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Readiness
 import com.ditchoom.quic.quiche.core.loop.ReceiveRest
 import com.ditchoom.quic.quiche.core.loop.Route
+import com.ditchoom.quic.quiche.core.loop.SocketRefs
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
 import com.ditchoom.quic.quiche.core.observe.ServerFacts
-import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend
 import com.ditchoom.quic.quiche.core.sched.Entrant
@@ -39,19 +40,16 @@ import com.ditchoom.quic.quiche.core.testing.SyncList
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.loopOver
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.testing.testLoopMemory
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
-import com.ditchoom.quic.quiche.core.udp.BatchCapability
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
-import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.sansio.PassCounter
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.sansio.Watch
@@ -63,10 +61,10 @@ import kotlin.concurrent.Volatile
 /** A socket whose kernel buffer holds [kernelBuffer] datagrams: one that arrives at a full buffer is lost and counted. */
 internal class BoundedIo(
     private val kernelBuffer: Int,
-) : DatagramBatchIo {
+) : EndpointLinks {
     class Arrival(
         val bytes: ByteArray,
-        val from: PathKey,
+        val from: PeerKey,
     )
 
     class Sent(
@@ -74,7 +72,6 @@ internal class BoundedIo(
         val target: SendTarget,
     )
 
-    override val capability: BatchCapability = BatchCapability.OneByOne
     private val waiting = ArrayDeque<Arrival>()
     val sent = ArrayList<Sent>()
 
@@ -85,7 +82,7 @@ internal class BoundedIo(
 
     fun arrive(
         bytes: ByteArray,
-        from: PathKey,
+        from: PeerKey,
     ) {
         if (waiting.size >= kernelBuffer) kernelDrops++ else waiting.addLast(Arrival(bytes, from))
     }
@@ -97,9 +94,9 @@ internal class BoundedIo(
     /** While set, the socket's send buffer is full: a send takes nothing. */
     var sendBufferFull = false
 
-    override fun send(batch: SendBatch): SendBatchResult {
+    override fun send(batch: SendBatch): BatchSent {
         onSend()
-        if (sendBufferFull) return SendBatchResult.Partial(0, UdpError.WouldBlock)
+        if (sendBufferFull) return BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock)
         for (n in 0 until batch.pending) {
             val storage = batch.storage.owner
             storage.setLimit(batch.offsetOf(n) + batch.lengthOf(n))
@@ -107,7 +104,7 @@ internal class BoundedIo(
             sent.add(Sent(storage.readByteArray(batch.lengthOf(n)), batch.targetOf(n)))
             events.add(if (events.contains(CLOSED)) "$SENT after close" else SENT)
         }
-        return SendBatchResult.AllTaken
+        return BatchSent.All
     }
 
     /** Runs at each read: a test moves its clock here, as a read that takes time does. */
@@ -120,25 +117,22 @@ internal class BoundedIo(
     var holdsBacklog = false
 
     /** While set, a read fails with it, after what it took. */
-    var failsWith: ReceiveBatchResult.Failed? = null
+    var failsWith: ReceiveResult? = null
 
-    override fun receive(into: ReceiveBatch): ReceiveBatchResult {
+    override fun receive(
+        ticket: SocketTicket,
+        into: ReceiveBatch,
+    ): ReceiveResult {
         onRead()
         var got = 0
-        while (waiting.isNotEmpty()) {
-            val buffer = into.take()
-            if (buffer !is ReceiveBuffer) break
+        while (waiting.isNotEmpty() && got < into.capacity) {
             val arrival = waiting.removeFirst()
-            val memory = buffer.bytes.owner
-            memory.resetForWrite()
-            memory.writeBytes(arrival.bytes)
-            into.received(buffer, arrival.bytes.size, arrival.from, ArrivedOn.Unreported)
-            got++
+            into.put(got++, arrival.bytes, arrival.from)
         }
         return failsWith ?: when {
-            got == 0 -> ReceiveBatchResult.Nothing
-            holdsBacklog -> ReceiveBatchResult.GotWithBacklog
-            else -> ReceiveBatchResult.Got
+            got == 0 -> ReceiveResult.Empty
+            holdsBacklog -> ReceiveResult.Backlog(got)
+            else -> ReceiveResult.Got(got)
         }
     }
 
@@ -168,7 +162,7 @@ internal class ServerRig(
     /** Lanes for threads other than the loop: with none, no caller ever enters a connection. */
     lanes: Int = 0,
     /** Peers whose address the server cannot encode: an Initial from one is refused at admission. */
-    unencodable: Set<PathKey> = emptySet(),
+    unencodable: Set<PeerKey> = emptySet(),
     /** The key the server derives its stateless reset tokens from. */
     key: ResetKey = ResetKey.PerServer,
     /** Who the server's facts are told to: nobody unless a test watches. */
@@ -273,7 +267,7 @@ internal class ServerRig(
         )
     val endpoint =
         Endpoint(
-            SocketRefs(notPolledRef(), notPolledRef()),
+            SocketRefs(notPolledRef()) { notPolledRef() },
             io,
             socket,
             Route.Demux(
@@ -307,9 +301,9 @@ internal class ServerRig(
     }
 
     companion object {
-        val LOCAL = PathKey(family = 4, port = 443, hi = 0L, lo = 0x7F000001L)
+        val LOCAL = PeerKey.v4(443, 0x7F000001L)
 
-        fun peer(n: Int) = PathKey(family = 4, port = 1000 + n, hi = 0L, lo = 0x7F000001L)
+        fun peer(n: Int) = PeerKey.v4(1000 + n, 0x7F000001L)
 
         /** A client Initial of [size] bytes naming [version], whose destination id is [dcid]: a header quiche parses. */
         fun initial(

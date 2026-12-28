@@ -1,14 +1,21 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.QuicCloseCircumstance
+import com.ditchoom.quic.quiche.SocketMemoryFailed
 import com.ditchoom.quic.quiche.core.conn.FlightArena
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.udp.Addressed
+import com.ditchoom.quic.quiche.core.udp.Asked
+import com.ditchoom.quic.quiche.core.udp.MadeMemory
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
+import com.ditchoom.quic.quiche.core.udp.askFor
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
 import com.ditchoom.sansio.PassCounter
 
@@ -21,6 +28,7 @@ import com.ditchoom.sansio.PassCounter
 internal class EdgeMemory(
     private val factory: BufferFactory,
 ) {
+    private val opening = factory.whileOpening()
     private val owned = ArrayList<NativeBytes>()
     private val claims = ArrayList<MemoryHold<*>.Claim>()
     private val releases = ArrayList<() -> Unit>()
@@ -35,24 +43,21 @@ internal class EdgeMemory(
         releases.add(release)
     }
 
+    /** [size] bytes the setup needs; a factory that refuses them fails it ([whileOpening]). */
     fun native(size: Int): NativeBytes {
-        val buffer = factory.allocate(size.bytes)
+        val buffer = opening.allocate(size.bytes)
         return when (val addressed = NativeBytes.of(buffer)) {
             is Addressed.Native -> addressed.bytes.also { owned.add(it) }
             is Addressed.NotAddressable -> raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.HandshakeFailed)
         }
     }
 
-    /** [size] bytes more, on the owner's thread once it runs: memory without an address is freed and answered as such. */
-    fun more(size: Int): Addressed {
-        val buffer = factory.allocate(size.bytes)
-        val addressed = NativeBytes.of(buffer)
-        when (addressed) {
-            is Addressed.Native -> owned.add(addressed.bytes)
-            is Addressed.NotAddressable -> buffer.freeNativeMemory()
+    /** [size] bytes more, on the owner's thread once it runs: memory the factory refuses, or makes without an address, is answered as none. */
+    fun more(size: Int): Addressed =
+        when (val one = factory.nativeBytes(size)) {
+            is MadeMemory.Made -> Addressed.Native(one.bytes).also { owned.add(one.bytes) }
+            is MadeMemory.Failed -> Addressed.NotAddressable
         }
-        return addressed
-    }
 
     fun factory(): BufferFactory = factory
 
@@ -77,3 +82,26 @@ internal class EdgeMemory(
         releases.clear()
     }
 }
+
+/**
+ * This factory for what a connect or a serve allocates while it sets up: what it throws is raised as the open's typed refusal, so the
+ * entry point answers it as a value. The memory it makes is the factory's own.
+ */
+internal fun BufferFactory.whileOpening(): BufferFactory = OpeningMemory(this)
+
+private class OpeningMemory(
+    private val real: BufferFactory,
+) : BufferFactory by real {
+    override fun allocate(
+        size: ByteCount,
+        byteOrder: ByteOrder,
+    ): PlatformBuffer =
+        when (val asked = real.askFor(size, byteOrder)) {
+            is Asked.Given -> asked.buffer
+            is Asked.Refused -> memoryRefused(asked.failure)
+        }
+}
+
+/** Raises that memory a connect or a serve starts with was refused with [failure]. */
+internal fun memoryRefused(failure: Throwable): Nothing =
+    raise(Raised.SocketRefused(SocketMemoryFailed(failure)), QuicCloseCircumstance.HandshakeFailed)

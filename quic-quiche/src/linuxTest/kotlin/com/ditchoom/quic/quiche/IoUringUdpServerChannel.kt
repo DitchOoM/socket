@@ -6,6 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.expiryAfter
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
@@ -33,12 +35,12 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * Reconstruct the network-order sockaddr bytes for [this] path key into a fresh buffer — the
+ * Reconstruct the network-order sockaddr bytes for [this] key into a fresh buffer — the
  * inverse of [CinteropQuicheApi]'s sockaddr decode, used for server egress to a migrated peer's
  * new source (`sendInfo.to`). Returns the buffer + its sockaddr length, or null for an unknown
  * family. IPv4 → `sockaddr_in` (16B), IPv6 → `sockaddr_in6` (28B). Caller frees the buffer.
  */
-internal fun PathKey.toSockAddrBuffer(bufferFactory: BufferFactory): Pair<PlatformBuffer, Int>? {
+internal fun PeerKey.toSockAddrBuffer(bufferFactory: BufferFactory): Pair<PlatformBuffer, Int>? {
     // Emit `size` sockaddr bytes into the buffer's native memory (the raw send reads from its
     // nativeAddress, position-independent). [leading] holds the meaningful prefix bytes (including
     // any interior zeros); the remainder is zero-filled (buffers aren't guaranteed zero-init).
@@ -52,7 +54,7 @@ internal fun PathKey.toSockAddrBuffer(bufferFactory: BufferFactory): Pair<Platfo
         return buf to size
     }
     return when (family) {
-        4 ->
+        PeerFamily.V4 ->
             build(
                 sizeOf<sockaddr_in>().toInt(),
                 listOf(
@@ -67,7 +69,7 @@ internal fun PathKey.toSockAddrBuffer(bufferFactory: BufferFactory): Pair<Platfo
                     (lo and 0xFF).toInt(),
                 ),
             )
-        6 ->
+        PeerFamily.V6 ->
             build(
                 sizeOf<sockaddr_in6>().toInt(),
                 buildList {

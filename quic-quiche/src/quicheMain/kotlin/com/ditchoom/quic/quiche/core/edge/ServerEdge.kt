@@ -8,12 +8,13 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.HandlerStart
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.demux.AcceptedPeer
 import com.ditchoom.quic.quiche.core.demux.ConnBuild
@@ -74,8 +75,8 @@ internal class ServerEdge(
     val hooks = ServerHooks(::encode, ::open)
 
     /** [key] as quiche reads it, in memory the accepted connection frees. */
-    private fun encode(key: PathKey): Encoding {
-        if (key.family != IPV4 && key.family != IPV6) return Encoding.Unencodable
+    private fun encode(key: PeerKey): Encoding {
+        if (key.family == PeerFamily.Unknown) return Encoding.Unencodable
         return Encoding.Encoded(key.encodeToNative(factory))
     }
 
@@ -147,13 +148,11 @@ internal class ServerEdge(
         const val HEX_PER_WORD = 16
         const val BITS_PER_HEX = 4
         const val HEX_MASK = 0xFL
-        const val IPV4 = 4
-        const val IPV6 = 6
     }
 
     /** The peer as a caller reads it; a key that names no address and port reads as the IPv4 wildcard. */
-    private fun remoteOf(key: PathKey): SocketAddress =
-        if (key.port != 0 && (key.family == IPV4 || key.family == IPV6)) {
+    private fun remoteOf(key: PeerKey): SocketAddress =
+        if (key.port != 0 && key.family != PeerFamily.Unknown) {
             key.toSocketAddress()
         } else {
             // Port 0 is no Port, and neither is what a sockaddr of no family this library carries has: the wildcard on the lowest one.

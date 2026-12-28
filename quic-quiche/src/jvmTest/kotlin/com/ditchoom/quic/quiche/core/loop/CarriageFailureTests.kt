@@ -1,7 +1,8 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.pool.FixedPool
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
@@ -11,16 +12,16 @@ import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.Neighbour
 import com.ditchoom.quic.quiche.core.testing.TEST_NETWORK
+import com.ditchoom.quic.quiche.core.testing.besideReadable
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.core.testing.refusedRead
+import com.ditchoom.quic.quiche.core.testing.unnamedRefusal
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,7 +41,7 @@ class CarriageFailureTests {
         rig.loop.move(rig.endpoint, ASKED, BIND, RttPrior.CONFIGURED, TEST_NETWORK)
         rig.pass(1)
         io.secondReceiveThrows = IOException("second socket gone")
-        rig.endpoint.readable(Via.Probing)
+        rig.besideReadable()
         for (at in 2L..6L) rig.pass(at)
         assertEquals(emptyList(), rig.sink.ended, "a second socket's read that threw ended the connection")
         assertEquals(1, io.secondsClosed, "the second socket that threw was not closed")
@@ -51,17 +52,17 @@ class CarriageFailureTests {
     fun aSocketThatTakesOverFromARestingOneIsReadAtOnce() {
         val io = FakeIo().apply { besideAnswer = Beside.Opened(LOCAL) }
         val rig = ConnRig(io = io)
-        io.receiveAnswer = ReceiveBatchResult.Failed(UdpError.Unnamed(Thrown(IOException("no name"))))
+        io.receiveAnswer = refusedRead(unnamedRefusal(IOException("no name")))
         rig.pass(0)
         rig.loop.move(rig.endpoint, ASKED, BIND, RttPrior.CONFIGURED, TEST_NETWORK)
         rig.pass(1)
         val before = io.receives
         rig.pass(2)
         assertEquals(before, io.receives, "the carrying socket rests")
-        io.receiveAnswer = ReceiveBatchResult.Nothing
+        io.receiveAnswer = ReceiveResult.Empty
         rig.loop.promote(rig.endpoint, ASKED)
         rig.pass(3)
-        rig.endpoint.readable(Via.Carrying)
+        rig.endpoint.readable(rig.endpoint.token)
         rig.pass(4)
         assertEquals(before + 1, io.receives, "the socket that took over is read")
     }
@@ -94,7 +95,7 @@ class CarriageFailureTests {
         rig.pass(1)
         io.closeSecondThrows = IOException("second socket's close failed")
         io.receiveThrows = IOException("carrying socket gone")
-        rig.endpoint.readable(Via.Carrying)
+        rig.endpoint.readable(rig.endpoint.token)
         for (at in 2L..20L) rig.pass(at)
         assertIs<ConnEnd.SocketFailed>(rig.sink.ended.single(), "the failing endpoint's connection: ${rig.sink.ended}")
         assertEquals(emptyList(), other.sink.ended, "a neighbour on the loop ended with the failing socket")
@@ -124,7 +125,7 @@ class CarriageFailureTests {
         rig.pass(1)
         val lane = assertIs<CallerSend>(rig.socket.takeLane(), "precondition: a lane is lent")
         io.receiveThrows = IOException("carrying socket gone")
-        rig.endpoint.readable(Via.Carrying)
+        rig.endpoint.readable(rig.endpoint.token)
         rig.pass(2)
         assertIs<ConnEnd.SocketFailed>(rig.sink.ended.single(), "precondition: the carrying socket died")
         io.receiveThrows = null
@@ -132,8 +133,8 @@ class CarriageFailureTests {
         val sends = io.sendCalls
         for (at in 3L..10L) {
             rig.loop.move(rig.endpoint, ASKED.next(), BIND, RttPrior.CONFIGURED, TEST_NETWORK)
-            rig.endpoint.readable(Via.Carrying)
-            rig.endpoint.readable(Via.Probing)
+            rig.endpoint.readable(rig.endpoint.token)
+            rig.besideReadable()
             rig.pass(at * 1_000_000L)
         }
         assertEquals(reads, io.receives + io.secondReceives, "a dead socket was read")
@@ -154,8 +155,8 @@ class CarriageFailureTests {
 
     private companion object {
         val ASKED = SocketTicket.FIRST.next()
-        val BIND = PathKey(4, 0, 0L, 0L)
-        val LOCAL = PathKey(4, 50_001, 0L, 0x7F000001L)
+        val BIND = PeerKey.v4(0, 0L)
+        val LOCAL = PeerKey.v4(50_001, 0x7F000001L)
 
         fun lanes() = CallerLanes.Of(FixedPool(1) { CallerSend(it, SendBatch(nativeBytes(8 * 1500), BatchLimits(8, 1500), lane = 1)) })
     }

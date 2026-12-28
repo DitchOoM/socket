@@ -5,7 +5,6 @@ package com.ditchoom.quic.quiche.core.loop
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Poller
-import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.testkit.Armed
 import com.ditchoom.io.loop.testkit.HandedWork
 import com.ditchoom.io.loop.testkit.LoopUnderTest
@@ -16,7 +15,6 @@ import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -31,7 +29,7 @@ internal class QuicLoopUnderTest(
             name = "quic-loop-contract",
             poller = poller,
             clock = MonotonicClock,
-            receive = ReceiveBatch(FixedPool(1) { ReceiveBuffer(it, nativeBytes(1500)) }, BatchLimits(1, 1500)),
+            receive = ReceiveBatch(nativeBytes(1500), BatchLimits(1, 1500)),
             freeOnStop = { },
         )
     private val stopped = AtomicInt(RUNNING)

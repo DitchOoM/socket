@@ -32,7 +32,7 @@ internal enum class Want {
  */
 internal sealed interface SocketAsk {
     /**
-     * A second socket where [wanted] says, named [ticket]; the loop answers naming [ticket], with the socket or a
+     * A socket where [wanted] says, beside the carrying one, named [ticket]; the loop answers naming [ticket], with the socket or a
      * refusal.
      */
     class OpenBeside(
@@ -41,7 +41,7 @@ internal sealed interface SocketAsk {
     ) : SocketAsk
 
     /**
-     * The second socket [ticket] names carries from now on, and the old one is read, never written, until an event ends
+     * The socket [ticket] names carries from now on, and the old one is read, never written, until an event ends
      * it: what the peer had in flight to it still arrives, however long the peer takes to follow the move. A stock quiche
      * peer never resends what it sent toward an address that disappeared, so no clock may close it.
      */
@@ -49,8 +49,8 @@ internal sealed interface SocketAsk {
         val ticket: SocketTicket,
     ) : SocketAsk
 
-    /** The second socket [ticket] names is closed. */
-    class CloseSecond(
+    /** The socket [ticket] names, which does not carry, is closed. */
+    class CloseBeside(
         val ticket: SocketTicket,
     ) : SocketAsk
 }

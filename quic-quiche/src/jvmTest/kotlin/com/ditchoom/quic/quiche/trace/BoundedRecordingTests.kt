@@ -8,9 +8,9 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.conn.FlightArena
 import com.ditchoom.quic.quiche.core.conn.Qlog
@@ -722,7 +722,7 @@ class BoundedRecordingTests {
             val queue = TraceDeliveryQueue(sorting, HandClock().clocks(), made.bytes, ROOM, CallTurns(1, Begins.Always, "sinks", sinks))
             var kept = 0
             val sink = OffLoopTraceSink(TraceSink { kept++ }, queue)
-            val datagrams = sink.datagrams(PathKey(family = 4, port = 1, hi = 0L, lo = 1L))
+            val datagrams = sink.datagrams(PeerKey.v4(1, 1L))
             val bytes = nativeBytes(ECHO)
             repeat(ECHOES) {
                 datagrams.datagram(TraceDirection.Out, it.toLong(), bytes, 0, ECHO)

@@ -17,7 +17,7 @@ quic-quiche/Failures.kt:LinkOfUsedStream defect a link asked of a stream already
 quic-quiche/Failures.kt:OutsideItsConnection defect a linked stream used outside its connection
 quic-quiche/Failures.kt:NothingToLend defect the read buffer has two holders
 quic-quiche/Failures.kt:SendPastChunkEnd defect the send queue counts past its own chunk
-quic-quiche/LinkBreaches.kt:LinkBreach defect the loop's single-reader rule or the slab's size
+quic-quiche/LinkBreaches.kt:LinkBreach defect the loop's single-reader rule or a batch's size
 quic-quiche/RecvInfoLifecycleGuard.kt:RecvInfoGuardFull defect the guard of the receive infos, of test runs
 quic-quiche/RecvInfoLifecycleGuard.kt:RecvInfoLifecycleViolation defect a receive info freed and used again
 quic-quiche/SessionResumption.kt:SessionTicketKeyRefused defect quiche refuses a key of the one length it takes

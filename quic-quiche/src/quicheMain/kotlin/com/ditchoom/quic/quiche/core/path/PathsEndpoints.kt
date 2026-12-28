@@ -1,14 +1,14 @@
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.SingleOwner
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.decodePathKey
+import com.ditchoom.quic.quiche.decodePeerKey
 import com.ditchoom.udp.EncodedSockAddr
 
 /**
@@ -18,7 +18,7 @@ import com.ditchoom.udp.EncodedSockAddr
  * for the path from here until it has a sample.
  */
 internal class LocalAddr(
-    val key: PathKey,
+    val key: PeerKey,
     val recvInfo: QuicheRecvInfo,
     val made: Made,
     val prior: RttPrior,
@@ -181,7 +181,7 @@ internal enum class Answered { Not, Yes }
 internal fun QuicheConnRef.firstMove(first: SinglePath): Move =
     Move.Settled(
         LocalAddr(
-            api.decodePathKey(first.local.address),
+            api.decodePeerKey(first.local.address),
             first.recvInfo,
             Made.ByEdge,
             RttPrior.CONFIGURED,

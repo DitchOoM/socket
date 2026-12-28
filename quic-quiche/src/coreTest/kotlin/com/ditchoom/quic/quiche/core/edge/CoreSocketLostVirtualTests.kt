@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
@@ -11,10 +12,10 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.LinkSocketRefused
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
+import com.ditchoom.quic.quiche.core.testing.unnamedRefusal
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.quiche.link.LinkRefused
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -43,9 +44,9 @@ class CoreSocketLostVirtualTests {
             .withPmtuDiscovery(PmtuDiscovery.Off)
 
     /** What the system says of a socket whose network is gone, on each platform. */
-    private val deaths: Map<String, () -> UdpError> =
+    private val deaths: Map<String, () -> DatagramRefusal> =
         mapOf(
-            "closed, or taken by the system" to { UdpError.SocketClosed },
+            "closed, or taken by the system" to { DatagramRefusal.LinkRefusal.Closed },
             "an error with no name" to { named(DatagramRefusal.LinkRefusal.Broken.Unnamed) },
             "a number with no leaf" to {
                 named(
@@ -53,8 +54,8 @@ class CoreSocketLostVirtualTests {
                         .of(57),
                 )
             },
-            "not permitted" to { UdpError.PermissionDenied },
-            "network unreachable, for good" to { UdpError.NetworkUnreachable },
+            "not permitted" to { DatagramRefusal.PeerRefusal.NotPermitted },
+            "network unreachable, for good" to { DatagramRefusal.PeerRefusal.Unreachable.Network },
         )
 
     /** How a new socket is refused while there is no network. */
@@ -98,7 +99,7 @@ class CoreSocketLostVirtualTests {
                 pair.openAnswers.clear()
                 pair.refuseOpens = false
                 pair.defaultDark = false
-                pair.unpinnedHost = pathKeyOf(OTHER_ADDRESS, 0)
+                pair.unpinnedHost = peerKeyOf(OTHER_ADDRESS, 0)
                 run.route = RouteSource.Resolved(OTHER_ADDRESS)
                 val back = pair.now()
                 run.monitor.names(CELLULAR)
@@ -109,7 +110,7 @@ class CoreSocketLostVirtualTests {
                     pair.promotedAt - back <= SOON,
                     "$name: a path only ${(pair.promotedAt - back) / 1_000_000} ms after the network was back",
                 )
-                assertEquals(pathKeyOf(OTHER_ADDRESS, 0).lo, run.carried.local.lo, "$name: it does not carry on the new network's address")
+                assertEquals(peerKeyOf(OTHER_ADDRESS, 0).lo, run.carried.local.lo, "$name: it does not carry on the new network's address")
             }
         }
     }
@@ -118,17 +119,17 @@ class CoreSocketLostVirtualTests {
     @Test
     fun aSocketOnAnIpv6AddressIsReplacedOnOneAsAnIpv4OneIs() =
         VirtualPair.with(options) { pair ->
-            pair.unpinnedHost = pathKeyOf(IPV6_ADDRESS, 0)
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.unpinnedHost = peerKeyOf(IPV6_ADDRESS, 0)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 2.seconds) { pair.promotedAt > 0 }
-            assertEquals(4, pair.bindsAsked.last().family)
+            assertEquals(PeerFamily.V4, pair.bindsAsked.last().family)
             pair.runFor(1.seconds)
-            assertEquals(6, pair.clientAddress().family, "precondition: an IPv6 address carries")
+            assertEquals(PeerFamily.V6, pair.clientAddress().family, "precondition: an IPv6 address carries")
             val from = pair.now()
             pair.refuseOpens = true
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runFor(4.seconds)
-            assertEquals(6, pair.bindsAsked.last().family)
+            assertEquals(PeerFamily.V6, pair.bindsAsked.last().family)
             assertIs<EdgeEnd.Open>(pair.client.connection.end())
             pair.refuseOpens = false
             pair.runUntil(within = 5.seconds) { pair.promotedAt > from }
@@ -140,7 +141,7 @@ class CoreSocketLostVirtualTests {
     fun aSocketTakenOnAWorkingNetworkIsReplacedAtOnceWithoutAnyNews() =
         VirtualPair.with(options) { pair ->
             val from = pair.now()
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 2.seconds) { pair.promotedAt >= from }
             assertTrue(pair.promotedAt - from <= SOON, "replaced only after ${(pair.promotedAt - from) / 1_000_000} ms")
             assertIs<EdgeEnd.Open>(pair.client.connection.end())
@@ -157,7 +158,7 @@ class CoreSocketLostVirtualTests {
     fun aRefusedReplacementIsAskedAgainAtGrowingIntervalsWithoutAnyNews() =
         VirtualPair.with(options) { pair ->
             pair.refuseOpens = true
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runFor(100.milliseconds)
             assertEquals(1, pair.opensAsked, "asked at once, once")
             pair.runFor(10.seconds)
@@ -173,9 +174,9 @@ class CoreSocketLostVirtualTests {
     fun aReplacementThatDiesBeforeItCarriesIsReplacedToo() =
         VirtualPair.with(options) { pair ->
             pair.defaultDark = true
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 1.seconds) { pair.clientSockets == 2 }
-            pair.secondDies(UdpError.SocketClosed)
+            pair.secondDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runFor(1.milliseconds)
             pair.defaultDark = false
             pair.runUntil(within = 5.seconds) { pair.promotedAt > 0 }
@@ -190,7 +191,7 @@ class CoreSocketLostVirtualTests {
             pair.defaultDark = true
             pair.refuseOpens = true
             val from = pair.now()
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = IDLE * 2) { pair.client.connection.end() is EdgeEnd.Ended }
             assertEquals<ConnEnd>(ConnEnd.NetworkLost, assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
             assertTrue(pair.now() - from >= (IDLE - 1.seconds).inWholeNanoseconds, "ended before the idle limit")
@@ -200,7 +201,7 @@ class CoreSocketLostVirtualTests {
     fun withNoNewsOfTheNetworkTheEndIsThePlainIdleTimeout() =
         VirtualPair.with(options) { pair ->
             pair.refuseOpens = true
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = IDLE * 2) { pair.client.connection.end() is EdgeEnd.Ended }
             assertIs<ConnEnd.IdleTimeout>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
         }
@@ -209,13 +210,13 @@ class CoreSocketLostVirtualTests {
     @Test
     fun aConnectionThatDoesNotMoveOnItsOwnEndsWithItsSocket() =
         VirtualPair.with(options.withMigration(MigrationPolicy.Manual)) { pair ->
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 1.seconds) { pair.client.connection.end() is EdgeEnd.Ended }
             assertIs<ConnEnd.SocketFailed>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
             assertEquals(0, pair.opensAsked)
         }
 
-    private fun named(refusal: DatagramRefusal): UdpError = UdpError.Unnamed(Thrown(LinkRefused(refusal)))
+    private fun named(refusal: DatagramRefusal): DatagramRefusal = unnamedRefusal(LinkRefused(refusal))
 
     /** A pair whose client's real network feed and an echo run on its virtual time, with no standby link attached. */
     private fun networkRun(body: suspend (StandbyRun) -> Unit) = standbyRun(options, attached = false) { body(it) }

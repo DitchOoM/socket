@@ -1,30 +1,37 @@
 package com.ditchoom.quic.quiche.core.testing
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
 // What the shared core suites (src/coreTest) stand on where the JVM's `java.*` used to be: the same on every target.
 
+/** The same port on the address whose last eight bytes are [lo]. */
+internal fun PeerKey.withLo(lo: Long): PeerKey = if (family == PeerFamily.V6) PeerKey.v6(port, hi, lo, scope) else PeerKey.v4(port, lo)
+
+/** This IPv6 address on the interface [scope]. */
+internal fun PeerKey.withScope(scope: Int): PeerKey = PeerKey.v6(port, hi, lo, scope)
+
 /**
  * The key of the IP literal [host] at [port], as an engine sees a socket's address: IPv4 dotted, or IPv6 with `::` and a
  * trailing dotted IPv4 allowed; an IPv4-mapped IPv6 address is the IPv4 one, as the JDK's own address types collapse it.
  */
-internal fun pathKeyOf(
+internal fun peerKeyOf(
     host: String,
     port: Int,
-): PathKey {
+): PeerKey {
     val groups = ipv6Groups(host)
     return when {
-        groups == null -> PathKey(family = 4, port = port, hi = 0L, lo = ipv4Of(host))
+        groups == null -> PeerKey.v4(port, ipv4Of(host))
         groups.take(5).all { it == 0 } && groups[5] == 0xFFFF ->
-            PathKey(family = 4, port = port, hi = 0L, lo = (groups[6].toLong() shl 16) or groups[7].toLong())
+            PeerKey.v4(port, (groups[6].toLong() shl 16) or groups[7].toLong())
         else -> {
             var hi = 0L
             var lo = 0L
             for (i in 0 until 4) hi = (hi shl 16) or groups[i].toLong()
             for (i in 4 until 8) lo = (lo shl 16) or groups[i].toLong()
-            PathKey(family = 6, port = port, hi = hi, lo = lo)
+            PeerKey.v6(port, hi, lo)
         }
     }
 }

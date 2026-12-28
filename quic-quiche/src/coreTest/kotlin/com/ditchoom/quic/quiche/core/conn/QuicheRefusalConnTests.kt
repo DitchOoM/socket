@@ -1,23 +1,22 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.loop.Via
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.testing.put
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlin.reflect.KClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -58,7 +57,7 @@ class QuicheRefusalConnTests {
         val sentBefore = io.sent
         val reportedBefore = rig.sink.established.size
         io.pending = 1
-        rig.endpoint.readable(Via.Carrying)
+        rig.endpoint.readable(rig.endpoint.token)
         rig.pass(MS)
         rig.pass(2 * MS)
         assertEquals(1, io.sent - sentBefore, "the CONNECTION_CLOSE left")
@@ -107,20 +106,23 @@ class QuicheRefusalConnTests {
     /** A socket that delivers [pending] datagrams from the rig's peer at its next read, and counts what is [sent]. */
     private class Arrivals(
         private val inner: FakeIo = FakeIo(),
-    ) : DatagramBatchIo by inner {
+    ) : EndpointLinks by inner {
         var pending = 0
         var sent = 0
 
-        override fun send(batch: SendBatch): SendBatchResult {
+        override fun send(batch: SendBatch): BatchSent {
             sent += batch.pending
             return inner.send(batch)
         }
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-            if (pending == 0) return ReceiveBatchResult.Nothing
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            if (pending == 0) return ReceiveResult.Empty
             pending--
-            into.received(into.take() as ReceiveBuffer, 100, PathKey(4, 443, 0L, 0x7F000001L), ArrivedOn.Unreported)
-            return ReceiveBatchResult.Got
+            into.put(0, 100, PeerKey.v4(443, 0x7F000001L))
+            return ReceiveResult.Got(1)
         }
     }
 

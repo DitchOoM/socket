@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.Test
@@ -30,7 +30,7 @@ class CorePollerRefusalVirtualTests {
         VirtualPair.with(options) { pair ->
             pair.poller.refusedAdds += pair.poller.adds + 1
             val from = pair.now()
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 5.seconds) { pair.promotedAt > from }
             assertEquals(2, pair.opensAsked)
             livesOnOneSocket(pair)

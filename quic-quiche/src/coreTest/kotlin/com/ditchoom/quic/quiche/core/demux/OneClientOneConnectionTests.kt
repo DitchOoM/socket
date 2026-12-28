@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.demux.BusyKit.answer
 import com.ditchoom.quic.quiche.core.demux.BusyKit.host
 import com.ditchoom.quic.quiche.core.demux.BusyKit.initial
@@ -29,7 +29,7 @@ class OneClientOneConnectionTests {
 
     private fun connectionsOf(
         rig: ServerRig,
-        peer: PathKey = client,
+        peer: PeerKey = client,
     ) = rig.accepted.count { it.peer == peer }
 
     @Test

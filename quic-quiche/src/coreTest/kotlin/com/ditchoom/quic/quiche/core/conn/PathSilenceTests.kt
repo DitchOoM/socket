@@ -1,14 +1,14 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Span
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.loop.Via
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
 import com.ditchoom.quic.quiche.core.path.Silence
@@ -20,12 +20,11 @@ import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.CoreTestRules
 import com.ditchoom.quic.quiche.core.testing.FakeIo
+import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.time.WaitResolution
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import kotlin.test.Test
@@ -198,7 +197,7 @@ class PathSilenceTests {
         repeat(EXPIRIES) { f.read(it + 1L) }
         assertEquals(PathNews.Silent, f.news())
         f.io.pending = 1
-        f.rig.endpoint.readable(Via.Carrying)
+        f.rig.endpoint.readable(f.rig.endpoint.token)
         f.passAt(f.now + 1_000_000L)
         assertEquals(PathNews.Answering, f.news(), "a datagram arrived and the path is still silent")
         assertEquals(listOf("Silent", "Answering"), f.marks().filter { it == "Silent" || it == "Answering" })
@@ -332,16 +331,19 @@ class PathSilenceTests {
     }
 
     /** A socket that delivers [pending] datagrams from the rig's peer at its next read. */
-    private class Arrivals : DatagramBatchIo by FakeIo() {
+    private class Arrivals : EndpointLinks by FakeIo() {
         var pending = 0
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-            if (pending == 0) return ReceiveBatchResult.Nothing
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            if (pending == 0) return ReceiveResult.Empty
             while (pending > 0) {
                 pending--
-                into.received(into.take() as ReceiveBuffer, 100, PathKey(4, 443, 0L, 0x7F000001L), ArrivedOn.Unreported)
+                into.put(0, 100, PeerKey.v4(443, 0x7F000001L))
             }
-            return ReceiveBatchResult.Got
+            return ReceiveResult.Got(1)
         }
     }
 

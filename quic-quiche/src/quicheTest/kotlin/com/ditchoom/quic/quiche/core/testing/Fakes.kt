@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
@@ -14,7 +16,6 @@ import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.quic.quiche.NativeSocketRefusal
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -22,15 +23,13 @@ import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.Addressed
-import com.ditchoom.quic.quiche.core.udp.BatchCapability
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
@@ -135,28 +134,30 @@ internal class VirtualClock(
     override fun base(): ClockBase = base
 }
 
-/** A [DatagramBatchIo] whose answer to each send is scripted by the test; it never takes a datagram itself. */
-internal class FakeIo : DatagramBatchIo {
-    var onSend: (pending: Int) -> SendBatchResult = { SendBatchResult.AllTaken }
+/** A [EndpointLinks] whose answer to each send is scripted by the test; it never takes a datagram itself. */
+internal class FakeIo : EndpointLinks {
+    var onSend: (pending: Int) -> BatchSent = { BatchSent.All }
     var probeAnswer = SocketProbe.Open
     var sendCalls = 0
         private set
 
-    override val capability: BatchCapability = BatchCapability.OneByOne
-
-    override fun send(batch: SendBatch): SendBatchResult {
+    override fun send(batch: SendBatch): BatchSent {
         sendCalls++
         return onSend(batch.pending)
     }
 
     /** What a read of the carrying socket throws, if anything; the test may change it. */
     var receiveThrows: Exception? = null
-    var receiveAnswer: ReceiveBatchResult = ReceiveBatchResult.Nothing
+    var receiveAnswer: ReceiveResult = ReceiveResult.Empty
     var onReceive: () -> Unit = { }
     var receives = 0
         private set
 
-    override fun receive(into: ReceiveBatch): ReceiveBatchResult {
+    override fun receive(
+        ticket: SocketTicket,
+        into: ReceiveBatch,
+    ): ReceiveResult {
+        if (ticket != carrying) return receiveBeside()
         receives++
         receiveThrows?.let { throw it }
         onReceive()
@@ -165,23 +166,23 @@ internal class FakeIo : DatagramBatchIo {
 
     override fun probe(): SocketProbe = probeAnswer
 
-    /** What [openBeside] answers; the test may change it. */
+    /** What [open] answers; the test may change it. */
     var besideAnswer: Beside = Beside.Unsupported
-    val movedTo = ArrayList<PathKey>()
+    val movedTo = ArrayList<PeerKey>()
 
-    /** The ticket each [openBeside] named, in order. */
+    /** The ticket each [open] named, in order. */
     val openedAs = ArrayList<SocketTicket>()
 
-    /** What [settleBeside] answers while a socket is made; the test may change it. */
+    /** What [settle] answers while a socket is made; the test may change it. */
     var settleAnswer: Beside = Beside.Unsupported
 
     /** How many times the second socket, open or being made, was closed. */
     var secondsClosed = 0
         private set
 
-    override fun openBeside(
-        bind: PathKey,
+    override fun open(
         ticket: SocketTicket,
+        bind: PeerKey,
         pin: SocketPin,
     ): Beside {
         movedTo += bind
@@ -189,23 +190,23 @@ internal class FakeIo : DatagramBatchIo {
         return besideAnswer
     }
 
-    /** What [settleBeside], [closeSecond] and [receiveSecond] throw, if anything; the test may change them. */
+    /** What [settle], [close] of a ticket and a read beside the carrying socket throw, if anything; the test may change them. */
     var settleThrows: Exception? = null
     var closeSecondThrows: Exception? = null
     var secondReceiveThrows: Exception? = null
 
-    override fun settleBeside(): Beside {
+    override fun settle(ticket: SocketTicket): Beside {
         settleThrows?.let { throw it }
         return settleAnswer
     }
 
-    override fun closeSecond() {
+    override fun close(ticket: SocketTicket) {
         secondsClosed++
         closeSecondThrows?.let { throw it }
     }
 
-    /** What [receiveSecond] answers; the test may change it. */
-    var secondReceiveAnswer: ReceiveBatchResult = ReceiveBatchResult.Nothing
+    /** What a read beside the carrying socket answers; the test may change it. */
+    var secondReceiveAnswer: ReceiveResult = ReceiveResult.Empty
     var secondReceives = 0
         private set
 
@@ -213,17 +214,19 @@ internal class FakeIo : DatagramBatchIo {
     var leftReceives = 0
         private set
 
-    override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult {
+    private fun receiveBeside(): ReceiveResult {
         secondReceives++
         if (promotes > 0) leftReceives++
         secondReceiveThrows?.let { throw it }
         return secondReceiveAnswer
     }
 
+    private var carrying = SocketTicket.FIRST
     var promotes = 0
         private set
 
-    override fun promote() {
+    override fun carry(ticket: SocketTicket) {
+        carrying = ticket
         promotes++
     }
 

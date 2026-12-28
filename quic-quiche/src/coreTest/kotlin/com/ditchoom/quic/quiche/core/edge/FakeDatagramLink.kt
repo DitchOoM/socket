@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.testing.OrderedQueue
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.FaultScheduleBuilder
@@ -135,12 +135,12 @@ internal class FakeDatagramLink(
         dropNextLeft[other(from)] = count
     }
 
-    private val rebinds = HashMap<End, PathKey>()
+    private val rebinds = HashMap<End, PeerKey>()
 
     /** A NAT rebinding: what [from] sends arrives from [source] from now on, until [unbind]. */
     fun rebind(
         from: End,
-        source: PathKey,
+        source: PeerKey,
     ) {
         rebinds[from] = source
     }
@@ -158,7 +158,7 @@ internal class FakeDatagramLink(
         /** The client port it is addressed to, or, toward the server, the client port it was sent from. */
         val port: Int,
         /** The address of the socket that sent it, whichever socket carries the connection when it arrives. */
-        val source: PathKey,
+        val source: PeerKey,
     )
 
     /** What the link did, in datagrams, since it began. */
@@ -226,7 +226,7 @@ internal class FakeDatagramLink(
         from: End,
         bytes: ByteArray,
         port: Int,
-        source: PathKey,
+        source: PeerKey,
         extra: Duration = ZERO,
     ) {
         val to = other(from)

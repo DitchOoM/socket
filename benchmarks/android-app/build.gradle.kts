@@ -1,4 +1,5 @@
 import com.ditchoom.conventions.LayerGroup
+import java.security.MessageDigest
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
@@ -7,15 +8,15 @@ import java.util.zip.ZipInputStream
 // :benchmark-baselineprofile can record which library methods run, and measure first-request time with
 // and without the resulting baseline profile. Never published.
 //
-// Regenerate the libraries' baseline profiles (Gradle-managed emulator, no device needed):
+// Generate the libraries' baseline profiles (Gradle-managed emulator, no device needed; CI runs scripts/baseline-profile.sh, which does this):
 //
 //   ./gradlew :benchmark-android-app:generateReleaseBaselineProfile :benchmark-android-app:distributeBaselineProfile \
 //       -PappleTargets=false
 //
-// generateReleaseBaselineProfile writes the app-wide profile to src/release/generated/baselineProfiles/
-// (every class the app ran); distributeBaselineProfile keeps the rules for this library's classes, splits them by the module each class
-// is compiled into and writes each library's src/androidMain/baselineProfiles/baseline-prof.txt, which
-// AGP packages into that library's AAR.
+// generateReleaseBaselineProfile writes the app-wide profile to src/release/generated/baselineProfiles/ (every class the app ran);
+// distributeBaselineProfile keeps the rules for the classes of the modules of baseline-profile-modules.txt, splits them by the module each
+// class is compiled into and writes build/baseline-profile/bundle/<artifactId>/baseline-prof.txt. The profile is a build product: CI puts the
+// bundle into the AARs it stages; a local build packages it with -PbaselineProfileBundle=<that directory>.
 plugins {
     // No version: AGP is already on the build classpath through the root project's com.android.library.
     id("com.android.application")
@@ -122,6 +123,10 @@ dependencies {
     implementation(project(":tcp"))
     implementation(project(":file"))
     implementation(project(":quic-quiche"))
+    // The web requests of the workload: the client (HTTP/1.1, HTTP/2), its HTTP/3 connector and the HTTP/3 server.
+    implementation(project(":http"))
+    implementation(project(":http-quic"))
+    implementation(project(":http3"))
     implementation(libs.buffer)
     implementation(libs.kotlinx.coroutines.core)
     // Installs a shipped baseline profile at first launch on devices that do not get it from the store,
@@ -138,28 +143,26 @@ ktlint {
 
 // ── Splitting the app-wide profile into the libraries ───────────────────────────────────────────────
 //
-// A rule belongs to the library whose AAR holds its class. Classes are matched against each library's
-// compiled release classes, so a package two modules share still splits correctly.
-val libraryModules =
-    listOf(
-        ":",
-        ":io",
-        ":file-path",
-        ":file",
-        ":network-monitor",
-        ":transport-network",
-        ":quic-quiche",
-        ":tcp",
-        ":udp",
-    )
+// A rule belongs to the library whose AAR holds its class. Classes are matched against each library's compiled release classes, so a
+// package two modules share still splits correctly. The modules are the lines of baseline-profile-modules.txt (the one place that names
+// them): each is written to build/baseline-profile/bundle/<artifactId>/baseline-prof.txt, and a module of the list that ends with no
+// rule fails the task (the workload runs nothing of it, or the profile is wrong).
+val profileModules =
+    file("baseline-profile-modules.txt")
+        .readLines()
+        .filter { it.isNotBlank() && !it.startsWith("#") }
+        .associate { line -> line.trim().split(Regex("\\s+")).let { it[0] to it[1] } }
+val profileBundle = layout.buildDirectory.dir("baseline-profile/bundle")
 
 tasks.register("distributeBaselineProfile") {
     group = "baseline profile"
-    description = "Splits src/release/generated/baselineProfiles/baseline-prof.txt into each library's src/androidMain/baselineProfiles."
+    description =
+        "Splits src/release/generated/baselineProfiles/baseline-prof.txt into " +
+        "build/baseline-profile/bundle/<artifactId>/baseline-prof.txt, one per module of baseline-profile-modules.txt."
     notCompatibleWithConfigurationCache("reads other projects' outputs; run by hand")
     val generated = layout.projectDirectory.file("src/release/generated/baselineProfiles/baseline-prof.txt")
-    val aars = libraryModules.associateWith { path -> project(path).layout.buildDirectory.dir("outputs/aar") }
-    dependsOn(libraryModules.map { "$it:bundleReleaseAar" })
+    val aars = profileModules.keys.associateWith { path -> project(path).layout.buildDirectory.dir("outputs/aar") }
+    dependsOn(profileModules.keys.map { "$it:bundleReleaseAar" })
     mustRunAfter("generateReleaseBaselineProfile")
     doLast {
         val profile = generated.asFile
@@ -187,47 +190,38 @@ tasks.register("distributeBaselineProfile") {
 
         // A profile line is [flags]Lpkg/Class;[->method...]; the class is everything up to the first ';'.
         fun classOf(line: String): String = line.trimStart('H', 'S', 'P').removePrefix("L").substringBefore(';')
-        val byModule = libraryModules.associateWith { mutableListOf<String>() }
+        val byModule = profileModules.keys.associateWith { mutableListOf<String>() }
         val unplaced = mutableListOf<String>()
         profile.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
-            // The buffer library's codec classes (decode and encode of a frame) are not in any AAR here, and io's receive and send
-            // verbs are what call them: they ship with :io's profile (a rule names a class, and the app's dex holds buffer's).
-            val owner =
-                classesByModule.entries.firstOrNull { classOf(line) in it.value }?.key
-                    ?: ":io".takeIf { classOf(line).startsWith("com/ditchoom/buffer/codec/") }
+            // A rule belongs to the AAR whose classes.jar holds its class; the others (buffer's, kotlinx', androidx', the app's) are dropped:
+            // a profile names only classes of its own AAR (BaselineProfileClassesCheck holds every release to it).
+            val owner = profileModules.keys.firstOrNull { classOf(line) in classesByModule.getValue(it) }
             if (owner != null) byModule.getValue(owner) += line else unplaced += line
         }
+        val out = profileBundle.get().asFile
+        out.deleteRecursively()
+        val empty = byModule.filterValues { it.isEmpty() }.keys
+        check(empty.isEmpty()) {
+            "no rule for ${empty.joinToString()}: the workload runs nothing of it, so its AAR would ship no profile. " +
+                "Add what it runs to the app's workload, or take the module off benchmarks/android-app/baseline-profile-modules.txt."
+        }
+        val manifest = StringBuilder()
         for ((path, lines) in byModule) {
-            val out = project(path).file("src/androidMain/baselineProfiles/baseline-prof.txt")
-            if (lines.isEmpty()) {
-                out.delete()
-                continue
-            }
-            check("baselineProfiles" in project(path).buildFile.readText()) {
-                "$path ships no profile: add src/androidMain/baselineProfiles to its baselineProfiles source set, as :io does"
-            }
-            out.parentFile.mkdirs()
-            out.writeText(
-                "# Baseline profile for ${if (path == ":") ":socket" else path}, generated by " +
-                    ":benchmark-android-app:generateReleaseBaselineProfile and split by\n" +
-                    "# :benchmark-android-app:distributeBaselineProfile. Do not edit by hand; regenerate.\n" +
+            val artifact = profileModules.getValue(path)
+            val file = out.resolve("$artifact/baseline-prof.txt")
+            file.parentFile.mkdirs()
+            file.writeText(
+                "# Baseline profile for $artifact, generated by :benchmark-android-app:generateReleaseBaselineProfile and split by\n" +
+                    "# :benchmark-android-app:distributeBaselineProfile. A build product: never edit or commit.\n" +
                     lines.sorted().joinToString("\n") + "\n",
             )
-            logger.lifecycle("$path: ${lines.size} rules -> ${out.relativeTo(rootDir)}")
+            val sha = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+            manifest.append("$artifact\t${lines.size}\t$sha\n")
+            logger.lifecycle("$path: ${lines.size} rules -> ${file.relativeTo(rootDir)}")
         }
+        out.resolve("manifest.tsv").writeText("# artifactId\trules\tsha256\n$manifest")
         if (unplaced.isNotEmpty()) {
             logger.lifecycle("${unplaced.size} rules are for classes outside these modules (kotlinx, buffer, androidx, the app), dropped")
         }
     }
-}
-
-// Every class a committed profile names is in its module's release AAR (scripts/BaselineProfileClassesCheck.java; CI runs it on the
-// published AARs). Red after a rename or a deletion until the profiles are regenerated.
-tasks.register<Exec>("verifyBaselineProfileClasses") {
-    group = "verification"
-    description = "Fails when a baseline profile names a class its module's release AAR does not hold."
-    notCompatibleWithConfigurationCache("reads other projects' outputs; run by hand")
-    dependsOn(libraryModules.map { "$it:bundleReleaseAar" })
-    workingDir = rootProject.projectDir
-    commandLine("java", "scripts/BaselineProfileClassesCheck.java", "--root", rootProject.projectDir.path)
 }

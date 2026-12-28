@@ -64,8 +64,8 @@ class AndroidQuicLoopbackTests {
                         UdpSocket
                             .resolve(Host("127.0.0.2"), Port(1))
                             .getOrElse { error("$it") }
-                            .toPathKey()
-                            .copy(port = 0)
+                            .toPeerKey()
+                            .withPort(0)
                     val echo =
                         withEchoListener("0.0.0.0", AndroidTestCerts.tlsConfig, testQuicOptions) { port ->
                             echoAcrossAMove("127.0.0.1", port, testQuicOptions) { alias }

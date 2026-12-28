@@ -4,14 +4,15 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.LongAdder
 
@@ -172,21 +173,24 @@ internal class CountingClock(
  * nothing is counted in [emptyReceives], every other in [receives].
  */
 internal class CountingIo(
-    private val real: DatagramBatchIo,
+    private val real: EndpointLinks,
     private val sends: SeamCount,
     private val receives: SeamCount,
     private val emptyReceives: SeamCount,
-) : DatagramBatchIo by real {
-    override fun send(batch: SendBatch): SendBatchResult {
+) : EndpointLinks by real {
+    override fun send(batch: SendBatch): BatchSent {
         sends.hit()
         return real.send(batch)
     }
 
-    override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-        val got = real.receive(into)
+    override fun receive(
+        ticket: SocketTicket,
+        into: ReceiveBatch,
+    ): ReceiveResult {
+        val got = real.receive(ticket, into)
         when (got) {
-            is ReceiveBatchResult.Nothing -> emptyReceives.hit()
-            is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog, is ReceiveBatchResult.GotLast, is ReceiveBatchResult.Failed ->
+            is ReceiveResult.Empty -> emptyReceives.hit()
+            is ReceiveResult.Got, is ReceiveResult.Backlog, is ReceiveResult.Refused, is ReceiveResult.PeerRefused ->
                 receives
                     .hit()
         }

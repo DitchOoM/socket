@@ -307,7 +307,7 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/DatagramShared
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/ReceiveOrderTests.kt|RT|3|no wait on time: a latch another thread counts down, with a bound that only ends a hang
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/demux/ServerLingerTests.kt|RT|2|no wait on time: a latch another thread counts down, with a bound that only ends a hang
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/demux/StatelessResetEndedInPlaceTests.kt|RT|3|no wait on time: a latch another thread counts down, with a bound that only ends a hang
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/demux/StatelessResetEndedInPlaceTests.kt|TC|4|burn-down: convert to a clock of the test's own
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/demux/StatelessResetEndedInPlaceTests.kt|TC|3|burn-down: convert to a clock of the test's own
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ArmedReadGivenBackTests.kt|RT|2|no wait on time: a latch another thread counts down, with a bound that only ends a hang
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ArmedReadGivenBackTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ArrayQueueDispatcherTests.kt|RT|2|no wait on time: a latch another thread counts down, with a bound that only ends a hang
@@ -437,7 +437,7 @@ quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/core/edge/AppleC
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/ConnectionStatsReading.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/DatagramBatchIndex.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/LegacyStreamDeadline.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/PathKey.kt|Z:nullable|1|burn-down: moved here from QuicTraceRecorder, where it was a local; a path-less datagram has no TracePath
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/PeerKeyReads.kt|Z:nullable|1|burn-down: moved here from QuicTraceRecorder, where it was a local; a path-less datagram has no TracePath
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/PeerTransportParams.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/PinnedLeafFieldsDer.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QlogEnv.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -458,7 +458,6 @@ quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/UdpSocketChannelFacto
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/CoreEntry.kt|N|1|(b) waits for the lent claim to let go: the failed connection closes its io, whose close cancels the pump receiver (a suspended receive ends at once) and its sender within DRAIN_BOUND, and the third leaver completes the claim
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ChainWriter.kt|Z:buffer-hides-memory|1|writes only: it must see every write (a value lies over several links, so there is no one memory), so memory reached past it would be written unseen; nobody reads through it
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/PastEndWriter.kt|Z:buffer-hides-memory|1|writes only: it must see every write (it counts those past its room), so memory reached past it would be written unseen; nobody reads through it
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/link/LinkBatchIo.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/CinteropQuicheApi.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/CinteropQuicheApi.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/TrustAnchors.native.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception

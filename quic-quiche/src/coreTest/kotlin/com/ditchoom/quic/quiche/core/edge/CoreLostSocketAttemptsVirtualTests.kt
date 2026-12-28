@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.IdleTimeout
@@ -9,17 +11,15 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.LinkSocketRefused
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
 import com.ditchoom.quic.quiche.core.testing.FakePoller
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.trace.TraceEvent
@@ -69,26 +69,26 @@ class CoreLostSocketAttemptsVirtualTests {
         ).map { Beside.Refused(Thrown(LinkSocketRefused(it))) } + Beside.Unpinnable
 
     @Test
-    fun eachRefusalOfAnOpenIsOutlivedOnAnIpv4Address() = eachRefusalIsOutlived(family = 4)
+    fun eachRefusalOfAnOpenIsOutlivedOnAnIpv4Address() = eachRefusalIsOutlived(PeerFamily.V4)
 
     @Test
-    fun eachRefusalOfAnOpenIsOutlivedOnAnIpv6Address() = eachRefusalIsOutlived(family = 6)
+    fun eachRefusalOfAnOpenIsOutlivedOnAnIpv6Address() = eachRefusalIsOutlived(PeerFamily.V6)
 
     /** Each time the carrying socket dies the next refusal answers the open, alone, and the rung after it opens. */
-    private fun eachRefusalIsOutlived(family: Int) =
+    private fun eachRefusalIsOutlived(family: PeerFamily) =
         VirtualPair.with(options) { pair ->
-            if (family == 6) onIpv6(pair)
+            if (family == PeerFamily.V6) onIpv6(pair)
             for ((n, refusal) in refusals.withIndex()) {
                 val from = pair.now()
                 val asked = pair.opensAsked
                 pair.openAnswers += refusal
-                pair.carryingDies(UdpError.SocketClosed)
+                pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
                 pair.runUntil(within = 5.seconds) { pair.promotedAt > from }
-                assertEquals(asked + 2, pair.opensAsked, "refusal $n on IPv$family: refused once, then opened")
+                assertEquals(asked + 2, pair.opensAsked, "refusal $n on $family: refused once, then opened")
                 assertTrue(pair.openAnswers.isEmpty(), "refusal $n was reached")
                 assertEquals(family, pair.bindsAsked.last().family)
                 pair.runFor(1.seconds)
-                assertIs<EdgeEnd.Open>(pair.client.connection.end(), "refusal $n on IPv$family")
+                assertIs<EdgeEnd.Open>(pair.client.connection.end(), "refusal $n on $family")
             }
         }
 
@@ -98,7 +98,7 @@ class CoreLostSocketAttemptsVirtualTests {
         VirtualPair.with(options) { pair ->
             pair.opensTake = SLOW_OPEN
             pair.refuseOpens = true
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runFor(12.seconds)
             val gaps = pair.openedAt.zipWithNext { a, b -> b - a - SLOW_OPEN.inWholeNanoseconds }
             assertTrue(gaps.size >= 4, "$gaps")
@@ -112,7 +112,7 @@ class CoreLostSocketAttemptsVirtualTests {
         VirtualPair.with(options) { pair ->
             pair.opensTake = 7.seconds
             val from = pair.now()
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 8.seconds) { pair.promotedAt > from }
             assertEquals(1, pair.opensAsked)
             assertIs<EdgeEnd.Open>(pair.client.connection.end())
@@ -128,7 +128,7 @@ class CoreLostSocketAttemptsVirtualTests {
             val pair = run.pair
             assertEquals(1L, pair.clientSpareIds(), "precondition")
             pair.defaultDark = true
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runFor(500.milliseconds)
             assertEquals(1L, pair.clientSpareIds(), "the last id was spent before any news")
             onCellular(run)
@@ -141,7 +141,7 @@ class CoreLostSocketAttemptsVirtualTests {
             val pair = run.pair
             assertEquals(2L, pair.clientSpareIds(), "precondition")
             pair.defaultDark = true
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runFor(15.seconds)
             assertEquals(1, pair.opensAsked, "the attempt that did not answer stands, probed with the id it has")
             assertEquals(1L, pair.clientSpareIds(), "the last id was spent before any news")
@@ -153,7 +153,7 @@ class CoreLostSocketAttemptsVirtualTests {
     fun theLastSpareIdIsSpentOnTheSameNetworkWhenNoNewsComes() =
         VirtualPair.with(oneSpare) { pair ->
             val from = pair.now()
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 4.seconds) { pair.promotedAt > from }
             assertIs<EdgeEnd.Open>(pair.client.connection.end())
         }
@@ -164,8 +164,8 @@ class CoreLostSocketAttemptsVirtualTests {
         lostWithNews(oneSpare) { run ->
             val pair = run.pair
             pair.defaultDark = true
-            pair.unpinnedHost = pathKeyOf(OTHER_ADDRESS, 0)
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.unpinnedHost = peerKeyOf(OTHER_ADDRESS, 0)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runFor(4.seconds)
             assertEquals(0L, pair.clientSpareIds(), "precondition: the id is spent")
             run.route = RouteSource.Resolved(THIRD_ADDRESS)
@@ -188,7 +188,7 @@ class CoreLostSocketAttemptsVirtualTests {
     fun aSocketThatFailedIsNotPolledAgainWhenItIsReplaced() =
         VirtualPair.with(options) { pair ->
             val poller = pair.client.loop.poller as FakePoller
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             val before = poller.adds
             pair.runUntil(within = 5.seconds) { pair.promotedAt > 0 }
             pair.runFor(100.milliseconds)
@@ -220,7 +220,7 @@ class CoreLostSocketAttemptsVirtualTests {
             pair.deadClientPorts += pair.clientPort() + 1
             pair.deadClientPorts += pair.clientPort() + 2
             val from = pair.now()
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 12.seconds) { pair.promotedAt > from }
             assertEquals(3, pair.opensAsked)
             assertEquals(1, pair.clientSockets, "the dead ones were closed")
@@ -233,7 +233,7 @@ class CoreLostSocketAttemptsVirtualTests {
         lostWithNews(options) { run ->
             val pair = run.pair
             pair.defaultDark = true
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runFor(200.milliseconds)
             assertEquals(2, pair.clientSockets, "precondition: a replacement is being validated")
             onCellular(run)
@@ -245,7 +245,7 @@ class CoreLostSocketAttemptsVirtualTests {
         VirtualPair.with(options) { pair ->
             pair.client.parts.migrate(ANY_V4, RttPrior.CONFIGURED, pair.freshNetwork())
             pair.runUntil(within = 1.seconds) { pair.clientSockets == 2 }
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runFor(1.milliseconds)
             assertTrue("Migrated" in pair.marks(this), "${pair.marks(this)}")
             pair.runUntil(within = 1.seconds) { pair.promotedAt > 0 }
@@ -272,7 +272,7 @@ class CoreLostSocketAttemptsVirtualTests {
         pair.strandAMove(this)
         val asked = pair.opensAsked
         val from = pair.now()
-        pair.carryingDies(UdpError.SocketClosed)
+        pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
         pair.runUntil(within = 20.seconds) { pair.promotedAt > from }
         val took = pair.promotedAt - from
         assertTrue(took <= SOON, "a path ${took / 1_000_000} ms after the socket died")
@@ -299,7 +299,7 @@ class CoreLostSocketAttemptsVirtualTests {
         run.stopEcho()
         run.monitor.state.value = NetworkState.Offline
         offline(pair)
-        pair.carryingDies(UdpError.SocketClosed)
+        pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
         pair.runFor(20.minutes)
         val asked = pair.opensAsked
         val passes = pair.passes
@@ -316,7 +316,7 @@ class CoreLostSocketAttemptsVirtualTests {
     fun beforeTheHandshakeIsConfirmedTheConnectionEndsWithItsSocket() {
         val told = ArrayList<TraceEvent>()
         VirtualPair.with(options.recordedIn(told), start = PairStart.Started) { pair ->
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 1.seconds) { pair.client.connection.end() is EdgeEnd.Ended }
             assertIs<ConnEnd.SocketFailed>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
             assertEquals(0, pair.opensAsked)
@@ -329,7 +329,7 @@ class CoreLostSocketAttemptsVirtualTests {
     fun aConnectionWhosePeerForbidsMigrationEndsWithItsSocket() {
         val told = ArrayList<TraceEvent>()
         VirtualPair.with(options.recordedIn(told), serverOptions = { it.withMigration(MigrationPolicy.Forbidden) }) { pair ->
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 1.seconds) { pair.client.connection.end() is EdgeEnd.Ended }
             assertIs<ConnEnd.SocketFailed>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
             assertEquals(0, pair.opensAsked)
@@ -365,7 +365,7 @@ class CoreLostSocketAttemptsVirtualTests {
         standbyRun(options.withStandbyLink(com.ditchoom.network.StandbyLink.KeepCellularReady)) { run ->
             val pair = run.pair
             pair.refuseOpens = true
-            pair.carryingDies(UdpError.SocketClosed)
+            pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 5.seconds) { run.pinned > 0 }
             run.standby.detach()
             pair.client.parts.unpinned()
@@ -379,11 +379,11 @@ class CoreLostSocketAttemptsVirtualTests {
     private suspend fun CoroutineScope.onCellular(run: StandbyRun) {
         val pair = run.pair
         pair.defaultDark = false
-        pair.unpinnedHost = pathKeyOf(THIRD_ADDRESS, 0)
+        pair.unpinnedHost = peerKeyOf(THIRD_ADDRESS, 0)
         run.route = RouteSource.Resolved(THIRD_ADDRESS)
         val from = pair.now()
         run.monitor.names(STANDBY_CELLULAR)
-        pair.runUntil(within = 5.seconds) { pair.promotedAt >= from && pair.clientAddress().sameHostAs(pathKeyOf(THIRD_ADDRESS, 0)) }
+        pair.runUntil(within = 5.seconds) { pair.promotedAt >= from && pair.clientAddress().sameHostAs(peerKeyOf(THIRD_ADDRESS, 0)) }
         val took = pair.promotedAt - from
         assertTrue(took <= SOON, "a path ${took / 1_000_000} ms after the news")
         pair.runFor(500.milliseconds)
@@ -391,12 +391,12 @@ class CoreLostSocketAttemptsVirtualTests {
     }
 
     private suspend fun onIpv6(pair: VirtualPair) {
-        pair.unpinnedHost = pathKeyOf(IPV6_ADDRESS, 0)
+        pair.unpinnedHost = peerKeyOf(IPV6_ADDRESS, 0)
         val from = pair.now()
-        pair.carryingDies(UdpError.SocketClosed)
+        pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
         pair.runUntil(within = 2.seconds) { pair.promotedAt > from }
         pair.runFor(1.seconds)
-        assertEquals(6, pair.clientAddress().family, "precondition: an IPv6 address carries")
+        assertEquals(PeerFamily.V6, pair.clientAddress().family, "precondition: an IPv6 address carries")
     }
 
     private fun lostWithNews(
@@ -404,7 +404,7 @@ class CoreLostSocketAttemptsVirtualTests {
         body: suspend CoroutineScope.(StandbyRun) -> Unit,
     ) = standbyRun(options, attached = false, body = body)
 
-    private fun PathKey.sameHostAs(other: PathKey): Boolean = family == other.family && hi == other.hi && lo == other.lo
+    private fun PeerKey.sameHostAs(other: PeerKey): Boolean = family == other.family && hi == other.hi && lo == other.lo
 
     private companion object {
         const val OTHER_ADDRESS = "127.0.0.9"

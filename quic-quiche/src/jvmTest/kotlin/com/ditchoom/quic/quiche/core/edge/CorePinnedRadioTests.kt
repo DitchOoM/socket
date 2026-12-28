@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.Dial
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -14,7 +15,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.quiche.LinkSocketRefused
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicConfigCalls
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConfig
@@ -150,7 +150,7 @@ class CorePinnedRadioTests {
             withCoreEchoServer(realClock) { server ->
                 val client =
                     connect(server.port, coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Wifi)), FakeRadios().source)
-                val asked = client.parts.migrate(PathKey(4, 0, 0L, 0L), RttPrior.CONFIGURED, NetworkId.Unidentified)
+                val asked = client.parts.migrate(PeerKey.v4(0, 0L), RttPrior.CONFIGURED, NetworkId.Unidentified)
                 assertSame(MoveRefusal.Pinned, assertIs<MoveAsk.Refused>(asked).why)
                 client.connection.close(QuicError.NoError)
             }

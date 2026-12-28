@@ -590,12 +590,6 @@ kotlin {
 
 android {
     compileSdk = 37
-    // The baseline profile this module's AAR ships (generated and split by benchmarks/android-app).
-    (this as com.android.build.api.dsl.LibraryExtension)
-        .sourceSets
-        .getByName("main")
-        .baselineProfiles
-        .srcDir("src/androidMain/baselineProfiles")
     // AGP 9 + legacy-DSL opt-out: the `sourceSets[...]` Kotlin accessor casts to the
     // removed old API. Reach the source set via the new DSL interface instead.
     (this as com.android.build.api.dsl.LibraryExtension)
@@ -4038,5 +4032,44 @@ gradle.taskGraph.whenReady {
                 "`task.map { }` or `flatMap { }` carries that task as a dependency; " +
                 "use files(Callable { task.get().classpath }) or provider { }):\n  " + bad.distinct().joinToString("\n  "),
         )
+    }
+}
+
+// ── Baseline profiles ───────────────────────────────────────────────────────────────────────────────────────────────
+//
+// A baseline profile is a build product, never a committed file: CI generates it (benchmarks/android-app, .github/workflows/baseline-profile.yaml)
+// and puts it into the AARs it stages (scripts/BaselineProfileApply.java); a release without one fails (scripts/BaselineProfileClassesCheck.java).
+// The modules that carry one are named in ONE place: benchmarks/android-app/baseline-profile-modules.txt.
+//
+// A local build packages a profile only when `-PbaselineProfileBundle=<dir>` names a directory laid out as the generation leaves it
+// (<dir>/<artifactId>/baseline-prof.txt, benchmarks/android-app/build/baseline-profile/bundle); without it the AARs carry none, and the
+// build says so in one line.
+run {
+    val modules =
+        file("benchmarks/android-app/baseline-profile-modules.txt")
+            .readLines()
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .associate { line -> line.trim().split(Regex("\\s+")).let { it[0] to it[1] } }
+    val bundle = providers.gradleProperty("baselineProfileBundle").orNull?.let { file(it) }
+    allprojects {
+        val artifact = modules[path] ?: return@allprojects
+        if (bundle == null) return@allprojects
+        pluginManager.withPlugin("com.android.library") {
+            (extensions.getByName("android") as com.android.build.api.dsl.LibraryExtension)
+                .sourceSets
+                .getByName("main")
+                .baselineProfiles
+                .srcDir(bundle.resolve(artifact))
+        }
+    }
+    if (bundle == null) {
+        gradle.taskGraph.whenReady {
+            val packs = allTasks.filter { task -> task.project.path in modules && task.name == "bundleReleaseAar" }
+            if (packs.isNotEmpty()) {
+                logger.lifecycle(
+                    "baseline profile: none in this build's AARs (CI generates one before a release; -PbaselineProfileBundle=<dir> adds a generated one)",
+                )
+            }
+        }
     }
 }

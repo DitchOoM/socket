@@ -2393,7 +2393,7 @@ public class CoreDefaultsCheck {
     static {
         SEAMS.put("QuicheApi", "");
         SEAMS.put("LoopClock", "time");
-        SEAMS.put("DatagramBatchIo", "udp");
+        SEAMS.put("EndpointLinks", "udp");
         SEAMS.put("SetupLaneProof", "ready");
         SEAMS.put("LoopWork", "sched");
         SEAMS.put("ConnWork", "conn");
@@ -2464,6 +2464,8 @@ public class CoreDefaultsCheck {
         // LowestOwnId, OwnIdRoom (OwnIdFacts.kt): quiche's own-id facts.
         "Carrying", "NotCarrying", "Open", "Full",
         // SleepPlan, WakeCause, WriteInterest, SelectedKeys (:io-loop): the shared loop's answers.
+        // PeerFamily (:io).
+        "V4", "V6",
         "Await", "Skip", "Readable", "Writable", "Woken", "Deadline", "None", "Wanted", "Alone", "ByConsumer", "BySet");
 
     /** `when` over an open platform type (Throwable, IOException) may keep its `else`. */

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -7,22 +8,27 @@ import com.ditchoom.quic.quiche.core.observe.CallerCounts
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.GateState
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.DatagramFault
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.Offer
 import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendFault
 import com.ditchoom.quic.quiche.core.udp.SendRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketErrors
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.quic.quiche.core.udp.Whose
+
+/** What a refused receive was: one the socket or its datagrams have a name for, or one nobody knows, on a socket that lives. */
+internal enum class ReadFault { Told, Unnamed }
 
 /**
  * The any-thread face of a socket. Every send and receive failure goes through [SocketErrors] here, so a refusal
- * means one thing on every path: a full socket waits, a datagram's own error drops that datagram, and a socket's
- * end moves its health to Dead once and hands the loop one preallocated [died] work.
+ * means one thing on every path: a full socket waits, a datagram's own error drops that datagram, an error for an earlier
+ * one has it offered once more, and a socket's end moves its health to Dead once and hands the loop one preallocated [died] work.
  *
  * Threads other than the loop send in place from a lane of their own ([takeLane], [sendInPlace]); when the socket
  * is full the lane goes to the loop, which sends it from [flushWaiting]. A connection's datagrams leave in the order it
@@ -36,7 +42,7 @@ import com.ditchoom.quic.quiche.core.udp.UdpError
  * pass or turn, never before its datagram was written: the clock is not read again for it.
  */
 internal class SendPort(
-    private val io: DatagramBatchIo,
+    private val io: EndpointLinks,
     private val port: LoopPort<LoopWork, ConnEnd>,
     private val lanes: CallerLanes,
     private val died: LoopWork,
@@ -46,7 +52,7 @@ internal class SendPort(
     /** What the loss of this socket is to what it carries. */
     private val onLoss: OnSocketLoss = OnSocketLoss.Ends,
 ) {
-    private val errors = SocketErrors()
+    private val errors = SocketErrors(io::probe)
     private val health = HealthCell()
     private val room = SendGateCell()
 
@@ -217,16 +223,18 @@ internal class SendPort(
     /** Whether lanes handed to the loop, taken by it or on their way, still hold datagrams for the socket. */
     fun hasWaiting(): Boolean = owed.ahead() == LanesAhead.Waiting
 
-    /** Loop thread: a receive failed with [error]. */
-    fun receiveFailed(error: UdpError): SocketHealth {
+    /** Loop thread: a receive was refused for [refusal]. */
+    fun receiveFailed(refusal: DatagramRefusal): ReadFault {
         loopCounts.receiveFailed()
         val on = health.view()
-        when (val fault = errors.classify(error, probeOf(error))) {
-            is SendFault.Socket -> die(on, fault.fault)
-            is SendFault.Full -> Unit
-            is SendFault.Datagram -> heard(fault)
+        return when (val fault = errors.classify(refusal)) {
+            is SendFault.Socket -> ReadFault.Told.also { die(on, fault.fault) }
+            is SendFault.Full, is SendFault.Replaced -> ReadFault.Told
+            is SendFault.Datagram -> {
+                heard(fault)
+                if (fault.why == DatagramFault.Unnamed && on is SocketHealth.Live) ReadFault.Unnamed else ReadFault.Told
+            }
         }
-        return health.view()
     }
 
     /** A datagram's fault, heard on a send or a receive: port unreachable is the network's hint that this address is closed. */
@@ -256,46 +264,65 @@ internal class SendPort(
         while (batch.pending > 0) {
             val before = batch.pending
             val on = health.view()
-            when (val result = io.send(batch)) {
-                is SendBatchResult.AllTaken -> {
+            when (val sent = io.send(batch)) {
+                is BatchSent.All -> {
                     room.handedOff(batch, before, flight, now)
                     tally.sent(who, before)
                     batch.took(before)
                 }
-                is SendBatchResult.Partial -> {
-                    room.handedOff(batch, result.taken, flight, now)
-                    flight.handOff(
-                        maxOf(now, batch.writtenOf(result.taken)),
-                        outcomeOf(result.why),
-                        batch.lengthOf(result.taken),
-                        batch.tagOf(result.taken),
-                        batch.writtenOf(result.taken),
-                    )
-                    tally.sent(who, result.taken)
-                    batch.took(result.taken)
-                    if (who == Who.Loop) loopCounts.refused()
-                    when (val fault = errors.classify(result.why, probeOf(result.why))) {
-                        is SendFault.Full -> {
-                            if (room.close() == GateMove.Moved) flight.sendGate(now, GateState.Full, batch.pending)
-                            return Flushed.Full
-                        }
-                        is SendFault.Datagram -> {
-                            tally.refused(who, fault.refusal)
-                            heard(fault)
-                            if (goneFor(fault)) die(on, SocketFault.Closed)
-                            batch.took(1)
-                        }
-                        is SendFault.Socket -> {
-                            // What was for the dead socket is dropped; a second socket's probes behind it still leave.
-                            die(on, fault.fault)
-                            batch.took(1)
-                            end = Flushed.Dead
-                        }
-                    }
-                }
+                is BatchSent.UpTo -> end = refused(batch, sent.taken, errors.classify(sent.why), end, on, who, flight, now)
+                is BatchSent.Replaced -> end = refused(batch, sent.taken, SendFault.Replaced, end, on, who, flight, now)
             }
+            if (end == Flushed.Full) return end
         }
         return end
+    }
+
+    /** The network took [taken] datagrams of [batch] and refused the next, which [fault] says; what the batch has come to, [so] far. */
+    private fun refused(
+        batch: SendBatch,
+        taken: Int,
+        fault: SendFault,
+        so: Flushed,
+        on: SocketHealth,
+        who: Who,
+        flight: FlightRing,
+        now: Long,
+    ): Flushed {
+        room.handedOff(batch, taken, flight, now)
+        flight.handOff(
+            maxOf(now, batch.writtenOf(taken)),
+            outcomeOf(fault),
+            batch.lengthOf(taken),
+            batch.tagOf(taken),
+            batch.writtenOf(taken),
+        )
+        tally.sent(who, taken)
+        batch.took(taken)
+        if (who == Who.Loop) loopCounts.refused()
+        return when (fault) {
+            is SendFault.Full, is SendFault.Replaced -> {
+                if (room.close() == GateMove.Moved) flight.sendGate(now, GateState.Full, batch.pending)
+                Flushed.Full
+            }
+            is SendFault.Datagram -> {
+                heard(fault)
+                if (fault.whose == Whose.AnEarlierOne && batch.offer() == Offer.First) {
+                    batch.offerAgain()
+                    return so
+                }
+                tally.refused(who, fault.refusal)
+                if (goneFor(fault)) die(on, SocketFault.Closed)
+                batch.took(1)
+                so
+            }
+            is SendFault.Socket -> {
+                // What was for the dead socket is dropped; a second socket's probes behind it still leave.
+                die(on, fault.fault)
+                batch.took(1)
+                Flushed.Dead
+            }
+        }
     }
 
     private fun laneBack() = lastOut(gate.back())
@@ -308,8 +335,6 @@ internal class SendPort(
             LaneBack.ThisThreadCloses -> io.close()
         }
     }
-
-    private fun probeOf(error: UdpError): SocketProbe = if (error is UdpError.Unnamed) io.probe() else SocketProbe.Open
 
     /** Loop thread: the carrying socket failed for good, as [fault] says, by another sign than a send or a receive. */
     fun failed(fault: SocketFault) = die(health.view(), fault)

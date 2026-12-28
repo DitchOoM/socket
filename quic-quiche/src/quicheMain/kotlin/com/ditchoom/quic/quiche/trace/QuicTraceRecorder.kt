@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.trace
 
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.describe
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
 import com.ditchoom.quic.quiche.core.edge.CrashSite
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -66,7 +66,7 @@ import kotlin.time.TimeMark
  *             | "OP" SP stage SP operation SP id SP stream SP detail SP value
  *                                                                       ; observation: one stage of a
  *                                                                       ;   caller's operation (core)
- * path       := "-" | family ":" port ":" hi-hex ":" lo-hex             ; PathKey
+ * path       := "-" | family ":" port ":" hi-hex ":" lo-hex             ; PeerKey
  * netstate   := "Unknown" | "Offline" | "LinkLocal" SP netid | "Routable" SP netid SP internet
  * internet   := "Unobserved" | "Confirmed" | "Pending" | "Limited" | "Blocked:CaptivePortal" | "Blocked:Suspended"
  * mechanism  := "PlatformSignalled" | "Static" | "Unknown" | "Polled(" nanos ")"
@@ -102,7 +102,7 @@ internal class QuicTraceRecorder(
     }
 
     /** Where a connection to [peer] records its datagrams. */
-    fun datagrams(peer: PathKey): DatagramTrace = sink.datagrams(peer)
+    fun datagrams(peer: PeerKey): DatagramTrace = sink.datagrams(peer)
 
     /**
      * Record a connection's phase change (STATE). [TraceEvent.State.name] is the phase's

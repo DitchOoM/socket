@@ -8,6 +8,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.BatchCall
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.PlatformDomain
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.PinnedRadioUnavailable
@@ -19,8 +20,7 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.quicBufferFactory
 import com.ditchoom.quic.quiche.CoreLoopThreadRefused
-import com.ditchoom.quic.quiche.LinkSlabFailed
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.SocketMemoryFailed
 import com.ditchoom.quic.quiche.SocketNotOpened
 import com.ditchoom.quic.quiche.answered
 import com.ditchoom.quic.quiche.asThisDeviceSays
@@ -191,7 +191,7 @@ open class FirstSocketRefusedTests {
     fun whatASocketNeedsAndDoesNotGetIsAnsweredToo() =
         recordedBlocking<Unit> {
             val why = IllegalStateException("planted")
-            for (missing in listOf(CoreLoopThreadRefused(why), LinkSlabFailed(why))) {
+            for (missing in listOf(CoreLoopThreadRefused(why), SocketMemoryFailed(why))) {
                 assertIs<QuicConnectionEnd.Network.SocketFailed>(endOf { throw missing }, "$missing")
                 assertIs<QuicServe.Failed>(servedOrWhyNot { throw missing }, "$missing")
             }
@@ -217,8 +217,8 @@ open class FirstSocketRefusedTests {
 
     private companion object {
         val PORT = Port(9)
-        val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
-        val PEER = PathKey(family = 4, port = 9, hi = 0L, lo = 0x7F000001L)
+        val ANY = PeerKey.v4(0, 0L)
+        val PEER = PeerKey.v4(9, 0x7F000001L)
         val options =
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))

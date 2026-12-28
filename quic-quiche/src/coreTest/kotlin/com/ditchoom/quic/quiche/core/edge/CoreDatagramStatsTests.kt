@@ -17,9 +17,9 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
@@ -60,13 +60,13 @@ class CoreDatagramStatsTests {
     }
 
     private class WithholdingAcks(
-        private val real: DatagramBatchIo,
+        private val real: EndpointLinks,
         private val acks: AtomicReference<Acks>,
-    ) : DatagramBatchIo by real {
-        override fun send(batch: SendBatch): SendBatchResult =
+    ) : EndpointLinks by real {
+        override fun send(batch: SendBatch): BatchSent =
             when (acks.load()) {
                 Acks.Flowing -> real.send(batch)
-                Acks.Withheld -> SendBatchResult.AllTaken
+                Acks.Withheld -> BatchSent.All
             }
     }
 

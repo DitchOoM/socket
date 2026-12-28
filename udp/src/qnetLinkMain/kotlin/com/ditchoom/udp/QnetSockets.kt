@@ -257,22 +257,11 @@ private fun ByteCount.capped(): Int = inWholeBytes.coerceAtMost(Int.MAX_VALUE.to
 internal fun networkHandleOf(binding: NetworkBinding): Long = if (binding is NetworkBinding.Handle) binding.value else 0L
 
 /**
- * This engine's one socket and no second beside it, except a re-open of the first on the same address. [reopen] is the loop's:
+ * This engine's one socket, opened again on the same address. [reopen] is the loop's:
  * with the descriptor out of its poller, because the new socket binds the same port.
  */
 internal class QnetLinkPaths(
     private val link: QnetDatagramLink,
 ) : LinkPaths {
-    override fun openBeside(
-        local: PeerKey,
-        binding: NetworkBinding,
-    ): Beside = Beside.Unsupported
-
-    override fun settleBeside(): Beside = Beside.Unsupported
-
-    override fun promote() = Unit
-
     override fun reopen(): Reopened = link.reopen()
-
-    override fun closeSecond() = Unit
 }

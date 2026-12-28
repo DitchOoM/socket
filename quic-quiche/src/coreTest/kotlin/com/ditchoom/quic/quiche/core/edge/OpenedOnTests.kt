@@ -7,7 +7,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.asLinkAddress
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -63,10 +63,10 @@ class OpenedOnTests {
             "::1",
             "::ffff:127.0.0.1",
         )) {
-            assertEquals(PeerReach.ThisHost, reachOf(pathKeyOf(host, 443)), host)
+            assertEquals(PeerReach.ThisHost, reachOf(peerKeyOf(host, 443)), host)
         }
         for (host in listOf("192.0.2.1", "128.0.0.1", "::2", "2001:db8::1", "fe80::1", "::ffff:192.0.2.1")) {
-            assertEquals(PeerReach.OverANetwork, reachOf(pathKeyOf(host, 443)), host)
+            assertEquals(PeerReach.OverANetwork, reachOf(peerKeyOf(host, 443)), host)
         }
     }
 
@@ -76,7 +76,7 @@ class OpenedOnTests {
         spokeBetween: Long = 0L,
         reach: PeerReach = PeerReach.OverANetwork,
     ): NetworkId =
-        openedOn(reach, FirstPin.Default, Heard(before, 3L), Heard(after, 3L + spokeBetween), pathKeyOf(HERE, 50_000)).networkOrNone()
+        openedOn(reach, FirstPin.Default, Heard(before, 3L), Heard(after, 3L + spokeBetween), peerKeyOf(HERE, 50_000)).networkOrNone()
 
     private companion object {
         const val HERE = "192.0.2.10"

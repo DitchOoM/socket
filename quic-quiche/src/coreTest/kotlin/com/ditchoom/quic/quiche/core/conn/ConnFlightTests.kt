@@ -3,8 +3,8 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.GateState
 import com.ditchoom.quic.quiche.core.observe.HandOffOutcome
@@ -30,7 +30,7 @@ import kotlin.time.Duration.Companion.nanoseconds
 
 /** The flight recorder writes the trace grammar the existing tools read, from records taken without allocating. */
 class ConnFlightTests {
-    private val peer = PathKey(4, 443, 0L, 0x7F000001L)
+    private val peer = PeerKey.v4(443, 0x7F000001L)
 
     private fun datagram(vararg bytes: Int) =
         nativeBytes(bytes.size).also { memory ->

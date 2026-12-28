@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheSendInfo
@@ -29,7 +29,7 @@ class EgressTests {
     private val q = QuicheConnRef(api, QuicheConn(1L))
     private val path = stubClientPaths(q)
     private val flight =
-        ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, StillClock)
+        ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PeerKey.v4(1, 1L), TraceCapture.Off, 0L, StillClock)
 
     @Test
     fun aWriteTakesWhatQuicheHasAndRecordsEachDatagramThenThePass() {
@@ -79,7 +79,7 @@ class EgressTests {
                 override fun sendInfoAtNanos(info: QuicheSendInfo): Long = 1_000 + HOLD
             }
         val capture = TraceCapture.On(QuicTraceRecorder(LateTraceSink(), Clocks.System.marks.markNow()))
-        val traced = ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PathKey(4, 1, 0L, 1L), capture, 0L, StillClock)
+        val traced = ConnFlight(FlightSize(16), FlightArena(nativeBytes(8192)), PeerKey.v4(1, 1L), capture, 0L, StillClock)
         val out = SendBatch(nativeBytes(2 * 1500), BatchLimits(2, 1500))
         this.api.connSendQueue.addAll(listOf(100))
         val q = QuicheConnRef(api, QuicheConn(1L))

@@ -8,12 +8,10 @@ import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
-import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.KeepStart
 import com.ditchoom.trace.LoopRead
@@ -55,7 +53,7 @@ class StoppedLoopIsNotHeldTests {
                 name = NAME,
                 poller = AlwaysWoken,
                 clock = VirtualClock(),
-                receive = ReceiveBatch(FixedPool(1) { ReceiveBuffer(it, nativeBytes(1500)) }, BatchLimits(1, 1500)),
+                receive = ReceiveBatch(nativeBytes(1500), BatchLimits(1, 1500)),
                 freeOnStop = { },
             )
         loop.close(Runnable { })

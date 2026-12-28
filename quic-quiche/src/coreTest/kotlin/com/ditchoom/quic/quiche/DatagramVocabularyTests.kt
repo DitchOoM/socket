@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.tuning.UdpBatching
 import kotlin.test.Test
@@ -12,24 +11,25 @@ import kotlin.test.assertTrue
 import com.ditchoom.udp.UdpBatching as EngineBatching
 
 class DatagramVocabularyTests {
+    /** A key read back from its version, port and words (a trace, quiche's readers) is the key they were taken from. */
     @Test
-    fun aPathKeyRoundTripsThroughThePeerKey() {
-        for (key in listOf(
-            PathKey(family = 4, port = 443, hi = 0L, lo = 0x7F000001L),
-            PathKey(family = 6, port = 4433, hi = 0x20010db800000000L, lo = 1L),
-            PathKey(family = 0, port = 0, hi = 0L, lo = 0L),
-        )) {
-            assertEquals(key, key.toPeerKey().toPathKey())
+    fun aKeyIsReadBackFromItsVersionAndWords() {
+        for (key in listOf(PeerKey.v4(443, 0x7F000001L), PeerKey.v6(4433, 0x20010db800000000L, 1L), PeerKey.Unknown)) {
+            assertEquals(key, peerKeyOf(key.version, key.port, key.hi, key.lo))
         }
     }
 
+    /** One peer is one key, whichever way its address was written: a dual-stack socket's mapped form is the IPv4 key. */
     @Test
-    fun theFamilyAndBitsSurviveTheMapping() {
-        val v4 = PathKey(family = 4, port = 9, hi = 0L, lo = 5L).toPeerKey()
-        assertEquals(PeerFamily.V4, v4.family)
-        assertEquals(PeerKey.v4(9, 5L), v4)
-        assertEquals(PeerKey.v6(9, 3L, 5L), PathKey(family = 6, port = 9, hi = 3L, lo = 5L).toPeerKey())
-        assertSame(PeerKey.Unknown, PathKey(family = 0, port = 0, hi = 0L, lo = 0L).toPeerKey())
+    fun aMappedAddressIsTheIpv4Key() {
+        assertEquals(PeerKey.v4(9, 0x7F000001L), peerKeyOf(6, 9, 0L, (0xFFFFL shl 32) or 0x7F000001L))
+    }
+
+    @Test
+    fun anotherPortKeepsTheAddressAndItsInterface() {
+        assertEquals(PeerKey.v6(9, 3L, 5L, 7), PeerKey.v6(443, 3L, 5L, 7).withPort(9))
+        assertEquals(PeerKey.v4(9, 5L), PeerKey.v4(443, 5L).withPort(9))
+        assertSame(PeerKey.Unknown, PeerKey.Unknown.withPort(9))
     }
 
     @Test

@@ -1,8 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,14 +24,14 @@ class InitialBacklogTests {
 
     private val datagram = nativeBytes(1500)
 
-    private fun from(n: Int) = PathKey(4, 1000 + n, 0L, 0x7F000001L)
+    private fun from(n: Int) = PeerKey.v4(1000 + n, 0x7F000001L)
 
     /** The eight-byte id whose bytes are [n]'s. */
     private fun cid(n: Long) = CidRead().apply { set(n, 0L, 0L, 8) }
 
     private fun InitialBacklog.holdNumbered(n: Int): Held {
         datagram.putInt(0, n)
-        return hold(cid(n.toLong()), datagram, 1200, from(n), ArrivedOn.Unreported, SocketTicket.FIRST)
+        return hold(cid(n.toLong()), datagram, 1200, from(n), PeerKey.Unknown, SocketTicket.FIRST)
     }
 
     private fun InitialBacklog.dropChecked(n: Int) {
@@ -89,16 +88,16 @@ class InitialBacklogTests {
         val backlog = InitialBacklog(capacity = 8, CountingChunks())
         assertEquals(
             Held.Full,
-            backlog.hold(cid(0), nativeBytes(2048), InitialBacklog.SLOT_BYTES + 1, from(0), ArrivedOn.Unreported, SocketTicket.FIRST),
+            backlog.hold(cid(0), nativeBytes(2048), InitialBacklog.SLOT_BYTES + 1, from(0), PeerKey.Unknown, SocketTicket.FIRST),
         )
     }
 
     @Test
     fun eachHeldInitialKeepsTheSocketItArrivedOn() {
         val backlog = InitialBacklog(capacity = 8, CountingChunks())
-        val on = SocketTicket.of(index = 5, generation = 3)
-        backlog.hold(cid(0), datagram, 1200, from(0), ArrivedOn.Unreported, SocketTicket.FIRST)
-        backlog.hold(cid(1), datagram, 1200, from(1), ArrivedOn.Unreported, on)
+        val on = SocketTicket(5)
+        backlog.hold(cid(0), datagram, 1200, from(0), PeerKey.Unknown, SocketTicket.FIRST)
+        backlog.hold(cid(1), datagram, 1200, from(1), PeerKey.Unknown, on)
         assertEquals(SocketTicket.FIRST, backlog.oldestOn())
         backlog.dropOldest()
         assertEquals(on, backlog.oldestOn())
@@ -107,9 +106,9 @@ class InitialBacklogTests {
     @Test
     fun aHeldInitialIsKnownByItsIdAndItsSenderWhicheverSocketItArrivedOn() {
         val backlog = InitialBacklog(capacity = 8, CountingChunks())
-        backlog.hold(cid(7), datagram, 1200, from(0), ArrivedOn.Unreported, SocketTicket.FIRST)
-        backlog.hold(cid(7), datagram, 1200, from(0), ArrivedOn.Unreported, SocketTicket.of(index = 5, generation = 3))
-        backlog.hold(cid(7), datagram, 1200, from(1), ArrivedOn.Unreported, SocketTicket.FIRST)
+        backlog.hold(cid(7), datagram, 1200, from(0), PeerKey.Unknown, SocketTicket.FIRST)
+        backlog.hold(cid(7), datagram, 1200, from(0), PeerKey.Unknown, SocketTicket(5))
+        backlog.hold(cid(7), datagram, 1200, from(1), PeerKey.Unknown, SocketTicket.FIRST)
         assertEquals(2, backlog.heldOf(cid(7), from(0)), "the same id from the same address, on either socket")
         assertEquals(1, backlog.heldOf(cid(7), from(1)), "the same id from another address is another client's")
         assertEquals(0, backlog.heldOf(cid(8), from(0)), "another id from the same address is another connection's")
@@ -135,14 +134,14 @@ class InitialBacklogTests {
         val backlog = InitialBacklog(capacity = 8, CountingChunks())
         repeat(2) {
             backlog.holdNumbered(0)
-            backlog.hold(cid(7), datagram, 1200, from(1), ArrivedOn.Unreported, SocketTicket.FIRST)
-            backlog.hold(cid(7), datagram, 1200, from(2), ArrivedOn.Unreported, SocketTicket.FIRST)
+            backlog.hold(cid(7), datagram, 1200, from(1), PeerKey.Unknown, SocketTicket.FIRST)
+            backlog.hold(cid(7), datagram, 1200, from(2), PeerKey.Unknown, SocketTicket.FIRST)
             backlog.withdraw(cid(7), from(1))
             backlog.withdraw(cid(7), from(1))
             assertEquals(3, backlog.size)
             assertEquals(0, backlog.heldOf(cid(7), from(1)))
             assertEquals(1, backlog.heldOf(cid(7), from(2)), "another client's of the same id waits on")
-            backlog.hold(cid(7), datagram, 1200, from(1), ArrivedOn.Unreported, SocketTicket.FIRST)
+            backlog.hold(cid(7), datagram, 1200, from(1), PeerKey.Unknown, SocketTicket.FIRST)
             assertEquals(1, backlog.heldOf(cid(7), from(1)), "one held after it is judged for itself")
             val turns = List(4) { backlog.oldestStanding().also { backlog.dropOldest() } }
             assertEquals(listOf(Standing.Waiting, Standing.Withdrawn, Standing.Waiting, Standing.Waiting), turns)

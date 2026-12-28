@@ -2,6 +2,10 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
+import com.ditchoom.io.datagram.truncated
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.SleepPlan
 import com.ditchoom.leakkit.leakedMemory
@@ -11,7 +15,6 @@ import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
@@ -23,28 +26,25 @@ import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.LoopLife
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.core.testing.put
+import com.ditchoom.quic.quiche.core.testing.refusedRead
 import com.ditchoom.quic.quiche.core.testing.testBindFailure
 import com.ditchoom.quic.quiche.core.testing.testIoFailure
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
-import com.ditchoom.quic.quiche.core.udp.BatchCapability
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.quiche.currentThreadId
 import com.ditchoom.quic.quiche.replay.conditions.LOCALHOST
 import com.ditchoom.quic.quiche.replay.conditions.ReplayClient
@@ -54,6 +54,7 @@ import com.ditchoom.quic.quiche.setThreadVirtualTimeNanos
 import com.ditchoom.quic.quiche.tape.OverlapCheckQuicheApi
 import com.ditchoom.quic.quiche.tape.TapeBook
 import com.ditchoom.quic.quiche.tape.TapeSeat
+import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -94,7 +95,7 @@ internal fun VirtualPair.rehome(network: NetworkId = REHOME_NETWORK) =
  * on what the client sends from the address it has arrives from [appearsAs], and what the server sends there is lost with nobody told.
  * What the server still sends to the client's own address arrives.
  */
-internal fun VirtualPair.translateOneWay(appearsAs: PathKey) {
+internal fun VirtualPair.translateOneWay(appearsAs: PeerKey) {
     val real = clientAddress()
     val before = natSees
     natSees = { key -> before(key).let { if (it == real) appearsAs else it } }
@@ -164,7 +165,7 @@ internal class VirtualPair private constructor(
     private class Arrived(
         val bytes: ByteArray,
         val port: Int,
-        val from: PathKey,
+        val from: PeerKey,
     )
 
     /** Every datagram either end sent, in order, the lost ones included. */
@@ -173,7 +174,7 @@ internal class VirtualPair private constructor(
     /** One datagram at the server's socket: from [address] when it arrived, or to [address] when the server sent it. */
     class Hop(
         val at: Long,
-        val address: PathKey,
+        val address: PeerKey,
         val bytes: ByteArray,
     ) {
         val size: Int get() = bytes.size
@@ -186,7 +187,7 @@ internal class VirtualPair private constructor(
     val repliedTo = ArrayList<Hop>()
 
     /** Client addresses the network holds no binding for: what the server sends there is lost, as at a NAT's unmapped port. */
-    val unbound = HashSet<PathKey>()
+    val unbound = HashSet<PeerKey>()
 
     /**
      * What a peer that means to break the protocol does to a datagram [End] sends, before the link carries it: the bytes
@@ -292,16 +293,16 @@ internal class VirtualPair private constructor(
         private set
 
     /** Where each of them was asked to bind. */
-    val bindsAsked = ArrayList<PathKey>()
+    val bindsAsked = ArrayList<PeerKey>()
 
     /** What an open of a second socket is refused with, one after another, before any opens again ([refuseOpens] refuses alike for ever). */
     val openAnswers = ArrayDeque<Beside>()
 
     /** The client sockets that failed for good, by the error every later call on them gives. */
-    private val dead = HashMap<SocketTicket, UdpError>()
+    private val dead = HashMap<SocketTicket, DatagramRefusal>()
 
     /** The socket that carries the client fails for good with [error], as the system says it once the socket's network is gone. */
-    fun carryingDies(error: UdpError) {
+    fun carryingDies(error: DatagramRefusal) {
         dead[carrying] = error
     }
 
@@ -320,7 +321,7 @@ internal class VirtualPair private constructor(
     }
 
     /** The second socket the client has open fails for good with [error]. */
-    fun secondDies(error: UdpError) {
+    fun secondDies(error: DatagramRefusal) {
         dead[secondTicket()] = error
     }
 
@@ -328,7 +329,7 @@ internal class VirtualPair private constructor(
     fun secondTicket(): SocketTicket = second?.ticket ?: throw AssertionError("no second socket")
 
     /** The addresses the client's next second sockets bind to, as on another interface; its own address when empty. */
-    val moveHosts = ArrayDeque<PathKey>()
+    val moveHosts = ArrayDeque<PeerKey>()
 
     private var moveNetworks = 0L
 
@@ -343,7 +344,7 @@ internal class VirtualPair private constructor(
 
     /** The client's second socket, while its loop holds one beside the carrying one. */
     private class Second(
-        val key: PathKey,
+        val key: PeerKey,
         val ticket: SocketTicket,
     )
 
@@ -397,7 +398,7 @@ internal class VirtualPair private constructor(
         private set
 
     /** What the left socket's next read fails with, once: the error an io reports for it, whether or not it is final. */
-    var leftFault: UdpError? = null
+    var leftFault: DatagramRefusal? = null
 
     /** How many datagrams were lost because the left socket was [leftDeaf]. */
     var lostToDeafLeft = 0
@@ -452,7 +453,7 @@ internal class VirtualPair private constructor(
     var defaultDark = false
 
     /** Client addresses, their ports 0, whose sockets carry nothing: the interface of a network that is up and dead. */
-    val darkHosts = HashSet<PathKey>()
+    val darkHosts = HashSet<PeerKey>()
 
     /** The size of each datagram the client sent from a socket on the default route that carried nothing. */
     val lostOnDefault = ArrayList<Int>()
@@ -464,7 +465,7 @@ internal class VirtualPair private constructor(
     var pinnedDark = false
 
     /** The address the server sees a client socket's datagrams come from: a NAT that rebinds changes it. */
-    var natSees: (PathKey) -> PathKey = { it }
+    var natSees: (PeerKey) -> PeerKey = { it }
 
     /** How many passes the pair's loops made, both ends: a bound on a long run's work. */
     var passes = 0L
@@ -474,13 +475,13 @@ internal class VirtualPair private constructor(
     var refusePins = false
 
     /** The address a pinned second socket binds to, as the standby link's interface: the pair's own until a test names one. */
-    var pinnedHost: PathKey = PathKey(family = 4, port = 0, hi = 0L, lo = 0x7F000003L)
+    var pinnedHost: PeerKey = PeerKey.v4(0, 0x7F000003L)
 
     /** The address an unpinned second socket binds to when a test names one: the default route's interface. */
-    var unpinnedHost: PathKey? = null
+    var unpinnedHost: PeerKey? = null
 
     /** Where an unpinned second socket asked to bind to an address leaves from, told the port it gets; none where the bind is refused. Null leaves it to [unpinnedHost]. */
-    var boundAt: ((PathKey, Int) -> PathKey?)? = null
+    var boundAt: ((PeerKey, Int) -> PeerKey?)? = null
 
     /** The pin of each second socket the client's loop asked for, in order. */
     val pins = ArrayList<SocketPin>()
@@ -527,7 +528,7 @@ internal class VirtualPair private constructor(
     fun clientScidsLeft(): Long = api.connScidsLeft(clientConn)
 
     /** The address the server sees the client's datagrams come from now. */
-    fun clientAddress(): PathKey = natSees(clientKey)
+    fun clientAddress(): PeerKey = natSees(clientKey)
 
     /** The port the client's socket is bound to now. */
     fun clientPort(): Int = clientKey.port
@@ -536,8 +537,8 @@ internal class VirtualPair private constructor(
         private set
     lateinit var client: ReplayClient
         private set
-    private lateinit var serverKey: PathKey
-    private lateinit var clientKey: PathKey
+    private lateinit var serverKey: PeerKey
+    private lateinit var clientKey: PeerKey
     private var nextPort = 0
 
     /** Virtual nanoseconds since the pair started. */
@@ -757,11 +758,9 @@ internal class VirtualPair private constructor(
     /** One end's socket on the link. */
     private inner class Socket(
         private val end: End,
-    ) : DatagramBatchIo {
-        override val capability: BatchCapability = BatchCapability.OneByOne
-
-        override fun send(batch: SendBatch): SendBatchResult {
-            if (end == End.Client && clientSocketFull) return SendBatchResult.Partial(0, UdpError.WouldBlock)
+    ) : EndpointLinks {
+        override fun send(batch: SendBatch): BatchSent {
+            if (end == End.Client && clientSocketFull) return BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock)
             for (n in 0 until batch.pending) {
                 // A second socket that has no room drops what it was given, as every io drops a second socket's refusal.
                 if (end == End.Client && secondSocketFull && second?.ticket == batch.socketOf(n)) continue
@@ -770,7 +769,7 @@ internal class VirtualPair private constructor(
                 // A second socket's refusal is dropped, as every io drops it; the carrying one's is told.
                 if (died != null) {
                     if (batch.socketOf(n) == carrying) {
-                        return SendBatchResult.Partial(n, died)
+                        return BatchSent.UpTo(n, died)
                     } else {
                         continue
                     }
@@ -811,7 +810,7 @@ internal class VirtualPair private constructor(
                         }
                     }
                 val pinned = port in pinnedPorts
-                val host = source.copy(port = 0)
+                val host = source.withPort(0)
                 if (port in deadClientPorts || (defaultDark && !pinned) || (pinnedDark && pinned) || host in darkHosts) {
                     if (end == End.Client && !pinned) lostOnDefault += bytes.size
                     continue
@@ -819,24 +818,30 @@ internal class VirtualPair private constructor(
                 if (!pinned && defaultLoss > 0.0 && lossDraws.nextDouble() < defaultLoss) continue
                 link.carry(end, bytes, port, source, extra = if (pinned) Duration.ZERO else defaultSlower)
             }
-            return SendBatchResult.AllTaken
+            return BatchSent.All
         }
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult =
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult =
             when {
                 end == End.Server -> receiveOn(into, ANY_PORT)
-                throwing?.ticket == carrying -> thrownRead()
-                else -> dead[carrying]?.let { ReceiveBatchResult.Failed(it) } ?: receiveOn(into, clientKey.port)
+                ticket != carrying -> receiveBeside(into)
+                throwing?.ticket == carrying -> thrownRead(into)
+                else -> dead[carrying]?.let { refusedRead(it) } ?: receiveOn(into, clientKey.port)
             }
 
-        private fun thrownRead(): ReceiveBatchResult {
+        private fun thrownRead(into: ReceiveBatch): ReceiveResult {
             val now = checkNotNull(throwing)
             if (now.saidBacklog) throw testIoFailure("the read failed")
             now.saidBacklog = true
-            return ReceiveBatchResult.GotWithBacklog
+            into.truncated(serverKey)
+            return ReceiveResult.Backlog(0)
         }
 
-        override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
+        /** What waits for the socket beside the carrying one: a move's, or the one a landed move left. */
+        private fun receiveBeside(into: ReceiveBatch): ReceiveResult =
             when (val now = second) {
                 null -> receiveLeft(into)
                 else ->
@@ -844,39 +849,34 @@ internal class VirtualPair private constructor(
                         SecondReads.Normally -> receiveOn(into, now.key.port)
                         SecondReads.FailAfterARead ->
                             when (receiveOn(into, now.key.port)) {
-                                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotLast -> {
+                                is ReceiveResult.Got -> {
                                     secondReads = SecondReads.Normally
-                                    ReceiveBatchResult.Failed(UdpError.PortUnreachable)
+                                    refusedRead(DatagramRefusal.PeerRefusal.Unreachable.Port)
                                 }
-                                else -> ReceiveBatchResult.Nothing
+                                else -> ReceiveResult.Empty
                             }
-                        SecondReads.Dead -> ReceiveBatchResult.Failed(UdpError.SocketClosed)
+                        SecondReads.Dead -> refusedRead(DatagramRefusal.LinkRefusal.Closed)
                     }
             }
 
         /** What waits for the socket a landed move left, while the client drains it. */
-        private fun receiveLeft(into: ReceiveBatch): ReceiveBatchResult {
-            val held = left ?: return ReceiveBatchResult.Nothing
+        private fun receiveLeft(into: ReceiveBatch): ReceiveResult {
+            val held = left ?: return ReceiveResult.Empty
             leftFault?.let {
                 leftFault = null
-                return ReceiveBatchResult.Failed(it)
+                return refusedRead(it)
             }
             if (floodLeft && leftFlooded < FLOOD_CAP) {
-                while (true) {
-                    val buffer = into.take()
-                    if (buffer !is ReceiveBuffer) break
-                    for (i in 0 until FLOOD_BYTES) buffer.bytes.putByte(i, 0)
-                    into.received(buffer, FLOOD_BYTES, serverKey, ArrivedOn.Unreported)
-                    leftFlooded++
-                }
-                return ReceiveBatchResult.Got
+                repeat(into.capacity) { slot -> into.put(slot, ByteArray(FLOOD_BYTES), serverKey) }
+                leftFlooded += into.capacity
+                return ReceiveResult.Got(into.capacity)
             }
             val got = receiveOn(into, held.key.port)
-            if (got is ReceiveBatchResult.Got || got is ReceiveBatchResult.GotLast) leftReads += into.count
+            if (got is ReceiveResult.Got) leftReads += into.count
             return got
         }
 
-        override fun settleBeside(): Beside =
+        override fun settle(ticket: SocketTicket): Beside =
             when {
                 making != null -> made()
                 opensStayInTheMaking -> Beside.Arriving
@@ -896,23 +896,18 @@ internal class VirtualPair private constructor(
         private fun receiveOn(
             into: ReceiveBatch,
             port: Int,
-        ): ReceiveBatchResult {
+        ): ReceiveResult {
             val queue = waiting.getValue(end)
             var got = 0
             val iterator = queue.iterator()
             while (iterator.hasNext()) {
                 val arrived = iterator.next()
                 if (end == End.Client && arrived.port != port) continue
-                val buffer = into.take()
-                if (buffer !is ReceiveBuffer) break
+                if (got == into.capacity) break
                 iterator.remove()
-                val bytes = arrived.bytes
-                for (i in bytes.indices) buffer.bytes.putByte(i, bytes[i])
-                val from = if (end == End.Client) serverKey else arrived.from
-                into.received(buffer, bytes.size, from, ArrivedOn.Unreported)
-                got++
+                into.put(got++, arrived.bytes, if (end == End.Client) serverKey else arrived.from)
             }
-            return if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
+            return if (got > 0) ReceiveResult.Got(got) else ReceiveResult.Empty
         }
 
         override fun probe(): SocketProbe = if (end == End.Client && carrying in dead) SocketProbe.Closed else SocketProbe.Open
@@ -921,9 +916,9 @@ internal class VirtualPair private constructor(
          * The client's second socket opens on the next port, or on the port a test queued ([movePorts]): the server sees
          * its datagrams come from there.
          */
-        override fun openBeside(
-            bind: PathKey,
+        override fun open(
             ticket: SocketTicket,
+            bind: PeerKey,
             pin: SocketPin,
         ): Beside {
             pins += pin
@@ -939,7 +934,7 @@ internal class VirtualPair private constructor(
         }
 
         /** Where the last second socket was asked to bind. */
-        private fun asked(): PathKey = bindsAsked.last()
+        private fun asked(): PeerKey = bindsAsked.last()
 
         /** The client's second socket is open, or refused as the test says. */
         private fun opened(
@@ -958,7 +953,7 @@ internal class VirtualPair private constructor(
                         bound == null -> unpinnedHost ?: clientKey
                         else -> bound(asked(), port) ?: return Beside.Refused(Thrown(testBindFailure("Can't assign requested address")))
                     }
-            val key = host.copy(port = port)
+            val key = host.withPort(port)
             nextPort = key.port
             // A second opened while one is still open would be a third socket.
             clientSockets = if (second == null && left == null) 2 else 3
@@ -968,7 +963,7 @@ internal class VirtualPair private constructor(
             return Beside.Opened(key)
         }
 
-        override fun promote() {
+        override fun carry(ticket: SocketTicket) {
             val now = second ?: return
             left = Second(clientKey, carrying)
             promotedAt = now()
@@ -980,7 +975,7 @@ internal class VirtualPair private constructor(
             clientSockets = 2
         }
 
-        override fun closeSecond() {
+        override fun close(ticket: SocketTicket) {
             making = null
             if (second == null && left != null) {
                 left = null
@@ -1097,7 +1092,7 @@ internal class VirtualPair private constructor(
                             serverConfig(pair.clocks()),
                             ceiling,
                         )
-                    pair.serverKey = pathKeyOf(LOCALHOST, pair.server.port)
+                    pair.serverKey = peerKeyOf(LOCALHOST, pair.server.port)
                     pair.client =
                         replayClient(
                             clientApi(pair.CountingClientApi(api)),
@@ -1220,10 +1215,10 @@ internal class VirtualPair private constructor(
      * moves take. The port the host's stack gave the socket is a draw, and it may give the next client the port the last one left: one a
      * test had declared dead ([deadClientPorts]).
      */
-    private fun freshAddress(bound: PathKey): PathKey {
+    private fun freshAddress(bound: PeerKey): PeerKey {
         val port = FIRST_CLIENT_PORT + clients++ * PORTS_PER_CLIENT
         check(port + PORTS_PER_CLIENT <= PORTS) { "the pair has no port left for client number $clients" }
-        return bound.copy(port = port)
+        return bound.withPort(port)
     }
 
     /** The server's loop runs its stop now, as a restart's first half does; the pair stops it again at its end. */
@@ -1247,7 +1242,7 @@ internal class VirtualPair private constructor(
                 platformTlsConfig(),
                 ServerConfig(clocks = clocks()),
             )
-        serverKey = pathKeyOf(LOCALHOST, server.port)
+        serverKey = peerKeyOf(LOCALHOST, server.port)
     }
 
     /** Tickets this pair's clients keep and offer: the pair's own, so none from another test's server on a reused port. */

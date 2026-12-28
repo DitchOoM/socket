@@ -8,7 +8,7 @@ package com.ditchoom.quic.quiche.tape
 internal object TapeDump {
     fun render(data: TapeData): String =
         buildString {
-            append("tape of the core's calls on QuicheApi, DatagramBatchIo and LoopClock (one line per call)\n")
+            append("tape of the core's calls on QuicheApi, EndpointLinks and LoopClock (one line per call)\n")
             for ((k, v) in data.header) {
                 append("# ")
                     .append(k)
@@ -123,8 +123,8 @@ internal object TapeDump {
             "QuichePeerClose" -> if (at(0) == 0L) "the peer has not closed" else "the peer closed, code ${at(1)}"
             "ProbeOutcome", "MigrateOutcome" -> if (at(0) == 0L) "accepted, id sequence ${at(1)}" else "rejected, code ${at(1)}"
             "QuicConnStats?", "QuicPathStats?", "PeerTransportParams" -> "${w.size - 1} fields"
-            "SendBatchResult" -> if (at(0) == 0L) "every datagram taken" else "${at(0) - 1} taken, the rest refused"
-            "ReceiveBatchResult+count" -> {
+            "BatchSent" -> if (at(0) == 0L) "every datagram taken" else "${at(0) - 1} taken, the rest refused"
+            "ReceiveResult+count" -> {
                 val kind =
                     listOf(
                         "got",

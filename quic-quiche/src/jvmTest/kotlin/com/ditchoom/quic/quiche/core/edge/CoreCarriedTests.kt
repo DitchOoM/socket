@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -12,10 +13,9 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.replay.conditions.LOCALHOST
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -237,7 +237,7 @@ class CoreCarriedTests {
                     monitor.heardSoFar(),
                     scope.coroutineContext.minusKey(Job),
                     pair.feedTimer,
-                ) { host -> InetSocketAddress(host, 0).toPathKey() }
+                ) { host -> InetSocketAddress(host, 0).toPeerKey() }
         }
 
         fun stop() = job.cancel()
@@ -273,10 +273,10 @@ class CoreCarriedTests {
         val CELLULAR = NetworkId.Link(NetworkKind.Cellular, 2L)
         val CELLULAR_AGAIN = NetworkId.Link(NetworkKind.Cellular, 9L)
         val FROM_HOME = RouteSource.Resolved(LOCALHOST)
-        val HOME_KEY: PathKey = InetSocketAddress(LOCALHOST, 0).toPathKey()
+        val HOME_KEY: PeerKey = InetSocketAddress(LOCALHOST, 0).toPeerKey()
         const val OTHER = "127.0.0.2"
         val FROM_OTHER = RouteSource.Resolved(OTHER)
-        val OTHER_KEY: PathKey = InetSocketAddress(OTHER, 0).toPathKey()
-        val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+        val OTHER_KEY: PeerKey = InetSocketAddress(OTHER, 0).toPeerKey()
+        val ANY = PeerKey.v4(0, 0L)
     }
 }

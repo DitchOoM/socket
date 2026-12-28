@@ -23,7 +23,7 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.trace.NetworkObservations
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
@@ -131,12 +131,12 @@ class CoreConnectSetupFailureTests {
             rigs.add(this)
         }
 
-        suspend fun connectFailsTwice(wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it }) {
+        suspend fun connectFailsTwice(wrapIo: (EndpointLinks) -> EndpointLinks = { it }) {
             repeat(ATTEMPTS) { connectFails(wrapIo) }
         }
 
         /** Connects to a peer that never answers, through [wrapIo], and requires the injected failure. */
-        private suspend fun connectFails(wrapIo: (DatagramBatchIo) -> DatagramBatchIo) {
+        private suspend fun connectFails(wrapIo: (EndpointLinks) -> EndpointLinks) {
             DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
                 val capture =
                     QuicTraceCapture

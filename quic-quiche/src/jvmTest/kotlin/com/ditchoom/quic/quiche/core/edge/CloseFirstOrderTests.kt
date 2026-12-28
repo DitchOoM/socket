@@ -13,9 +13,9 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.Dispatchers
@@ -122,16 +122,16 @@ private class WriteCountingApi(
  * is never counted as one.
  */
 private class HandCountingIo(
-    private val real: DatagramBatchIo,
+    private val real: EndpointLinks,
     private val api: WriteCountingApi,
-) : DatagramBatchIo by real {
+) : EndpointLinks by real {
     val afterEnd = AtomicInteger()
     val order = ConcurrentLinkedQueue<String>()
     private val conn = AtomicReference<Conn>()
 
     fun watch(watched: Conn) = conn.set(watched)
 
-    override fun send(batch: SendBatch): SendBatchResult {
+    override fun send(batch: SendBatch): BatchSent {
         val before = batch.pending
         if (before == 0) return real.send(batch)
         val over = conn.get()?.life() is Life.Over
@@ -139,8 +139,9 @@ private class HandCountingIo(
         val result = real.send(batch)
         val taken =
             when (result) {
-                is SendBatchResult.AllTaken -> before
-                is SendBatchResult.Partial -> result.taken
+                is BatchSent.All -> before
+                is BatchSent.UpTo -> result.taken
+                is BatchSent.Replaced -> result.taken
             }
         if (over && unsent > 0) afterEnd.incrementAndGet()
         api.handed.addAndGet(minOf(taken, maxOf(unsent, 0)))

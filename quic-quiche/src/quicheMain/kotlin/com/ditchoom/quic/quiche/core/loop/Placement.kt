@@ -14,6 +14,11 @@ internal sealed interface Placement {
     /** The factory makes memory a JDK socket cannot read into. */
     data object NotJdkMemory : Placement
 
+    /** The factory refused memory the loop starts with, with what it threw; what it had given is given back. */
+    class MemoryRefused(
+        val thrown: Thrown,
+    ) : Placement
+
     /** The native stack could not open the loop's poller. */
     class PollerRefused(
         val refusal: SocketRefusal,

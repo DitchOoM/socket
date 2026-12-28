@@ -3,10 +3,11 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.sha256Into
+import com.ditchoom.quic.quiche.version
 import com.ditchoom.sansio.SystemEntropy
 
 /** What [AddressTokens.check] concluded about the token an Initial carried. */
@@ -70,7 +71,7 @@ internal class AddressTokens(
         original: CidRead,
         newCid0: Long,
         newCid1: Long,
-        peer: PathKey,
+        peer: PeerKey,
     ): Int {
         out.resetForWrite()
         out.writeByte(RETRY)
@@ -86,7 +87,7 @@ internal class AddressTokens(
     fun mintFuture(
         out: PlatformBuffer,
         nowNanos: Long,
-        peer: PathKey,
+        peer: PeerKey,
     ): Int {
         out.resetForWrite()
         out.writeByte(FUTURE)
@@ -106,7 +107,7 @@ internal class AddressTokens(
         length: Int,
         nowNanos: Long,
         dcid: CidRead,
-        peer: PathKey,
+        peer: PeerKey,
     ): TokenCheck =
         when (if (length > 0) token[0] else NONE) {
             RETRY -> checkRetry(token, length, nowNanos, dcid, peer)
@@ -125,7 +126,7 @@ internal class AddressTokens(
         length: Int,
         nowNanos: Long,
         dcid: CidRead,
-        peer: PathKey,
+        peer: PeerKey,
     ): TokenCheck {
         if (length < RETRY_FIXED || dcid.length != QUIC_ISSUED_CONN_ID_LEN) return TokenCheck.Malformed
         val originalLength = token[KIND_BYTES + EXPIRY_BYTES].toInt() and 0xFF
@@ -141,7 +142,7 @@ internal class AddressTokens(
         token: PlatformBuffer,
         length: Int,
         nowNanos: Long,
-        peer: PathKey,
+        peer: PeerKey,
     ): TokenCheck {
         if (length != FUTURE_BYTES) return TokenCheck.Unproven
         authenticate(token, FUTURE_PREFIX, 0L, 0L, peer.hi, peer.lo, addressWord(peer, port = 0))
@@ -177,9 +178,9 @@ internal class AddressTokens(
     ): Boolean = ((token.getLong(prefix) xor tag.getLong(0)) or (token.getLong(prefix + WORD) xor tag.getLong(WORD))) == 0L
 
     private fun addressWord(
-        peer: PathKey,
+        peer: PeerKey,
         port: Int,
-    ): Long = (peer.family.toLong() shl PORT_BITS) or port.toLong()
+    ): Long = (peer.version.toLong() shl PORT_BITS) or port.toLong()
 
     /** Leaves HMAC-SHA256 of [message]'s first [prefix] bytes and the five words after it in [tag]. */
     private fun authenticate(

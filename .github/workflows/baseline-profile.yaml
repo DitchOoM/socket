@@ -1,25 +1,70 @@
 name: Baseline profile
 
-# Regenerates the baseline profiles the Android AARs ship (src/androidMain/baselineProfiles/ in :socket,
-# and :quic-quiche), on a Gradle-managed emulator, and measures
-# what the profile buys on first requests (FirstRequestBenchmark: CompilationMode.None vs the profile).
-# Manual: run it after a change that moves the connect/read/write hot paths, then commit the profiles
-# from the artifact. The numbers are an emulator's, a signal and not a result.
+# The Android baseline profile is a build product: this workflow generates it in CI before anything is published, and the AARs that are staged
+# and published carry it. No file of it is committed (.gitignore names them), and no one starts a job by hand to refresh it.
+#
+# Called by review.yaml (a full run), alpha.yaml (the dry run) and merged.yaml (the release on main); also startable by hand, which generates
+# and uploads the bundle and stages nothing.
+#
+#   generate  The benchmark app's workload (TCP and QUIC, an app's file calls, HTTPS over HTTP/1.1, HTTP/2 and HTTP/3 with a small JSON-like
+#             body each way) runs on a Gradle-managed emulator, the profile is recorded and split by module (scripts/baseline-profile.sh).
+#             The bundle is the artifact `baseline-profile`: <artifactId>/baseline-prof.txt for each module of
+#             benchmarks/android-app/baseline-profile-modules.txt, a manifest with the SHA-256 of each, and STATUS.
+#   stage     Starts with the run and waits for the two things it needs: the Linux publish job's Maven repository (`maven-local-linux`: the AARs
+#             built WITHOUT a profile, as before) and the bundle. It puts each profile into its AAR as AGP does, and rewrites the module
+#             metadata's size and hashes (scripts/BaselineProfileApply.java); only baseline-prof.txt differs from the AAR that was built. The
+#             changed files are the artifact `maven-local-profile`, which the jobs that stage and publish lay over `maven-local-merged`
+#             (alpha.yaml `stage`, publish-to-central.yaml) and check with scripts/BaselineProfileClassesCheck.java before anything is signed.
+#
+# WHY THE AARs ARE NOT BUILT WITH IT. The profile needs an emulator (about 20 to 30 minutes after its inputs); the AARs are an input of
+# validate and of every consumer job that follows it, and the full run ends at about 46 minutes. A build that waited for the profile would put
+# the emulator in front of publish (13 minutes), validate and the consumers: past the end of the run. So the AARs are built as always, in
+# parallel with the generation, and the profile goes into them in this step of its own, which only the jobs that stage or publish wait for.
+#
+# WHEN THE EMULATOR DOES NOT COME UP. The SDK download and every Gradle fetch retry as in the other emulator jobs; a managed device that did not
+# boot is made again, up to three attempts, and only when the log says the emulator (not the workload) failed (scripts/baseline-profile.sh).
+# Then:
+#   - a release (alpha.yaml, merged.yaml: `require: true`): the job is RED. Nothing is staged, nothing is published, no one can release without a profile.
+#   - a full CI run (review.yaml, `require: false`): the job is green with a warning and the run summary says that no profile was made; nothing
+#     downstream of it exists in that run.
+#   - a workload or profile that is wrong (a failed step of the app's workload, a module with no rule, a compile error) is red in both: never
+#     retried, never excused.
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: "The run's version (compute-ci-version.yaml or compute-version.yaml). Pins every Gradle call here."
+        required: true
+        type: string
+      require:
+        description: "A release: an emulator that does not come up fails the run instead of going without a profile."
+        required: true
+        type: boolean
+      stage:
+        description: "Also put the profile into the AARs of this run's Maven repository (maven-local-linux) and check them."
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
+  actions: read
 
 env:
-  ORG_GRADLE_PROJECT_version: "0.0.0-baseline-profile"
+  ORG_GRADLE_PROJECT_version: ${{ inputs.version || '0.0.0-baseline-profile' }}
+  # The profile is of the Android code: no Linux or Apple native target is built, and the emulator is x86_64.
   ORG_GRADLE_PROJECT_linuxTargets: "false"
+  ORG_GRADLE_PROJECT_quicheAndroidAbis: x86_64
 
 jobs:
   generate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
+    name: "Baseline profile (emulator)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      status: ${{ steps.generate.outputs.status }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -27,45 +72,228 @@ jobs:
       - uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
+
+      - name: Restore Gradle wrapper distribution
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.gradle/wrapper
+          key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
+
+      # Restore-only: native-deps-freshness.yaml's `cache-warm` and build-linux.yaml's `natives` write it (see android_integration.yaml).
+      - name: Restore Gradle dependency cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.gradle/caches
+          key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-linux-
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      # The x86_64 Android natives the emulator loads: the same cache entry android_integration.yaml's `natives` job writes, keyed on the
+      # quiche inputs alone, so a run whose natives did not change takes them from it and builds nothing.
+      - name: Install Rust
+        id: rust
+        uses: ./.github/actions/rust-toolchain
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
+      - name: Compute Android quiche native cache key
+        id: qkey_android
+        uses: ./.github/actions/quiche-native-key
+        with:
+          rust: "true"
+      - name: Restore quiche Android x86_64 natives
+        id: android_natives
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: quic-quiche/src/androidMain/jniLibs/x86_64
+          key: quiche-android-x86_64-v1-${{ steps.qkey_android.outputs.digest }}
+      - name: Restore cargo-ndk
+        id: cargo_ndk
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cargo/bin/cargo-ndk
+          key: cargo-ndk-4.1.2-rustc-${{ steps.rust.outputs.version }}-${{ runner.os }}
       - name: Install libclang
+        if: steps.android_natives.outputs.cache-hit != 'true'
         uses: ./.github/actions/apt-install-cached
         with:
           purpose: "baseline profile: libclang for boring-sys bindgen"
           packages: libclang-dev
-      - uses: ./.github/actions/rust-toolchain
-      - run: |
-          rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
-          cargo install cargo-ndk --version 4.1.2 --locked
-      - name: Install the pinned Android NDK
-        uses: ./.github/actions/android-ndk
-
-      # 30 + 20: under the job's 75 with the setup and the upload, so a hang ends in its step with the results still to upload.
-      - name: Generate and distribute the profiles
-        timeout-minutes: 30
+      - name: Install cargo-ndk and the x86_64 Android Rust target
+        if: steps.android_natives.outputs.cache-hit != 'true'
         run: |
-          ./gradlew :benchmark-android-app:generateReleaseBaselineProfile :benchmark-android-app:distributeBaselineProfile \
-            -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --no-configuration-cache
+          rustup target add x86_64-linux-android
+          if [ "${{ steps.cargo_ndk.outputs.cache-hit }}" != "true" ]; then
+            cargo install cargo-ndk --version 4.1.2 --locked
+          fi
+      - name: Use the cached Android natives
+        if: steps.android_natives.outputs.cache-hit == 'true'
+        run: echo "ORG_GRADLE_PROJECT_quicheAndroidNativesPrebuilt=true" >> "$GITHUB_ENV"
+      - name: Build Android QUIC native libs (x86_64, via Gradle)
+        if: steps.android_natives.outputs.cache-hit != 'true'
+        run: .github/scripts/gradle-retry.sh :quic-quiche:buildAndroidJniX86_64 --no-configuration-cache
+      - name: Build Android qnet native lib (x86_64, via Gradle)
+        run: .github/scripts/gradle-retry.sh :udp-natives:buildAndroidQnetX86_64 --no-configuration-cache
+      - name: Save quiche Android x86_64 natives
+        if: ${{ steps.android_natives.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: quic-quiche/src/androidMain/jniLibs/x86_64
+          key: quiche-android-x86_64-v1-${{ steps.qkey_android.outputs.digest }}
+      - name: Save cargo-ndk
+        if: ${{ steps.cargo_ndk.outputs.cache-hit != 'true' && steps.android_natives.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cargo/bin/cargo-ndk
+          key: cargo-ndk-4.1.2-rustc-${{ steps.rust.outputs.version }}-${{ runner.os }}
 
-      - name: Measure first requests with and without the profile
-        timeout-minutes: 20
+      # Exit 0: the bundle is in baseline-profile-bundle. Exit 3: the emulator did not come up (NONE.txt says why; the bundle holds a note
+      # and no profile). Anything else is red here, and the artifact is not uploaded: the stage job sees the producer end without it.
+      # 35 minutes: under the job's 60 with its setup and uploads, so a hang ends in this step with the evidence still to upload.
+      - name: Generate and split the profile
+        id: generate
+        timeout-minutes: 35
+        env:
+          # The natives are built (or cached) above: the emulator job only checks that they are there.
+          BASELINE_PROFILE_GRADLE_ARGS: "-PqnetAndroidNativesPrebuilt=true"
+          REQUIRE: ${{ inputs.require }}
         run: |
-          ./gradlew :benchmark-baselineprofile:pixel6Api34BenchmarkReleaseAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.ditchoom.benchmark.baselineprofile.FirstRequestBenchmark \
-            -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --no-configuration-cache
+          set +e
+          bash scripts/baseline-profile.sh generate baseline-profile-bundle
+          rc=$?
+          set -e
+          if [ "$rc" -eq 3 ]; then
+            echo "status=none" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Baseline profile: none was made"
+              cat baseline-profile-bundle/NONE.txt
+              echo
+              if [ "$REQUIRE" = "true" ]; then echo "This is a release: the job fails, and nothing is staged or published."; else echo "This is a CI run, not a release: no profile exists in this run, and nothing in it needs one."; fi
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [ "$rc" -eq 0 ] || exit "$rc"
+          echo "status=generated" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Baseline profile"
+            echo '```'
+            cat baseline-profile-bundle/manifest.tsv
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload profiles and results
-        if: ${{ always() }}
+      - name: Upload the bundle
+        if: ${{ steps.generate.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: baseline-profile
+          path: baseline-profile-bundle
+          retention-days: 5
+          if-no-files-found: error
+
+      # What the emulator showed, kept when the run is red or the emulator never came up.
+      - name: Upload the evidence
+        if: ${{ !cancelled() && steps.generate.outcome != 'skipped' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: baseline-profile-evidence
           path: |
             benchmarks/android-app/src/release/generated/baselineProfiles/**
-            src/androidMain/baselineProfiles/**
-            quic-quiche/src/androidMain/baselineProfiles/**
             benchmarks/baselineprofile/build/outputs/**
-          retention-days: 30
+            benchmarks/baselineprofile/build/reports/**
+            quic-quiche/build/quiche-build-logs/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # A release without a profile is red HERE, after the evidence is kept.
+      - name: A release does not go without a profile
+        if: ${{ inputs.require && steps.generate.outputs.status == 'none' }}
+        run: |
+          echo "::error title=No baseline profile::$(cat baseline-profile-bundle/NONE.txt). A release carries a profile: run the release again when the emulator comes up."
+          exit 1
+
+  stage:
+    name: "Baseline profile into the AARs"
+    if: ${{ inputs.stage }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions
+            .github/scripts/await-artifact.sh
+            .github/scripts/artifact-download-retry.sh
+            scripts/BaselineProfileApply.java
+            scripts/BaselineProfileClassesCheck.java
+            benchmarks/android-app/baseline-profile-modules.txt
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup-jdk
+        with:
+          java-version: '25'
+
+      # The AARs as the build made them, without a profile: the Linux publish job's repository, available long before the profile is.
+      - uses: ./.github/actions/await-artifact
+        with:
+          name: maven-local-linux
+          producer: "Publish Linux targets to Maven Local"
+          timeout-minutes: "60"
+          github-token: ${{ github.token }}
+      - name: Download the Linux repository
+        uses: ./.github/actions/download-artifact-retry
+        with:
+          name: maven-local-linux
+          path: /tmp/linux-repo/com/ditchoom
+          github-token: ${{ github.token }}
+
+      - uses: ./.github/actions/await-artifact
+        with:
+          name: baseline-profile
+          producer: "Baseline profile (emulator)"
+          timeout-minutes: "70"
+          github-token: ${{ github.token }}
+      - name: Download the profile
+        uses: ./.github/actions/download-artifact-retry
+        with:
+          name: baseline-profile
+          path: /tmp/baseline-profile
+          github-token: ${{ github.token }}
+
+      - name: Is there a profile
+        id: bundle
+        env:
+          REQUIRE: ${{ inputs.require }}
+        run: |
+          status="$(cat /tmp/baseline-profile/STATUS)"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          if [ "$status" != generated ]; then
+            echo "::warning title=No baseline profile in this run::$(cat /tmp/baseline-profile/NONE.txt)"
+            [ "$REQUIRE" != "true" ] || { echo "::error::a release carries a profile"; exit 1; }
+          fi
+
+      - name: Put each profile into its AAR
+        if: ${{ steps.bundle.outputs.status == 'generated' }}
+        run: |
+          set -euo pipefail
+          java scripts/BaselineProfileApply.java --repo /tmp/linux-repo --bundle /tmp/baseline-profile \
+            --modules benchmarks/android-app/baseline-profile-modules.txt --delta /tmp/profile-delta
+      - name: Every module that carries a profile carries one that names its own classes
+        if: ${{ steps.bundle.outputs.status == 'generated' }}
+        run: java scripts/BaselineProfileClassesCheck.java --repo /tmp/linux-repo --modules benchmarks/android-app/baseline-profile-modules.txt
+
+      - name: Upload the changed files
+        if: ${{ steps.bundle.outputs.status == 'generated' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: maven-local-profile
+          path: /tmp/profile-delta
+          retention-days: 1
+          if-no-files-found: error

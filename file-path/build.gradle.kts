@@ -105,11 +105,6 @@ android {
         .getByName("main")
         .manifest
         .srcFile("src/androidMain/AndroidManifest.xml")
-    (this as com.android.build.api.dsl.LibraryExtension)
-        .sourceSets
-        .getByName("main")
-        .baselineProfiles
-        .srcDir("src/androidMain/baselineProfiles")
     defaultConfig {
         minSdk = 28
     }

@@ -4,9 +4,9 @@ import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UnresolvedRouteSourceException
@@ -20,10 +20,10 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.SocketView
 import com.ditchoom.quic.quiche.core.testing.nativeStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
-import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.link.jdkLinks
 import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.quiche.loadQuicheApi
@@ -56,9 +56,9 @@ class CoreRouteSourceBindTests {
     /** Counts the sockets a connect opened: each opened socket's io passes through it once. */
     private class Opened {
         var count = 0
-        var last: DatagramBatchIo = FakeIo()
+        var last: EndpointLinks = FakeIo()
 
-        fun wrap(io: DatagramBatchIo): DatagramBatchIo =
+        fun wrap(io: EndpointLinks): EndpointLinks =
             io.also {
                 count++
                 last = it
@@ -103,8 +103,8 @@ class CoreRouteSourceBindTests {
                 val client = connect(server.port, opened) { RouteSource.Resolved(LOOPBACK).also { asked++ } }
                 assertEquals(1, asked, "the route was asked once")
                 assertEquals(1, opened.count)
-                val bound = assertIs<PathKey>(SocketView.of(opened.last).local())
-                assertEquals(InetSocketAddress(LOOPBACK, bound.port).toPathKey(), bound, "the socket is bound to the route's source")
+                val bound = assertIs<PeerKey>(SocketView.of(opened.last).local())
+                assertEquals(InetSocketAddress(LOOPBACK, bound.port).toPeerKey(), bound, "the socket is bound to the route's source")
                 val payload = Random(1).nextBytes(ECHO_BYTES)
                 assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
                 client.connection.close(QuicError.NoError)
@@ -167,8 +167,8 @@ class CoreRouteSourceBindTests {
 
     private fun neverLosesADraw(io: LoopIo) =
         recordedBlocking {
-            val bind = InetSocketAddress(LOOPBACK, 0).toPathKey()
-            val peer = SocketPeer.Connected(InetSocketAddress(LOOPBACK, UNUSED_PORT).toPathKey())
+            val bind = InetSocketAddress(LOOPBACK, 0).toPeerKey()
+            val peer = SocketPeer.Connected(InetSocketAddress(LOOPBACK, UNUSED_PORT).toPeerKey())
             val held = ArrayList<StackSocket>(HELD)
             try {
                 repeat(HELD) { held += openClientLink(io, bind, peer, SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default) }

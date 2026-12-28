@@ -1,10 +1,11 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.DropReason
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.Collected
 import com.ditchoom.quic.quiche.core.conn.LingerView
 import com.ditchoom.quic.quiche.core.life.CloseChoice
@@ -13,7 +14,6 @@ import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.Room
@@ -85,7 +85,7 @@ internal class Demux(
         on: SocketTicket,
     ) {
         arrival = on
-        for (i in 0 until batch.count) routeOne(batch.bufferAt(i).bytes, batch.lengthAt(i), batch.fromAt(i), batch.toAt(i), out, at)
+        for (i in 0 until batch.count) routeOne(batch.bytesAt(i), batch.lengthAt(i), batch.fromAt(i), batch.toAt(i), out, at)
     }
 
     /** Starts a chunk of the held Initials, oldest first; [Admitted.More] when the loop should read and come back. */
@@ -217,8 +217,8 @@ internal class Demux(
     private fun routeOne(
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         out: SendBatch,
         at: Nanos,
     ) {
@@ -243,8 +243,8 @@ internal class Demux(
     private fun routeUnrouted(
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         out: SendBatch,
         at: Nanos,
     ) {
@@ -263,7 +263,7 @@ internal class Demux(
     private inline fun deliver(
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
+        from: PeerKey,
         at: Nanos,
         unrouted: () -> Unit,
     ) = when (val route = table.find(header.cid)) {
@@ -275,7 +275,7 @@ internal class Demux(
         peer: ServerPeer,
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
+        from: PeerKey,
         at: Nanos,
     ) {
         counts.routedOne()
@@ -288,8 +288,8 @@ internal class Demux(
     private fun start(
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         out: SendBatch,
         at: Nanos,
         id: ServerId,
@@ -346,7 +346,7 @@ internal class Demux(
      */
     private fun claim(
         how: Admit,
-        from: PathKey,
+        from: PeerKey,
     ): Claim {
         when (how) {
             is Admit.Fresh, is Admit.Proven -> return Claim.Granted
@@ -383,8 +383,8 @@ internal class Demux(
         id: ServerId,
         datagram: NativeBytes,
         length: Int,
-        from: PathKey,
-        to: ArrivedOn,
+        from: PeerKey,
+        to: PeerKey,
         at: Nanos,
     ) {
         when (mode) {
@@ -429,13 +429,13 @@ internal class Demux(
     fun handshakesInProgress(): Long = admission.handshakesInProgress()
 
     /** Unfinished handshakes [from]'s address holds. */
-    fun holdsFrom(from: PathKey): Int = holds(from)
+    fun holdsFrom(from: PeerKey): Int = holds(from)
 
     /**
      * The unfinished handshakes the address [from] holds: an IPv4 address, an IPv6 /64. Established connections are not
      * counted. Read only while busy, once per Initial that would start a connection.
      */
-    private fun holds(from: PathKey): Int {
+    private fun holds(from: PeerKey): Int {
         var count = 0
         for (i in peers.indices) {
             val peer = peers[i]
@@ -445,9 +445,9 @@ internal class Demux(
     }
 
     private fun sameAddress(
-        a: PathKey,
-        b: PathKey,
-    ): Boolean = a.family == b.family && a.hi == b.hi && (a.family == 6 || a.lo == b.lo)
+        a: PeerKey,
+        b: PeerKey,
+    ): Boolean = a.family == b.family && a.hi == b.hi && (a.family == PeerFamily.V6 || a.lo == b.lo)
 
     /** [peer] ended: its routes go, and its memory is released once nobody is inside it. */
     private fun unroute(peer: ServerPeer) {

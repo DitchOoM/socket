@@ -7,12 +7,12 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.read
@@ -257,6 +257,6 @@ class CoreMovedPathSizeVirtualTests {
         const val SMALL = 100
 
         val datagrams = coreTestOptions.sizedBy(DatagramSize.Probed).withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default))
-        val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+        val ANY = PeerKey.v4(0, 0L)
     }
 }

@@ -5,7 +5,7 @@ package com.ditchoom.quic.quiche.tape
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.core.edge.TurnOrder
 import com.ditchoom.quic.quiche.core.testing.ClockTap
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 
@@ -52,7 +52,7 @@ internal sealed interface TapeSeat {
     ) : TapeSeat
 
     /** [io] as the api of this seat uses it: itself, or told to its tape. */
-    fun io(io: DatagramBatchIo): DatagramBatchIo =
+    fun io(io: EndpointLinks): EndpointLinks =
         when (this) {
             None -> io
             is Told -> TapedDatagramIo(io, sink)

@@ -42,6 +42,6 @@ com.ditchoom.quic.quiche.core.loop.QuicLoopOnSpinPollerContractTests
 
 # found by the checker once it followed AllocationWindows (they read the counters through it and were running under jvmTest)
 com.ditchoom.quic.quiche.core.edge.LoopCallbackTests
-com.ditchoom.quic.quiche.core.udp.LinkBatchIoSlabTests
+com.ditchoom.quic.quiche.core.udp.HeldLinksRecordsTests
 com.ditchoom.io.AllocationWindowsTest
 com.ditchoom.quic.quiche.core.conn.TracedDatagramCostTests

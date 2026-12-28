@@ -11,7 +11,7 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -174,8 +174,8 @@ class CoreCloseReleaseTests {
 
     /** A socket whose close closes it and then throws, as a JDK channel's may. */
     private class CloseThrows(
-        private val inner: DatagramBatchIo,
-    ) : DatagramBatchIo by inner {
+        private val inner: EndpointLinks,
+    ) : EndpointLinks by inner {
         override fun close(): SocketClosed {
             inner.close()
             throw IllegalStateException("planted in a socket's close")

@@ -1,17 +1,18 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.TEST_NETWORK
+import com.ditchoom.quic.quiche.core.testing.besideReadable
+import com.ditchoom.quic.quiche.core.testing.refusedRead
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,7 +34,7 @@ class CarriageTableTests {
         OpenBeside(Repeat.Replaces),
         Promote(Repeat.NoMore),
         PromoteStale(Repeat.NoMore),
-        CloseSecond(Repeat.NoMore),
+        CloseBeside(Repeat.NoMore),
         CloseStale(Repeat.NoMore),
         Rehome(Repeat.Replaces),
         RehomeCarryingGone(Repeat.Replaces),
@@ -77,7 +78,7 @@ class CarriageTableTests {
                     if (state ==
                         State.Dead
                     ) {
-                        rig.endpoint.ioThrew(Thrown(IOException("carrying socket gone")), Via.Carrying, rig.loop.poller, rig.loop)
+                        rig.endpoint.carryingThrew(Thrown(IOException("carrying socket gone")), rig.loop.poller, rig.loop)
                     }
                 }
                 State.Draining -> {
@@ -102,25 +103,20 @@ class CarriageTableTests {
                 Event.OpenBeside -> rig.loop.move(rig.endpoint, ASKED.next(), BIND, RttPrior.CONFIGURED, TEST_NETWORK)
                 Event.Promote -> rig.loop.promote(rig.endpoint, ASKED)
                 Event.PromoteStale -> rig.loop.promote(rig.endpoint, STALE)
-                Event.CloseSecond -> rig.loop.closeSecond(rig.endpoint, ASKED)
-                Event.CloseStale -> rig.loop.closeSecond(rig.endpoint, STALE)
+                Event.CloseBeside -> rig.loop.closeBeside(rig.endpoint, ASKED)
+                Event.CloseStale -> rig.loop.closeBeside(rig.endpoint, STALE)
                 Event.Rehome -> rig.rehome()
                 Event.RehomeCarryingGone -> {
                     io.probeAnswer = SocketProbe.Closed
                     rig.rehome()
                 }
                 Event.BesideLost -> {
-                    io.secondReceiveAnswer = ReceiveBatchResult.Failed(UdpError.SocketClosed)
-                    rig.endpoint.readable(Via.Probing)
+                    io.secondReceiveAnswer = refusedRead(DatagramRefusal.LinkRefusal.Closed)
+                    rig.besideReadable()
                 }
                 Event.DrainOver -> rig.endpoint.ask(BesideEvent.DrainOver(SocketTicket.FIRST), rig.loop.poller, rig.loop)
                 Event.CarryingDies ->
-                    rig.endpoint.ioThrew(
-                        Thrown(IOException("carrying socket gone")),
-                        Via.Carrying,
-                        rig.loop.poller,
-                        rig.loop,
-                    )
+                    rig.endpoint.carryingThrew(Thrown(IOException("carrying socket gone")), rig.loop.poller, rig.loop)
                 Event.Leave -> rig.conn.endWithLoop(ConnEnd.Released)
             }
             passes(passes)
@@ -150,7 +146,7 @@ class CarriageTableTests {
                     "$label: token $token's adds and removes differ: ${seen()}",
                 )
             }
-            val seated = tokens.map { rig.loop.seat(LoopSlot.Second(rig.endpoint)) }
+            val seated = tokens.map { rig.loop.seat(LoopSlot.Beside(rig.endpoint)) }
             assertEquals(tokens, seated.toSet(), "$label: a slot was kept or given back twice; seated again $seated: ${seen()}")
         }
     }
@@ -217,6 +213,16 @@ class CarriageTableTests {
         }
     }
 
+    /** A connection makes one move at a time: the socket of an earlier one, made, open or left, is closed as the next is opened. */
+    @Test
+    fun aFurtherMoveClosesTheSocketTheEarlierOneHad() {
+        for (state in listOf(State.Opening, State.Two, State.Draining)) {
+            val cell = Cell(state).apply { hand(Event.OpenBeside, passes = 1) }
+            assertEquals(listOf(ASKED, ASKED.next()), cell.io.openedAs, "$state: ${cell.seen()}")
+            assertEquals(1, cell.io.secondsClosed, "$state: the earlier socket is open beside the new one: ${cell.seen()}")
+        }
+    }
+
     /** Another network named while a second socket is open does not rename the carrying one, which is still on its own if the second goes. */
     @Test
     fun aCarryingSocketWhoseSecondIsGivenUpIsStillOnTheNetworkItWasOn() {
@@ -227,7 +233,7 @@ class CarriageTableTests {
                     .read()
                     .network
             cell.hand(Event.Rehome)
-            cell.hand(Event.CloseSecond)
+            cell.hand(Event.CloseBeside)
             val now = cell.rig.carried.read()
             assertEquals(was, now.network, "$state: the socket was given the name of a network it is not on: ${cell.seen()}")
         }
@@ -284,7 +290,7 @@ class CarriageTableTests {
         const val SETTLE = 20
         val ASKED = SocketTicket.FIRST.next()
         val STALE = SocketTicket(9)
-        val BIND = PathKey(4, 0, 0L, 0L)
-        val LOCAL = PathKey(4, 50_001, 0L, 0x7F000001L)
+        val BIND = PeerKey.v4(0, 0L)
+        val LOCAL = PeerKey.v4(50_001, 0x7F000001L)
     }
 }

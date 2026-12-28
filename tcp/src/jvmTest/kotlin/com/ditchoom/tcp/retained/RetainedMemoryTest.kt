@@ -325,15 +325,15 @@ class RetainedMemoryTest {
     ) {
         val report = System.getProperty("retained.report")?.let { File(it).also(File::mkdirs) }
         // The warm-up's own connections are closing; give the loops and the kernel the time.
-        val base = RetainedMeter.settled()
+        val base = RetainedMeter.settledLeast()
         val baseHistogram = RetainedMeter.histogram()
         open(few)
         Thread.sleep(IDLE_MS)
-        val atFew = RetainedMeter.settled()
+        val atFew = RetainedMeter.settledLeast()
         val fewHistogram = RetainedMeter.histogram()
         open(many - few)
         Thread.sleep(IDLE_MS)
-        val atMany = RetainedMeter.settled()
+        val atMany = RetainedMeter.settledLeast()
         val manyHistogram = RetainedMeter.histogram()
 
         val span = (many - few).toDouble()

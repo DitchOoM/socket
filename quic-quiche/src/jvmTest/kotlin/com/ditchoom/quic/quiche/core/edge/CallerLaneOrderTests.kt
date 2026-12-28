@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -14,10 +15,9 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -133,8 +133,8 @@ class CallerLaneOrderTests {
  * then takes everything. It counts the sends that took datagrams ahead of the lane's, and names each send in [order].
  */
 private class LaneRefusingIo(
-    private val real: DatagramBatchIo,
-) : DatagramBatchIo by real {
+    private val real: EndpointLinks,
+) : EndpointLinks by real {
     val laneRefused = CountDownLatch(1)
     val loopAtLane = CountDownLatch(1)
     val overtaking = AtomicInteger()
@@ -152,14 +152,14 @@ private class LaneRefusingIo(
         released.countDown()
     }
 
-    override fun send(batch: SendBatch): SendBatchResult {
+    override fun send(batch: SendBatch): BatchSent {
         if (batch.pending == 0) return real.send(batch)
         val onLoop = Thread.currentThread().name.startsWith(LOOP_THREAD)
         if (!onLoop && phase.compareAndSet(ARMED, LANE_WAITS)) {
             lane.set(batch)
             laneRefused.countDown()
             order.add("caller lane ${batch.lane} refused")
-            return SendBatchResult.Partial(0, UdpError.WouldBlock)
+            return BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock)
         }
         if (phase.get() != LANE_WAITS) return real.send(batch)
         if (batch !== lane.get()) {
@@ -173,11 +173,11 @@ private class LaneRefusingIo(
                 released.await(10, TimeUnit.SECONDS)
             }
             order.add("lane refused, held")
-            return SendBatchResult.Partial(0, UdpError.WouldBlock)
+            return BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock)
         }
         if (refusalsLeft.getAndDecrement() > 0) {
             order.add("lane refused")
-            return SendBatchResult.Partial(0, UdpError.WouldBlock)
+            return BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock)
         }
         phase.set(SENDING)
         order.add("lane sent")

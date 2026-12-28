@@ -1,9 +1,10 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.ReceiveResult
+import com.ditchoom.io.datagram.from
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreServe
@@ -15,9 +16,10 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -81,28 +83,20 @@ class RefusedAnswersTests {
 
     /** The server's own socket, on which what [senderPort] sent is read as from port 0, which the system does not send to. */
     private class FromPortZero(
-        private val real: DatagramBatchIo,
+        private val real: EndpointLinks,
         private val senderPort: Int,
-    ) : DatagramBatchIo by real {
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-            val result = real.receive(into)
-            val got = List(into.count) { Got(into, it) }
-            into.release()
-            for (one in got) into.receivedInPlace(one.buffer, one.length, renamed(one.from), one.to)
+    ) : EndpointLinks by real {
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            val result = real.receive(ticket, into)
+            for (i in 0 until into.count) {
+                val from = into.fromAt(i)
+                if (from.port == senderPort) into.from(i, from.withPort(0))
+            }
             return result
         }
-
-        private fun renamed(from: PathKey): PathKey = if (from.port == senderPort) PathKey(from.family, 0, from.hi, from.lo) else from
-    }
-
-    private class Got(
-        batch: ReceiveBatch,
-        index: Int,
-    ) {
-        val buffer = batch.bufferAt(index)
-        val length = batch.lengthAt(index)
-        val from = batch.fromAt(index)
-        val to = batch.toAt(index)
     }
 
     /** A long header of a version nobody speaks, as large as a client's first datagram: what a server answers with the versions it does speak. */

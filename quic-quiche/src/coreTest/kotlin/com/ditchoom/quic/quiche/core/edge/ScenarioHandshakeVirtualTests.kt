@@ -1,8 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.demux.AddressValidation
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
+import com.ditchoom.quic.quiche.core.testing.withLo
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -18,7 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 class ScenarioHandshakeVirtualTests {
     @Test
     fun aRetryTokenIsRefusedFromAnotherHostAndTheServerStaysWithinItsLimit() {
-        val seen = retried { it.copy(lo = it.lo + 9) }
+        val seen = retried { it.withLo(it.lo + 9) }
         assertFalse(seen.established, "a token minted for one host was taken from another")
         assertTrue(
             seen.sentToMoved <= 3 * seen.receivedFromMoved,
@@ -32,7 +33,7 @@ class ScenarioHandshakeVirtualTests {
         val receivedFromMoved: Int,
     )
 
-    private fun retried(change: (PathKey) -> PathKey): Seen {
+    private fun retried(change: (PeerKey) -> PeerKey): Seen {
         lateinit var seen: Seen
         VirtualPair.with(
             scenarioOptions,

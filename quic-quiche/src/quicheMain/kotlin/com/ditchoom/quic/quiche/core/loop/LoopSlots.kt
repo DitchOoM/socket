@@ -41,9 +41,10 @@ internal class LoopSlots {
     /** Each socket [ready] names may hold datagrams; [ready] names none after. */
     fun readable(ready: ReadyTokens) {
         for (i in 0 until ready.count) {
-            when (val slot = slots[ready.tokenAt(i)]) {
-                is LoopSlot.Taken -> slot.endpoint.readable(Via.Carrying)
-                is LoopSlot.Second -> slot.endpoint.readable(Via.Probing)
+            val token = ready.tokenAt(i)
+            when (val slot = slots[token]) {
+                is LoopSlot.Taken -> slot.endpoint.readable(token)
+                is LoopSlot.Beside -> slot.endpoint.readable(token)
                 is LoopSlot.Empty -> Unit
             }
         }
@@ -66,7 +67,7 @@ internal class LoopSlots {
                         }
                         Stay.Stays -> if (slot.endpoint.hasBacklog()) backlog = Backlog.Held
                     }
-                is LoopSlot.Second, is LoopSlot.Empty -> Unit
+                is LoopSlot.Beside, is LoopSlot.Empty -> Unit
             }
         }
         return backlog

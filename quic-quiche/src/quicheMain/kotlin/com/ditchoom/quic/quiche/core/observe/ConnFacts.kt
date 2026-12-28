@@ -1,12 +1,13 @@
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.LossDetected
 import com.ditchoom.quic.PathLabel
 import com.ditchoom.quic.ProbeTimeout
 import com.ditchoom.quic.Quic
 import com.ditchoom.quic.QuicName
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.version
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Level
@@ -255,7 +256,7 @@ internal inline fun ServerFacts.told(make: Disclosure.(Where.Server) -> Fact) {
 }
 
 /** A path as a fact names it: its family, its port and a short tag of its address, never the address. */
-internal fun PathKey.label(): PathLabel = pathLabel(family, port, hi, lo)
+internal fun PeerKey.label(): PathLabel = pathLabel(version, port, hi, lo)
 
 /** A path as a fact names it, from the parts of its address. */
 internal fun pathLabel(

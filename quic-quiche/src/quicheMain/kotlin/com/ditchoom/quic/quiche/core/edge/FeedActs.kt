@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
@@ -16,6 +16,7 @@ import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.hostLiteral
+import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.transport.network.DefaultRoute
 import com.ditchoom.transport.network.defaultRouteOf
 
@@ -45,7 +46,7 @@ private fun FeedTarget.probed(state: NetworkState): Boolean = state is NetworkSt
 internal suspend fun FeedTarget.returnAsked(
     judged: MonitorReading,
     routeSource: suspend () -> RouteSource,
-    bindKey: suspend (String) -> PathKey,
+    bindKey: suspend (String) -> PeerKey,
 ) {
     if (judged.state !is NetworkState.Up) return
     val now = Judged(judged, routeSource(), carried.read())
@@ -61,7 +62,7 @@ internal suspend fun FeedTarget.returnAsked(
  */
 internal suspend fun defaultRung(
     now: Judged,
-    bindKey: suspend (String) -> PathKey,
+    bindKey: suspend (String) -> PeerKey,
 ): NextRung =
     when (now.source) {
         is RouteSource.Unresolved -> NextRung.Same
@@ -91,7 +92,7 @@ private fun needOf(
     }
 
 /** The address [carried] is bound to, on a port of its own. */
-internal fun sameAddressAnyPort(carried: PathKey): PathKey = carried.copy(port = 0)
+internal fun sameAddressAnyPort(carried: PeerKey): PeerKey = carried.withPort(0)
 
 internal fun priorOf(network: NetworkId): RttPrior = RttPrior(HandshakeRule.priorOf(linkClassOf(network)))
 
@@ -109,7 +110,7 @@ internal class Judged(
 internal suspend fun FeedTarget.act(
     step: HomeStep,
     now: Judged,
-    bindKey: suspend (String) -> PathKey,
+    bindKey: suspend (String) -> PeerKey,
 ) {
     val named = now.reading.state.networkId
     val prior = RttPrior(HandshakeRule.priorOf(linkClassOf(named)))
@@ -143,8 +144,8 @@ internal fun FeedTarget.stays(now: Judged) {
 /** Asks [ask] for a socket on the address [now]'s route leaves from, on the link the monitor says carries it. */
 private suspend inline fun towardRoute(
     now: Judged,
-    bindKey: suspend (String) -> PathKey,
-    ask: (PathKey, NetworkId) -> Unit,
+    bindKey: suspend (String) -> PeerKey,
+    ask: (PeerKey, NetworkId) -> Unit,
 ) {
     val host = towardOf(now.source, now.carried)
     ask(bindKey(host), homeOf(host, now.reading.links, now.reading.state.networkId))

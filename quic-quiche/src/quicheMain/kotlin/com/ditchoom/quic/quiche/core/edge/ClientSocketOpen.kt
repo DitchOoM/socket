@@ -6,23 +6,24 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
+import com.ditchoom.quic.quiche.anyOfItsFamily
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.probing
 import com.ditchoom.quic.quiche.core.loop.RunningLoop
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
-import com.ditchoom.quic.quiche.pathKeyAt
+import com.ditchoom.quic.quiche.peerKeyAt
 import com.ditchoom.quic.tuning.UdpBatching
 
 /** Where a client's first socket goes: the peer, the route to it, and what bounds the open. */
 internal class FirstSocketAsk(
     val peer: SocketAddress,
-    val peerKey: PathKey,
+    val peerKey: PeerKey,
     val route: UdpSocketChannelFactory,
     val routeSource: suspend (UdpSocketChannelFactory) -> RouteSource,
     val deadline: ConnectDeadline,
@@ -51,12 +52,12 @@ internal suspend fun openClientSocket(
                     is FirstPin.Radio -> anyHostFor(ask.peer)
                     is FirstPin.Default -> routeHost(ask, access)
                 }
-            val bind = IpAddress(bindHost).pathKeyAt(0)
+            val bind = IpAddress(bindHost).peerKeyAt(0)
             openClientLink(running.io, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, pin)
         }
         // The connection follows the device's paths itself: it is opened on the wildcard of the peer's family, with no route probed.
         is ClientRide.PathFollowing ->
-            openClientLink(running.io, PathKey(ask.peerKey.family, 0, 0L, 0L), SocketPeer.Connected(ask.peerKey), buffers, batching, pin)
+            openClientLink(running.io, ask.peerKey.anyOfItsFamily(), SocketPeer.Connected(ask.peerKey), buffers, batching, pin)
         is ClientRide.Lent -> ride.socketTo(ask.peer, ask.peerKey, factory)
     }
 

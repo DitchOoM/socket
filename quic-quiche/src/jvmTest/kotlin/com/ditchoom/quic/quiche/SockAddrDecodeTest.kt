@@ -2,6 +2,8 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,8 +11,8 @@ import kotlin.test.assertNotEquals
 
 /**
  * Round-trips [SockAddrUtil.toNativeSockAddr] (encode) against the slice-3
- * sockaddr decode binding ([QuicheApi.decodePathKey]). The routing-critical
- * property: distinct local addresses decode to distinct [PathKey]s and identical
+ * sockaddr decode binding ([QuicheApi.decodePeerKey]). The routing-critical
+ * property: distinct local addresses decode to distinct [PeerKey]s and identical
  * addresses to equal keys — that's what lets the multi-socket driver map
  * `sendInfo.from` to the right path socket.
  *
@@ -23,10 +25,10 @@ class SockAddrDecodeTest {
     private fun key(
         host: String,
         port: Int,
-    ): PathKey {
+    ): PeerKey {
         val sa = InetSocketAddress(host, port).toNativeSockAddr(BufferFactory.Default)
         try {
-            return api.decodePathKey(sa.address)
+            return api.decodePeerKey(sa.address)
         } finally {
             sa.free()
         }
@@ -35,14 +37,14 @@ class SockAddrDecodeTest {
     @Test
     fun decodesIpv4FamilyAndPort() {
         val k = key("127.0.0.1", 4433)
-        assertEquals(4, k.family)
+        assertEquals(PeerFamily.V4, k.family)
         assertEquals(4433, k.port)
     }
 
     @Test
     fun decodesIpv6FamilyAndPort() {
         val k = key("::1", 8443)
-        assertEquals(6, k.family)
+        assertEquals(PeerFamily.V6, k.family)
         assertEquals(8443, k.port)
     }
 

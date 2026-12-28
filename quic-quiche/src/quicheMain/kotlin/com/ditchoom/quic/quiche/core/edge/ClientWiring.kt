@@ -4,8 +4,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.conn.FlightSize
@@ -22,7 +22,7 @@ import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.Hurry
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.session.QuicSessionId
@@ -42,8 +42,8 @@ internal class ClientWiring(
     val memory: EdgeMemory,
     val running: RunningLoop,
     val socket: StackSocket,
-    val wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
-    val peer: PathKey,
+    val wrapIo: (EndpointLinks) -> EndpointLinks,
+    val peer: PeerKey,
     val readPolicy: Deadline,
     val writePolicy: Deadline,
     val scope: CoroutineScope,

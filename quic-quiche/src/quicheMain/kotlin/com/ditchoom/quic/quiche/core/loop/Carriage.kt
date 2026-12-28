@@ -1,9 +1,10 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.network.NetworkId
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.LeftEnd
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.conn.MoveTo
@@ -28,53 +29,97 @@ internal class Held(
     val pin: SocketPin = SocketPin.Default,
 ) : Carrying
 
+/** A socket beside the carrying one, found by its ticket: one a move is to land on, or the one a landing left. */
+internal sealed class BesideSocket(
+    val held: Held,
+) {
+    /** Being made without waiting; its network is assumed a round trip of [prior]. */
+    class Making(
+        held: Held,
+        val prior: RttPrior,
+    ) : BesideSocket(held)
+
+    /** One that is open, and read: the poller reports it as [token], and [input] is what it may hold. */
+    sealed class Polled(
+        held: Held,
+        val token: Int,
+        val input: SocketInput,
+    ) : BesideSocket(held)
+
+    /** Bound to [at], open for a move whose path is probed from it. */
+    class Probed(
+        held: Held,
+        token: Int,
+        input: SocketInput,
+        val at: PeerKey,
+    ) : Polled(held, token, input)
+
+    /**
+     * The socket a landed move left, still read so what the peer had in flight to it reaches the connection; nothing is ever
+     * sent from it. No clock ends it: a stock server never resends what it sent toward an address it left, so the socket
+     * stays until an event ends it ([LeftEnd]): its own final failure, the connection's close point, or a further move (it is
+     * read empty first). What the system says of a network is a hint and never ends it. The carrying socket's death or the
+     * endpoint leaving takes it along.
+     */
+    class Left(
+        held: Held,
+        token: Int,
+    ) : Polled(held, token, SocketInput())
+}
+
+/** What a socket may still hold; [ReceiveInput.Backlog] when its io holds some the poller never signals. */
+@LoopOnly
+internal class SocketInput {
+    var now = ReceiveInput.Maybe
+        private set
+
+    /** The poller reports the socket: the next read looks, whatever the last one found. */
+    fun mayHold() {
+        if (now != ReceiveInput.Backlog) now = ReceiveInput.Maybe
+    }
+
+    /** A read says [found] of what is left. */
+    fun read(found: ReceiveInput) {
+        now = found
+    }
+
+    /** The socket [other] was kept for is the one this is kept for now: it may hold what [other] says, and is looked at. */
+    fun follows(other: SocketInput) {
+        now = other.now
+        mayHold()
+    }
+}
+
 /**
- * Which socket carries an endpoint's connection, and the second one a move opens beside it: the loop's one record of
- * it. Only [on] moves a client's from one state to the next, and [held] a server's, on the loop thread. A third socket
- * is unrepresentable: only [Opening], [Two] and [Draining] name a second, each exactly one, and a second's poller token
- * exists only inside [Two] and [Draining].
+ * Which socket carries an endpoint's connection, and those a move has beside it: the loop's one record of it. Only [on]
+ * moves a client's from one state to the next, and [held] a server's, on the loop thread. A connection makes one move at a
+ * time, so a further one closes what is beside the carrying socket before it opens another.
  */
 @SingleOwner(owner = "loop/Seat.kt")
 internal sealed interface Carriage {
-    /** A state with no second socket: every state a server's endpoint can be in. */
+    /** A state with one socket at most: every state a server's endpoint can be in. */
     sealed interface Single : Carriage
+
+    /** Sockets of the loop's own: [carrying], and those [beside] it. */
+    sealed class Owned(
+        val carrying: Held,
+        val beside: List<BesideSocket>,
+    ) : Carriage
 
     /** Before the endpoint joined its loop. */
     data object Unplaced : Single
 
     /** One socket of the loop's own, [carrying]. */
     class One(
-        val carrying: Held,
-    ) : Single
+        carrying: Held,
+    ) : Owned(carrying, emptyList()),
+        Single
 
-    /** A second socket, [beside], is being made without waiting; its network is assumed a round trip of [prior]. */
-    class Opening(
-        val carrying: Held,
-        val beside: Held,
-        val prior: RttPrior,
-    ) : Carriage
-
-    /** A second socket, [beside], bound to [at], is open beside the carrying one, and the poller reports it as [token]. */
-    class Two(
-        val carrying: Held,
-        val beside: Held,
-        val token: Int,
-        val at: PathKey,
-    ) : Carriage
-
-    /**
-     * A move landed: [carrying] carries, and the socket it left, [left], polled as [token], is still read so what the
-     * peer had in flight to it reaches the connection; nothing is ever sent from it. No clock ends it: a stock server
-     * never resends what it sent toward an address it left, so the socket stays until an event ends it ([LeftEnd]):
-     * its own final failure, the connection's close point, or a further move that needs the slot (it is read empty
-     * first). What the system says of a network is a hint and never ends it. The carrying socket's death or the
-     * endpoint leaving takes it along.
-     */
-    class Draining(
-        val carrying: Held,
-        val left: Held,
-        val token: Int,
-    ) : Carriage
+    /** Several of the loop's own, at least one [beside]. */
+    class Several(
+        carrying: Held,
+        beside: List<BesideSocket>,
+    ) : Owned(carrying, beside)
 
     /** The caller's socket, the connection's first: never replaced or joined by a second. */
     data object Lent : Single
@@ -91,8 +136,7 @@ internal enum class Carries { Live, Dead, Gone }
 
 internal fun Carriage.carries(): Carries =
     when (this) {
-        is Carriage.Unplaced, is Carriage.One, is Carriage.Opening, is Carriage.Two, is Carriage.Draining, is Carriage.Lent ->
-            Carries.Live
+        is Carriage.Unplaced, is Carriage.Owned, is Carriage.Lent -> Carries.Live
         is Carriage.Dead -> Carries.Dead
         is Carriage.Left -> Carries.Gone
     }
@@ -100,11 +144,15 @@ internal fun Carriage.carries(): Carries =
 /** The socket a carriage carries on now: none before it is placed, once it is dead or left, or while it is lent. */
 internal fun Carriage.carryingNow(): Carrying =
     when (this) {
-        is Carriage.One -> carrying
-        is Carriage.Opening -> carrying
-        is Carriage.Two -> carrying
-        is Carriage.Draining -> carrying
+        is Carriage.Owned -> carrying
         is Carriage.Unplaced, is Carriage.Lent, is Carriage.Dead, is Carriage.Left -> Carrying.None
+    }
+
+/** The sockets beside the carrying one, oldest first. */
+internal fun Carriage.beside(): List<BesideSocket> =
+    when (this) {
+        is Carriage.Owned -> beside
+        is Carriage.Unplaced, is Carriage.Lent, is Carriage.Dead, is Carriage.Left -> emptyList()
     }
 
 /** An owned first socket on a network nobody named, as every server's is placed: shared, so placing allocates nothing. */
@@ -149,7 +197,7 @@ internal sealed interface SocketEvent : CarriageEvent {
     data object Leave : SocketEvent
 }
 
-/** What only a client's endpoint takes: its connection's asks, and what happens to a second socket. */
+/** What only a client's endpoint takes: its connection's asks, and what happens to a socket beside the carrying one. */
 internal sealed interface ClientEvent : CarriageEvent
 
 /** What [Endpoint.ask] hands on as it is: every client event but a promotion, whose drain the endpoint decides. */
@@ -170,38 +218,39 @@ internal sealed interface MoveEvent : ClientEvent {
      */
     class OpenBeside(
         val ticket: SocketTicket,
-        val bind: PathKey,
+        val bind: PeerKey,
         val prior: RttPrior,
         val network: NetworkId,
         val pin: SocketPin = SocketPin.Default,
     ) : MoveEvent,
         Asked
 
-    /** The connection asks that second socket [ticket] carry from now on, the one it leaves read as [left] says. */
+    /** The connection asks that socket [ticket] carry from now on, the one it leaves read as [left] says. */
     class Promote(
         val ticket: SocketTicket,
         val left: LeftRead,
     ) : MoveEvent
 
-    /** The connection gave up the move to second socket [ticket]. */
-    class CloseSecond(
+    /** The connection wants socket [ticket], which does not carry, no more. */
+    class CloseBeside(
         val ticket: SocketTicket,
     ) : MoveEvent,
         Asked
 }
 
-/** What the poller said as a second socket took over: of the one that [carries] now, and of the one it [leaves], if that is read on. */
+/** What the poller said as another socket took over: of the one that [carries] now, and of the one it leaves, [left], if that is read on. */
 internal class TakenOver(
     val carries: PollerAnswer,
+    val left: SocketTicket,
     val leaves: PollerAnswer,
 )
 
-/** What happens to a second socket: never the connection's end. */
+/** What happens to a socket beside the carrying one: never the connection's end. */
 internal sealed interface BesideEvent : ClientEvent {
-    /** A pass's look at a socket being made. */
+    /** A pass's look at the sockets being made. */
     data object Made : BesideEvent
 
-    /** Second socket [ticket] failed: a read found it closed, or its io threw while it was read or made. */
+    /** Socket [ticket] failed: a read found it closed, or its io threw while it was read or made. */
     class BesideLost(
         val ticket: SocketTicket,
     ) : BesideEvent
@@ -215,7 +264,7 @@ internal sealed interface BesideEvent : ClientEvent {
 
 /** What a step did: the next state, of kind [C], with at most one thing to tell the connection. */
 internal sealed interface Step<out C : Carriage> {
-    /** A step that keeps the connection: the only kind a move or a second socket's failure can produce. */
+    /** A step that keeps the connection: the only kind a move or the failure of a socket beside the carrying one can produce. */
     sealed interface Kept<out C : Carriage> : Step<C>
 
     /** Nothing changed. */
@@ -247,25 +296,25 @@ internal enum class Telling {
 internal sealed interface MoveFact {
     data object None : MoveFact
 
-    /** A second socket opened for the move [to] names. */
+    /** A socket opened for the move [to] names. */
     class Moved(
         val to: MoveTo,
     ) : MoveFact
 
-    /** No second socket [ticket] came of the move, as [why] says; the connection stays where it is. */
+    /** No socket [ticket] came of the move, as [why] says; the connection stays where it is. */
     class Refused(
         val ticket: SocketTicket,
         val why: MoveRefusal,
     ) : MoveFact
 
-    /** Second socket [ticket] carries from now on, both sockets polled as [polled] says. */
+    /** Socket [ticket] carries from now on, both sockets polled as [polled] says. */
     class Promoted(
         val ticket: SocketTicket,
         val polled: TakenOver,
     ) : MoveFact
 
-    /** Second socket [ticket] was lost; the move it served ends. */
-    class SecondLost(
+    /** Socket [ticket], open for a move, was lost: the move ends. */
+    class BesideLost(
         val ticket: SocketTicket,
     ) : MoveFact
 

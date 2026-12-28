@@ -20,9 +20,6 @@ internal enum class DatagramClass(
     Jumbo(MAX_DATAGRAM, 96 * 1024),
     ;
 
-    /** A receive slot: one byte past [bytes], so a receive that cannot say it cut a datagram shows one as longer. */
-    val receiveSlotBytes: Int = bytes + 1
-
     /** The batch a loop collects for the network in one serve. */
     val sendLimits: BatchLimits = BatchLimits(maxDatagrams = SEND_DATAGRAMS, maxDatagramSize = bytes)
 

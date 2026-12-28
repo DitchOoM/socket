@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.observe
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Counter
 import com.ditchoom.quic.AcceptRefusal
 import com.ditchoom.quic.AcceptRefused
@@ -14,7 +15,6 @@ import com.ditchoom.quic.ServerBusy
 import com.ditchoom.quic.ServerReceivePaused
 import com.ditchoom.quic.StatelessAnswer
 import com.ditchoom.quic.StatelessReplied
-import com.ditchoom.quic.quiche.PathKey
 import kotlin.time.Duration
 
 /** What a server did with the datagrams that reached it: its loop counts, any thread reads. */
@@ -147,19 +147,19 @@ internal class ServerCounts(
     /** Tells a drop of a datagram that came from [from]. */
     private fun droppedFrom(
         why: DropReason,
-        from: PathKey,
+        from: PeerKey,
     ) = facts.leveled(why.level) { at -> Dropped(at, why, null, from.label()) }
 
     /** An accept that failed before quiche was asked: counted as an unknown datagram, told with its reason. */
     fun acceptRefused(
         why: AcceptRefusal,
-        from: PathKey,
+        from: PeerKey,
     ) {
         unknown.increment()
         facts.told { at -> AcceptRefused(at, why, from.label()) }
     }
 
-    fun quicheRefused(from: PathKey) {
+    fun quicheRefused(from: PeerKey) {
         acceptRefused.increment()
         facts.told { at -> AcceptRefused(at, AcceptRefusal.QuicheDeclined, from.label()) }
     }
@@ -182,17 +182,17 @@ internal class ServerCounts(
 
     fun backlogHeld() = held.increment()
 
-    fun tokenDropped(from: PathKey) {
+    fun tokenDropped(from: PeerKey) {
         token.increment()
         droppedFrom(DropReason.BadToken, from)
     }
 
     /** A Retry token the server minted came back valid: the address is proved, and no further round trip is owed. */
-    fun tokenRedeemed(from: PathKey) {
+    fun tokenRedeemed(from: PeerKey) {
         facts.debug { at -> AddressProven(at, AddressProof.RetryToken, from.label()) }
     }
 
-    fun tokenProven(from: PathKey) {
+    fun tokenProven(from: PeerKey) {
         proven.increment()
         facts.debug { at -> AddressProven(at, AddressProof.NewToken, from.label()) }
     }
@@ -222,27 +222,27 @@ internal class ServerCounts(
         facts.info { at -> ServerBusy(at, BusyChange.Ended, load) }
     }
 
-    fun shareRefused(from: PathKey) {
+    fun shareRefused(from: PeerKey) {
         shareRefusals.increment()
         droppedFrom(DropReason.AddressShareReached, from)
     }
 
-    fun retrySent(from: PathKey) {
+    fun retrySent(from: PeerKey) {
         retries.increment()
         facts.info { at -> StatelessReplied(at, StatelessAnswer.Retry, from.label()) }
     }
 
-    fun negotiationSent(from: PathKey) {
+    fun negotiationSent(from: PeerKey) {
         negotiations.increment()
         facts.info { at -> StatelessReplied(at, StatelessAnswer.VersionNegotiation, from.label()) }
     }
 
-    fun resetSent(from: PathKey) {
+    fun resetSent(from: PeerKey) {
         resets.increment()
         facts.info { at -> StatelessReplied(at, StatelessAnswer.StatelessReset, from.label()) }
     }
 
-    fun refusalSent(from: PathKey) {
+    fun refusalSent(from: PeerKey) {
         refusals.increment()
         facts.info { at -> StatelessReplied(at, StatelessAnswer.ConnectionRefused, from.label()) }
     }

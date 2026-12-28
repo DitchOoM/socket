@@ -47,7 +47,7 @@ internal class NativeBytes private constructor(
     ) = UnsafeMemory.copyMemory(from.address + fromOffset, address + toOffset, length.toLong())
 
     /**
-     * Copies [length] bytes of [from], from its position on, to this memory at [toOffset], with [WriteBuffer.set]: [from]
+     * Copies [length] bytes of [from], from [at] on, to this memory at [toOffset], with [WriteBuffer.set]: [from]
      * and [owner]'s position are never moved. The slot's limit is made its capacity first, because an earlier encoder
      * may have left it short. Allocates nothing.
      */
@@ -55,9 +55,10 @@ internal class NativeBytes private constructor(
         from: ReadBuffer,
         length: Int,
         toOffset: Int = 0,
+        at: Int = from.position(),
     ) {
         owner.setLimit(owner.capacity)
-        owner.set(toOffset, from, from.position(), length)
+        owner.set(toOffset, from, at, length)
     }
 
     /** Copies the first [length] bytes to the memory at [address]. Allocates nothing. */

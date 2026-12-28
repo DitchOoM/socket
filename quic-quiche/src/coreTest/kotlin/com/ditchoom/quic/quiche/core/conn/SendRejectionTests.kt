@@ -6,7 +6,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_DONE
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -70,7 +70,7 @@ class SendRejectionTests {
         var sent = 0
         io.onSend = { pending ->
             sent += pending
-            SendBatchResult.AllTaken
+            BatchSent.All
         }
         val rig = ConnRig(api, io = io)
 
@@ -102,7 +102,7 @@ class SendRejectionTests {
         var sent = 0
         io.onSend = { pending ->
             sent += pending
-            SendBatchResult.AllTaken
+            BatchSent.All
         }
         val rig = ConnRig(api, io = io)
 

@@ -6,8 +6,8 @@ import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.loop.Endpoint
 import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Route
+import com.ditchoom.quic.quiche.core.loop.SocketRefs
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
-import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
@@ -39,7 +39,7 @@ internal class Neighbour(
     init {
         val endpoint =
             Endpoint(
-                SocketRefs(notPolledRef(), notPolledRef()),
+                SocketRefs(notPolledRef()) { notPolledRef() },
                 io,
                 socket,
                 Route.Fixed(

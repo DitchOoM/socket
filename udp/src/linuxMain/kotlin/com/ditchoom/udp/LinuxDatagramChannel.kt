@@ -160,7 +160,7 @@ private const val V4_MAPPED_UNSPECIFIED_LO = 0x0000FFFF00000000L
  *   cmsgs to populate [Datagram.ecn] / [Datagram.hopLimit] / [Datagram.localAddress].
  * - **send-side control plane** — ECN/DSCP via socket-wide `IP_TOS`/`IPV6_TCLASS`, Don't-Fragment via
  *   `IP_MTU_DISCOVER`/`IPV6_DONTFRAG`, TTL via `IP_TTL`/`IPV6_UNICAST_HOPS` (all applied on change).
- * - **`PathKey`/migration dropped** — the send target's sockaddr is materialized from [SocketAddress]
+ * - **send target** — its sockaddr is materialized from [SocketAddress]
  *   primitives into a `memScoped` scratch (RFC §4), zero-alloc.
  * - **UAF-safe teardown without a join** — recv/send scratch lives in a per-call `memScoped` arena and
  *   the ring's wait drains the kernel before returning even on cancel/close, and epoll's leaves nothing with the kernel, so no

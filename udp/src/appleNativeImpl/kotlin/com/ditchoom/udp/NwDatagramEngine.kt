@@ -201,18 +201,7 @@ private fun hostOf(peer: PeerKey): String =
         PeerAddress.NoEndpoint -> ""
     }
 
-/** A connection has one path, which Network.framework moves itself: no second socket beside it, and no re-opening on another network. */
+/** A connection has one path, which Network.framework moves itself: no re-opening on another network. */
 internal object NwLinkPaths : LinkPaths {
-    override fun openBeside(
-        local: PeerKey,
-        binding: NetworkBinding,
-    ): Beside = Beside.Unsupported
-
-    override fun settleBeside(): Beside = Beside.Unsupported
-
-    override fun promote() = Unit
-
     override fun reopen(): Reopened = Reopened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
-
-    override fun closeSecond() = Unit
 }

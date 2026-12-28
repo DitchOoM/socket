@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
@@ -44,7 +44,7 @@ class CoreTruncatedDatagramTests {
         var unknownBeforeTeardown = -1L
         recordedBlocking {
             // ::1, on lo everywhere: WSL2 routes 127.0.0.1 through a 1,500-byte device that loses these datagrams' fragments.
-            withCoreEchoServer(realClock, bind = PathKey(6, 0, 0L, 1L)) { server ->
+            withCoreEchoServer(realClock, bind = PeerKey.v6(0, 0L, 1L)) { server ->
                 served = server
                 loopThreads = Thread.getAllStackTraces().keys.filter { it.name == SERVER_LOOP_THREAD }
                 DatagramChannel.open().use { raw ->

@@ -39,6 +39,47 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-27: every retained-memory reading is the least of five
+
+No change of the library. The gate that the meter sees the pool (`RetainedMeterTest.poolRunsAreSeen`) read 92.8 MB once for 67.1 MB taken, over its bound of 87.2. The pool takes 1024 slabs of 64 KiB, for each of
+which macOS hands out 80: 83.9 MB. Looked at every 20 ms right after they were taken, with nothing else going on, the same memory reads 86.1 to 87.2 MB while the compiler works (45 ms of compiling) and 80.6 a moment
+later (3 runs); with `-Xcomp` 87.2, then 84.2. It is the allocator's rounding of the JVM's own blocks, which the JVM's account does not hold, as in the finished-streams row below. The 92.8 itself did not come back.
+- The count the test started from had the same fault the other way: three readings that agreed were a moment too, about 3.5 MB high, so the pool's memory read 80.2 to 80.6 instead of 83.9.
+- The least of five on both sides reads 84.01 MB in four runs of four, 83.7 with `-Xcomp` (2), 83.9 with C1 only. The bound stays 0.9 to 1.3.
+- One reading alone is private to the meter now, in :tcp and in :quic-quiche; the slope tests of idle connections took single readings as well.
+
+## 2026-12-27: baseline profile made in CI, first request after a cold start (old committed profile -> generated profile with the HTTP modules)
+
+Perf: cold start to the first request, median [min..max] ms, 15 cold starts each, no AOT compilation vs the libraries' baseline profile.
+TCP 177 [168..198] -> 178 [168..191] without a profile, 181 [170..189] -> 177 [156..204] with it;
+QUIC 225 [207..248] -> 224 [198..254] without, 193 [173..208] -> 194 [173..220] with;
+HTTP/2 205 [192..241] -> 192 [173..218] without, 186 [176..200] -> 185 [176..234] with;
+HTTP/1.1 180 [167..192] -> 174 [165..202] without, 180 [172..202] -> 184 [173..190] with;
+HTTP/3 258 [235..289] -> 260 [238..287] without, 217 [197..227] -> 208 [189..234] with; within noise in every pair (old = the profiles committed
+in a18/assemble for eight modules, new = 23 modules from the new workload, 19.7k rules).
+Rig: one phone on a cable, release build of the benchmark app (:benchmark-baselineprofile FirstRequestBenchmark, StartupTimingMetric
+timeToFullDisplayMs, scenario extra per request kind), old and new run one after the other, not interleaved; the phone's screen was kept on.
+What it says: a profile takes 9 to 16 percent off the first QUIC, HTTP/2 and HTTP/3 request (about 20 to 40 ms) and nothing off TCP or HTTP/1.1 (the first
+TCP round trip is a few ms after the first frame); the new profile is not slower than the old one and covers the HTTP modules, which the old
+one did not name; the two profiles do not differ by more than the spread, so this cannot show the HTTP rules helping. Not measured: a real
+app's startup, a second phone, interleaved rounds.
+
+## 2026-12-27: QUIC's loop speaks the shared datagram link
+
+The translator between QUIC's own words for a socket and io's `DatagramLink` is gone. The question was only whether anything became slower. Linux JVM (JDK 25, FFM), client and server in one process over loopback, 8 CPUs, 7 interleaved rounds, `:benchmark-jvm:multiConnectionLoad` changed for this run so that all streams share one connection. Median (min to max).
+
+| case | before | after |
+|---|---|---|
+| 64-byte echo, 1 stream, requests/s | 5810 (5289 to 6452) | 5823 (5389 to 6266) |
+| 64-byte echo, 1 stream, CPU us a request | 84.8 (77.5 to 90.8) | 85.6 (76.6 to 89.1) |
+| 64-byte echo, 64 streams, requests/s | 86142 (82187 to 94183) | 87048 (81288 to 93781) |
+| 64-byte echo, 64 streams, CPU us a request | 26.6 (24.5 to 27.3) | 26.3 (24.9 to 30.3) |
+| bulk, 1 stream, MiB/s | 212 (190 to 217) | 217 (207 to 218) |
+| bulk, 64 streams, MiB/s | 241 (198 to 256) | 228 (205 to 256) |
+| bulk, 64 streams, CPU ms a MiB | 5.29 (5.13 to 5.58) | 5.13 (4.77 to 6.20) |
+
+Heap a request is the same: 651 B and 674 B. No difference is larger than the spread of either side, so this is neither a gain nor a loss.
+
 ## 2026-12-27 the finished streams' native row reads what stays, not a moment of the JVM's
 
 No change of the library. The row read 132 and 143.5 native bytes a finished stream, and -172 once, against a gate of 128. A reading every 500 to 5,000 streams up to 25,000 on one connection,

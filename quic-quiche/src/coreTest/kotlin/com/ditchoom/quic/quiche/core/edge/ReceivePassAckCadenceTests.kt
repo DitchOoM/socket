@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreStreamServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -10,11 +11,11 @@ import com.ditchoom.quic.quiche.core.loop.MAX_PER_PASS
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
 import kotlin.concurrent.atomics.AtomicInt
@@ -48,18 +49,21 @@ class ReceivePassAckCadenceTests {
      * [passes] names the loop's pass the receive belongs to; it is set as soon as the server exists, before any client connects.
      */
     private class Spacing(
-        private val real: DatagramBatchIo,
-    ) : DatagramBatchIo by real {
+        private val real: EndpointLinks,
+    ) : EndpointLinks by real {
         val tally = PassTally()
         val passes = AtomicReference<() -> Long>({ 0L })
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-            val got = real.receive(into)
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            val got = real.receive(ticket, into)
             tally.received(into.count, passes.load()())
             return got
         }
 
-        override fun send(batch: SendBatch): SendBatchResult {
+        override fun send(batch: SendBatch): BatchSent {
             tally.sent()
             return real.send(batch)
         }

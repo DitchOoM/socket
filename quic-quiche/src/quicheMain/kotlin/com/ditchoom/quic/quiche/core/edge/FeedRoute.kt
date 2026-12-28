@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.CallerSide
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNews
@@ -78,7 +78,7 @@ internal fun CoroutineScope.feedClient(
     opened: Heard,
     context: CoroutineContext = setupLane,
     timer: FeedTimer,
-    bindKey: suspend (String) -> PathKey = ::hostBindKey,
+    bindKey: suspend (String) -> PeerKey = ::hostBindKey,
 ): Job =
     when (on) {
         is OpenedOn.ThisHost -> feedThisHost(target, context)

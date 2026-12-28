@@ -3,10 +3,10 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
@@ -16,7 +16,7 @@ import com.ditchoom.quic.quiche.core.life.RetiredId
 import com.ditchoom.quic.quiche.core.life.SpareId
 import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.decodePathKey
+import com.ditchoom.quic.quiche.decodePeerKey
 import com.ditchoom.quic.quiche.encodeToNative
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -28,8 +28,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 @Confined
 internal class PeerAddr(
-    val from: PathKey,
-    val key: PathKey,
+    val from: PeerKey,
+    val key: PeerKey,
     val recvInfo: QuicheRecvInfo,
     to: Outgoing.To,
     private val at: SockAddr,
@@ -139,8 +139,8 @@ internal class IdsRetired {
 internal class ServerPaths(
     private val q: QuicheConnRef,
     private val first: SinglePath,
-    peerKey: PathKey,
-    private val localKey: PathKey,
+    peerKey: PeerKey,
+    private val localKey: PeerKey,
     arrival: SocketTicket,
     private val factory: BufferFactory,
     private val ids: IdIssuer,
@@ -157,7 +157,7 @@ internal class ServerPaths(
 
     /** The address of the handshake: it answers for itself until the client is on another. */
     private val opened =
-        PeerAddr(peerKey, q.api.decodePathKey(first.peer.address), first.recvInfo, firstTo, first.peer, Made.ByEdge, PathStanding.Validated)
+        PeerAddr(peerKey, q.api.decodePeerKey(first.peer.address), first.recvInfo, firstTo, first.peer, Made.ByEdge, PathStanding.Validated)
     private var events: EventMemory = EventMemory.None
     private val retiredIds = RetiredReader(factory)
 
@@ -189,7 +189,7 @@ internal class ServerPaths(
      * [fed] follows, once quiche has read the datagram.
      */
     fun recvInfo(
-        from: PathKey,
+        from: PeerKey,
         on: SocketTicket,
     ): RecvFrom {
         arrived++
@@ -209,7 +209,7 @@ internal class ServerPaths(
 
     /** The stranger at [from]: the one already here, or a new one in its place. */
     private fun strange(
-        from: PathKey,
+        from: PeerKey,
         on: SocketTicket,
     ): PeerAddr {
         when (val was = stranger) {
@@ -220,7 +220,7 @@ internal class ServerPaths(
         val at = SockAddr(made.address, made.length)
         val recvInfo = q.api.recvInfoNew(at.address, at.length, first.local.address, first.local.length)
         val target = Outgoing.To(SendTarget.ServerReply(to = from, from = ReplySource.Recorded(localKey)), on)
-        val peer = PeerAddr(from, q.api.decodePathKey(at.address), recvInfo, target, at, Made.Here(made), PathStanding.NoPath)
+        val peer = PeerAddr(from, q.api.decodePeerKey(at.address), recvInfo, target, at, Made.Here(made), PathStanding.NoPath)
         estrange(peer)
         return peer
     }

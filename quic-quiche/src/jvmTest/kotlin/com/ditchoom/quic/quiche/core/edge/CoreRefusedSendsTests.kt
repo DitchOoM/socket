@@ -4,6 +4,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -12,11 +13,10 @@ import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.testing.unnamedRefusal
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -31,13 +31,13 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
 /** A client whose every datagram the network refuses ends its handshake saying nothing could be sent, and why. */
 class CoreRefusedSendsTests {
     private class RefusesEverySend(
-        private val real: DatagramBatchIo,
-        private val why: UdpError,
-    ) : DatagramBatchIo by real {
-        override fun send(batch: SendBatch): SendBatchResult = SendBatchResult.Partial(0, why)
+        private val real: EndpointLinks,
+        private val why: DatagramRefusal,
+    ) : EndpointLinks by real {
+        override fun send(batch: SendBatch): BatchSent = BatchSent.UpTo(0, why)
     }
 
-    private suspend fun connectEnd(why: UdpError): QuicConnectionEnd =
+    private suspend fun connectEnd(why: DatagramRefusal): QuicConnectionEnd =
         try {
             coreConnect(
                 host = Host("127.0.0.1"),
@@ -62,7 +62,7 @@ class CoreRefusedSendsTests {
     fun aHandshakeWhoseEverySendWasRefusedCarriesTheRefusal() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreRefusedSendsTests::class) {
-                val end = assertIs<QuicConnectionEnd.Refused.BySystem.NothingSent>(connectEnd(UdpError.PermissionDenied))
+                val end = assertIs<QuicConnectionEnd.Refused.BySystem.NothingSent>(connectEnd(DatagramRefusal.PeerRefusal.NotPermitted))
                 assertEquals(QuicSendRefusal.PermissionDenied, end.refusal)
             }
         }
@@ -73,7 +73,7 @@ class CoreRefusedSendsTests {
             skipOnMissingNativeLib(CoreRefusedSendsTests::class) {
                 val end =
                     assertIs<QuicConnectionEnd.Refused.BySystem.NothingSent>(
-                        connectEnd(UdpError.Unnamed(Thrown(NativeSocketRefusal(SocketRefusal.EPipe)))),
+                        connectEnd(unnamedRefusal(NativeSocketRefusal(SocketRefusal.EPipe))),
                     )
                 val unnamed = assertIs<QuicSendRefusal.Unnamed>(end.refusal)
                 assertEquals(SocketRefusal.EPipe, assertIs<NativeSocketRefusal>(unnamed.thrown).refusal)

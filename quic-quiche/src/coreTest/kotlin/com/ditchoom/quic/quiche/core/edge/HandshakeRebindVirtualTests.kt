@@ -4,12 +4,14 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.testing.withLo
+import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.quic.read
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
@@ -51,8 +53,8 @@ class HandshakeRebindVirtualTests {
 
     /** What the server's side of the link saw, and what quiche made of it. */
     private class Observed(
-        val old: PathKey,
-        val moved: PathKey,
+        val old: PeerKey,
+        val moved: PeerKey,
         val established: Boolean,
         val received: List<VirtualPair.Hop>,
         val replied: List<VirtualPair.Hop>,
@@ -64,11 +66,11 @@ class HandshakeRebindVirtualTests {
         /** How many times the server's quiche connection was freed by the end of the stalled window. */
         val serverFreed: Int,
     ) {
-        fun rx(at: PathKey) = received.filter { it.address == at }.sumOf { it.size }
+        fun rx(at: PeerKey) = received.filter { it.address == at }.sumOf { it.size }
 
-        fun tx(at: PathKey) = replied.filter { it.address == at }.sumOf { it.size }
+        fun tx(at: PeerKey) = replied.filter { it.address == at }.sumOf { it.size }
 
-        fun datagramsFrom(at: PathKey) = received.count { it.address == at }
+        fun datagramsFrom(at: PeerKey) = received.count { it.address == at }
 
         override fun toString() =
             "established=$established rxOld=${rx(old)} rxNew=${rx(moved)}/${datagramsFrom(moved)} " +
@@ -92,8 +94,8 @@ class HandshakeRebindVirtualTests {
             }
             val moved =
                 when (change) {
-                    Change.Host -> old.copy(lo = old.lo + 9)
-                    Change.Port -> old.copy(port = old.port + 7)
+                    Change.Host -> old.withLo(old.lo + 9)
+                    Change.Port -> old.withPort(old.port + 7)
                 }
             pair.unbound += old
             pair.natSees = { moved }

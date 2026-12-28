@@ -1,14 +1,12 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
 import com.ditchoom.quic.quiche.core.edge.io
 import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
-import com.ditchoom.quic.quiche.core.testing.nativeBytes
-import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.HeldLinks
 import com.ditchoom.quic.quiche.link.LinkLedger
-import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.channelOf
 import com.ditchoom.quic.quiche.link.jdkLinks
 import com.ditchoom.quic.tuning.UdpBatching
@@ -29,9 +27,8 @@ import kotlin.test.assertTrue
  * whether the carrying socket is still open.
  */
 @OptIn(InternalDatagramLoopApi::class)
-class LinkBatchIoTests {
+class HeldLinksTests {
     private val opened = ArrayList<DatagramChannel>()
-    private val slab = ReceiveSlab(nativeBytes(SLOTS * DATAGRAM), SLOTS, DATAGRAM)
 
     @AfterTest
     fun closeAll() = opened.forEach { it.close() }
@@ -41,11 +38,11 @@ class LinkBatchIoTests {
     private val links = jdkLinks(jdkStackOfThisRuntime())
 
     /** A client's io over a link of the JDK engine connected to [peer]; its carrying channel is read off its waits. */
-    private fun client(peer: InetSocketAddress): LinkBatchIo {
-        val path = SocketPeer.Connected(peer.toPathKey())
+    private fun client(peer: InetSocketAddress): HeldLinks {
+        val path = SocketPeer.Connected(peer.toPeerKey())
         val spec = specOf(LOOPBACK_ANY, path, SocketBuffers.Default, links.clients)
         val made = assertIs<Opened.Link>(links.engine.open(spec))
-        return LinkedSocket(made, links, path, SocketBuffers.Default, UdpBatching.Newest, links.clients).io(slab, LinkLedger()) {}
+        return LinkedSocket(made, links, path, SocketBuffers.Default, UdpBatching.Newest, links.clients).io(LinkLedger()) {}
     }
 
     @Test
@@ -53,15 +50,15 @@ class LinkBatchIoTests {
         val io = client(server().localAddress as InetSocketAddress)
         val first = channelOf(io.carryingWaits())
         val firstPort = ((first as java.nio.channels.NetworkChannel).localAddress as InetSocketAddress).port
-        val beside = assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), SocketPin.Default))
+        val beside = assertIs<Beside.Opened>(io.open(SocketTicket(1), LOOPBACK_ANY, SocketPin.Default))
         assertNotEquals(firstPort, beside.local.port, "the second socket shares the first one's port")
-        val second = channelOf(io.secondWaits())
+        val second = channelOf(io.waitsOf(SocketTicket(1)))
         assertTrue(second.isOpen && first.isOpen)
         assertEquals(first, channelOf(io.carryingWaits()), "the carrying socket changed before the promotion")
-        io.promote()
+        io.carry(SocketTicket(1))
         assertEquals(second, channelOf(io.carryingWaits()), "the second socket does not carry after the promotion")
         assertTrue(first.isOpen, "the old socket was closed at the promotion, not by the drain")
-        io.closeSecond()
+        io.close(SocketTicket.FIRST)
         assertTrue(!first.isOpen, "the left socket was left open by the drain's end")
         assertEquals(SocketProbe.Open, io.probe())
         io.close()
@@ -70,13 +67,15 @@ class LinkBatchIoTests {
     }
 
     @Test
-    fun aSecondSocketOpenedWhileOneIsOpenClosesTheEarlierOne() {
+    fun aSocketOpenedBesideAnotherLeavesItOpenAndTheCloseTakesBoth() {
         val io = client(server().localAddress as InetSocketAddress)
-        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), SocketPin.Default))
-        val earlier = channelOf(io.secondWaits())
-        assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(2), SocketPin.Default))
-        assertTrue(!earlier.isOpen, "the earlier second socket stayed open")
+        assertIs<Beside.Opened>(io.open(SocketTicket(1), LOOPBACK_ANY, SocketPin.Default))
+        val earlier = channelOf(io.waitsOf(SocketTicket(1)))
+        assertIs<Beside.Opened>(io.open(SocketTicket(2), LOOPBACK_ANY, SocketPin.Default))
+        val later = channelOf(io.waitsOf(SocketTicket(2)))
+        assertTrue(earlier.isOpen && later.isOpen, "a socket opened beside closed another: who asks says how many there are")
         io.close()
+        assertTrue(!earlier.isOpen && !later.isOpen, "a socket outlived its endpoint")
     }
 
     @Test
@@ -89,8 +88,6 @@ class LinkBatchIoTests {
     }
 
     private companion object {
-        const val SLOTS = 4
-        const val DATAGRAM = 1500
-        val LOOPBACK_ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0x7F000001L)
+        val LOOPBACK_ANY = PeerKey.v4(0, 0x7F000001L)
     }
 }

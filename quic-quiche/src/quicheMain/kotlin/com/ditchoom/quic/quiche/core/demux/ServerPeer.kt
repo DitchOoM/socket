@@ -4,12 +4,12 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Counter
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.quiche.EnvironmentSetting
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.core.conn.Conn
@@ -90,7 +90,7 @@ internal class ServerParts(
     val config: QuicheConfig,
     /** The socket's bound address as quiche reads it, and as a key. */
     val local: EncodedSockAddr,
-    val localKey: PathKey,
+    val localKey: PeerKey,
     /** The clocks the server's connections read: their ages, traces and notes. */
     val clocks: Clocks,
     /** Who the server's connections tell their facts to, and the loop's pass count those facts carry. */
@@ -162,12 +162,12 @@ internal class ConnBuild(
 internal sealed interface ConnLocal {
     class Bound(
         val sockAddr: EncodedSockAddr,
-        val key: PathKey,
+        val key: PeerKey,
     ) : ConnLocal
 
     class Arrived(
         val sockAddr: EncodedSockAddr,
-        val key: PathKey,
+        val key: PeerKey,
     ) : ConnLocal
 }
 
@@ -178,7 +178,7 @@ internal val ConnLocal.sockAddr: EncodedSockAddr
             is ConnLocal.Arrived -> sockAddr
         }
 
-internal val ConnLocal.key: PathKey
+internal val ConnLocal.key: PeerKey
     get() =
         when (this) {
             is ConnLocal.Bound -> key
@@ -231,7 +231,7 @@ internal class ServerPeer(
     /** Whether the connection's handshake completed. */
     val handshake: HandshakeMark,
     /** The address its first Initial came from. */
-    val from: PathKey,
+    val from: PeerKey,
 ) {
     /** What arrives for it while it waits for an accept. */
     val arrivals: WaitingBytes = opened.arrivals

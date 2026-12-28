@@ -330,6 +330,7 @@ Later(status=502)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fa
 Later(status=503)	Busy(AtLeast(5s))	After	WhenSafe	Never	-	fast after 5s	69	61	After/WhenSafe/fast after 5s	same	Warning/Info/Warning
 Later(status=504)	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 LengthMismatch	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+LentThrew	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
 LimitExceeded	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 LinkNotOpened(refusal=DatagramRefusal.Address.DualStackOnly)	WrongCall	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 LinkNotOpened(refusal=DatagramRefusal.Address.FamilyUnsupported)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning

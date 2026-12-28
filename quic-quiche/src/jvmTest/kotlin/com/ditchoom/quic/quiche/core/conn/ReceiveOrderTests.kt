@@ -6,8 +6,9 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.pool.FixedPool
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
@@ -15,16 +16,15 @@ import com.ditchoom.quic.quiche.core.sched.CallerSend
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.testing.testLoopMemory
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.MadeMemory
 import com.ditchoom.quic.quiche.core.udp.MemoryNotAddressable
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -42,14 +42,17 @@ import kotlin.test.assertTrue
  */
 class ReceiveOrderTests {
     /** Once [arm]ed, one receive returns a datagram of [FIRST] bytes then one of [SECOND]; nothing otherwise. */
-    private class TwoArrive : DatagramBatchIo by FakeIo() {
+    private class TwoArrive : EndpointLinks by FakeIo() {
         @Volatile var armed = false
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-            if (!armed) return ReceiveBatchResult.Nothing
+        override fun receive(
+            ticket: SocketTicket,
+            into: ReceiveBatch,
+        ): ReceiveResult {
+            if (!armed) return ReceiveResult.Empty
             armed = false
-            for (length in listOf(FIRST, SECOND)) into.received(into.take() as ReceiveBuffer, length, PEER, ArrivedOn.Unreported)
-            return ReceiveBatchResult.Got
+            listOf(FIRST, SECOND).forEachIndexed { slot, length -> into.put(slot, length, PEER) }
+            return ReceiveResult.Got(into.count)
         }
     }
 
@@ -162,6 +165,6 @@ class ReceiveOrderTests {
         const val STEP = 1_000_000L
         const val WAIT_SECONDS = 10L
         const val MILLIS = 1_000L
-        val PEER = PathKey(4, 443, 0L, 0x7F000001L)
+        val PEER = PeerKey.v4(443, 0x7F000001L)
     }
 }

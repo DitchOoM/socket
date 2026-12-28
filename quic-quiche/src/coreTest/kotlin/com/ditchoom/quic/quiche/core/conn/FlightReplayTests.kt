@@ -1,13 +1,13 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import kotlin.test.Test
@@ -36,8 +36,8 @@ class FlightReplayTests {
             val fate = schedule.getOrElse(fates.size) { Fate.Delivered }
             fates += fate
             when (fate) {
-                Fate.Delivered -> SendBatchResult.AllTaken
-                Fate.Dropped -> SendBatchResult.Partial(0, UdpError.NetworkUnreachable)
+                Fate.Delivered -> BatchSent.All
+                Fate.Dropped -> BatchSent.UpTo(0, DatagramRefusal.PeerRefusal.Unreachable.Network)
             }
         }
         val rig = ConnRig(api, io = io, maxDatagrams = 1)

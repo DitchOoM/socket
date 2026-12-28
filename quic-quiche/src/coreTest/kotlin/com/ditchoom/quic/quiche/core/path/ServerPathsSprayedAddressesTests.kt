@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leakedMemory
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuichePathEventType
@@ -80,9 +80,9 @@ class ServerPathsSprayedAddressesTests {
     }
 
     private val factory = leakedMemory()
-    private val server = PathKey(4, 4433, 0L, LOOPBACK)
+    private val server = PeerKey.v4(4433, LOOPBACK)
 
-    private fun key(port: Int) = PathKey(4, port, 0L, LOOPBACK)
+    private fun key(port: Int) = PeerKey.v4(port, LOOPBACK)
 
     /** A server connection whose first peer address is [FIRST_PORT], and what it frees. */
     private inline fun withPaths(
@@ -237,7 +237,7 @@ class ServerPathsSprayedAddressesTests {
 
     @Test
     fun theFirstPathsRepliesLeaveByTheSocketItsInitialArrivedOn() {
-        val arrival = SocketTicket.of(index = 2, generation = 1)
+        val arrival = SocketTicket(2)
         withPaths(arrival) { paths, _ ->
             assertEquals(arrival, assertIs<Sorting.Fixed>(paths.sorting()).to.socket)
         }

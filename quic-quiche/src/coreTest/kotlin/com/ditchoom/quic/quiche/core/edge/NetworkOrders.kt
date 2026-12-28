@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.IpAddress
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
@@ -8,10 +9,9 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.asLinkAddress
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.quiche.core.udp.sameNetwork
 import com.ditchoom.trace.FlightEvidence
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -259,8 +259,8 @@ internal class WalkedDevice(
      * Where a socket bound to [bind] is: on the network named if that gave out the address, else on the last one that did. Null where no
      * network has it: the system refuses that bind.
      */
-    fun spotOf(bind: PathKey): Spot? {
-        val address = WalkAddress.entries.first { pathKeyOf(literal(it), bind.port) == bind }
+    fun spotOf(bind: PeerKey): Spot? {
+        val address = WalkAddress.entries.first { peerKeyOf(literal(it), bind.port) == bind }
         return spot?.takeIf { it.address == address } ?: holds.entries.lastOrNull { it.value == address }?.let { Spot(it.key, address) }
     }
 
@@ -431,7 +431,7 @@ internal fun open(
     val before = device.heardSoFar()
     tell(ConnectStep.BeforeTheSocket)
     tell(ConnectStep.AfterTheSocket)
-    val on = openedOn(reach, FirstPin.Default, before, device.heardSoFar(), pathKeyOf(LOCALHOST_ADDRESS, 0))
+    val on = openedOn(reach, FirstPin.Default, before, device.heardSoFar(), peerKeyOf(LOCALHOST_ADDRESS, 0))
     tell(ConnectStep.BeforeTheFeed)
     tell(ConnectStep.BeforeTheFeedRuns)
     return Opened(opensAt, on, before, device, order.filter { it.at > ConnectStep.BeforeTheFeedRuns }, links, reach)

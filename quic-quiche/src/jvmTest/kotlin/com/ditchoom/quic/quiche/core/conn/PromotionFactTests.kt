@@ -67,7 +67,7 @@ class PromotionFactTests {
         val f = PromotionFixture()
         val ticket = f.migrate()
         val probesBefore = f.stub.probeNowCount
-        f.work(SecondLostWork(ticket))
+        f.work(BesideLostWork(ticket))
         assertEquals(2, f.migrations, "the connection migrated back to the old path")
         val (to, back) = f.api.migratedTo
         assertTrue(to != CONNECT_SOCKADDR, "precondition: the first migration named the new path")
@@ -90,7 +90,7 @@ class PromotionFactTests {
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(NEW_ID))
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Rejected(INVALID_STATE))
         val ticket = f.migrate()
-        f.work(SecondLostWork(ticket))
+        f.work(BesideLostWork(ticket))
         val end =
             f.rig.sink.ended
                 .single()
@@ -156,7 +156,7 @@ class PromotionFactTests {
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(NEW_ID))
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(OTHER_ID))
         val ticket = f.migrate()
-        f.work(SecondLostWork(ticket))
+        f.work(BesideLostWork(ticket))
         val (to, back) = f.api.migratedTo
         assertEquals(CONNECT_SOCKADDR, back, "precondition: the way back named the path the connection was opened on")
         assertEquals(listOf(to), f.stub.retiredPaths, "the way back retired an id other than the lost path's")
@@ -171,7 +171,7 @@ class PromotionFactTests {
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Rejected(INVALID_STATE))
         val ticket = f.migrate()
         f.close()
-        f.work(SecondLostWork(ticket))
+        f.work(BesideLostWork(ticket))
         assertEquals(1, f.api.migratedTo.size, "a closing connection was asked to migrate back")
         assertEquals(0, f.stub.requeuePathCount, "a closing connection resent the lost path's flight")
         assertEquals(emptyList(), f.stub.retiredPaths, "a closing connection retired an id")

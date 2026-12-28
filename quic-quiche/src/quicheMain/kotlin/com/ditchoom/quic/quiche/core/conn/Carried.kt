@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.network.NetworkId
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.path.FeedWake
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -21,7 +21,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 @SingleOwner(owner = "conn/Carried.kt")
 internal class Carried(
     val ticket: SocketTicket,
-    val local: PathKey,
+    val local: PeerKey,
     val network: NetworkId,
     val pin: SocketPin = SocketPin.Default,
     val beside: SocketPin = SocketPin.Default,
@@ -46,7 +46,7 @@ internal class CarriedCell(
     /** Socket [ticket], bound to [local], on [network] and pinned as [pin] says, carries, a second beside it pinned as [beside]. */
     fun carries(
         ticket: SocketTicket,
-        local: PathKey,
+        local: PeerKey,
         network: NetworkId,
         pin: SocketPin,
         beside: SocketPin,

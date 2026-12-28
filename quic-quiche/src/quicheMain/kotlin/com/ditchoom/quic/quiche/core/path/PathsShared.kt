@@ -2,15 +2,17 @@ package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.PATH_VALIDATION_EXPANSION
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuichePathEventType
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.version
 import kotlin.jvm.JvmInline
 
 /**
@@ -52,13 +54,14 @@ internal value class Window(
 /** Whether the quiche-ordered sockaddr at [address] names [key], read field by field so nothing is allocated. */
 internal fun QuicheConnRef.addressIs(
     address: Long,
-    key: PathKey,
+    key: PeerKey,
 ): Boolean {
     val api = api
-    if (api.sockAddrFamily(address) != key.family || api.sockAddrPort(address) != key.port) return false
+    if (api.sockAddrFamily(address) != key.version || api.sockAddrPort(address) != key.port) return false
     return when (key.family) {
-        V4 -> api.sockAddrV4(address) == key.lo
-        else -> api.sockAddrV6Hi(address) == key.hi && api.sockAddrV6Lo(address) == key.lo
+        PeerFamily.V4 -> api.sockAddrV4(address) == key.lo
+        // Two addresses of no family are as equal as their words say.
+        PeerFamily.V6, PeerFamily.Unknown -> api.sockAddrV6Hi(address) == key.hi && api.sockAddrV6Lo(address) == key.lo
     }
 }
 

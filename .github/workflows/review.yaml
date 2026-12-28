@@ -239,6 +239,20 @@ jobs:
       wide: ${{ needs.mode.outputs.wide }}
       store: ${{ needs.store.outputs.store }}
 
+  # The Android baseline profile, generated in CI (an emulator) and put into the AARs of this run's Maven repository: the whole path of a release,
+  # exercised by every full run. Beside everything else: nothing waits for it but the jobs that stage and publish (none, here). An emulator that
+  # does not come up is a warning in a CI run (`require: false`) and a red job in a release. See baseline-profile.yaml.
+  baseline-profile:
+    needs: [version, mode]
+    if: ${{ needs.mode.outputs.mode != 'quick' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/baseline-profile.yaml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      require: false
+
   # Starts beside the build workflows and takes the Maven Local artifacts as soon as the publish jobs
   # upload them, so validation and the consumer smokes run while the test jobs are still going.
   validate:
@@ -566,11 +580,6 @@ jobs:
       - name: Every AAR with a native library carries the rule that keeps its native methods
         if: ${{ !cancelled() && env.RESOLVED_VERSION != '' }}
         run: java scripts/AarJniRulesCheck.java --repo /tmp/maven-local-merged
-      # A baseline profile names classes by the rules a generated run recorded. A class renamed or deleted since leaves a rule that ART
-      # ignores without a word: every class a module's profile names is in that module's AAR.
-      - name: Every class a baseline profile names is in its module's AAR
-        if: ${{ !cancelled() && env.RESOLVED_VERSION != '' }}
-        run: java scripts/BaselineProfileClassesCheck.java --root . --repo /tmp/maven-local-merged
       # The repo's wrapper with -p: the standalone build gets the same Gradle the library build uses,
       # and its AGP version comes from gradle/libs.versions.toml (see its settings.gradle.kts). The app compiles with exactly that
       # compileSdk, shrinks with R8 and lints.
@@ -1233,7 +1242,7 @@ jobs:
   # watchdog (GitHub may call that "cancelled") and when an allocation gate left no result.
   run-summary:
     name: "Run summary"
-    needs: [mode, ci-scripts, source-checks, build-linux, build-apple, build-windows, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
+    needs: [mode, ci-scripts, source-checks, build-linux, build-apple, build-windows, baseline-profile, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

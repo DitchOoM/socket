@@ -1,10 +1,11 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.PinAnswer
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheClockPin
@@ -17,19 +18,16 @@ import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.EchoQuiche
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
+import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.QuicheTime
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
-import com.ditchoom.quic.quiche.core.udp.BatchCapability
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
-import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -91,7 +89,7 @@ class LoopPassTests {
     fun aFullSocketKeepsTheDatagramForTheNextPass() {
         val rig = Rig()
         rig.io.arrive(byteArrayOf(1), peer(1))
-        rig.io.refuseNext(UdpError.WouldBlock)
+        rig.io.refuseNext(DatagramRefusal.NotNow.WouldBlock)
 
         rig.loop.pass(Nanos(0))
         assertEquals(0, rig.io.sent.size)
@@ -105,7 +103,7 @@ class LoopPassTests {
         val rig = Rig()
         rig.io.arrive(byteArrayOf(1), peer(1))
         rig.io.arrive(byteArrayOf(2), peer(2))
-        rig.io.refuseNext(UdpError.HostUnreachable)
+        rig.io.refuseNext(DatagramRefusal.PeerRefusal.Unreachable.Host)
 
         rig.loop.pass(Nanos(0))
         rig.loop.pass(Nanos(1))
@@ -248,7 +246,7 @@ class LoopPassTests {
         assertEquals(1, gone, "work handed to a stopped loop is answered as gone")
     }
 
-    private fun peer(n: Int) = PathKey(family = 4, port = 1000 + n, hi = 0L, lo = 0x7F000001L)
+    private fun peer(n: Int) = PeerKey.v4(1000 + n, 0x7F000001L)
 }
 
 private const val PASS_AT = 5_000_000L
@@ -288,7 +286,7 @@ private class RecordingPin : QuicheClockPin {
     }
 }
 
-private class ScriptedIo : DatagramBatchIo {
+private class ScriptedIo : EndpointLinks {
     class Sent(
         val bytes: ByteArray,
         val target: SendTarget,
@@ -296,57 +294,53 @@ private class ScriptedIo : DatagramBatchIo {
 
     private class Arrival(
         val bytes: ByteArray,
-        val from: PathKey,
+        val from: PeerKey,
     )
 
-    override val capability: BatchCapability = BatchCapability.OneByOne
     private val arrivals = ArrayDeque<Arrival>()
-    private val refusals = ArrayDeque<UdpError>()
+    private val refusals = ArrayDeque<DatagramRefusal>()
     val sent = ArrayList<Sent>()
     var sendCalls = 0
 
-    /** Answers [ReceiveBatchResult.GotWithBacklog] while arrivals remain, as an io holding whole messages does. */
+    /** Answers [ReceiveResult.Backlog] while arrivals remain, as an io holding whole messages does. */
     var holdsBacklog = false
 
     fun arrive(
         bytes: ByteArray,
-        from: PathKey,
+        from: PeerKey,
     ) = arrivals.addLast(Arrival(bytes, from))
 
-    fun refuseNext(error: UdpError) = refusals.addLast(error)
+    fun refuseNext(error: DatagramRefusal) = refusals.addLast(error)
 
-    override fun send(batch: SendBatch): SendBatchResult {
+    override fun send(batch: SendBatch): BatchSent {
         sendCalls++
         for (n in 0 until batch.pending) {
-            if (refusals.isNotEmpty()) return SendBatchResult.Partial(n, refusals.removeFirst())
+            if (refusals.isNotEmpty()) return BatchSent.UpTo(n, refusals.removeFirst())
             val storage = batch.storage.owner
             storage.setLimit(batch.offsetOf(n) + batch.lengthOf(n))
             storage.position(batch.offsetOf(n))
             sent.add(Sent(storage.readByteArray(batch.lengthOf(n)), batch.targetOf(n)))
         }
-        return SendBatchResult.AllTaken
+        return BatchSent.All
     }
 
     /** Runs inside each receive call, before it returns: a slow host's stall in its socket read. */
     var duringReceive: () -> Unit = {}
 
-    override fun receive(into: ReceiveBatch): ReceiveBatchResult {
+    override fun receive(
+        ticket: SocketTicket,
+        into: ReceiveBatch,
+    ): ReceiveResult {
         duringReceive()
         var got = 0
-        while (arrivals.isNotEmpty()) {
-            val buffer = into.take()
-            if (buffer !is ReceiveBuffer) break
+        while (arrivals.isNotEmpty() && got < into.capacity) {
             val arrival = arrivals.removeFirst()
-            val memory = buffer.bytes.owner
-            memory.resetForWrite()
-            memory.writeBytes(arrival.bytes)
-            into.received(buffer, arrival.bytes.size, arrival.from, ArrivedOn.Unreported)
-            got++
+            into.put(got++, arrival.bytes, arrival.from)
         }
         return when {
-            got == 0 -> ReceiveBatchResult.Nothing
-            holdsBacklog && arrivals.isNotEmpty() -> ReceiveBatchResult.GotWithBacklog
-            else -> ReceiveBatchResult.Got
+            got == 0 -> ReceiveResult.Empty
+            holdsBacklog && arrivals.isNotEmpty() -> ReceiveResult.Backlog(got)
+            else -> ReceiveResult.Got(got)
         }
     }
 

@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.StandbyLink
@@ -27,17 +28,17 @@ import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
+import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.HeldLinks
 import com.ditchoom.quic.quiche.link.LinkLedger
-import com.ditchoom.quic.quiche.link.ReceiveSlab
+import com.ditchoom.quic.quiche.link.LinkNotHeld
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.skip.SkipGate
@@ -63,9 +64,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -123,11 +124,11 @@ class AndroidStandbyLinkTests {
             receiver.bind(InetSocketAddress(cellularV4.first(), 0))
             val toReceiver = client(receiver.localAddress as InetSocketAddress)
             val second = SocketTicket.FIRST.next()
-            val opened = assertIs<Beside.Opened>(toReceiver.openBeside(ANY_V4, second, pin))
+            val opened = assertIs<Beside.Opened>(toReceiver.open(second, ANY_V4, pin))
             val batch = SendBatch(native(DATAGRAM), BatchLimits(1, DATAGRAM))
             batch.storage.putInt(0, MARK)
             batch.commit(DATAGRAM, 0L, SendTarget.ConnectedPeer, second)
-            assertIs<SendBatchResult.AllTaken>(toReceiver.send(batch))
+            assertIs<BatchSent.All>(toReceiver.send(batch))
             val into = ByteBuffer.allocate(DATAGRAM)
             receiver.socket().soTimeout = RECEIVE_MILLIS
             val from = receiver.socket().let { s -> java.net.DatagramPacket(into.array(), DATAGRAM).also { s.receive(it) } }
@@ -137,12 +138,12 @@ class AndroidStandbyLinkTests {
             // Leaves from cellular: toward an address off the device, the pinned socket's route is cellular's, whatever
             // the default network is.
             val offDevice = client(InetSocketAddress(InetAddress.getByName(TEST_NET_V4), DISCARD_PORT))
-            val pinned = assertIs<Beside.Opened>(offDevice.openBeside(ANY_V4, second, pin)).local
+            val pinned = assertIs<Beside.Opened>(offDevice.open(second, ANY_V4, pin)).local
             val pinnedAddress = InetAddress.getByAddress(v4Bytes(pinned.lo))
             assertTrue(pinnedAddress in cellularV4, "the pinned socket left from $pinnedAddress, not cellular's $cellularV4")
             val connectivity = connectivity()
             if (connectivity.activeNetwork != network) {
-                val unpinned = assertIs<Beside.Opened>(offDevice.openBeside(ANY_V4, second.next(), SocketPin.Default)).local
+                val unpinned = assertIs<Beside.Opened>(offDevice.open(second.next(), ANY_V4, SocketPin.Default)).local
                 assertNotEquals(pinned.lo, unpinned.lo, "the default route leaves from cellular too: the pin proves nothing here")
             }
         }
@@ -161,10 +162,10 @@ class AndroidStandbyLinkTests {
                     NetworkId.Link(NetworkKind.Cellular, network.networkHandle),
                     NetworkBinding.Handle(network.networkHandle),
                 )
-            val toV6 = client(PathKey(6, DISCARD_PORT, TEST_NET_V6_HI, 1L), ANY_V6)
-            val refused = assertIs<Beside.Refused>(toV6.openBeside(ANY_V4, SocketTicket.FIRST.next(), pin))
+            val toV6 = client(PeerKey.v6(DISCARD_PORT, TEST_NET_V6_HI, 1L), ANY_V6)
+            val refused = assertIs<Beside.Refused>(toV6.open(SocketTicket.FIRST.next(), ANY_V4, pin))
             assertEquals(DatagramRefusal.Address.FamilyUnsupported, assertIs<LinkSocketRefused>(refused.thrown.throwable).refusal)
-            assertSame(toV6.carryingWaits(), toV6.secondWaits(), "a socket was left for a refused move")
+            assertFailsWith<LinkNotHeld>("a socket was left for a refused move") { toV6.waitsOf(SocketTicket.FIRST.next()) }
         }
 
     /** A handle the platform will not pin to (no such network) is refused typed, and no socket is opened for it. */
@@ -177,9 +178,9 @@ class AndroidStandbyLinkTests {
                     NetworkId.Link(NetworkKind.Cellular, UNKNOWN_HANDLE),
                     NetworkBinding.Handle(UNKNOWN_HANDLE),
                 )
-            val refused = assertIs<Beside.Refused>(toReceiver.openBeside(ANY_V4, SocketTicket.FIRST.next(), pin))
+            val refused = assertIs<Beside.Refused>(toReceiver.open(SocketTicket.FIRST.next(), ANY_V4, pin))
             assertIs<DatagramRefusal.Pin>(assertIs<LinkSocketRefused>(refused.thrown.throwable).refusal)
-            assertSame(toReceiver.carryingWaits(), toReceiver.secondWaits(), "a socket was left for a refused pin")
+            assertFailsWith<LinkNotHeld>("a socket was left for a refused pin") { toReceiver.waitsOf(SocketTicket.FIRST.next()) }
         }
 
     /**
@@ -274,19 +275,18 @@ class AndroidStandbyLinkTests {
         InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(ConnectivityManager::class.java)
 
     /** A `qnet` client socket on the default route, connected to the IPv4 [peer]. */
-    private fun client(peer: InetSocketAddress): LinkBatchIo =
-        client(PathKey(4, peer.port, 0L, v4Long(peer.address as Inet4Address)), ANY_V4)
+    private fun client(peer: InetSocketAddress): HeldLinks = client(PeerKey.v4(peer.port, v4Long(peer.address as Inet4Address)), ANY_V4)
 
     /** A `qnet` client socket on the default route, bound to [bind]'s family and connected to [peer]. */
     private fun client(
-        peer: PathKey,
-        bind: PathKey,
-    ): LinkBatchIo {
+        peer: PeerKey,
+        bind: PeerKey,
+    ): HeldLinks {
         val path = SocketPeer.Connected(peer)
         val spec = specOf(bind, path, SocketBuffers.Default, links.clients, NetworkBinding.DefaultRoute, UdpBatching.OneDatagramPerCall)
         val opened = assertIs<Opened.Link>(links.engine.open(spec))
         return LinkedSocket(opened, links, path, SocketBuffers.Default, UdpBatching.OneDatagramPerCall, links.clients)
-            .io(ReceiveSlab(native(DATAGRAM), 1, DATAGRAM), LinkLedger()) {}
+            .io(LinkLedger()) {}
             .also { io -> closing += AutoCloseable { io.close() } }
     }
 
@@ -298,8 +298,8 @@ class AndroidStandbyLinkTests {
     private fun v4Bytes(lo: Long): ByteArray = ByteBuffer.allocate(4).putInt(lo.toInt()).array()
 
     private companion object {
-        val ANY_V4 = PathKey(4, 0, 0L, 0L)
-        val ANY_V6 = PathKey(6, 0, 0L, 0L)
+        val ANY_V4 = PeerKey.v4(0, 0L)
+        val ANY_V6 = PeerKey.v6(0, 0L, 0L)
         const val DATAGRAM = 64
         const val MARK = 0x5EED
         const val RECEIVE_MILLIS = 5_000

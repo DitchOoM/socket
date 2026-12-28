@@ -6,7 +6,7 @@ import com.ditchoom.quic.quiche.core.sched.CallerSend
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.sched.laneCount
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
+import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 
 /**
@@ -26,7 +26,7 @@ internal class ServerBatches(
         port.lanesOf(sends.laneCount(CALLER_LANES)) { i ->
             CallerSend(i, SendBatch(memory.native(callerLimits.maxDatagrams * datagrams.bytes), callerLimits, lane = i + 1))
         }
-    val receive = List(limits.maxDatagrams) { ReceiveBuffer(it, memory.native(datagrams.receiveSlotBytes)) }
+    val receive = ReceiveBatch(memory.native(limits.maxDatagrams * limits.maxDatagramSize), limits)
 
     private companion object {
         const val MAX_BATCH = 64

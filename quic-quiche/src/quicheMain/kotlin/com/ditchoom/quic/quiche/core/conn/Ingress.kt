@@ -4,10 +4,10 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.DropReason
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
@@ -68,7 +68,7 @@ internal class CopyFill {
 
     fun filled(
         length: Int,
-        from: PathKey,
+        from: PeerKey,
         on: SocketTicket,
     ) {
         this.length = length
@@ -157,7 +157,7 @@ internal class Ingress(
     fun copy(
         bytes: NativeBytes,
         length: Int,
-        from: PathKey,
+        from: PeerKey,
         on: SocketTicket,
     ): Copy {
         when (val slot = shared.slots.take()) {
@@ -181,7 +181,7 @@ internal class Ingress(
     private fun fresh(
         bytes: NativeBytes,
         length: Int,
-        from: PathKey,
+        from: PeerKey,
         on: SocketTicket,
     ): Copy =
         when (val fresh = NativeBytes.of(factory.allocate(length.bytes))) {
@@ -201,7 +201,7 @@ internal class Ingress(
     private inner class FreshRecv(
         private val bytes: NativeBytes,
         private val length: Int,
-        private val from: PathKey,
+        private val from: PeerKey,
         private val on: SocketTicket,
     ) : CopiedWork() {
         override fun run(inside: Inside) {
@@ -233,7 +233,7 @@ internal class SlotRecv(
 }
 
 /** What a copy slot says it came from before it holds a datagram: no address. */
-private val NO_SOURCE = PathKey(family = 0, port = 0, hi = 0L, lo = 0L)
+private val NO_SOURCE = PeerKey.Unknown
 
 /** What quiche did with a datagram: took or dropped it, or refused it, and then closes. */
 internal enum class Fed { Taken, Refused }

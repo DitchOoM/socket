@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicCloseNotice
@@ -24,7 +25,6 @@ import com.ditchoom.quic.describe
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quicError
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -208,14 +208,14 @@ class LeverMeasurement {
     private val basePort = MeasureKit.int("MEASURE_PORT", DEFAULT_PORT)
 
     /** The address a [Role.Server] binds: `MEASURE_BIND`, else the IPv6 wildcard (dual stack). */
-    private fun serverBind(port: Int): PathKey =
+    private fun serverBind(port: Int): PeerKey =
         when (val named = MeasureKit.env("MEASURE_BIND")) {
-            null -> PathKey(6, port, 0L, 0L)
+            null -> PeerKey.v6(port, 0L, 0L)
             else -> {
                 val bytes = InetAddress.getByName(named).address
                 when (bytes.size) {
-                    4 -> PathKey(4, port, 0L, ByteBuffer.wrap(bytes).int.toLong() and 0xffffffffL)
-                    else -> ByteBuffer.wrap(bytes).let { PathKey(6, port, it.long, it.long) }
+                    4 -> PeerKey.v4(port, ByteBuffer.wrap(bytes).int.toLong() and 0xffffffffL)
+                    else -> ByteBuffer.wrap(bytes).let { PeerKey.v6(port, it.long, it.long) }
                 }
             }
         }
@@ -322,8 +322,8 @@ class LeverMeasurement {
                     Role.Server -> serverBind(basePort + index)
                     Role.Local, Role.Client ->
                         when {
-                            wildcard -> PathKey(6, 0, 0L, 0L)
-                            v6 -> PathKey(6, 0, 0L, 1L)
+                            wildcard -> PeerKey.v6(0, 0L, 0L)
+                            v6 -> PeerKey.v6(0, 0L, 1L)
                             else -> loopbackV4()
                         }
                 }

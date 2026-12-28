@@ -3975,8 +3975,6 @@ android {
         manifest.srcFile("src/androidMain/AndroidManifest.xml")
         jniLibs.srcDirs("src/androidMain/jniLibs")
         resources.srcDir(thirdPartyNoticeFiles)
-        // The baseline profile this module's AAR ships (generated and split by benchmarks/android-app).
-        baselineProfiles.srcDir("src/androidMain/baselineProfiles")
     }
     defaultConfig {
         minSdk = 28

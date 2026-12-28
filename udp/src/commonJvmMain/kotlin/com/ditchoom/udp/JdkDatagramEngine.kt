@@ -33,8 +33,7 @@ import java.nio.channels.UnsupportedAddressTypeException
  *
  * What it does not do, and says so when asked: IPv6 without IPv4 ([DatagramRefusal.Address.DualStackOnly]; a group link of IPv6 drops
  * what comes from IPv4 itself), a hop limit of its own for a link that joins no groups ([DatagramRefusal.LinkRefusal.Broken.Unsupported]: the JDK has no
- * option for it), [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]),
- * and a second socket beside the first ([Beside.Unsupported]). Batching is always one datagram per
+ * option for it), and [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]). Batching is always one datagram per
  * call, whatever [UdpBatching] says. [Fragmentation.Forbidden] sets the JDK's `IP_DONTFRAGMENT` where the JDK has it and is otherwise
  * not applied; the socket still opens.
  *
@@ -266,7 +265,7 @@ class JdkDatagramEngine internal constructor(
 }
 
 /**
- * This engine's one socket and no second beside it, except a re-open of the first on the same address. [reopen] is the
+ * This engine's one socket, opened again on the same address. [reopen] is the
  * loop's, with the channel out of its selector: a channel still registered is not closed until its key is deregistered,
  * and the new one binds the same port.
  */
@@ -275,18 +274,7 @@ class JdkDatagramEngine internal constructor(
 internal class JdkLinkPaths(
     private val link: JdkDatagramLink,
 ) : LinkPaths {
-    override fun openBeside(
-        local: PeerKey,
-        binding: NetworkBinding,
-    ): Beside = Beside.Unsupported
-
-    override fun settleBeside(): Beside = Beside.Unsupported
-
-    override fun promote() = Unit
-
     override fun reopen(): Reopened = link.reopen()
-
-    override fun closeSecond() = Unit
 }
 
 /** The JDK's DF option, found by name because it is not in every JDK and Android level: none or one. */

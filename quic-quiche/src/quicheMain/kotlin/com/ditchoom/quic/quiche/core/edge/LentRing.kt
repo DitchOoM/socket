@@ -36,14 +36,12 @@ internal class LentRing(
     /** Producer, after [hasRoom]: the memory the next datagram is written into. */
     fun next(): NativeBytes = slots[added.load() and (capacity - 1)]
 
-    /** Producer, after [hasRoom]: copies [length] bytes of [from], from its position on, into the [next] slot. */
+    /** Producer, after [hasRoom]: copies [length] bytes of [from], from [at] on, into the slot the next [publish] names. */
     fun fillNext(
         from: ReadBuffer,
         length: Int,
-    ) {
-        val at = added.load() and (capacity - 1)
-        slots[at].copyIn(from, length)
-    }
+        at: Int = from.position(),
+    ) = slots[added.load() and (capacity - 1)].copyIn(from, length, at = at)
 
     /** Producer: the datagram written into [next] is [length] bytes, from or to [address]. */
     fun publish(

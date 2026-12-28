@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.network.InternetAccess
@@ -18,11 +19,10 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.quiche.core.testing.testBinding
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.read
@@ -184,7 +184,7 @@ internal class StandbyRun(
     val unpinned: Int get() = pair.pins.count { it is SocketPin.Default }
 
     fun start(scope: CoroutineScope) {
-        pair.unpinnedHost = pathKeyOf(LOCALHOST_ADDRESS, 0)
+        pair.unpinnedHost = peerKeyOf(LOCALHOST_ADDRESS, 0)
         feed =
             pair.client.scope.feedNetwork(
                 monitor,
@@ -194,7 +194,7 @@ internal class StandbyRun(
                 monitor.heardSoFar(),
                 scope.coroutineContext.minusKey(Job),
                 pair.feedTimer,
-            ) { host -> pathKeyOf(host, 0) }
+            ) { host -> peerKeyOf(host, 0) }
     }
 
     /**
@@ -358,4 +358,4 @@ internal val STANDBY_OPTIONS =
         .withPmtuDiscovery(PmtuDiscovery.Off)
         .withStandbyLink(com.ditchoom.network.StandbyLink.KeepCellularReady)
 
-internal val ANY_V4 = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+internal val ANY_V4 = PeerKey.v4(0, 0L)

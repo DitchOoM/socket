@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.DatagramReceived
@@ -13,7 +14,6 @@ import com.ditchoom.quic.PathStepTaken
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.TimerFired
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.errorCode
@@ -34,6 +34,7 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.toTracePath
 import com.ditchoom.quic.quiche.trace.DatagramTrace
 import com.ditchoom.quic.quiche.trace.TraceCapture
+import com.ditchoom.quic.quiche.version
 import com.ditchoom.trace.Evidence
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.FlightSide
@@ -102,7 +103,7 @@ private fun opRecordsNow(): Int =
 internal class ConnFlight(
     size: FlightSize,
     private val arena: FlightArena,
-    peer: PathKey,
+    peer: PeerKey,
     private val capture: TraceCapture,
     private val originNanos: Long,
     clock: LoopClock,
@@ -110,7 +111,7 @@ internal class ConnFlight(
     val facts: ConnFacts = ConnFacts.Off,
 ) {
     /** The peer's address as a fact names it, made on first use: a connection nobody watches never makes it. */
-    private val peerLabelLazy: PathLabel by lazy(LazyThreadSafetyMode.NONE) { pathLabel(peer.family, peer.port, peer.hi, peer.lo) }
+    private val peerLabelLazy: PathLabel by lazy(LazyThreadSafetyMode.NONE) { pathLabel(peer.version, peer.port, peer.hi, peer.lo) }
 
     fun peerLabel(): PathLabel = peerLabelLazy
 
@@ -128,7 +129,7 @@ internal class ConnFlight(
     /** Where the parts that hand quiche the application's writes, a close and our ids record them. */
     val actions = DriverActions(ring)
     private val path = peer.toTracePath()
-    private val peerId = ring.bindAddress(peer.family, peer.port, peer.hi, peer.lo)
+    private val peerId = ring.bindAddress(peer.version, peer.port, peer.hi, peer.lo)
     private val toTrace: TraceSink =
         when (capture) {
             is TraceCapture.Off -> TraceSink { }

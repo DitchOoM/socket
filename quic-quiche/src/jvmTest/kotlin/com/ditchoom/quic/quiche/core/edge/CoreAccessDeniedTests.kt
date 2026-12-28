@@ -6,12 +6,13 @@ import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.QuicAccessDenial
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicSendRefusal
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
@@ -21,10 +22,9 @@ import com.ditchoom.quic.quiche.core.conn.PermissionRead
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.AttachedPrefix
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -50,13 +50,13 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
  */
 class CoreAccessDeniedTests {
     private class RefusesEverySend(
-        private val real: DatagramBatchIo,
-        private val why: UdpError,
-    ) : DatagramBatchIo by real {
-        override fun send(batch: SendBatch): SendBatchResult = SendBatchResult.Partial(0, why)
+        private val real: EndpointLinks,
+        private val why: DatagramRefusal,
+    ) : EndpointLinks by real {
+        override fun send(batch: SendBatch): BatchSent = BatchSent.UpTo(0, why)
     }
 
-    private val docNet = { listOf(AttachedPrefix(PathKey(4, 0, 0L, 0xC000_0200L), 24)) } // 192.0.2.0/24
+    private val docNet = { listOf(AttachedPrefix(PeerKey.v4(0, 0xC000_0200L), 24)) } // 192.0.2.0/24
     private val noRoute: suspend (UdpSocketChannelFactory) -> RouteSource = {
         RouteSource.Unresolved(
             RouteProbeFailure.ProbeRefused(
@@ -68,7 +68,7 @@ class CoreAccessDeniedTests {
     private suspend fun connect(
         host: String,
         access: AccessGuard,
-        wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+        wrapIo: (EndpointLinks) -> EndpointLinks = { it },
         routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
     ): CoreClient =
         coreConnect(
@@ -106,7 +106,7 @@ class CoreAccessDeniedTests {
         quiche {
             val guard = AccessGuard.AndroidPermission({ PermissionRead.Withheld }, docNet)
             val (thrown, _) =
-                failure { connect("192.0.2.10", guard, wrapIo = { RefusesEverySend(it, UdpError.PermissionDenied) }) }
+                failure { connect("192.0.2.10", guard, wrapIo = { RefusesEverySend(it, DatagramRefusal.PeerRefusal.NotPermitted) }) }
 
             // No time asserted: a denial that waited out the handshake bound would end as HandshakeSend, not AccessDenied, on any machine.
             val closed = assertIs<QuicCloseException>(thrown)
@@ -123,7 +123,7 @@ class CoreAccessDeniedTests {
             val guard = AccessGuard.AndroidPermission({ PermissionRead.Withheld }, docNet)
             for (host in listOf("127.0.0.1", "203.0.113.10")) {
                 val (thrown, took) =
-                    failure { connect(host, guard, wrapIo = { RefusesEverySend(it, UdpError.PermissionDenied) }) }
+                    failure { connect(host, guard, wrapIo = { RefusesEverySend(it, DatagramRefusal.PeerRefusal.NotPermitted) }) }
 
                 val end = assertIs<QuicConnectionEnd.Refused.BySystem.NothingSent>(assertIs<QuicCloseException>(thrown).end, host)
                 assertEquals(QuicSendRefusal.PermissionDenied, end.refusal, host)
@@ -171,7 +171,11 @@ class CoreAccessDeniedTests {
         quiche {
             val (thrown, took) =
                 failure {
-                    connect("192.0.2.10", AccessGuard.MacosPrivacy(docNet), wrapIo = { RefusesEverySend(it, UdpError.HostUnreachable) })
+                    connect(
+                        "192.0.2.10",
+                        AccessGuard.MacosPrivacy(docNet),
+                        wrapIo = { RefusesEverySend(it, DatagramRefusal.PeerRefusal.Unreachable.Host) },
+                    )
                 }
 
             val end = assertIs<QuicConnectionEnd.Refused.BySystem.NothingSent>(assertIs<QuicCloseException>(thrown).end)
@@ -187,7 +191,7 @@ class CoreAccessDeniedTests {
                     connect(
                         "203.0.113.10",
                         AccessGuard.MacosPrivacy(docNet),
-                        wrapIo = { RefusesEverySend(it, UdpError.HostUnreachable) },
+                        wrapIo = { RefusesEverySend(it, DatagramRefusal.PeerRefusal.Unreachable.Host) },
                     )
                 }
 

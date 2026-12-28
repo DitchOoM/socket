@@ -2,14 +2,15 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicAccessDenial
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.sched.SendRecord
 import com.ditchoom.quic.quiche.core.udp.AddressReach
 import com.ditchoom.quic.quiche.core.udp.AttachedPrefix
 import com.ditchoom.quic.quiche.core.udp.SendRefusal
 import com.ditchoom.quic.quiche.core.udp.reachFrom
+import com.ditchoom.quic.quiche.withPort
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -82,11 +83,11 @@ internal enum class ProbeTurn { First, Again }
 internal class ProbedPeers(
     private val limit: Int = PROBED_PEERS_KEPT,
 ) {
-    private val seen = AtomicReference<Set<PathKey>>(emptySet())
+    private val seen = AtomicReference<Set<PeerKey>>(emptySet())
 
     /** Records a probe to [peer]; lock-free, from any setup lane. */
-    fun probing(peer: PathKey): ProbeTurn {
-        val address = peer.copy(port = 0)
+    fun probing(peer: PeerKey): ProbeTurn {
+        val address = peer.withPort(0)
         while (true) {
             val known = seen.load()
             if (address in known || known.size >= limit) return ProbeTurn.Again
@@ -99,7 +100,7 @@ internal class ProbedPeers(
 internal expect val accessGuardOfThisPlatform: AccessGuard
 
 /** Setup lane, before the route probe to [peer]: whether it is the first to that peer, which only macOS judges by. */
-internal fun AccessGuard.probing(peer: PathKey): ProbeTurn =
+internal fun AccessGuard.probing(peer: PeerKey): ProbeTurn =
     when (this) {
         is AccessGuard.MacosPrivacy -> probed.probing(peer)
         is AccessGuard.AndroidPermission, is AccessGuard.Unguarded -> ProbeTurn.First
@@ -108,7 +109,7 @@ internal fun AccessGuard.probing(peer: PathKey): ProbeTurn =
 /** Setup lane: what the system refusing the route probe's connect to [peer] with [refusal] says about access. */
 internal fun AccessGuard.judgeProbe(
     refusal: SendRefusal,
-    peer: PathKey,
+    peer: PeerKey,
     turn: ProbeTurn,
 ): AccessVerdict =
     when (this) {
@@ -132,7 +133,7 @@ internal fun AccessGuard.judgeProbe(
     }
 
 /** Setup lane: what a handshake to [peer] whose every send is refused will say about access. */
-internal fun AccessGuard.sendsAccess(peer: PathKey): SendsAccess =
+internal fun AccessGuard.sendsAccess(peer: PeerKey): SendsAccess =
     when (this) {
         is AccessGuard.AndroidPermission ->
             when (permission()) {
@@ -170,7 +171,7 @@ private fun notPermitted(
  * router. The interfaces are listed only for an address that is neither loopback nor already local by its range.
  */
 private fun onTheLocalNetwork(
-    peer: PathKey,
+    peer: PeerKey,
     attached: () -> List<AttachedPrefix>,
     denial: QuicAccessDenial,
 ): SendsAccess {
