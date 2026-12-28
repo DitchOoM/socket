@@ -2225,6 +2225,8 @@ final class <#A: kotlin/Any> com.ditchoom.io.datagram/ReceiveOnce { // com.ditch
 final class <#A: kotlin/Any> com.ditchoom.io/Unclaimed { // com.ditchoom.io/Unclaimed|null[0]
     constructor <init>() // com.ditchoom.io/Unclaimed.<init>|<init>(){}[0]
 
+    final val inARow // com.ditchoom.io/Unclaimed.inARow|{}inARow[0]
+        final fun <get-inARow>(): com.ditchoom.io.chunk/InlineRun // com.ditchoom.io/Unclaimed.inARow.<get-inARow>|<get-inARow>(){}[0]
     final val isOver // com.ditchoom.io/Unclaimed.isOver|{}isOver[0]
         final fun <get-isOver>(): kotlin/Boolean // com.ditchoom.io/Unclaimed.isOver.<get-isOver>|<get-isOver>(){}[0]
     final val isReady // com.ditchoom.io/Unclaimed.isReady|{}isReady[0]
@@ -3209,6 +3211,7 @@ final class com.ditchoom.io.pipe/TunnelPipe { // com.ditchoom.io.pipe/TunnelPipe
     final fun endWrites(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/TunnelPipe.endWrites|endWrites(com.ditchoom.outcome.End){}[0]
     final fun isLentOut(): kotlin/Boolean // com.ditchoom.io.pipe/TunnelPipe.isLentOut|isLentOut(){}[0]
     final fun leave() // com.ditchoom.io.pipe/TunnelPipe.leave|leave(){}[0]
+    final fun noRoom(kotlin/Long) // com.ditchoom.io.pipe/TunnelPipe.noRoom|noRoom(kotlin.Long){}[0]
     final fun readsEnded(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/TunnelPipe.readsEnded|readsEnded(com.ditchoom.outcome.End){}[0]
     final fun release() // com.ditchoom.io.pipe/TunnelPipe.release|release(){}[0]
     final fun takeOutbound(): kotlin/Long // com.ditchoom.io.pipe/TunnelPipe.takeOutbound|takeOutbound(){}[0]
@@ -3668,6 +3671,8 @@ open class com.ditchoom.io/ChunkedSends : com.ditchoom.io/ScopedSends { // com.d
 
     final val memory // com.ditchoom.io/ChunkedSends.memory|{}memory[0]
         final fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io/ChunkedSends.memory.<get-memory>|<get-memory>(){}[0]
+    open val owedWait // com.ditchoom.io/ChunkedSends.owedWait|{}owedWait[0]
+        open fun <get-owedWait>(): com.ditchoom.io/Deadline // com.ditchoom.io/ChunkedSends.owedWait.<get-owedWait>|<get-owedWait>(){}[0]
 
     final fun <#A1: kotlin/Any?> appendNow(com.ditchoom.buffer.codec/Codec<#A1>, #A1, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ChunkedSends.appendNow|appendNow(com.ditchoom.buffer.codec.Codec<0:0>;0:0;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
     final fun <#A1: kotlin/Any?> valueNow(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): kotlin/Any // com.ditchoom.io/ChunkedSends.valueNow|valueNow(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
@@ -3831,6 +3836,10 @@ final val com.ditchoom.io.datagram/kind // com.ditchoom.io.datagram/kind|@com.di
     final fun (com.ditchoom.io.datagram/DatagramRefusal).<get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.io.datagram/kind.<get-kind>|<get-kind>@com.ditchoom.io.datagram.DatagramRefusal(){}[0]
 final val com.ditchoom.io.decode/threadAllocationMeasured // com.ditchoom.io.decode/threadAllocationMeasured|{}threadAllocationMeasured[0]
     final fun <get-threadAllocationMeasured>(): kotlin/Boolean // com.ditchoom.io.decode/threadAllocationMeasured.<get-threadAllocationMeasured>|<get-threadAllocationMeasured>(){}[0]
+final val com.ditchoom.io/ownPumps // com.ditchoom.io/ownPumps|{}ownPumps[0]
+    final fun <get-ownPumps>(): kotlinx.coroutines/CoroutineDispatcher // com.ditchoom.io/ownPumps.<get-ownPumps>|<get-ownPumps>(){}[0]
+final val com.ditchoom.io/ownWork // com.ditchoom.io/ownWork|{}ownWork[0]
+    final fun <get-ownWork>(): kotlinx.coroutines/CoroutineDispatcher // com.ditchoom.io/ownWork.<get-ownWork>|<get-ownWork>(){}[0]
 
 final fun (com.ditchoom.buffer.codec/Decoder<*>).com.ditchoom.io.decode/decodeCost(): com.ditchoom.io.decode/DecodeCost // com.ditchoom.io.decode/decodeCost|decodeCost@com.ditchoom.buffer.codec.Decoder<*>(){}[0]
 final fun (com.ditchoom.buffer.codec/Decoder<*>).com.ditchoom.io.decode/keptAcross(kotlin/Any?): kotlin/Any // com.ditchoom.io.decode/keptAcross|keptAcross@com.ditchoom.buffer.codec.Decoder<*>(kotlin.Any?){}[0]

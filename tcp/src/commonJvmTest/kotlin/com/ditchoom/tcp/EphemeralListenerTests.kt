@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Port
 import com.ditchoom.tcp.internal.nio.util.LoopbackReach
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
+import com.ditchoom.tcp.internal.nio.util.drawReachable
 import com.ditchoom.tcp.internal.nio.util.loopbackReach
 import com.ditchoom.tcp.nio.SelectorTcpListener
 import com.ditchoom.transport.IoFault
@@ -81,24 +82,44 @@ class EphemeralListenerTests {
             }
         }
 
-    /** Every draw intercepted: the fault says how many draws, from what, and which port the last one was and why it was refused. */
+    /**
+     * Every draw intercepted: the fault says how many draws, from what, and which port the last one was and why it was refused. The proof is
+     * said, not made: with a real stranger a connect that is slow or refused (a loaded host, no ephemeral port left to dial from) is
+     * [LoopbackReach.Unverifiable], which hands the candidate over, and this test went red once for that (the bundle held no verdict to say so).
+     */
     @Test
     fun everyCandidateInterceptedEndsWithAFaultThatNamesTheLastRefusal() =
         runBlocking {
-            ServerSocket(0, 64, loopback).use { stranger ->
-                val candidates = mutableListOf<ServerSocketChannel>()
-                val thrown =
-                    assertFailsWith<TransportException> {
-                        bindEphemeralServerChannel(
-                            backlog = 1,
-                            bind = { ServerSocketChannel.open().also { it.socket().bind(null, 1) }.also { candidates += it } },
-                            dial = { InetSocketAddress(loopback, stranger.localPort) },
-                        )
-                    }
-                val fault = assertIs<IoFault.NoEphemeralPort>(thrown.failure)
-                assertEquals(candidates.size, fault.attempts)
-                val last = assertIs<IoFault.PortUnavailable>(fault.last)
-                assertEquals(Port(candidates.last().socket().localPort), last.port)
+            val candidates = mutableListOf<ServerSocketChannel>()
+            val thrown =
+                assertFailsWith<TransportException> {
+                    drawReachable(
+                        bind = { ServerSocketChannel.open().also { it.socket().bind(null, 1) }.also { candidates += it } },
+                        prove = { LoopbackReach.Intercepted },
+                    )
+                }
+            val fault = assertIs<IoFault.NoEphemeralPort>(thrown.failure)
+            assertEquals(candidates.size, fault.attempts)
+            assertTrue(candidates.none { it.isOpen }, "an intercepted candidate was left open")
+            val last = assertIs<IoFault.PortUnavailable>(fault.last)
+            assertEquals(Port(candidates.last().socket().localPort), last.port)
+        }
+
+    /** A proof that could not be made proves nothing against the candidate: it is handed over, the first one. */
+    @Test
+    fun aCandidateWhoseProofCouldNotBeMadeIsHandedOver() =
+        runBlocking {
+            val candidates = mutableListOf<ServerSocketChannel>()
+            val chosen =
+                drawReachable(
+                    bind = { ServerSocketChannel.open().also { it.socket().bind(null, 1) }.also { candidates += it } },
+                    prove = { LoopbackReach.Unverifiable },
+                )
+            try {
+                assertSame(candidates.single(), chosen)
+                assertTrue(chosen.isOpen)
+            } finally {
+                chosen.close()
             }
         }
 

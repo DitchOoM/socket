@@ -1,5 +1,6 @@
 package com.ditchoom.io
 
+import com.ditchoom.io.chunk.InlineRun
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,6 +47,9 @@ class News {
  * a stream now and then. Here a taker waits for [News] and then takes the element itself, so a wait that is cancelled holds nothing, and the
  * element is there for the next one, in its order.
  *
+ * A taker that always finds one gives its thread up once in [InlineRun.LONGEST] takes, before it takes, so whoever accepts from here in a loop
+ * keeps nobody on its thread waiting.
+ *
  * What nobody ever takes stays here: an [E] that must be released has to be [take]n to its end, or belong to something that releases it.
  */
 @InternalIoApi
@@ -56,6 +60,9 @@ class Unclaimed<E : Any> {
 
     @PublishedApi
     internal val news = News()
+
+    @PublishedApi
+    internal val inARow = InlineRun()
 
     /** Whether it is closed and everything was taken. Once it is so, it stays so. */
     val isOver: Boolean get() = waiting.isClosedForReceive
@@ -100,6 +107,7 @@ class Unclaimed<E : Any> {
         over: () -> R,
     ): R {
         currentCoroutineContext().ensureActive()
+        if (inARow.turnDue()) inARow.giveTurn()
         while (true) {
             val found = waiting.tryReceive()
             if (found.isSuccess) {

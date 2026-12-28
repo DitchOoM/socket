@@ -1,4 +1,4 @@
-# owed: 288
+# owed: 287
 #
 # Every class that holds state several threads see, and what shows that no order of threads breaks it (scripts/SharedStateCheck.java).
 # <module>/<File.kt>:<Class> modelled <Test.kt> [via <File.kt>] | reason <words> | owed
@@ -303,7 +303,7 @@ quic-quiche/StandbyLinks.kt:StandbyAsks owed
 quic-quiche/StepRing.kt:StepRing owed
 quic-quiche/StreamHalves.kt:ReceiveHalf owed
 quic-quiche/StreamHalves.kt:SendHalf owed
-quic-quiche/StreamInbox.kt:StreamInbox owed
+quic-quiche/StreamInbox.kt:StreamInbox modelled StreamInboxLincheckTest.kt
 quic-quiche/StreamOutbox.kt:StreamOutbox modelled FinishWaitLincheckTest.kt
 quic-quiche/StreamSeat.kt:StreamSeat modelled StreamSeatLincheckTest.kt
 quic-quiche/TicketGate.kt:TicketGate owed

@@ -4,13 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.io.chunk.InlineRun
-import com.ditchoom.io.loop.Pushed
-import com.ditchoom.io.loop.Shut
-import com.ditchoom.io.loop.WorkInbox
-import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
-import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReceiver
@@ -25,14 +19,12 @@ import com.ditchoom.quic.quiche.core.observe.testDriverActions
 import com.ditchoom.quic.quiche.core.stream.Awaits
 import com.ditchoom.quic.quiche.core.stream.EarlyCopy
 import com.ditchoom.quic.quiche.core.stream.SendBook
+import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamIo
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.testLoopMemory
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Runnable
-import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -196,6 +188,45 @@ class StreamInboxAgainTests {
         cut.idle.close()
     }
 
+    /**
+     * The peer's end comes in the pass in which the call before it returned, so the read-again work of that call runs with the last call out: the
+     * stream's entry goes all the same once our side ends too.
+     */
+    @Test
+    fun theReadAgainWorkOfTheCallBeforeTheLastLeavesNoReaderOnTheStream() {
+        table.entry(stream).park(inbox, Awaits.Reply)
+        api.streamRecvSteps.addLast(StreamRecvStep.data(100, false))
+        table.entryOf(stream).wakeReader(table)
+        lane.runNext()
+        api.streamRecvSteps.addLast(StreamRecvStep.data(0, true))
+        table.entryOf(stream).wakeReader(table)
+        host.runQueued(table)
+        lane.runRest()
+        host.runQueued(table)
+        assertEquals(1, receiver.ended.size)
+        table.sendEnded(stream, Side.Finished)
+        assertEquals(0, table.liveStreams(), "a stream that ended both ways has no entry")
+    }
+
+    /** Send room is made after the receiver was told the end of a stream it left bytes of. */
+    @Test
+    fun roomForAReplyAfterTheEndLeavesNoReaderOnTheStream() {
+        val replies = StreamOutbox(host, other, SenderGate(HandClock().clocks()))
+        val inbox = StreamInbox(host, other, lane, TakesNothing(), QuicAppErrorCode(1L), replies)
+        replies.listen(inbox)
+        table.entry(other).park(inbox, Awaits.Reply)
+        api.streamRecvSteps.addLast(StreamRecvStep.data(3, true))
+        table.entryOf(other).wakeReader(table)
+        lane.runRest()
+        host.runQueued(table)
+        assertEquals(1, host.left, "the end was told")
+        inbox.roomMade()
+        host.runQueued(table)
+        table.sendEnded(other, Side.Finished)
+        assertEquals(0, table.liveStreams(), "a stream that ended both ways has no entry")
+        replies.letGo()
+    }
+
     @Test
     fun aReceiverThatThrowsAtTheEndGivesTheBufferAndItsSeatBack() {
         val counted = RefusingFactory(IllegalStateException())
@@ -206,77 +237,6 @@ class StreamInboxAgainTests {
         assertSame(thrown, assertFailsWith<IllegalStateException> { lane.runRest() })
         assertEquals(0, counted.unfreed())
         assertEquals(1, quiet.left)
-    }
-
-    /** A connection whose loop is a real work inbox the test drains. */
-    private class LoopInboxHost(
-        override val bufferFactory: BufferFactory = leakedMemory(),
-    ) : OutboxHost,
-        InboxHost {
-        override val sentInline = InlineRun()
-        override val clocks: com.ditchoom.io.Clocks = HandClock().clocks()
-        override var decodePolicy: com.ditchoom.io.decode.DecodePolicy = com.ditchoom.io.decode.DecodePolicy.Measured
-        override val decodePlacement: com.ditchoom.io.decode.DecodeDemotions =
-            com.ditchoom.io.decode
-                .DecodeDemotions()
-
-        /** What the connection keeps for its next read, until it ends. */
-        val idle = IdleRead()
-
-        override fun lentBytes() = LentBytes(idle, bufferFactory)
-
-        override fun overranOnLoop(): String = "test"
-
-        override fun overranSession(): String = "test"
-
-        override val counts: com.ditchoom.quic.quiche.core.observe.ConnCounts =
-            com.ditchoom.quic.quiche.core.observe
-                .ConnCounts()
-
-        val loop = WorkInbox<ConnWork, ConnEnd>()
-        val handed = ArrayList<ConnWork>()
-
-        override val book = SendBook()
-
-        override fun closePoint(): ClosePoint = ClosePoint.Before
-
-        override fun end(): EdgeEnd = EdgeEnd.Open
-
-        override fun handToLoop(work: ConnWork) {
-            handed += work
-            when (val pushed = loop.push(work)) {
-                is Shut -> work.gone(pushed.end)
-                is Pushed.Open -> Unit
-            }
-        }
-
-        override fun stopReading(
-            stream: QuicStreamId,
-            code: QuicAppErrorCode,
-            why: AbortWhy,
-        ) = Unit
-
-        var left = 0
-
-        override fun receiverLeft() {
-            left++
-        }
-    }
-
-    /** A handler lane whose calls the test runs, one at a time. */
-    private class PlayedLane : CoroutineDispatcher() {
-        private val steps = ArrayDeque<Runnable>()
-
-        override fun dispatch(
-            context: CoroutineContext,
-            block: Runnable,
-        ) = steps.addLast(block)
-
-        fun runNext() = steps.removeFirst().run()
-
-        fun runRest() {
-            while (steps.isNotEmpty()) steps.removeFirst().run()
-        }
     }
 
     private class TakesAll : QuicStreamReceiver {

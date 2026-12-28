@@ -1,0 +1,43 @@
+# Production sources that take from a queue of their own, or accept from the system, and how the others of the thread get their turn
+# (scripts/QueueTurnCheck.java says what the words mean). A queue made of `Unclaimed` needs no line.
+http-okhttp/src/commonJvmMain/kotlin/com/ditchoom/http/okhttp/Flight.kt 1 ours a rendezvous with the body's own reader, on OkHttp's thread
+http/src/commonMain/kotlin/com/ditchoom/http/client/Http2Shared.kt 1 ours what the application asks of a connection
+http/src/commonMain/kotlin/com/ditchoom/http/h2/client/Http2Core.kt 1 ours what the application asks of a connection
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackDecoderStream.kt 1 ours one for a stream given up here, at most a bound of them, and each is followed by a write, which gives a turn
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackEncoderDriver.kt 2 ours at most what this side encoded, and nothing waits between two of them
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportDatagrams.kt 1 ours a ring of fixed length, which the session's own demux fills
+io-loop/src/commonJvmMain/kotlin/com/ditchoom/io/loop/SocketRef.jvm.kt 1 ours no queue: a class of this name
+io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/IoUringTypes.kt 1 ours the loop's own submissions, on its own thread
+io/src/commonMain/kotlin/com/ditchoom/io/AbandonedDials.kt 1 ours a word, one at most
+io/src/commonMain/kotlin/com/ditchoom/io/Unclaimed.kt 3 turn
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramLink.kt 1 ours no queue: a class of this name
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/CoreDatagramChannel.kt 1 ours a lent batch at a time, and the next one is asked of the connection's loop
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/IncomingQueues.kt 1 turn
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/LinkedSocket.kt 1 ours a word of the platform while a socket is made
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/path/PathsNews.kt 1 ours a word, one at most
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/LateTraceSink.kt 1 ours the library's own trace, on a thread of its own
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/LiveTraces.kt 1 ours turns for calls, as many as were made
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/TraceDeliveryQueue.kt 1 ours a word, one at most
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/TraceLane.kt 1 ours the library's own trace, on a thread of its own
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicConnect.kt 1 turn-in io/src/commonMain/kotlin/com/ditchoom/io/Unclaimed.kt
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicOwned.kt 1 turn-in io/src/commonMain/kotlin/com/ditchoom/io/Unclaimed.kt
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWTcpListener.kt 1 turn
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/HandshakeLanes.kt 1 ours places for handshakes, as many as were made
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/nio/util/EphemeralListener.kt 1 ours one connection of our own, to see that a port is reached
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/nio/SelectorTcpListener.kt 1 turn-in tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/AcceptLoop.kt
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/AcceptedHandOff.kt 1 turn
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/FrameFeed.kt 1 ours the library's own workers take from it, and the connection's reads pause at two frames' worth of bytes
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt 3 turn-in io/src/commonMain/kotlin/com/ditchoom/io/ByteInVerbs.kt
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt 1 turn-in io/src/commonMain/kotlin/com/ditchoom/io/ByteInVerbs.kt
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTcpListener.kt 1 ours Node hands over a connection as an event of its one thread, so none comes while the collector runs
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/EpollTcpListener.kt 1 turn-in tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxAccepting.kt
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxAccepting.kt 1 turn
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpListener.kt 1 turn-in tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxAccepting.kt
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwUdpDatagramChannel.kt 1 turn
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt 1 turn
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/NioDatagramChannel.kt 1 turn
+udp/src/commonMain/kotlin/com/ditchoom/udp/ClaimLane.kt 1 turn
+udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt 1 turn
+udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxDatagramChannel.kt 1 turn
+webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/BrowserDatagrams.kt 1 ours every read waits for a promise, which the page answers later
+webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/BrowserDatagrams.kt 1 ours every read waits for a promise, which the page answers later

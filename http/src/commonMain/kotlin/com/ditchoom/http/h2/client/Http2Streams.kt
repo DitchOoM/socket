@@ -188,8 +188,6 @@ internal class StreamLane(
     /** The stream's id, set on the lane before [opened] completes. */
     var id: H2Stream = H2Stream(0)
 
-    // Lane only: the lent segments the connection had no room for (their handle), offered again at the next flush.
-    private var held = TunnelPipe.NONE
     private var finished = false
 
     init {
@@ -313,7 +311,6 @@ internal class StreamLane(
      */
     override fun gone(end: End) {
         pipe.endWrites(end)
-        dropHeld()
         // Over before the writer of trailers hears it: a stream that left the connection is not reset by whoever releases it.
         halves.store(Halves.Over)
         trailersTaken.complete(Outcome.failed(end))
@@ -367,7 +364,6 @@ internal class StreamLane(
         // An error status stops a request's content (the connection's machine stops framing it too; a tunnel's refusal is let go of by its caller): what the writer still holds goes back,
         // and its next write ends with this side's reset, no error (RFC 9113 §8.1). The response is read on.
         if (start is Start.Plain && stopsRequestContent(response.status.code) && halves.load() === Halves.Open) {
-            dropHeld()
             requestEnded()
             pipe.endWrites(End.WeReset(H2Code.NoError))
         }
@@ -388,11 +384,9 @@ internal class StreamLane(
         }
         freeBuilt()
         responseEnded()
-        // A response that ended whole leaves our direction open (the upload may go on, and its trailers with it); any other end ends it, then
-        // what was held goes.
+        // A response that ended whole leaves our direction open (the upload may go on, and its trailers with it); any other end ends it.
         if (end !== End.PeerFinished) trailersTaken.complete(Outcome.failed(end))
         pipe.readsEnded(end)
-        if (end !== End.PeerFinished) dropHeld()
     }
 
     private fun copyOf(fields: Fields): FieldList {
@@ -429,34 +423,23 @@ internal class StreamLane(
         }
     }
 
-    // What the connection never took is the writer's again: closed, which lets the writer go.
-    private fun dropHeld() {
-        if (held > TunnelPipe.NONE) byteSegmentsOf(held).close()
-        held = TunnelPipe.NONE
-    }
-
     // ── the stream's request content, on the lane ────────────────────────────────────────────────────────────────────
 
     override fun writeTo(out: ContentOutlet) {
         try {
             offer(out)
         } catch (_: ContentLengthMismatch) {
-            // The content is not the length its head declared: the stream ends, and the writer's write fails with our reset. The reset is
-            // asked first, so the writer let go of its piece finds our direction ended.
+            // The content is not the length its head declared: the stream ends, and the writer's write fails with our reset.
             askReset(H2Code.InternalError)
-            dropHeld()
         }
     }
 
     private fun offer(out: ContentOutlet) {
         while (!finished) {
-            val step = if (held != TunnelPipe.NONE) held else pipe.takeOutbound()
-            held = TunnelPipe.NONE
-            when (step) {
+            when (val step = pipe.takeOutbound()) {
                 TunnelPipe.NONE -> return
                 TunnelPipe.FINISH ->
                     if (out.finish(pendingTrailers.load()) == Put.Full) {
-                        held = step
                         return
                     } else {
                         finished = true
@@ -465,15 +448,10 @@ internal class StreamLane(
                     }
                 // The caller's own bytes, framed where they lie: the connection lets go of them once the windows took them.
                 else ->
-                    // What the lane took from the writer is the lane's until then: a throw out of the outlet leaves it in [held]. It is stored
-                    // only when it stays, because storing every piece costs an object a write.
                     try {
-                        if (out.piece(byteSegmentsOf(step)) == Put.Full) {
-                            held = step
-                            return
-                        }
+                        if (out.piece(byteSegmentsOf(step)) == Put.Full) return pipe.noRoom(step)
                     } catch (e: ContentLengthMismatch) {
-                        held = step
+                        pipe.noRoom(step)
                         throw e
                     }
             }

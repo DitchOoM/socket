@@ -255,7 +255,16 @@ internal class H3Stream private constructor(
     private val receiveAbandoned: ReceiveAbandoned,
 ) : Resettable,
     SectionStream {
-    private val writePolicy: Deadline get() = config.writePolicy
+    /** How long a write waits that no caller gave a bound of its own. Whoever sends names it: a bound that was given is never dropped for it unseen. */
+    val writePolicy: Deadline get() = config.writePolicy
+
+    /** [wait] as a send takes it. A wait as long as the connection's own is that policy itself, so nothing is made for it. */
+    fun waiting(wait: Duration): Deadline =
+        when {
+            wait == writePolicy.toDuration() -> writePolicy
+            wait.isInfinite() -> Deadline.UntilClosed
+            else -> Deadline.Within(wait)
+        }
 
     /** The clock of the connection's config. */
     @com.ditchoom.sansio.ExperimentalSansIoApi
@@ -572,31 +581,32 @@ internal class H3Stream private constructor(
     }
 
     /**
-     * Encodes [value] with [encoder] straight into QUIC's send queue, all of it or none, waiting for room as the write
-     * policy allows; [value] is read in place and never moved. With [SendEnd.Finish] our FIN leaves with its last bytes
+     * Encodes [value] with [encoder] straight into QUIC's send queue, all of it or none, waiting for room as [policy]
+     * allows; [value] is read in place and never moved. With [SendEnd.Finish] our FIN leaves with its last bytes
      * and the direction is left. A send QUIC refuses raises [Http3TransportException].
      */
     suspend fun <T> send(
         value: T,
         encoder: Encoder<T>,
-        end: SendEnd = SendEnd.More,
+        end: SendEnd,
+        policy: Deadline,
     ) {
-        val send = sender()
         when (end) {
-            SendEnd.More -> written(send.seam.writeValue(value, encoder, end, writePolicy))
+            SendEnd.More -> written(sender().seam.writeValue(value, encoder, end, policy))
             SendEnd.Finish -> {
                 sendSide.store(LEFT)
                 val outcome =
                     try {
-                        send.seam.writeValue(value, encoder, end, writePolicy)
+                        // Asked for here, and kept in no local: each one is a word of the frame every send makes.
+                        sender().seam.writeValue(value, encoder, end, policy)
                     } catch (t: Throwable) {
                         // Cancelled as it waited: whether a FIN will leave is not known, so whoever gives the stream up resets it.
                         sendSide.compareAndSet(LEFT, OPEN)
                         throw t
                     }
                 when (outcome) {
-                    // Neither ends the direction: no FIN left, so it stays open, as a refused finish leaves it.
-                    is NotNow, is NeverThis -> sendSide.store(OPEN)
+                    // None ends the direction for sure: no FIN left, so it is still to be ended, as a refused finish leaves it.
+                    is NotNow, is NeverThis, is Gone.DeadlinePassed -> sendSide.store(OPEN)
                     StreamWrite.Written, is Gone -> Unit
                 }
                 written(outcome)
@@ -610,10 +620,13 @@ internal class H3Stream private constructor(
         encoder: Encoder<T>,
     ): Boolean = sender().seam.tryWriteValue(value, encoder, SendEnd.More) === StreamSend.Queued
 
-    /** Finishes this direction: the peer reads everything sent, then the end. A finish the peer refused is moot. */
+    /**
+     * Finishes this direction: the peer reads everything sent, then the end. A finish the peer refused is moot. One whose bound passed is not:
+     * QUIC reset the direction with what still waited, and that is raised.
+     */
     suspend fun finish() {
         when (sending) {
-            is Sending.To -> if (sendSide.compareAndSet(OPEN, LEFT)) finished(sending.stream.seam.writeEnd())
+            is Sending.To -> if (sendSide.compareAndSet(OPEN, LEFT)) finished(sending.stream.seam.writeEnd(writePolicy))
             Sending.Absent -> Unit
         }
     }
@@ -625,16 +638,20 @@ internal class H3Stream private constructor(
                 sendSide.store(OPEN)
                 throw Http3TransportException(Http3TransportFailure.NotNow.SenderBusy(streamId.toHttp3StreamId()))
             }
+            is Gone.DeadlinePassed -> written(outcome)
             StreamWrite.Written, Gone.Finished, is Gone.PeerStopped,
-            is Gone.ConnectionEnded, is Gone.DeadlinePassed, is NeverThis.TooLarge,
+            is Gone.ConnectionEnded, is NeverThis.TooLarge,
             -> Unit
         }
     }
 
     /** Finishes the sending direction and stops a receiving one not read to its end with `H3_NO_ERROR`. */
     suspend fun close() {
-        finish()
-        stopReading(Http3ErrorCode.NO_ERROR, ResetWhy.LeftUnread)
+        try {
+            finish()
+        } finally {
+            stopReading(Http3ErrorCode.NO_ERROR, ResetWhy.LeftUnread)
+        }
     }
 
     /** Resets the sending direction and stops the receiving one, each with [errorCode], when not already left: the caller gave up. */
@@ -747,7 +764,7 @@ internal class H3Stream private constructor(
             is Gone.ConnectionEnded ->
                 throw Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(outcome.end))
             is Gone.DeadlinePassed -> {
-                // QUIC reset the direction, with what waited in its queue.
+                // After a finish QUIC reset the direction, with what waited in its queue; a stream that goes on tells nothing.
                 sectionsMayBeUnsent()
                 throw Http3TransportException(
                     Http3TransportFailure.Gone.WriteDeadlinePassed(streamId.toHttp3StreamId(), outcome.bytesTaken),

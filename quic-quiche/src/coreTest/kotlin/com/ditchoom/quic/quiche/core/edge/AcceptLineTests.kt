@@ -1,13 +1,16 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.quic.AcceptQueueLength
 import com.ditchoom.quic.quiche.core.conn.LeftUnread
 import com.ditchoom.quic.quiche.core.demux.LineRoom
 import com.ditchoom.testkit.flight.recordedTest
+import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class AcceptLineTests {
     private val line = AcceptLine<String>(three, 100.bytes)
@@ -63,6 +66,19 @@ class AcceptLineTests {
         assertEquals(listOf("stays"), rest())
         assertEquals(0L, line.depth)
     }
+
+    /** An accept that finds a connection every time has other work of its thread run in between. */
+    @Test
+    fun aServerThatAcceptsManyInARowGivesOtherWorkItsTurn() =
+        recordedTest {
+            val long = AcceptLine<String>(many, 100.bytes)
+            repeat(MANY) { assertEquals(LineOffer.Kept, long.offer(long.ticket(), "$it")) }
+            var accepted = 0
+            var atTheirTurn = 0
+            launch { atTheirTurn = accepted }
+            repeat(MANY) { assertEquals("${accepted++}", long.next({ it }, { OVER })) }
+            assertTrue(atTheirTurn in 1..InlineRun.LONGEST, "$atTheirTurn were accepted before other work had its turn")
+        }
 
     @Test
     fun oneThatWasTakenHasNothingToLeave() =
@@ -193,6 +209,8 @@ class AcceptLineTests {
 
     private companion object {
         const val OVER = "over"
+        const val MANY = 1_000
+        val many = assertIs<AcceptQueueLength.Made.Ok>(AcceptQueueLength.of(MANY)).length
         val three = assertIs<AcceptQueueLength.Made.Ok>(AcceptQueueLength.of(3)).length
     }
 }

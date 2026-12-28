@@ -157,7 +157,9 @@ class QpackAcknowledgeOrCancelTests {
             peer.send.refuseWith = Gone.PeerStopped(QuicAppErrorCode(Http3ErrorCode.INTERNAL_ERROR))
             val content = section(1)
             val stop =
-                assertFailsWith<Http3TransportException> { Http3StreamWriter.writeBody(stream, content, Http3DataPiece(), SendEnd.More) }
+                assertFailsWith<Http3TransportException> {
+                    Http3StreamWriter.writeBody(stream, content, Http3DataPiece(), SendEnd.More, stream.writePolicy)
+                }
             assertTrue(stream.isStopByPeer(stop))
             assertEquals(1, driver.decodeOn(stream).size)
             assertEquals(listOf<QpackDecoderInstruction>(acknowledged), told)

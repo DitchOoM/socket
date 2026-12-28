@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.http.h3.server
 
@@ -18,6 +18,7 @@ import com.ditchoom.http.h3.webtransport.transport
 import com.ditchoom.http.server.HttpServer
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.ownWork
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -33,7 +34,6 @@ import com.ditchoom.transport.connectionScope
 import com.ditchoom.webtransport.WebTransportOffer
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
@@ -231,7 +231,7 @@ private fun serving(
     onRequest: suspend Http3ServerExchange.() -> Responded,
 ): Http3Server {
     val live = LiveHttp3Connections()
-    CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("h3-server")).launch {
+    CoroutineScope(SupervisorJob() + ownWork + CoroutineName("h3-server")).launch {
         listener.serve {
             val served = options.served(config)
             serveHttp3(QuicLink(this, served), served, options, onWebTransport, live, onRequest)

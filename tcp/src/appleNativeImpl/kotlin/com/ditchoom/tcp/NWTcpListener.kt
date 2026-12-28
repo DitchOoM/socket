@@ -32,7 +32,7 @@ import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.flow
 import platform.Network.nw_listener_t
 import platform.darwin.sysctlbyname
 import platform.posix.EACCES
@@ -161,7 +161,7 @@ internal class NWTcpListener(
                 when (val start = listen(probed, channel, binding, on)) {
                     is ListenStart.Ready -> {
                         this.listener = start.listener
-                        return channel.receiveAsFlow()
+                        return flow { channel.handOnEach { emit(it) } }
                     }
                     // The port can be taken between the probe's close and the listen. Any port both
                     // families agree on is right for an ephemeral request, so draw again.

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.http.h2.server
 
 import com.ditchoom.address.BindTo
@@ -29,6 +31,7 @@ import com.ditchoom.http.testkit.server.Heard
 import com.ditchoom.http.testkit.server.HttpServerContract
 import com.ditchoom.http.testkit.server.ServerClient
 import com.ditchoom.http.testkit.server.ServerRig
+import com.ditchoom.http.testkit.server.UnreadAnswer
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.contract.ByteOutContract
 import com.ditchoom.io.write
@@ -36,9 +39,12 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.WireCode
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
+import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
@@ -54,13 +60,15 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The server contract every HTTP version answers ([HttpServerContract]), run against the HTTP/2 server over loopback TCP and this library's own client. */
 class Http2ServerContractTest {
-    private object Rig : ServerRig {
+    internal object Rig : ServerRig {
         /** The Content-Length of the last head a client of this rig heard, or null. */
         var lastContentLength: String? = null
 
         override val version: HttpVersion = HttpVersion.Http2
         override val internalErrorCode: Long = H2Code.InternalError.wire
+        override val cancelCode: Long = H2Code.Cancel.wire
         override val memory: BufferFactory = BufferFactory.managed()
+        override val clock: Clock get() = TransportConfig.Default.clock
 
         override suspend fun <T> serving(
             onRequest: suspend ServerExchange.() -> Responded,
@@ -89,7 +97,7 @@ class Http2ServerContractTest {
         }
     }
 
-    private class Client(
+    internal class Client(
         private val connection: Http2Connection,
     ) : ServerClient {
         override suspend fun call(
@@ -111,6 +119,26 @@ class Http2ServerContractTest {
                         }.fold({ return it }, { fail("exchange failed: $it") })
                 }
             return response.fold({ read(it) }, { Heard.Cut(cutCode(it)) })
+        }
+
+        override suspend fun <T> unread(
+            path: String,
+            block: suspend UnreadAnswer.() -> T,
+        ): T {
+            val head = RequestHead(Method.Get, RequestTarget(path), HttpVersion.Http2, FieldList(BufferFactory.managed()))
+            val answered =
+                connection
+                    .send(head)
+                    .fold({ it }, { fail("send failed: $it") })
+                    .response()
+                    .fold({ it }, { fail("no head: $it") })
+            return block(
+                object : UnreadAnswer {
+                    override suspend fun read(): Heard = read(answered)
+
+                    override suspend fun reset() = answered.close()
+                },
+            )
         }
 
         /** A request whose content [write] writes on the connection's own stream, and what an echo of it answers. */

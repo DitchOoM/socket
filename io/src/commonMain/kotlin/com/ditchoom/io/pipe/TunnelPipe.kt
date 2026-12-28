@@ -128,8 +128,7 @@ class TunnelPipe(
     /** Our direction cannot be written any more: [end] says why; a writer waiting is woken with it. */
     fun endWrites(end: End) {
         writeEnd.compareAndSet(WriteEnd.Open, WriteEnd.Ended(end))
-        val lent = slot.exchange(0L)
-        if (lent != NONE) byteSegmentsOf(lent).close()
+        letGoOfLent()
         halfOver()
     }
 
@@ -145,13 +144,29 @@ class TunnelPipe(
 
     /**
      * The next thing the writer handed over: the handle of the lent segments, [FINISH] once our direction is finished in order (after
-     * every piece written), or [NONE]. The lane takes what it can frame and offers the same again when it has no room.
+     * every piece written), or [NONE]. The lane takes what it can frame, and gives segments it has no room for back with [noRoom]; a
+     * finish it has no room for is answered again.
      */
     fun takeOutbound(): Long {
         val lent = slot.exchange(0L)
         if (lent != NONE) return lent
         val now = writeEnd.load()
         return if (now is WriteEnd.Ended && now.end === End.WeFinished) FINISH else NONE
+    }
+
+    /**
+     * Nothing of [lent], which [takeOutbound] answered, was framed: it waits here for the next flush. The lane holds none of it, so a write
+     * that gives up meanwhile takes it back, and the stream goes on.
+     */
+    fun noRoom(lent: Long) {
+        slot.store(lent)
+        // Our direction may have ended while the lane had it: nobody else lets go of it then.
+        if (writeEnd.load() is WriteEnd.Ended) letGoOfLent()
+    }
+
+    private fun letGoOfLent() {
+        val lent = slot.exchange(NONE)
+        if (lent != NONE) byteSegmentsOf(lent).close()
     }
 
     /** The stream's ends were told and its reader is not there: what is left unread is closed. */
@@ -405,7 +420,11 @@ class TunnelPipe(
     private suspend fun leaveMessage(bytes: ReadBuffer) {
         if (takeBack()) {
             pieceKept(bytes)
-            if (turn.load() === Turn.Held) return
+            if (turn.load() === Turn.Held) {
+                // The lane may count this stream as one that waits for its peer.
+                wake()
+                return
+            }
             ender.load().aborted()
         } else {
             cut()

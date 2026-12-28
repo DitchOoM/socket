@@ -160,5 +160,5 @@ abstract class ScopedSends protected constructor() {
     open fun close() = Unit
 
     /** Waits until every appended message has left, or the [Failure] one met; [Unit] at once for a link that does not batch. */
-    open suspend fun flushed(policy: Deadline): Any = Unit
+    open suspend fun flushed(policy: Deadline): Any = Unit // bound not used: nothing is owed
 }

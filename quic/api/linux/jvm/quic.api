@@ -3071,7 +3071,8 @@ public abstract interface class com/ditchoom/quic/QuicSendSeam {
 	public abstract fun whenNothingWent (Lkotlin/jvm/functions/Function0;)V
 	public abstract fun write (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun write$default (Lcom/ditchoom/quic/QuicSendSeam;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public abstract fun writeEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun writeEnd (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun writeEnd$default (Lcom/ditchoom/quic/QuicSendSeam;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun writeValue (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun writeValue$default (Lcom/ditchoom/quic/QuicSendSeam;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
@@ -3081,6 +3082,7 @@ public final class com/ditchoom/quic/QuicSendSeam$DefaultImpls {
 	public static synthetic fun tryWriteValue$default (Lcom/ditchoom/quic/QuicSendSeam;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamSend;
 	public static synthetic fun tryWriteValue$default (Lcom/ditchoom/quic/QuicSendSeam;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamSend;
 	public static synthetic fun write$default (Lcom/ditchoom/quic/QuicSendSeam;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun writeEnd$default (Lcom/ditchoom/quic/QuicSendSeam;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun writeValue$default (Lcom/ditchoom/quic/QuicSendSeam;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 

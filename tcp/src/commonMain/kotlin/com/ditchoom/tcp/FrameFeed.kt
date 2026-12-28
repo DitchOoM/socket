@@ -21,6 +21,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.DecodePlace
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.io.decode.FrameLook
+import com.ditchoom.io.ownWork
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -32,7 +33,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -81,7 +81,7 @@ class FrameFeed<T>(
     private val failed: (Throwable) -> Unit,
     private val policy: DecodePolicy = DecodePolicy.Measured,
     /** Where a frame too large for the connection's thread runs: its own scope, so a test can drive it on virtual time. */
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
+    private val scope: CoroutineScope = CoroutineScope(ownWork),
 ) {
     private val bound = maxFrameBytes.toIntClamped()
     private val look = FrameLook()
@@ -158,7 +158,7 @@ class FrameFeed<T>(
 
     /** Where work that does not belong on the connection's thread runs: the scope's own dispatcher. */
     private val workers: CoroutineDispatcher =
-        scope.coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher ?: Dispatchers.Default
+        scope.coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher ?: ownWork
 
     /**
      * The dispatcher of a suspended handler, and of what follows it: it continues where the operation it awaited completed. A

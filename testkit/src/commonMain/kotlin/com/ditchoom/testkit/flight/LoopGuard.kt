@@ -4,6 +4,10 @@ import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.fetchAndDecrement
+import kotlin.concurrent.atomics.fetchAndIncrement
 
 /**
  * The kind of blocking call found on a loop's thread. A loop thread waits in exactly one place, its poller; anything else
@@ -96,19 +100,36 @@ internal object NoLoopWatch : LoopWatch {
     override fun end(): List<BlockedOnLoop> = emptyList()
 }
 
-/** A guard that was lifted for a stretch of a test (see [unguardedLoops]). */
+/**
+ * A guard that was lifted for a stretch of a test (see [unguardedLoops]).
+ *
+ * A look reads a loop's stack first and tells its watches after, so "was the guard lifted" is a question about the moment of the
+ * read, which the tell cannot answer by looking again: a lift that ended in between would let a stack read under the lift through.
+ * [moves] counts every lift and restore; a look that finds the guard lifted at either end, or [moves] changed across it, drops what
+ * it read ([steady]).
+ */
+@OptIn(ExperimentalAtomicApi::class)
 internal object LoopGuardLifts {
-    private var lifted = 0
+    private val lifted = AtomicInt(0)
+    private val moved = AtomicInt(0)
 
     fun lift() {
-        lifted++
+        lifted.fetchAndIncrement()
+        moved.fetchAndIncrement()
     }
 
     fun restore() {
-        lifted--
+        moved.fetchAndIncrement()
+        lifted.fetchAndDecrement()
     }
 
-    val active: Boolean get() = lifted > 0
+    val active: Boolean get() = lifted.load() > 0
+
+    /** How many times the guard was lifted or restored so far. */
+    fun moves(): Int = moved.load()
+
+    /** Whether the guard stood unlifted from the time [moves] read [since] until now: what a look read in between may be told. */
+    fun steady(since: Int): Boolean = !active && moves() == since
 }
 
 /**

@@ -69,6 +69,15 @@ internal fun unpass(before: InboxBefore) =
         is InboxBefore.Nothing -> Unit
     }
 
+/** What the app wants of a stream it gave a receiver. */
+internal enum class InboxWants {
+    /** Its bytes and its end. */
+    Stream,
+
+    /** It stopped reading. */
+    Nothing,
+}
+
 /** What a turn on the receiver's lane left. */
 internal enum class InboxCall {
     /** The stream goes on: the loop has it again. */

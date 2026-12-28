@@ -165,6 +165,8 @@ internal fun H2Server.writeTooLarge(
 // A handler's content that throws (or a piece past the response's Content-Length) ends its own stream: RST_STREAM(INTERNAL_ERROR) goes
 // out, so the client never reads the cut content as complete, and the exchange's events end with the throw. Nothing else ends.
 internal fun H2Server.writeContent(slot: ServerSlot) {
+    // The offer that is turned away says so again: a writer that gave up since waits for no window.
+    slot.starved = Owed.No
     try {
         slot.content.writeTo(contentOutlet)
     } catch (e: HeadTooLarge) {

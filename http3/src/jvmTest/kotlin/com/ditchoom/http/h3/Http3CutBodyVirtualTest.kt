@@ -38,6 +38,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -99,7 +100,7 @@ class Http3CutBodyVirtualTest {
                         }
                         h3Response.sendHeaders(Status(200))
                         val part = chunk("half of a bo")
-                        h3Response.writeBody(part)
+                        h3Response.writeBody(part, Duration.INFINITE)
                         part.freeIfNeeded()
                         partWritten.complete(Unit)
                         try {
@@ -249,8 +250,7 @@ class Http3CutBodyVirtualTest {
                 assertEquals(Http3ErrorCode.INTERNAL_ERROR, reset.resetCode, "the server's typed end of the request")
                 pair.runUntil(within = 30.seconds) { responseRefusal.isCompleted }
                 val notSent = assertIs<Responded.NotSent>(responseRefusal.await(), "the response is not wanted")
-                val refused = assertIs<Http3TransportException>(assertIs<End.Threw>(notSent.why).cause)
-                assertIs<Http3TransportFailure.Gone.PeerStopped>(refused.failure, "the client's STOP_SENDING for the response")
+                assertEquals(H3Code.InternalError, assertIs<End.PeerReset>(notSent.why).code, "the client's STOP_SENDING for the response")
                 assertSame(bug, callerGot, "the caller gets its own exception")
                 pair.runUntil(within = 30.seconds) { second != null }
                 assertEquals("fine", second, "the other requests on the connection go on")

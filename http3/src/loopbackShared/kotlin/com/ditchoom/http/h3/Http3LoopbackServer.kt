@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
@@ -338,7 +339,7 @@ internal class Http3LoopbackServer(
             VarIntCodec.encode(buffer, Http3StreamType.CONTROL, EncodeContext.Empty)
             HandwrittenHttp3FrameCodec.encode(buffer, settings, EncodeContext.Empty)
             buffer.resetForRead()
-            control.send(buffer, Bytes)
+            control.send(buffer, Bytes, SendEnd.More, control.writePolicy)
         } finally {
             buffer.freeIfNeeded()
         }
@@ -354,7 +355,7 @@ internal class Http3LoopbackServer(
         try {
             HandwrittenHttp3FrameCodec.encode(buffer, frame, EncodeContext.Empty)
             buffer.resetForRead()
-            stream.send(buffer, Bytes)
+            stream.send(buffer, Bytes, SendEnd.More, stream.writePolicy)
         } finally {
             buffer.freeIfNeeded()
         }
@@ -369,7 +370,7 @@ internal class Http3LoopbackServer(
         try {
             VarIntCodec.encode(buffer, type, EncodeContext.Empty)
             buffer.resetForRead()
-            stream.send(buffer, Bytes)
+            stream.send(buffer, Bytes, SendEnd.More, stream.writePolicy)
         } finally {
             buffer.freeIfNeeded()
         }
@@ -388,7 +389,7 @@ internal class Http3LoopbackServer(
         try {
             QpackEncoderInstructionCodec.encode(buffer, instruction)
             buffer.resetForRead()
-            encoderStreamWriteMutex.withLock { stream.send(buffer, Bytes) }
+            encoderStreamWriteMutex.withLock { stream.send(buffer, Bytes, SendEnd.More, stream.writePolicy) }
         } finally {
             buffer.freeIfNeeded()
         }
@@ -401,7 +402,7 @@ internal class Http3LoopbackServer(
             QpackDecoderInstructionCodec.encode(buffer, instruction)
             buffer.resetForRead()
             // Already serialized by [decoderAcks]'s lock — this is called only from its `write`.
-            stream.send(buffer, Bytes)
+            stream.send(buffer, Bytes, SendEnd.More, stream.writePolicy)
         } finally {
             buffer.freeIfNeeded()
         }

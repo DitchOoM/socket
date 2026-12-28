@@ -18,6 +18,7 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Ops
 import com.ditchoom.io.loop.SeatStanding
 import com.ditchoom.io.loop.resumeOffThisThread
+import com.ditchoom.io.ownWork
 import com.ditchoom.tcp.ClaimedSocket
 import com.ditchoom.tcp.HandoffAsk
 import com.ditchoom.tcp.HandoffJob
@@ -200,9 +201,7 @@ internal class TcpSeat(
             object : LoopTask() {
                 override fun run(loop: ChannelLoop) = block.run()
 
-                override fun gone(end: LoopStopped) =
-                    kotlinx.coroutines.Dispatchers.Default
-                        .dispatch(kotlin.coroutines.EmptyCoroutineContext, block)
+                override fun gone(end: LoopStopped) = ownWork.dispatch(kotlin.coroutines.EmptyCoroutineContext, block)
             },
         )
     }

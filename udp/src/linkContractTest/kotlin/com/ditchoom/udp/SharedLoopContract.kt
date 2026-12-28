@@ -596,7 +596,7 @@ internal abstract class SharedLoopContract {
             val loop = loops.host(machine)
             val opened = CompletableDeferred<Opened.Link>()
             loop.post { host, _ ->
-                val link = openOn(engine, specOf(loopback4()))
+                val link = onAPortNoSystemHandsOut { port -> engine.openUnlessHeld(specOf(loopback4(port)), port) }
                 assertSame(LinkAdded.Added, host.add(link.local, link.link))
                 opened.complete(link)
             }

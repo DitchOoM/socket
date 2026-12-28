@@ -7,6 +7,7 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.Stack
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.loop.uring.linux.sockaddr
 import com.ditchoom.io.loop.uring.linux.socklen_t
@@ -108,6 +109,9 @@ internal class LinuxAccepting(
 
     /** The wait after an accept the system refused for a shortage. */
     private val acceptPause = AcceptPause(config.clocks)
+
+    /** The accepts since the collector's thread was last given up: one that finds a connection queued does not suspend. */
+    private val inARow = InlineRun()
 
     override suspend fun bind(
         at: BindTo,
@@ -331,6 +335,8 @@ internal class LinuxAccepting(
 
     /** The next connection's descriptor, or null when there is none to hand over: the listener was closed, or the refusal was told and waited out. */
     private suspend fun acceptNext(): Int? {
+        // Before the accept: no connection is held yet that a cancel could lose.
+        if (inARow.turnDue()) inARow.giveTurn()
         if (listening.value == 0) return null
         val result = engine.accept()
         return when {

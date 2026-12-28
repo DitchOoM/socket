@@ -10,6 +10,7 @@ import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceivedDatagram
 import com.ditchoom.io.loop.Queue
+import com.ditchoom.io.ownPumps
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.LentDrop
@@ -23,7 +24,6 @@ import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -57,7 +57,7 @@ private enum class Woken { No, Yes }
 private enum class Blocked { Flowing, Waiting }
 
 /**
- * A started lent io's two coroutines and the rings between them and the loop, on [Dispatchers.Default]. The receiver
+ * A started lent io's two coroutines and the rings between them and the loop, on [ownPumps]. The receiver
  * copies each datagram the channel returns into [arrivals] and gives the channel's buffer back on its own thread; the
  * loop is woken once for every run of arrivals it has not read. The sender sends what the loop put in [outbox],
  * parked between runs in a [WaiterCell], which allocates nothing; a send the channel refuses drops that datagram only,
@@ -88,7 +88,7 @@ internal class LentPump(
     private val usersOut = AtomicInt(0)
 
     // What a coroutine throws is recorded as the channel's end by its completion, so nothing is left to handle here.
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
+    private val scope = CoroutineScope(SupervisorJob() + ownPumps + CoroutineExceptionHandler { _, _ -> })
     private val receiving: Job = scope.launch { receiveAll() }
     private val sending: Job = scope.launch { sendAll() }
 

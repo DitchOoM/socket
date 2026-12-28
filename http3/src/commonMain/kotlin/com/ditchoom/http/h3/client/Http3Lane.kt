@@ -534,7 +534,9 @@ internal class Http3Lane(
                                     offered += run.remaining()
                                     if (bound.fitAfter(offered) == BodyFit.Exceeds) throw bound.mismatch(offered)
                                 }
-                                staged.segments.forEachRunInPlace { run -> Http3StreamWriter.writeBody(stream, run, piece, SendEnd.More) }
+                                staged.segments.forEachRunInPlace { run ->
+                                    Http3StreamWriter.writeBody(stream, run, piece, SendEnd.More, stream.writePolicy)
+                                }
                             } finally {
                                 staged.segments.close()
                             }

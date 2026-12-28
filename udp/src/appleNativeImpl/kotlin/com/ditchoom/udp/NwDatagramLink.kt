@@ -69,6 +69,17 @@ import kotlin.concurrent.atomics.incrementAndFetch
 internal sealed interface NwLinkState {
     data object Starting : NwLinkState
 
+    /**
+     * The connection says ready, and its path has not yet named the address it leaves from: not open, because an open link states its local
+     * address, and a wildcard with port 0 would be a false one. The path's next update moves it to [Ready], and so does any later ask
+     * ([NwDatagramLink.locate]); the open's bound ends it as [readyWithoutAddress].
+     *
+     * Network.framework's handlers for one connection run on one global concurrent queue ([nw_udp_start]), not a serial one: the state
+     * handler and the path handler can run at the same time. What keeps that safe is the compare-and-set of [movedBy] (a state only moves
+     * forward) and the ask that follows every move into [Unlocated], so an address heard before the move is not lost.
+     */
+    data object Unlocated : NwLinkState
+
     data object Ready : NwLinkState
 
     /** Failed or cancelled, before or after it was ready; [refusal] says why in the link vocabulary. */
@@ -76,6 +87,48 @@ internal sealed interface NwLinkState {
         val refusal: DatagramRefusal,
     ) : NwLinkState
 }
+
+/** Whether a link's state moves for what it heard. */
+internal sealed interface NwMove {
+    class To(
+        val state: NwLinkState,
+    ) : NwMove
+
+    data object Stays : NwMove
+}
+
+private fun moveTo(
+    arrived: NwLinkState,
+    goes: Boolean,
+): NwMove = if (goes) NwMove.To(arrived) else NwMove.Stays
+
+/** Where [this] goes when [arrived] is what the connection says now, or [NwMove.Stays]: an ended one stays, and a ready one only ends. */
+internal fun NwLinkState.movedBy(arrived: NwLinkState): NwMove =
+    when (this) {
+        is NwLinkState.Ended -> NwMove.Stays
+        is NwLinkState.Starting -> moveTo(arrived, arrived !is NwLinkState.Starting)
+        is NwLinkState.Unlocated -> moveTo(arrived, arrived is NwLinkState.Ready || arrived is NwLinkState.Ended)
+        is NwLinkState.Ready -> moveTo(arrived, arrived is NwLinkState.Ended)
+    }
+
+/**
+ * Where an [Unlocated][NwLinkState.Unlocated] link goes when the path, asked again, names [local]: [Ready][NwLinkState.Ready] when it names an
+ * address, [NwMove.Stays] when it still names none, and for a link in any other state (only an unlocated one waits for an address).
+ */
+internal fun NwLinkState.locatedBy(local: PeerKey): NwMove = if (this is NwLinkState.Unlocated) movedBy(readyWhen(local)) else NwMove.Stays
+
+/**
+ * How a link that is not open ends when its open's bound is up: a connection that was ready but whose path never named an address says so
+ * ([NW_CODE_READY_WITHOUT_ADDRESS], a refusal of Network.framework's own domain), any other that never settled is [DatagramRefusal.LinkRefusal.NetworkGone].
+ */
+internal fun NwLinkState.endedAtBound(): NwLinkState.Ended =
+    NwLinkState.Ended(
+        if (this is NwLinkState.Unlocated) readyWithoutAddress() else DatagramRefusal.LinkRefusal.NetworkGone,
+    )
+
+/** What a ready connection is: [Ready][NwLinkState.Ready] when its path names where it leaves from (a family and a port), else not yet. */
+internal fun readyWhen(local: PeerKey): NwLinkState =
+    if (local.family != PeerFamily.Unknown && local.port != 0) NwLinkState.Ready else NwLinkState.Unlocated
 
 /** What a link's sends call Kotlin by. The blocks hold the link, and the link holds them: let go of with the connection. */
 private sealed interface Sender {
@@ -187,6 +240,7 @@ internal class NwDatagramLink(
     fun start(boundNanos: Long): NwLinkState {
         nw_udp_start(connection.connection)
         dispatch_semaphore_wait(settled, dispatch_time(DISPATCH_TIME_NOW, boundNanos))
+        locate()
         return state.load()
     }
 
@@ -197,7 +251,9 @@ internal class NwDatagramLink(
             dispatch_time(DISPATCH_TIME_NOW, boundNanos),
             dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.convert(), 0u),
         ) {
-            if (state.compareAndSet(NwLinkState.Starting, NwLinkState.Ended(DatagramRefusal.LinkRefusal.NetworkGone))) wake.fire()
+            // One more ask before giving up: a path that named its address after the last one heard opens the link.
+            locate()
+            if (moved(state.load().endedAtBound(), unlessReady = true)) wake.fire()
         }
     }
 
@@ -230,22 +286,49 @@ internal class NwDatagramLink(
     ) {
         val next =
             when (val verdict = nwConnectVerdict(code, domain, errorCode, pathStatus, unsatisfiedReason)) {
-                NwConnectVerdict.Ready -> NwLinkState.Ready
+                NwConnectVerdict.Ready -> readyWhen(localAddress())
                 is NwConnectVerdict.Failed -> NwLinkState.Ended(refusalOfConnect(verdict.error))
                 NwConnectVerdict.Pending -> return
             }
+        if (moved(next, unlessReady = false)) announce(next)
+        // The path handler runs on the same concurrent queue, so it may have heard the address while this link was still Starting and left it
+        // there (it only looks at an Unlocated link): ask once more now that the state says Unlocated, after the move and so after that read.
+        if (next is NwLinkState.Unlocated) locate()
+    }
+
+    /**
+     * Asks the path again whether it names the address this connection leaves from, and opens the link if it does. Called at every moment
+     * something is heard (the path handler, the state handler once it is Unlocated, [NwLinkInTheMaking.settle], the open's bound before it
+     * gives up): no timer of its own. A receive is never one of them: the first receive is armed only once the link is open.
+     */
+    fun locate() {
+        val seen = state.load()
+        if (seen !is NwLinkState.Unlocated) return
+        when (val move = seen.locatedBy(localAddress())) {
+            NwMove.Stays -> return
+            // Another handler that moved it announced it.
+            is NwMove.To -> if (state.compareAndSet(seen, move.state)) announce(move.state)
+        }
+    }
+
+    /** Moves the state to [next] when [movedBy] says it goes; false when it stays. */
+    private fun moved(
+        next: NwLinkState,
+        unlessReady: Boolean,
+    ): Boolean {
         while (true) {
             val seen = state.load()
-            when (seen) {
-                is NwLinkState.Ended -> return
-                is NwLinkState.Ready ->
-                    when (next) {
-                        is NwLinkState.Ended -> if (state.compareAndSet(seen, next)) break
-                        is NwLinkState.Ready, is NwLinkState.Starting -> return
-                    }
-                is NwLinkState.Starting -> if (state.compareAndSet(seen, next)) break
+            if (unlessReady && (seen is NwLinkState.Ready || seen is NwLinkState.Ended)) return false
+            when (val move = seen.movedBy(next)) {
+                NwMove.Stays -> return false
+                is NwMove.To -> if (state.compareAndSet(seen, move.state)) return true
             }
         }
+    }
+
+    /** A state that opens or ends the link is told to whoever waits; one that is not open yet is not. */
+    private fun announce(now: NwLinkState) {
+        if (now is NwLinkState.Unlocated) return
         dispatch_semaphore_signal(settled)
         wake.fire()
     }
@@ -268,6 +351,8 @@ internal class NwDatagramLink(
      * the last one it heard is a new [PathEpoch]: a layer that sees the epoch move asks the path again.
      */
     internal fun pathChanged(signature: Long) {
+        // A ready connection whose path had no address yet is open from the update that names one.
+        locate()
         if (route.heard(signature) && state.load() is NwLinkState.Ready) {
             pathChanges.incrementAndFetch()
             wake.fire()

@@ -114,6 +114,7 @@ internal class PendingRuns(
     private val route: WriteRoute,
     private val failures: ThrownFailures,
     private val worker: CoroutineDispatcher,
+    private val wait: Deadline,
     private val handedOver: (ReadBuffer) -> Unit,
 ) {
     private val lock = AtomicBoolean(false)
@@ -284,7 +285,7 @@ internal class PendingRuns(
                 if (filled && early() && take() > 0) startWriting()
                 if (written >= 0) {
                     appended(written)
-                    if (dispatcher != null) arm(context, dispatcher) else return flushNow(deadline) ?: Unit
+                    if (dispatcher != null) arm(context, dispatcher) else return flushNow() ?: Unit
                     return Unit
                 }
             }
@@ -360,7 +361,7 @@ internal class PendingRuns(
         while (true) {
             stuck.load()?.let { return it }
             if (isDrained()) return null
-            flushNow(deadline)?.let { return it }
+            flushNow()?.let { return it }
             if (isDrained()) return null // the link took it at once: nothing to wait for, so no continuation
             val parked = waitFor(deadline, drainWaiters) { isDrained() || stuck.load() != null }
             if (!parked) return LinkFailures.deadline
@@ -370,7 +371,7 @@ internal class PendingRuns(
     private fun isDrained(): Boolean = owed.load() == 0L
 
     /** Takes what is owed now and writes it, in this coroutine if no flush is in flight; null when written, queued behind the flush in flight, or nothing owed. */
-    private suspend fun flushNow(deadline: Deadline): Failure? {
+    private suspend fun flushNow(): Failure? {
         earlySent.store(false)
         val batch = take()
         if (batch == 0) return stuck.load()
@@ -507,7 +508,12 @@ internal class PendingRuns(
                     try {
                         when (val ask = asked) {
                             is Ask.Begun -> ask.write.await()
-                            Ask.Whole -> if (writing.size == 1) route.write(writing[0], FOREVER) else route.writeGroup(writing, FOREVER)
+                            Ask.Whole ->
+                                if (writing.size == 1) {
+                                    route.write(writing[0], wait.toDuration())
+                                } else {
+                                    route.writeGroup(writing, wait.toDuration())
+                                }
                         }
                         BatchEnd.Written
                     } catch (thrown: Throwable) {
@@ -661,6 +667,5 @@ internal class PendingRuns(
 
     private companion object {
         const val INITIAL_RUNS = 16
-        val FOREVER = kotlin.time.Duration.INFINITE
     }
 }

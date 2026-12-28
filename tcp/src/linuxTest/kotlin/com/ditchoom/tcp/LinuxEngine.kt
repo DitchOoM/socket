@@ -9,11 +9,19 @@ import com.ditchoom.io.loop.edge.awaitDescriptorClosesEnded
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.transport.TransportConfig
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.sizeOf
+import kotlinx.cinterop.value
+import platform.posix.IPPROTO_TCP
 import platform.posix.POLLOUT
+import platform.posix.errno
+import platform.posix.getsockopt
 import platform.posix.poll
 import platform.posix.pollfd
 
@@ -76,6 +84,28 @@ internal fun TcpConnection.takesMoreNow(): Boolean =
             poll(asked.ptr, 1.convert(), 0) == 1
         }
     }
+
+/**
+ * Whether the kernel has nothing more to say about this connection's send side: no byte is on its way (every one sent is acknowledged) and
+ * the socket takes no more. The sender's room comes only from an acknowledgement, so from here on none arrives until the peer reads: a write
+ * that waits for room waits for good, where before it, the peer's delayed acknowledgements and window updates free room in turns.
+ */
+internal fun TcpConnection.sendSideIsStill(): Boolean =
+    !takesMoreNow() &&
+        askDescriptor { fd ->
+            memScoped {
+                val info = allocArray<UIntVar>(TCP_INFO_WORDS)
+                val length = alloc<UIntVar>()
+                length.value = (TCP_INFO_WORDS * sizeOf<UIntVar>().toInt()).toUInt()
+                check(getsockopt(fd, IPPROTO_TCP, TCP_INFO, info, length.ptr) == 0) { "TCP_INFO: errno $errno" }
+                info[TCPI_UNACKED] == 0u
+            }
+        }
+
+/** `struct tcp_info` (linux/tcp.h), in 32-bit words: eight bytes of single-byte fields, then rto, ato, snd_mss, rcv_mss, unacked. */
+private const val TCPI_UNACKED = 6
+private const val TCP_INFO = 11
+private const val TCP_INFO_WORDS = 26
 
 /** Whether a write of this connection waits for the socket. */
 internal fun TcpConnection.hasAWriteWaiting(): Boolean =

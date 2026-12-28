@@ -33,7 +33,7 @@ internal class ValueSend(
         policy: com.ditchoom.io.Deadline,
     ) = fake.write(bytes, end, policy)
 
-    override suspend fun writeEnd() = fake.writeEnd()
+    override suspend fun writeEnd(policy: Deadline) = fake.writeEnd(policy)
 
     override fun reset(code: com.ditchoom.quic.QuicAppErrorCode) = fake.reset(code)
 

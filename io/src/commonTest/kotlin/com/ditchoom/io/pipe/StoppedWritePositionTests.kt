@@ -16,6 +16,8 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
@@ -121,6 +123,40 @@ class StoppedWritePositionTests {
                 assertEquals(PIECE to TEXT.length, bytes.position() to bytes.limit(), "$policy")
                 assertFalse(rig.pipe.isLentOut(), "$policy: nothing is lent once the write is over")
             }
+        }
+
+    /** The connection looked at it and had no room, as when the peer gives no window: nothing of it went. */
+    @Test
+    fun aWriteWhoseBoundPassedWithNoRoomForItIsWhereItWas() =
+        runTest {
+            val rig = Rig(this)
+            val bytes = lent()
+            val writing = async(start = CoroutineStart.UNDISPATCHED) { rig.write(bytes, Deadline.Within(1.seconds)) }
+            repeat(2) { rig.pipe.noRoom(rig.pipe.takeOutbound()) }
+            assertIs<DeadlinePassed>(writing.await().fold({ error("it went") }, { it }))
+            assertEquals(0 to TEXT.length, bytes.position() to bytes.limit())
+            assertEquals(TunnelPipe.NONE, rig.pipe.takeOutbound(), "the writer has it back")
+            goesOn(rig, bytes)
+        }
+
+    /** The bound passes while the connection has the piece in hand: the stream is reset, and what it then has no room for is let go of. */
+    @Test
+    fun aPieceGivenBackAfterItsWriterGaveUpIsLetGoOf() =
+        runTest {
+            val rig = Rig(this)
+            val bytes = lent()
+            val writing = async(start = CoroutineStart.UNDISPATCHED) { rig.write(bytes, Deadline.Within(1.seconds)) }
+            val inHand = rig.pipe.takeOutbound()
+            rig.pipe.endWith(
+                LettingGo {
+                    rig.pipe.endWrites(End.WeReset(EndCode.None))
+                    rig.pipe.noRoom(inHand)
+                },
+            )
+            assertIs<DeadlinePassed>(writing.await().fold({ error("it went") }, { it }))
+            assertEquals(1_000, currentTime, "the write waits for no more than the piece")
+            assertFalse(rig.pipe.isLentOut())
+            assertIs<End.WeReset>(rig.write(bytes).fold({ error("it went") }, { it }))
         }
 
     private class LettingGo(

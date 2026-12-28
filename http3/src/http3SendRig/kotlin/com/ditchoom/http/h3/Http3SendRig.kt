@@ -90,7 +90,7 @@ internal class InPlaceSend(
         return StreamWrite.Written
     }
 
-    override suspend fun writeEnd(): StreamWrite = StreamWrite.Written
+    override suspend fun writeEnd(policy: Deadline): StreamWrite = StreamWrite.Written
 
     override fun reset(code: QuicAppErrorCode) = Unit
 

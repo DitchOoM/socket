@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.News
 import com.ditchoom.io.Unclaimed
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.StreamKind
@@ -21,6 +22,9 @@ internal class IncomingQueues {
     /** Told after each offer, so an acceptor of either kind waits for one word, not a select over two. */
     internal val arrived = News()
 
+    /** The takes of [receiveAny], which finds a stream without waiting as [Unclaimed.next] does and gives a turn as it does. */
+    internal val inARow = InlineRun()
+
     /** Inside: the peer opened the stream [peer] names. One that comes after the end has nobody to accept it, and ends with its connection. */
     fun offer(peer: PeerStream) {
         when (kindOf(QuicStreamId(peer.id))) {
@@ -36,6 +40,7 @@ internal class IncomingQueues {
      */
     suspend inline fun receiveAny(): PeerStream {
         currentCoroutineContext().ensureActive()
+        if (inARow.turnDue()) inARow.giveTurn()
         while (true) {
             bidirectional.poll({ return passedOn(it) }, { })
             unidirectional.poll({ return passedOn(it) }, { })

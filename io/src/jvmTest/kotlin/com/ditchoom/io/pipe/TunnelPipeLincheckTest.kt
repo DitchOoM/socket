@@ -83,6 +83,16 @@ abstract class LentWriteModel {
         byteSegmentsOf(lent).close()
     }
 
+    /** A flush whose peer takes nothing: the lane gives back what it was lent, which may be lost by then. */
+    @Operation(nonParallelGroup = "lane")
+    fun flushWithoutRoom() {
+        laneHolds.set(true)
+        val lent = pipe.takeOutbound()
+        if (lent == TunnelPipe.NONE || lent == TunnelPipe.FINISH) return laneHolds.set(false)
+        laneHolds.set(false)
+        pipe.noRoom(lent)
+    }
+
     @Operation(runOnce = true)
     fun lose() {
         pipe.endWrites(End.Lost(LossKind.Other))

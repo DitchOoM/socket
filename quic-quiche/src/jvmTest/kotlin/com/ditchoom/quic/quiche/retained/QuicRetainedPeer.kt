@@ -39,6 +39,9 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
 internal object QuicRetainedPeer {
     private val held = ArrayList<QuicConnection>()
 
+    /** Streams opened and ended, on the one connection of the mode `streams`. */
+    private var streams = 0
+
     @JvmStatic
     fun main(args: Array<String>) {
         if (args[0] == "serve") return serve(args[1], args[2])
@@ -50,7 +53,7 @@ internal object QuicRetainedPeer {
                 val line = stdin.readLine() ?: break
                 try {
                     recordedBlocking { dial(port, line.trim().toInt(), mode) }
-                    println("DONE ${held.size}")
+                    println("DONE ${if (mode == STREAMS) streams else held.size}")
                 } catch (e: Throwable) {
                     println("FAIL $e")
                 }
@@ -95,6 +98,12 @@ internal object QuicRetainedPeer {
         count: Int,
         mode: String?,
     ) {
+        if (mode == STREAMS) {
+            if (held.isEmpty()) held += connectEchoed(port, echoed = false)
+            repeat(count) { echoStream(held.single()) }
+            streams += count
+            return
+        }
         repeat(count) {
             held +=
                 when (mode) {
@@ -103,6 +112,9 @@ internal object QuicRetainedPeer {
                 }
         }
     }
+
+    /** The mode in which every count is of streams, on one connection. */
+    const val STREAMS = "streams"
 
     /** One byte on a finished stream, which the server's quiche acknowledges, and the connection's close. */
     private suspend fun sendOneAndClose(connection: QuicConnection) {

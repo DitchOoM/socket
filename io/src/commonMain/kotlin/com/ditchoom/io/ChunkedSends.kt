@@ -17,7 +17,6 @@ import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.Failure
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.yield
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
@@ -47,7 +46,7 @@ open class ChunkedSends(
     /** How much a link may owe the peer from codec writes before a writer waits. */
     private val budget: () -> SendBudget = { SendBudget.Default },
     /** Where a value too large for a run is encoded. */
-    private val worker: CoroutineDispatcher = Dispatchers.Default,
+    private val worker: CoroutineDispatcher = ownWork,
 ) : ScopedSends() {
     /** Staging of this link: made at the first write (as [memory] is read then), and ended with the link. */
     private sealed interface StagingCell {
@@ -78,12 +77,15 @@ open class ChunkedSends(
     // A builder writes into the same memory the link stages in.
     final override fun chain(): ChainedWriteBuffer = staging().chain()
 
+    /** How long the bytes of codec writes wait for the peer once they leave: nobody waits for them with a bound of his own. Forever, but where a link ends a peer that takes nothing. */
+    protected open val owedWait: Deadline get() = Deadline.UntilClosed
+
     // Made by the first codec write: a link that never writes one holds nothing for it.
     private val pending = AtomicReference<PendingRuns?>(null)
 
     private fun runs(): PendingRuns {
         pending.load()?.let { return it }
-        val made = PendingRuns(memoryOf(), budget(), route, failures, worker, ::counted)
+        val made = PendingRuns(memoryOf(), budget(), route, failures, worker, owedWait, ::counted)
         if (!pending.compareAndSet(null, made)) return pending.load()!!
         // Made after the close, or while it ran and did not see them: they keep nothing either ([over] is set before the close looks).
         if (over) made.end()
@@ -279,7 +281,7 @@ open class ChunkedSends(
         value: T,
         encoder: Encoder<T>,
         policy: Deadline,
-    ): Any = NotNow
+    ): Any = NotNow // bound not used: nothing waits
 
     final override fun sendDone(bytes: PlatformBuffer) = staging().giveBack(bytes)
 

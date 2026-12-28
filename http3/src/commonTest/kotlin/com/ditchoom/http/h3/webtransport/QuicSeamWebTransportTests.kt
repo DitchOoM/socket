@@ -183,7 +183,7 @@ class QuicSeamWebTransportTests {
                 id = stream.streamId.id
                 firstRead =
                     stream.readNextKeeping(ReadAtLeast.Any, stream.begins(5.seconds)).also { (it as? ReadBuffer)?.let(stream::readKept) }
-                stream.send(chunk(1), Bytes, SendEnd.Finish)
+                stream.send(chunk(1), Bytes, SendEnd.Finish, stream.writePolicy)
             }
             assertEquals(SERVER_BIDI_ID, id)
             assertIs<ReadBuffer>(firstRead)

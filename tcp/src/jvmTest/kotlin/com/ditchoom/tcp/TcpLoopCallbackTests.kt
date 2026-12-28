@@ -33,7 +33,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** [TickCodec]'s frames and decode, but not a view codec: its value is not borrowed from the bytes. */
-private class PlainTickCodec(
+internal class PlainTickCodec(
     private val of: TickCodec,
 ) : Codec<Tick> by of,
     FrameDetector by of

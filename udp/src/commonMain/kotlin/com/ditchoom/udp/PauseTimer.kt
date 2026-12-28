@@ -4,13 +4,13 @@ package com.ditchoom.udp
 
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.ownWork
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.OneShot
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.selects.select
 import kotlin.concurrent.atomics.AtomicBoolean
@@ -30,7 +30,7 @@ import kotlin.coroutines.CoroutineContext
  */
 internal class PauseTimer(
     private val clock: Clock,
-    private val on: CoroutineContext = Dispatchers.Default,
+    private val on: CoroutineContext = ownWork,
 ) {
     private class Waiter(
         val due: Long,

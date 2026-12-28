@@ -216,14 +216,14 @@ internal class EpollWriteToAHalfClosedPeerTests : WriteToAHalfClosedPeerContract
 }
 
 internal class LinuxWriteToAHalfClosedPeerTests : WriteToAHalfClosedPeerContract(LinuxEngine.Ring) {
-    override suspend fun awaitParked(client: TcpConnection) = awaitParkedOnTheRing()
+    override suspend fun awaitParked(client: TcpConnection) = awaitParkedOnTheRing(client)
 
     @Test
     fun aWriteThatWaitsForAPeerThatFinishedSubmitsNothingMeanwhile() =
         withPeer { client, peer ->
             peer.closeWrite().orReturn { error("no FIN: $it") }
             val write = async(Dispatchers.Default) { client.writeOrThrow(message(), Duration.INFINITE) }
-            awaitParkedOnTheRing("POLL_ADD")
+            awaitParkedOnTheRing(client, "POLL_ADD")
             assertNothingIsSubmitted()
             peer.assertReadsTheWholeMessage()
             write.await()
@@ -235,19 +235,24 @@ internal class LinuxWriteToAHalfClosedPeerTests : WriteToAHalfClosedPeerContract
 
     /**
      * Until a write waits in the ring and stays there: the ring holds the same operation, one of [kinds], at three looks in a row, with an
-     * operation of our own through the ring between them. The peer reads nothing, so only the send's own way to its wait still changes it.
+     * operation of our own through the ring between them, and the kernel has nothing in flight on [client]'s send side and no room
+     * ([sendSideIsStill]). The peer reads nothing, so only the send's own way to its wait still changes it, and the room that its
+     * delayed acknowledgements free in turns: a write over TLS takes each of them, and polls again, as it must. Looks alone would
+     * count that as parked and the next room as a write that does not wait.
      */
-    private suspend fun awaitParkedOnTheRing(vararg kinds: String = arrayOf("SENDMSG", "POLL_ADD")) =
-        withTimeout(20.seconds) {
-            var last = ""
-            var same = 0
-            while (same < 3) {
-                val held = held(kinds)
-                same = if (held.isNotEmpty() && held == last) same + 1 else 0
-                last = held
-                IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) }
-            }
+    private suspend fun awaitParkedOnTheRing(
+        client: TcpConnection,
+        vararg kinds: String = arrayOf("SENDMSG", "POLL_ADD"),
+    ) = withTimeout(20.seconds) {
+        var last = ""
+        var same = 0
+        while (same < 3) {
+            val held = held(kinds)
+            same = if (held.isNotEmpty() && held == last && client.sendSideIsStill()) same + 1 else 0
+            last = held
+            IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) }
         }
+    }
 
     /** The writes' operations the ring holds now, by their number. */
     private suspend fun held(kinds: Array<out String>): String =

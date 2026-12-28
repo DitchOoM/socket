@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.reportOnThisThread
+import com.ditchoom.io.ownWork
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -13,7 +14,6 @@ import com.ditchoom.quic.quiche.core.sched.HandlerSite
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -41,7 +41,7 @@ internal sealed interface StreamsHandled {
  *   connection go on. [fail] also ends the stream of a handler that threw and is not reported.
  * - Nothing cancels a handler: once the connection ends its stream calls stop waiting, and each handler runs to its
  *   own return, after the endpoint's close has returned too if it is that long.
- * - The caller resumes from a pool thread, or from the default dispatcher once the endpoint has stopped: never from a
+ * - The caller resumes from a pool thread, or from [ownWork] once the endpoint has stopped: never from a
  *   loop.
  */
 internal suspend fun <S> CoreConnection.handleStreams(
@@ -52,7 +52,7 @@ internal suspend fun <S> CoreConnection.handleStreams(
 ): StreamsHandled =
     when (val claimed = handlers.claim(handled)) {
         is HandlerClaim.Taken -> StreamsHandled.AlreadyHandling
-        is HandlerClaim.Refused -> withContext(Dispatchers.Default) { StreamsHandled.Ended(edge.closed.await().end) }
+        is HandlerClaim.Refused -> withContext(ownWork) { StreamsHandled.Ended(edge.closed.await().end) }
         is HandlerClaim.Claimed ->
             try {
                 // The caller is resumed from [HandlerClaim.Claimed.after]: the acceptor's lane may be the loop's.

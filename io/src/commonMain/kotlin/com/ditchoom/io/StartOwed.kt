@@ -4,7 +4,6 @@ import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
@@ -87,7 +86,7 @@ object HoldsNothing : Droppable {
  * ```
  *
  * It never throws: a dispatcher that takes no work, such as a closed one, is one more way not to run, and the job is cancelled. The end is
- * said on [Dispatchers.Default] then, and so is the work that begins [Begins.Always].
+ * said on [ownWork] then, and so is the work that begins [Begins.Always].
  *
  * That holds for a dispatcher that refuses the work itself. A `limitedParallelism` view of a closed executor does not: the executor refuses
  * the view's worker, which carries no job, so kotlinx runs that worker on `Dispatchers.IO` and cancels nothing, and the work runs there
@@ -179,7 +178,7 @@ inline fun CoroutineScope.startOwed(
 /**
  * Moves the calling coroutine, which began on its starter's thread, to its own dispatcher, also when its job is over: true from there. False,
  * still on the starter's thread and with the job cancelled, when the dispatcher takes no work: a closed worker, a main dispatcher that is not
- * there. What is owed is then done on [Dispatchers.Default] by a child, because this coroutine cannot suspend any more: whatever wakes it is
+ * there. What is owed is then done on [ownWork] by a child, because this coroutine cannot suspend any more: whatever wakes it is
  * refused too. On the JVM a closed executor does the same by itself, on `Dispatchers.IO`.
  */
 @InternalIoApi
@@ -202,7 +201,7 @@ internal suspend fun handedToItsDispatcher(): Boolean =
 internal suspend fun doneElsewhere(owed: suspend () -> Unit) {
     @Suppress("ATOMIC_START") // the inside of startOwed itself: the job is already cancelled here and the owed work must still run
     val atomic = CoroutineStart.ATOMIC
-    CoroutineScope(currentCoroutineContext()).launch(Dispatchers.Default, atomic) { owed() }
+    CoroutineScope(currentCoroutineContext()).launch(ownWork, atomic) { owed() }
 }
 
 /** The body of a start, for a coroutine that is done elsewhere. The starts write it out: a call of this costs each of them 16 to 32 B. */

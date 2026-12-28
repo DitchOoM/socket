@@ -35,6 +35,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -86,7 +87,7 @@ class Http3PriorityOverVirtualPairTest {
                         val body = BufferFactory.deterministic().allocate(BODY_BYTES.bytes)
                         repeat(BODY_BYTES / 8) { body.writeLong(0x0123456789ABCDEFL) }
                         body.resetForRead()
-                        h3Response.writeBody(body)
+                        h3Response.writeBody(body, Duration.INFINITE)
                         h3Response.finish()
                     }
                 }

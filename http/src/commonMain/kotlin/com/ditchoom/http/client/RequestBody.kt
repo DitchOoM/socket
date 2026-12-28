@@ -79,8 +79,15 @@ internal class Outflow(
     private val trailers = AtomicReference<Fields>(Fields.Empty)
     private val trailersTaken = CompletableDeferred<Outcome<Unit>>()
 
-    // Lane only: the handle of the piece the connection had no room for, offered again at its next flush.
-    private var held = TunnelPipe.NONE
+    /** What a connection answered to an offer. */
+    sealed interface LastOffer {
+        object Taken : LastOffer
+
+        object NoRoom : LastOffer
+    }
+
+    // Lane only: what the connection answered to the last thing it was offered.
+    private var lastOffer: LastOffer = LastOffer.Taken
     private var finished = false
 
     /** The server's time ([Placement.serversTime]) when the writer last lent a piece; meaningful while [isLentOut]. */
@@ -93,7 +100,7 @@ internal class Outflow(
     val isFinished: Boolean get() = finished
 
     /** Lane only: whether the connection had no room for a piece the writer lent: the peer is not taking it. */
-    val isHeld: Boolean get() = held != TunnelPipe.NONE
+    val isHeld: Boolean get() = lastOffer == LastOffer.NoRoom
 
     init {
         pipe.wakeWith(
@@ -138,13 +145,12 @@ internal class Outflow(
     ) {
         asked.complete(Unit)
         while (!finished) {
-            val step = if (held != TunnelPipe.NONE) held else pipe.takeOutbound()
-            held = TunnelPipe.NONE
-            when (step) {
+            lastOffer = LastOffer.Taken
+            when (val step = pipe.takeOutbound()) {
                 TunnelPipe.NONE -> return
                 TunnelPipe.FINISH -> {
                     if (out.finish(trailers.load()) == Put.Full) {
-                        held = step
+                        lastOffer = LastOffer.NoRoom
                         return
                     }
                     finished = true
@@ -155,7 +161,8 @@ internal class Outflow(
                     val piece = byteSegmentsOf(step)
                     val size = piece.size.inWholeBytes
                     if (out.piece(piece) == Put.Full) {
-                        held = step
+                        lastOffer = LastOffer.NoRoom
+                        pipe.noRoom(step)
                         return
                     }
                     took(size)
@@ -166,8 +173,7 @@ internal class Outflow(
 
     /** No connection will take more of the content: what is held goes back, and the writer's next write fails with [end]. */
     fun over(end: End) {
-        if (held > TunnelPipe.NONE) byteSegmentsOf(held).close()
-        held = TunnelPipe.NONE
+        lastOffer = LastOffer.Taken
         trailersTaken.complete(Outcome.failed(end))
         pipe.endWrites(end)
     }

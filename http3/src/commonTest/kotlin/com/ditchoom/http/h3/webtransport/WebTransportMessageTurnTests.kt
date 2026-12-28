@@ -74,7 +74,7 @@ class WebTransportMessageTurnTests {
             end: SendEnd,
         ): StreamSend = throw UnsupportedOperationException()
 
-        override suspend fun writeEnd(): StreamWrite = StreamWrite.Written
+        override suspend fun writeEnd(policy: Deadline): StreamWrite = StreamWrite.Written
 
         override fun tryWriteEnd(): StreamSend = StreamSend.Queued
 

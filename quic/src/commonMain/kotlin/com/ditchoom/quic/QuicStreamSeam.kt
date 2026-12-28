@@ -158,8 +158,8 @@ interface QuicSendSeam {
         policy: Deadline = writePolicy,
     ): StreamWrite
 
-    /** Ends this direction after everything written. */
-    suspend fun writeEnd(): StreamWrite
+    /** Ends this direction after everything written, waiting as [policy] allows until our FIN left the queue; the direction is reset once the bound passed. */
+    suspend fun writeEnd(policy: Deadline = writePolicy): StreamWrite
 
     /** Queues our FIN and returns at once. */
     fun tryWriteEnd(): StreamSend

@@ -279,8 +279,6 @@ internal class Http1TunnelMachine(
 internal class Tunnelled(
     private val pipe: TunnelPipe,
 ) : Machine {
-    // The lent segments the link had no room for (their handle), offered again at the next flush.
-    private var held = TunnelPipe.NONE
     private var finished = false
 
     override fun onBytes(
@@ -299,9 +297,7 @@ internal class Tunnelled(
         now: Nanos,
     ): Next {
         while (!finished) {
-            val step = if (held != TunnelPipe.NONE) held else pipe.takeOutbound()
-            held = TunnelPipe.NONE
-            when (step) {
+            when (val step = pipe.takeOutbound()) {
                 TunnelPipe.NONE -> return Next.Idle
                 TunnelPipe.FINISH -> {
                     out.cut(Mark.Finished)
@@ -309,7 +305,7 @@ internal class Tunnelled(
                 }
                 else ->
                     if (out.link(byteSegmentsOf(step), Mark.None) == Put.Full) {
-                        held = step
+                        pipe.noRoom(step)
                         return Next.Idle
                     }
             }
@@ -321,8 +317,6 @@ internal class Tunnelled(
         end: Failure,
         now: Nanos,
     ) {
-        if (held != TunnelPipe.NONE) byteSegmentsOf(held).close()
-        held = TunnelPipe.NONE
         pipe.readsEnded(end.asEnd())
         pipe.endWrites(end.asEnd())
     }

@@ -50,6 +50,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -145,14 +146,18 @@ private fun linkTo(peer: PeerKey): Opened.Link {
     val host = if (peer.family == PeerFamily.V6) "::1" else "127.0.0.1"
     return onAPortNoSystemHandsOut { port ->
         val link = NwDatagramLink(connectionFrom(host, port, peer.port), peer, Fragmentation.Allowed)
-        val standing = link.standingAt(link.start(NwDatagramEngine.OPEN_BOUND_NANOS), peer)
+        val standing = link.standingAt(link.start(NwDatagramEngine.OPEN_BOUND_NANOS))
         val opened = assertIs<Opened.Link>(assertIs<NwStanding.Done>(standing).opened)
-        if (opened.local.port == port) {
-            opened
-        } else {
+        if (opened.local.port != port) {
+            // Network.framework leaves a connection whose port is held waiting (NwPortTakenTests), it does not give another: a ready one
+            // that reports a different port, or none yet (0), is something else, and the test says what it saw.
+            val reported = opened.local
             link.close()
-            null
+            fail(
+                "a ready connection asked for port $port from the loopback toward ${peer.port} reports local ${reported.family} port ${reported.port}",
+            )
         }
+        opened
     }
 }
 

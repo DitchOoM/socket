@@ -40,12 +40,13 @@ internal class NwDatagramEngine : DatagramEngine {
         when (val made = connect(spec)) {
             is Connecting.Refused -> Opened.Refused(made.refusal)
             is Connecting.Made -> {
-                when (val now = made.link.standingAt(made.link.start(OPEN_BOUND_NANOS), made.peer)) {
+                when (val now = made.link.standingAt(made.link.start(OPEN_BOUND_NANOS))) {
                     is NwStanding.Done -> now.opened
-                    // Not settled in time: a path that never came.
+                    // Not settled in time: a path that never came, or one that was ready and never named an address.
                     is NwStanding.Starting -> {
+                        val ended = made.link.now().endedAtBound()
                         made.link.abandon()
-                        Opened.Refused(DatagramRefusal.LinkRefusal.NetworkGone)
+                        Opened.Refused(ended.refusal.forOpen())
                     }
                 }
             }
@@ -56,7 +57,7 @@ internal class NwDatagramEngine : DatagramEngine {
             is Connecting.Refused -> Opening.Settled(Opened.Refused(made.refusal).told(spec))
             is Connecting.Made -> {
                 made.link.startWithin(OPEN_BOUND_NANOS)
-                Opening.Arriving(NwLinkInTheMaking(made.link, made.peer, spec))
+                Opening.Arriving(NwLinkInTheMaking(made.link, spec))
             }
         }
 
@@ -91,7 +92,7 @@ internal class NwDatagramEngine : DatagramEngine {
                     }
                 is Required.Unpinnable -> null
             } ?: return Connecting.Refused(DatagramRefusal.LinkRefusal.Broken.Io)
-        return Connecting.Made(NwDatagramLink(connection, peer, spec.fragmentation), peer)
+        return Connecting.Made(NwDatagramLink(connection, peer, spec.fragmentation))
     }
 
     companion object {
@@ -108,25 +109,25 @@ private sealed interface Connecting {
 
     class Made(
         val link: NwDatagramLink,
-        val peer: PeerKey,
     ) : Connecting
 }
 
 /** A connection that was started and nobody waits for; its state handler wakes the loop. */
 private class NwLinkInTheMaking(
     private val link: NwDatagramLink,
-    private val peer: PeerKey,
     private val spec: LinkSpec,
 ) : LinkInTheMaking {
     private val arriving = Opening.Arriving(this)
 
     override val waits: LinkWaits get() = link.waits
 
-    override fun settle(): Opening =
-        when (val now = link.standingAt(link.now(), peer)) {
+    override fun settle(): Opening {
+        link.locate()
+        return when (val now = link.standingAt(link.now())) {
             is NwStanding.Done -> Opening.Settled(now.opened.told(spec))
             is NwStanding.Starting -> arriving
         }
+    }
 
     override fun abandon() = link.abandon()
 }
@@ -140,34 +141,24 @@ internal sealed interface NwStanding {
     ) : NwStanding
 }
 
-/** What [state] makes of this link's open: a ready one is armed and carries, an ended one is let go. */
-internal fun NwDatagramLink.standingAt(
-    state: NwLinkState,
-    peer: PeerKey,
-): NwStanding =
+/**
+ * What [state] makes of this link's open: a ready one is armed and carries the address its path named, an ended one is let go, and one whose
+ * path has named none yet is not open ([NwLinkState.Unlocated]).
+ */
+internal fun NwDatagramLink.standingAt(state: NwLinkState): NwStanding =
     when (state) {
-        is NwLinkState.Starting -> NwStanding.Starting
+        is NwLinkState.Starting, is NwLinkState.Unlocated -> NwStanding.Starting
         is NwLinkState.Ended -> {
             abandon()
             NwStanding.Done(Opened.Refused(state.refusal.forOpen()))
         }
         is NwLinkState.Ready -> {
-            val local = localOf(this, peer.family)
+            val local = localAddress()
             limitPayloadAt(local)
             arm()
             NwStanding.Done(Opened.Link(this, NwLinkPaths, LinkGroups.None, local, GrantedSocketBuffers.NotReported))
         }
     }
-
-private fun localOf(
-    link: NwDatagramLink,
-    family: PeerFamily,
-): PeerKey {
-    val known = link.localAddress()
-    if (known.family != PeerFamily.Unknown) return known
-    // The path has not said yet: the wildcard of the peer's family, as the direct client reports it.
-    return if (family == PeerFamily.V6) PeerKey.v6(0, 0L, 0L) else PeerKey.v4(0, 0L)
-}
 
 /** The interface a connection is required to use for a binding. */
 private sealed interface Required {

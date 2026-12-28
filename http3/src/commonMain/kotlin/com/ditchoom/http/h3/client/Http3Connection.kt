@@ -395,7 +395,15 @@ public class Http3Connection private constructor(
                 answeringWhileSending(
                     stream,
                     request.method.token,
-                    Upload.Library { Http3StreamWriter.writeBody(stream, body.content, Http3DataPiece(), SendEnd.Finish) },
+                    Upload.Library {
+                        Http3StreamWriter.writeBody(
+                            stream,
+                            body.content,
+                            Http3DataPiece(),
+                            SendEnd.Finish,
+                            stream.writePolicy,
+                        )
+                    },
                 )
             } else {
                 readResponse(stream, request.method.token)
@@ -1072,7 +1080,7 @@ public class Http3Connection private constructor(
             val before = content.load()
             if (before is Content.Ended) return Outcome.failed(before.end)
             return try {
-                frames.write(chunk)
+                frames.write(chunk, stream.writePolicy.toDuration())
                 Outcome.ok(Unit)
             } catch (e: Http3TransportException) {
                 val why = e.failure

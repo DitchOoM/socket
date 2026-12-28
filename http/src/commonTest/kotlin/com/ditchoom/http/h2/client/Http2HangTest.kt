@@ -166,13 +166,18 @@ class Http2HangTest {
     fun aWriteThatCancelledItsScopeLeavesNothingWaiting() =
         runTest {
             val rig = connected(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
-            val (_, writing) = waiting(rig)
+            val (exchange, writing) = waiting(rig)
             writing.cancel()
             runCurrent()
             assertTrue(writing.isCompleted)
-            // The reset the cancel asked is written, and the connection goes on: nothing of the stream is left waiting.
-            val reset = rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }
-            assertEquals(Http2Peer.CANCEL.toLong(), reset.code)
+            // Not a byte of it went, so the stream goes on, and what is written next is all the peer hears.
+            assertEquals(emptyList(), rig.peer.frames().map { it.type })
+            val next = async { exchange.body.write { writeText("next") } }
+            runCurrent()
+            rig.peer.windowUpdate(1, 100)
+            val data = rig.peer.frames().single { it.type == Http2Peer.DATA }
+            assertEquals("next".length, data.payload.size)
+            assertEquals(Outcome.Ok, next.await())
         }
 
     @Test

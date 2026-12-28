@@ -1,9 +1,9 @@
 package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.ownWork
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -14,7 +14,7 @@ import kotlin.coroutines.EmptyCoroutineContext
  * Whether a resume would run here is the dispatcher's own answer, [CoroutineDispatcher.isDispatchNeeded]:
  * `Dispatchers.Unconfined`, an `UnconfinedTestDispatcher`, an `immediate` dispatcher on its own thread and any
  * dispatcher that says no all resume inline, and so does an interceptor that is not a [CoroutineDispatcher] (it
- * is unknown). Those continuations are handed to [Dispatchers.Default]; every other one is resumed directly and
+ * is unknown). Those continuations are handed to [ownWork]; every other one is resumed directly and
  * costs the one hand-off its own dispatcher costs. A dispatcher that throws, asked either question, loses only its
  * own caller's continuation: the throw stops here.
  */
@@ -24,14 +24,14 @@ fun <T> CancellableContinuation<T>.resumeOffThisThread(result: Result<T>) {
     when (val interceptor = context[ContinuationInterceptor]) {
         is CoroutineDispatcher ->
             try {
-                if (interceptor.isDispatchNeeded(context)) resumeWith(result) else resumeOnDefault(result)
+                if (interceptor.isDispatchNeeded(context)) resumeWith(result) else resumeOnOwnWork(result)
             } catch (_: Throwable) {
                 // Already resumed, or no resume can be made: the dispatcher refuses, and there is no other for its caller.
             }
-        else -> resumeOnDefault(result)
+        else -> resumeOnOwnWork(result)
     }
 }
 
-private fun <T> CancellableContinuation<T>.resumeOnDefault(result: Result<T>) {
-    Dispatchers.Default.dispatch(EmptyCoroutineContext) { resumeWith(result) }
+private fun <T> CancellableContinuation<T>.resumeOnOwnWork(result: Result<T>) {
+    ownWork.dispatch(EmptyCoroutineContext) { resumeWith(result) }
 }

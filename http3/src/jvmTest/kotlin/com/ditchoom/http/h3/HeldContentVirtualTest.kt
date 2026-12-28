@@ -458,7 +458,7 @@ class HeldContentVirtualTest {
                             if (stream.streamId.id % 4 != 0L) return@handleStreams
                             Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(H3Wire.chunk(head).fold({ it }, { error("$it") })))
                             writes(1.MiB, 16.KiB) { piece ->
-                                Http3StreamWriter.writeBody(stream, piece, Http3DataPiece(), SendEnd.More)
+                                Http3StreamWriter.writeBody(stream, piece, Http3DataPiece(), SendEnd.More, stream.writePolicy)
                                 Outcome.ok(Unit)
                             }
                         }.let { }

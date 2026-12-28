@@ -112,6 +112,7 @@ suspend inline fun ByteOut.write(
 /**
  * Forwards the next bytes of this link to [out] in place, as a proxy does: one [read] whose block writes what it was lent,
  * nothing copied and nothing allocated. Answers the read's failure, or the write's.
+ * [policy] bounds the read; the write waits as [out]'s own [writePolicy][ByteOut.writePolicy] says.
  *
  * ```
  * while (true) client.forwardTo(server).orReturn { why -> return why }

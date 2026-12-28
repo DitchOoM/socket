@@ -693,7 +693,7 @@ abstract interface com.ditchoom.quic/QuicSendSeam { // com.ditchoom.quic/QuicSen
     abstract suspend fun <#A1: kotlin/Any?> writeValue(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.quic/SendEnd = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.quic/StreamWrite // com.ditchoom.quic/QuicSendSeam.writeValue|writeValue(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.quic.SendEnd;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
     abstract suspend fun giveTurn() // com.ditchoom.quic/QuicSendSeam.giveTurn|giveTurn(){}[0]
     abstract suspend fun write(com.ditchoom.buffer/ReadBuffer, com.ditchoom.quic/SendEnd = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.quic/StreamWrite // com.ditchoom.quic/QuicSendSeam.write|write(com.ditchoom.buffer.ReadBuffer;com.ditchoom.quic.SendEnd;com.ditchoom.io.Deadline){}[0]
-    abstract suspend fun writeEnd(): com.ditchoom.quic/StreamWrite // com.ditchoom.quic/QuicSendSeam.writeEnd|writeEnd(){}[0]
+    abstract suspend fun writeEnd(com.ditchoom.io/Deadline = ...): com.ditchoom.quic/StreamWrite // com.ditchoom.quic/QuicSendSeam.writeEnd|writeEnd(com.ditchoom.io.Deadline){}[0]
     open fun tryWriteValue(com.ditchoom.buffer/ReadBuffer, com.ditchoom.quic/SendEnd = ...): com.ditchoom.quic/StreamSend // com.ditchoom.quic/QuicSendSeam.tryWriteValue|tryWriteValue(com.ditchoom.buffer.ReadBuffer;com.ditchoom.quic.SendEnd){}[0]
 }
 

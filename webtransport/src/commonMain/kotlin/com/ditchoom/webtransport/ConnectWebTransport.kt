@@ -8,6 +8,7 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.WorkEnd
+import com.ditchoom.io.ownWork
 import com.ditchoom.io.toldItsEnd
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
@@ -148,7 +149,7 @@ suspend fun ConnectionScope.holds(
     cut: suspend (Throwable) -> Unit,
 ): Outcome<DialedWebTransport> {
     val place = admit(owned) ?: return Outcome.failed(refuse(owned))
-    CoroutineScope(SupervisorJob()).launch {
+    CoroutineScope(SupervisorJob() + ownWork).launch {
         session.awaitEnd()
         leave(place)
     }

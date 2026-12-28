@@ -149,8 +149,6 @@ internal class ServerLane(
     private val released = AtomicReference<Done>(Done.Not)
     private val handler = AtomicReference<HandlerState>(HandlerState.Running)
 
-    // Lane only: the lent segments the connection had no room for (their handle), offered again at the next flush.
-    private var held = TunnelPipe.NONE
     private var finished = false
 
     init {
@@ -356,9 +354,7 @@ internal class ServerLane(
 
     override fun ended(end: End) {
         over.store(Done.Yes)
-        // The writes end first: the writer let go of its piece by the drop below finds our direction ended.
         if (end !== End.WeFinished) pipe.endWrites(end)
-        dropHeld()
         if (end === End.WeFinished) whole.store(Done.Yes)
         val answer =
             when {
@@ -380,50 +376,30 @@ internal class ServerLane(
         return list
     }
 
-    // What the connection never took is the writer's again: closed, which lets the writer go.
-    private fun dropHeld() {
-        if (held > TunnelPipe.NONE) byteSegmentsOf(held).close()
-        held = TunnelPipe.NONE
-    }
-
     // ── the response's content, on the lane ──────────────────────────────────────────────────────────────────────────
 
     override fun writeTo(out: ContentOutlet) {
         try {
             offer(out)
         } catch (_: ContentLengthMismatch) {
-            // The content is not the length its head declared: the stream ends, and the writer's write fails with our reset (asked first, so
-            // the writer let go of its piece by the drop finds our direction ended).
+            // The content is not the length its head declared: the stream ends, and the writer's write fails with our reset.
             askReset(H2Code.InternalError)
-            dropHeld()
         }
     }
 
     private fun offer(out: ContentOutlet) {
         while (!finished) {
-            val step = if (held != TunnelPipe.NONE) held else pipe.takeOutbound()
-            held = TunnelPipe.NONE
-            when (step) {
+            when (val step = pipe.takeOutbound()) {
                 TunnelPipe.NONE -> return
                 TunnelPipe.FINISH ->
-                    if (out.finish(pendingTrailers.load()) == Put.Full) {
-                        held = step
-                        return
-                    } else {
-                        finished = true
-                    }
+                    if (out.finish(pendingTrailers.load()) == Put.Full) return else finished = true
                 else -> {
                     val segments = byteSegmentsOf(step)
                     val size = segments.size
-                    // What the lane took from the writer is the lane's until then: a throw out of the outlet leaves it in [held]. It is stored
-                    // only when it stays, because storing every piece costs an object a write.
                     try {
-                        if (out.piece(segments) == Put.Full) {
-                            held = step
-                            return
-                        }
+                        if (out.piece(segments) == Put.Full) return pipe.noRoom(step)
                     } catch (e: ContentLengthMismatch) {
-                        held = step
+                        pipe.noRoom(step)
                         throw e
                     }
                     sent.addAndFetch(size.inWholeBytes)

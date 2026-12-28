@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -359,13 +360,78 @@ class LoopGuardTests {
                     unguardedLoops("this test blocks a loop on purpose") {
                         loop.start()
                         assertTrue(gate.await(10, TimeUnit.SECONDS))
-                        // Parked and listed while the guard is lifted: releasing it ends the body with nothing found.
+                        // Parked and listed while the guard is lifted. The loop leaves its block inside the lift: a thread released but not yet
+                        // running again still stands in its park, and a look made after the lift would find it there.
                         release.countDown()
+                        loop.join(10_000)
+                        assertFalse(loop.isAlive, "the loop left its block inside the lift")
                     }
                 }
             }
         } finally {
             release.countDown()
+            ticket.stopped()
+        }
+    }
+
+    /**
+     * The Windows red of CI run 52267767192: a look read a loop's parked stack while the test had the guard lifted, the lift ended, and
+     * the look then told its watch, which found the guard back on and reported the block. Forced: the lift ends between read and tell.
+     */
+    @Test
+    fun aStackReadWhileTheGuardWasLiftedIsNotToldAfterTheLiftEnded() {
+        val release = CountDownLatch(1)
+        val parked = CountDownLatch(1)
+        val (loop, ticket) =
+            loopThread("lifted-read-loop") {
+                parked.countDown()
+                release.await()
+            }
+        loop.start()
+        var lifted = false
+        val own = LoopSampler(afterRead = { if (lifted) LoopGuardLifts.restore().also { lifted = false } })
+        val watch = JvmLoopWatch({}, own).also { own.list(it) }
+        try {
+            parked.await()
+            while (loop.state != Thread.State.WAITING) Thread.onSpinWait()
+            LoopGuardLifts.lift()
+            lifted = true
+            own.sampleOnce()
+            assertEquals(emptyList(), watch.found().map { it.toString() })
+            // The same look with the guard never lifted does find it: the sampler is not blind.
+            own.sampleOnce()
+            assertEquals(listOf("lifted-read-loop"), watch.found().map { it.loop })
+        } finally {
+            if (lifted) LoopGuardLifts.restore()
+            release.countDown()
+            loop.join(30_000)
+            ticket.stopped()
+        }
+    }
+
+    /** The other order: the lift begins between the read and the tell. The stack was read in a moment the guard changed; it is not told. */
+    @Test
+    fun aStackReadAcrossTheStartOfALiftIsNotTold() {
+        val release = CountDownLatch(1)
+        val parked = CountDownLatch(1)
+        val (loop, ticket) =
+            loopThread("lift-begins-loop") {
+                parked.countDown()
+                release.await()
+            }
+        loop.start()
+        var lifts = 0
+        val own = LoopSampler(afterRead = { if (lifts == 0) LoopGuardLifts.lift().also { lifts++ } })
+        val watch = JvmLoopWatch({}, own).also { own.list(it) }
+        try {
+            parked.await()
+            while (loop.state != Thread.State.WAITING) Thread.onSpinWait()
+            own.sampleOnce()
+            assertEquals(emptyList(), watch.found().map { it.toString() })
+        } finally {
+            repeat(lifts) { LoopGuardLifts.restore() }
+            release.countDown()
+            loop.join(30_000)
             ticket.stopped()
         }
     }

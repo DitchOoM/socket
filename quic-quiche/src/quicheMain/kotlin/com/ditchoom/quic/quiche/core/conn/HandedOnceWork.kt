@@ -19,13 +19,16 @@ internal abstract class HandedOnceWork : ConnWork() {
     /** Whether this hand queues the work. */
     fun claims(): Boolean = queued.claims()
 
+    /** Its run begins, whoever runs it: a hand from here on queues it again. */
+    fun begins() = queued.running()
+
     final override fun run(inside: Inside) {
-        queued.running()
+        begins()
         runs(inside)
     }
 
     final override fun gone(end: ConnEnd) {
-        queued.running()
+        begins()
         refused(end)
     }
 

@@ -217,8 +217,13 @@ internal class LoopSampler(
     internal fun look(seen: (BlockedOnLoop) -> Unit) {
         val names = LateLoops.running().map { it.name }
         if (names.isEmpty()) return
+        // The guard's state is taken before the stacks are read and judged after: a block read while a test had the guard lifted is the
+        // test's own, whenever it is told. (Told with the lift already ended, it failed a test that had released its loop and left the lift.)
+        val moves = LoopGuardLifts.moves()
+        val liftedAtRead = LoopGuardLifts.active
         val found = threads.blockedOf(names)
         afterRead(this)
+        if (liftedAtRead || !LoopGuardLifts.steady(moves)) return
         found.forEach(seen)
     }
 }

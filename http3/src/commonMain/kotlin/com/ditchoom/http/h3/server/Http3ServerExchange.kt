@@ -10,9 +10,8 @@ import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.StatusNotAllowedHere
-import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3TransportException
-import com.ditchoom.http.h3.Http3TransportFailure
+import com.ditchoom.http.h3.asFailure
 import com.ditchoom.http.server.ClippedSends
 import com.ditchoom.http.server.ContentClip
 import com.ditchoom.http.server.ServerExchange
@@ -30,7 +29,6 @@ import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.InternalSocketApi
@@ -80,13 +78,13 @@ internal class H3ServerExchange(
             try {
                 response.sendHeaders(head.status, head.fields)
             } catch (e: Http3TransportException) {
-                return Responded.NotSent(End.Threw(e))
+                return Responded.NotSent(e.asFailure())
             }
             val content = H3ResponseBody(response, writePolicy, memory, ContentClip.of(http3Request.head.method, head))
             try {
                 content.body()
-                // What a codec write still owes is written before the end of the response, never after it.
-                content.flushOwed()
+                // What a codec write still owes is written before the end of the response, never after it. An answer that lost some of it has no clean end.
+                content.flushOwed().fold({ }, { return response.endUnfinished(it) })
             } finally {
                 content.sends.close()
             }
@@ -146,7 +144,11 @@ internal class H3ResponseBody(
     clip: ContentClip,
 ) : ServerResponseBody {
     private val route = Frames(response)
-    val sends = ChunkedSends(route, route, { memory })
+    val sends: ChunkedSends =
+        object : ChunkedSends(route, route, { memory }) {
+            // What codec writes owe leaves with no caller waiting: a client that reads nothing is given up as the server says.
+            override val owedWait: Deadline get() = writePolicy
+        }
 
     // A response to HEAD or with a status that forbids content never carries what the handler writes: its sends are clipped.
     override val scopedSends: ScopedSends = if (clip === ContentClip.Pass) sends else ClippedSends(sends, clip)
@@ -157,10 +159,10 @@ internal class H3ResponseBody(
         return if (owed is Failure) Outcome.failed(owed) else Outcome.Ok
     }
 
-    override suspend fun closeWrite(): Outcome<Unit> = flushOwed().fold({ response.finish().ended() }, { Outcome.failed(it) })
+    override suspend fun closeWrite(): Outcome<Unit> = flushOwed().fold({ response.endOf(response.finish()) }, { Outcome.failed(it) })
 
     override suspend fun closeWrite(trailers: Fields): Outcome<Unit> =
-        flushOwed().fold({ response.finish(trailers).ended() }, { Outcome.failed(it) })
+        flushOwed().fold({ response.endOf(response.finish(trailers)) }, { Outcome.failed(it) })
 
     /** Each write is the DATA frames of its bytes; the stream's own flow control is the wait. */
     private class Frames(
@@ -173,7 +175,7 @@ internal class H3ResponseBody(
         ) {
             stillOpen()
             // The last call, so that a write the stream takes at once has no frame of this function.
-            return response.writeBody(bytes)
+            return response.writeBody(bytes, deadline)
         }
 
         override suspend fun writeGroup(
@@ -181,18 +183,17 @@ internal class H3ResponseBody(
             deadline: Duration,
         ) {
             stillOpen()
-            return response.writeBody(buffers)
+            return response.writeBody(buffers, deadline)
         }
 
         /** A write after the end answers that end, as every stream's does. */
-        private fun stillOpen() = response.ifOver { throw Over(it.ended().fold({ End.WeFinished }, { why -> why })) }
+        private fun stillOpen() = response.ifOver { throw Over(response.endOf(it).fold({ End.WeFinished }, { why -> why })) }
 
         override fun failure(thrown: Throwable): Failure =
             when {
                 thrown is Over -> thrown.why
-                thrown !is Http3TransportException -> throw thrown
-                thrown.failure is Http3TransportFailure.Gone.WriteCut -> End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED))
-                else -> End.Threw(thrown)
+                thrown is Http3TransportException -> thrown.asFailure()
+                else -> throw thrown
             }
 
         /** The answer was over before the write: carried from the write to its failure. */

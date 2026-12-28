@@ -39,6 +39,15 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-28: the library's own work leaves Dispatchers.Default (`ownWork`, a view of Dispatchers.IO as wide as the processors)
+
+    Perf: TCP round trip 64 B p50 76.7 -> 75.7 us (ranges 36.8-112.7, 35.0-127.3), QUIC long-lived round trip 64 B p50 77.3 -> 95.6 us (44.3-178.2, 45.2-178.8; median of the paired ratios 1.005,
+    slower in 13 of 24 rounds), HTTP/2 request p50 with 1 call at once 215 -> 230 us (163-265, 122-523), with 32 calls 2418 -> 2363 us, CPU a request with 32 calls 343 -> 314 us; within noise
+    Rig: Apple silicon desktop, JDK 25, loopback, 24 interleaved rounds (HTTP/2: 7), other builds running beside it; base ed93fbec7f, new fafdff82df
+
+**Rejected:** the same view for the two coroutines of a lent socket: each wake made a `Worker` and a `TaskImpl` on the loop, 62 to 66 B an echo against the gate of 8. They run on `ownPumps`, the
+scheduler of `Dispatchers.IO` with no view between, whose wake makes nothing. **Not measured:** connects, Linux, Android.
+
 ## 2026-12-27: every retained-memory reading is the least of five
 
 No change of the library. The gate that the meter sees the pool (`RetainedMeterTest.poolRunsAreSeen`) read 92.8 MB once for 67.1 MB taken, over its bound of 87.2. The pool takes 1024 slabs of 64 KiB, for each of

@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.currentCoroutineContext
@@ -24,6 +25,9 @@ internal sealed interface Found<out C> {
  * on; a dropped connection is told and goes on at once; any other failure is told and waits the same growing pause. Only a closed listener ends
  * the flow, quietly, and a cancelled collector closes the listener ([closeBound]) first.
  *
+ * An accept that finds a connection queued does not suspend, so after [InlineRun.LONGEST] in a row the collector's thread is given up once. That
+ * is before an accept, when no connection is held that a cancel could lose.
+ *
  * The connection whose accept was refused for a shortage is the system's to keep or drop. Linux leaves it queued, so the accept after
  * the pause finds it. Darwin's `accept` takes it off the queue before it asks for the descriptor and closes it when there is none:
  * the accept after the pause finds nothing queued and waits on the listener's seat for the next client.
@@ -37,6 +41,8 @@ internal class AcceptLoop(
     /** The listener is closed for a cancelled collector: its key dropped too, or the port stays open. */
     private val closeBound: suspend () -> Unit,
 ) {
+    private val inARow = InlineRun()
+
     /** Accepts while [isListening]; [accept] answers what the next accept found. */
     suspend fun <C> run(
         isListening: () -> Boolean,
@@ -47,6 +53,7 @@ internal class AcceptLoop(
             val connection =
                 try {
                     try {
+                        if (inARow.turnDue()) inARow.giveTurn()
                         accept()
                     } catch (e: ClosedChannelException) {
                         break

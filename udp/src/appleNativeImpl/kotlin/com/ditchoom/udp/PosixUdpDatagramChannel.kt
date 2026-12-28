@@ -17,6 +17,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -195,6 +196,9 @@ internal class PosixUdpDatagramChannel(
         }
 
     private val lender = DatagramLender()
+
+    /** The receives in a row: one whose answer is there before its caller waits does not suspend. */
+    private val inARow = InlineRun()
     private val failedReads = FailedReads()
 
     /** How the channel ended, which every receive after that answers. */
@@ -202,6 +206,7 @@ internal class PosixUdpDatagramChannel(
     private val closedResult: DatagramReceipt.Closed get() = closedAs.value
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+        if (inARow.turnDue()) inARow.giveTurn()
         when (scratch.acquire()) {
             ScratchCell.Acquired.Held -> Unit
             ScratchCell.Acquired.Retired -> return closedResult

@@ -28,12 +28,12 @@ internal open class SectionToSend(
     }
 
     /**
-     * Sends this section as a HEADERS frame on [stream], and ends it whatever comes of that; [SectionStream.sendSection] says what it raises. Inline, so
+     * Sends this section as a HEADERS frame on [stream], and ends it whatever comes of that; [SectionStream.sendSection] says what it raises. A head or trailers wait as the stream's own policy says: no caller gives one a bound. Inline, so
      * it runs in its caller's one frame: a function of its own is a continuation more for each head and trailers.
      */
     suspend inline fun sendOn(
         stream: SectionStream,
-        end: SendEnd = SendEnd.More,
+        end: SendEnd,
     ) {
         stream.carries(rememberedBy)
         try {

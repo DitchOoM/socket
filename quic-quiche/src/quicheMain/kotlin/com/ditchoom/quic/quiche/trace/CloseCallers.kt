@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.trace
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.resumeOffThisThread
+import com.ditchoom.io.ownWork
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.shutdownReportOf
@@ -71,7 +72,7 @@ internal class CloseCallers(
     private val threads: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(most),
 ) {
     private val free = AtomicInt(most)
-    private val beside = CoroutineScope(Dispatchers.Default + SupervisorJob() + CoroutineName("quic-core/closing"))
+    private val beside = CoroutineScope(ownWork + SupervisorJob() + CoroutineName("quic-core/closing"))
 
     /**
      * Runs [close], which waits for the end at the place it is given ([Freed.await]). Where none is free the report is there at once:
@@ -111,7 +112,7 @@ internal class CloseCallers(
         try {
             threads.dispatch(EmptyCoroutineContext) { task() }
         } catch (_: Throwable) {
-            Dispatchers.Default.dispatch(EmptyCoroutineContext) { task() }
+            ownWork.dispatch(EmptyCoroutineContext) { task() }
         }
 }
 

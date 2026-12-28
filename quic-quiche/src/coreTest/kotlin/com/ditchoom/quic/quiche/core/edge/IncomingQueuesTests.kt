@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
@@ -8,6 +9,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.withTimeoutOrNull
@@ -54,6 +56,23 @@ class IncomingQueuesTests {
 
     @Test
     fun aStreamOfEitherKindStaysWhenItsAcceptorIsCancelled() = cancelledAsItIsWoken(Handled.Both, BIDI)
+
+    /** An acceptor that finds a stream at every accept has other work of its thread run in between, whichever kinds it takes. */
+    @Test
+    fun anAcceptorThatNeverWaitsGivesOtherWorkItsTurn() {
+        for (handled in Handled.entries) {
+            recordedTest {
+                val streams = IncomingQueues()
+                val first = if (handled == Handled.Unidirectional) UNI else BIDI
+                repeat(MANY) { streams.offer(PeerStream(first + KINDS * it, Arrival.Confirmed)) }
+                var accepted = 0
+                var atTheirTurn = 0
+                launch { atTheirTurn = accepted }
+                repeat(MANY) { assertEquals(first + KINDS * accepted++, streams.receive(handled).id) }
+                assertTrue(atTheirTurn in 1..InlineRun.LONGEST, "$handled: $atTheirTurn were accepted before other work had its turn")
+            }
+        }
+    }
 
     /** One stream, two acceptors, and the one that was woken is cancelled: the other one is told. */
     @Test
@@ -116,6 +135,10 @@ class IncomingQueuesTests {
         }
 
     private companion object {
+        const val MANY = 10_000
+
+        /** The ids of one kind are this far apart. */
+        const val KINDS = 4L
         const val BIDI = 1L
         const val UNI = 3L
         const val NONE = -1L

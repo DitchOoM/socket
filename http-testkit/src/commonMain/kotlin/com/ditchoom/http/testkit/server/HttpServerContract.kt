@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class)
+@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.testkit.server
 
@@ -32,6 +32,7 @@ import com.ditchoom.http.StatusNotAllowedHere
 import com.ditchoom.http.server.ServerExchange
 import com.ditchoom.http.server.ServerResponseBody
 import com.ditchoom.io.ByteIn
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.copy
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.FakeFileSystem
@@ -41,10 +42,13 @@ import com.ditchoom.io.testkit.contract.ByteOutContract
 import com.ditchoom.io.testkit.contract.MessageShape
 import com.ditchoom.io.testkit.contract.writeMessage
 import com.ditchoom.io.write
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.WireCode
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import kotlinx.coroutines.CompletableDeferred
@@ -58,6 +62,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
 
 /** What a client heard of one call to a server under test, whichever HTTP version carried it. */
 public sealed interface Heard {
@@ -90,6 +95,21 @@ public interface ServerClient {
         path: String,
         body: String = "",
     ): Heard
+
+    /** Asks for [path] and runs [block] once the head of the answer came, with none of its content read: the server's windows are not given back. */
+    public suspend fun <T> unread(
+        path: String,
+        block: suspend UnreadAnswer.() -> T,
+    ): T
+}
+
+/** An answer whose head came and whose content waits. */
+public interface UnreadAnswer {
+    /** Reads it to its end. */
+    public suspend fun read(): Heard
+
+    /** Gives it up, which the server hears as [ServerRig.cancelCode]. */
+    public suspend fun reset()
 }
 
 /** A version's server and the client that calls it, bound to loopback (or a scripted link): the part of the contract that is not shared. */
@@ -99,6 +119,12 @@ public interface ServerRig {
 
     /** The wire code a handler that threw is cut with (INTERNAL_ERROR in HTTP/2, `H3_INTERNAL_ERROR` in HTTP/3). */
     public val internalErrorCode: Long
+
+    /** The wire code a client that gives an answer up resets it with (CANCEL in HTTP/2, `H3_REQUEST_CANCELLED` in HTTP/3). */
+    public val cancelCode: Long
+
+    /** What the server counts its bounds on. Virtual, in a rig that runs the rows of a bound that passes. */
+    public val clock: Clock
 
     /** Where one-shot content is built: the connection's memory kind (QUIC sends from native memory). */
     public val memory: BufferFactory
@@ -639,6 +665,72 @@ public class HttpServerContract(
             coroutineScope { for (letter in "ab") launch(start = CoroutineStart.UNDISPATCHED) { long(letter, shape).value() } }
         }) { assertWhole(listOf('a', 'b'), it.answer()) }
 
+    /**
+     * A write's bound is its own ([ByteOutContract.aBoundThatPassesIsTheCallsOwn]), whatever bound the server has for a client that reads
+     * nothing; and the answer goes on after it: what is written once the client reads follows what went before, and the end is clean.
+     */
+    public suspend fun aWriteWhoseBoundPassesAnswersItAndTheAnswerGoesOn() {
+        val written = CompletableDeferred<Result<String>>()
+        serving({
+            respond(head()) {
+                written.complete(runCatching { ByteOutContract(this).aBoundThatPassesIsTheCallsOwn(rig.clock) })
+                write { writeText("and on") }.value()
+            }
+        }) {
+            unread("/held") {
+                val sent = written.await().getOrThrow() + "and on"
+                val heard = read().answer()
+                assertEquals(sent.length, heard.body.length, "bytes heard")
+                assertEquals(sent, heard.body)
+            }
+        }
+    }
+
+    /** A write that found room for a part of it only, then none until its bound passed: the client hears a cut, never the part and a clean end. */
+    public suspend fun aWriteWhoseBoundPassesPartWayNeverEndsAPartOfAnAnswer() {
+        val failures = Channel<Outcome<Unit>>(Channel.UNLIMITED)
+        val shapes = MessageShape.entries.iterator()
+        serving({
+            val shape = shapes.next()
+            respond(head()) { failures.send(writeMessage('a', MORE_THAN_HELD.bytes, shape, Deadline.Within(3.seconds))) }
+        }) {
+            for (shape in MessageShape.entries) {
+                unread("/$shape") {
+                    val why = failures.receive().failure()
+                    assertTrue(why is DeadlinePassed, "$shape: a write whose bound passed part way answers its bound, not $why")
+                    when (val heard = read()) {
+                        is Heard.Answer -> assertEquals("", heard.body, "$shape: a clean end came after a part")
+                        is Heard.Cut -> Unit
+                    }
+                }
+            }
+        }
+    }
+
+    /** The client gives the answer up under a write that waits: the write, and each one after it, says that the peer reset it, with its code. */
+    public suspend fun aWriteUnderAnAnswerTheClientGaveUpSaysSo() {
+        val held = CompletableDeferred<Result<String>>()
+        val failures = Channel<Failure>(Channel.UNLIMITED)
+        val responded = CompletableDeferred<Responded>()
+        serving({
+            respond(head()) {
+                held.complete(runCatching { ByteOutContract(this).aBoundThatPassesIsTheCallsOwn(rig.clock) })
+                repeat(2) { failures.send(write { writeText("nobody reads this") }.failure()) }
+            }.also { responded.complete(it) }
+        }) {
+            unread("/given-up") {
+                held.await().getOrThrow()
+                reset()
+                repeat(2) {
+                    val why = failures.receive()
+                    assertTrue(why is End.PeerReset, "write $it answers the client's reset, not $why")
+                    assertEquals(rig.cancelCode, assertIs<WireCode>(why.code).wire, "the code of write $it")
+                }
+            }
+        }
+        assertEquals(rig.cancelCode, assertIs<WireCode>(assertIs<Responded.Reset>(responded.await()).code).wire)
+    }
+
     /** One exchange for each way a message is handed over, on one connection: [write] streams the answer, [heard] judges what came. */
     private suspend fun eachShape(
         write: suspend ServerResponseBody.(MessageShape) -> Unit,
@@ -671,6 +763,9 @@ public class HttpServerContract(
     private companion object {
         /** More than the windows a stream begins with, so its write waits part way. */
         const val LONG = 1024 * 1024
+
+        /** More than a client's window and a server's queue hold of one answer. */
+        const val MORE_THAN_HELD = 2 * LONG
 
         /** More than one read of a request's content lends. */
         const val ECHOED = 100_000

@@ -2587,6 +2587,7 @@ final class com.ditchoom.io.testkit.contract/ByteInContract { // com.ditchoom.io
 final class com.ditchoom.io.testkit.contract/ByteOutContract { // com.ditchoom.io.testkit.contract/ByteOutContract|null[0]
     constructor <init>(com.ditchoom.io/ByteOut) // com.ditchoom.io.testkit.contract/ByteOutContract.<init>|<init>(com.ditchoom.io.ByteOut){}[0]
 
+    final suspend fun aBoundThatPassesIsTheCallsOwn(com.ditchoom.sansio/Clock): kotlin/String // com.ditchoom.io.testkit.contract/ByteOutContract.aBoundThatPassesIsTheCallsOwn|aBoundThatPassesIsTheCallsOwn(com.ditchoom.sansio.Clock){}[0]
     final suspend fun aWriteThatIsRefusedLeavesItsBufferAsItWas() // com.ditchoom.io.testkit.contract/ByteOutContract.aWriteThatIsRefusedLeavesItsBufferAsItWas|aWriteThatIsRefusedLeavesItsBufferAsItWas(){}[0]
     final suspend fun everyCopyMovesEachByteOnce(): kotlin/String // com.ditchoom.io.testkit.contract/ByteOutContract.everyCopyMovesEachByteOnce|everyCopyMovesEachByteOnce(){}[0]
     final suspend fun everyWriteLeavesItsBufferAtItsLimit(): kotlin/String // com.ditchoom.io.testkit.contract/ByteOutContract.everyWriteLeavesItsBufferAtItsLimit|everyWriteLeavesItsBufferAtItsLimit(){}[0]

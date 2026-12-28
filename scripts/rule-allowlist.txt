@@ -417,7 +417,7 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/StallProbeT
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/netctrl/NetworkControlServer.kt|RT|1|real for a reason: the operating system's network settles
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/CoreRecordingReplayTests.kt|RT|11|real integration or CPU proof: two real recordings per test; sleeps SLOW/LATE to make a slow client (b)
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/CoreRecordingReplayTests.kt|TC|3|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/retained/QuicRetainedMemoryTest.kt|RT|4|real for a reason: retained memory of an idle process
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/retained/QuicRetainedMemoryTest.kt|RT|1|real for a reason: retained memory of an idle process
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/retained/QuicRetainedPeer.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/retained/QuicRetainedPeer.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/retained/RetainedMeter.kt|RT|2|real for a reason: the garbage collector finishes

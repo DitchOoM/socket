@@ -161,7 +161,7 @@ public class ClippedSends(
         value: T,
         encoder: Encoder<T>,
         policy: Deadline,
-    ): Any = if (clip === ContentClip.Drop) Unit else noContentFor(0L)
+    ): Any = if (clip === ContentClip.Drop) Unit else noContentFor(0L) // bound not used: nothing waits
 
     override fun sendDone(bytes: PlatformBuffer): Unit = inner.sendDone(bytes)
 

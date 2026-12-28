@@ -1,0 +1,13 @@
+# Where production code that the JVM or Android compiles may name Dispatchers.Default, or make a scope with no dispatcher; read by
+# scripts/OwnWorkCheck.java. path count reason
+src/commonMain/kotlin/com/ditchoom/transport/ObserverRuntime.kt 1 observers only: no connection waits for what they are told
+sans-io-call/src/commonMain/kotlin/com/ditchoom/sansio/call/ObservedSession.kt 1 observers only: no session waits for what they are told
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/sched/LoopStepWatch.kt 1 observes only: it looks at a step that holds its thread
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/SessionKeeping.kt 2 the application's ticket cache is told beside the connection, which waits for neither
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt 1 a link in memory, for tests; a simulation passes its own
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/sansio/PumpThread.jvm.kt 1 asks whether the caller's dispatcher is this one; runs nothing there
+http/src/commonMain/kotlin/com/ditchoom/http/h2/server/Http2ServerApi.kt 1 the documented default of an option: the application's handlers, which it can place itself
+http/src/commonMain/kotlin/com/ditchoom/http/h2/server/Http2Serve.kt 1 an owner's tie: its job is read, nothing is launched on it
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/Bind.kt 1 an owner's tie: its job is read, nothing is launched on it
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/ConnectOnLane.kt 1 a connection's job; the library launches nothing on it
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/ServerEdge.kt 1 a connection's job; the one coroutine launched on it names Dispatchers.Unconfined

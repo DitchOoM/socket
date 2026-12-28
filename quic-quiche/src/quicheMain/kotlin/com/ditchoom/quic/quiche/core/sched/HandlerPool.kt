@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.io.loop.WorkInbox
+import com.ditchoom.io.ownWork
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,7 @@ internal class HandlerPool(
     /** Where the threads are started from: never the caller's thread, which may be a loop's or a main thread. */
     private val starter: (Runnable) -> Unit = { STARTS.dispatch(EmptyCoroutineContext, it) },
     /** What runs a ready lane once no thread of the pool does. */
-    private val offPool: (Runnable) -> Unit = { Dispatchers.Default.dispatch(EmptyCoroutineContext, it) },
+    private val offPool: (Runnable) -> Unit = { ownWork.dispatch(EmptyCoroutineContext, it) },
     /** Starts looking at the step a loop's pool runs, from off its thread. */
     watchSteps: (LoopStepWatch) -> Unit = LoopStepWatch::lookOnDefault,
 ) {
@@ -275,7 +276,7 @@ internal class HandlerPool(
         }
     }
 
-    /** With no pool thread to run it, a ready lane runs once on the default dispatcher, by a worker of its own. */
+    /** With no pool thread to run it, a ready lane runs once on [ownWork], by a worker of its own. */
     private fun rescue(lane: HandlerLane) = offPool(Runnable { PoolWorker(this).runLane(lane) })
 
     /** The feed [outbox]'s loop gives this pool its lanes through, made on first use. */

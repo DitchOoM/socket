@@ -50,11 +50,13 @@ internal class JdkDatagramEngineTests : SocketLinkContract() {
     @Test
     fun aReopenedLinkClosesItsOldChannelAndHoldsANewOne() =
         tidy {
-            val a = rig()
+            val a = rigToBindAgain()
             val firstChannel = (a.link.waits as LinkWaits.Channel).channel.channel()
             assertSame(Reopened.SameEndpoint, a.reopen())
             val secondChannel = (a.link.waits as LinkWaits.Channel).channel.channel()
             assertTrue(firstChannel !== secondChannel && !firstChannel.isOpen && secondChannel.isOpen)
+            // What the library owes, whoever else holds the port: the old channel is closed AND out of every selector, so that it truly closed.
+            assertTrue(!firstChannel.isRegistered, "the old channel is still held by a selector")
         }
 }
 

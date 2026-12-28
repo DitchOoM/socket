@@ -336,6 +336,7 @@ class MemoryStreamHost internal constructor(
         if (connection.isShaken()) Arrival.Confirmed(stream) else Early(stream, connection, this)
 
     override suspend fun open(wait: Deadline): StreamOpen<MemoryStream> {
+        // bound not used: memory has room for every stream
         val over = connection.ending()
         if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(connection.endFor(this))
         val (mine, theirs) = memoryStreamPair()
@@ -352,6 +353,7 @@ class MemoryStreamHost internal constructor(
         }
 
     override suspend fun openUni(wait: Deadline): StreamOpen<MemorySendStream> {
+        // bound not used: memory has room for every stream
         val over = connection.ending()
         if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(connection.endFor(this))
         val pipe = MemoryPipe()

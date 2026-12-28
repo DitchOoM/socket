@@ -13,6 +13,7 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.Holding
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.heldUntilReturned
+import com.ditchoom.io.ownWork
 import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
@@ -128,7 +129,7 @@ public class Http3WebTransport(
 
     // [connection] is the session's: it goes when the session has ended, whoever ended it, the peer was told, and nothing of it is left to read.
     private fun Http3WebTransportSession.on(connection: Http3Connection): DialedWebTransport {
-        CoroutineScope(SupervisorJob()).startOwed(
+        CoroutineScope(SupervisorJob() + ownWork).startOwed(
             begins = Begins.Always,
             work = {
                 core.awaitLeft()

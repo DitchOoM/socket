@@ -424,6 +424,7 @@ public final class com/ditchoom/io/testkit/contract/ByteInContract {
 
 public final class com/ditchoom/io/testkit/contract/ByteOutContract {
 	public fun <init> (Lcom/ditchoom/io/ByteOut;)V
+	public final fun aBoundThatPassesIsTheCallsOwn (Lcom/ditchoom/sansio/Clock;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aWriteThatIsRefusedLeavesItsBufferAsItWas (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun everyCopyMovesEachByteOnce (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun everyWriteLeavesItsBufferAtItsLimit (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

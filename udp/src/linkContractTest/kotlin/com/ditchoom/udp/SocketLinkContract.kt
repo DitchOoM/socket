@@ -100,6 +100,22 @@ internal abstract class SocketLinkContract {
         fragmentation: Fragmentation = Fragmentation.Allowed,
     ): LinkRig = LinkRig(openOn(engine, spec(local, peering, fragmentation = fragmentation)), slots, slotBytes).also { rigs += it }
 
+    /**
+     * A rig on a port no system hands out by itself ([onAPortNoSystemHandsOut]), for a test that closes the socket and binds its port again
+     * (a re-open does): a port the system gave from its own range may be given to another process in between, and the bind is then refused.
+     */
+    protected fun rigToBindAgain(
+        slots: Int = 8,
+        slotBytes: Int = 1500,
+    ): LinkRig =
+        LinkRig(
+            onAPortNoSystemHandsOut { port ->
+                engine.openUnlessHeld(spec(loopback4(port)), port)
+            },
+            slots,
+            slotBytes,
+        ).also { rigs += it }
+
     protected inline fun tidy(block: () -> Unit) =
         try {
             block()
@@ -545,7 +561,7 @@ internal abstract class SocketLinkContract {
     @Test
     fun aReopenedLinkKeepsItsAddressChangesItsEpochAndStillCarries() =
         tidy {
-            val a = rig()
+            val a = rigToBindAgain()
             val b = rig()
             val before = a.link.pathEpoch
             assertSame(Reopened.SameEndpoint, a.reopen())
@@ -560,7 +576,7 @@ internal abstract class SocketLinkContract {
     fun aLinkClosedBeforeItsReopenSaysItIsClosedAndOpensNothing() =
         tidy {
             // No loop waits on it: the JDK keeps a closed channel's port while a selector still holds the channel.
-            val opened = openOn(engine, spec())
+            val opened = onAPortNoSystemHandsOut { port -> engine.openUnlessHeld(spec(loopback4(port)), port) }
             opened.link.close()
             assertSame(Reopened.LinkClosed, opened.paths.reopen())
             // Its port is free: nothing was opened on it again.

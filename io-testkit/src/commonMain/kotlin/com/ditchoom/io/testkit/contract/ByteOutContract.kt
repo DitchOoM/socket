@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.testkit.contract
 
@@ -19,11 +19,19 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.MemoryByteIn
 import com.ditchoom.io.testkit.edge.PayloadKind
 import com.ditchoom.io.write
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * What every [ByteOut] does with the bytes it is lent, whatever carries them: a socket, a stream, the content of a request or an answer, a
@@ -33,6 +41,8 @@ import kotlin.time.Duration.Companion.minutes
  * - One that failed or was cancelled leaves the position somewhere from where it was to the limit, and never behind a byte that was not
  *   handed over; where nothing of it could go, it is where it was.
  * - The limit and the bytes are never changed, nor is anything of the buffer outside its window sent.
+ * - A write is bounded by the policy of its call, for as long as it waits and whatever the sink's own policy is; one of which nothing went says
+ *   [DeadlinePassed] and leaves the sink to be written on.
  * - `copy`, `forwardTo` and `readEach { write(this) }` move every byte once, and `copy` counts what it moved.
  *
  * [BidiStreamContract] runs all of it for a stream. For any other sink a test calls the rows with a fresh [out], and compares what its other
@@ -116,6 +126,69 @@ class ByteOutContract(
         }
     }
 
+    /**
+     * The other side takes nothing until this returns, and [clock] is the one the sink counts its bounds on, a virtual one. Fills what the sink
+     * and the other side hold, then makes writes and a [copy] whose bounds pass: each answers its own bound, after that time and not another,
+     * and has lent its bytes in vain. The sink goes on: the text answered is what went, and what the sink is given next follows it. What is held
+     * must be a whole number of [HELD] bytes, so that no write goes in part.
+     */
+    suspend fun aBoundThatPassesIsTheCallsOwn(clock: Clock): String {
+        val sent = StringBuilder()
+        var writes = 0
+        while (true) {
+            assertTrue(writes++ < MOST_HELD, "a sink nobody reads from took $MOST_HELD writes")
+            val text = marked(HELD, from = sent.length)
+            if (boundedWrite(text, 3.seconds, clock) == BoundedWrite.Passed) break
+            sent.append(text)
+        }
+        for (bound in listOf(7.seconds, 2.seconds)) {
+            assertEquals(
+                BoundedWrite.Passed,
+                boundedWrite(marked(HELD, from = sent.length), bound, clock),
+                "a write that found no room before",
+            )
+        }
+        val (from, _) = source(listOf(HELD), sent.length)
+        val asked = clock.now()
+        passed(copy(from, out, policy = Deadline.Within(5.seconds)), 5.seconds, clock, asked.raw, "a copy")
+        return sent.toString()
+    }
+
+    private enum class BoundedWrite { Went, Passed }
+
+    /** One write of [text] within [bound], which went or whose bound passed: any other answer fails. */
+    private suspend fun boundedWrite(
+        text: String,
+        bound: Duration,
+        clock: Clock,
+    ): BoundedWrite {
+        var came = BoundedWrite.Went
+        window(PayloadKind.entries.first(), text) { bytes, first ->
+            val asked = clock.now()
+            val answer = out.write(bytes, Deadline.Within(bound))
+            if (answer.fold({ false }, { true })) {
+                came = BoundedWrite.Passed
+                passed(answer, bound, clock, asked.raw, "a write")
+                assertEquals(first, bytes.position(), "a write whose bound passed before a byte of it went: nothing is moved")
+                unchanged(bytes, first, text, "a write whose bound passed")
+            }
+        }
+        return came
+    }
+
+    private fun passed(
+        answer: Outcome<*>,
+        bound: Duration,
+        clock: Clock,
+        asked: Long,
+        what: String,
+    ) {
+        val waited = (clock.now().raw - asked).nanoseconds
+        val why: Failure = answer.fold({ fail("$what went to a peer that takes nothing") }, { it })
+        assertTrue(why is DeadlinePassed, "$what within $bound that found no room answers its bound, not $why (after $waited)")
+        assertEquals(bound, waited, "how long $what within $bound waited")
+    }
+
     /** Lends [text] inside a larger buffer of [kind]; what is around it is nobody's to send. */
     private suspend fun window(
         kind: PayloadKind,
@@ -170,6 +243,12 @@ class ByteOutContract(
         const val GROUPED = 3_000
         const val PIECES = 4
         const val PIECE = 500
+
+        /** What one write of [aBoundThatPassesIsTheCallsOwn] lends: the least a frame of HTTP/2 or HTTP/3 carries whole. */
+        const val HELD = 16 * 1024
+
+        /** More writes of [HELD] than any sink holds for a peer that reads nothing. */
+        const val MOST_HELD = 1024
     }
 }
 

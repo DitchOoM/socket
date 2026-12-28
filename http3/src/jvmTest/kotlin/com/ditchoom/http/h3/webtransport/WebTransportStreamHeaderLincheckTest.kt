@@ -204,7 +204,7 @@ private class GatedQueue : SeamSendStream() {
         policy: Deadline,
     ): StreamWrite = written(tryWriteValue(value, encoder, end))
 
-    override suspend fun writeEnd(): StreamWrite = throw UnsupportedOperationException("writes only")
+    override suspend fun writeEnd(policy: Deadline): StreamWrite = throw UnsupportedOperationException("writes only")
 
     override fun reset(code: QuicAppErrorCode) = Unit
 

@@ -201,6 +201,7 @@ public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
 	protected fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun flushed (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	protected fun getOwedWait ()Lcom/ditchoom/io/Deadline;
 	public final fun giveTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun owedBytes ()J
 	public final fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
@@ -879,6 +880,11 @@ public abstract interface class com/ditchoom/io/OwedWork {
 	public abstract fun work (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/OwnWork_jvmKt {
+	public static final fun getOwnPumps ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public static final fun getOwnWork ()Lkotlinx/coroutines/CoroutineDispatcher;
+}
+
 public final class com/ditchoom/io/PartAlreadyRead : com/ditchoom/outcome/Failure {
 	public static final field INSTANCE Lcom/ditchoom/io/PartAlreadyRead;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1209,6 +1215,7 @@ public final class com/ditchoom/io/Unclaimed {
 	public final fun awaitReady (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun close ()V
 	public final fun close (Ljava/lang/Throwable;)V
+	public final fun getInARow ()Lcom/ditchoom/io/chunk/InlineRun;
 	public final fun getNews ()Lcom/ditchoom/io/News;
 	public final fun getWaiting ()Lkotlinx/coroutines/channels/Channel;
 	public final fun isOver ()Z
@@ -3919,6 +3926,7 @@ public final class com/ditchoom/io/pipe/TunnelPipe {
 	public final fun isLentOut ()Z
 	public final fun leave ()V
 	public final fun lentWrite (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun noRoom (J)V
 	public final fun readsEnded (Lcom/ditchoom/outcome/End;)V
 	public final fun release ()V
 	public final fun takeOutbound ()J

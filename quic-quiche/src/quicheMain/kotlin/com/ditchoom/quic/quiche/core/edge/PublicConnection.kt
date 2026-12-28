@@ -9,6 +9,7 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.loop.Published
+import com.ditchoom.io.ownWork
 import com.ditchoom.io.within
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.End
@@ -63,7 +64,6 @@ import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -542,7 +542,7 @@ internal class CoreQuicConnection(
         block: suspend () -> R,
     ): R = streamCodeThrough(thrown = { failure -> told(failure, onThrow, cancelled, cut, finish) }, body = block)
 
-    /** Runs [block] on this connection's lane of its endpoint's handler pool, or on the default dispatcher once the endpoint stopped. */
+    /** Runs [block] on this connection's lane of its endpoint's handler pool, or on [ownWork] once the endpoint stopped. */
     private suspend fun <R> placed(block: suspend () -> R): R =
         when (val entry = core.handlers.enter()) {
             is LaneEntry.Entered ->
@@ -551,7 +551,7 @@ internal class CoreQuicConnection(
                 } finally {
                     core.handlers.left()
                 }
-            is LaneEntry.Refused -> withContext(Dispatchers.Default) { block() }
+            is LaneEntry.Refused -> withContext(ownWork) { block() }
         }
 }
 

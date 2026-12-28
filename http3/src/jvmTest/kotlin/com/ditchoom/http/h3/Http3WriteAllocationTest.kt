@@ -9,6 +9,7 @@ import com.ditchoom.testkit.jit.settledRounds
 import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 
 /**
  * What HTTP/3 allocates to send one body chunk: the stream encodes every value into the same memory, as the core's open
@@ -61,7 +62,7 @@ class Http3WriteAllocationTest {
     /** [chunk] from its start: the write before moved past it. */
     private suspend fun Http3ServerResponse.sendAgain(chunk: ReadBuffer) {
         chunk.position(0)
-        writeBody(chunk)
+        writeBody(chunk, Duration.INFINITE)
     }
 
     private companion object {

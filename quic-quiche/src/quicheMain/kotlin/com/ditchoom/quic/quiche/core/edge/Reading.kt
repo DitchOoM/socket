@@ -22,20 +22,18 @@ internal sealed interface Reading {
         val FINISHED = AtEnd(ScopedRead.End.PeerFinished)
     }
 
-    /** No read is taken any more, for good. */
+    /** No read is taken any more, for good: a receiver has the stream ([StreamInbox]), or a link has. */
     sealed interface Given : Reading
-
-    /** A receiver has the stream. */
-    data object Receiver : Given
 
     /** A link has both directions of the stream. */
     class Linked(
         val stream: LinkedStream,
     ) : Given
 
-    /** A receiver took the stream after reads went through [inbox], with what they kept. */
+    /** [receiver] took the stream after reads went through [inbox], with what they kept. */
     class Received(
         val inbox: ReadInbox,
+        val receiver: StreamInbox,
     ) : Reading
 }
 

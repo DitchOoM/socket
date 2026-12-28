@@ -28,6 +28,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.ownWork
 import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
@@ -43,7 +44,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.time.Duration.Companion.seconds
@@ -286,5 +286,5 @@ public class H2PipeStream internal constructor(
 private fun pumpedBy(scope: CoroutineScope): CoroutineDispatcher =
     when (val running = scope.coroutineContext[ContinuationInterceptor]) {
         is CoroutineDispatcher -> running
-        else -> Dispatchers.Default
+        else -> ownWork
     }

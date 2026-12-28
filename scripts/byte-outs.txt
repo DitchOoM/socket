@@ -3,6 +3,9 @@
 # (com.ditchoom.io.testkit.contract.ByteOutContract). Checked by scripts/ByteOutContractCheck.java: a new file is not on the list, and is
 # added with its test.
 #
+# The same check reads every production source for a bound that is dropped: a function that waits and takes a `Deadline` (or, in a file of
+# this list, a `Duration`) names it in its body, or says why not.
+#
 # <source file> | <test file> | <a name in it: the contract, or a suite that runs it>
 file/src/commonMain/kotlin/com/ditchoom/file/FileWriter.kt | file/src/commonTest/kotlin/com/ditchoom/file/FakeFileSystemContractTests.kt | FileContract
 http-core/src/commonMain/kotlin/com/ditchoom/http/server/ContentClip.kt | http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerContractTest.kt | whatIsDroppedOfAnAnswerToAHeadRequestWasTaken

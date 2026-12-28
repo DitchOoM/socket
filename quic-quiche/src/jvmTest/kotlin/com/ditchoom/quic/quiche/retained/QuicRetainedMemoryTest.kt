@@ -3,12 +3,21 @@ package com.ditchoom.quic.quiche.retained
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.AcceptQueueLength
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.core.edge.StreamInbox
 import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.testkit.evidence.PerfEvidence
@@ -18,6 +27,7 @@ import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -178,49 +188,131 @@ class QuicRetainedMemoryTest {
                     repeat(WARM_UP * 10) { echoStream(connection) }
                     val base = RetainedMeter.settledLeast()
                     repeat(STREAMS_FEW) { echoStream(connection) }
-                    Thread.sleep(IDLE_MS)
-                    val atFew = RetainedMeter.settledLeast()
+                    val atFew = atRest()
                     repeat(STREAMS_MANY - STREAMS_FEW) { echoStream(connection) }
-                    Thread.sleep(IDLE_MS)
-                    val atMany = RetainedMeter.settledLeast()
-                    val span = (STREAMS_MANY - STREAMS_FEW).toDouble()
-                    val heap = (atMany.heapBytes - atFew.heapBytes) / span
-                    val native = (atMany.nativeBytes - atFew.nativeBytes) / span
-                    println(
-                        "RETAINED quic-finished-streams-one-connection: per finished stream, slope $STREAMS_FEW->$STREAMS_MANY: " +
-                            "heap %.1f B, native %.1f B (first $STREAMS_FEW from baseline: heap %.1f B)".format(
-                                heap,
-                                native,
-                                (atFew.heapBytes - base.heapBytes) / STREAMS_FEW.toDouble(),
-                            ),
-                    )
-                    PerfEvidence.record(
-                        QuicRetainedMemoryTest::class.java,
-                        "quic-finished-streams-one-connection",
-                        "heap bytes per finished stream",
-                        heap,
-                        "bytes",
-                        GATE_STREAM_HEAP.toDouble(),
-                    )
-                    PerfEvidence.record(
-                        QuicRetainedMemoryTest::class.java,
-                        "quic-finished-streams-one-connection",
-                        "native bytes per finished stream",
-                        native,
-                        "bytes",
-                        GATE_STREAM_NATIVE.toDouble(),
-                    )
-                    assertTrue(heap <= GATE_STREAM_HEAP, "${"%.1f".format(heap)} heap bytes per finished stream, gate $GATE_STREAM_HEAP")
-                    assertTrue(
-                        native <= GATE_STREAM_NATIVE,
-                        "${"%.1f".format(native)} native bytes per finished stream, gate $GATE_STREAM_NATIVE",
-                    )
+                    val atMany = atRest()
+                    finishedStreams("quic-finished-streams-one-connection", base, atFew, atMany)
                 } finally {
                     // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                     runCatching { connection.close() }
                 }
             }
         }
+
+    /** A reading once the connections have been idle for so long that they gave back what they keep for a next read. */
+    private fun atRest(): RetainedMeter.Reading {
+        Thread.sleep(IDLE_MS)
+        return RetainedMeter.settledLeast()
+    }
+
+    /** What each finished stream left behind on its one connection: told, and held to the gates. */
+    private fun finishedStreams(
+        name: String,
+        base: RetainedMeter.Reading,
+        atFew: RetainedMeter.Reading,
+        atMany: RetainedMeter.Reading,
+    ) {
+        val span = (STREAMS_MANY - STREAMS_FEW).toDouble()
+        val heap = (atMany.heapBytes - atFew.heapBytes) / span
+        val native = (atMany.nativeBytes - atFew.nativeBytes) / span
+        println(
+            "RETAINED $name: per finished stream, slope $STREAMS_FEW->$STREAMS_MANY: " +
+                "heap %.1f B, native %.1f B (first $STREAMS_FEW from baseline: heap %.1f B)".format(
+                    heap,
+                    native,
+                    (atFew.heapBytes - base.heapBytes) / STREAMS_FEW.toDouble(),
+                ),
+        )
+        PerfEvidence.record(
+            QuicRetainedMemoryTest::class.java,
+            name,
+            "heap bytes per finished stream",
+            heap,
+            "bytes",
+            GATE_STREAM_HEAP.toDouble(),
+        )
+        PerfEvidence.record(
+            QuicRetainedMemoryTest::class.java,
+            name,
+            "native bytes per finished stream",
+            native,
+            "bytes",
+            GATE_STREAM_NATIVE.toDouble(),
+        )
+        assertTrue(heap <= GATE_STREAM_HEAP, "${"%.1f".format(heap)} heap bytes per finished stream, gate $GATE_STREAM_HEAP")
+        assertTrue(
+            native <= GATE_STREAM_NATIVE,
+            "${"%.1f".format(native)} native bytes per finished stream, gate $GATE_STREAM_NATIVE",
+        )
+    }
+
+    /**
+     * The same on the side whose streams have a receiver: the peer opens each, sends a byte and its end; the receiver takes nothing of it, and
+     * answers when it hears the end.
+     */
+    @Test
+    fun quicManyFinishedStreamsOfAReceiver() =
+        asAnApp {
+            val scope = CoroutineScope(Dispatchers.Default)
+            val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
+            val served = serveQuic(tls, retainedClientOptions, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val listener = (served as? QuicServe.Serving)?.value ?: fail("not serving: $served")
+            val serving =
+                scope.launch {
+                    listener.serve {
+                        bufferFactory.let { memory ->
+                            handleStreams { answersAtTheEnd(this as QuicStream, memory) }
+                        }
+                    }
+                }
+            try {
+                Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", listener.port.toString(), QuicRetainedPeer.STREAMS).use { peer ->
+                    peer.line("READY")
+                    var opened = 0
+
+                    fun open(count: Int): RetainedMeter.Reading {
+                        opened += count
+                        peer.command("$count")
+                        assertEquals("DONE $opened", peer.line("DONE"))
+                        return atRest()
+                    }
+                    val base = open(WARM_UP * 10)
+                    val atFew = open(STREAMS_FEW)
+                    val atMany = open(STREAMS_MANY - STREAMS_FEW)
+                    // A few of them kept are lost in the bytes: none may be there.
+                    val kept = RetainedMeter.histogram()[StreamInbox::class.java.name]?.instances ?: 0L
+                    assertEquals(0L, kept, "receivers of finished streams still held, of $STREAMS_MANY streams")
+                    finishedStreams("quic-finished-streams-receiver", base, atFew, atMany)
+                }
+            } finally {
+                serving.cancelAndJoin()
+                listener.closeAll()
+            }
+        }
+
+    /** The stream's handler: it is over once the receiver answered. */
+    private suspend fun answersAtTheEnd(
+        stream: QuicStream,
+        memory: BufferFactory,
+    ) {
+        val answered = CompletableDeferred<Unit>()
+        stream.receive.receive(
+            object : QuicStreamReceiver {
+                override fun onBytes(bytes: ReadBuffer) = Unit
+
+                override fun onEnd(end: End) {
+                    val one = memory.allocate(1.bytes)
+                    one.writeByte(7)
+                    one.resetForRead()
+                    stream.send.seam.tryWriteValue(one)
+                    one.freeIfNeeded()
+                    stream.send.seam.tryWriteEnd()
+                    answered.complete(Unit)
+                }
+            },
+        )
+        answered.await()
+    }
 
     @Test
     fun quicServerNoStream() = serverCase("quic-server-no-stream", GATE_SERVER_NS_HEAP, GATE_SERVER_NS_NATIVE, "no-stream")
@@ -278,12 +370,10 @@ class QuicRetainedMemoryTest {
         val base = RetainedMeter.settledLeast()
         val baseHistogram = RetainedMeter.histogram()
         open(few)
-        Thread.sleep(IDLE_MS)
-        val atFew = RetainedMeter.settledLeast()
+        val atFew = atRest()
         val fewHistogram = RetainedMeter.histogram()
         open(many - few)
-        Thread.sleep(IDLE_MS)
-        val atMany = RetainedMeter.settledLeast()
+        val atMany = atRest()
         val manyHistogram = RetainedMeter.histogram()
         val span = (many - few).toDouble()
         val heap = (atMany.heapBytes - atFew.heapBytes) / span

@@ -35,6 +35,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -170,7 +171,7 @@ class Http3BodyAtCloseVirtualTest {
                         headSent = true
                         bodyGate.await()
                         val bytes = chunk()
-                        h3Response.writeBody(bytes)
+                        h3Response.writeBody(bytes, Duration.INFINITE)
                         bytes.freeIfNeeded()
                         finished = true
                         h3Response.finish()

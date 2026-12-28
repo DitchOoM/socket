@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.Begins
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.takeOnce
@@ -21,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -44,6 +46,18 @@ internal suspend fun FlowCollector<TcpConnection>.handOff(accepted: TcpConnectio
     } catch (e: CancellationException) {
         if (!currentCoroutineContext().isActive) withContext(NonCancellable) { accepted.close() }
         throw e
+    }
+}
+
+/**
+ * Hands on each connection that comes, with [handOn], until the channel is closed. A receive that finds one queued does not suspend, so after
+ * [InlineRun.LONGEST] in a row the collector's thread is given up once, when no connection is held that a cancel could lose.
+ */
+internal suspend inline fun <T> ReceiveChannel<T>.handOnEach(handOn: (T) -> Unit) {
+    val inARow = InlineRun()
+    for (next in this) {
+        handOn(next)
+        if (inARow.turnDue()) inARow.giveTurn()
     }
 }
 
@@ -154,7 +168,7 @@ internal fun <Raw> handshakenFlow(
                 }
             accepting.invokeOnCompletion { ready.close() }
             try {
-                for (socket in ready) handOff(socket)
+                ready.handOnEach { handOff(it) }
             } finally {
                 accepting.cancel()
                 ready.cancel()

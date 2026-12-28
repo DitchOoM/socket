@@ -887,6 +887,18 @@ allprojects {
     }
 }
 
+// `Dispatchers.Default` with every thread held (test-shared/held-default): what the library does there does not come back.
+allprojects {
+    if (name !in setOf("udp", "tcp", "http", "http3", "quic-quiche")) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "jvmTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/held-default/kotlin"))
+            }
+        }
+    }
+}
+
 // The one way a test starts a JVM of its own (test-shared/child-jvm): it gets the options its test names and nothing of the worker's
 // recordings or agents.
 allprojects {

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Responded
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusNotAllowedHere
+import com.ditchoom.http.h3.H3Code
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3BodyWriter
@@ -12,16 +13,20 @@ import com.ditchoom.http.h3.Http3DataPiece
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
+import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.SectionToSend
+import com.ditchoom.http.h3.asFailure
 import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.sansio.Fields
+import kotlin.time.Duration
 
 /**
  * The response side of one request stream (RFC 9114 §4.1), under the shared lane's exchange ([H3ServerExchange]). Answer in one call,
@@ -62,21 +67,27 @@ internal class Http3ServerResponse(
 
     /**
      * Send [chunk]'s remaining bytes as response-body DATA frames. Call [sendHeaders] first. [chunk] is read in place and
-     * stays the caller's; its position moves past the frames that went.
+     * stays the caller's; its position moves past the frames that went. It waits for the peer no longer than [wait].
      */
-    suspend fun writeBody(chunk: ReadBuffer) {
+    suspend fun writeBody(
+        chunk: ReadBuffer,
+        wait: Duration,
+    ) {
         mayWrite()
         // Counted before the write, so the write stays the last call: a tail call needs no continuation, which is what keeps
         // the body path allocation-free. A write that failed leaves the count as the bytes this response handed to its stream.
         bodyBytes += chunk.remaining()
-        body.write(chunk)
+        body.write(chunk, wait)
     }
 
     /** [writeBody] of all [chunks] as one write. */
-    suspend fun writeBody(chunks: List<ReadBuffer>) {
+    suspend fun writeBody(
+        chunks: List<ReadBuffer>,
+        wait: Duration,
+    ) {
         mayWrite()
         for (i in chunks.indices) bodyBytes += chunks[i].remaining()
-        body.write(chunks)
+        body.write(chunks, wait)
     }
 
     private fun mayWrite() {
@@ -92,9 +103,8 @@ internal class Http3ServerResponse(
         check(headersSent) { "call sendHeaders before finish" }
         return body.finishing {
             answering {
-                if (trailers.size > 0 && !body.isCut) {
-                    encodeSection(emptyList(), trailers).sendOn(stream)
-                }
+                body.ifEnded { return@answering }
+                if (trailers.size > 0) encodeSection(emptyList(), trailers).sendOn(stream, SendEnd.More)
                 stream.finish()
             }
         }
@@ -118,7 +128,7 @@ internal class Http3ServerResponse(
             } else {
                 sendHeaders(status, headers, SendEnd.More)
                 val size = content.remaining()
-                Http3StreamWriter.writeBody(stream, content, Http3DataPiece(), SendEnd.Finish)
+                Http3StreamWriter.writeBody(stream, content, Http3DataPiece(), SendEnd.Finish, stream.writePolicy)
                 bodyBytes += size
             }
         }
@@ -146,10 +156,10 @@ internal class Http3ServerResponse(
         if (status.code !in 100..199 || status.code == 101) return Outcome.failed(StatusNotAllowedHere(status))
         if (headersSent || answer !== Answer.Open) return Outcome.failed(End.Lost(LossKind.Other))
         return try {
-            encodeSection(listOf(QpackHeaderField(":status", status.code.toString())), fields).sendOn(stream)
+            encodeSection(listOf(QpackHeaderField(":status", status.code.toString())), fields).sendOn(stream, SendEnd.More)
             Outcome.Ok
         } catch (e: Http3TransportException) {
-            Outcome.failed(End.Threw(e))
+            Outcome.failed(e.asFailure())
         }
     }
 
@@ -173,12 +183,48 @@ internal class Http3ServerResponse(
         val responded =
             try {
                 write()
-                if (body.isCut) Responded.Reset(RawCode(Http3ErrorCode.REQUEST_CANCELLED)) else Responded.Sent(bodyBytes.bytes)
+                whatWasSent()
             } catch (e: Http3TransportException) {
-                if (headersSent) Responded.SentNoAck(End.Threw(e), bodyBytes.bytes) else Responded.NotSent(End.Threw(e))
+                // What stopped a write of the answer may have left the stream open, which would then end clean after a part.
+                if (e.failure !is Http3TransportFailure.Gone.ConnectionEnded) {
+                    stream.resetSending(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+                }
+                if (headersSent) Responded.SentNoAck(e.asFailure(), bodyBytes.bytes) else Responded.NotSent(e.asFailure())
             }
         answer = Answer.Done(responded)
         return responded
+    }
+
+    /**
+     * Ends a streamed response that lost some of its content to [why]: a clean end would vouch for the rest, so there is none, and the peer
+     * reads a reset.
+     */
+    fun endUnfinished(why: Failure): Responded {
+        val prior = answer
+        if (prior is Answer.Done) return Responded.AlreadyAnswered(prior.responded)
+        stream.resetSending(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+        body.ifEnded { if (it is Http3BodyWriter.EndOfBody.StoppedByPeer) return whatWasSent().also { sent -> answer = Answer.Done(sent) } }
+        return Responded.SentNoAck(why, bodyBytes.bytes).also { answer = Answer.Done(it) }
+    }
+
+    /** How [responded], the end of this response, is told to who closes or writes it: a reset is the peer's or our own. */
+    fun endOf(responded: Responded): Outcome<Unit> {
+        body.ifEnded {
+            if (it is Http3BodyWriter.EndOfBody.StoppedByPeer) {
+                return Outcome.failed(End.PeerReset(H3Code.decode(it.code.value)))
+            }
+        }
+        return responded.ended()
+    }
+
+    private fun whatWasSent(): Responded {
+        body.ifEnded {
+            return when (it) {
+                Http3BodyWriter.EndOfBody.Cut -> Responded.Reset(RawCode(Http3ErrorCode.REQUEST_CANCELLED))
+                is Http3BodyWriter.EndOfBody.StoppedByPeer -> Responded.Reset(H3Code.decode(it.code.value))
+            }
+        }
+        return Responded.Sent(bodyBytes.bytes)
     }
 
     /** FIN the send side if the handler's answer has not (it reset, or a streamed response was ended by the handler's return). Idempotent. */

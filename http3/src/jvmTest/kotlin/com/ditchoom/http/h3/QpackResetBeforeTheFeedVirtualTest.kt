@@ -73,7 +73,7 @@ class QpackResetBeforeTheFeedVirtualTest {
     @Test
     fun aHeadResetBeforeQuicheHadItIsLetGo() =
         outstandingAfter(expected = 0) { request ->
-            request.head().sendOn(request.stream)
+            request.head().sendOn(request.stream, SendEnd.More)
             request.cancel()
         }
 
@@ -92,7 +92,7 @@ class QpackResetBeforeTheFeedVirtualTest {
     @Test
     fun aHeadResetOnceQuicheHadItIsThePeersToLetGo() =
         outstandingAfter(expected = 1) { request ->
-            request.head().sendOn(request.stream)
+            request.head().sendOn(request.stream, SendEnd.More)
             runFor(1.milliseconds)
             request.cancel()
         }

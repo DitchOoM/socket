@@ -7,8 +7,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.io.ownWork
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 
 /** The [ChunkedSends] of a socket: the bytes it hands over are counted for its observer. */
 @InternalSocketApi
@@ -37,6 +37,6 @@ fun ScopedSends(
     reads: SocketReads,
     budget: () -> SendBudget = { SendBudget.Default },
     /** Where a value too large for a run is encoded: a simulation's dispatcher, so its time does not pass while a real thread works. */
-    worker: CoroutineDispatcher = Dispatchers.Default,
+    worker: CoroutineDispatcher = ownWork,
     memory: () -> BufferFactory = { BufferFactory.Default },
 ): SocketSends = SocketSends(route, reads, budget, memory, worker)

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.address.Port
 import com.ditchoom.io.Begins
 import com.ditchoom.io.loop.reportOnThisThread
+import com.ditchoom.io.ownWork
 import com.ditchoom.io.startOwed
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicAccept
@@ -23,7 +24,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.shutdownReportOf
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.supervisorScope
 
 /** A [CoreServer] as the public [QuicListener]: each accepted connection in its public shape. */
@@ -73,7 +73,7 @@ internal class CoreListener(
                 is Listened.Closed -> break
                 // Always: the offer made this connection the handler's to close (its block ends it).
                 is Listened.Ready ->
-                    startOwed(Dispatchers.Default, Begins.Always, work = { handled(accepted.connection, handler) }) { }
+                    startOwed(ownWork, Begins.Always, work = { handled(accepted.connection, handler) }) { }
             }
         }
     }

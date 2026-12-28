@@ -44,7 +44,8 @@ class QnetPayloadLimitTests {
     @Test
     fun anOpenAsksNothingAndTheFirstWhoWantsTheLimitAsksOnce() {
         val calls = CountingCalls(qnetCallsOfThisRuntime())
-        val rig = LinkRig(openOn(QnetDatagramEngine(calls, BufferFactory.deterministic()), specOf(loopback4())), slots = 1)
+        val engine = QnetDatagramEngine(calls, BufferFactory.deterministic())
+        val rig = LinkRig(onAPortNoSystemHandsOut { port -> engine.openUnlessHeld(specOf(loopback4(port)), port) }, slots = 1)
         val link = rig.link
         try {
             assertEquals(0, calls.asked, "asked while opening")

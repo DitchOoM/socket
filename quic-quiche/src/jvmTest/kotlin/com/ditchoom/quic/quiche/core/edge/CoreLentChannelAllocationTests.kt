@@ -54,7 +54,7 @@ private val realClock = RealClock(RealTime.Cost)
  * with the JVM's per-thread allocation counter after warm-up: held to the gate of the same echo on a socket the core
  * owns ([CoreDatagramAllocationTests]). Each datagram crosses the lent channel's io both ways, so a per-datagram object
  * on its loop side, the copy into the loop's receive buffer and the copy into a send slot, shows here. The lent io's
- * coroutines run on [kotlinx.coroutines.Dispatchers.Default], beside the channel's own code (the demultiplexer, NIO):
+ * coroutines run on [com.ditchoom.io.ownPumps], beside the channel's own code (the demultiplexer, NIO):
  * what those threads allocate is printed, and what the lent io's own code allocates there, read from JFR allocation
  * samples whose innermost frame is ours, is gated.
  */

@@ -10,6 +10,7 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.SendEnd
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Where
@@ -112,7 +113,7 @@ class Http3ObservedTests {
                     .PeerStopped(QuicAppErrorCode(0x10c))
             val stream = H3Stream.both(quic, FixtureBuffers, TransportConfig.Default, watched(told))
             val bytes = FixtureBuffers.allocate(3.bytes).also { it.resetForRead() }
-            repeat(2) { runCatching { stream.send(bytes, Bytes) } }
+            repeat(2) { runCatching { stream.send(bytes, Bytes, SendEnd.More, stream.writePolicy) } }
             val fact = told.next<StreamStoppedByPeer>()
             assertEquals(QuicAppErrorCode(0x10cL), fact.code)
             assertEquals(1, told.all().count { it is StreamStoppedByPeer })

@@ -425,7 +425,7 @@ internal class FakeSend(
         return StreamWrite.Written
     }
 
-    override suspend fun writeEnd(): StreamWrite {
+    override suspend fun writeEnd(policy: Deadline): StreamWrite {
         finishes++
         finishRefusal?.let { return it }
         (double as? PeerSees)?.finished()

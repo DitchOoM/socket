@@ -224,7 +224,9 @@ internal class CoreReceiveStream(
         if (half.stop(code) == Stopping.Already) linked({ return it.owes { stop(code) } }) {}
         when (val now = reading.load()) {
             is ReadInbox -> now.letGo()
-            is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Given, is Reading.Received -> Unit
+            is StreamInbox -> now.stopped()
+            is Reading.Received -> now.receiver.stopped()
+            is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Linked -> Unit
         }
     }
 
@@ -279,17 +281,17 @@ internal class CoreReceiveStream(
                 unpass(before)
                 return StreamReceive.NotReceiving.Ended(endNow().asEnd())
             }
+        val inbox = StreamInbox(connection, id, lane, receiver, codes.handlerFailed, replies, before)
         val taken =
             when (from) {
-                is ReadInbox -> Reading.Received(from)
-                is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Given, is Reading.Received -> Reading.Receiver
+                is ReadInbox -> Reading.Received(from, inbox)
+                is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Given, is Reading.Received -> inbox
             }
         if (!reading.compareAndSet(from, taken)) {
             unpass(before)
             connection.handlers.left()
             return StreamReceive.NotReceiving.AlreadyReading
         }
-        val inbox = StreamInbox(connection, id, lane, receiver, codes.handlerFailed, replies, before)
         replies.listen(inbox)
         connection.handToLoop(inbox)
         return StreamReceive.Receiving
@@ -327,7 +329,7 @@ internal class CoreReceiveStream(
     ): R =
         when (val now = reading.load()) {
             is Reading.Linked -> linked(now.stream)
-            is Reading.Gated, is Reading.Open, is Reading.AtEnd, is ReadInbox, is Reading.Receiver, is Reading.Received -> unlinked()
+            is Reading.Gated, is Reading.Open, is Reading.AtEnd, is ReadInbox, is StreamInbox, is Reading.Received -> unlinked()
         }
 
     /** The connection's end as of now, for a stream that can take no receiver because the endpoint stopped. */

@@ -43,7 +43,7 @@ import kotlin.time.Duration.Companion.nanoseconds
  * stream back to the loop after each call.
  *
  * A receiver takes what it can, as the buffer's position says; the rest stays in the buffer and is offered again,
- * first in the next call: at once when the receiver took some, else with the next bytes that arrive or once the
+ * first in the next call: at once when the receiver took some, else with the next bytes or the end that arrive or once the
  * stream's own send queue makes room (a reply the queue could not take). Until the held bytes are taken, the buffer's
  * room is what the loop reads into, so a receiver that takes nothing holds the peer back.
  *
@@ -62,6 +62,7 @@ internal class StreamInbox(
     private val replies: RoomSource,
     before: InboxBefore = InboxBefore.Nothing,
 ) : ConnWork(),
+    Reading.Given,
     Waiter,
     RoomListener {
     /** Written by the loop before a delivery goes to the lane, and by the lane in it; the hand-offs order the two. */
@@ -71,6 +72,9 @@ internal class StreamInbox(
     private val pace = AtomicReference(InboxPace.Moving)
 
     private var ending: InboxEnding = InboxEnding.Not
+
+    /** Inside only: whether the app still wants the stream, until its [stopped]. */
+    private var wants = InboxWants.Stream
 
     /** Inside only: the reads whose kept bytes this has yet to take. */
     private var before = before
@@ -82,6 +86,10 @@ internal class StreamInbox(
     override fun run(inside: Inside) = guarded({ failed(inside.streams) }) { began(inside) }
 
     private fun began(inside: Inside) {
+        when (wants) {
+            InboxWants.Nothing -> return
+            InboxWants.Stream -> Unit
+        }
         takeOver(inside.streams)
         when (ending) {
             // The reads before met the stream's end: what they kept and the end are delivered, and quiche has no more.
@@ -115,6 +123,14 @@ internal class StreamInbox(
         table.stopReading(stream, failedCode, AbortWhy.ReceiverThrew)
         table.unpark(stream, this)
         if (out.compareAndSet(IDLE, OUT)) tellEnd()
+    }
+
+    /** Any thread: the app stopped reading the stream. The receiver is called no more, a call that is out aside, and hears no end. */
+    fun stopped() = connection.handToLoop(Stopped())
+
+    /** Inside, with nothing wanted: the memory and the seat go back now, or as the call that is out returns. */
+    private fun leave() {
+        if (out.compareAndSet(IDLE, OUT)) letGo()
     }
 
     /** What the reads before kept is not delivered: their buffer goes back. */
@@ -160,8 +176,16 @@ internal class StreamInbox(
      * ([Retry.Again]) while no call is out and the buffer has room for them; the call's return looks again ([Again]).
      */
     private fun drain(table: StreamTable): Retry {
-        if (out.load() == OUT) return Retry.Held
+        when (wants) {
+            InboxWants.Nothing -> {
+                leave()
+                return Retry.Settled
+            }
+            InboxWants.Stream -> Unit
+        }
+        if (out.load() == OUT) return whileOut()
         val held = lent.kept()
+        val endWasMet = ending is InboxEnding.With
         if (lent.until > lent.room - lent.room / 4) lent.compact()
         when (ending) {
             is InboxEnding.Not ->
@@ -174,7 +198,8 @@ internal class StreamInbox(
         val length = lent.kept()
         val ended = ending !is InboxEnding.Not
         val moving = pace.load() == InboxPace.Moving
-        if (length > held || (ended && held == 0) || (moving && (held > 0 || ended))) {
+        // The end is news too: bytes the receiver waited for more of are offered once more with it.
+        if (length > held || (ended && (held == 0 || !endWasMet)) || (moving && (held > 0 || ended))) {
             // Asked before the call is out: what this throws finds the buffer still the loop's.
             val onLoop = length > 0 && runsOnLoop()
             out.store(OUT)
@@ -188,6 +213,13 @@ internal class StreamInbox(
             else -> Retry.Again
         }
     }
+
+    /** What a look that finds a call out answers. With the end known that call may be the last: one that goes on hands [again], which looks then. */
+    private fun whileOut(): Retry =
+        when (ending) {
+            is InboxEnding.Not -> Retry.Held
+            is InboxEnding.With -> Retry.Settled
+        }
 
     /** Whether the receiver asks, with the bytes in view, to be called here on the loop in this pass. */
     private fun runsOnLoop(): Boolean {
@@ -247,7 +279,10 @@ internal class StreamInbox(
         // The end comes both to the parked reader and to the work it queued: the first of them to take the call tells the receiver.
         if (!out.compareAndSet(IDLE, OUT)) return
         ending = InboxEnding.With(publicEndOf(end).asEnd())
-        tellEnd()
+        when (wants) {
+            InboxWants.Stream -> tellEnd()
+            InboxWants.Nothing -> letGo()
+        }
     }
 
     override fun gone(end: ConnEnd) = connectionEnded(end)
@@ -340,12 +375,14 @@ internal class StreamInbox(
     }
 
     /** Back inside after a delivery: reads what quiche held meanwhile, since no new datagram may come to wake the reader. */
-    private inner class Again : HandedOnceWork() {
-        override fun runs(inside: Inside) {
-            when (retry(inside.streams)) {
-                Retry.Again -> inside.streams.park(stream, this@StreamInbox, Awaits.Reply)
-                Retry.Held -> inside.streams.park(stream, this@StreamInbox, Awaits.Nothing)
-                Retry.Settled -> inside.streams.unpark(stream, this@StreamInbox)
+    internal inner class Again : HandedOnceWork() {
+        override fun runs(inside: Inside) = on(inside.streams)
+
+        fun on(table: StreamTable) {
+            when (retry(table)) {
+                Retry.Again -> table.park(stream, this@StreamInbox, Awaits.Reply)
+                Retry.Held -> table.park(stream, this@StreamInbox, Awaits.Nothing)
+                Retry.Settled -> table.unpark(stream, this@StreamInbox)
             }
         }
 
@@ -354,10 +391,35 @@ internal class StreamInbox(
     }
 
     /** No call follows one that threw: this reads the stream no more. */
-    private inner class Leaves : ConnWork() {
-        override fun run(inside: Inside) = inside.streams.unpark(stream, this@StreamInbox)
+    internal inner class Leaves : ConnWork() {
+        override fun run(inside: Inside) = on(inside.streams)
+
+        fun on(table: StreamTable) {
+            // The call that threw stays out: a look that comes behind this finds the stream over.
+            ending = InboxEnding.With(End.WeReset(failedCode))
+            table.unpark(stream, this@StreamInbox)
+        }
 
         /** The connection's streams end with it. */
+        override fun gone(end: ConnEnd) = Unit
+    }
+
+    /** The app's stop, behind the stop of the stream itself. */
+    internal inner class Stopped : ConnWork() {
+        override fun run(inside: Inside) = on(inside.streams)
+
+        fun on(table: StreamTable) {
+            wants = InboxWants.Nothing
+            when (val now = before) {
+                is InboxBefore.Reads -> table.unpark(stream, now.inbox)
+                is InboxBefore.Nothing -> Unit
+            }
+            dropBefore()
+            table.unpark(stream, this@StreamInbox)
+            leave()
+        }
+
+        /** The connection's end reaches the inbox itself. */
         override fun gone(end: ConnEnd) = Unit
     }
 

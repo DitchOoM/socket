@@ -72,3 +72,11 @@ internal fun peerKeyOfSockaddr(bytes: CPointer<ByteVar>): PeerKey {
         else -> PeerKey.Unknown
     }
 }
+
+/** The code of [readyWithoutAddress]: no Network.framework error has it (its own are positive). */
+internal const val NW_CODE_READY_WITHOUT_ADDRESS = -1
+
+/** A connection that was ready but whose path named no local address by the open's bound. The vocabulary has no leaf of its own for it, so it is a refusal of Network.framework's domain with [NW_CODE_READY_WITHOUT_ADDRESS]. */
+@OptIn(InternalIoApi::class)
+internal fun readyWithoutAddress(): DatagramRefusal =
+    DatagramRefusal.LinkRefusal.Broken.Platform(PlatformDomain.NetworkFramework, NW_CODE_READY_WITHOUT_ADDRESS)

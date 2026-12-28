@@ -41,7 +41,7 @@ class Http3BodySendTests {
             val response = response(wire, FixtureBuffers)
             val body = bodyOf(BODY)
             response.sendHeaders(Status(200))
-            response.writeBody(body)
+            response.writeBody(body, Duration.INFINITE)
 
             val data = wire.frames().drop(1)
             assertEquals(listOf(16_384, 16_384, BODY - 32_768), data.map { it.payload.size }, "DATA frame sizes")
@@ -71,7 +71,7 @@ class Http3BodySendTests {
             val response = response(WireRecorder(), counting)
             response.sendHeaders(Status(200))
             val before = counting.allocatedBytes
-            response.writeBody(bodyOf(BODY))
+            response.writeBody(bodyOf(BODY), Duration.INFINITE)
             assertEquals(0L, counting.allocatedBytes - before, "bytes HTTP/3 drew from its pool to send a $BODY-byte body")
         }
 

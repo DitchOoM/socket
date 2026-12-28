@@ -6,6 +6,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.ReadAtLeast
+import com.ditchoom.quic.SendEnd
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
@@ -50,7 +51,7 @@ class H3StreamTests {
             quic.send.refuseWith = NotNow.SenderBusy
             val stream = H3Stream.both(quic, FixtureBuffers, TransportConfig.Default.leaked())
             val bytes = FixtureBuffers.allocate(3.bytes).also { it.resetForRead() }
-            val failure = assertFailsWith<Http3TransportException> { stream.send(bytes, Bytes) }
+            val failure = assertFailsWith<Http3TransportException> { stream.send(bytes, Bytes, SendEnd.More, stream.writePolicy) }
             assertEquals(4L, assertIs<Http3TransportFailure.NotNow.SenderBusy>(failure.failure).streamId.id)
         }
 

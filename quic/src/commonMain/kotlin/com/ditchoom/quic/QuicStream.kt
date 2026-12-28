@@ -134,7 +134,7 @@ interface QuicStreamReceiver {
     /**
      * The stream's next bytes: what an earlier call or read left, then everything that arrived since.
      * Lent: valid until this returns. Take what you can by reading [bytes] forward; its position when this returns says how much was taken.
-     * The rest is offered again: at once when this call took some, else with the next bytes that arrive or once the
+     * The rest is offered again: at once when this call took some, else with the next bytes or the end that arrive or once the
      * stream's own send queue makes room. Until the rest is taken, the peer is held back by flow control.
      */
     fun onBytes(bytes: ReadBuffer)

@@ -58,8 +58,13 @@ internal suspend fun bindEphemeralServerChannel(
     dial: (ServerSocketChannel) -> InetSocketAddress = ::loopbackAddressOf,
 ): ServerSocketChannel = drawReachable(bind) { candidate -> runInterruptible(Dispatchers.IO) { candidate.loopbackReach(dial(candidate)) } }
 
-/** Draws candidates from [bind] until [prove] says IPv4 loopback reaches one, closing each that is intercepted. */
-private suspend fun <C : NetworkChannel> drawReachable(
+/**
+ * Draws candidates from [bind] until [prove] says IPv4 loopback reaches one, closing each that is intercepted. [LoopbackReach.Unverifiable]
+ * (the proof's connection could not be made at all: no IPv4 loopback, a connect that timed out on a loaded host, no ephemeral port left to
+ * dial from) hands the candidate over, as the doc of [bindEphemeralServerChannel] says. Internal so that the draw's rule is held by a test with a
+ * [prove] of its own, not by a stranger on a real socket that a slow connect turns into Unverifiable.
+ */
+internal suspend fun <C : NetworkChannel> drawReachable(
     bind: () -> C,
     prove: suspend (C) -> LoopbackReach,
 ): C {

@@ -1,5 +1,6 @@
 package com.ditchoom.io
 
+import com.ditchoom.io.chunk.InlineRun
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -23,6 +24,39 @@ class UnclaimedTests {
     private val here = Unclaimed<String>()
 
     private fun TestScope.taking() = async { here.next({ it }, { "over" }) }
+
+    /** A taker that finds one at every take has other work of its thread run in between. */
+    @Test
+    fun aTakerThatNeverWaitsGivesOtherWorkItsTurn() =
+        runTest {
+            repeat(MANY) { assertEquals(Offered.Kept, here.offer("$it")) }
+            var taken = 0
+            var atTheirTurn = 0
+            launch { atTheirTurn = taken }
+            repeat(MANY) {
+                assertEquals("$it", here.take())
+                taken++
+            }
+            assertTrue(atTheirTurn in 1..InlineRun.LONGEST, "$atTheirTurn were taken before other work had its turn")
+        }
+
+    /** The turn comes before the take: a taker that leaves there has none. */
+    @Test
+    fun aTakerCancelledAtItsTurnLeavesTheElement() =
+        runTest {
+            repeat(MANY) { assertEquals(Offered.Kept, here.offer("$it")) }
+            var taken = 0
+            val taker =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    while (true) {
+                        assertEquals("$taken", here.take())
+                        taken++
+                    }
+                }
+            taker.cancel()
+            runCurrent()
+            assertEquals("$taken", here.take())
+        }
 
     @Test
     fun aTakerThatIsCancelledAsItIsWokenLeavesTheElement() =
@@ -118,5 +152,9 @@ class UnclaimedTests {
         assertEquals("none", here.poll({ it }, { "none" }))
         here.offer("a")
         assertEquals("a", here.poll({ it }, { "none" }))
+    }
+
+    private companion object {
+        const val MANY = 10_000
     }
 }

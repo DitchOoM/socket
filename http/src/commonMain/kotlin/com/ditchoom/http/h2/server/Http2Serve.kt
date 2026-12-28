@@ -28,6 +28,7 @@ import com.ditchoom.http.server.noContentFor
 import com.ditchoom.io.Begins
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.ownWork
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Outcome
@@ -53,7 +54,6 @@ import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -207,7 +207,7 @@ internal class ServedServer(
     override val port: Port get() = listener.port
 
     private val sockets = ConnectionScope(CoroutineScope(SupervisorJob()), config, onThrow)
-    private val serving = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val serving = CoroutineScope(SupervisorJob() + ownWork)
     private val held = AtomicReference<Placement>(Placement.Nowhere)
 
     private sealed interface Placement {

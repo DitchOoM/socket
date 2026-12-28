@@ -1,5 +1,8 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.client
 
+import com.ditchoom.io.ownWork
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
@@ -32,5 +35,4 @@ internal fun pumpOf(dispatcher: CoroutineDispatcher): CoroutineDispatcher =
     }
 
 /** Where a call made on a main thread decodes: never a pump thread, where a long decode would hold up its connections. */
-internal fun workOf(dispatcher: CoroutineDispatcher): CoroutineDispatcher =
-    if (dispatcher is PinnedPumps) Dispatchers.Default else dispatcher
+internal fun workOf(dispatcher: CoroutineDispatcher): CoroutineDispatcher = if (dispatcher is PinnedPumps) ownWork else dispatcher

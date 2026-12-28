@@ -5,6 +5,7 @@ import com.ditchoom.quic.quiche.allocation.Rig
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 
 /**
  * HTTP/3's allocation gates on Kotlin/Native and Android (ART): what HTTP/3 allocates to send one body chunk, with a
@@ -35,7 +36,7 @@ class Http3AllocationGates {
                 override suspend fun op() {
                     // From its start each time: the write before moved past it.
                     chunk.position(0)
-                    response.writeBody(chunk)
+                    response.writeBody(chunk, Duration.INFINITE)
                 }
             },
         )

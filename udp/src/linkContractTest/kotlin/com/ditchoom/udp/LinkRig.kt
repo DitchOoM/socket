@@ -12,6 +12,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramInbox
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramOutbox
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.PeerFamily
@@ -96,16 +97,38 @@ internal fun openToBindAgain(
     peering: Peering = Peering.AnyPeer,
 ): Opened.Link =
     onAPortNoSystemHandsOut { port ->
-        engine.open(specOf(loopback4(port), peering = peering, batching = UdpBatching.Newest)) as? Opened.Link
+        engine.openUnlessHeld(specOf(loopback4(port), peering = peering, batching = UdpBatching.Newest), port)
+    }
+
+/**
+ * The link [spec] opens, or null when the engine says the port is held by another ([DatagramRefusal.Address.InUse]): the one answer that
+ * passes a port over. Any other refusal ends the test at once with the refusal in its text, so a host that refuses for another reason
+ * (no descriptor, no route, no permission) is not reported as "no port was free".
+ */
+internal fun DatagramEngine.openUnlessHeld(
+    spec: LinkSpec,
+    port: Int,
+): Opened.Link? =
+    when (val opened = open(spec)) {
+        is Opened.Link -> opened
+        is Opened.Refused ->
+            if (opened.refusal ===
+                DatagramRefusal.Address.InUse
+            ) {
+                null
+            } else {
+                fail("the engine refused port $port for ${spec.bind}: ${opened.refusal}")
+            }
     }
 
 /**
  * What [bind] made of a port of [PORTS_NO_SYSTEM_HANDS_OUT], for a test that needs one port more than once, held each time from the bind on. A
- * port that another process holds, in either family, is passed over: [bind] closes what it opened there and answers null.
+ * port that another process holds, in either family, is passed over: [bind] closes what it opened there and answers null, and it answers null
+ * for nothing else (a refusal for another reason fails the test: see [openUnlessHeld]).
  */
 internal inline fun <R : Any> onAPortNoSystemHandsOut(bind: (port: Int) -> R?): R {
     repeat(TRIES) { bind(PORTS_NO_SYSTEM_HANDS_OUT.random())?.let { return it } }
-    fail("no port of $PORTS_NO_SYSTEM_HANDS_OUT was free in $TRIES tries")
+    fail("every one of $TRIES ports of $PORTS_NO_SYSTEM_HANDS_OUT answered 'held by another' ([bind] returned null each time)")
 }
 
 private val PORTS_NO_SYSTEM_HANDS_OUT = 12_000..32_000

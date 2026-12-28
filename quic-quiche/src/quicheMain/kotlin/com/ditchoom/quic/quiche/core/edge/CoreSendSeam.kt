@@ -106,10 +106,10 @@ internal class CoreSendSeam(
             stream.gate.release()
         }
 
-    override suspend fun writeEnd(): StreamWrite =
+    override suspend fun writeEnd(policy: Deadline): StreamWrite =
         stream.gate.held({ WRITE_BUSY }) {
             val asked = stream.endAsked()
-            if (asked === StreamWrite.Written) stream.finTaken(stream.outbox.awaitFinTaken(stream.writePolicy)) else asked
+            if (asked === StreamWrite.Written) stream.finTaken(stream.outbox.awaitFinTaken(policy)) else asked
         }
 
     override fun reset(code: QuicAppErrorCode) = stream.reset(code)

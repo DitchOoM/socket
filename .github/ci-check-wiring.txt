@@ -11,6 +11,8 @@ One public top-level name in one module (OnePublicNameCheck) | source-checks.yam
 Shared state has a model (SharedStateCheck) | source-checks.yaml | source-checks | SharedStateCheck
 No String names a file in a public API (PathTypesCheck) | source-checks.yaml | source-checks | PathTypesCheck
 Nothing under @EngineApi shows an internal type (EngineApiCheck) | source-checks.yaml | source-checks | EngineApiCheck
+Only one place names the threads of the library's own work (OwnWorkCheck) | source-checks.yaml | source-checks | OwnWorkCheck
+A loop that takes from a queue gives the others their turn (QueueTurnCheck) | source-checks.yaml | source-checks | QueueTurnCheck
 Every byte sink runs its contract (ByteOutContractCheck) | source-checks.yaml | source-checks | ByteOutContractCheck
 Seven defaults (CoreDefaultsCheck, all rules) | source-checks.yaml | source-checks | scripts/CoreDefaultsCheck.java --rules=all
 Self-tests of the Java checks (--selftest) | source-checks.yaml | source-checks | --selftest
