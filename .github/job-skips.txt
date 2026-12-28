@@ -11,8 +11,10 @@ merged.yaml publish version flow `draft` or `release` is never `skip`, so it run
 merged.yaml publish validate flow `draft` or `release` is never `skip`, so it runs whenever this job would
 merged.yaml publish build-linux flow `draft` or `release` is never `skip`, so it runs whenever this job would
 merged.yaml publish build-apple flow `draft` or `release` is never `skip`, so it runs whenever this job would
+merged.yaml publish baseline-profile flow `draft` or `release` is never `skip`, so it runs whenever this job would
 merged.yaml publish-harness-images version flow `release` is never `skip`, so it runs whenever this job would
 merged.yaml publish-harness-images build-linux flow `release` is never `skip`, so it runs whenever this job would
 merged.yaml publish-harness-images validate flow `release` is never `skip`, so it runs whenever this job would
 merged.yaml publish-harness-images build-apple flow `release` is never `skip`, so it runs whenever this job would
+merged.yaml publish-harness-images baseline-profile flow `release` is never `skip`, so it runs whenever this job would
 merged.yaml publish-harness-images publish its own `if` asks for flow `release` and for this job's success
