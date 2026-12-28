@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalDatagramApi::class, InternalDatagramLoopApi::class, InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -28,10 +28,17 @@ import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -90,6 +97,32 @@ class LentPumpEndTests {
             assertEquals(1, rig.channel.sent, "the last datagram")
             assertSame(LetGo.Free, rig.hold.letGo(clock.clocks()))
             assertTrue(claimable(rig.channel), "the turn is over")
+        }
+
+    /**
+     * A caller with no dispatcher of its own is resumed on another thread. Its cancel ends the wait before the channel is free, and one that
+     * comes while that resume is on its way ends it too, once: the claim lets go in both orders.
+     */
+    @Test
+    fun aWaitThatIsCancelledAroundTheLettingGoEndsOnce() =
+        recordedTest {
+            for (cancelledFirst in listOf(true, false)) {
+                val lent = assertIs<Claimed.Lent>(LentChannels.claim(SilentChannel())).channel
+                val ends = AtomicInt(0)
+                val waits =
+                    CoroutineScope(Dispatchers.Unconfined).launch {
+                        try {
+                            lent.claim.awaitReleased()
+                        } finally {
+                            ends.incrementAndFetch()
+                        }
+                    }
+                if (cancelledFirst) waits.cancelAndJoin()
+                lent.claim.entryFailed()
+                waits.cancelAndJoin()
+                assertEquals(1, ends.load(), "cancelled first: $cancelledFirst")
+                lent.claim.awaitReleased()
+            }
         }
 
     /** What a close reports of a channel that is still held: one item more, beside what the connection left. */

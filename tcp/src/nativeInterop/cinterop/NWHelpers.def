@@ -116,19 +116,29 @@ static BOOL pem_blocks(NSData *pem, NSString *label, NSMutableArray<NSData *> *o
     return YES;
 }
 
-// [sec_identity] with the certificates after it as one identity, or the fault.
-static id _Nullable identity_made(SecIdentityRef sec_identity, NSArray *chain_after_leaf, int32_t *fault)
+// Whether the DER of [store] names the object identifier [oid] (its whole TLV).
+static BOOL store_names(NSData *store, const uint8_t *oid, size_t length)
 {
-    sec_identity_t made = chain_after_leaf.count == 0
-        ? sec_identity_create(sec_identity)
-        : sec_identity_create_with_certificates(sec_identity, (__bridge CFArrayRef)chain_after_leaf);
-    if (made == NULL) *fault = IdentityFaultUnavailable;
-    return made;
+    return [store rangeOfData:[NSData dataWithBytes:oid length:length] options:0 range:NSMakeRange(0, store.length)].location != NSNotFound;
 }
 
-id _Nullable nw_helper_identity_from_pkcs12(NSData * _Nonnull store, NSString * _Nonnull password, int32_t * _Nonnull out_fault)
+int32_t nw_helper_identity_fault(NSData * _Nonnull store, int32_t status)
 {
-    *out_fault = IdentityFaultNone;
+    if (status == errSecAuthFailed) return IdentityFaultWrongPassword;
+    if (status == errSecDecode) return IdentityFaultUnreadable;
+    if (status != errSecSuccess) return IdentityFaultSystem;
+    // RFC 7292 bag types (1.2.840.113549.1.12.10.1.x) and the PKCS#7 encryptedData that usually wraps the certificates.
+    static const uint8_t key_bag[] = {0x06, 0x0B, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x0C, 0x0A, 0x01, 0x01};
+    static const uint8_t shrouded_key_bag[] = {0x06, 0x0B, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x0C, 0x0A, 0x01, 0x02};
+    static const uint8_t cert_bag[] = {0x06, 0x0B, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x0C, 0x0A, 0x01, 0x03};
+    static const uint8_t encrypted_data[] = {0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x06};
+    BOOL shows_key = store_names(store, key_bag, sizeof key_bag) || store_names(store, shrouded_key_bag, sizeof shrouded_key_bag);
+    BOOL may_hold_certificate = store_names(store, cert_bag, sizeof cert_bag) || store_names(store, encrypted_data, sizeof encrypted_data);
+    return shows_key && may_hold_certificate ? IdentityFaultSystem : IdentityFaultIncomplete;
+}
+
+id _Nullable nw_helper_identity_from_pkcs12(NSData * _Nonnull store, NSString * _Nonnull password, int32_t * _Nonnull out_status)
+{
     NSDictionary *options = @{
         (__bridge id)kSecImportExportPassphrase: password,
         // macOS otherwise imports into the default keychain; memory only is already iOS's behaviour.
@@ -136,15 +146,19 @@ id _Nullable nw_helper_identity_from_pkcs12(NSData * _Nonnull store, NSString * 
     };
     CFArrayRef items = NULL;
     OSStatus status = SecPKCS12Import((__bridge CFDataRef)store, (__bridge CFDictionaryRef)options, &items);
+    *out_status = status;
     NSArray *imported = (__bridge_transfer NSArray *)items;
-    if (status == errSecAuthFailed) { *out_fault = IdentityFaultWrongPassword; return nil; }
-    if (status != errSecSuccess) { *out_fault = IdentityFaultUnreadable; return nil; }
+    if (status != errSecSuccess) return nil;
     NSDictionary *first = imported.firstObject;
     SecIdentityRef sec_identity = (__bridge SecIdentityRef)first[(__bridge id)kSecImportItemIdentity];
-    if (sec_identity == NULL) { *out_fault = IdentityFaultIncomplete; return nil; }
+    if (sec_identity == NULL) return nil;
     NSArray *chain = first[(__bridge id)kSecImportItemCertChain];
     NSArray *after_leaf = chain.count > 1 ? [chain subarrayWithRange:NSMakeRange(1, chain.count - 1)] : @[];
-    return identity_made(sec_identity, after_leaf, out_fault);
+    sec_identity_t made = after_leaf.count == 0
+        ? sec_identity_create(sec_identity)
+        : sec_identity_create_with_certificates(sec_identity, (__bridge CFArrayRef)after_leaf);
+    if (made == NULL) *out_status = errSecAllocate;
+    return made;
 }
 
 // ============================================================

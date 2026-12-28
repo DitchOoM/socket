@@ -19,6 +19,7 @@ import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
@@ -45,6 +46,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -188,9 +190,37 @@ class AppleServerTlsTests {
                 return assertIs<TransportFailure.Tls.IdentityUnusable>(why).fault
             }
             assertEquals(TlsIdentityFault.Incomplete, faultOf(p12(MtlsTestMaterial.CERTIFICATE_ONLY_P12_BASE64)))
+            assertEquals(TlsIdentityFault.Incomplete, faultOf(p12(KEY_ONLY_P12_BASE64)))
             assertEquals(TlsIdentityFault.WrongPassword, faultOf(p12(password = "not the password")))
             assertEquals(TlsIdentityFault.Unreadable, faultOf(TlsIdentity.pkcs12(buffer("not a store"), "x".toCharArray())))
         }
+
+    /**
+     * `SecPKCS12Import` answers errSecSuccess with no identity for a whole store too, when the system's trust service gave no chain, and the
+     * same for a store that lacks its key. Only the second is the store's fault. The answer is given here as the system gives it, since no
+     * test can make the trust service fail.
+     */
+    @Test
+    fun anImportThatGaveNoIdentityIsTheStoresFaultOnlyWhenTheStoreShowsIt() {
+        fun why(
+            base64: String,
+            status: Int,
+        ) = whyNoIdentity(BufferFactory.Default.wrap(Base64.decode(base64)).toNSData(), status)
+
+        fun unusable(fault: TlsIdentityFault) = TransportFailure.Tls.IdentityUnusable(fault)
+
+        for (whole in listOf(MtlsTestMaterial.CLIENT_P12_BASE64, MtlsTestMaterial.RSA_CLIENT_P12_BASE64, CompliantTestCertificatePem.P12)) {
+            // errSecSuccess, errSecInternalComponent, errSecInteractionNotAllowed, errSecNotAvailable, errSecInternal, errSecAllocate
+            for (status in listOf(0, -2070, -25308, -25291, -26276, -108)) {
+                val said = assertIs<TlsFault.Platform>(why(whole, status))
+                assertTrue("OSStatus $status" in said.description, said.description)
+            }
+            assertEquals<TransportFailure>(unusable(TlsIdentityFault.WrongPassword), why(whole, -25293))
+            assertEquals<TransportFailure>(unusable(TlsIdentityFault.Unreadable), why(whole, -26275))
+        }
+        assertEquals<TransportFailure>(unusable(TlsIdentityFault.Incomplete), why(MtlsTestMaterial.CERTIFICATE_ONLY_P12_BASE64, 0))
+        assertEquals<TransportFailure>(unusable(TlsIdentityFault.Incomplete), why(KEY_ONLY_P12_BASE64, 0))
+    }
 
     @Test
     fun aPemServerIdentityFailsTheBindWithATypedFaultNeverSilently() =
@@ -259,5 +289,13 @@ class AppleServerTlsTests {
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"
+
+        /** A store with a private key and no certificate, under [MtlsTestMaterial.P12_PASSWORD]; a throwaway key. */
+        const val KEY_ONLY_P12_BASE64 =
+            "MIIBKwIBAzCB8gYJKoZIhvcNAQcBoIHkBIHhMIHeMIHbBgkqhkiG9w0BBwGggc0EgcowgccwgcQGCyqGSIb3DQEMCgECoIG0MIGx" +
+                "MBwGCiqGSIb3DQEMAQMwDgQI5rnwVgQrJ0UCAggABIGQ7pXp9nOG7Tp98r4KsTIyfvnj929CmRGrgIsBD+lrcyw9cwzK7i6kMr7N" +
+                "GW130rHRuMAhl9uxng/qpKHBgQgSr5IU1j6Dg2sRme4UgMR8NtV6uuNggOxi/sKobH6nttPLdcb0E+TZR5fv00nswRJ6rwyYN2rw" +
+                "E6cdOi8R8SAPY3BGst/3+jCWXEjQ7V/mUJNkMDEwITAJBgUrDgMCGgUABBS4DESNhJp0QJ3o3JB8zIJAHsiaqQQIbJDoys0+NacC" +
+                "AggA"
     }
 }

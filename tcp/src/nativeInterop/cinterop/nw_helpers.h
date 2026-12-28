@@ -8,20 +8,27 @@
 // TLS identity (a PKCS#12 store imported to process memory only; PEM is not supported on Apple)
 // ============================================================
 
-// Why an identity could not be made: the values of the Kotlin TlsIdentityFault the caller maps them to.
-static const int32_t IdentityFaultNone = 0;
+// Why an identity could not be made: the store's own faults (the Kotlin TlsIdentityFault of the same name), or the system's.
 static const int32_t IdentityFaultUnreadable = 1;
 static const int32_t IdentityFaultIncomplete = 2;
 static const int32_t IdentityFaultWrongPassword = 3;
-// The system made no identity object from what it imported.
-static const int32_t IdentityFaultUnavailable = 6;
+// Not known to be the store's fault: the system failed, or gave no identity and no reason. The status says what it answered.
+static const int32_t IdentityFaultSystem = 4;
 
 // An identity is an opaque object (a sec_identity_t, which Kotlin never touches), reference counted by Kotlin and released
-// with it. Nothing is written to any keychain: the key lives in this process only. Each function returns the identity, or nil
-// with the reason in [fault].
+// with it. Nothing is written to any keychain: the key lives in this process only.
 
-// An identity from a PKCS#12 store opened with [password], imported to memory only (kSecImportToMemoryOnly).
-id _Nullable nw_helper_identity_from_pkcs12(NSData * _Nonnull store, NSString * _Nonnull password, int32_t * _Nonnull fault);
+// An identity from a PKCS#12 store opened with [password], imported to memory only (kSecImportToMemoryOnly), or nil. [status] is what
+// SecPKCS12Import answered (errSecAllocate when it gave an identity and no sec_identity_t could be made of it);
+// nw_helper_identity_fault says what a nil means.
+id _Nullable nw_helper_identity_from_pkcs12(NSData * _Nonnull store, NSString * _Nonnull password, int32_t * _Nonnull status);
+
+// Why [store] gave no identity although SecPKCS12Import answered [status]: an IdentityFault.
+//
+// errSecSuccess does not say that the store lacks one. SecPKCS12Import evaluates the trust of the chain on its way, and when the
+// trust service gives no chain it leaves the identity out and still answers errSecSuccess, exactly as for a store with no key. So the
+// store is asked: Incomplete only when it shows no private key, or no certificate.
+int32_t nw_helper_identity_fault(NSData * _Nonnull store, int32_t status);
 
 // ============================================================
 // TCP receive/send helpers (dispatch_data_t <-> NSData bridge)

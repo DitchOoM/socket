@@ -136,7 +136,7 @@ internal class AppleServerTls private constructor(
                             is ClientTrust.Anchors -> trust.pem.toNSData()
                         }
                 }
-            return AppleServerTls(config, config.identity.toNwIdentity(forServer = true), anchors)
+            return AppleServerTls(config, config.identity.toNwIdentity(), anchors)
         }
     }
 }

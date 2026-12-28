@@ -67,7 +67,7 @@ internal class NWTcpConnection internal constructor(
     override suspend fun open(to: Dial) {
         val identity =
             when (val presented = config.tls?.clientIdentity) {
-                is ClientIdentityUse.Presents -> presented.identity.toNwIdentity(forServer = false)
+                is ClientIdentityUse.Presents -> presented.identity.toNwIdentity()
                 ClientIdentityUse.None, null -> null
             }
         claim.dialing(letGo = { withRelease { it.abort() } }) {
