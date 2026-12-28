@@ -28,6 +28,7 @@ quic/QuicVarInt.kt:QuicVarIntOutOfRange defect a number no QUIC integer can hold
 http2/Sending.kt:HeadTooLarge caught ClientWrite.kt the request answers that its head is too large
 http3/Qpack.kt:FieldSectionOverrun caught QpackDecoder.kt the stream or the connection ends with its HTTP/3 code
 http3/QpackDecoderDriver.kt:WaitPassed caught QuicSeam.kt the call says which of its waits is over
+http3/Http3ServerExchange.kt:Over caught Http3ServerExchange.kt a write into an answer that is over answers how it ended
 http3/Http3Lane.kt:UploadFailed caught Http3Lane.kt the call answers the failure of the upload
 http3/Http3Connection.kt:UploadFailed carried Http3Connection.kt cancels the request's scope once the upload failed; the failure itself is kept as UploadEnd.Threw
 http3/Http3Lane.kt:GoAwayRefused caught Http3Lane.kt the call answers that the server did not take it

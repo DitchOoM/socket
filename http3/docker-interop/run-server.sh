@@ -24,7 +24,7 @@ if [[ "${1:-}" == "stop" ]]; then
   exit 0
 fi
 
-docker build -t "$IMAGE" "$DIR"
+"$(dirname "${BASH_SOURCE[0]}")/build-image.sh" "$IMAGE" "$DIR"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 
 run_args=(

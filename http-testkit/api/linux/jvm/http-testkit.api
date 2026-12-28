@@ -709,6 +709,9 @@ public final class com/ditchoom/http/testkit/server/Heard$Cut : com/ditchoom/htt
 
 public final class com/ditchoom/http/testkit/server/HttpServerContract {
 	public fun <init> (Lcom/ditchoom/http/testkit/server/ServerRig;)V
+	public final fun aCopyIntoTheAnswerSendsEveryByteOnce (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun aCopyIntoTheAnswerToAHeadRequestRunsToItsEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun aCopyOfTheRequestIntoTheAnswerEchoesItOnce (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aFinalStatusIsNotAnInterimHead (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aFinishAfterACancelledWriteNeverEndsAPartOfAnAnswer (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aFinishBehindAWriteThatStillWaitsComesAfterAllOfIt (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -722,12 +725,17 @@ public final class com/ditchoom/http/testkit/server/HttpServerContract {
 	public final fun aStreamedAnswerWhoseLastWriteIsACodecWriteIsComplete (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aWholeAnswerIsSentAndSaysHowManyBytesWentOut (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aWriteCancelledBehindAnotherLeavesNothingOfItself (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun aWriteTheAnswerRefusesLeavesItsBufferAsItWas (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun anInterimHeadIsWrittenBeforeTheFinalAnswer (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun contentGivenToAStatusWithoutContentIsRefused (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun contentWrittenToAStatusWithoutContentFailsItsWrite (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun everyCopyIntoTheAnswerMovesEachByteOnce (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun everyWriteIntoTheAnswerLeavesItsBufferAtItsLimit (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun theRequestsHeadIsWhatTheClientSent (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun trailersEndTheResponseAfterItsBody (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun twoLongWritesDoNotMix (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun whatAReadOfTheRequestLeavesIsTheNextReads (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun whatIsDroppedOfAnAnswerToAHeadRequestWasTaken (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/http/testkit/server/ServerClient {

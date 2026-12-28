@@ -50,12 +50,24 @@ enum class MessageShape {
 /**
  * One write call of [size] bytes, all of them [letter], handed over as [shape] says. However it ends, the memory is written over with [NOT_SENT]
  * before this returns: it is the caller's again.
+ *
+ * However it ends, the position and the limit of a buffer it was lent say so ([ByteOutContract]): both at the end once the write went, else the
+ * position inside what was lent and the limit where it was.
  */
 suspend fun ByteOut.writeMessage(
     letter: Char,
     size: ByteCount,
     shape: MessageShape,
     policy: Deadline = writePolicy,
+): Outcome<Unit> = writeMessage(letter, size, shape, policy) { }
+
+/** [writeMessage], telling how many bytes a buffer of the caller's says were taken of a write that did not go: [stoppedAt]. */
+private suspend inline fun ByteOut.writeMessage(
+    letter: Char,
+    size: ByteCount,
+    shape: MessageShape,
+    policy: Deadline,
+    stoppedAt: (Int) -> Unit,
 ): Outcome<Unit> {
     if (shape == MessageShape.ManyPieces) {
         return runOf(letter).use { run ->
@@ -70,22 +82,35 @@ suspend fun ByteOut.writeMessage(
     return BufferFactory.Default.allocate(size).use { bytes ->
         bytes.fill(letter.code.toByte())
         bytes.resetForRead()
+        val length = bytes.limit()
+        var went = false
         try {
             when (shape) {
-                MessageShape.ForeignBuffer -> write(OpaqueBuffer(bytes), policy)
+                MessageShape.ForeignBuffer -> write(OpaqueBuffer(bytes), policy).also { went = it.isOk() }
                 MessageShape.ManyBuffers -> {
                     val each = bytes.remaining() / MANY_BUFFERS
                     val buffers = List(MANY_BUFFERS) { bytes.slice(it * each, each, bytes.byteOrder) }
                     write(foreignByteSegments(buffers) { }, policy)
                 }
-                else -> write(bytes, policy)
+                else -> write(bytes, policy).also { went = it.isOk() }
             }
         } finally {
+            // The buffers of a group are the write's own, so they are not looked at again.
+            if (shape != MessageShape.ManyBuffers) {
+                assertEquals(length, bytes.limit(), "the limit of a buffer that was lent")
+                assertTrue(
+                    bytes.position() in (if (went) length else 0)..length,
+                    "sent whole: $went, and the position is at ${bytes.position()} of $length",
+                )
+                if (!went) stoppedAt(bytes.position())
+            }
             bytes.resetForWrite()
             bytes.fill(NOT_SENT.code.toByte())
         }
     }
 }
+
+private fun Outcome<Unit>.isOk(): Boolean = fold({ true }, { false })
 
 /** [RUN] bytes of [letter]: messages are made and compared a run at a time, since a native test build is not optimised. */
 private fun runOf(letter: Char): PlatformBuffer =
@@ -177,7 +202,11 @@ class WholeMessages(
         val failed = out.message('a', shape, Deadline.Within(20.milliseconds)).fold({ false }, { true })
         val heard = hearing.restAfter { out.closeWrite() }
         // A message goes whole or not at all: the bound may pass before its first byte goes, and a clean end after nothing is right then.
-        if (failed && heard.runs.isEmpty()) return
+        if (failed && heard.runs.isEmpty()) {
+            // Nothing went and the stream goes on: a caller that sends the rest of its buffer sends all of it.
+            if (heard.end == End.PeerFinished) assertEquals(0, claimed, "the position after a write of which nothing went")
+            return
+        }
         heard.isWholeOrNotClean()
     }
 
@@ -271,6 +300,9 @@ class WholeMessages(
         hearing.restAfterClose(close).isWholeOrNotClean()
     }
 
+    /** How many bytes the last write that did not go left in front of its position, as sent. */
+    private var claimed = 0
+
     private fun Heard.isWholeOrNotClean() {
         if (end == End.PeerFinished) assertEquals(listOf('a' to size.inWholeBytes), runs, "a clean end came after a part of the message")
     }
@@ -279,7 +311,7 @@ class WholeMessages(
         letter: Char,
         shape: MessageShape,
         policy: Deadline = Deadline.UntilClosed,
-    ): Outcome<Unit> = writeMessage(letter, size, shape, policy)
+    ): Outcome<Unit> = writeMessage(letter, size, shape, policy) { claimed = it }
 
     private inner class Hearing {
         private val runs = ArrayList<Pair<Char, Long>>()

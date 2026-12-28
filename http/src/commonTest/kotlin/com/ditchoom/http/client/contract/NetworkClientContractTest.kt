@@ -5,6 +5,7 @@ package com.ditchoom.http.client.contract
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.testkit.client.CallScript
 import com.ditchoom.http.testkit.client.HttpClientContract
+import com.ditchoom.io.testkit.contract.ByteInContract
 import com.ditchoom.testshared.longestRowOfReads
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -27,6 +28,23 @@ abstract class NetworkClientContract(
     @Test
     fun aRequestBodyReachesThePeerWhole() = row { aRequestBodyReachesThePeerWhole() }
 
+    internal abstract fun bytes(run: suspend NetworkClientRig.() -> Unit): kotlinx.coroutines.test.TestResult
+
+    /** The content of a request is a [com.ditchoom.io.ByteOut] as any other. */
+    @Test
+    fun everyWriteOfARequestsContentLeavesItsBufferAtItsLimit() = bytes { sendingContent { everyWriteLeavesItsBufferAtItsLimit() } }
+
+    @Test
+    fun everyCopyIntoARequestsContentMovesEachByteOnce() = bytes { sendingContent { everyCopyMovesEachByteOnce() } }
+
+    /** The body of an answer is a [com.ditchoom.io.ByteIn] as any other. */
+    @Test
+    fun whatAReadOfABodyLeavesIsTheNextReads() =
+        bytes {
+            val body = List(40) { "piece $it of the body, which is read in parts; " }
+            lendingBody(CallScript(body = body)) { ByteInContract(this).whatABlockLeavesIsTheNextReads(body.joinToString("")) }
+        }
+
     @Test
     fun interimHeadsComeBeforeTheFinalOneAndAreNotIt() = row { interimHeadsComeBeforeTheFinalOneAndAreNotIt() }
 
@@ -45,6 +63,8 @@ abstract class FakeNetworkClientContract(
     private val version: HttpVersion,
 ) : NetworkClientContract(version) {
     override fun row(run: suspend HttpClientContract.() -> Unit) = runTest { contract(ScriptNet.Fake(this)).run() }
+
+    override fun bytes(run: suspend NetworkClientRig.() -> Unit) = runTest { NetworkClientRig(version, ScriptNet.Fake(this)).run() }
 
     @Test
     fun aReaderOfContentThatIsHereGivesItsThreadUp() =

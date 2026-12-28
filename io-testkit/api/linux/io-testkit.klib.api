@@ -1550,6 +1550,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
     final fun closeWriteFinishesTheChannelAfterEveryByte(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.closeWriteFinishesTheChannelAfterEveryByte|closeWriteFinishesTheChannelAfterEveryByte(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun everyByteThatIsLentOrCopiedGoesOnceAndMovesItsBuffer(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.everyByteThatIsLentOrCopiedGoesOnceAndMovesItsBuffer|everyByteThatIsLentOrCopiedGoesOnceAndMovesItsBuffer(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun resetOnTheStreamResetsTheChannelWithTheCode(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.resetOnTheStreamResetsTheChannelWithTheCode|resetOnTheStreamResetsTheChannelWithTheCode(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1557,6 +1560,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
 
     // Targets: [js, wasmJs]
     final fun theSendingDirectionSaysItIsOverOnceHoweverItEnds(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.theSendingDirectionSaysItIsOverOnceHoweverItEnds|theSendingDirectionSaysItIsOverOnceHoweverItEnds(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun whatAReadLeavesIsTheNextReads(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.whatAReadLeavesIsTheNextReads|whatAReadLeavesIsTheNextReads(){}[0]
 
     // Targets: [linux]
     final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt() // com.ditchoom.io.testkit.contract/MessageStreamContract.aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt(){}[0]
@@ -1568,6 +1574,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
     final fun closeWriteFinishesTheChannelAfterEveryByte() // com.ditchoom.io.testkit.contract/MessageStreamContract.closeWriteFinishesTheChannelAfterEveryByte|closeWriteFinishesTheChannelAfterEveryByte(){}[0]
 
     // Targets: [linux]
+    final fun everyByteThatIsLentOrCopiedGoesOnceAndMovesItsBuffer() // com.ditchoom.io.testkit.contract/MessageStreamContract.everyByteThatIsLentOrCopiedGoesOnceAndMovesItsBuffer|everyByteThatIsLentOrCopiedGoesOnceAndMovesItsBuffer(){}[0]
+
+    // Targets: [linux]
     final fun resetOnTheStreamResetsTheChannelWithTheCode() // com.ditchoom.io.testkit.contract/MessageStreamContract.resetOnTheStreamResetsTheChannelWithTheCode|resetOnTheStreamResetsTheChannelWithTheCode(){}[0]
 
     // Targets: [linux]
@@ -1575,6 +1584,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
 
     // Targets: [linux]
     final fun theSendingDirectionSaysItIsOverOnceHoweverItEnds() // com.ditchoom.io.testkit.contract/MessageStreamContract.theSendingDirectionSaysItIsOverOnceHoweverItEnds|theSendingDirectionSaysItIsOverOnceHoweverItEnds(){}[0]
+
+    // Targets: [linux]
+    final fun whatAReadLeavesIsTheNextReads() // com.ditchoom.io.testkit.contract/MessageStreamContract.whatAReadLeavesIsTheNextReads|whatAReadLeavesIsTheNextReads(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditchoom.io.testkit.contract/BidiStreamContract|null[0]
@@ -1614,6 +1626,9 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt|aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun aWriteThatIsRefusedLeavesItsBufferAsItWas(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteThatIsRefusedLeavesItsBufferAsItWas|aWriteThatIsRefusedLeavesItsBufferAsItWas(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish|aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1632,6 +1647,12 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun closeWriteTwiceIsHarmless(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.closeWriteTwiceIsHarmless|closeWriteTwiceIsHarmless(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun everyCopyMovesEachByteOnce(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.everyCopyMovesEachByteOnce|everyCopyMovesEachByteOnce(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyWriteLeavesItsBufferAtItsLimit(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.everyWriteLeavesItsBufferAtItsLimit|everyWriteLeavesItsBufferAtItsLimit(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun theCallersBufferIsBorrowedNotFreed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.theCallersBufferIsBorrowedNotFreed|theCallersBufferIsBorrowedNotFreed(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1642,6 +1663,9 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
 
     // Targets: [js, wasmJs]
     final fun twoLongWritesDoNotMixAndTheFinishComesAfterBoth(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.twoLongWritesDoNotMixAndTheFinishComesAfterBoth|twoLongWritesDoNotMixAndTheFinishComesAfterBoth(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun whatAReadLeavesIsTheNextReads(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.whatAReadLeavesIsTheNextReads|whatAReadLeavesIsTheNextReads(){}[0]
 
     // Targets: [js, wasmJs]
     final fun writesAfterCloseWriteFailWeFinished(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
@@ -1677,6 +1701,9 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt() // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt|aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt(){}[0]
 
     // Targets: [linux]
+    final fun aWriteThatIsRefusedLeavesItsBufferAsItWas() // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteThatIsRefusedLeavesItsBufferAsItWas|aWriteThatIsRefusedLeavesItsBufferAsItWas(){}[0]
+
+    // Targets: [linux]
     final fun aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish() // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish|aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish(){}[0]
 
     // Targets: [linux]
@@ -1695,6 +1722,12 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun closeWriteTwiceIsHarmless() // com.ditchoom.io.testkit.contract/BidiStreamContract.closeWriteTwiceIsHarmless|closeWriteTwiceIsHarmless(){}[0]
 
     // Targets: [linux]
+    final fun everyCopyMovesEachByteOnce() // com.ditchoom.io.testkit.contract/BidiStreamContract.everyCopyMovesEachByteOnce|everyCopyMovesEachByteOnce(){}[0]
+
+    // Targets: [linux]
+    final fun everyWriteLeavesItsBufferAtItsLimit() // com.ditchoom.io.testkit.contract/BidiStreamContract.everyWriteLeavesItsBufferAtItsLimit|everyWriteLeavesItsBufferAtItsLimit(){}[0]
+
+    // Targets: [linux]
     final fun theCallersBufferIsBorrowedNotFreed() // com.ditchoom.io.testkit.contract/BidiStreamContract.theCallersBufferIsBorrowedNotFreed|theCallersBufferIsBorrowedNotFreed(){}[0]
 
     // Targets: [linux]
@@ -1705,6 +1738,9 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
 
     // Targets: [linux]
     final fun twoLongWritesDoNotMixAndTheFinishComesAfterBoth() // com.ditchoom.io.testkit.contract/BidiStreamContract.twoLongWritesDoNotMixAndTheFinishComesAfterBoth|twoLongWritesDoNotMixAndTheFinishComesAfterBoth(){}[0]
+
+    // Targets: [linux]
+    final fun whatAReadLeavesIsTheNextReads() // com.ditchoom.io.testkit.contract/BidiStreamContract.whatAReadLeavesIsTheNextReads|whatAReadLeavesIsTheNextReads(){}[0]
 
     // Targets: [linux]
     final fun writesAfterCloseWriteFailWeFinished() // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
@@ -2120,6 +2156,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun theWriterAndTheAppenderTakeSendsInOrder(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.theWriterAndTheAppenderTakeSendsInOrder|theWriterAndTheAppenderTakeSendsInOrder(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun theWriterTheAppenderAndTheReaderMoveEveryByteOnce(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.theWriterTheAppenderAndTheReaderMoveEveryByteOnce|theWriterTheAppenderAndTheReaderMoveEveryByteOnce(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun truncateCutsAndExtendsWithZeros(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.truncateCutsAndExtendsWithZeros|truncateCutsAndExtendsWithZeros(){}[0]
 
     // Targets: [js, wasmJs]
@@ -2238,6 +2277,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [linux]
     final fun theWriterAndTheAppenderTakeSendsInOrder() // com.ditchoom.io.testkit/FileContract.theWriterAndTheAppenderTakeSendsInOrder|theWriterAndTheAppenderTakeSendsInOrder(){}[0]
+
+    // Targets: [linux]
+    final fun theWriterTheAppenderAndTheReaderMoveEveryByteOnce() // com.ditchoom.io.testkit/FileContract.theWriterTheAppenderAndTheReaderMoveEveryByteOnce|theWriterTheAppenderAndTheReaderMoveEveryByteOnce(){}[0]
 
     // Targets: [linux]
     final fun truncateCutsAndExtendsWithZeros() // com.ditchoom.io.testkit/FileContract.truncateCutsAndExtendsWithZeros|truncateCutsAndExtendsWithZeros(){}[0]
@@ -2390,6 +2432,20 @@ final class com.ditchoom.io.testkit.contract/BidiPair { // com.ditchoom.io.testk
         final fun <get-leftClose>(): com.ditchoom.io.testkit.contract/PairClose // com.ditchoom.io.testkit.contract/BidiPair.leftClose.<get-leftClose>|<get-leftClose>(){}[0]
     final val right // com.ditchoom.io.testkit.contract/BidiPair.right|{}right[0]
         final fun <get-right>(): com.ditchoom.io/BidiStream // com.ditchoom.io.testkit.contract/BidiPair.right.<get-right>|<get-right>(){}[0]
+}
+
+final class com.ditchoom.io.testkit.contract/ByteInContract { // com.ditchoom.io.testkit.contract/ByteInContract|null[0]
+    constructor <init>(com.ditchoom.io/ByteIn) // com.ditchoom.io.testkit.contract/ByteInContract.<init>|<init>(com.ditchoom.io.ByteIn){}[0]
+
+    final suspend fun whatABlockLeavesIsTheNextReads(kotlin/String) // com.ditchoom.io.testkit.contract/ByteInContract.whatABlockLeavesIsTheNextReads|whatABlockLeavesIsTheNextReads(kotlin.String){}[0]
+}
+
+final class com.ditchoom.io.testkit.contract/ByteOutContract { // com.ditchoom.io.testkit.contract/ByteOutContract|null[0]
+    constructor <init>(com.ditchoom.io/ByteOut) // com.ditchoom.io.testkit.contract/ByteOutContract.<init>|<init>(com.ditchoom.io.ByteOut){}[0]
+
+    final suspend fun aWriteThatIsRefusedLeavesItsBufferAsItWas() // com.ditchoom.io.testkit.contract/ByteOutContract.aWriteThatIsRefusedLeavesItsBufferAsItWas|aWriteThatIsRefusedLeavesItsBufferAsItWas(){}[0]
+    final suspend fun everyCopyMovesEachByteOnce(): kotlin/String // com.ditchoom.io.testkit.contract/ByteOutContract.everyCopyMovesEachByteOnce|everyCopyMovesEachByteOnce(){}[0]
+    final suspend fun everyWriteLeavesItsBufferAtItsLimit(): kotlin/String // com.ditchoom.io.testkit.contract/ByteOutContract.everyWriteLeavesItsBufferAtItsLimit|everyWriteLeavesItsBufferAtItsLimit(){}[0]
 }
 
 final class com.ditchoom.io.testkit.contract/ContractSenderFailed : kotlin/IllegalStateException { // com.ditchoom.io.testkit.contract/ContractSenderFailed|null[0]

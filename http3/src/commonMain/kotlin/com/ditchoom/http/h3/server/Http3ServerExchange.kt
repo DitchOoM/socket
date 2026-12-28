@@ -170,19 +170,35 @@ internal class H3ResponseBody(
         override suspend fun write(
             bytes: ReadBuffer,
             deadline: Duration,
-        ) = response.writeBody(bytes)
+        ) {
+            stillOpen()
+            // The last call, so that a write the stream takes at once has no frame of this function.
+            return response.writeBody(bytes)
+        }
 
         override suspend fun writeGroup(
             buffers: List<ReadBuffer>,
             deadline: Duration,
-        ) = response.writeBody(buffers)
+        ) {
+            stillOpen()
+            return response.writeBody(buffers)
+        }
+
+        /** A write after the end answers that end, as every stream's does. */
+        private fun stillOpen() = response.ifOver { throw Over(it.ended().fold({ End.WeFinished }, { why -> why })) }
 
         override fun failure(thrown: Throwable): Failure =
             when {
+                thrown is Over -> thrown.why
                 thrown !is Http3TransportException -> throw thrown
                 thrown.failure is Http3TransportFailure.Gone.WriteCut -> End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED))
                 else -> End.Threw(thrown)
             }
+
+        /** The answer was over before the write: carried from the write to its failure. */
+        private class Over(
+            val why: Failure,
+        ) : Exception()
     }
 }
 

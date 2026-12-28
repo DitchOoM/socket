@@ -32,7 +32,11 @@ class Http3AllocationGates {
         gate.check(
             which,
             object : Rig(CHUNKS) {
-                override suspend fun op() = response.writeBody(chunk)
+                override suspend fun op() {
+                    // From its start each time: the write before moved past it.
+                    chunk.position(0)
+                    response.writeBody(chunk)
+                }
             },
         )
         assertTrue(send.taken > 0, "the stream took no bytes: the gate proves nothing")

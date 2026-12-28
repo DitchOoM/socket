@@ -30,6 +30,7 @@ import com.ditchoom.http.testkit.server.HttpServerContract
 import com.ditchoom.http.testkit.server.ServerClient
 import com.ditchoom.http.testkit.server.ServerRig
 import com.ditchoom.io.readEach
+import com.ditchoom.io.testkit.contract.ByteOutContract
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -112,6 +113,18 @@ class Http2ServerContractTest {
             return response.fold({ read(it) }, { Heard.Cut(cutCode(it)) })
         }
 
+        /** A request whose content [write] writes on the connection's own stream, and what an echo of it answers. */
+        suspend fun echoed(write: suspend ByteOutContract.() -> String): Pair<String, Heard> {
+            val head = RequestHead(Method.Post, RequestTarget("/echo"), HttpVersion.Http2, FieldList(BufferFactory.managed()))
+            return connection
+                .exchange(head) {
+                    val sent = ByteOutContract(this.body).write()
+                    this.body.closeWrite().fold({}, { fail("close failed: $it") })
+                    ByteOutContract(this.body).aWriteThatIsRefusedLeavesItsBufferAsItWas()
+                    sent to response().fold({ read(it) }, { Heard.Cut(cutCode(it)) })
+                }.fold({ it }, { fail("exchange failed: $it") })
+        }
+
         private suspend fun read(answered: Http2Response): Heard {
             val text = StringBuilder()
             val end = answered.body.readEach { text.append(readString()) }
@@ -170,6 +183,48 @@ class Http2ServerContractTest {
     @Test fun contentGivenToAStatusWithoutContentIsRefused() = contract { contentGivenToAStatusWithoutContentIsRefused() }
 
     @Test fun contentWrittenToAStatusWithoutContentFailsItsWrite() = contract { contentWrittenToAStatusWithoutContentFailsItsWrite() }
+
+    /** The content of a request on [Http2Connection] is a [com.ditchoom.io.ByteOut] as any other. */
+    @Test
+    fun theContentOfARequestTakesEveryByteOnce() =
+        runTest {
+            withContext(Dispatchers.Default) {
+                val rows =
+                    listOf<suspend ByteOutContract.() -> String>(
+                        { everyWriteLeavesItsBufferAtItsLimit() },
+                        { everyCopyMovesEachByteOnce() },
+                    )
+                Rig.serving({
+                    val text = StringBuilder()
+                    request.body.readEach { text.append(readString()) }
+                    val content = text.toString()
+                    respond(
+                        ResponseHead(Status(200), HttpVersion.Http2, Fields.Empty),
+                    ) { write { writeText(content) }.fold({ }, { fail("$it") }) }
+                }) {
+                    for (row in rows) {
+                        val (sent, heard) = (this as Client).echoed(row)
+                        assertEquals(sent, (heard as Heard.Answer).body)
+                    }
+                }
+            }
+        }
+
+    @Test fun everyWriteIntoTheAnswerLeavesItsBufferAtItsLimit() = contract { everyWriteIntoTheAnswerLeavesItsBufferAtItsLimit() }
+
+    @Test fun everyCopyIntoTheAnswerMovesEachByteOnce() = contract { everyCopyIntoTheAnswerMovesEachByteOnce() }
+
+    @Test fun whatIsDroppedOfAnAnswerToAHeadRequestWasTaken() = contract { whatIsDroppedOfAnAnswerToAHeadRequestWasTaken() }
+
+    @Test fun aWriteTheAnswerRefusesLeavesItsBufferAsItWas() = contract { aWriteTheAnswerRefusesLeavesItsBufferAsItWas() }
+
+    @Test fun whatAReadOfTheRequestLeavesIsTheNextReads() = contract { whatAReadOfTheRequestLeavesIsTheNextReads() }
+
+    @Test fun aCopyIntoTheAnswerSendsEveryByteOnce() = contract { aCopyIntoTheAnswerSendsEveryByteOnce() }
+
+    @Test fun aCopyOfTheRequestIntoTheAnswerEchoesItOnce() = contract { aCopyOfTheRequestIntoTheAnswerEchoesItOnce() }
+
+    @Test fun aCopyIntoTheAnswerToAHeadRequestRunsToItsEnd() = contract { aCopyIntoTheAnswerToAHeadRequestRunsToItsEnd() }
 
     @Test fun aFinishBehindAWriteThatStillWaitsComesAfterAllOfIt() = contract { aFinishBehindAWriteThatStillWaitsComesAfterAllOfIt() }
 

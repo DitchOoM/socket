@@ -262,7 +262,7 @@ class TunnelPipe(
                 if (answer === Unit) answer = lendWhileLetGo(bytes)
             }
         } catch (cancelled: CancellationException) {
-            leaveMessage()
+            leaveMessage(bytes)
             throw cancelled
         } finally {
             giveTurn()
@@ -296,7 +296,7 @@ class TunnelPipe(
         val ended = writeEnd.load()
         if (ended is WriteEnd.Ended && takeBack()) {
             // Our direction ended while the bytes were being handed over: the lane never looked.
-            pieceDone(bytes)
+            pieceKept(bytes)
             return ended.end
         }
         return Lent
@@ -313,6 +313,13 @@ class TunnelPipe(
         bytes.setLimit(pieceLast)
         bytes.position(pieceFirst + pieceLength)
         if (bytes.hasRemaining()) turn.store(Turn.HeldPartOut)
+        pieceLength = 0
+    }
+
+    /** The piece in flight was taken back before the lane looked: it is not sent, so the caller's buffer is as it was before the piece. */
+    private fun pieceKept(bytes: ReadBuffer) {
+        bytes.setLimit(pieceLast)
+        bytes.position(pieceFirst)
         pieceLength = 0
     }
 
@@ -377,29 +384,33 @@ class TunnelPipe(
                     if (left.isInfinite()) {
                         letGo.await()
                     } else if (!clock.within(left, { false }) { true.also { letGo.await() } }) {
-                        leaveMessage()
+                        leaveMessage(bytes)
                         answer = DeadlinePassed(0)
                     }
                 } catch (cancelled: CancellationException) {
-                    leaveMessage()
+                    leaveMessage(bytes)
                     throw cancelled
                 }
-                if (answer === Unit) {
-                    answer = pieceLetGo(bytes)
-                } else {
-                    pieceDone(bytes)
-                }
+                if (answer === Unit) answer = pieceLetGo(bytes)
             }
             if (answer is Failure) return Outcome.failed(answer)
         }
         return Outcome.Ok
     }
 
-    /** The write in the turn gives up: nothing of it stays behind that a later write, or our finish, could follow as if it were whole. */
-    private suspend fun leaveMessage() {
-        val tookBack = takeBack()
-        if (tookBack && turn.load() === Turn.Held) return
-        if (tookBack) ender.load().aborted() else cut()
+    /**
+     * The write in the turn gives up: nothing of it stays behind that a later write, or our finish, could follow as if it were whole. The
+     * caller has its buffer back: before the piece in flight when that was taken back, behind it when the lane has it.
+     */
+    private suspend fun leaveMessage(bytes: ReadBuffer) {
+        if (takeBack()) {
+            pieceKept(bytes)
+            if (turn.load() === Turn.Held) return
+            ender.load().aborted()
+        } else {
+            cut()
+            pieceDone(bytes)
+        }
         endWrites(LocalClose)
     }
 

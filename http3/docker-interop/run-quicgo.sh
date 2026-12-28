@@ -18,7 +18,7 @@ if [[ "${1:-}" == "stop" ]]; then
   exit 0
 fi
 
-docker build -t "$IMAGE" "$DIR/quicgo"
+"$(dirname "${BASH_SOURCE[0]}")/build-image.sh" "$IMAGE" "$DIR/quicgo"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 docker run -d --rm --name "$NAME" -p 4435:4435/udp -p 4436:4436/udp -p 4437:4437/tcp -p 4437:4437/udp \
   -e HTTP3_ADDR=0.0.0.0:4435 -e HTTP3_GOAWAY_ADDR=0.0.0.0:4436 -e HTTP3_BLACKHOLE_ADDR=0.0.0.0:4437 "$IMAGE" >/dev/null

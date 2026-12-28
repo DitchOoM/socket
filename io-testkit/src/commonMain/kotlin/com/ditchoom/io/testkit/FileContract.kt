@@ -35,12 +35,16 @@ import com.ditchoom.file.reader
 import com.ditchoom.file.replace
 import com.ditchoom.file.write
 import com.ditchoom.file.writer
+import com.ditchoom.io.ByteOut
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copy
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
+import com.ditchoom.io.testkit.contract.ByteInContract
+import com.ditchoom.io.testkit.contract.ByteOutContract
+import com.ditchoom.io.testkit.contract.mustSucceed
 import com.ditchoom.io.testkit.edge.MemoryKind
 import com.ditchoom.io.testkit.edge.PayloadKind
 import com.ditchoom.io.write
@@ -604,6 +608,32 @@ abstract class FileContract {
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
             assertEquals("alpha beta gamma", rig.contentOf("w"))
+        }
+
+    /** The three stream views of a file, by the rules of every other sink and source ([ByteOutContract], [ByteInContract]). */
+    @Test
+    @JupiterTest
+    fun theWriterTheAppenderAndTheReaderMoveEveryByteOnce() =
+        runTest {
+            val rig = rig()
+            val sinks =
+                listOf<suspend (FilePath, suspend (ByteOut) -> Unit) -> Outcome<Unit>>(
+                    { path, use -> rig.fs.write(path) { Outcome.ok(use(writer())) } },
+                    { path, use -> rig.fs.append(path) { Outcome.ok(use(appender())) } },
+                )
+            val rows =
+                listOf<suspend ByteOutContract.() -> String>({ everyWriteLeavesItsBufferAtItsLimit() }, { everyCopyMovesEachByteOnce() })
+            for ((sink, opened) in sinks.withIndex()) {
+                for ((row, write) in rows.withIndex()) {
+                    val name = "sink-$sink-$row"
+                    var sent = ""
+                    opened(rig.path(name)) { sent = ByteOutContract(it).write() }.mustSucceed()
+                    assertEquals(sent, rig.contentOf(name), name)
+                    rig.fs
+                        .read(rig.path(name)) { Outcome.ok(ByteInContract(reader()).whatABlockLeavesIsTheNextReads(sent)) }
+                        .mustSucceed()
+                }
+            }
         }
 
     @Test

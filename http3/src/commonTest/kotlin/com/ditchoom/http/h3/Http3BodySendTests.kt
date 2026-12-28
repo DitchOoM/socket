@@ -46,7 +46,8 @@ class Http3BodySendTests {
             val data = wire.frames().drop(1)
             assertEquals(listOf(16_384, 16_384, BODY - 32_768), data.map { it.payload.size }, "DATA frame sizes")
             assertEquals(List(BODY) { (it % 251).toByte() }, data.flatMap { it.payload }, "the body's bytes, in order")
-            assertEquals(0, body.position(), "the caller's body is not moved")
+            assertEquals(BODY, body.position(), "the caller's body is moved past what was sent")
+            assertEquals(BODY, body.limit(), "its limit is where it was")
             assertEquals(false, wire.finished, "a streamed body leaves the stream open")
         }
 

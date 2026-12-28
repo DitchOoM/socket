@@ -140,6 +140,7 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	public final fun theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished ()V
 	public final fun theReaderStreamsAFileThroughEveryByteInVerb ()V
 	public final fun theWriterAndTheAppenderTakeSendsInOrder ()V
+	public final fun theWriterTheAppenderAndTheReaderMoveEveryByteOnce ()V
 	public final fun truncateCutsAndExtendsWithZeros ()V
 	public final fun twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded ()V
 	public final fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes ()V
@@ -352,17 +353,21 @@ public abstract class com/ditchoom/io/testkit/contract/BidiStreamContract {
 	public final fun aFinishCancelledWhileItWaitsLeavesTheWriteAlone ()V
 	public final fun aWriteAfterACancelledOneNeverFollowsAPartOfIt ()V
 	public final fun aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt ()V
+	public final fun aWriteThatIsRefusedLeavesItsBufferAsItWas ()V
 	public final fun aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish ()V
 	public final fun afterTheEndEveryReadSaysSoAgain ()V
 	public final fun anEndAtOnceAfterACancelledWriteNeverEndsAPartOfAMessage ()V
 	public final fun anEndAtOnceUnderAWriteNeverEndsAPartOfAMessage ()V
 	public final fun closeWriteLetsThePeerReadEverythingThenFinish ()V
 	public final fun closeWriteTwiceIsHarmless ()V
+	public final fun everyCopyMovesEachByteOnce ()V
+	public final fun everyWriteLeavesItsBufferAtItsLimit ()V
 	protected fun getLongMessage-6dmygjs ()J
 	public final fun theCallersBufferIsBorrowedNotFreed ()V
 	public final fun theSideThatClosedItsWriteKeepsReading ()V
 	public final fun theSideThatWasClosedOnKeepsWriting ()V
 	public final fun twoLongWritesDoNotMixAndTheFinishComesAfterBoth ()V
+	public final fun whatAReadLeavesIsTheNextReads ()V
 	public final fun writesAfterCloseWriteFailWeFinished ()V
 }
 
@@ -386,6 +391,18 @@ public abstract class com/ditchoom/io/testkit/contract/BufferKindsContract {
 	public final fun everyPayloadOnHeapMemory ()V
 	public final fun everyPayloadOnNativeMemory ()V
 	public final fun thousandsOfWritesThatWaitedForThePeerAllArriveInOrder ()V
+}
+
+public final class com/ditchoom/io/testkit/contract/ByteInContract {
+	public fun <init> (Lcom/ditchoom/io/ByteIn;)V
+	public final fun whatABlockLeavesIsTheNextReads (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/testkit/contract/ByteOutContract {
+	public fun <init> (Lcom/ditchoom/io/ByteOut;)V
+	public final fun aWriteThatIsRefusedLeavesItsBufferAsItWas (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun everyCopyMovesEachByteOnce (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun everyWriteLeavesItsBufferAtItsLimit (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/io/testkit/contract/ContractFactory {
@@ -564,9 +581,11 @@ public abstract class com/ditchoom/io/testkit/contract/MessageStreamContract {
 	public final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt ()V
 	public final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt ()V
 	public final fun closeWriteFinishesTheChannelAfterEveryByte ()V
+	public final fun everyByteThatIsLentOrCopiedGoesOnceAndMovesItsBuffer ()V
 	public final fun resetOnTheStreamResetsTheChannelWithTheCode ()V
 	public final fun theBytesOfSeveralMessagesReadAsOneStream ()V
 	public final fun theSendingDirectionSaysItIsOverOnceHoweverItEnds ()V
+	public final fun whatAReadLeavesIsTheNextReads ()V
 }
 
 public final class com/ditchoom/io/testkit/contract/PairClose {

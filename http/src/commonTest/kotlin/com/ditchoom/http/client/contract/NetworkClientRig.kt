@@ -6,9 +6,11 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseHead
@@ -17,6 +19,8 @@ import com.ditchoom.http.Url
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.HttpClient
+import com.ditchoom.http.client.HttpContent
+import com.ditchoom.http.client.HttpRequest
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClientOn
@@ -32,10 +36,13 @@ import com.ditchoom.http.testkit.client.ResponseEnd
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.keptMemory
 import com.ditchoom.io.readEach
+import com.ditchoom.io.testkit.MemoryByteOut
+import com.ditchoom.io.testkit.contract.ByteOutContract
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.tcp.Reach
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
@@ -52,6 +59,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 /** Where a row's client and server meet: the test's network, or the platform's loopback. */
 internal sealed interface ScriptNet {
@@ -134,6 +143,25 @@ internal class NetworkClientRig(
             if (result is HttpResult.NotSent) error("not sent: ${result.why}")
             side.run(result, got.await(), buffersOut = 0)
         }
+    }
+
+    /** Sends what [write] writes as the content of a request; the server must have it as [write] says, every byte once. */
+    suspend fun sendingContent(write: suspend ByteOutContract.() -> String) {
+        // The same writes into memory say how long the content is, which HTTP/1.1 tells the server first.
+        val expected = ByteOutContract(MemoryByteOut()).write()
+        val got = CompletableDeferred<String>()
+        val sent = CompletableDeferred<Result<String>>()
+        withClient(CallScript(upload = expected, body = listOf("ok")), got) { http, url ->
+            val content =
+                HttpContent.streamed("text/plain", TransferTotal.Known(expected.length.bytes)) {
+                    sent.complete(runCatching { ByteOutContract(this).write() })
+                }
+            val answer = http.send(HttpRequest.of(Method.Post, url).withContent(content)) { }
+            assertEquals(expected, sent.await().getOrThrow())
+            assertIs<HttpResult.Success<Unit>>(answer)
+        }
+        assertEquals(expected.length, got.await().length, "bytes the server has")
+        assertEquals(expected, got.await())
     }
 
     /** What [read] makes of the body of the answer [script] says, where the app's block reads it. */

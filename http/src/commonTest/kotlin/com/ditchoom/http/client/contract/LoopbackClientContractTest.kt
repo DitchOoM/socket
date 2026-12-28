@@ -10,10 +10,13 @@ import kotlinx.coroutines.withContext
 
 /** The same rows over the platform's own sockets on loopback. */
 abstract class LoopbackClientContract(
-    version: HttpVersion,
+    private val version: HttpVersion,
 ) : NetworkClientContract(version) {
     override fun row(run: suspend HttpClientContract.() -> Unit) =
         runTest { withContext(Dispatchers.Default) { contract(ScriptNet.Loopback).run() } }
+
+    override fun bytes(run: suspend NetworkClientRig.() -> Unit) =
+        runTest { withContext(Dispatchers.Default) { NetworkClientRig(version, ScriptNet.Loopback).run() } }
 }
 
 class Http11LoopbackContractTest : LoopbackClientContract(HttpVersion.Http11)

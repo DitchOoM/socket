@@ -38,7 +38,6 @@ import com.ditchoom.http.h3.H3Code
 import com.ditchoom.http.h3.H3Fields
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
-import com.ditchoom.http.h3.Http3BodyWriter
 import com.ditchoom.http.h3.Http3DataPiece
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Frame
@@ -78,6 +77,7 @@ import com.ditchoom.http.h3.SectionToSend
 import com.ditchoom.http.h3.SettingsReceived
 import com.ditchoom.http.h3.StreamFrames
 import com.ditchoom.http.h3.StreamGiven
+import com.ditchoom.http.h3.UnmovedBodyWriter
 import com.ditchoom.http.h3.Waiting
 import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.abandonIfStalled
@@ -1057,7 +1057,7 @@ public class Http3Connection private constructor(
     public inner class Http3RequestBody internal constructor(
         private val stream: H3Stream,
     ) {
-        private val frames = Http3BodyWriter(stream)
+        private val frames = UnmovedBodyWriter(stream)
         private val content = AtomicReference<Content>(Content.Going)
 
         internal fun answered() = content.store(Content.Ended(End.WeReset(RawCode(Http3ErrorCode.NO_ERROR))))

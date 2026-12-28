@@ -94,6 +94,40 @@ abstract class MessageStreamContract<K, C : StreamCode>(
             assertSame(End.PeerFinished, read.end)
         }
 
+    /** The view is a [com.ditchoom.io.ByteOut] and a [com.ditchoom.io.ByteIn] as any other, though it cuts what it is lent into messages. */
+    @Test
+    @JupiterTest
+    fun everyByteThatIsLentOrCopiedGoesOnceAndMovesItsBuffer() =
+        runTest {
+            for (row in listOf<suspend ByteOutContract.() -> String>(
+                { everyWriteLeavesItsBufferAtItsLimit() },
+                { everyCopyMovesEachByteOnce() },
+            )) {
+                val pair = factory.create()
+                val stream = pair.left.asStream(pair.kind)
+                val reading = async { pair.right.asStream(pair.kind).readToEnd() }
+                val sent = ByteOutContract(stream).row()
+                stream.closeWrite().mustSucceed()
+                ByteOutContract(stream).aWriteThatIsRefusedLeavesItsBufferAsItWas()
+                assertEquals(sent, reading.await().text)
+            }
+        }
+
+    @Test
+    @JupiterTest
+    fun whatAReadLeavesIsTheNextReads() =
+        runTest {
+            val pair = factory.create()
+            val text = marked(MANY_READS, from = 0)
+            val reading = async { ByteInContract(pair.right.asStream(pair.kind)).whatABlockLeavesIsTheNextReads(text) }
+            pair.left
+                .asStream(pair.kind)
+                .write { writeText(text) }
+                .mustSucceed()
+            pair.left.closeWrite().mustSucceed()
+            reading.await()
+        }
+
     /** A codec write returns once its bytes are owed, not sent: the end that follows must leave after them. */
     @Test
     @JupiterTest
@@ -168,4 +202,8 @@ abstract class MessageStreamContract<K, C : StreamCode>(
                 assertEquals(2, told, "$how: who asks later is told at once")
             }
         }
+
+    private companion object {
+        const val MANY_READS = 10_000
+    }
 }

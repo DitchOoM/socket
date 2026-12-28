@@ -16,6 +16,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,7 +34,9 @@ import kotlin.test.assertTrue
  * - the two directions end independently, and bytes arrive in the order they were written;
  * - a clean end follows whole messages only, whichever coroutine wrote them, and whether their writes returned, were cancelled or ran out of
  *   time, or its carrier was closed under them ([WholeMessages]);
- * - the caller's buffer is borrowed: its cursor moves past what was sent and it is still the caller's.
+ * - the caller's buffer is borrowed: its cursor moves past what was sent and it is still the caller's; every byte that is lent, copied or
+ *   passed on goes once ([ByteOutContract]);
+ * - what a read leaves is the next one's ([ByteInContract]).
  *
  * Runs under JUnit 4 and JUnit 5 alike, as the other contract kits.
  */
@@ -160,6 +163,47 @@ abstract class BidiStreamContract(
             assertEquals("hello", pair.right.readToEnd().text)
         }
 
+    @Test
+    @JupiterTest
+    fun everyWriteLeavesItsBufferAtItsLimit() = arrives { everyWriteLeavesItsBufferAtItsLimit() }
+
+    @Test
+    @JupiterTest
+    fun everyCopyMovesEachByteOnce() = arrives { everyCopyMovesEachByteOnce() }
+
+    /** What [send] says it sent is what the peer reads. */
+    private fun arrives(send: suspend ByteOutContract.() -> String) =
+        runContractTest(factory) {
+            val pair = factory.create()
+            val reading = async { pair.right.readToEnd() }
+            val sent = ByteOutContract(pair.left).send()
+            pair.left.closeWrite().mustSucceed()
+            val read = reading.await()
+            assertEquals(sent.length, read.text.length, "bytes that arrived")
+            assertEquals(sent, read.text)
+        }
+
+    @Test
+    @JupiterTest
+    fun aWriteThatIsRefusedLeavesItsBufferAsItWas() =
+        runContractTest(factory) {
+            val pair = factory.create()
+            pair.left.closeWrite().mustSucceed()
+            ByteOutContract(pair.left).aWriteThatIsRefusedLeavesItsBufferAsItWas()
+        }
+
+    @Test
+    @JupiterTest
+    fun whatAReadLeavesIsTheNextReads() =
+        runContractTest(factory) {
+            val pair = factory.create()
+            val text = marked(MANY_READS, from = 0)
+            val reading = async { ByteInContract(pair.right).whatABlockLeavesIsTheNextReads(text) }
+            for (piece in text.chunked(PIECE)) pair.left.write { writeText(piece) }.mustSucceed()
+            pair.left.closeWrite().mustSucceed()
+            reading.await()
+        }
+
     /** How many bytes one write of the whole-message cases has: more than the carrier holds with no reader, so that write waits part way. */
     protected open val longMessage: ByteCount get() = LONG_MESSAGE
 
@@ -245,4 +289,9 @@ abstract class BidiStreamContract(
                 }
             }
         }
+
+    private companion object {
+        const val MANY_READS = 30_000
+        const val PIECE = 4_321
+    }
 }

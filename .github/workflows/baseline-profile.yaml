@@ -230,6 +230,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/actions
+            .github/scripts/jdk-source.sh
             .github/scripts/await-artifact.sh
             .github/scripts/artifact-download-retry.sh
             scripts/BaselineProfileApply.java

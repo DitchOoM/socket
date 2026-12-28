@@ -61,8 +61,8 @@ internal class Http3ServerResponse(
     }
 
     /**
-     * Send [chunk]'s remaining bytes as response-body DATA frames. Call [sendHeaders] first. [chunk] is read in place
-     * and never moved; it stays the caller's.
+     * Send [chunk]'s remaining bytes as response-body DATA frames. Call [sendHeaders] first. [chunk] is read in place and
+     * stays the caller's; its position moves past the frames that went.
      */
     suspend fun writeBody(chunk: ReadBuffer) {
         mayWrite()
@@ -157,6 +157,12 @@ internal class Http3ServerResponse(
     inline fun answeredOr(open: () -> Responded): Responded {
         val prior = answer
         return if (prior is Answer.Done) Responded.AlreadyAnswered(prior.responded) else open()
+    }
+
+    /** Runs [then] with how the response came out, when it is over. */
+    inline fun ifOver(then: (Responded) -> Unit) {
+        val prior = answer
+        if (prior is Answer.Done) then(prior.responded)
     }
 
     // Runs [write], the writes of an answer; one that fails because the QUIC stream or connection ended is the answer's typed end.

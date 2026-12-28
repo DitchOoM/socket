@@ -1,0 +1,37 @@
+# Every production source file that gives a link its sends (a `scopedSends`, a WriteRoute, or a ScopedSends of its own), and the test that
+# holds it to the contract of every byte sink: a write that went leaves its buffer at the limit, and `copy` moves every byte once
+# (com.ditchoom.io.testkit.contract.ByteOutContract). Checked by scripts/ByteOutContractCheck.java: a new file is not on the list, and is
+# added with its test.
+#
+# <source file> | <test file> | <a name in it: the contract, or a suite that runs it>
+file/src/commonMain/kotlin/com/ditchoom/file/FileWriter.kt | file/src/commonTest/kotlin/com/ditchoom/file/FakeFileSystemContractTests.kt | FileContract
+http-core/src/commonMain/kotlin/com/ditchoom/http/server/ContentClip.kt | http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerContractTest.kt | whatIsDroppedOfAnAnswerToAHeadRequestWasTaken
+http-tunnel/src/commonMain/kotlin/com/ditchoom/http/tunnel/Http2Tunnels.kt | http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/TunnelContractTests.kt | TunnelContract
+http-tunnel/src/commonMain/kotlin/com/ditchoom/http/tunnel/PipeStream.kt | http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/TunnelContractTests.kt | TunnelContract
+http-tunnel/src/commonMain/kotlin/com/ditchoom/http/tunnel/ServerTunnels.kt | http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/TunnelContractTests.kt | TunnelContract
+http/src/commonMain/kotlin/com/ditchoom/http/client/RequestBody.kt | http/src/commonTest/kotlin/com/ditchoom/http/client/contract/NetworkClientContractTest.kt | everyCopyIntoARequestsContentMovesEachByteOnce
+http/src/commonMain/kotlin/com/ditchoom/http/h2/client/Http2Streams.kt | http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerContractTest.kt | theContentOfARequestTakesEveryByteOnce
+http/src/commonMain/kotlin/com/ditchoom/http/h2/server/ServerLane.kt | http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerContractTest.kt | everyCopyIntoTheAnswerMovesEachByteOnce
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerExchange.kt | http3/src/jvmTest/kotlin/com/ditchoom/http/h3/Http3ServerContractTest.kt | everyCopyIntoTheAnswerMovesEachByteOnce
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStreams.kt | webtransport-testkit/src/engineTest/kotlin/com/ditchoom/webtransport/testkit/Http3WebTransportContractTests.kt | WebTransportBidiStreamContract
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/MemoryByteStreams.kt | io-testkit/src/commonTest/kotlin/com/ditchoom/io/testkit/MemoryByteOutContractTests.kt | ByteOutContract
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/MemoryStreams.kt | io-testkit/src/commonTest/kotlin/com/ditchoom/io/testkit/MemoryStreamContractTests.kt | BidiStreamContract
+io/src/commonMain/kotlin/com/ditchoom/io/ChunkedSends.kt | io/src/commonTest/kotlin/com/ditchoom/io/WriteMovesThePositionTest.kt | ChunkedSends
+io/src/commonMain/kotlin/com/ditchoom/io/OutcomeWrites.kt | io-testkit/src/commonTest/kotlin/com/ditchoom/io/testkit/MemoryByteOutContractTests.kt | ByteOutContract
+io/src/commonMain/kotlin/com/ditchoom/io/message/MessageChannel.kt | io-testkit/src/commonTest/kotlin/com/ditchoom/io/testkit/MemoryMessageContractTests.kt | MessageStreamContract
+io/src/commonMain/kotlin/com/ditchoom/io/pipe/TunnelSends.kt | http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/TunnelContractTests.kt | TunnelContract
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/CoreSendStream.kt | quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/QuicStreamContractTests.kt | BidiStreamContract
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicSends.kt | quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/QuicStreamContractTests.kt | BidiStreamContract
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicStream.kt | quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/QuicStreamContractTests.kt | BidiStreamContract
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWSocketWrapper.kt | tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpBidiStreamContractTests.kt | TcpBidiStreamContract
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/SeatTcpConnection.kt | tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TcpTlsBidiStreamContractTests.kt | TcpBidiStreamContract
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt | testkit/src/commonTest/kotlin/com/ditchoom/testkit/FakeTcpConnectionBytesTests.kt | ByteOutContract
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/OrderedWrites.kt | tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpBidiStreamContractTests.kt | TcpBidiStreamContract
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConnection.kt | tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpBidiStreamContractTests.kt | TcpBidiStreamContract
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt | tcp/src/jsTest/kotlin/com/ditchoom/tcp/TcpTlsBidiStreamContractTests.kt | TcpBidiStreamContract
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/EpollTcpConnection.kt | tcp/src/linuxTest/kotlin/com/ditchoom/tcp/TcpTlsBidiStreamContractTests.kt | TcpBidiStreamContract
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxSocketWrapper.kt | tcp/src/linuxTest/kotlin/com/ditchoom/tcp/RingContractTests.kt | TcpBidiStreamContract
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpConnection.kt | tcp/src/linuxTest/kotlin/com/ditchoom/tcp/RingContractTests.kt | TcpBidiStreamContract
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/FakeTcpConnection.kt | testkit/src/commonTest/kotlin/com/ditchoom/testkit/FakeTcpConnectionBytesTests.kt | ByteOutContract
+webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserStreams.kt | webtransport/src/browserSmoke/kotlin/com/ditchoom/webtransport/BrowserStreamBytesTests.kt | ByteOutContract
+webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportStreams.kt | webtransport-testkit/src/engineTest/kotlin/com/ditchoom/webtransport/testkit/Http3WebTransportContractTests.kt | WebTransportBidiStreamContract

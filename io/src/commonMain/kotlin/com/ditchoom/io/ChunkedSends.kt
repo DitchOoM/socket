@@ -30,6 +30,10 @@ import kotlin.time.Duration
  * What the route throws means a [Failure] for the link by [failures]; a transport counts what it hands over by overriding
  * [counted].
  *
+ * That the caller's buffer is behind its last byte once a write went ([ByteOut.write]) is kept here, for every route and every way through
+ * it ([gone]): a route may read what it is lent in place. How far a write got that failed or was cancelled only the route knows, and it says
+ * so ([WriteRoute]).
+ *
  * Every override here is final: an open override of a suspend member spills `this` into its continuation, which measured
  * +16 B a round trip on the JVM against the same code in a final class.
  */
@@ -117,11 +121,17 @@ open class ChunkedSends(
                 val owed = bytes.remaining().toLong()
                 val answer = route.now(bytes)
                 if (answer !== NotNow && answer !is Throwable) counted(owed)
+                if (answer === Unit) gone(bytes)
                 settled(answer)
             }
             else -> {
                 val owed = bytes.remaining().toLong()
-                route.atOnce(bytes).also { if (it === Unit) counted(owed) }
+                val answer = route.atOnce(bytes)
+                if (answer === Unit) {
+                    counted(owed)
+                    gone(bytes)
+                }
+                answer
             }
         }
 
@@ -138,7 +148,7 @@ open class ChunkedSends(
                 counted(bytes)
                 route.write(bytes, policy.toDuration())
             }
-            Unit
+            gone(bytes)
         } catch (e: Exception) {
             failures.failure(e)
         }
@@ -188,7 +198,7 @@ open class ChunkedSends(
         return when (buffers.size) {
             0 -> Unit
             1 -> sendNow(buffers[0], Deadline.UntilClosed)
-            else -> groupNow(Deadline.UntilClosed, { buffers }, { portion.size.toLong() })
+            else -> groupNow(Deadline.UntilClosed, { buffers }, { portion.size.toLong() }).also { if (it === Unit) gone(buffers) }
         }
     }
 
@@ -206,7 +216,8 @@ open class ChunkedSends(
                 val buffers = portion.segments
                 if (buffers.size == 1) route.write(buffers[0], Duration.INFINITE) else route.writeGroup(buffers, Duration.INFINITE)
             }
-            Unit
+            // Read from the portion again: a local kept across the waits above would be one more field in the frame of each.
+            gone(portion.segments)
         } catch (e: Exception) {
             failures.failure(e)
         }
@@ -277,6 +288,15 @@ open class ChunkedSends(
 
     /** [count] bytes are handed to the link, once each however the write went: a transport counts them for its observer. */
     protected open fun counted(count: Long) {}
+
+    /** All of [bytes] went: its position is behind the last one, whether or not the route moved it. */
+    private fun gone(bytes: ReadBuffer) {
+        if (bytes.hasRemaining()) bytes.position(bytes.limit())
+    }
+
+    private fun gone(buffers: List<ReadBuffer>) {
+        for (at in buffers.indices) gone(buffers[at])
+    }
 
     private fun settled(answer: Any): Any =
         when (answer) {

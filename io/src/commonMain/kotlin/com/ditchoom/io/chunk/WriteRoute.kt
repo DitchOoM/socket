@@ -4,7 +4,14 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
 import kotlin.time.Duration
 
-/** How a link's scoped sends reach it: every call's bytes whole, from any number of callers. */
+/**
+ * How a link's scoped sends reach it: every call's bytes whole, from any number of callers.
+ *
+ * **The position of what is lent.** A write that went need not move it: the caller of the route ([com.ditchoom.io.ChunkedSends]) puts it at
+ * the limit, for every route. A write that throws or answers a [Throwable] leaves it where the bytes the link did not take begin, or before
+ * that place, never behind it, so that no byte in front of the position is unsent; a link that took none leaves it where it was. The limit
+ * and the bytes themselves are as they were, whatever the answer.
+ */
 @InternalIoApi
 interface WriteRoute {
     /**

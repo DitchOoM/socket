@@ -27,3 +27,6 @@ jobs:
       # A job skipped without anybody noticing leaves the run green: an alpha dry run ended so with nothing to publish.
       - name: No job is skipped silently with one before it
         run: python3 -I .github/scripts/job-skips.py .
+      # A job that checks out a list of files has every script that its steps and local actions run.
+      - name: Partial checkouts bring what their jobs run
+        run: python3 -I .github/scripts/sparse-checkouts.py .

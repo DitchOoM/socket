@@ -3,6 +3,7 @@
 package com.ditchoom.http.testkit.server
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.WriteBuffer
@@ -13,7 +14,13 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.file.path.FilePath
+import com.ditchoom.file.read
+import com.ditchoom.file.reader
+import com.ditchoom.file.write
+import com.ditchoom.file.writer
 import com.ditchoom.http.FieldList
+import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
@@ -24,10 +31,17 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.StatusNotAllowedHere
 import com.ditchoom.http.server.ServerExchange
 import com.ditchoom.http.server.ServerResponseBody
+import com.ditchoom.io.ByteIn
+import com.ditchoom.io.copy
 import com.ditchoom.io.readEach
+import com.ditchoom.io.testkit.FakeFileSystem
+import com.ditchoom.io.testkit.MemoryByteIn
+import com.ditchoom.io.testkit.contract.ByteInContract
+import com.ditchoom.io.testkit.contract.ByteOutContract
 import com.ditchoom.io.testkit.contract.MessageShape
 import com.ditchoom.io.testkit.contract.writeMessage
 import com.ditchoom.io.write
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
@@ -394,6 +408,183 @@ public class HttpServerContract(
         }
     }
 
+    /** The content of an answer is a [com.ditchoom.io.ByteOut] as any other: [ByteOutContract]'s writes, each taken whole and heard once. */
+    public suspend fun everyWriteIntoTheAnswerLeavesItsBufferAtItsLimit() =
+        heardAsSent(Written(Method.Get, 200) { ByteOutContract(this).everyWriteLeavesItsBufferAtItsLimit() })
+
+    /** [ByteOutContract]'s copies into the content of an answer. */
+    public suspend fun everyCopyIntoTheAnswerMovesEachByteOnce() =
+        heardAsSent(Written(Method.Get, 200) { ByteOutContract(this).everyCopyMovesEachByteOnce() })
+
+    /** HEAD: what is dropped was taken all the same, so a handler that reads the position of its buffer runs as it would for GET. */
+    public suspend fun whatIsDroppedOfAnAnswerToAHeadRequestWasTaken() =
+        heardAsSent(
+            Written(Method.Head, 200) { ByteOutContract(this).everyWriteLeavesItsBufferAtItsLimit().let { "" } },
+            Written(Method.Head, 200) { ByteOutContract(this).everyCopyMovesEachByteOnce().let { "" } },
+        )
+
+    /** 204, and an answer whose content was ended: a write is refused, never thrown at, and its buffer is as it was. */
+    public suspend fun aWriteTheAnswerRefusesLeavesItsBufferAsItWas() {
+        val refused: suspend ServerResponseBody.() -> String = {
+            ByteOutContract(this).aWriteThatIsRefusedLeavesItsBufferAsItWas()
+            ""
+        }
+        heardAsSent(
+            Written(Method.Get, 204, refused),
+            Written(Method.Get, 200) {
+                closeWrite().value()
+                assertEquals<Failure>(End.WeFinished, write { writeText("late") }.failure(), "a write after our end")
+                refused()
+            },
+        )
+    }
+
+    /** One exchange: [write] makes the streamed answer and says what it sent. */
+    private class Written(
+        val method: Method,
+        val status: Int,
+        val write: suspend ServerResponseBody.() -> String,
+    )
+
+    /** Each of [exchanges] on one connection: the client hears what its handler sent, all of it, once. */
+    private suspend fun heardAsSent(vararg exchanges: Written) {
+        val asked = exchanges.iterator()
+        val written = Channel<Result<String>>(Channel.UNLIMITED)
+        serving({
+            val exchange = asked.next()
+            respond(head(exchange.status)) { written.send(runCatching { exchange.write(this) }) }
+        }) {
+            for (exchange in exchanges) {
+                val heard = call(exchange.method, "/written")
+                // First what the handler found: a cut the client heard is only what came of it.
+                val sent = written.receive().getOrThrow()
+                assertEquals(sent.length, heard.answer().body.length, "bytes heard")
+                assertEquals(sent, heard.answer().body)
+            }
+        }
+    }
+
+    /** The content of a request is a [com.ditchoom.io.ByteIn] as any other: what one read leaves of it is the next one's ([ByteInContract]). */
+    public suspend fun whatAReadOfTheRequestLeavesIsTheNextReads() {
+        val payload = numbered(ECHOED)
+        val read = CompletableDeferred<Result<Unit>>()
+        serving({
+            read.complete(runCatching { ByteInContract(request.body).whatABlockLeavesIsTheNextReads(payload) })
+            respond(head())
+        }) { call(Method.Post, "/parts", payload) }
+        read.await().getOrThrow()
+    }
+
+    /** One exchange whose streamed answer [write] makes: what it says it sent, and what the client heard. */
+    private suspend fun answering(
+        method: Method,
+        status: Int,
+        write: suspend ServerResponseBody.() -> String,
+    ): Pair<String, Heard.Answer> {
+        val written = CompletableDeferred<Result<String>>()
+        val heard = serving({ respond(head(status)) { written.complete(runCatching { write() }) } }) { call(method, "/written") }
+        // First what the handler found: a cut the client heard is only what came of it.
+        return written.await().getOrThrow() to heard.answer()
+    }
+
+    /**
+     * A copy into the answer ([copy]) sends every byte of its source once and counts it once, whatever the source hands over at a time
+     * (nothing, one chunk, several, a file's reads) and whether or not the head declares a length: a body that leaves the position of the
+     * buffer it was lent where it was would be lent the same bytes again.
+     */
+    public suspend fun aCopyIntoTheAnswerSendsEveryByteOnce() {
+        val rows = CopySource.entries.flatMap { listOf(it to false, it to true) }
+        val asked = rows.iterator()
+        val copied = Channel<Outcome<ByteCount>>(Channel.UNLIMITED)
+        val responded = Channel<Responded>(Channel.UNLIMITED)
+        serving({
+            val (source, lengthDeclared) = asked.next()
+            val head = if (lengthDeclared) headOfLength(source.text.length) else head()
+            respond(head) { copied.send(source.reading { copy(it, this@respond) }) }.also { responded.send(it) }
+        }) {
+            for ((source, lengthDeclared) in rows) {
+                val row = "$source, length declared: $lengthDeclared"
+                val heard = call(Method.Get, "/copy").answer()
+                assertEquals(source.text.length, heard.body.length, "$row: bytes heard")
+                assertEquals(source.text, heard.body, row)
+                assertEquals(
+                    source.text.length
+                        .toLong(),
+                    copied.receive().value().inWholeBytes,
+                    "$row: what the copy counted",
+                )
+            }
+        }
+        for ((source, _) in rows) {
+            assertEquals(
+                source.text.length
+                    .toLong(),
+                assertIs<Responded.Sent>(responded.receive()).bytes.inWholeBytes,
+                "$source: what was sent",
+            )
+        }
+    }
+
+    /** The same from the request's own content, as an echo does. */
+    public suspend fun aCopyOfTheRequestIntoTheAnswerEchoesItOnce() {
+        val payload = numbered(ECHOED)
+        val copied = CompletableDeferred<Outcome<ByteCount>>()
+        serving({
+            val from = request.body
+            respond(head()) { copied.complete(copy(from, this)) }
+        }) {
+            val heard = call(Method.Post, "/copy", payload).answer()
+            assertEquals(payload.length, heard.body.length, "bytes heard")
+            assertEquals(payload, heard.body)
+        }
+        assertEquals(payload.length.toLong(), copied.await().value().inWholeBytes)
+    }
+
+    /** HEAD: the copy runs to its source's end, as it would for GET, and nothing of it is sent. */
+    public suspend fun aCopyIntoTheAnswerToAHeadRequestRunsToItsEnd() {
+        val copied = CompletableDeferred<Outcome<ByteCount>>()
+        serving({ respond(head()) { copied.complete(CopySource.Chunks.reading { copy(it, this@respond) }) } }) {
+            assertEquals("", call(Method.Head, "/copy").answer().body)
+        }
+        assertEquals(
+            CopySource.Chunks.text.length
+                .toLong(),
+            copied.await().value().inWholeBytes,
+        )
+    }
+
+    private fun headOfLength(length: Int): ResponseHead {
+        val fields = FieldList(rig.memory)
+        fields.add(FieldNames.ContentLength, length.toString())
+        return ResponseHead(Status(200), rig.version, fields)
+    }
+
+    /** Where a copy's bytes come from. */
+    private enum class CopySource(
+        vararg val chunks: String,
+    ) {
+        Nothing,
+        OneChunk(numbered(39_421)),
+        Chunks("a", numbered(20_000), "", numbered(5)),
+        File(numbered(150_000)),
+        ;
+
+        val text: String = chunks.joinToString("")
+
+        suspend fun reading(use: suspend (ByteIn) -> Outcome<ByteCount>): Outcome<ByteCount> {
+            if (this == File) {
+                val path = FilePath.of("/copied").fold({ it }, { fail("not a path: $it") })
+                val files = FakeFileSystem().system
+                files.write(path) { writer().write { writeText(text) } }.fold({ }, { fail("the file was not written: $it") })
+                return files.read(path) { use(reader()) }
+            }
+            val source = MemoryByteIn()
+            for (chunk in chunks) source.sends(chunk)
+            source.finish()
+            return use(source)
+        }
+    }
+
     /**
      * A streamed answer's end vouches for all of it ([com.ditchoom.io.SendStream.closeWrite]): the finish one coroutine asks for while another
      * one's long write still waits comes after the whole write.
@@ -480,5 +671,15 @@ public class HttpServerContract(
     private companion object {
         /** More than the windows a stream begins with, so its write waits part way. */
         const val LONG = 1024 * 1024
+
+        /** More than one read of a request's content lends. */
+        const val ECHOED = 100_000
+
+        /** [length] characters that say where they are, so a part that is missing, doubled or moved is seen. */
+        fun numbered(length: Int): String =
+            buildString(length + 8) {
+                while (this.length < length) append(this.length).append(' ')
+                setLength(length)
+            }
     }
 }

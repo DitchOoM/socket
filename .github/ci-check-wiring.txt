@@ -10,6 +10,7 @@ Public classes without a generated copy (NoDataCopyCheck) | source-checks.yaml |
 One public top-level name in one module (OnePublicNameCheck) | source-checks.yaml | source-checks | OnePublicNameCheck
 No String names a file in a public API (PathTypesCheck) | source-checks.yaml | source-checks | PathTypesCheck
 Nothing under @EngineApi shows an internal type (EngineApiCheck) | source-checks.yaml | source-checks | EngineApiCheck
+Every byte sink runs its contract (ByteOutContractCheck) | source-checks.yaml | source-checks | ByteOutContractCheck
 Seven defaults (CoreDefaultsCheck, all rules) | source-checks.yaml | source-checks | scripts/CoreDefaultsCheck.java --rules=all
 Self-tests of the Java checks (--selftest) | source-checks.yaml | source-checks | --selftest
 Seven defaults again, beside the build | build-linux.yaml | checks-tests | scripts/CoreDefaultsCheck.java --rules=all
