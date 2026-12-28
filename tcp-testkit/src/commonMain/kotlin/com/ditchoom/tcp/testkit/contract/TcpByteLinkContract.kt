@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.use
@@ -120,7 +121,8 @@ abstract class TcpByteLinkContract(
             withContext(elsewhere()) {
                 val writes = LentWrites(rig.link, copies)
                 BufferFactory.Default.allocate(PIECE).use { piece ->
-                    piece.position(piece.limit())
+                    // The peer reads it as text, and new memory holds anything where it is not the JVM's.
+                    piece.fill('a'.code.toByte())
                     piece.resetForRead()
                     repeat(ROUNDS) { writes.writeAll(List(PIECES) { piece.slice(0, piece.limit(), piece.byteOrder) }, told.next()) }
                 }
@@ -189,17 +191,22 @@ abstract class TcpByteLinkContract(
 
     private suspend fun readUntilFinished(link: ByteLink): String {
         val text = StringBuilder()
-        while (true) {
-            val into = BufferFactory.Default.allocate(READ)
-            val reads = Told()
-            link.read(into, reads)
-            when (val said = reads.end) {
-                is Told.Said.Bytes -> {
-                    into.resetForRead()
-                    text.append(into.readText(said.count))
+        val into = BufferFactory.Default.allocate(READ)
+        try {
+            while (true) {
+                into.resetForWrite()
+                val reads = Told()
+                link.read(into, reads)
+                when (val said = reads.end) {
+                    is Told.Said.Bytes -> {
+                        into.resetForRead()
+                        text.append(into.readText(said.count))
+                    }
+                    Told.Said.Finished, is Told.Said.Ended -> return text.toString()
                 }
-                Told.Said.Finished, is Told.Said.Ended -> return text.toString()
             }
+        } finally {
+            into.freeIfNeeded()
         }
     }
 

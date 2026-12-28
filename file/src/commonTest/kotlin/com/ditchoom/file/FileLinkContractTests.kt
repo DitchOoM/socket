@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.buffer.use
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.Extent
@@ -39,10 +40,11 @@ class FileLinkContractTests : ByteLinkContract() {
                 val size = file.size().fold({ it }, { error("$it") })
                 val rest = FilePosition.endOf(size) - written
                 if (rest.inWholeBytes == 0L) return ""
-                val into = BufferFactory.Default.allocate(rest.toIntOrThrow().bytes)
-                file.read(written, into).fold({ }, { error("$it") })
-                into.resetForRead()
-                return into.readText(into.remaining())
+                return BufferFactory.Default.allocate(rest.toIntOrThrow().bytes).use { into ->
+                    file.read(written, into).fold({ }, { error("$it") })
+                    into.resetForRead()
+                    into.readText(into.remaining())
+                }
             }
         }
     }

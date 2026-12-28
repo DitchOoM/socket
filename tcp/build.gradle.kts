@@ -355,6 +355,7 @@ kotlin {
                     "IPv6SocketTests",
                     // Binds a loopback TCP listener and dials it: the byte-link rules over a real socket.
                     "TcpByteLinkContractTests",
+                    "TlsByteLinkContractTests",
                     // Sends one large buffer over loopback TCP and TLS to a peer that does not read at first.
                     "TcpUploadMovesTests",
                     "TlsUploadMovesTests",

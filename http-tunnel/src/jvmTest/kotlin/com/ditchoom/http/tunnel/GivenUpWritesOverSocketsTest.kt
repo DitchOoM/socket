@@ -32,6 +32,7 @@ import com.ditchoom.http.h2.server.bindHttp2
 import com.ditchoom.io.ByteOut
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.tcp.ClientTls
@@ -53,7 +54,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.io.SequenceInputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -105,7 +108,7 @@ class GivenUpWritesOverSocketsTest {
 
     private fun answers(wire: Wire) =
         runBlocking(Dispatchers.Default) {
-            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.leaked())
             val gaveUp = AtomicInteger()
             val all = CompletableDeferred<Unit>()
             val security =
@@ -172,9 +175,14 @@ class GivenUpWritesOverSocketsTest {
             coroutineScope {
                 val request = TunnelRequest.Upgrade(Authority("a"), RequestTarget("/"), ProtocolName.WebSocket)
                 val open = List(STREAMS) { assertIs<TunnelOpen.Opened>(tunnels.open(request)).stream }
-                val peer = answering.await()
-                open.map { async { writesUntilOneGivesUp(it) } }.awaitAll()
-                assertOnlyWhatWasWritten(peer.getInputStream())
+                try {
+                    val peer = answering.await()
+                    open.map { async { writesUntilOneGivesUp(it) } }.awaitAll()
+                    assertOnlyWhatWasWritten(peer.getInputStream())
+                } finally {
+                    // Each holds the head of its answer until it is let go of, also when its connection is over.
+                    for (tunnel in open) tunnel.abort()
+                }
             }
         }
 
@@ -184,8 +192,10 @@ class GivenUpWritesOverSocketsTest {
             val origin = if (wire == Wire.Plain) "http" else "https"
             val http = owner.httpClient(HttpSettings.Default.withTls(TlsConfig.Insecure).withVersions(Versions.Only(HttpVersion.Http11)))
             val content = HttpContent.streamed("text/plain", TransferTotal.Unknown) { writesUntilOneGivesUp(this) }
+            // The write that gave up ends this connection with a reset, and Windows drops what its peer had not read by then: some is read before.
+            val before = async(Dispatchers.IO) { accepted.await().getInputStream().readNBytes(READ_BEFORE) }
             http.send(HttpRequest.of(Method.Post, "$origin://127.0.0.1:$port/").withContent(content)) { }.let { }
-            assertOnlyWhatWasWritten(accepted.await().getInputStream())
+            assertOnlyWhatWasWritten(SequenceInputStream(ByteArrayInputStream(before.await()), accepted.await().getInputStream()))
         }
 
     private fun withListener(
@@ -193,7 +203,7 @@ class GivenUpWritesOverSocketsTest {
         protocol: String,
         test: suspend CoroutineScope.(ConnectionScope, Int, CompletableDeferred<Socket>) -> Unit,
     ) = runBlocking(Dispatchers.Default) {
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.leaked())
         ServerSocket().use { listener ->
             // What an accepted socket has for its peer's bytes is set before it listens.
             listener.receiveBufferSize = PEERS_ROOM
@@ -218,7 +228,7 @@ class GivenUpWritesOverSocketsTest {
         wire: Wire,
     ) = TcpConnection.transport(
         Dial("127.0.0.1", port),
-        TransportConfig.Default,
+        TransportConfig.Default.leaked(),
         if (wire == Wire.Plain) ClientTls.Plaintext else TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol("h2"))),
     )
 
@@ -318,6 +328,9 @@ class GivenUpWritesOverSocketsTest {
         const val PIECE = 16 * 1024
         const val PEERS_ROOM = 16 * 1024
         const val A_FEW = 32
+
+        /** More than the head of a request, and less than the peer's side has room for. */
+        const val READ_BEFORE = 4 * 1024
         const val QUIET_MS = 5_000
         val BOUND = 500.milliseconds
         const val WRITTEN = 'a'.code.toByte()

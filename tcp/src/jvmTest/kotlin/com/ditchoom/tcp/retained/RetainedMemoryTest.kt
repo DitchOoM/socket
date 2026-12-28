@@ -304,7 +304,10 @@ class RetainedMemoryTest {
         if (parkedRead) runCatching { readString(deadline = 30.minutes) } else kotlinx.coroutines.awaitCancellation()
     }
 
-    /** Each connection the peer opens is [serves]'s: it answers the peer's byte with one, and holds the connection. */
+    /**
+     * Each connection the peer opens is [serves]'s: it answers the peer's byte with one, and holds the connection. It is the listener's own
+     * handler: one around it is an object of this test's for every connection, which the gates would count.
+     */
     private fun serverCase(
         case: Case,
         tls: Boolean = false,
@@ -325,7 +328,7 @@ class RetainedMemoryTest {
                 }
         val serving =
             scope.launch {
-                server.serve { serves() }
+                server.serve(handler = serves)
             }
         Peer(*(listOf("dial", server.port.toString()) + if (tls) listOf("tls") else emptyList()).toTypedArray()).use { peer ->
             check(peer.line() == "READY")

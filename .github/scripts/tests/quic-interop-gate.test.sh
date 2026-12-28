@@ -548,7 +548,7 @@ check_kind "a ClientHello we answered is not the signature" "$opening" our-serve
 check_kind "a server that closed with an error is not the signature" "$opening" our-server "{\"connections\":[${opened/\"code\":0/\"code\":296}],$cut38737}" NotMatched
 check_kind "an opening packet the qlog recorded is not the signature" "$opening" our-server "{\"connections\":[${opened/\"rx_initial_unlogged\":1/\"rx_initial_unlogged\":0}],$cut38737}" NotMatched
 check_kind "too little loss is not the signature" "$opening" our-server "{\"connections\":[$opened],${cut38737/\"delivered\":3/\"delivered\":5}}" NotMatched
-expect "quiche handshakeloss expects the opening-packet signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server"]["quiche"]["handshakeloss"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-client-hello-never-completed', 'peer-client-hello-only-in-its-opening-packet', 'peer-handshake-packets-never-arrived', 'peer-move-never-reached-us', 'peer-packets-lost-while-we-probed-on-time']"
+expect "quiche handshakeloss expects the opening-packet signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server"]["quiche"]["handshakeloss"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-client-hello-never-completed', 'peer-client-hello-only-in-its-opening-packet', 'peer-client-was-closing-when-the-runner-stopped', 'peer-handshake-packets-never-arrived', 'peer-move-never-reached-us', 'peer-packets-lost-while-we-probed-on-time']"
 nochallenge='{"kind":"peer-server-did-not-challenge-new-path-first"}'
 check_kind "the server's first packet on a new path had no challenge" "$nochallenge" our-client "{\"connections\":[$(hconn a)],\"exits\":{\"client\":0},\"runner\":{\"server_first_packets_without_path_challenge\":2}}" Matched
 check_kind "a client that failed is not the signature" "$nochallenge" our-client "{\"connections\":[$(hconn a)],\"exits\":{\"client\":1},\"runner\":{\"server_first_packets_without_path_challenge\":2}}" NotMatched
@@ -1513,6 +1513,23 @@ signature_cell "a client that sent no close was not closing" "$closing" quiche h
 signature_cell "an earlier client connection still open is a regression" "$closing" quiche handshakecorruption 't["peer_connections"][0]["closed"] = False' "$bad"
 signature_cell "no time limit is not a runner stop" "$closing" quiche handshakecorruption 'del t["runner"]["time_limit_s"]' "$bad"
 signature_cell "a truncated qlog proves no absence of a late probe" "$closing" quiche handshakecorruption "$last"'["qlog_end"] = "truncated"' "$bad"
+# Run 52375455194, our-server / quiche / handshakeloss: the 35th of 50 connections took 87.7 s (the client's Finished flight and
+# request lost at 2.0 s, our server held to 7200 bytes until 17.56 s, a first RTT sample of 15.56 s, so re-sends at 32.9 s and
+# 87.7 s on time for that RTT); the client's own PTO then was 73 s, its closing period three times that, past the runner's 300 s.
+# The fixture is the extractor's evidence for five of its 35 connections, no key material in it, without the runner's scenario
+# line (with it the gate shows the ledger's verdict for a regression instead of the signature's: the ledger is not in the fixture).
+closing_loss="$fx/our-server-quiche-client-closing-at-limit-loss.evidence.json"
+ok="| flaky (signature) | our-server | quiche | handshakeloss | failed | flaky | peer-client-was-closing-when-the-runner-stopped:"
+bad="| REGRESSION | our-server | quiche | handshakeloss | failed | flaky | failed, but not as any-of"
+signature_cell "handshakeloss accepts a client still closing when the runner stopped" "$closing_loss" quiche handshakeloss '' "$ok"
+signature_cell "handshakeloss: a server probe later than its PTO is a regression" "$closing_loss" quiche handshakeloss "$last"'["late_probes"] = 1' "$bad"
+signature_cell "handshakeloss: a server probe that left out a space is a regression" "$closing_loss" quiche handshakeloss "$last"'["probes_missing_a_space"] = 1' "$bad"
+signature_cell "handshakeloss: a server that closed with an error is a regression" "$closing_loss" quiche handshakeloss "$last"'["local_closes"] = [{"space": "transport", "code": 10}]' "$bad"
+signature_cell "handshakeloss: a connection the client neither closed nor finished is a regression" "$closing_loss" quiche handshakeloss 'x = t["connections"][3]; x["peer_finished_connection"] = False; x["peer_closes"] = []' "$bad"
+signature_cell "handshakeloss: a client whose last close never reached us is a regression" "$closing_loss" quiche handshakeloss "$last"'["peer_closes"] = []' "$bad"
+signature_cell "handshakeloss: a client that had finished draining was not what the runner waited for" "$closing_loss" quiche handshakeloss 't["peer_connections"][-1]["closed"] = True' "$bad"
+signature_cell "handshakeloss: no time limit is not a runner stop" "$closing_loss" quiche handshakeloss 'del t["runner"]["time_limit_s"]' "$bad"
+signature_cell "handshakeloss: a truncated qlog proves no absence of a late probe" "$closing_loss" quiche handshakeloss "$last"'["qlog_end"] = "truncated"' "$bad"
 
 # The extractor's new facts, from records and a client log written by hand.
 unacked() { # <python building sent and acked>
