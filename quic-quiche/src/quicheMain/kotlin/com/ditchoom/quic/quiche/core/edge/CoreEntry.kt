@@ -206,9 +206,8 @@ internal suspend fun connectOverLent(
         // The call owns the io it started, so a call that did not hand the connection over ends after the channel is free:
         // a claim no io took is let go here, and one the io took is the pump's to give back, which this waits for. The wait
         // cannot hang: the failed or cancelled connection closes its io, the io's close cancels the pump's receiver (a
-        // suspended receive on a channel ends at once) and cancels its sender within the pump's drain bound, and the
-        // third leaver then lets the claim go. It is NonCancellable so the cleanup is not itself cut short, which the
-        // bound above keeps from delaying a cancel by more than that.
+        // suspended receive on a channel ends at once) and lets its sender finish, whose sends never wait, and the
+        // third leaver then lets the claim go. It is NonCancellable so the cleanup is not itself cut short.
         if (handed == Handed.No) {
             lent.claim.entryFailed()
             withContext(NonCancellable) { lent.claim.awaitReleased() }

@@ -85,6 +85,8 @@ class CoreResetOnAReusedAddressTests {
                     channel.sendLastAgain()
                     withTimeout(LENT_WAIT) { while (server.counts.resetsSent == before) yield() }
 
+                    // A close says so where a thread of ours was still inside the channel; what this test is about needs it out.
+                    withTimeout(LENT_WAIT) { LentChannels.claimed.first { held -> held.none { it === channel } } }
                     val second = connectOn(channel, server.port, store)
                     try {
                         assertIs<QuicResumptionOutcome.Resumed>(second.connection.resumption, "the second connection resumed")

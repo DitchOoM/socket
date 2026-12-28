@@ -7,9 +7,11 @@ import com.ditchoom.http.testkit.client.CallScript
 import com.ditchoom.http.testkit.client.HttpClientContract
 import com.ditchoom.io.testkit.contract.ByteInContract
 import com.ditchoom.testshared.longestRowOfReads
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** The call rows of the client contract through the public client and whole connections: sockets on both sides, a server that answers a script. */
 abstract class NetworkClientContract(
@@ -65,6 +67,16 @@ abstract class FakeNetworkClientContract(
     override fun row(run: suspend HttpClientContract.() -> Unit) = runTest { contract(ScriptNet.Fake(this)).run() }
 
     override fun bytes(run: suspend NetworkClientRig.() -> Unit) = runTest { NetworkClientRig(version, ScriptNet.Fake(this)).run() }
+
+    /**
+     * The writer still has something to do after its last byte: a second of the network's time, which passes only once nothing else can happen.
+     * An answer that did not wait for it would be here by then, and would have ended the call and its writer.
+     */
+    @Test
+    fun theServerAnswersOnlyOnceTheWriterIsDone() =
+        runTest {
+            NetworkClientRig(version, ScriptNet.Fake(this)).sendingContent { everyCopyMovesEachByteOnce().also { delay(1.seconds) } }
+        }
 
     @Test
     fun aReaderOfContentThatIsHereGivesItsThreadUp() =

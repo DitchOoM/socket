@@ -145,13 +145,16 @@ internal class NetworkClientRig(
         }
     }
 
-    /** Sends what [write] writes as the content of a request; the server must have it as [write] says, every byte once. */
+    /**
+     * Sends what [write] writes as the content of a request; the server must have it as [write] says, every byte once. The server answers
+     * once [write] is done: an answer ends the call, and with it a writer that has sent its last byte and still looks for the end of its source.
+     */
     suspend fun sendingContent(write: suspend ByteOutContract.() -> String) {
         // The same writes into memory say how long the content is, which HTTP/1.1 tells the server first.
         val expected = ByteOutContract(MemoryByteOut()).write()
         val got = CompletableDeferred<String>()
         val sent = CompletableDeferred<Result<String>>()
-        withClient(CallScript(upload = expected, body = listOf("ok")), got) { http, url ->
+        withClient(CallScript(upload = expected, body = listOf("ok")), got, answersAfter = sent) { http, url ->
             val content =
                 HttpContent.streamed("text/plain", TransferTotal.Known(expected.length.bytes)) {
                     sent.complete(runCatching { ByteOutContract(this).write() })
@@ -179,6 +182,7 @@ internal class NetworkClientRig(
     private suspend fun <R> withClient(
         script: CallScript,
         got: CompletableDeferred<String>,
+        answersAfter: Job = Job().apply { complete() },
         use: suspend (HttpClient, Url) -> R,
     ): R =
         connectionScope(net.config) {
@@ -187,7 +191,13 @@ internal class NetworkClientRig(
                 val serving = Job(coroutineContext[Job])
                 val at =
                     net.serve(CoroutineScope(coroutineContext + serving), owner) {
-                        if (version == HttpVersion.Http2) answerHttp2(owner, script, got) else answerHttp11(script, got)
+                        if (version ==
+                            HttpVersion.Http2
+                        ) {
+                            answerHttp2(owner, script, got, answersAfter)
+                        } else {
+                            answerHttp11(script, got, answersAfter)
+                        }
                     }
                 val http: HttpClient = owner.httpClientOn(HttpSettings.Default.withVersions(Versions.Only(version)), net.reach)
                 val used = use(http, Url.Http(at, RequestTarget("/up")))
@@ -202,6 +212,7 @@ internal class NetworkClientRig(
     private suspend fun TcpConnection.answerHttp11(
         script: CallScript,
         got: CompletableDeferred<String>,
+        answersAfter: Job,
     ) {
         var request = ""
         readEach {
@@ -209,6 +220,7 @@ internal class NetworkClientRig(
             val end = request.indexOf("\r\n\r\n")
             if (got.isCompleted || end < 0 || request.length < end + 4 + script.upload.length) return@readEach
             got.complete(request.substring(end + 4))
+            answersAfter.join()
             for (code in script.interim) say("HTTP/1.1 $code X\r\n\r\n")
             val chunked = script.trailers.isNotEmpty()
             say(
@@ -233,12 +245,14 @@ internal class NetworkClientRig(
         owner: ConnectionScope,
         script: CallScript,
         got: CompletableDeferred<String>,
+        answersAfter: Job,
     ) {
         owner
             .serveHttp2(transport(net.config), net.server) {
                 val text = StringBuilder()
                 request.body.readEach { text.append(readString()) }.let { }
                 got.complete(text.toString())
+                answersAfter.join()
                 for (code in script.interim) interim(ResponseHead(Status(code), HttpVersion.Http2, Fields.Empty)).let { }
                 respond(ResponseHead(Status(script.status), HttpVersion.Http2, Fields.Empty)) {
                     for ((i, piece) in script.body.withIndex()) {

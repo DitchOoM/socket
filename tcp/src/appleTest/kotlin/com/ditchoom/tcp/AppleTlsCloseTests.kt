@@ -297,6 +297,13 @@ class AppleTlsCloseTests {
 
     @Test fun anAcceptedConnectionsSmallWriteArrives() = deliversOverASlowPath(clientWrites = false, size = 5)
 
+    /** The client's own hold on its connection. */
+    private fun releaseOf(client: TcpConnection): NwConnectionRelease {
+        lateinit var own: NwConnectionRelease
+        (client as NWSocketWrapper).withRelease { own = it }
+        return own
+    }
+
     /** A TLS client on an owner, as every public open gives it: its close can be waited for and answers a report. */
     private suspend fun owned(
         port: Int,
@@ -314,7 +321,6 @@ class AppleTlsCloseTests {
         val clock = HandClock()
         val events = ServerEvents()
         val stuck = CompletableDeferred<Unit>()
-        val before = NwConnectionRelease.unreleased.value
         val listener = RawListener.open()
         try {
             withTlsServer(AppleTlsCloseTests::class, handler = { countToTheEnd() }) { port ->
@@ -326,12 +332,14 @@ class AppleTlsCloseTests {
                         .withWritePolicy(policy)
                         .observe(Tcp.Info, events.observer)
                 val client = owned(listener.port, config)
+                val own = releaseOf(client)
                 stuck.complete(Unit)
                 val writing =
                     launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { runCatching { client.writeAnything(HUGE) } }
                 test(client, clock, events)
-                // Only the server's own connection is left: the one that was cut is not held for its peer.
-                withTimeout(30.seconds) { awaitHeld(before + 1) }
+                // The one that was cut is not held for its peer. The client's own hold is read, not the count of every connection: that one
+                // also holds the peer's and those of the tests before, which go in the background, so it can pass the number a test waits for.
+                assertEquals(NwConnectionRelease.Hold.LetGo, own.hold, "the cut connection is still held after its close was told")
                 writing.join()
                 relaying.cancelAndJoin()
             }

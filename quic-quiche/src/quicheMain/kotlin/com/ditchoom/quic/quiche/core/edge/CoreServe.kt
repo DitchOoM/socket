@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.heldUntilReturned
@@ -70,6 +71,8 @@ internal class CoreServer(
     val handlers: HandlerPool,
     /** Whose socket the server reads: its close waits until a lent one is free again. */
     private val hold: ChannelHold = ChannelHold.Owned,
+    /** What the close's wait for a lent channel is bounded on. */
+    private val clocks: Clocks,
     /** What the server tallies: its socket and its connections. */
     val ledgers: Ledgers,
 ) {
@@ -105,12 +108,12 @@ internal class CoreServer(
 
     /**
      * Stops accepting, closes every connection with its CONNECTION_CLOSE sent, and returns once the loop has stopped and
-     * closed its socket; a lent channel is free again by then, so the next serve or connect on it succeeds at once.
+     * closed its socket; a lent channel is free again by then, unless this answers that a thread is still inside it.
      */
-    suspend fun close() {
+    suspend fun close(): LetGo {
         closing.begin(loop.port)
         stopped.await()
-        hold.letGo()
+        return hold.letGo(clocks)
     }
 }
 

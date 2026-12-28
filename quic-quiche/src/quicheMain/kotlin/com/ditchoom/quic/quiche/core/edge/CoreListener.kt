@@ -93,13 +93,16 @@ internal class CoreListener(
 
     @InternalQuicApi
     override suspend fun closeAll(): ShutdownReport {
-        server.close()
-        val unsent = server.counts.datagramsUnsent
-        if (unsent == 0L) return ShutdownReport.Clean
-        val datagrams = unsent.coerceAtMost(DATAGRAM_COUNT_CAP).toInt()
-        return shutdownReportOf(
-            listOf(QuicUnfinished(Where.Link("quic-server:${server.port}"), UnfinishedWhy.LimitReached, emptyList(), datagrams)),
-        )
+        val letGo = server.close()
+        val at = Where.Link("quic-server:${server.port}")
+        val datagrams =
+            server.counts.datagramsUnsent
+                .coerceAtMost(DATAGRAM_COUNT_CAP)
+                .toInt()
+        val unsent =
+            if (datagrams == 0) emptyList() else listOf(QuicUnfinished(at, UnfinishedWhy.LimitReached, emptyList(), datagrams))
+        val unfinished = unsent.plusHeld(letGo) { at }
+        return if (unfinished.isEmpty()) ShutdownReport.Clean else shutdownReportOf(unfinished)
     }
 }
 

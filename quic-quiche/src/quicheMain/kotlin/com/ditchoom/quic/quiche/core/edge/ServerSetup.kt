@@ -287,6 +287,7 @@ internal class ServerSetup(
             stopped,
             handlers.pool,
             socket.hold(),
+            config.clocks,
             ledgers,
         )
     }

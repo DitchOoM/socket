@@ -366,16 +366,15 @@ class TestFlightsTests {
         val failure =
             assertFailsWith<RecordedFailure> {
                 recordedBlocking {
-                    // The ticker resumes a counted number of times after the stuck one started, then the body hangs: how
-                    // many resumes the trail holds is set by the count, not by how many ticks a slow host fits in a window.
-                    val stuckStarted = CompletableDeferred<Unit>()
+                    // Both run on ONE thread: the ticker's first step can only run after the stuck one has left that thread, which is
+                    // when its suspension is recorded. So every resume the ticker records is after the stuck one's last event, whatever
+                    // the host's speed, and the count of resumes is set by TICKS alone.
+                    val oneThread = Dispatchers.Default.limitedParallelism(1)
                     val ticked = CompletableDeferred<Unit>()
-                    launch(Dispatchers.Default + CoroutineName("stuck-reader")) {
-                        stuckStarted.complete(Unit)
+                    launch(oneThread + CoroutineName("stuck-reader")) {
                         neverArrives(CompletableDeferred())
                     }
-                    launch(Dispatchers.Default + CoroutineName("ticker")) {
-                        stuckStarted.await()
+                    launch(oneThread + CoroutineName("ticker")) {
                         repeat(TICKS) { delay(1) }
                         ticked.complete(Unit)
                         awaitCancellation()

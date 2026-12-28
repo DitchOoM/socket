@@ -545,7 +545,11 @@ class RetainedMemoryTest {
         private const val GATE_TLS_CLIENT_PARKED_HEAP = 10_160L // measured 10,092 (10,050 before)
         private const val GATE_TLS_SERVER_NO_READ_HEAP = 10_410L // measured 10,348 (10,299 before; CI saw 10,362)
         private const val GATE_TLS_SERVER_PARKED_HEAP = 10_960L // measured 10,896 (10,846 before)
-        private const val GATE_SESSION_HEAP = 9_400L // measured 9,334: the bare connection plus the pump and the session
+
+        // The bare connection plus the pump and the session. Measured 9,334, then 9,387 to 9,399 on x64 Linux: the write under way knows whose turn
+        // it is with its memory (16 B in Portion, 16 B for the word of its turns, one object of 16 B less in the driver). The read turn that is one
+        // word lowers it again (alpha19).
+        private const val GATE_SESSION_HEAP = 9_420L
         private const val GATE_SESSION_TLS_HEAP = 15_990L // measured 15,923 (15,871 before), x64 Linux 15,897 before
         private const val GATE_SESSION_NATIVE = 1_024L // measured -3 and -48: a waiting read and an idle write hold no buffer
         private const val GATE_PLAIN_NATIVE = 1_024L // measured -57 to 108: a plain connection holds no read buffer

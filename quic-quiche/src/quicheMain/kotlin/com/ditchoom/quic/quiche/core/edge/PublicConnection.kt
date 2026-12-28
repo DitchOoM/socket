@@ -242,13 +242,15 @@ internal class CoreQuicConnection(
             is EdgeEnd.Ended -> QuicConnectionLife.Ended(publicEndOf(end.end), end.network)
         }
 
-    /** The end, once a lent channel the connection rode is free again: the next connect on it succeeds at once. */
-    override suspend fun awaitConnectionEnd(): QuicConnectionEnd =
-        publicEndOf(
+    /** The end, once a lent channel the connection rode is free again; one that a thread is still inside is told to the observer. */
+    override suspend fun awaitConnectionEnd(): QuicConnectionEnd {
+        val ended =
             core.edge.closed
                 .await()
-                .end,
-        ).also { core.hold.letGo() }
+                .end
+        core.hold.tellOnce(core.hold.letGo(core.clocks)) { core.edge.watch.reported(listOf(LentChannelStillHeld(linkName()))) }
+        return publicEndOf(ended)
+    }
 
     override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
         bidirectional(wait).also { opened -> if (opened is StreamOpen.Opened) plain.opened(opened.stream) }
@@ -401,8 +403,7 @@ internal class CoreQuicConnection(
         core.book.everyEndIsIn()
         // The last wait: from here on the caller's own code runs where this one woke it.
         core.edge.freed.await(place)
-        core.hold.letGo()
-        return reportOf(outcome, by, how, why)
+        return reportOf(outcome, by, how, why, core.hold.letGo(core.clocks))
     }
 
     /** One report, whoever asked and however often. */
@@ -411,15 +412,20 @@ internal class CoreQuicConnection(
         by: CloseAsker,
         how: Shutdown,
         asked: UnfinishedWhy,
+        letGo: LetGo,
     ): ShutdownReport {
         val ended =
             when (val end = core.edge.end()) {
                 is EdgeEnd.Ended -> end
                 EdgeEnd.Open -> return ShutdownReport.Clean
             }
-        val unfinished = core.unfinishedOf(ended, outcome.whyUnfinished(ended, how, asked), linkName(), ownership.load().layer)
+        val left = core.unfinishedOf(ended, outcome.whyUnfinished(ended, how, asked), linkName(), ownership.load().layer)
+        val unfinished = left.plusHeld(letGo) { linkName() }
         // An owner that asked tells what its end left itself; this tells what a close the app (or the library) asked left.
-        if (by !is CloseAsker.Owner) core.edge.watch.reported(unfinished)
+        if (by !is CloseAsker.Owner) {
+            core.edge.watch.reported(left)
+            core.hold.tellOnce(letGo) { core.edge.watch.reported(listOf(LentChannelStillHeld(linkName()))) }
+        }
         return if (unfinished.isEmpty()) ShutdownReport.Clean else shutdownReportOf(unfinished)
     }
 

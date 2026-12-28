@@ -22,19 +22,20 @@ import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.InternalDatagramLoopApi
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
-import kotlin.time.Duration.Companion.seconds
 
 /** How a lent channel stands: open, closed by its owner, or ended by what a receive or a send on it threw. */
 internal sealed interface LentEnd {
@@ -72,6 +73,7 @@ internal class LentPump(
     private val drops: LentDrops,
     /** Any thread: the loop has news to read. */
     private val wake: () -> Unit,
+    threads: CoroutineDispatcher = ownPumps,
 ) {
     val arrivals = LentRing(slots.subList(0, LENT_SLOTS), channel.local)
     val outbox = LentRing(slots.subList(LENT_SLOTS, 2 * LENT_SLOTS), channel.local)
@@ -88,7 +90,7 @@ internal class LentPump(
     private val usersOut = AtomicInt(0)
 
     // What a coroutine throws is recorded as the channel's end by its completion, so nothing is left to handle here.
-    private val scope = CoroutineScope(SupervisorJob() + ownPumps + CoroutineExceptionHandler { _, _ -> })
+    private val scope = CoroutineScope(SupervisorJob() + PumpTurns(pumping, threads) + CoroutineExceptionHandler { _, _ -> })
     private val receiving: Job = scope.launch { receiveAll() }
     private val sending: Job = scope.launch { sendAll() }
 
@@ -124,17 +126,14 @@ internal class LentPump(
     }
 
     /**
-     * Loop thread, once: the receiver stops, and the sender sends what it holds, the connection's CONNECTION_CLOSE
-     * included, for at most [DRAIN_BOUND]; then it is cancelled, so a send that never returns holds nothing for ever.
+     * Loop thread, once: the receiver stops, and the sender sends what it holds, the connection's CONNECTION_CLOSE included. One that waits
+     * is resumed right here ([PumpTurns]) and has ended when this returns, so the channel is free without a turn of any other thread. One
+     * that a thread runs, or is about to, ends as that thread goes on: a send never waits, and a cancelled receive takes nothing more.
      */
     fun close() {
         if (!pumping.compareAndSet(Pumping.On, Pumping.Closing)) return
         receiving.cancel()
         sender.resumeWaiting()
-        scope.launch {
-            delay(DRAIN_BOUND)
-            sending.cancel()
-        }
         arrivals.leave()
         outbox.leave()
         userOut()
@@ -235,10 +234,23 @@ internal class LentPump(
 
     private companion object {
         const val USERS = 3
-
-        /** How long a closed pump's sender may take to send what it holds. */
-        val DRAIN_BOUND = 1.seconds
     }
+}
+
+/**
+ * Where the pump's coroutines run: on [threads] while it pumps, and on the thread that resumes them once it closes, which is the loop's in
+ * [LentPump.close]. A closed pump so needs no free thread to end. It adds no object to a wake: the coroutine itself is what [threads] is handed.
+ */
+private class PumpTurns(
+    private val pumping: AtomicReference<Pumping>,
+    private val threads: CoroutineDispatcher,
+) : CoroutineDispatcher() {
+    override fun isDispatchNeeded(context: CoroutineContext): Boolean = pumping.load() == Pumping.On
+
+    override fun dispatch(
+        context: CoroutineContext,
+        block: Runnable,
+    ) = threads.dispatch(context, block)
 }
 
 /** The kind of drop a send the channel did not take for [reason] is; a closed channel is the pump's end, not a drop. */

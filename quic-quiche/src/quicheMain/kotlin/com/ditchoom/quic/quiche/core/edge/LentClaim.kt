@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.Published
+import com.ditchoom.io.loop.resumeOffThisThread
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
@@ -10,6 +11,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -118,8 +120,17 @@ internal class LentClaim(
         if (holder.compareAndSet(Holder.Io, Holder.Released)) release()
     }
 
-    /** Suspends until the channel is free again; a claim that was never held by an io is free once its entry let go. */
-    suspend fun awaitReleased() = released.await()
+    /**
+     * Suspends until the channel is free again; a claim that was never held by an io is free once its entry let go. Whoever lets go may be the
+     * loop in the middle of its pass, and runs none of the waiting caller's code: a caller with no dispatcher of its own goes on elsewhere.
+     */
+    suspend fun awaitReleased() {
+        if (released.isCompleted) return
+        suspendCancellableCoroutine { caller ->
+            val waits = released.invokeOnCompletion { caller.resumeOffThisThread(Result.success(Unit)) }
+            caller.invokeOnCancellation { waits.dispose() }
+        }
+    }
 
     private fun letGoUnstarted() {
         while (true) {

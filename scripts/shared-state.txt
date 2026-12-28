@@ -238,9 +238,11 @@ quic-quiche/LaneHand.kt:LaneTurn modelled LaneHandLincheckTest.kt via LaneHand.k
 quic-quiche/LaneRing.kt:LaneRing modelled LaneRingLincheckTest.kt
 quic-quiche/LanesOwed.kt:LanesOwed modelled LanesOwedLincheckTest.kt
 quic-quiche/LateTraceSink.kt:LateTraceSink owed
+quic-quiche/ChannelHold.kt:Lent reason one compare-and-set from No to Yes, which the first caller wins; nothing else reads or writes it
 quic-quiche/LentClaim.kt:LentClaim modelled LentClaimLincheckTest.kt
 quic-quiche/LentLink.kt:LentLink owed
 quic-quiche/LentPump.kt:LentPump owed
+quic-quiche/LentPump.kt:PumpTurns reason only reads the state its pump owns and writes nothing; a coroutine resumed twice is refused by the coroutine itself
 quic-quiche/LentRing.kt:LentRing owed
 quic-quiche/LinkedStream.kt:LinkedStream modelled InsideLinkLincheckTest.kt
 quic-quiche/LiveConn.kt:RingAsk owed
