@@ -107,17 +107,21 @@ internal class QuicTraceRecorder(
     /**
      * Record a connection's phase change (STATE). [TraceEvent.State.name] is the phase's
      * **qualified** class name so an obfuscated Android-release trace retraces against `mapping.txt`.
+     * [crash] is where the end was thrown, where [state] is one that was.
      */
-    internal fun connectionState(state: ConnectionPhase) {
+    internal fun connectionState(
+        state: ConnectionPhase,
+        crash: CrashSite,
+    ) {
         val detail =
             when (state) {
                 is ConnectionPhase.Handshaking -> null
                 is ConnectionPhase.Established -> state.applicationProtocol.name
                 // The end itself, side first: the trace is the artifact someone reads after the fact.
                 is ConnectionPhase.Closed ->
-                    when (state.crash) {
+                    when (crash) {
                         CrashSite.None -> state.end.describe()
-                        CrashSite.Processing, CrashSite.Caller, CrashSite.Loop -> "${state.end.describe()}, in ${state.crash}"
+                        CrashSite.Processing, CrashSite.Caller, CrashSite.Loop -> "${state.end.describe()}, in $crash"
                     }
             }
         record(TraceEvent.State(now(), state::class.qualifiedName ?: "Unknown", detail))

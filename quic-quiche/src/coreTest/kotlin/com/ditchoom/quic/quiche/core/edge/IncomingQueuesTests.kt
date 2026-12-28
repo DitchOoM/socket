@@ -27,7 +27,7 @@ class IncomingQueuesTests {
 
     private fun open(id: Long) = queues.offer(PeerStream(id, Arrival.Confirmed))
 
-    private fun ended() = endedWith(ConnEnd.ByLocal(QuicError.NoError), QuicCloseCircumstance.Ended)
+    private fun ended() = closeOf(ConnEnd.ByLocal(QuicError.NoError), QuicCloseCircumstance.Ended)
 
     private fun TestScope.accepting(handled: Handled) = async { queues.receive(handled).id }
 

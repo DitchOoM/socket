@@ -5,7 +5,9 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NetworkChangeKind
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.path.ASK_AGAIN_NANOS
 import com.ditchoom.quic.quiche.core.path.Carrying
+import com.ditchoom.quic.quiche.core.time.WakeSink
 
 /**
  * What the operating system said about the network, as a connection is told it. Each is a hint: it may make the
@@ -89,8 +91,7 @@ internal class NetworkWatch(
     /** The idle timeout this side asked for. */
     val idle: IdleTimeout,
 ) {
-    /** How often what the system says has the carrying path probed. */
-    val probes = ReportProbes()
+    private var probes: ReportProbes = ReportProbes.AtOnce
 
     private var watch = Watch.Usable
     private var heardAt = started.value
@@ -137,6 +138,32 @@ internal class NetworkWatch(
 
     /** How long before [now] the peer's last datagram came, or the connection began. */
     fun quietNanos(now: Nanos): Long = now.value - heardAt
+
+    /** The system said something at [now]: whether the carrying path is probed for it at once ([ReportProbes]). */
+    fun reported(now: Nanos): Probes =
+        when (val was = probes) {
+            is ReportProbes.AtOnce -> leave(now)
+            is ReportProbes.Free -> if (now < was.from) Probes.Wait.also { probes = ReportProbes.Owed(was.from) } else leave(now)
+            is ReportProbes.Owed -> probesDue(now)
+        }
+
+    /** Each serve at [now]: what is owed leaves once it is due. */
+    fun probesDue(now: Nanos): Probes =
+        when (val was = probes) {
+            is ReportProbes.AtOnce, is ReportProbes.Free -> Probes.Wait
+            is ReportProbes.Owed -> if (now < was.due) Probes.Wait else leave(now)
+        }
+
+    fun offerWake(sink: WakeSink) =
+        when (val was = probes) {
+            is ReportProbes.AtOnce, is ReportProbes.Free -> Unit
+            is ReportProbes.Owed -> sink.offer(was.due)
+        }
+
+    private fun leave(now: Nanos): Probes {
+        probes = ReportProbes.Free(now + ASK_AGAIN_NANOS)
+        return Probes.Leave
+    }
 
     /** The end quiche reported, named for the last report when it is an idle timeout after a bad one. */
     fun endOf(quiche: ConnEnd): ConnEnd {

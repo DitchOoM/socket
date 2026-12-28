@@ -21,7 +21,12 @@ internal class ReceiveRoom(
     private sealed interface Room {
         class Given(
             val heldBack: Long,
-        ) : Room
+        ) : Room {
+            companion object {
+                /** The one value of every connection whose peer always had room. */
+                val Always = Given(0)
+            }
+        }
 
         /** None [since], and for [before] in all until then. */
         class None(
@@ -30,7 +35,7 @@ internal class ReceiveRoom(
         ) : Room
     }
 
-    private val room = AtomicReference<Room>(Room.Given(0))
+    private val room = AtomicReference<Room>(Room.Given.Always)
 
     /** Inside. */
     fun look(now: Nanos) {

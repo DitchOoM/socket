@@ -18,7 +18,6 @@ internal sealed interface ConnectionPhase {
     /** The connection closed, as [end] says. */
     data class Closed(
         val end: QuicConnectionEnd,
-        val crash: CrashSite = CrashSite.None,
     ) : ConnectionPhase
 }
 

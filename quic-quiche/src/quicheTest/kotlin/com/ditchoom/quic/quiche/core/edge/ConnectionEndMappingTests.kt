@@ -251,7 +251,7 @@ class ConnectionEndMappingTests {
     @Test
     fun theCloseExceptionCarriesThePublicEndAndAReasonDerivedFromIt() {
         for (end in samples) {
-            val thrown = assertIs<QuicCloseException>(endedWith(end, QuicCloseCircumstance.Ended))
+            val thrown = closeOf(end, QuicCloseCircumstance.Ended)
             assertEquals(publicEndOf(end), thrown.end)
             assertEquals(thrown.end.quicError, thrown.quicError)
         }
@@ -261,7 +261,7 @@ class ConnectionEndMappingTests {
     fun aDenialCrossesWholeAndTheCloseNamesTheAccessAndItsRemedy() {
         val thrown =
             assertIs<QuicCloseException>(
-                endedWith(ConnEnd.AccessDenied(QuicAccessDenial.MacosNoRouteOnLink), QuicCloseCircumstance.HandshakeFailed),
+                closeOf(ConnEnd.AccessDenied(QuicAccessDenial.MacosNoRouteOnLink), QuicCloseCircumstance.HandshakeFailed),
             )
         assertSame(QuicAccessDenial.MacosNoRouteOnLink, assertIs<QuicConnectionEnd.Refused.BySystem.NoPermission>(thrown.end).denial)
         assertEquals(QuicError.NoError, thrown.quicError, "no CONNECTION_CLOSE was exchanged and nothing timed out")
@@ -305,7 +305,7 @@ class ConnectionEndMappingTests {
 
         val loop = assertIs<QuicConnectionEnd.Crashed>(publicEndOf(ConnEnd.LoopFailed(LoopEnd.PassFailed(boom))))
         assertSame(boom, loop.cause)
-        assertSame(boom, (endedWith(ConnEnd.LoopFailed(LoopEnd.PassFailed(boom)), QuicCloseCircumstance.Ended)).cause)
+        assertSame(boom, closeOf(ConnEnd.LoopFailed(LoopEnd.PassFailed(boom)), QuicCloseCircumstance.Ended).cause)
     }
 
     @Test
@@ -313,7 +313,7 @@ class ConnectionEndMappingTests {
         val held = QuicPreSendHold.InSetup(queued = 7.seconds)
         val end = ConnEnd.NeverSent(10.seconds, held)
         assertEquals(QuicConnectionEnd.TimedOut.NeverSent(10.seconds, held), publicEndOf(end))
-        val message = endedWith(end, QuicCloseCircumstance.HandshakeFailed).message.orEmpty()
+        val message = closeOf(end, QuicCloseCircumstance.HandshakeFailed).message.orEmpty()
         assertTrue("NeverSent(waited=10s, held=InSetup(queued=7s))" in message, message)
         assertTrue("HandshakeTimeout" !in message, message)
     }

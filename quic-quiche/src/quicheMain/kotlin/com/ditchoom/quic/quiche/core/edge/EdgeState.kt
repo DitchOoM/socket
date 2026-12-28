@@ -10,6 +10,7 @@ import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathFailure
 import com.ditchoom.quic.QuicCloseCircumstance
+import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicTransportError
@@ -174,7 +175,7 @@ internal class EdgeState(
             is ChainHome.Kept -> home.chain.keep(report.chain)
         }
         settled(facts)
-        publish(ConnectionPhase.Established(facts.alpn, facts.resumption))
+        publish(ConnectionPhase.Established(facts.alpn, facts.resumption), CrashSite.None)
         start.value = HandlerStart.Now
     }
 
@@ -246,7 +247,9 @@ internal class EdgeState(
             val error = end.error
             if (error is QuicTransportError && error !is QuicError.NoError) watch.violated(error.code)
         }
-        watch.ended(publicEndOf(end).asEnd())
+        // One for all who keep it: the phase, the failure the accepts meet, what the watch is told.
+        val told = publicEndOf(end)
+        watch.ended(told.asEnd())
         when (handshake) {
             is HandshakeFate.Completed -> settled(handshake.facts)
             is HandshakeFate.NotCompleted -> Unit
@@ -258,9 +261,9 @@ internal class EdgeState(
         unread.value = if (owing.isEmpty()) QuicUnreadAtClose.AllRead else QuicUnreadAtClose.Unread(owing)
         // A caller that took its bytes before the line above found nothing to leave yet: it leaves here.
         inHand.forEachTaken(::returned)
-        publish(ConnectionPhase.Closed(publicEndOf(end), crashSiteOf(end)))
+        publish(ConnectionPhase.Closed(told), crashSiteOf(end))
         start.compareAndSet(HandlerStart.NotYet, startAtEnd(handshake))
-        wake(ended)
+        wake(ended, told)
         // A caller that gave the connection up before it ended has no read to wait for: its held bytes go back here.
         if (before is Standing.GivenUp) letGoAll()
     }
@@ -288,9 +291,12 @@ internal class EdgeState(
      * Fails a parked accept and every later one, and returns every waiting `close()`; only after the end is published.
      * [closed] completes first, so whoever the incoming streams' close wakes finds the end already there to await.
      */
-    private fun wake(ended: EdgeEnd.Ended) {
+    private fun wake(
+        ended: EdgeEnd.Ended,
+        told: QuicConnectionEnd,
+    ) {
         closed.complete(ended)
-        incoming.close(endedWith(ended.end, QuicCloseCircumstance.Ended))
+        incoming.close(closeOf(ended.end, told, QuicCloseCircumstance.Ended))
     }
 
     /** Any thread, after the end: what a read of [stream] that needs [need] bytes is lent next, until it is done with it ([heldDone]). */
@@ -350,8 +356,11 @@ internal class EdgeState(
             is HandshakeFate.NotCompleted -> HandlerStart.Never
         }
 
-    private fun publish(now: ConnectionPhase) {
+    private fun publish(
+        now: ConnectionPhase,
+        crash: CrashSite,
+    ) {
         state.value = now
-        capture.record { it.connectionState(now) }
+        capture.record { it.connectionState(now, crash) }
     }
 }

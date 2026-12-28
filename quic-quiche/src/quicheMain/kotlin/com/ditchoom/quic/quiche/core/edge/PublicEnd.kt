@@ -120,12 +120,6 @@ private fun publicEndOf(end: ConnEnd.ByPeerTransport): QuicConnectionEnd {
     return QuicConnectionEnd.Closed.ByPeer.Protocol(error, end.frame, end.reason)
 }
 
-/** The exception that reports [end] to a caller who was [during] something, for channels that are closed with one. */
-internal fun endedWith(
-    end: ConnEnd,
-    during: QuicCloseCircumstance,
-): Throwable = closeOf(end, during)
-
 /** The circumstance a close names: the failure that ended the connection, else what its caller was [during]. */
 internal fun ConnEnd.circumstance(during: QuicCloseCircumstance): QuicCloseCircumstance =
     when (this) {

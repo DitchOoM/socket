@@ -281,16 +281,7 @@ internal class EndReadRun(
     fun read() {
         if (!outstanding.compareAndSet(null, "out")) return
         started.incrementAndGet()
-        val body: suspend () -> String =
-            if (swapped) {
-                (
-                    {
-                        swappedRead()
-                    }
-                )
-            } else {
-                ({ receive.read(quic.readPolicy) { skip() }.fold({ "bytes" }, ::why) })
-            }
+        val body: suspend () -> String = if (swapped) ({ swappedRead() }) else ({ shippedRead() })
         body.startCoroutine(
             Continuation(EmptyCoroutineContext) { result ->
                 answers += result.getOrElse { "threw ${it::class.simpleName}" }
@@ -298,6 +289,12 @@ internal class EndReadRun(
             },
         )
     }
+
+    // A function of its own, not the body of the lambda that starts it. Lincheck 4.0 notes when an inlined call begins and ends by the ranges of
+    // its marker variable, which a suspension point cuts into pieces: a read that goes from one piece into another without suspending ends more
+    // calls than it began ("Shadow stack cannot be empty"). It leaves suspend functions out of that, and knows one by its Continuation
+    // parameter, which a suspend lambda's `invokeSuspend` has not.
+    private suspend fun shippedRead(): String = receive.read(quic.readPolicy) { skip() }.fold({ "bytes" }, ::why)
 
     // The control: the steps of [SessionReceiveStream.ask] with its first two swapped, the session's state read before the read says it has
     // begun.

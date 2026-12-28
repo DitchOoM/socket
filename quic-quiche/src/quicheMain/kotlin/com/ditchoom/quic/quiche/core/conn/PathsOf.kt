@@ -143,7 +143,7 @@ internal fun Paths.established() =
  * first ([watchSilence]), after the probes a report is owed ([ReportProbes]).
  */
 internal fun ConnParts.stepPaths(now: Nanos): PathStep {
-    if (network.probes.due(now) == Probes.Leave) probeNow()
+    if (network.probesDue(now) == Probes.Leave) probeNow()
     return stepRole(now)
 }
 
@@ -188,7 +188,7 @@ private fun ConnParts.stepRole(now: Nanos): PathStep =
  * client's unfinished move is followed afresh on it: the probes that failed before say nothing of this network.
  */
 internal fun ConnParts.networkUsable(now: Nanos) {
-    if (network.probes.reported(now) == Probes.Leave) probeNow()
+    if (network.reported(now) == Probes.Leave) probeNow()
     when (val paths = slots.paths) {
         is Paths.Client -> paths.paths.networkChanged(now).also { paths.paths.renewed(now, Rebind.Same) }
         is Paths.Server -> Unit
@@ -201,7 +201,7 @@ internal fun ConnParts.networkUsable(now: Nanos) {
  * move is testing. A pinned connection has none of these.
  */
 internal fun ConnParts.networkSpoke(now: Nanos) {
-    if (network.probes.reported(now) == Probes.Leave) probeNow()
+    if (network.reported(now) == Probes.Leave) probeNow()
     when (val paths = slots.paths) {
         is Paths.Client -> paths.paths.networkSpoke(now)
         is Paths.Server -> Unit

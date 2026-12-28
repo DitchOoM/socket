@@ -37,7 +37,7 @@ internal fun ConnParts.rearm(
         is Pacing.Unpaced -> Unit
         is Pacing.ByQuiche -> pacing.pacer.offerWake(timer.sink, now)
     }
-    network.probes.offerWake(timer.sink)
+    network.offerWake(timer.sink)
     slots.keepAlive.offerWake(timer.sink)
     slots.ack.offerWake(timer.sink)
     handshake.offerWake(timer.sink)

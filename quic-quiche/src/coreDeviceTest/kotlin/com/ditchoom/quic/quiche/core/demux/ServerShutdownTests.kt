@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.io.loop.SleepPlan
 import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicCloseNotice
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -14,7 +13,7 @@ import com.ditchoom.quic.quiche.core.demux.BoundedIo.Companion.CLOSED
 import com.ditchoom.quic.quiche.core.demux.BoundedIo.Companion.SENT
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.initial
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.peer
-import com.ditchoom.quic.quiche.core.edge.endedWith
+import com.ditchoom.quic.quiche.core.edge.closeOf
 import com.ditchoom.quic.quiche.core.edge.publicEndOf
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -114,7 +113,7 @@ class ServerShutdownTests {
                 .single()
         val reason = publicEndOf(end)
         assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Closed.ByUs.ServerStopped(QuicCloseNotice.NotSent), reason)
-        assertEquals(reason, (endedWith(end, QuicCloseCircumstance.Ended) as QuicCloseException).end)
+        assertEquals(reason, closeOf(end, QuicCloseCircumstance.Ended).end)
     }
 
     @Test
