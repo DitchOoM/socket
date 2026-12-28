@@ -50,14 +50,14 @@ class PromotionFactTests {
     fun thePromotionTheLoopMadeRetiresTheOldPath() {
         val f = PromotionFixture()
         val ticket = f.migrate()
-        f.work(PromotedWork(SocketTicket.FIRST))
+        f.work(promotedWork(SocketTicket.FIRST))
         assertEquals(0, f.stub.requeuePathCount, "a promotion naming the old socket settled the landing")
         val probesBefore = f.stub.probeNowCount
-        f.work(PromotedWork(ticket))
+        f.work(promotedWork(ticket))
         assertEquals(1, f.stub.requeuePathCount, "the old path's flight is resent from the new one")
         assertEquals(listOf(CONNECT_SOCKADDR), f.stub.retiredPaths, "the old path's id, and only it, is retired")
         assertTrue(f.stub.probeNowCount > probesBefore, "what was requeued waited for quiche's next timer")
-        f.work(PromotedWork(ticket))
+        f.work(promotedWork(ticket))
         assertEquals(1, f.stub.requeuePathCount, "a second promotion of the same socket changed something")
     }
 
@@ -67,7 +67,7 @@ class PromotionFactTests {
         val f = PromotionFixture()
         val ticket = f.migrate()
         val probesBefore = f.stub.probeNowCount
-        f.work(BesideLostWork(ticket))
+        f.work(besideLostWork(ticket))
         assertEquals(2, f.migrations, "the connection migrated back to the old path")
         val (to, back) = f.api.migratedTo
         assertTrue(to != CONNECT_SOCKADDR, "precondition: the first migration named the new path")
@@ -78,7 +78,7 @@ class PromotionFactTests {
         f.stub.connSendOnce = DATAGRAM
         f.work(TakeATurn())
         assertEquals(listOf(SocketTicket.FIRST), f.io.tickets, "a datagram after the way back left by another socket")
-        f.work(PromotedWork(ticket))
+        f.work(promotedWork(ticket))
         assertEquals(listOf(to), f.stub.retiredPaths, "a promotion after the loss settled the landing")
         assertEquals(emptyList(), f.rig.sink.ended, "a lost second socket ends no connection")
     }
@@ -90,7 +90,7 @@ class PromotionFactTests {
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(NEW_ID))
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Rejected(INVALID_STATE))
         val ticket = f.migrate()
-        f.work(BesideLostWork(ticket))
+        f.work(besideLostWork(ticket))
         val end =
             f.rig.sink.ended
                 .single()
@@ -102,9 +102,9 @@ class PromotionFactTests {
     fun aMoveWantedWhileLandingAsksForItsSocketAfterThePromotion() {
         val f = PromotionFixture()
         val ticket = f.migrate()
-        f.work(MoveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
+        f.work(moveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
         assertEquals(1, f.opens(), "a move asked for a socket before the landing's promotion: ${f.asks}")
-        f.work(PromotedWork(ticket))
+        f.work(promotedWork(ticket))
         assertEquals(2, f.opens(), "the move wanted while landing was asked once the landing settled: ${f.asks}")
         assertEquals(1, f.stub.requeuePathCount, "the landing settled before the next move was asked")
     }
@@ -117,9 +117,9 @@ class PromotionFactTests {
     fun anOptionalWantWhileLandingLeavesTheRequiredOneHeld() {
         val f = PromotionFixture()
         val ticket = f.migrate()
-        f.work(MoveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
-        f.work(MoveWantedWork(MoveWanted(THIRD, RttPrior.CONFIGURED, need = Need.Optional)))
-        f.work(PromotedWork(ticket))
+        f.work(moveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
+        f.work(moveWantedWork(MoveWanted(THIRD, RttPrior.CONFIGURED, need = Need.Optional)))
+        f.work(promotedWork(ticket))
         val opened = f.asks.filterIsInstance<SocketAsk.OpenBeside>().map { it.wanted.bind }
         assertEquals(listOf(OTHER, ELSEWHERE), opened, "an optional want while landing displaced the required one held behind it")
     }
@@ -128,13 +128,13 @@ class PromotionFactTests {
     @Test
     fun anIdleTimeoutWhileAnOptionalMoveIsProbedIsAnIdleTimeout() {
         val f = PromotionFixture()
-        f.work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, need = Need.Optional)))
+        f.work(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, need = Need.Optional)))
         val ticket =
             f.asks
                 .filterIsInstance<SocketAsk.OpenBeside>()
                 .single()
                 .ticket
-        f.work(MovedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
+        f.work(openedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
         assertEquals(1, f.stub.probedSockAddrs.size, "precondition: the optional move's path is probed")
         f.stub.timedOut = true
         f.stub.closed = true
@@ -156,7 +156,7 @@ class PromotionFactTests {
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(NEW_ID))
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(OTHER_ID))
         val ticket = f.migrate()
-        f.work(BesideLostWork(ticket))
+        f.work(besideLostWork(ticket))
         val (to, back) = f.api.migratedTo
         assertEquals(CONNECT_SOCKADDR, back, "precondition: the way back named the path the connection was opened on")
         assertEquals(listOf(to), f.stub.retiredPaths, "the way back retired an id other than the lost path's")
@@ -171,7 +171,7 @@ class PromotionFactTests {
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Rejected(INVALID_STATE))
         val ticket = f.migrate()
         f.close()
-        f.work(BesideLostWork(ticket))
+        f.work(besideLostWork(ticket))
         assertEquals(1, f.api.migratedTo.size, "a closing connection was asked to migrate back")
         assertEquals(0, f.stub.requeuePathCount, "a closing connection resent the lost path's flight")
         assertEquals(emptyList(), f.stub.retiredPaths, "a closing connection retired an id")
@@ -183,7 +183,7 @@ class PromotionFactTests {
     fun aMoveWantedAfterACloseAsksNothing() {
         val f = PromotionFixture()
         f.close()
-        f.work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
+        f.work(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
         f.work(TakeATurn())
         assertEquals(0, f.opens(), "a closing connection asked for a socket: ${f.asks}")
     }
@@ -193,9 +193,9 @@ class PromotionFactTests {
     fun aMoveHeldWhileLandingAsksNothingAfterAClose() {
         val f = PromotionFixture()
         val ticket = f.migrate()
-        f.work(MoveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
+        f.work(moveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
         f.close()
-        f.work(PromotedWork(ticket))
+        f.work(promotedWork(ticket))
         f.work(TakeATurn())
         assertEquals(1, f.opens(), "a closing connection asked for a socket: ${f.asks}")
     }
@@ -212,7 +212,7 @@ class PromotionFactTests {
     fun aMoveHeldWhileLandingWakesNothing() {
         val held = PromotionFixture()
         val heldTicket = held.migrate()
-        held.work(MoveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
+        held.work(moveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
         val plain = PromotionFixture()
         plain.migrate()
         plain.work(TakeATurn())
@@ -228,7 +228,7 @@ class PromotionFactTests {
             rounds.smallest(0) - rounds.smallest(1) < TURNS,
             "a held move allocated each serve: rounds ${rounds.all(0).joinToString()} B over ${rounds.all(1).joinToString()} B",
         )
-        held.work(PromotedWork(heldTicket))
+        held.work(promotedWork(heldTicket))
         assertEquals(2, held.opens(), "the held move was asked once the landing settled: ${held.asks}")
     }
 }

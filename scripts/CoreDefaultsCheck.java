@@ -2394,6 +2394,10 @@ public class CoreDefaultsCheck {
         SEAMS.put("QuicheApi", "");
         SEAMS.put("LoopClock", "time");
         SEAMS.put("EndpointLinks", "udp");
+        // The edges of a client's path machine, which knows no quiche, no socket and no connection: what it reads, who does what it says, and whose it is.
+        SEAMS.put("PathFacts", "path");
+        SEAMS.put("PathHands", "path");
+        SEAMS.put("PathHome", "path");
         SEAMS.put("SetupLaneProof", "ready");
         SEAMS.put("LoopWork", "sched");
         SEAMS.put("ConnWork", "conn");
@@ -2507,7 +2511,7 @@ public class CoreDefaultsCheck {
         QUICHE_OWNERS.put("connSetToken|connTakeNewToken", List.of("conn/Resumption", "conn/TokenKeeping"));
         QUICHE_OWNERS.put("connSendNewToken|connSetPeerAddressValidated", List.of("demux/Stateless"));
         QUICHE_OWNERS.put("connDgramSend|connDgramRecv|connDgramRecvStep|connDgramMaxWritableBytes|hasReadableDgram", List.of("conn/Datagrams"));
-        QUICHE_OWNERS.put("connSendAckEliciting", List.of("conn/KeepAlive", "path/PathsSilence"));
+        QUICHE_OWNERS.put("connSendAckEliciting", List.of("conn/KeepAlive", "path/PathsClient"));
         QUICHE_OWNERS.put("headerInfo", List.of("demux/Demux"));
         QUICHE_OWNERS.put("accept", List.of("demux/Admission"));
         QUICHE_OWNERS.put("negotiateVersion", List.of("demux/Stateless"));

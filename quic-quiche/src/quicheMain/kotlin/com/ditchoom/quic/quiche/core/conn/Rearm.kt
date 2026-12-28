@@ -4,6 +4,7 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicTimerLate
 import com.ditchoom.quic.quiche.core.observe.warning
+import com.ditchoom.quic.quiche.core.path.PathEvent
 import com.ditchoom.quic.quiche.core.path.PathRead
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import kotlinx.coroutines.Runnable
@@ -43,7 +44,7 @@ internal fun ConnParts.rearm(
     handshake.offerWake(timer.sink)
     life.offerWake(timer.sink)
     slots.resetsAfterAck.offerWake(timer.sink)
-    slots.paths.offerWake(timer.sink, streams.reads.waiting, life.view())
+    offerPathWake(timer.sink)
     if (slots.ack.deadlineLeft() == Stale.Yes) timer.disarm()
     timer.rearm(now, fire)
 }
@@ -85,7 +86,7 @@ internal fun ConnParts.expired(
                     is PathRead.Unread -> Unit
                 }
             }
-            paths.timerFired(now)
+            on(now, PathEvent.TimerRan)
         }
         TimerDue.NotYet -> Unit
     }

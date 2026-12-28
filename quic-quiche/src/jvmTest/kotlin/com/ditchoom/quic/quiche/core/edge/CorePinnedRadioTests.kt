@@ -22,7 +22,6 @@ import com.ditchoom.quic.quiche.SimQuicConfigCalls
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.applyQuicOptions
 import com.ditchoom.quic.quiche.core.conn.MoveAsk
-import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
@@ -31,6 +30,7 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.RttPrior
+import com.ditchoom.quic.quiche.core.udp.MoveRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib

@@ -13,13 +13,13 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.conn.MoveAsk
-import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.LentDrop
+import com.ditchoom.quic.quiche.core.udp.MoveRefusal
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.UdpSocket

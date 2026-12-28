@@ -15,13 +15,13 @@ class PromotionMigratedSeqTests {
     @Test
     fun aPathValidatedInTheWakeItsDeadlineFallsDueIsMigratedTo() {
         val f = PromotionFixture()
-        f.work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
+        f.work(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
         val ticket =
             f.asks
                 .filterIsInstance<SocketAsk.OpenBeside>()
                 .single()
                 .ticket
-        f.work(MovedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
+        f.work(openedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
         f.now += PAST_DARK.inWholeNanoseconds
         f.events.addLast(QuichePathEventType.Validated)
         f.work(TakeATurn())
@@ -33,13 +33,13 @@ class PromotionMigratedSeqTests {
     @Test
     fun aPathValidatedAfterACloseIsNotMigratedTo() {
         val f = PromotionFixture()
-        f.work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
+        f.work(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
         val ticket =
             f.asks
                 .filterIsInstance<SocketAsk.OpenBeside>()
                 .single()
                 .ticket
-        f.work(MovedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
+        f.work(openedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
         val asked = f.asks.size
         f.close()
         f.events.addLast(QuichePathEventType.Validated)

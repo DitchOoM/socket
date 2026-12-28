@@ -8,7 +8,6 @@ import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.conn.Collected
-import com.ditchoom.quic.quiche.core.conn.LeftEnd
 import com.ditchoom.quic.quiche.core.demux.LastSends
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
@@ -21,6 +20,7 @@ import com.ditchoom.quic.quiche.core.sched.SocketHealth
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.LeftEnd
 import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -251,7 +251,7 @@ internal class Endpoint(
      * The address of the socket [ticket] names is on [network] now. The socket stays: a socket on no named network takes
      * the name, one already on it tells its connection it can send, and one on another network is only looked at, a
      * socket that is gone being replaced, or ending its connection where [OnSocketLoss] says so. The connection moves to a new socket on a fresh port when its edge
-     * asks ([com.ditchoom.quic.quiche.core.conn.ReopenWork]). Nothing happens to a lent socket, nor once the connection
+     * asks ([com.ditchoom.quic.quiche.core.path.PathEvent.WantedAnew]). Nothing happens to a lent socket, nor once the connection
      * is past its close point: quiche holds its close on the socket it has.
      */
     fun rehome(

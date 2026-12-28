@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.life.PeerAddress
-import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
@@ -45,28 +44,8 @@ internal inline fun Move.paced(next: (Pace) -> Pace): Move =
         is Move.Settled, is Move.Asked -> this
     }
 
-/** Hands [each] every endpoint this move holds. */
-internal fun Move.locals(each: (LocalAddr) -> Unit) {
-    when (this) {
-        is Move.Settled -> each(on)
-        is Move.Asked -> each(from)
-        is Move.Probing -> {
-            each(from)
-            each(to)
-        }
-        is Move.Stranded -> {
-            each(from)
-            each(at)
-        }
-        is Move.Landing -> {
-            each(from)
-            each(to)
-        }
-    }
-}
-
 /** The endpoint quiche's active path leaves from while this move stands. */
-internal fun Move.carrying(): LocalAddr =
+internal fun Move.carrying(): PathEnd =
     when (this) {
         is Move.Settled -> on
         is Move.Asked -> from
@@ -76,7 +55,7 @@ internal fun Move.carrying(): LocalAddr =
     }
 
 /** The endpoint of the other socket this move holds open, or the carrying one when it holds none. */
-internal fun Move.second(): LocalAddr =
+internal fun Move.second(): PathEnd =
     when (this) {
         is Move.Settled -> on
         is Move.Asked -> from
@@ -146,24 +125,6 @@ internal fun Move.window(full: Window): Window =
             }
         is Move.Probing, is Move.Stranded -> full.whileValidating()
     }
-
-internal fun Move.sorting(): Sorting =
-    when (this) {
-        is Move.Settled -> on.fixed
-        is Move.Asked -> from.fixed
-        is Move.Probing, is Move.Stranded, is Move.Landing -> Sorting.ByAddress
-    }
-
-/** Where a datagram quiche wrote from the local address at [from] goes: out of the socket that holds that address. */
-internal fun Move.outgoing(
-    q: QuicheConnRef,
-    from: Long,
-): Outgoing {
-    val carrying = carrying()
-    if (q.addressIs(from, carrying.key)) return carrying.out
-    val second = second()
-    return if (second !== carrying && q.addressIs(from, second.key)) second.out else Outgoing.Dropped
-}
 
 /** Offers the time the next challenge, abandonment or probe of this move, or an ask's end, falls due; nothing when settled or landing. */
 internal fun Move.offerWake(sink: WakeSink) =

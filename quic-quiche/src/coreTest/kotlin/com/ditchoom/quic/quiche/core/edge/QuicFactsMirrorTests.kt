@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.PathMoveStep
-import com.ditchoom.quic.quiche.core.conn.PathMark
+import com.ditchoom.quic.quiche.core.path.PathMark
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

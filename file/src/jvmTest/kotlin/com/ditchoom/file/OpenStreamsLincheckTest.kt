@@ -24,11 +24,9 @@ import org.jetbrains.lincheck.datastructures.forClasses
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
-import kotlin.coroutines.startCoroutine
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertFailsWith
 
 /**
@@ -45,13 +43,26 @@ abstract class OpenStreamsModel {
     private val back = AtomicIntegerArray(MOST)
     private val usedAfter = AtomicBoolean()
 
-    private val memory =
-        object : BufferFactory by BufferFactory.managed() {
-            override fun allocate(
-                size: ByteCount,
-                byteOrder: ByteOrder,
-            ): PlatformBuffer = Watched(BufferFactory.managed().allocate(size, byteOrder), given.getAndIncrement())
+    /** One stream's memory, which counts what that stream took: the other may be in the middle of a read when the file closes. */
+    private inner class Memory : BufferFactory by BufferFactory.managed() {
+        val taken = AtomicInteger()
+
+        override fun allocate(
+            size: ByteCount,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer {
+            taken.incrementAndGet()
+            return Watched(BufferFactory.managed().allocate(size, byteOrder), given.getAndIncrement())
         }
+    }
+
+    /** A stream with the memory it was made with. */
+    private inner class Stream(
+        file: ReadScope,
+    ) {
+        val memory = Memory()
+        val reader = file.reader(memory = memory)
+    }
 
     private inner class Watched(
         private val inner: PlatformBuffer,
@@ -85,7 +96,7 @@ abstract class OpenStreamsModel {
     private inner class Scripted : ReadScope {
         private val closed = AtomicBoolean()
         override val path: FilePath get() = PATH
-        override val bufferFactory: BufferFactory get() = memory
+        override val bufferFactory: BufferFactory get() = error("each stream names its own")
 
         override suspend fun size(): Outcome<ByteCount> = Outcome.ok((2 * CHUNK).bytes)
 
@@ -116,42 +127,50 @@ abstract class OpenStreamsModel {
     internal abstract fun block(file: ReadScope): ReadScope
 
     private val file = block(Scripted())
-    private val first = file.reader(memory = memory)
-    private val second = file.reader(memory = memory)
+    private val first = Stream(file)
+    private val second = Stream(file)
     private val over = AtomicBoolean()
     private val afterTheClose = AtomicInteger()
+    private val thrown = AtomicReference<Exception>()
 
-    private fun read(
-        from: FileReader,
+    private suspend fun read(
+        from: Stream,
         atLeast: Int = 1,
         take: Lent.() -> Unit,
     ) {
         val wasOver = over.get()
-        val before = given.get()
-        val why = done { from.read(atLeast = atLeast) { take() }.fold({ null }, { it }) }
-        if (wasOver && (why !is End || given.get() != before)) afterTheClose.incrementAndGet()
+        val before = from.memory.taken.get()
+        val why =
+            try {
+                from.reader.read(atLeast = atLeast) { take() }.fold({ null }, { it })
+            } catch (e: Exception) {
+                thrown.compareAndSet(null, e)
+                return
+            }
+        if (wasOver && (why !is End || from.memory.taken.get() != before)) afterTheClose.incrementAndGet()
     }
 
     @Operation(nonParallelGroup = "first")
-    fun firstTakesAByte() = read(first) { readByte() }
+    suspend fun firstTakesAByte() = read(first) { readByte() }
 
     @Operation(nonParallelGroup = "first")
-    fun firstTakesTheChunk() = read(first) { while (remaining > 0) readByte() }
+    suspend fun firstTakesTheChunk() = read(first) { while (remaining > 0) readByte() }
 
     @Operation(nonParallelGroup = "first")
-    fun firstJoinsTwo() = read(first, atLeast = CHUNK + 1) { readByte() }
+    suspend fun firstJoinsTwo() = read(first, atLeast = CHUNK + 1) { readByte() }
 
     @Operation(nonParallelGroup = "second")
-    fun secondTakesAByte() = read(second) { readByte() }
+    suspend fun secondTakesAByte() = read(second) { readByte() }
 
     @Operation(runOnce = true)
-    fun close() {
-        done { file.close() }.fold({ }, { error("$it") })
+    suspend fun close() {
+        file.close()
         over.set(true)
     }
 
     @Validate
     fun everyBufferIsBackOnce() {
+        check(thrown.get() == null) { "a read threw ${thrown.get()}" }
         check(!usedAfter.get()) { "a buffer was used after it went back" }
         check(afterTheClose.get() == 0) { "a read after the close was no end, or took memory" }
         val times = List(given.get()) { back.get(it) }
@@ -164,21 +183,6 @@ abstract class OpenStreamsModel {
         const val MOST = 32
         val PATH = FilePath.of("/f").fold({ it }, { error("$it") })
     }
-}
-
-/** [block] run to its end: nothing in this model waits. */
-private fun <R> done(block: suspend () -> R): R {
-    val answers = ArrayList<Result<R>>(1)
-    block.startCoroutine(
-        object : Continuation<R> {
-            override val context: CoroutineContext get() = EmptyCoroutineContext
-
-            override fun resumeWith(result: Result<R>) {
-                answers += result
-            }
-        },
-    )
-    return answers.single().getOrThrow()
 }
 
 class RealOpenStreamsModel : OpenStreamsModel() {
@@ -210,7 +214,8 @@ private fun options() =
         .iterations(30)
         .invocationsPerIteration(1000)
         // Buffer's pool and the table of leases have model checks of their own; their slot loops read as a spin here.
-        .addGuarantee(forClasses { it.startsWith("com.ditchoom.buffer.") || it.startsWith("com.ditchoom.io.chunk.Lease") }.allMethods().ignore())
+        .addGuarantee(forClasses { it.startsWith("com.ditchoom.buffer.") }.allMethods().ignore())
+        .addGuarantee(forClasses { it.startsWith("com.ditchoom.io.chunk.Lease") }.allMethods().ignore())
 
 class OpenStreamsLincheckTest {
     @Test
@@ -220,6 +225,8 @@ class OpenStreamsLincheckTest {
 class ClosedAfterALookLincheckTest {
     @Test
     fun aFileThatEndsItsStreamsOnlyWhenItSawSomeIsCaught() {
-        assertFailsWith<LincheckAssertionError> { options().check(ClosedAfterALookModel::class.java) }.let { }
+        val found = assertFailsWith<LincheckAssertionError> { options().check(ClosedAfterALookModel::class.java) }
+        // The rule it breaks: a failure of the model checker itself is the same exception.
+        assertContains(found.stackTraceToString(), "still out after the close")
     }
 }

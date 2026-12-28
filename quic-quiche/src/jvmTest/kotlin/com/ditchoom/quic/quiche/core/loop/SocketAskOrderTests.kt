@@ -4,7 +4,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
-import com.ditchoom.quic.quiche.core.conn.MoveWantedWork
+import com.ditchoom.quic.quiche.core.conn.moveWantedWork
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.SocketAsk
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
@@ -58,7 +58,7 @@ class SocketAskOrderTests {
             )
         rig.pass(0)
         for (address in listOf(ONE, TWO)) {
-            val caller = Thread { rig.conn.submit(MoveWantedWork(MoveWanted(address, RttPrior.CONFIGURED)), CallerPlace.MayEnter) }
+            val caller = Thread { rig.conn.submit(moveWantedWork(MoveWanted(address, RttPrior.CONFIGURED)), CallerPlace.MayEnter) }
             caller.start()
             caller.join(JOIN_MILLIS)
         }

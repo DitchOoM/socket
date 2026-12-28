@@ -29,6 +29,8 @@ import com.ditchoom.quic.quiche.core.observe.OpTrail
 import com.ditchoom.quic.quiche.core.observe.debug
 import com.ditchoom.quic.quiche.core.observe.leveled
 import com.ditchoom.quic.quiche.core.observe.pathLabel
+import com.ditchoom.quic.quiche.core.path.NetworkChange
+import com.ditchoom.quic.quiche.core.path.PathMark
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.toTracePath

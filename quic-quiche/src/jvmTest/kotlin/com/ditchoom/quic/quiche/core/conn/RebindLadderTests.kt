@@ -12,13 +12,12 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QUICHE_ERR_OUT_OF_IDENTIFIERS
 import com.ditchoom.quic.quiche.QuicPathStats
-import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuichePathEventType
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
+import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
@@ -32,6 +31,7 @@ import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.MoveRefusal
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -268,7 +268,7 @@ class RebindLadderTests {
         f.rebind()
         f.runFor(20.seconds)
         val before = f.opens()
-        f.work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, need = Need.Optional)))
+        f.work(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, need = Need.Optional)))
         assertEquals(before + 1, f.opens(), "precondition: the optional want asked its socket")
         f.runFor(2.seconds)
         assertEquals(before + 1, f.opens(), "an optional want started the ladder again at its first wait: ${f.openTimes()}")
@@ -297,10 +297,10 @@ class RebindLadderTests {
         f.moveWanted()
         f.moveWanted()
         assertEquals(1, f.opens(), "a second want toward the move under way asked another socket: ${f.asks}")
-        f.work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, ELSEWHERE)))
+        f.work(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, ELSEWHERE)))
         assertEquals(2, f.opens(), "a want on another network was taken as served")
         f.refuse()
-        f.work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, ELSEWHERE)))
+        f.work(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, ELSEWHERE)))
         assertEquals(3, f.opens(), "a want after the move was refused was taken as served")
     }
 
@@ -402,7 +402,7 @@ class RebindLadderTests {
         val f = Fixture()
         f.wantTwiceInOnePass()
         val (first, last) = f.openTickets()
-        f.answer(MovedWork(MoveTo(OTHER, RttPrior.CONFIGURED, first)), MovedWork(MoveTo(OTHER, RttPrior.CONFIGURED, last)))
+        f.answer(openedWork(MoveTo(OTHER, RttPrior.CONFIGURED, first)), openedWork(MoveTo(OTHER, RttPrior.CONFIGURED, last)))
         assertEquals(1, f.api.probedSockAddrs.size, "the connection probed a path from the socket the loop closed: ${f.asks}")
         assertEquals(1, f.marks().count { it == "Moved" }, "the flight: ${f.marks()}")
         // The move followed is the last socket's: losing that one ends it.
@@ -418,7 +418,7 @@ class RebindLadderTests {
     fun aLaterRungNamesNoNetwork() {
         val f = Fixture()
         f.goSilent()
-        f.work(RebindWork(MoveWanted(PORT_ZERO, RttPrior.CONFIGURED, ELSEWHERE)))
+        f.work(rebindWork(MoveWanted(PORT_ZERO, RttPrior.CONFIGURED, ELSEWHERE)))
         assertEquals(
             ELSEWHERE,
             f.asks
@@ -444,10 +444,10 @@ class RebindLadderTests {
         f.goSilent()
         f.wantTwiceInOnePass()
         val (first, last) = f.openTickets()
-        f.answer(MoveRefusedWork(first, MoveRefusal.Unopened))
+        f.answer(notOpenedWork(first, MoveRefusal.Unopened))
         f.rebind()
         assertEquals(2, f.opens(), "a rebind asked for a socket over the open the loop had not answered: ${f.asks}")
-        f.answer(MovedWork(MoveTo(OTHER, RttPrior.CONFIGURED, last)))
+        f.answer(openedWork(MoveTo(OTHER, RttPrior.CONFIGURED, last)))
         assertEquals(1, f.api.probedSockAddrs.size, "the socket of the second ask was not followed")
         assertTrue("OpenRefused" !in f.marks(), "the flight marked a refusal of a move still open: ${f.marks()}")
     }
@@ -457,7 +457,7 @@ class RebindLadderTests {
     fun aMigrationRebaselinesTheWatchAndAnswersOnceThePeerIsHeard() {
         val api = StubQuicheApi().apply { pathStats = listOf(stats(probes = 0L)) }
         val cell = PathNewsCell()
-        val watch = PathSilence(QuicheConnRef(api, QuicheConn(1L)), SilenceRule(Silence.On, Span(30 * SECOND), cell))
+        val watch = PathSilence(silenceFactsOf(api), SilenceRule(Silence.On, Span(30 * SECOND), cell))
         watch.baseline()
         var at = START
         var probes = 0L
@@ -484,14 +484,14 @@ class RebindLadderTests {
     fun aStandbyLinkNewToTheLadderIsAskedAtOnce() {
         val fresh = Fixture()
         fresh.goSilent()
-        fresh.work(RebindWork(standbyWant()))
+        fresh.work(rebindWork(standbyWant()))
         assertEquals(1, fresh.opens(), "a fresh ladder held the standby link back")
 
         val replacing = Fixture()
         replacing.goSilent()
         replacing.rebind()
         assertEquals(1, replacing.opens(), "precondition: a default-route move is open")
-        replacing.work(RebindWork(standbyWant()))
+        replacing.work(rebindWork(standbyWant()))
         assertEquals(2, replacing.opens(), "the standby link waited behind the default route's open move")
 
         val rested = Fixture(Opens.Refused)
@@ -501,7 +501,7 @@ class RebindLadderTests {
         rested.arrive()
         rested.goSilent()
         val before = rested.opens()
-        rested.work(RebindWork(standbyWant()))
+        rested.work(rebindWork(standbyWant()))
         assertEquals(before + 1, rested.opens(), "a rested ladder held the standby link to its next rung")
     }
 
@@ -510,9 +510,9 @@ class RebindLadderTests {
     fun aStandbyLinkTheLadderOwesKeepsItsBackoff() {
         val f = Fixture(Opens.Refused)
         f.goSilent()
-        f.work(RebindWork(standbyWant()))
+        f.work(rebindWork(standbyWant()))
         assertEquals(1, f.opens())
-        f.work(RebindWork(standbyWant()))
+        f.work(rebindWork(standbyWant()))
         assertEquals(1, f.opens(), "a standby link asked again skipped the ladder's backoff")
         assertTrue("RebindHeld" in f.marks(), "the flight says why: ${f.marks()}")
     }
@@ -522,7 +522,7 @@ class RebindLadderTests {
     fun aStandbyRungIsFollowedByTheDefaultRoutesWhileThePathStaysSilent() {
         val f = Fixture(Opens.Refused)
         f.goSilent()
-        f.work(RebindWork(standbyWant(then = NextRung.Then(MoveWanted(OTHER, RttPrior.CONFIGURED)))))
+        f.work(rebindWork(standbyWant(then = NextRung.Then(MoveWanted(OTHER, RttPrior.CONFIGURED)))))
         f.runFor(1.seconds)
         val wanted = f.asks.filterIsInstance<SocketAsk.OpenBeside>().map { it.wanted }
         assertTrue(wanted.size >= 2, "no rung after the standby link's")
@@ -647,13 +647,13 @@ class RebindLadderTests {
         }
 
         /** The edge asks for a fresh port, as the network feed does once the path reads silent. */
-        fun rebind() = work(RebindWork(MoveWanted(PORT_ZERO, RttPrior.CONFIGURED)))
+        fun rebind() = work(rebindWork(MoveWanted(PORT_ZERO, RttPrior.CONFIGURED)))
 
         /** The monitor's route moved: the edge asks for the socket on another address. */
-        fun moveWanted() = work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
+        fun moveWanted() = work(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
 
         /** The loop opened the second socket [ticket] on [OTHER]. */
-        fun moved(ticket: SocketTicket) = work(MovedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
+        fun moved(ticket: SocketTicket) = work(openedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
 
         /** quiche reports the probed path validated; the connection migrates in its next turn. */
         fun validates() {
@@ -662,16 +662,16 @@ class RebindLadderTests {
             assertEquals(1, paths.migrations, "precondition: quiche migrated to the validated path")
         }
 
-        fun network(change: NetworkChange) = work(NetworkWork(change))
+        fun network(change: NetworkChange) = work(networkWork(change))
 
         /** The loop says the carrying socket failed for good. */
-        fun socketGone() = work(SocketLostWork(SocketFault.Closed))
+        fun socketGone() = work(socketGoneWork(SocketFault.Closed))
 
         /** The loop lost the second socket [ticket] names. */
-        fun lose(ticket: SocketTicket) = work(BesideLostWork(ticket))
+        fun lose(ticket: SocketTicket) = work(besideLostWork(ticket))
 
         /** The loop refuses the open last asked for. */
-        fun refuse() = work(MoveRefusedWork(lastAsked(), MoveRefusal.Unopened))
+        fun refuse() = work(notOpenedWork(lastAsked(), MoveRefusal.Unopened))
 
         /** The ticket the connection named in its last open. */
         fun lastAsked(): SocketTicket = asks.filterIsInstance<SocketAsk.OpenBeside>().last().ticket
@@ -681,8 +681,8 @@ class RebindLadderTests {
 
         /** The monitor's route moves twice before the loop runs: the edge asks for the socket on another address twice. */
         fun wantTwiceInOnePass() {
-            rig.conn.submit(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
-            rig.conn.submit(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, ELSEWHERE)))
+            rig.conn.submit(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
+            rig.conn.submit(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, ELSEWHERE)))
             passAt(now + 1)
             assertEquals(2, opens(), "precondition: each want asked for a socket: $asks")
         }
@@ -725,7 +725,7 @@ class RebindLadderTests {
             // The loop answers an open in the pass after it, as a refusal.
             if (refusing) {
                 refusing = false
-                rig.conn.submit(MoveRefusedWork(lastAsked(), MoveRefusal.Unopened))
+                rig.conn.submit(notOpenedWork(lastAsked(), MoveRefusal.Unopened))
                 rig.pass(at)
             }
         }

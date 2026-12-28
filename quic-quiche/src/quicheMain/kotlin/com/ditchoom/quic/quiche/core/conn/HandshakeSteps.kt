@@ -9,6 +9,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.PeerKnown
 import com.ditchoom.quic.quiche.core.life.Refusal
+import com.ditchoom.quic.quiche.core.path.PathEvent
 import com.ditchoom.quic.quiche.core.sched.SendRecord
 import kotlinx.coroutines.Runnable
 
@@ -46,7 +47,7 @@ internal fun ConnParts.handshakeStep(
             }
         }
         HandshakeStep.JustEstablished -> {
-            paths.established()
+            on(now, PathEvent.Established)
             checkOnCompletion()
             established(now, TicketTaken.AtReport)
             HandshakeServe.Open

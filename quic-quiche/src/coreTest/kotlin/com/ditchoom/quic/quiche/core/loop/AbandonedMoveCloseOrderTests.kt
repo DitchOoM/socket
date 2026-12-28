@@ -4,7 +4,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
-import com.ditchoom.quic.quiche.core.conn.MoveWantedWork
+import com.ditchoom.quic.quiche.core.conn.moveWantedWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.SocketAsk
@@ -57,7 +57,7 @@ class AbandonedMoveCloseOrderTests {
                     },
                 )
             rig.pass(0)
-            rig.conn.submit(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
+            rig.conn.submit(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
             rig.pass(0)
             rig.pass(0)
             assertEquals(1, io.openedAs.size, "precondition: the loop is making the move's socket")

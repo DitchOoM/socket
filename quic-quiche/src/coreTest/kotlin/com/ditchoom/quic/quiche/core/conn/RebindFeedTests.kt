@@ -21,6 +21,7 @@ import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.loop.Telling
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
+import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
@@ -100,7 +101,7 @@ class RebindFeedTests {
         var rehomes = 0
         var reopens = 0
 
-        override fun network(change: NetworkChange) = rig().conn.submit(NetworkWork(change))
+        override fun network(change: NetworkChange) = rig().conn.submit(networkWork(change))
 
         override fun migrate(
             bind: PeerKey,
@@ -110,7 +111,7 @@ class RebindFeedTests {
             need: Need,
         ) {
             migrates += bind
-            rig().conn.submit(MoveWantedWork(MoveWanted(bind, prior, network, named)))
+            rig().conn.submit(moveWantedWork(MoveWanted(bind, prior, network, named)))
         }
 
         override fun stays(
@@ -143,7 +144,7 @@ class RebindFeedTests {
             network: NetworkId,
             pin: SocketPin,
             next: NextRung,
-        ) = rig().conn.submit(RebindWork(MoveWanted(bind, prior, network)))
+        ) = rig().conn.submit(rebindWork(MoveWanted(bind, prior, network)))
     }
 
     private class Rig {

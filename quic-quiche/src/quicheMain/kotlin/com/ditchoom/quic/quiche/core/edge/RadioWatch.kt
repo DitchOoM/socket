@@ -4,7 +4,7 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkObservation
 import com.ditchoom.network.NetworkState
-import com.ditchoom.quic.quiche.core.conn.NetworkChange
+import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope

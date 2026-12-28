@@ -11,6 +11,7 @@ import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
+import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -59,8 +60,8 @@ import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
 import com.ditchoom.quic.quiche.core.path.ClientPaths
 import com.ditchoom.quic.quiche.core.path.IdIssuer
+import com.ditchoom.quic.quiche.core.path.NetworkWatch
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
-import com.ditchoom.quic.quiche.core.path.PathSilence
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.path.SilenceRule
 import com.ditchoom.quic.quiche.core.path.SinglePath
@@ -327,7 +328,8 @@ internal fun stubClientPaths(
             SystemEntropy.shared,
             { info, made -> q.freeInfo(info, made) },
             NO_MOVES,
-            PathSilence(q, QUIET_RULE),
+            QUIET_RULE,
+            NetworkWatch(Nanos(0L), IdleTimeout.Never),
         ),
     )
 

@@ -17,11 +17,11 @@ import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.conn.MoveAsk
-import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.time.RttPrior
+import com.ditchoom.quic.quiche.core.udp.MoveRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.InterfaceKind

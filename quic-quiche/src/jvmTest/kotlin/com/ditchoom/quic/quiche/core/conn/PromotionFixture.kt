@@ -46,9 +46,9 @@ internal class PromotionFixture {
      * validates; answers the new socket's ticket.
      */
     fun migrate(): SocketTicket {
-        work(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
+        work(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
         val ticket = asks.filterIsInstance<SocketAsk.OpenBeside>().single().ticket
-        work(MovedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
+        work(openedWork(MoveTo(OTHER, RttPrior.CONFIGURED, ticket)))
         assertEquals(1, stub.probedSockAddrs.size, "precondition: the new path was probed")
         events.addLast(QuichePathEventType.Validated)
         work(TakeATurn())

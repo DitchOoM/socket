@@ -187,7 +187,8 @@ owned com/ditchoom/quic/quiche/core/life/ConnLife close
 owned com/ditchoom/quic/quiche/core/loop/Loop close
 owned com/ditchoom/quic/quiche/core/loop/LoopSet close
 owned com/ditchoom/quic/quiche/core/loop/SocketClose close
-owned com/ditchoom/quic/quiche/core/path/MoveCosts close release
+owned com/ditchoom/quic/quiche/core/path/PathActs close leave
+owned com/ditchoom/quic/quiche/core/path/PathEnds leave
 owned com/ditchoom/quic/quiche/core/ready/NativeHandle close leave
 owned com/ditchoom/quic/quiche/core/ready/NativePoller close
 owned com/ditchoom/quic/quiche/core/sched/HandlerLane release

@@ -38,9 +38,8 @@ import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.LeftUnread
-import com.ditchoom.quic.quiche.core.conn.NetworkChange
-import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.conn.OpLog
+import com.ditchoom.quic.quiche.core.conn.PathWork
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.Life
@@ -48,6 +47,8 @@ import com.ditchoom.quic.quiche.core.life.endOf
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.observe.withDatagramCounts
+import com.ditchoom.quic.quiche.core.path.NetworkChange
+import com.ditchoom.quic.quiche.core.path.PathEvent
 import com.ditchoom.quic.quiche.core.stream.InsideSteps
 import com.ditchoom.quic.quiche.core.stream.RunsInside
 import com.ditchoom.quic.quiche.core.stream.SendBook
@@ -315,7 +316,7 @@ internal class CoreConnection(
         }
 
     /** Tells the connection the network monitor's news. */
-    fun network(change: NetworkChange) = conn.submit(NetworkWork(change), CallerPlace.HandToLoop)
+    fun network(change: NetworkChange) = conn.submit(PathWork(PathEvent.Reported(change)), CallerPlace.HandToLoop)
 
     /** Any thread: [work] runs inside, on the loop: a stream's send queue or receiver handing the stream back. */
     override fun handToLoop(work: ConnWork) = conn.submit(work, CallerPlace.HandToLoop)

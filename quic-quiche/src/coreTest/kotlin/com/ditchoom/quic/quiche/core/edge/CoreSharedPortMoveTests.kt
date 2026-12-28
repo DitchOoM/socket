@@ -13,7 +13,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.quiche.core.conn.MoveWantedWork
+import com.ditchoom.quic.quiche.core.conn.moveWantedWork
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -82,7 +82,7 @@ class CoreSharedPortMoveTests {
                     )
                 val connection = client.connection.public()
                 assertSharedPortEchoes(connection, 0)
-                client.conn.submit(MoveWantedWork(MoveWanted(PeerKey.v4(0, ANOTHER_V4), RttPrior.CONFIGURED)))
+                client.conn.submit(moveWantedWork(MoveWanted(PeerKey.v4(0, ANOTHER_V4), RttPrior.CONFIGURED)))
                 val marks = awaitMark(client, "LentRefused")
                 assertTrue("Moved" !in marks && "OpenRefused" !in marks, "no second socket was asked for beside the lent one: $marks")
                 assertSharedPortEchoes(connection, 1)

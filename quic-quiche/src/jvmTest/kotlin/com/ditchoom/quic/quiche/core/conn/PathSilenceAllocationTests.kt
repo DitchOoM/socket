@@ -3,10 +3,8 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.QuicPathStats
-import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.quic.quiche.StubQuicheApi
-import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
 import com.ditchoom.quic.quiche.core.path.PathSilence
@@ -35,7 +33,7 @@ class PathSilenceAllocationTests {
         val paths = Array(EXPIRIES + 1) { listOf(pathStats(it.toLong())) }
         api.pathStats = paths[0]
         val cell = PathNewsCell()
-        val silence = PathSilence(QuicheConnRef(api, QuicheConn(1L)), SilenceRule(Silence.On, Span(CAP), cell))
+        val silence = PathSilence(silenceFactsOf(api), SilenceRule(Silence.On, Span(CAP), cell))
         val sink = WakeSink()
         silence.baseline()
         var now = 0L

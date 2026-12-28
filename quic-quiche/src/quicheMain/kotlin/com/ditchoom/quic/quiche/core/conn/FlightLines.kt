@@ -12,6 +12,8 @@ import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.sendAt
 import com.ditchoom.quic.quiche.core.path.AtLimit
+import com.ditchoom.quic.quiche.core.path.NetworkChange
+import com.ditchoom.quic.quiche.core.path.PathMark
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink

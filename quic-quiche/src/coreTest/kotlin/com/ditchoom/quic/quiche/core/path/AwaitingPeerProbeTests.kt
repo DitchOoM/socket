@@ -2,9 +2,8 @@ package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
-import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
-import com.ditchoom.quic.quiche.core.life.QuicheConnRef
+import com.ditchoom.quic.quiche.core.conn.silenceFactsOf
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.time.WakeState
 import kotlin.test.Test
@@ -17,7 +16,7 @@ import kotlin.test.assertEquals
  */
 class AwaitingPeerProbeTests {
     private val api = StubQuicheApi()
-    private val silence = PathSilence(QuicheConnRef(api, QuicheConn(1L)), SilenceRule(Silence.Off, Span(CAP), PathNewsCell()))
+    private val silence = PathSilence(silenceFactsOf(api), SilenceRule(Silence.Off, Span(CAP), PathNewsCell()))
 
     @Test
     fun aWaitingReadOnAQuietPathPingsOnceAtTheFloor() {
@@ -26,7 +25,6 @@ class AwaitingPeerProbeTests {
         assertEquals(ProbeStep.Rested, silence.probe(Nanos(T0 + FLOOR - 1), READING, 0L))
         assertEquals(T0 + FLOOR, offered(READING))
         assertEquals(ProbeStep.Pinged, silence.probe(Nanos(T0 + FLOOR), READING, 0L))
-        assertEquals(1, api.ackElicitingCount)
         // The PING is owed an answer: no second probe, and no wake for one, until something arrives.
         assertEquals(ProbeStep.Rested, silence.probe(Nanos(T0 + 10 * FLOOR), READING, 0L))
         assertEquals(NOTHING, offered(READING))
@@ -66,7 +64,6 @@ class AwaitingPeerProbeTests {
         silence.answered(Nanos(T0))
         assertEquals(ProbeStep.Rested, silence.probe(Nanos(T0 + 100 * FLOOR), 0, 0L))
         assertEquals(NOTHING, offered(0))
-        assertEquals(0, api.ackElicitingCount)
     }
 
     @Test

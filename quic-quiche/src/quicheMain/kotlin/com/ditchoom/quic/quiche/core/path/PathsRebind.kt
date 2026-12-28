@@ -7,19 +7,11 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.io.loop.since
 import com.ditchoom.quic.quiche.PeerMigrationPermission
-import com.ditchoom.quic.quiche.connPeerMigrationPermission
-import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 
 /** Whether a connection's handshake lets it move (RFC 9000 §9): only once it is confirmed. */
 internal enum class MoveGate { Shut, Open }
-
-/**
- * Whether a client has a move open: a second socket asked of the loop and not answered, being probed or stranded, or a
- * socket waiting for a spare id; or landing, quiche migrated and the loop's promotion awaited, which is past giving up.
- */
-internal enum class Moving { Settled, Open, Landing }
 
 /** What a rebind came to. */
 internal enum class Rebound {
@@ -48,9 +40,6 @@ internal enum class Rebound {
     GaveUp,
 }
 
-/** Whether the open move is one a silence's rebind or a late answer asked for, and so given up once the path answers. */
-private enum class Owner { Monitor, Rebind, Early }
-
 /** Whether a rebind goes toward a standby link the ladder did not owe a rung toward, or as the ladder stands. */
 private enum class Toward {
     NewStandby,
@@ -78,18 +67,6 @@ private sealed interface Early {
         val gap: Span,
     ) : Early
 }
-
-/** Where the last rebind asked to go, while its move is open. */
-private sealed interface Flight {
-    data object None : Flight
-
-    class Toward(
-        val wanted: MoveWanted,
-    ) : Flight
-}
-
-/** Whether a move was open at the last look, so its end is told to the edge once. */
-private enum class Busy { No, Yes }
 
 /** Whether a client without a socket may spend the last spare id it holds on the network it lost it on. */
 private sealed interface LastId {
@@ -126,7 +103,7 @@ internal enum class Another {
  * on. While the path stays silent the ask is repeated on a ladder whose rungs wait [FIRST_WAIT] doubling to
  * [LONGEST_WAIT], and after that one [RARE_WAIT] apart; the ladder is kept when the path answers, so the next silence waits out what is left of the last
  * rung, and only network news, or a move the monitor asked for, starts it again at the first wait. Nothing more is
- * asked while a move is open ([moving]), which it is from the ask on. The carrying path answering while a
+ * asked while a move is open ([PathState.moving]), which it is from the ask on. The carrying path answering while a
  * rebind's move is still open gives that move up: it was loss, not a dead path, and migrating would only restart the
  * path's recovery. A path the peer was not heard on yet has not answered: quiche may just have gone back to the dead one,
  * so it neither gives a move up nor rests the ladder. Every ask goes through [MoveHold.moveNow], the one way a client's
@@ -134,21 +111,18 @@ internal enum class Another {
  */
 @Confined
 internal class Rebinds(
-    private val q: QuicheConnRef,
+    private val facts: PathFacts,
     private val silence: PathSilence,
+    private val state: PathState,
     private val hold: MoveHold,
-    private val moving: () -> Moving,
     private val giveUp: () -> Unit,
 ) {
     private var ladder: Ladder = Ladder.Fresh
 
     /** Beside the ladder, so an early ask never delays or climbs a silence's. */
     private var early: Early = Early.Ready
-    private var owner = Owner.Monitor
-    private var busy = Busy.No
     private var lastId: LastId = LastId.Free
     private var lastAsk = LastAsk.Costs
-    private var flight: Flight = Flight.None
 
     /** The edge read the path silent and asks at [now] for a fresh port where [wanted] says. */
     fun asked(
@@ -166,9 +140,10 @@ internal class Rebinds(
             is PathNews.Silent -> Unit
         }
         // The move an answer already late asked for goes there too: it is not begun again.
-        if (owner == Owner.Early && servedBy(flight, wanted) == Served.Already && inFlight() == Busy.Yes) {
+        val asker = state.asker
+        if (asker is Asker.Early && asker.toward.serves(wanted) == Served.Already && state.moving() != Moving.Settled) {
             ladder = Ladder.Owed(wanted.afterRung(), now + FIRST_WAIT.nanos, Span(FIRST_WAIT.nanos * 2), FIRST_WAIT)
-            owner = Owner.Rebind
+            state.askedBy(Asker.Rebind)
             return Rebound.Served
         }
         val toward = towardOf(wanted, ladder)
@@ -182,8 +157,8 @@ internal class Rebinds(
         ladder = owed
         when (toward) {
             // A standby link newly asked for replaces a move toward the default route still open; a landing still waits.
-            Toward.NewStandby -> if (moving() == Moving.Landing) return Rebound.Served
-            Toward.AsBefore -> if (inFlight() == Busy.Yes) return Rebound.Served
+            Toward.NewStandby -> if (state.moving() == Moving.Landing) return Rebound.Served
+            Toward.AsBefore -> if (state.moving() != Moving.Settled) return Rebound.Served
         }
         if (now < owed.due) return Rebound.Held
         return fire(now, owed, owed.wanted, gate)
@@ -205,7 +180,7 @@ internal class Rebinds(
     ): Rebound {
         val owed = Ladder.Owed(wanted, now, FIRST_WAIT, NO_WAIT)
         ladder = owed
-        return if (inFlight() == Busy.Yes) Rebound.Served else fire(now, owed, wanted, gate)
+        return if (state.moving() != Moving.Settled) Rebound.Served else fire(now, owed, wanted, gate)
     }
 
     /**
@@ -236,7 +211,7 @@ internal class Rebinds(
 
     /** Whether an attempt that has not answered may be given up for another one. */
     fun another(): Another =
-        when (q.api.connAvailableDcids(q.handle)) {
+        when (facts.spareIds()) {
             0L -> Another.NoId
             1L ->
                 when (lastId) {
@@ -260,31 +235,22 @@ internal class Rebinds(
             is SocketPin.Default -> return Rebound.Held
             is SocketPin.Network -> Unit
         }
-        if (inFlight() == Busy.Yes) return Rebound.Served
+        if (state.moving() != Moving.Settled) return Rebound.Served
         val gap =
             when (val was = early) {
                 is Early.Ready -> FIRST_WAIT
                 is Early.After -> if (now < was.due) return Rebound.Held else decayed(was.gap, now.since(was.due))
             }
-        if (q.api.connAvailableDcids(q.handle) <= RESERVED_IDS) return Rebound.Held
-        when (q.api.connPeerMigrationPermission(q.handle)) {
+        if (facts.spareIds() <= RESERVED_IDS) return Rebound.Held
+        when (facts.permission()) {
             is PeerMigrationPermission.Permitted -> if (gate == MoveGate.Shut) return Rebound.Deferred
             is PeerMigrationPermission.NotYetNegotiated -> return Rebound.Deferred
             is PeerMigrationPermission.Forbidden -> return Rebound.Forbidden
         }
         early = Early.After(now + gap.nanos, Span(minOf(gap.nanos * 2, LONGEST_WAIT.nanos)))
-        move(now, wanted, Owner.Early)
+        move(now, wanted, Asker.Early(wanted))
         return Rebound.Asked
     }
-
-    private fun servedBy(
-        flight: Flight,
-        wanted: MoveWanted,
-    ): Served =
-        when (flight) {
-            is Flight.None -> Served.Not
-            is Flight.Toward -> flight.wanted.serves(wanted)
-        }
 
     /** Whether [wanted] is a standby link the [ladder] did not owe a rung toward: news, asked at once. */
     private fun towardOf(
@@ -310,14 +276,13 @@ internal class Rebinds(
         now: Nanos,
         gate: MoveGate,
     ): Rebound {
-        settle()
-        if (owner != Owner.Monitor && silence.now() is PathNews.Answering) {
-            when (moving()) {
+        if (state.asker !is Asker.Monitor && silence.now() is PathNews.Answering) {
+            when (state.moving()) {
                 Moving.Open -> {
                     // The carrying path proved the rebind needless: the next one waits twice as long again.
-                    if (owner == Owner.Rebind) ladder = wasted(ladder)
+                    if (state.asker is Asker.Rebind) ladder = wasted(ladder)
                     giveUp()
-                    settle()
+                    state.rest()
                     return Rebound.GaveUp
                 }
                 // Nothing open to give up, or a landing quiche already made.
@@ -342,13 +307,8 @@ internal class Rebinds(
                         Blocked.NoMore -> Ladder.Owed(was.wanted, now, was.gap, NO_WAIT)
                     }
             }
-        if (inFlight() == Busy.Yes || now < owed.due) return Rebound.Rested
+        if (state.moving() != Moving.Settled || now < owed.due) return Rebound.Rested
         return fire(now, owed, owed.wanted.unnamed(), gate)
-    }
-
-    /** The connection asked its loop for a second socket, whoever wanted it: a move is open. */
-    fun opening() {
-        busy = Busy.Yes
     }
 
     /** The loop refused an open at [now]: as [answered], and the ask took no connection id. */
@@ -362,7 +322,6 @@ internal class Rebinds(
      * given up: the next rung waits from here, since the open may have taken longer than the wait.
      */
     fun answered(now: Nanos) {
-        settle()
         when (val was = ladder) {
             is Ladder.Fresh, is Ladder.Rested, is Ladder.Blocked -> Unit
             is Ladder.Owed ->
@@ -402,7 +361,7 @@ internal class Rebinds(
     /** The connection is closing: nothing more is owed, asked or woken for. */
     fun stop() {
         ladder = rest(ladder)
-        owner = Owner.Monitor
+        state.askedBy(Asker.Monitor)
     }
 
     /**
@@ -415,7 +374,7 @@ internal class Rebinds(
         first: Span = FIRST_WAIT,
     ) {
         // A move the monitor asked for replaces the rebind's, and is not the rebind's to give up.
-        if (bind is Rebind.To) owner = Owner.Monitor
+        if (bind is Rebind.To) state.askedBy(Asker.Monitor)
         lastId = LastId.Free
         early = Early.Ready
         ladder =
@@ -456,23 +415,7 @@ internal class Rebinds(
                 is Ladder.Fresh, is Ladder.Rested, is Ladder.Blocked -> return
                 is Ladder.Owed -> was
             }
-        if (silence.now() is PathNews.Silent && inFlight() == Busy.No) sink.offer(owed.due)
-    }
-
-    private fun inFlight(): Busy =
-        when (moving()) {
-            Moving.Open, Moving.Landing -> Busy.Yes
-            Moving.Settled -> Busy.No
-        }
-
-    /** A move that was open and is now ended, landed or not: the next one is the monitor's until a rebind asks. */
-    private fun settle() {
-        val now = inFlight()
-        if (busy == Busy.Yes && now == Busy.No) {
-            owner = Owner.Monitor
-            flight = Flight.None
-        }
-        busy = now
+        if (silence.now() is PathNews.Silent && state.moving() == Moving.Settled) sink.offer(owed.due)
     }
 
     /** The rung of [owed] is asked at [now], where [wanted] says; once asked, the next falls due its gap later and waits twice as long after it. */
@@ -482,7 +425,7 @@ internal class Rebinds(
         wanted: MoveWanted,
         gate: MoveGate,
     ): Rebound {
-        when (q.api.connPeerMigrationPermission(q.handle)) {
+        when (facts.permission()) {
             is PeerMigrationPermission.Permitted -> Unit
             is PeerMigrationPermission.NotYetNegotiated -> return deferred(now, owed)
             is PeerMigrationPermission.Forbidden -> {
@@ -491,7 +434,7 @@ internal class Rebinds(
                 return Rebound.Forbidden
             }
         }
-        val spares = q.api.connAvailableDcids(q.handle)
+        val spares = facts.spareIds()
         if (gate == MoveGate.Shut || spares == 0L) return deferred(now, owed)
         if (spares == 1L && wanted.pin is SocketPin.Default) {
             when (val last = lastId) {
@@ -504,19 +447,18 @@ internal class Rebinds(
             }
         }
         ladder = Ladder.Owed(owed.wanted.afterRung(), now + owed.gap.nanos, longer(owed.gap), owed.gap)
-        move(now, wanted, Owner.Rebind)
+        move(now, wanted, Asker.Rebind)
         return Rebound.Asked
     }
 
     private fun move(
         now: Nanos,
         wanted: MoveWanted,
-        by: Owner,
+        by: Asker,
     ) {
         lastAsk = LastAsk.Costs
         hold.moveNow(now, wanted)
-        flight = Flight.Toward(wanted)
-        owner = by
+        state.askedBy(by)
     }
 
     private enum class Blocked { Still, NoMore }
@@ -524,8 +466,8 @@ internal class Rebinds(
     /** Whether what kept a rung from being asked still does ([deferred]). */
     private fun blocked(gate: MoveGate): Blocked =
         when {
-            gate == MoveGate.Shut || q.api.connAvailableDcids(q.handle) == 0L -> Blocked.Still
-            q.api.connPeerMigrationPermission(q.handle) is PeerMigrationPermission.NotYetNegotiated -> Blocked.Still
+            gate == MoveGate.Shut || facts.spareIds() == 0L -> Blocked.Still
+            facts.permission() is PeerMigrationPermission.NotYetNegotiated -> Blocked.Still
             else -> Blocked.NoMore
         }
 

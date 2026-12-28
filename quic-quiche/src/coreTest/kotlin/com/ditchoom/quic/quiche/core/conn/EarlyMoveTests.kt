@@ -139,19 +139,19 @@ class EarlyMoveTests {
         }
 
         fun want(wanted: MoveWanted) {
-            rig.conn.submit(MoveWantedWork(wanted))
+            rig.conn.submit(moveWantedWork(wanted))
             rig.pass(++at)
         }
 
         /** The route leaves from where the rig's socket is. */
         fun stays() {
-            rig.conn.submit(StaysWork(SocketTicket.FIRST, MoveWanted(home(), RttPrior.CONFIGURED, network = WIFI, named = WIFI)))
+            rig.conn.submit(staysWork(SocketTicket.FIRST, MoveWanted(home(), RttPrior.CONFIGURED, network = WIFI, named = WIFI)))
             rig.pass(++at)
         }
 
         /** The socket's own address is on another network now, and a socket is wanted there. */
         fun reopen() {
-            rig.conn.submit(ReopenWork(MoveWanted(home(), RttPrior.CONFIGURED, CELL, CELL, need = Need.Optional, asked = WantCause.Reopen)))
+            rig.conn.submit(reopenWork(MoveWanted(home(), RttPrior.CONFIGURED, CELL, CELL, need = Need.Optional, asked = WantCause.Reopen)))
             rig.pass(++at)
         }
 

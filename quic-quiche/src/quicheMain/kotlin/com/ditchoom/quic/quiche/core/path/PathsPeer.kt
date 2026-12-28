@@ -18,28 +18,42 @@ import com.ditchoom.udp.EncodedSockAddr
 /** A client's quiche path calls toward its one peer, each named by the local endpoint it leaves from. */
 internal class TowardPeer(
     private val q: QuicheConnRef,
-    private val first: SinglePath,
+    private val opened: SinglePath,
+    private val factory: BufferFactory,
 ) {
     /**
      * Asks quiche to validate the path from [local]: a new path, or another PATH_CHALLENGE on one it holds. The path
      * assumes [prior] until it has an RTT sample, and its challenge leaves past the congestion window.
      */
-    fun probe(
-        local: SockAddr,
-        prior: RttPrior,
-    ): ProbeOutcome = q.api.connProbePathWith(q.handle, local.address, local.length, first.peer.address, first.peer.length, prior.nanos)
+    fun probe(at: LocalAddr): PathAnswer {
+        val local = sockAddrOf(at)
+        val probed =
+            q.api.connProbePathWith(
+                q.handle,
+                local.address,
+                local.length,
+                opened.peer.address,
+                opened.peer.length,
+                at.end.prior.nanos,
+            )
+        return when (probed) {
+            is ProbeOutcome.Probed -> PathAnswer.Done
+            is ProbeOutcome.Rejected -> PathAnswer.Refused(probed.code)
+        }
+    }
 
-    fun probe(local: LocalAddr): ProbeOutcome = probe(sockAddrOf(local), local.prior)
-
-    fun migrate(to: LocalAddr): MigrateOutcome {
+    fun migrate(to: LocalAddr): PathAnswer {
         val local = sockAddrOf(to)
-        return q.api.connMigrate(q.handle, local.address, local.length, first.peer.address, first.peer.length)
+        return when (val moved = q.api.connMigrate(q.handle, local.address, local.length, opened.peer.address, opened.peer.length)) {
+            is MigrateOutcome.Migrated -> PathAnswer.Done
+            is MigrateOutcome.Rejected -> PathAnswer.Refused(moved.code)
+        }
     }
 
     /** What the path from [left] had in flight is resent on the active path. */
     fun requeue(left: LocalAddr) {
         val local = sockAddrOf(left)
-        q.api.connRequeuePath(q.handle, local.address, local.length, first.peer.address, first.peer.length)
+        q.api.connRequeuePath(q.handle, local.address, local.length, opened.peer.address, opened.peer.length)
     }
 
     /**
@@ -48,26 +62,35 @@ internal class TowardPeer(
      */
     fun retire(left: LocalAddr) {
         val local = sockAddrOf(left)
-        q.api.connRetirePathDcid(q.handle, local.address, local.length, first.peer.address, first.peer.length)
+        q.api.connRetirePathDcid(q.handle, local.address, local.length, opened.peer.address, opened.peer.length)
     }
 
-    /** The endpoint of the loop's socket [ticket], at [local], toward the peer over a network assumed [prior]. */
-    fun endpointAt(
+    /** The end the connect opened on, the loop's first socket. */
+    fun first(): LocalAddr =
+        LocalAddr(
+            PathEnd(q.api.decodePeerKey(opened.local.address), SocketTicket.FIRST, RttPrior.CONFIGURED),
+            opened.recvInfo,
+            Made.ByEdge,
+            opened.target,
+        )
+
+    /** The end of the loop's socket [ticket], at [local], toward the peer over a network assumed [prior]. */
+    fun endAt(
         local: PeerKey,
         prior: RttPrior,
         ticket: SocketTicket,
-        factory: BufferFactory,
     ): LocalAddr {
         val sockAddr = local.encodeToNative(factory)
-        return LocalAddr(q.api.decodePeerKey(sockAddr.address), recvInfoAt(sockAddr), Made.Here(sockAddr), prior, ticket, first.target)
+        val end = PathEnd(q.api.decodePeerKey(sockAddr.address), ticket, prior)
+        return LocalAddr(end, recvInfoAt(sockAddr), Made.Here(sockAddr), opened.target)
     }
 
     private fun recvInfoAt(local: EncodedSockAddr): QuicheRecvInfo =
-        q.api.recvInfoNew(first.peer.address, first.peer.length, local.address, local.length)
+        q.api.recvInfoNew(opened.peer.address, opened.peer.length, local.address, local.length)
 
     private fun sockAddrOf(local: LocalAddr): SockAddr =
         when (val made = local.made) {
             is Made.Here -> SockAddr(made.sockAddr.address, made.sockAddr.length)
-            is Made.ByEdge -> first.local
+            is Made.ByEdge -> opened.local
         }
 }

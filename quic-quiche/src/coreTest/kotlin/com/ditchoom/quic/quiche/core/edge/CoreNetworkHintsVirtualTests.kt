@@ -10,9 +10,9 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.core.conn.NetworkChange
-import com.ditchoom.quic.quiche.core.conn.NetworkWork
+import com.ditchoom.quic.quiche.core.conn.networkWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +47,7 @@ class CoreNetworkHintsVirtualTests {
                 val serverSide = pair.accept()
                 launch { echoOne(serverSide) }
                 pair.client.parts.conn
-                    .submit(NetworkWork(NetworkChange.Moved))
+                    .submit(networkWork(NetworkChange.Moved))
                 pair.runFor(2.seconds)
                 assertIs<EdgeEnd.Open>(pair.client.connection.end(), "the report ended the connection")
                 var echoed = 0
@@ -66,11 +66,11 @@ class CoreNetworkHintsVirtualTests {
                 val serverSide = pair.accept()
                 launch { echoOne(serverSide) }
                 pair.client.parts.conn
-                    .submit(NetworkWork(NetworkChange.Gone))
+                    .submit(networkWork(NetworkChange.Gone))
                 pair.client.parts.conn
-                    .submit(NetworkWork(NetworkChange.Moved))
+                    .submit(networkWork(NetworkChange.Moved))
                 pair.client.parts.conn
-                    .submit(NetworkWork(NetworkChange.Gone))
+                    .submit(networkWork(NetworkChange.Gone))
                 pair.runFor(1.seconds)
                 var echoed = 0
                 launch { echoed = echo(pair) }
@@ -91,7 +91,7 @@ class CoreNetworkHintsVirtualTests {
             pair.defaultDark = true
             val reportedAt = pair.now()
             pair.client.parts.conn
-                .submit(NetworkWork(NetworkChange.Moved))
+                .submit(networkWork(NetworkChange.Moved))
             pair.runFor(10.seconds)
             assertIs<EdgeEnd.Open>(pair.client.connection.end(), "the report, or its unanswered probe, ended the connection")
             pair.runUntil(within = 40.seconds) { pair.client.connection.end() is EdgeEnd.Ended }
@@ -106,7 +106,7 @@ class CoreNetworkHintsVirtualTests {
             pair.defaultDark = true
             val reportedAt = pair.now()
             pair.client.parts.conn
-                .submit(NetworkWork(NetworkChange.Gone))
+                .submit(networkWork(NetworkChange.Gone))
             pair.runFor(10.seconds)
             assertIs<EdgeEnd.Open>(pair.client.connection.end())
             pair.runUntil(within = 40.seconds) { pair.client.connection.end() is EdgeEnd.Ended }
@@ -125,7 +125,7 @@ class CoreNetworkHintsVirtualTests {
                 val serverSide = pair.accept()
                 launch { echoOne(serverSide) }
                 pair.client.parts.conn
-                    .submit(NetworkWork(NetworkChange.Moved))
+                    .submit(networkWork(NetworkChange.Moved))
                 var echoed = 0
                 launch { echoed = echo(pair) }
                 pair.runUntil(within = 5.seconds) { echoed > 0 }
@@ -146,7 +146,7 @@ class CoreNetworkHintsVirtualTests {
                 val serverSide = pair.accept()
                 launch { echoOne(serverSide) }
                 pair.client.parts.conn
-                    .submit(NetworkWork(NetworkChange.PinnedLost))
+                    .submit(networkWork(NetworkChange.PinnedLost))
                 pair.runFor(2.seconds)
                 assertIs<EdgeEnd.Open>(pair.client.connection.end(), "the report ended the connection")
                 var echoed = 0
@@ -166,7 +166,7 @@ class CoreNetworkHintsVirtualTests {
             pair.defaultDark = true
             val reportedAt = pair.now()
             pair.client.parts.conn
-                .submit(NetworkWork(NetworkChange.PinnedLost))
+                .submit(networkWork(NetworkChange.PinnedLost))
             pair.runFor(10.seconds)
             assertIs<EdgeEnd.Open>(pair.client.connection.end(), "the report ended the connection")
             pair.runUntil(within = 40.seconds) { pair.client.connection.end() is EdgeEnd.Ended }

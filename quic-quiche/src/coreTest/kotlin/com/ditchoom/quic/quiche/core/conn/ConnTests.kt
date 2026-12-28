@@ -6,6 +6,7 @@ import com.ditchoom.io.loop.NextDue
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.stream.Retry
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.quiche.core.stream.StreamTable
@@ -127,7 +128,7 @@ class ConnTests {
         assertEquals(0, out.sent)
         api.onProbeNow = { api.connSendQueue.addLast(60) }
 
-        rig.conn.submit(NetworkWork(NetworkChange.Usable))
+        rig.conn.submit(networkWork(NetworkChange.Usable))
         rig.pass(10 * ms)
 
         assertEquals(1, api.probeNowCount, "quiche was asked for its probes now")
@@ -161,7 +162,7 @@ class ConnTests {
 
         refusing = false
         api.onProbeNow = { api.connSendQueue.addLast(60) }
-        rig.conn.submit(NetworkWork(NetworkChange.Usable))
+        rig.conn.submit(networkWork(NetworkChange.Usable))
         rig.pass(3_000 * ms)
 
         assertEquals(1, sent, "the network came back: the connection sent in that pass")
@@ -174,7 +175,7 @@ class ConnTests {
         val rig = ConnRig(api, io = out.io)
         rig.pass(0)
 
-        rig.conn.submit(NetworkWork(NetworkChange.Gone))
+        rig.conn.submit(networkWork(NetworkChange.Gone))
         rig.pass(1 * ms)
         val next = rig.pass(2 * ms)
         assertEquals(NextDue.at(30_000 * ms), next, "no usable network arms nothing of its own: the idle timeout bounds it")
@@ -185,7 +186,7 @@ class ConnTests {
         assertEquals(emptyList(), rig.sink.ended, "a ten-second outage does not end the connection")
 
         api.onProbeNow = { api.connSendQueue.addLast(60) }
-        rig.conn.submit(NetworkWork(NetworkChange.Usable))
+        rig.conn.submit(networkWork(NetworkChange.Usable))
         rig.pass(10_001 * ms)
         assertEquals(1, out.sent, "the datagram left in the pass that heard the network is back")
     }
@@ -196,7 +197,7 @@ class ConnTests {
         val rig = ConnRig(api)
         rig.pass(0)
 
-        rig.conn.submit(NetworkWork(NetworkChange.Gone))
+        rig.conn.submit(networkWork(NetworkChange.Gone))
         rig.pass(1 * ms)
         assertEquals(emptyList(), rig.sink.ended)
         api.timedOut = true
@@ -211,9 +212,9 @@ class ConnTests {
         val api = StubQuicheApi().apply { connTimeout = 5.seconds }
         val rig = ConnRig(api)
         rig.pass(0)
-        rig.conn.submit(NetworkWork(NetworkChange.Gone))
+        rig.conn.submit(networkWork(NetworkChange.Gone))
         rig.pass(1 * ms)
-        rig.conn.submit(NetworkWork(NetworkChange.Usable))
+        rig.conn.submit(networkWork(NetworkChange.Usable))
         rig.pass(2 * ms)
         api.timedOut = true
         api.closed = true
@@ -229,11 +230,11 @@ class ConnTests {
         val out = Counted()
         val rig = ConnRig(api, io = out.io)
         rig.pass(0)
-        rig.conn.submit(NetworkWork(NetworkChange.Gone))
+        rig.conn.submit(networkWork(NetworkChange.Gone))
         rig.pass(1 * ms)
         api.onProbeNow = { api.connSendQueue.addLast(60) }
 
-        rig.conn.submit(NetworkWork(NetworkChange.Moved))
+        rig.conn.submit(networkWork(NetworkChange.Moved))
         rig.pass(2 * ms)
 
         assertEquals(emptyList(), rig.sink.ended, "the report ended nothing")
@@ -246,7 +247,7 @@ class ConnTests {
         val api = StubQuicheApi().apply { connTimeout = 5.seconds }
         val rig = ConnRig(api)
         rig.pass(0)
-        rig.conn.submit(NetworkWork(NetworkChange.Moved))
+        rig.conn.submit(networkWork(NetworkChange.Moved))
         rig.pass(1 * ms)
         assertEquals(emptyList(), rig.sink.ended)
         api.timedOut = true
@@ -266,7 +267,7 @@ class ConnTests {
         io.onSend = { BatchSent.UpTo(0, DatagramRefusal.LinkRefusal.Closed) }
         api.onProbeNow = { api.connSendQueue.addLast(60) }
 
-        rig.conn.submit(NetworkWork(NetworkChange.Moved))
+        rig.conn.submit(networkWork(NetworkChange.Moved))
         rig.pass(2 * ms)
         rig.pass(3 * ms)
 
@@ -282,7 +283,7 @@ class ConnTests {
         rig.pass(0)
         api.onProbeNow = { api.connSendQueue.addLast(60) }
 
-        rig.conn.submit(NetworkWork(NetworkChange.PinnedLost))
+        rig.conn.submit(networkWork(NetworkChange.PinnedLost))
         rig.pass(1 * ms)
 
         assertEquals(emptyList(), rig.sink.ended, "the report ended nothing")

@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.quic.quiche.core.path.ClientPaths
+import com.ditchoom.quic.quiche.core.path.NetworkWatch
 import com.ditchoom.quic.quiche.core.path.ServerPaths
 
 // One sealed type per concern. No members: decision sites are `when` in Turn.
@@ -37,6 +38,7 @@ internal sealed interface Paths {
     /** A server follows a peer that moves. */
     class Server(
         val paths: ServerPaths,
+        val network: NetworkWatch,
     ) : Paths
 }
 

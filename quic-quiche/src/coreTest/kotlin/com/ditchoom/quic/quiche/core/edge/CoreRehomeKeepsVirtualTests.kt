@@ -12,9 +12,9 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.core.conn.NetworkChange
-import com.ditchoom.quic.quiche.core.conn.NetworkWork
+import com.ditchoom.quic.quiche.core.conn.networkWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -88,7 +88,7 @@ class CoreRehomeKeepsVirtualTests {
                 val oldPort = pair.clientPort()
                 pair.deadClientPorts += oldPort
                 pair.client.parts.conn
-                    .submit(NetworkWork(NetworkChange.Gone))
+                    .submit(networkWork(NetworkChange.Gone))
                 var echoed = 0
                 launch { echoed = echo(pair) }
                 pair.runFor(1.seconds)
@@ -128,7 +128,7 @@ class CoreRehomeKeepsVirtualTests {
                 pair.deadClientPorts += oldPort
                 pair.deadClientPorts += newPort
                 pair.client.parts.conn
-                    .submit(NetworkWork(NetworkChange.Gone))
+                    .submit(networkWork(NetworkChange.Gone))
                 launch { echo(pair) }
                 pair.runFor(1.seconds)
                 pair.report()

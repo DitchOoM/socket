@@ -1,4 +1,7 @@
-package com.ditchoom.quic.quiche.core.conn
+package com.ditchoom.quic.quiche.core.path
+
+import com.ditchoom.quic.quiche.core.udp.LeftEnd
+import com.ditchoom.quic.quiche.core.udp.MoveRefusal
 
 /** A change of a connection's path, as its flight recording names it. */
 internal enum class PathMark {
@@ -58,7 +61,7 @@ internal enum class PathMark {
     /** The client's socket was wanted on another address before the handshake was confirmed: asked once it is. */
     Unconfirmed,
 
-    /** The active path stopped answering ([com.ditchoom.quic.quiche.core.path.PathNews.Silent]), or answered again. */
+    /** The active path stopped answering ([PathNews.Silent]), or answered again. */
     Silent,
     Answering,
 
@@ -98,3 +101,21 @@ internal enum class PathMark {
      */
     SocketLost,
 }
+
+/** How the flight names a socket that was not opened, as this says. */
+internal fun MoveRefusal.mark(): PathMark =
+    when (this) {
+        is MoveRefusal.Unopened -> PathMark.OpenRefused
+        is MoveRefusal.SocketLent -> PathMark.LentRefused
+        is MoveRefusal.NoSecond -> PathMark.NoSecond
+        is MoveRefusal.Unpinnable -> PathMark.Unpinnable
+        is MoveRefusal.Pinned -> PathMark.PinnedRefused
+    }
+
+/** How the flight names the close of a left socket, as this says. */
+internal fun LeftEnd.mark(): PathMark =
+    when (this) {
+        LeftEnd.SocketFailed -> PathMark.LeftClosedSocketFailed
+        LeftEnd.FurtherMove -> PathMark.LeftClosedFurtherMove
+        LeftEnd.MoveGivenUp -> PathMark.LeftClosedMoveGivenUp
+    }

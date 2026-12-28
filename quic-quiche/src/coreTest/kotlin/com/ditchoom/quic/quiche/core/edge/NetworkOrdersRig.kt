@@ -21,12 +21,11 @@ import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnMemory
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
-import com.ditchoom.quic.quiche.core.conn.MoveWantedWork
-import com.ditchoom.quic.quiche.core.conn.NetworkChange
-import com.ditchoom.quic.quiche.core.conn.NetworkWork
-import com.ditchoom.quic.quiche.core.conn.RebindWork
-import com.ditchoom.quic.quiche.core.conn.ReopenWork
-import com.ditchoom.quic.quiche.core.conn.StaysWork
+import com.ditchoom.quic.quiche.core.conn.moveWantedWork
+import com.ditchoom.quic.quiche.core.conn.networkWork
+import com.ditchoom.quic.quiche.core.conn.rebindWork
+import com.ditchoom.quic.quiche.core.conn.reopenWork
+import com.ditchoom.quic.quiche.core.conn.staysWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.Endpoint
 import com.ditchoom.quic.quiche.core.loop.OwnBatch
@@ -40,6 +39,7 @@ import com.ditchoom.quic.quiche.core.loop.rehome
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
+import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
 import com.ditchoom.quic.quiche.core.path.SocketAsk
@@ -234,7 +234,7 @@ internal class NetworkOrdersRig(
             override val news get() = this@Run.news
             override val carried get() = cell
 
-            override fun network(change: NetworkChange) = conn.submit(NetworkWork(change))
+            override fun network(change: NetworkChange) = conn.submit(networkWork(change))
 
             override fun migrate(
                 bind: PeerKey,
@@ -242,7 +242,7 @@ internal class NetworkOrdersRig(
                 network: NetworkId,
                 named: NetworkId,
                 need: Need,
-            ) = conn.submit(MoveWantedWork(MoveWanted(bind, prior, network, named, need = need)))
+            ) = conn.submit(moveWantedWork(MoveWanted(bind, prior, network, named, need = need)))
 
             override fun rehome(
                 ticket: SocketTicket,
@@ -254,7 +254,7 @@ internal class NetworkOrdersRig(
                 bind: PeerKey,
                 prior: RttPrior,
                 network: NetworkId,
-            ) = conn.submit(ReopenWork(MoveWanted(bind, prior, network, network, need = Need.Optional, asked = WantCause.Reopen)))
+            ) = conn.submit(reopenWork(MoveWanted(bind, prior, network, network, need = Need.Optional, asked = WantCause.Reopen)))
 
             override fun stays(
                 ticket: SocketTicket,
@@ -262,7 +262,7 @@ internal class NetworkOrdersRig(
                 prior: RttPrior,
                 network: NetworkId,
                 named: NetworkId,
-            ) = conn.submit(StaysWork(ticket, MoveWanted(bind, prior, network, named)))
+            ) = conn.submit(staysWork(ticket, MoveWanted(bind, prior, network, named)))
 
             override fun rebind(
                 bind: PeerKey,
@@ -270,7 +270,7 @@ internal class NetworkOrdersRig(
                 network: NetworkId,
                 pin: SocketPin,
                 next: NextRung,
-            ) = conn.submit(RebindWork(MoveWanted(bind, prior, network, pin = pin, next = next)))
+            ) = conn.submit(rebindWork(MoveWanted(bind, prior, network, pin = pin, next = next)))
         }
 
         /** The client's sockets: each is where the device was when it was opened. */

@@ -5,6 +5,9 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.path.NetworkChange
+import com.ditchoom.quic.quiche.core.path.NetworkStep
+import com.ditchoom.quic.quiche.core.path.NetworkWatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

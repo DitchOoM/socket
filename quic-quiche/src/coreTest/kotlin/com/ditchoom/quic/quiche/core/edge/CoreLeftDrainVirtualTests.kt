@@ -17,10 +17,10 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.core.conn.NetworkChange
-import com.ditchoom.quic.quiche.core.conn.NetworkWork
+import com.ditchoom.quic.quiche.core.conn.networkWork
 import com.ditchoom.quic.quiche.core.loop.MAX_PER_PASS
 import com.ditchoom.quic.quiche.core.loop.MoveEvent
+import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.read
@@ -159,7 +159,7 @@ class CoreLeftDrainVirtualTests {
                 move(pair)
                 pair.runUntil { pair.promotedAt > 0 && pair.heldForLeft() > 0 }
                 pair.client.parts.conn
-                    .submit(NetworkWork(NetworkChange.Gone))
+                    .submit(networkWork(NetworkChange.Gone))
                 pair.runFor(FAR_PAST_THE_OLD_BOUND)
                 assertTrue(pair.leftPort() != null, "the network report closed the left socket")
                 val readBefore = pair.leftReads

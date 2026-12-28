@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.quic.quiche.core.path.NetworkChange
+import com.ditchoom.quic.quiche.core.path.PathMark
 import com.ditchoom.testkit.walk.WalkPath
 import com.ditchoom.trace.TraceEvent
 import kotlin.test.Test

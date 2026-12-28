@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.quiche.core.path.ASK_AGAIN_NANOS
+import com.ditchoom.quic.quiche.core.path.NetworkWatch
+import com.ditchoom.quic.quiche.core.path.Probes
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.time.WakeState
 import kotlin.test.Test

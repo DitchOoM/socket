@@ -1,10 +1,6 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.quiche.QuicPathStats
-import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 
 /** What a client asked to move answers. */
 internal enum class MoveAnswer {
@@ -53,11 +49,11 @@ internal fun Move.Stranded.again(retry: Retry): Move.Stranded = Move.Stranded(fr
  * connection still has, doubled for each failure up to [MAX_DOUBLINGS] times, so a path that stays dark is asked less
  * often until the idle timeout ends the connection.
  */
-internal fun QuicheConnRef.retryAt(
+internal fun PathFacts.retryAt(
     now: Nanos,
     failed: Int,
     pace: Pace,
-): Retry = Retry(now + (activeBasePto() shl minOf(failed, MAX_DOUBLINGS)), failed, pace, now)
+): Retry = Retry(now + (basePto() shl minOf(failed, MAX_DOUBLINGS)), failed, pace, now)
 
 /**
  * When an endpoint whose try found no path for the [failed]th time is tried again while no socket carries: one [CHALLENGE_INTERVAL_NANOS]
@@ -70,80 +66,26 @@ internal fun standingRetryAt(
 ): Nanos = now + (CHALLENGE_INTERVAL_NANOS shl minOf(failed - 1, STANDING_DOUBLINGS))
 
 /**
- * The timers of a validation starting at [now] with a question to a path asked at [pace] before, abandoned at three
- * times the larger of the two paths' PTOs (RFC 9000 §8.2.4). Each PTO is RFC 9002 §6.2.1's base PTO, without the
- * doubling for each expiry: after an outage that doubling is the outage's length, not the path's. The path being
- * validated is the one that is neither active nor validated; until it has an RTT sample its PTO and round trip are
- * those of kInitialRtt. Reads quiche's statistics, which allocates: once per validation.
- */
-internal fun QuicheConnRef.cadenceFrom(
-    now: Nanos,
-    pace: Pace,
-): Cadence {
-    var activePto = NEW_PATH_PTO_NANOS
-    var sampledPto = 0L
-    var sampledRtt = 0L
-    var index = 0L
-    while (index < MOST_PATHS) {
-        val stats = api.connPathStats(handle, index++) ?: break
-        if (stats.active) {
-            activePto = basePto(stats)
-        } else if (stats.validationState != QUICHE_PATH_VALIDATED && stats.minRtt > Duration.ZERO) {
-            sampledPto = maxOf(sampledPto, basePto(stats))
-            sampledRtt = maxOf(sampledRtt, stats.rtt.inWholeNanoseconds)
-        }
-    }
-    val newPto = if (sampledPto > 0L) sampledPto else NEW_PATH_PTO_NANOS
-    val newRtt = if (sampledRtt > 0L) sampledRtt else K_INITIAL_RTT_NANOS
-    return Cadence(pace.asked(now, questions().withOneMore()), now + ABANDON_PTOS * maxOf(activePto, newPto), newRtt)
-}
-
-/**
  * When an ask for a second socket the loop has not answered by then is given up, so a socket waiting on a path for ever holds no move:
- * [OPEN_BOUND_NANOS] after [now], or the abandonment bound of a validation starting then ([cadenceFrom]) where that is longer.
+ * [OPEN_BOUND_NANOS] after [now], or the abandonment bound of a validation starting then ([PathFacts.cadence]) where that is longer.
  */
-internal fun QuicheConnRef.openAbandonAt(now: Nanos): Nanos = now + maxOf(OPEN_BOUND_NANOS, ABANDON_PTOS * activeBasePto())
+internal fun PathFacts.openAbandonAt(now: Nanos): Nanos = now + maxOf(OPEN_BOUND_NANOS, ABANDON_PTOS * basePto())
 
 /** How long an open may take: 10 s, past the 7.4 s a Network.framework connection was seen to need. Giving one up sooner only starts another. */
 private const val OPEN_BOUND_NANOS = 10_000_000_000L
-
-/** The base PTO of the path the connection is active on, or kInitialRtt's when quiche reports none. */
-internal fun QuicheConnRef.activeBasePto(): Long {
-    var index = 0L
-    while (index < MOST_PATHS) {
-        val stats = api.connPathStats(handle, index++) ?: break
-        if (stats.active) return basePto(stats)
-    }
-    return NEW_PATH_PTO_NANOS
-}
-
-/** RFC 9002 §6.2.1's PTO from the path's RTT estimate, before any doubling. */
-private fun basePto(stats: QuicPathStats): Long =
-    (stats.rtt + maxOf(stats.rttvar * RTTVAR_FACTOR, GRANULARITY) + MAX_ACK_DELAY).inWholeNanoseconds
-
-/** How many of quiche's paths are read: its own limit on a client's concurrent paths is far below it. */
-internal const val MOST_PATHS = 16L
-
-/** `PathState::Validated`, as `quiche_path_stats.validation_state` reports it. */
-internal const val QUICHE_PATH_VALIDATED = 3L
 
 internal const val MAX_DOUBLINGS = 4
 
 /** As [MAX_DOUBLINGS] for an attempt that stands for want of an id while no socket carries: its retries are at most 256 s apart. */
 internal const val STANDING_DOUBLINGS = 8
-private const val RTTVAR_FACTOR = 4
 internal const val ABANDON_PTOS = 3
-private val GRANULARITY = 1.milliseconds
-private val MAX_ACK_DELAY = 25.milliseconds
+internal const val RTTVAR_FACTOR = 4
 
 /** RFC 9002 §6.2.2's kInitialRtt: the RTT of a path with no sample, such as one being validated. */
-private const val K_INITIAL_RTT_NANOS = 333_000_000L
+internal const val K_INITIAL_RTT_NANOS = 333_000_000L
 
 /**
  * How long a new path's first question waits for its answer: the PTO of a path with no RTT sample in the Initial space,
  * `kInitialRtt + 4 × kInitialRtt / 2`, as RFC 9000 §8.2.1 probes a new path no more often than an Initial is sent.
  */
 internal const val CHALLENGE_INTERVAL_NANOS = K_INITIAL_RTT_NANOS + RTTVAR_FACTOR * (K_INITIAL_RTT_NANOS / 2)
-
-/** The PTO of a new path with no RTT sample in the application space: [CHALLENGE_INTERVAL_NANOS] plus the ack delay. */
-private val NEW_PATH_PTO_NANOS = CHALLENGE_INTERVAL_NANOS + MAX_ACK_DELAY.inWholeNanoseconds

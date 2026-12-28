@@ -16,12 +16,8 @@ import com.ditchoom.quic.quiche.core.conn.ConnAddress
 import com.ditchoom.quic.quiche.core.conn.ConnMemory
 import com.ditchoom.quic.quiche.core.conn.ConnSide
 import com.ditchoom.quic.quiche.core.conn.MoveAsk
-import com.ditchoom.quic.quiche.core.conn.MoveRefusal
-import com.ditchoom.quic.quiche.core.conn.MoveWantedWork
-import com.ditchoom.quic.quiche.core.conn.RebindWork
-import com.ditchoom.quic.quiche.core.conn.ReopenWork
+import com.ditchoom.quic.quiche.core.conn.PathWork
 import com.ditchoom.quic.quiche.core.conn.SlotRules
-import com.ditchoom.quic.quiche.core.conn.StaysWork
 import com.ditchoom.quic.quiche.core.conn.UnpinnedWork
 import com.ditchoom.quic.quiche.core.conn.buildConn
 import com.ditchoom.quic.quiche.core.conn.earlyPlanOf
@@ -43,6 +39,7 @@ import com.ditchoom.quic.quiche.core.observe.ConnFacts
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
+import com.ditchoom.quic.quiche.core.path.PathEvent
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
 import com.ditchoom.quic.quiche.core.path.SilenceRule
 import com.ditchoom.quic.quiche.core.path.SocketAsk
@@ -53,6 +50,7 @@ import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.HandlerHome
 import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.time.RttPrior
+import com.ditchoom.quic.quiche.core.udp.MoveRefusal
 import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -273,7 +271,7 @@ internal class ClientParts(
         prior: RttPrior,
         network: NetworkId,
         named: NetworkId,
-    ) = conn.submit(StaysWork(ticket, MoveWanted(bind, prior, network, named)))
+    ) = conn.submit(PathWork(PathEvent.RouteHome(ticket, MoveWanted(bind, prior, network, named))))
 
     /**
      * Any thread, after [start]: the socket's address is on [network], another network than the socket was opened on, so
@@ -290,7 +288,11 @@ internal class ClientParts(
         is SocketPin.Default ->
             when (ownership) {
                 is SocketOwnership.Owned ->
-                    conn.submit(ReopenWork(MoveWanted(bind, prior, network, network, need = Need.Optional, asked = WantCause.Reopen)))
+                    conn.submit(
+                        PathWork(
+                            PathEvent.WantedAnew(MoveWanted(bind, prior, network, network, need = Need.Optional, asked = WantCause.Reopen)),
+                        ),
+                    )
                 is SocketOwnership.Lent -> Unit
             }
     }
@@ -313,7 +315,7 @@ internal class ClientParts(
             is SocketPin.Default ->
                 when (ownership) {
                     is SocketOwnership.Owned ->
-                        MoveAsk.Asked.also { conn.submit(MoveWantedWork(MoveWanted(bind, prior, network, named, need = need))) }
+                        MoveAsk.Asked.also { conn.submit(PathWork(PathEvent.Wanted(MoveWanted(bind, prior, network, named, need = need)))) }
                     is SocketOwnership.Lent -> LENT_REFUSED
                 }
         }
@@ -332,7 +334,7 @@ internal class ClientParts(
         network: NetworkId,
         pin: SocketPin = SocketPin.Default,
         next: NextRung = NextRung.Same,
-    ) = conn.submit(RebindWork(MoveWanted(bind, prior, network, network, pin, next = next)))
+    ) = conn.submit(PathWork(PathEvent.NotAnswering(MoveWanted(bind, prior, network, network, pin, next = next))))
 
     private companion object {
         val LENT_REFUSED = MoveAsk.Refused(MoveRefusal.SocketLent)

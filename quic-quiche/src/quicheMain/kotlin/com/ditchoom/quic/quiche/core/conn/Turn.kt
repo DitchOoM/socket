@@ -16,8 +16,8 @@ import com.ditchoom.quic.quiche.core.life.SpareId
 import com.ditchoom.quic.quiche.core.life.endOf
 import com.ditchoom.quic.quiche.core.observe.TraceSection
 import com.ditchoom.quic.quiche.core.observe.traced
-import com.ditchoom.quic.quiche.core.path.MoveAnswer
-import com.ditchoom.quic.quiche.core.path.PathStep
+import com.ditchoom.quic.quiche.core.path.PathEvent
+import com.ditchoom.quic.quiche.core.path.PathOutcome
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.time.LoopClock
@@ -150,25 +150,13 @@ internal class Turn(
     /** Inside, at [now]: the deadline fell due (unconfirmed, the handshake counts PTO expiries); a replay uses [now]. */
     fun expire(now: Nanos) = if (c.life.view() is Life.Open) c.expired(now, paths) else Unit
 
-    fun network(
+    /** Inside: [event] happened to the connection's paths at [now]; one that no path outlives ends it. */
+    fun path(
         now: Nanos,
-        change: NetworkChange,
-    ) {
-        c.flight.network(now, change)
-        when (c.network.changed(change)) {
-            NetworkStep.Nudge -> c.networkUsable(now)
-            NetworkStep.Wait -> Unit
-            NetworkStep.Probe -> c.networkSpoke(now)
-        }
-    }
-
-    /** Inside: a client's second socket leaves from [to]; one it cannot follow is refused and it stays ([follow]). */
-    fun moved(
-        now: Nanos,
-        to: MoveTo,
-    ) = when (c.follow(now, to)) {
-        MoveAnswer.Following, MoveAnswer.FollowingAtOnce, MoveAnswer.Refused, MoveAnswer.Stale -> Unit
-        MoveAnswer.NoUsablePath -> finish(now, ConnEnd.NoUsablePath)
+        event: PathEvent,
+    ) = when (val outcome = c.on(now, event)) {
+        is PathOutcome.GoesOn -> Unit
+        is PathOutcome.Ends -> finish(now, outcome.end)
     }
 
     /** Inside: a client's first flight, held for 0-RTT, may leave. */
@@ -250,9 +238,12 @@ internal class Turn(
                 return Collected.Everything
             }
         }
-        if (c.stepPaths(now) === PathStep.NoUsablePath) {
-            finish(now, ConnEnd.NoUsablePath)
-            return Collected.Everything
+        when (val paths = c.on(now, PathEvent.Served)) {
+            is PathOutcome.GoesOn -> Unit
+            is PathOutcome.Ends -> {
+                finish(now, paths.end)
+                return Collected.Everything
+            }
         }
         if (c.firstFlight() === FlightGate.Held) return Collected.Everything
         c.room.look(now)

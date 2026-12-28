@@ -8,11 +8,10 @@ import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.NO_RTT_NANOS
 import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.PeerTransportParams
-import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.migrationPermission
 
-/** Whether a serve sent the awaiting-peer probe. */
+/** Whether the awaiting-peer probe is to be sent now ([PathCommand.Ping]). */
 internal enum class ProbeStep { Rested, Pinged }
 
 /** The news a connection has not recorded in its flight yet. */
@@ -62,7 +61,7 @@ private sealed interface Owed {
 }
 
 /** What the peer said in its handshake that the watch judges by: whether it allows a move, and how long it may hold an acknowledgement. */
-private class PeerTerms(
+internal class PeerTerms(
     val moves: PeerMigrationPermission,
     val ackDelay: Span,
 ) {
@@ -72,7 +71,7 @@ private class PeerTerms(
     }
 }
 
-private fun peerTermsOf(params: PeerTransportParams): PeerTerms =
+internal fun peerTermsOf(params: PeerTransportParams): PeerTerms =
     when (params) {
         is PeerTransportParams.NotYetNegotiated -> PeerTerms.UNKNOWN
         is PeerTransportParams.Negotiated -> PeerTerms(params.migrationPermission, Span(params.maxAckDelayMillis * NANOS_PER_MILLI))
@@ -108,7 +107,7 @@ private sealed interface DataOwed {
  */
 @Confined
 internal class PathSilence(
-    private val q: QuicheConnRef,
+    private val facts: PathFacts,
     rule: SilenceRule,
     private val threshold: SilenceThreshold = SilenceThreshold.SHIPPED,
 ) {
@@ -142,8 +141,8 @@ internal class PathSilence(
             Silence.Off -> Unit
             Silence.On -> {
                 run = Run.None
-                peer = peerTermsOf(q.api.connPeerTransportParams(q.handle))
-                ActiveProbes(q.api.connActivePathProbes(q.handle)).fold(none = { progress = Progress.Unread }, read = { index, probes ->
+                peer = facts.peerTerms()
+                facts.activeProbes().fold(none = { progress = Progress.Unread }, read = { index, probes ->
                     rebase(index, probes)
                 })
                 if (news !is PathNews.Answering) tell(PathNews.Answering)
@@ -162,7 +161,7 @@ internal class PathSilence(
         if (watch == Silence.Off || run is Run.SocketGone) return
         run = Run.None
         progress = Progress.Unread
-        ActiveProbes(q.api.connActivePathProbes(q.handle)).fold(none = { Unit }, read = { index, probes -> rebase(index, probes) })
+        facts.activeProbes().fold(none = { Unit }, read = { index, probes -> rebase(index, probes) })
         if (news !is PathNews.Unheard) tell(PathNews.Unheard)
     }
 
@@ -217,7 +216,7 @@ internal class PathSilence(
     /** quiche's timer fired at [now]: the active path's expiries are read and the run grows, or is declared. */
     fun sample(now: Nanos) {
         if (watch == Silence.Off) return
-        ActiveProbes(q.api.connActivePathProbes(q.handle)).fold(none = { Unit }, read = { index, probes -> fold(now, index, probes) })
+        facts.activeProbes().fold(none = { Unit }, read = { index, probes -> fold(now, index, probes) })
     }
 
     /** At [now], a run past the count is declared at its floor, and an owed answer that is overdue is declared. */
@@ -268,7 +267,7 @@ internal class PathSilence(
 
     /** The active path's round trip; none reads as one so long that only the patience decides. */
     private fun roundTrip(): Span {
-        val nanos = q.api.connActivePathRttNanos(q.handle)
+        val nanos = facts.activeRttNanos()
         return if (nanos == NO_RTT_NANOS) threshold.patience else Span(nanos)
     }
 
@@ -281,7 +280,7 @@ internal class PathSilence(
 
     /**
      * The awaiting-peer probe at [now], with [readers] reads waiting and [handedUp] arrivals handed up in all: one PING
-     * once the wait passed, the next wait doubled.
+     * is to be sent once the wait passed, the next wait doubled.
      */
     fun probe(
         now: Nanos,
@@ -294,7 +293,6 @@ internal class PathSilence(
         }
         val due = probeDue(readers, never = { return ProbeStep.Rested }, at = { it })
         if (now.value < due) return ProbeStep.Rested
-        q.api.connSendAckEliciting(q.handle)
         quietSince = now.value
         interval = minOf(interval * 2, cap)
         owe(now)
@@ -425,7 +423,7 @@ internal class PathSilence(
                 is PathNews.Silent -> 0L
             }
         return when (peer.moves) {
-            is PeerMigrationPermission.Permitted -> if (q.api.connAvailableDcids(q.handle) > kept) Leave.Possible else Leave.Impossible
+            is PeerMigrationPermission.Permitted -> if (facts.spareIds() > kept) Leave.Possible else Leave.Impossible
             is PeerMigrationPermission.Forbidden, is PeerMigrationPermission.NotYetNegotiated -> Leave.Impossible
         }
     }

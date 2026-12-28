@@ -6,8 +6,6 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.PeerMigrationPermission
-import com.ditchoom.quic.quiche.connPeerMigrationPermission
-import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -112,7 +110,7 @@ internal enum class Need {
  * sends to the address the socket is on; a socket that left it before the id came could never receive one. A client
  * moves only once its handshake is confirmed (RFC 9000 §9).
  */
-@SingleOwner(owner = "path/PathsHold.kt")
+@SingleOwner(owner = "path/PathsState.kt")
 internal sealed interface HeldMove {
     data object None : HeldMove
 
@@ -211,14 +209,14 @@ internal fun MoveWanted.unnamed(): MoveWanted =
  */
 @Confined
 internal class MoveHold(
-    private val q: QuicheConnRef,
+    private val facts: PathFacts,
     private val ears: PeerHearing,
-    /** Whether the socket the connection carries on is open. */
-    private val socket: () -> CarryingSocket,
+    private val state: PathState,
     private val open: (Nanos, MoveWanted) -> Opening,
 ) {
-    var held: HeldMove = HeldMove.None
-        private set
+    private var held: HeldMove
+        get() = state.held
+        set(value) = state.holds(value)
 
     /**
      * The socket is wanted where [wanted] says, the handshake's [gate] as it stands. A want the socket the connection is
@@ -239,7 +237,7 @@ internal class MoveHold(
             is HeldMove.Unconfirmed -> if (settled == Served.Already) return Want.Skipped.also { held = HeldMove.None }
             is HeldMove.None, is HeldMove.Waiting, is HeldMove.Kept -> Unit
         }
-        when (q.api.connPeerMigrationPermission(q.handle)) {
+        when (facts.permission()) {
             is PeerMigrationPermission.Forbidden -> return moveNow(now, wanted)
             is PeerMigrationPermission.Permitted, is PeerMigrationPermission.NotYetNegotiated ->
                 when (gate) {
@@ -247,7 +245,7 @@ internal class MoveHold(
                     MoveGate.Open -> Unit
                 }
         }
-        if (q.api.connAvailableDcids(q.handle) > 0L) return moveNow(now, wanted)
+        if (facts.spareIds() > 0L) return moveNow(now, wanted)
         when (wanted.need) {
             Need.Optional, Need.Prompt ->
                 return when (wanted.unasked()) {
@@ -256,7 +254,7 @@ internal class MoveHold(
                 }
             Need.Required -> Unit
         }
-        when (socket()) {
+        when (state.socket) {
             is CarryingSocket.Open -> Unit
             is CarryingSocket.Gone -> return Want.Waiting.also { held = HeldMove.Kept(wanted) }
         }
@@ -357,16 +355,16 @@ internal class MoveHold(
                 is HeldMove.None -> return PathStep.Steady
                 is HeldMove.Unconfirmed -> return confirmed(now, h, gate)
                 is HeldMove.Kept -> {
-                    if (q.api.connAvailableDcids(q.handle) > 0L) moveNow(now, h.wanted.unnamed())
+                    if (facts.spareIds() > 0L) moveNow(now, h.wanted.unnamed())
                     return PathStep.Steady
                 }
                 is HeldMove.Waiting -> h
             }
-        if (q.api.connAvailableDcids(q.handle) > 0L) {
+        if (facts.spareIds() > 0L) {
             moveNow(now, waiting.wanted.unnamed())
             return PathStep.Steady
         }
-        when (socket()) {
+        when (state.socket) {
             is CarryingSocket.Open -> Unit
             is CarryingSocket.Gone -> return PathStep.Steady.also { held = HeldMove.Kept(waiting.wanted) }
         }

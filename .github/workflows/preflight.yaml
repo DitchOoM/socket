@@ -30,3 +30,5 @@ jobs:
       # A job that checks out a list of files has every script that its steps and local actions run.
       - name: Partial checkouts bring what their jobs run
         run: python3 -I .github/scripts/sparse-checkouts.py .
+      - name: The Linux targets pull in what the macOS target does
+        run: python3 -I .github/scripts/runtime-graph-targets.py .

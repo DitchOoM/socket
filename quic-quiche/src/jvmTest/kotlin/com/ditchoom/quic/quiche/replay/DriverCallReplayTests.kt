@@ -21,7 +21,6 @@ import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.Urgency
 import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
 import com.ditchoom.quic.quiche.core.edge.CoreConnection
 import com.ditchoom.quic.quiche.core.edge.DatagramSize
@@ -39,6 +38,7 @@ import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.edge.writeAndFree
 import com.ditchoom.quic.quiche.core.edge.writeFullyFreeing
 import com.ditchoom.quic.quiche.core.observe.DriverCall
+import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.testing.withLo
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv

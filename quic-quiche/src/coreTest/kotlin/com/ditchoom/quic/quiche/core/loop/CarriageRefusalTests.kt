@@ -4,7 +4,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
-import com.ditchoom.quic.quiche.core.conn.MoveWantedWork
+import com.ditchoom.quic.quiche.core.conn.moveWantedWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.path.MoveWanted
@@ -51,7 +51,7 @@ class CarriageRefusalTests {
                 },
             )
         rig.pass(0)
-        rig.conn.submit(MoveWantedWork(MoveWanted(PeerKey.v4(0, 0x7F000002L), RttPrior.CONFIGURED)))
+        rig.conn.submit(moveWantedWork(MoveWanted(PeerKey.v4(0, 0x7F000002L), RttPrior.CONFIGURED)))
         for (at in 1L..6L) rig.pass(at)
 
         assertEquals(listOf(SocketTicket.FIRST.next()), io.openedAs, "precondition: the loop was asked for one second socket")

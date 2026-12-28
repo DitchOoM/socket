@@ -2,9 +2,6 @@ package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.quiche.ProbeOutcome
-import com.ditchoom.quic.quiche.QUICHE_ERR_OUT_OF_IDENTIFIERS
-import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 
 /** What a client last heard of its peer: the datagrams that had reached its socket ([recv]), as of [at]. */
 internal class Heard(
@@ -32,15 +29,8 @@ internal sealed interface Hearing {
     data object Dark : Hearing
 }
 
-/** What the peer has been heard doing at [now] against the observation [was], with [arrived] datagrams reached the socket in all. */
-internal fun QuicheConnRef.hearing(
-    was: Heard,
-    arrived: Long,
-    now: Nanos,
-): Hearing = if (arrived == was.recv && now.value - was.at.value >= ABANDON_PTOS * activeBasePto()) Hearing.Dark else Hearing.Alive
-
-/** Whether this refusal ends the move: quiche has no spare connection id (not another reason that may pass) and none can come. */
-internal fun ProbeOutcome.Rejected.endsMove(hearing: Hearing): Boolean = code == QUICHE_ERR_OUT_OF_IDENTIFIERS && hearing is Hearing.Dark
+/** Whether this refusal ends the move: there is no spare connection id (not another reason that may pass) and none can come. */
+internal fun PathAnswer.Refused.endsMove(hearing: Hearing): Boolean = noSpareId && hearing is Hearing.Dark
 
 /** Whether datagrams reached the socket since the last observation. */
 internal enum class Observed { Renewed, Unchanged }
@@ -48,7 +38,7 @@ internal enum class Observed { Renewed, Unchanged }
 /** What a client hears of its peer: the datagrams that reach its socket, and when it last observed them. Inside only. */
 @Confined
 internal class PeerHearing(
-    private val q: QuicheConnRef,
+    private val facts: PathFacts,
 ) {
     private var heard = Heard(0L, Nanos(0L))
     private var arrived = 0L
@@ -62,7 +52,11 @@ internal class PeerHearing(
     fun arrivals(): Long = arrived
 
     /** How the peer is heard at [now] against the last observation, which is then renewed if datagrams arrived. */
-    fun judge(now: Nanos): Hearing = q.hearing(heard, arrived, now).also { heard = heard.observe(arrived, now) }
+    fun judge(now: Nanos): Hearing {
+        val dark = arrived == heard.recv && now.value - heard.at.value >= ABANDON_PTOS * facts.basePto()
+        heard = heard.observe(arrived, now)
+        return if (dark) Hearing.Dark else Hearing.Alive
+    }
 
     /** Renews the observation at [now] if datagrams arrived since it was taken. */
     fun observe(now: Nanos): Observed {
@@ -72,5 +66,5 @@ internal class PeerHearing(
     }
 
     /** When the peer is [Hearing.Dark] if nothing arrives after the last observation. */
-    fun darkAt(): Nanos = Nanos(heard.at.value + ABANDON_PTOS * q.activeBasePto())
+    fun darkAt(): Nanos = Nanos(heard.at.value + ABANDON_PTOS * facts.basePto())
 }

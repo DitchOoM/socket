@@ -11,10 +11,10 @@ import com.ditchoom.quic.quiche.core.demux.BoundedIo
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.path.MoveGate
 import com.ditchoom.quic.quiche.core.path.MoveWanted
+import com.ditchoom.quic.quiche.core.path.PathEvent
+import com.ditchoom.quic.quiche.core.path.PathMark
 import com.ditchoom.quic.quiche.core.path.SocketAsk
-import com.ditchoom.quic.quiche.core.path.Want
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.stubClientPaths
 import com.ditchoom.quic.quiche.core.time.RttPrior
@@ -65,11 +65,9 @@ class MoveWaitingTests {
     fun aMoveWaitingForASpareIdLeavesThePathCalm() {
         val paths = stubClientPaths(QuicheConnRef(StubQuicheApi(), QuicheConn(1L)))
         val client = (paths as Paths.Client).paths
-        assertEquals(
-            Want.Waiting,
-            client.want(Nanos(0L), MoveWanted(OTHER, RttPrior.CONFIGURED), MoveGate.Open),
-            "precondition: the move waits",
-        )
+        val home = QuietHome()
+        client.machine.on(Nanos(0L), PathEvent.Wanted(MoveWanted(OTHER, RttPrior.CONFIGURED)), home)
+        assertEquals(listOf(PathMark.Held), home.marks, "precondition: the move waits")
         assertEquals(PathCalm.Settled, paths.calm(), "a move waiting for a spare id turned the ACK hold off")
         assertEquals(PeerAddress.Validated, paths.address())
     }
@@ -81,7 +79,7 @@ class MoveWaitingTests {
     @Test
     fun aMoveReleasedAfterWaitingNamesNoNetwork() {
         val f = Fixture()
-        f.rig.conn.submit(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, NetworkId.Link(NetworkKind.Wifi, 5L))))
+        f.rig.conn.submit(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED, NetworkId.Link(NetworkKind.Wifi, 5L))))
         f.rig.pass(0)
         assertEquals(emptyList(), f.asks, "precondition: the move waits for a spare id")
         f.api.availableDcids = 1L
@@ -118,7 +116,7 @@ class MoveWaitingTests {
 
         /** The monitor's route moved: with no spare id the move waits, and no socket is asked of the loop. */
         fun moveWanted() {
-            rig.conn.submit(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
+            rig.conn.submit(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
             rig.pass(0)
             assertEquals(emptyList(), asks, "precondition: the move waits for a spare id and asks for no socket")
         }

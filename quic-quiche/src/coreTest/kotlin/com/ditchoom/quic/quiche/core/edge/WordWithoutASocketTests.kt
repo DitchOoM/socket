@@ -3,8 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.quiche.core.conn.NetworkChange
-import com.ditchoom.quic.quiche.core.conn.NetworkWork
+import com.ditchoom.quic.quiche.core.conn.networkWork
+import com.ditchoom.quic.quiche.core.path.NetworkChange
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -95,7 +95,7 @@ class WordWithoutASocketTests {
 
     private fun StandbyRun.says(change: NetworkChange) =
         pair.client.parts.conn
-            .submit(NetworkWork(change))
+            .submit(networkWork(change))
 
     private val options =
         STANDBY_OPTIONS

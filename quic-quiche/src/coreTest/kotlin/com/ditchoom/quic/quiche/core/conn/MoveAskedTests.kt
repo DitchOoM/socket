@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.path.MoveWanted
+import com.ditchoom.quic.quiche.core.path.PathEvent
 import com.ditchoom.quic.quiche.core.path.SocketAsk
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.stubClientPaths
@@ -62,9 +63,9 @@ class MoveAskedTests {
     /** While the second socket is being made the path is calm and its address validated: the ACK may be held as on a settled path. */
     @Test
     fun aMoveAskedLeavesThePathCalm() {
-        val paths = stubClientPaths(QuicheConnRef(StubQuicheApi(), QuicheConn(1L)))
+        val paths = stubClientPaths(QuicheConnRef(StubQuicheApi().apply { availableDcids = 1L }, QuicheConn(1L)))
         val client = (paths as Paths.Client).paths
-        client.hold.moveNow(Nanos(0L), MoveWanted(OTHER, RttPrior.CONFIGURED))
+        client.machine.on(Nanos(0L), PathEvent.Wanted(MoveWanted(OTHER, RttPrior.CONFIGURED)), QuietHome())
         assertEquals(PathCalm.Settled, paths.calm(), "an ask the loop had not answered turned the ACK hold off")
         assertEquals(PeerAddress.Validated, paths.address())
     }
@@ -90,7 +91,7 @@ class MoveAskedTests {
 
         /** The monitor's route moved: the connection asks its loop for a second socket, which the loop never answers. */
         fun moveWanted() {
-            rig.conn.submit(MoveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
+            rig.conn.submit(moveWantedWork(MoveWanted(OTHER, RttPrior.CONFIGURED)))
             rig.pass(0)
             assertEquals(1, asks.count { it is SocketAsk.OpenBeside }, "precondition: the want asked for a socket: $asks")
         }

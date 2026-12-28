@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
-import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 
 /**
  * How often a path under test is asked, over all validations of it: when the next question is due, however the last one ended.
@@ -159,21 +158,6 @@ internal class Questions(
 
     /** With an answer of ours still to leave for each packet the peer sent [since]: a peer asks on a path it was asked on. */
     fun answering(since: Questions): Questions = Questions(sent + each * (received - since.received), received, each)
-}
-
-/** What quiche sent on the path being validated: the one that carries if it is not validated, else those that neither carry nor are. */
-internal fun QuicheConnRef.questions(): Questions {
-    var sent = 0L
-    var received = 0L
-    var index = 0L
-    while (index < MOST_PATHS) {
-        val stats = api.connPathStats(handle, index++) ?: break
-        if (stats.validationState == QUICHE_PATH_VALIDATED) continue
-        if (stats.active) return Questions(stats.totalPtoCount, stats.recv, each = 0L)
-        sent += stats.sent
-        received += stats.recv
-    }
-    return Questions(sent - received, received)
 }
 
 /**

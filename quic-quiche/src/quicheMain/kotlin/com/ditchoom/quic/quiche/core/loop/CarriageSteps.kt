@@ -5,10 +5,10 @@ import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.network.NetworkId
-import com.ditchoom.quic.quiche.core.conn.LeftEnd
-import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.conn.MoveTo
 import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.LeftEnd
+import com.ditchoom.quic.quiche.core.udp.MoveRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 

@@ -3,20 +3,24 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.PathChange
-import com.ditchoom.quic.PathFailure
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.QuicheSendInfo
-import com.ditchoom.quic.quiche.core.life.Life
+import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.RetiredId
 import com.ditchoom.quic.quiche.core.life.SpareId
 import com.ditchoom.quic.quiche.core.path.Followed
-import com.ditchoom.quic.quiche.core.path.OldPath
+import com.ditchoom.quic.quiche.core.path.NetworkStep
 import com.ditchoom.quic.quiche.core.path.Outgoing
+import com.ditchoom.quic.quiche.core.path.PathCommand
+import com.ditchoom.quic.quiche.core.path.PathEvent
+import com.ditchoom.quic.quiche.core.path.PathMark
+import com.ditchoom.quic.quiche.core.path.PathOutcome
 import com.ditchoom.quic.quiche.core.path.PathRead
-import com.ditchoom.quic.quiche.core.path.PathStep
-import com.ditchoom.quic.quiche.core.path.Rebind
+import com.ditchoom.quic.quiche.core.path.Probes
+import com.ditchoom.quic.quiche.core.path.Push
 import com.ditchoom.quic.quiche.core.path.RecvFrom
+import com.ditchoom.quic.quiche.core.path.ServerPaths
 import com.ditchoom.quic.quiche.core.path.Sorting
 import com.ditchoom.quic.quiche.core.path.Window
 import com.ditchoom.quic.quiche.core.time.WakeSink
@@ -64,7 +68,7 @@ internal fun ConnParts.feed(
 /** Quiche read the datagram [recvFrom] was asked for. */
 private fun Paths.fed(): Followed =
     when (this) {
-        is Paths.Client -> Followed.Yes.also { paths.fed() }
+        is Paths.Client -> Followed.Yes.also { paths.machine.read() }
         is Paths.Server -> paths.fed()
     }
 
@@ -81,7 +85,7 @@ internal fun Paths.closeRedirect(): Outgoing =
 /** Whether the path's far end reads validated: a client's path as its move reads it, a server's peer not on a new address. */
 internal fun Paths.address(): PeerAddress =
     when (this) {
-        is Paths.Client -> paths.address()
+        is Paths.Client -> paths.machine.address()
         is Paths.Server -> paths.address()
     }
 
@@ -100,7 +104,7 @@ internal fun Paths.sendInfo(): QuicheSendInfo =
 
 internal fun Paths.window(full: Window): Window =
     when (this) {
-        is Paths.Client -> paths.window(full)
+        is Paths.Client -> paths.machine.window(full)
         is Paths.Server -> paths.window(full)
     }
 
@@ -124,112 +128,73 @@ internal fun Paths.stats(): QuicStatsRead =
         is Paths.Server -> paths.stats()
     }
 
-/**
- * The connection is established: each role hands out, or asks the loop for, the ids a move needs; a client's watch
- * reads its baseline.
- */
-internal fun Paths.established() =
-    when (this) {
-        is Paths.Client -> {
-            paths.established()
-            paths.silence.baseline()
-        }
-        is Paths.Server -> paths.established()
+/** What happened at [now] to the connection's paths: a client's machine decides, a server's paths follow the peer. */
+internal fun ConnParts.on(
+    now: Nanos,
+    event: PathEvent,
+): PathOutcome =
+    when (val paths = slots.paths) {
+        is Paths.Client -> paths.paths.machine.on(now, event, this)
+        is Paths.Server -> followed(now, event, paths.paths)
     }
 
-/**
- * Inside, each serve: reads the paths' news. A client that just migrated has quiche send its probes on the new path
- * at once, so what the old path lost is resent now rather than at its next timer. A client's silence watch is served
- * first ([watchSilence]), after the probes a report is owed ([ReportProbes]).
- */
-internal fun ConnParts.stepPaths(now: Nanos): PathStep {
-    if (network.probesDue(now) == Probes.Leave) probeNow()
-    return stepRole(now)
-}
-
-private fun ConnParts.stepRole(now: Nanos): PathStep =
-    when (val paths = slots.paths) {
-        is Paths.Client -> {
-            watchSilence(now, paths.paths.silence)
-            stepRebinds(now, paths.paths)
-            val step = paths.paths.step(now, life.view(), gate())
-            if (step != PathStep.Steady) slots.ack.mustWrite()
-            when (step) {
-                PathStep.Steady, PathStep.NoUsablePath -> Unit
-                PathStep.ProbeFailed -> {
-                    flight.path(now, PathMark.ProbeFailed)
-                    sink.pathFailed(PathFailure.ValidationFailed)
-                }
-                PathStep.Abandoned -> {
-                    flight.path(now, PathMark.Abandoned)
-                    sink.pathFailed(PathFailure.Abandoned)
-                }
-                PathStep.Challenged -> flight.path(now, PathMark.Challenged)
-                PathStep.Reprobed -> {
-                    flight.path(now, PathMark.Reprobed)
-                    timer.nudge()
-                }
-                PathStep.Migrated -> {
-                    flight.path(now, PathMark.Migrated)
-                    sink.pathChanged(PathChange.NetworkSwitched)
-                    timer.nudge()
-                }
+/** A server moves nothing: it takes its serve, its first ids and the system's word, and has no socket of its own to lose or gain. */
+private fun ConnParts.followed(
+    now: Nanos,
+    event: PathEvent,
+    paths: ServerPaths,
+): PathOutcome {
+    when (event) {
+        is PathEvent.Served -> {
+            if (network.probesDue(now) == Probes.Leave) probeNow()
+            paths.step()
+        }
+        is PathEvent.Established -> paths.established()
+        is PathEvent.Reported -> {
+            flight.network(now, event.change)
+            when (network.changed(event.change)) {
+                NetworkStep.Nudge, NetworkStep.Probe -> if (network.reported(now) == Probes.Leave) probeNow()
+                NetworkStep.Wait -> Unit
             }
-            step
         }
-        is Paths.Server -> {
-            paths.paths.step()
-            PathStep.Steady
-        }
+        is PathEvent.SocketGone -> return PathOutcome.Ends(ConnEnd.SocketFailed(event.fault))
+        is PathEvent.TimerRan, is PathEvent.Wanted, is PathEvent.WantedAnew, is PathEvent.RouteHome, is PathEvent.NotAnswering,
+        is PathEvent.StandbyLetGo, is PathEvent.Opened, is PathEvent.NotOpened, is PathEvent.Promoted, is PathEvent.BesideLost,
+        is PathEvent.LeftClosed,
+        -> Unit
     }
-
-/**
- * Inside: the OS reports a usable network, another one or the same one back. Quiche sends its probes at once ([ReportProbes]), and a
- * client's unfinished move is followed afresh on it: the probes that failed before say nothing of this network.
- */
-internal fun ConnParts.networkUsable(now: Nanos) {
-    if (network.reported(now) == Probes.Leave) probeNow()
-    when (val paths = slots.paths) {
-        is Paths.Client -> paths.paths.networkChanged(now).also { paths.paths.renewed(now, Rebind.Same) }
-        is Paths.Server -> Unit
-    }
-}
-
-/**
- * Inside: the OS said something of the network that names no other for the socket. It may be the sign that a silent path carries again, or a
- * stale one: the path that carries is probed at once ([ReportProbes]), and so is the one a client's
- * move is testing. A pinned connection has none of these.
- */
-internal fun ConnParts.networkSpoke(now: Nanos) {
-    if (network.reported(now) == Probes.Leave) probeNow()
-    when (val paths = slots.paths) {
-        is Paths.Client -> paths.paths.networkSpoke(now)
-        is Paths.Server -> Unit
-    }
+    return PathOutcome.GoesOn
 }
 
 /** Inside: the connection sends its probes on the socket it has at once, whatever the network was reported to be. */
-internal fun ConnParts.probeNow() {
+private fun ConnParts.probeNow() {
     slots.ack.mustWrite()
     timer.nudge()
 }
 
-/**
- * Inside: the socket asked for on another network than the carrying socket's could not be opened, and the carrying socket
- * stays as it was: recorded, and probed at once. The report was a hint; only that socket's own failure or the idle timeout
- * end the connection.
- */
-internal fun ConnParts.reopenKept(now: Nanos) {
-    flight.path(now, PathMark.ReopenKept)
-    probeNow()
+/** Inside: what a client's machine has its connection do, at [now]. */
+internal fun ConnParts.does(
+    now: Nanos,
+    command: PathCommand.OfConnection,
+) = when (command) {
+    is PathCommand.Write -> slots.ack.mustWrite()
+    is PathCommand.Probe -> timer.nudge()
+    is PathCommand.Mark -> flight.path(now, command.mark)
+    is PathCommand.MarkPush ->
+        when (val paths = slots.paths) {
+            is Paths.Client ->
+                when (paths.paths.pushed()) {
+                    Push.None -> Unit
+                    Push.Pushed -> flight.path(now, PathMark.PushedOut)
+                    Push.AtCapacity -> flight.path(now, PathMark.PushAtCapacity)
+                    Push.Refused -> flight.path(now, PathMark.PushRefused)
+                }
+            is Paths.Server -> Unit
+        }
+    is PathCommand.MarkReport -> flight.network(now, command.change)
+    is PathCommand.TellFailed -> sink.pathFailed(command.why)
+    is PathCommand.TellMoved -> sink.pathChanged(PathChange.NetworkSwitched)
 }
-
-/** Inside: what the connection knows of the path it carries on, before a report is taken ([ClientPaths.oldPath]). */
-internal fun ConnParts.oldPath(): OldPath =
-    when (val paths = slots.paths) {
-        is Paths.Client -> paths.paths.oldPath(network.carrying())
-        is Paths.Server -> OldPath.Answering
-    }
 
 /** Any thread: how many new ids the loop should route to a server connection; taken once. */
 internal fun Paths.idsWanted(): Int =
@@ -252,22 +217,12 @@ internal fun Paths.issue(spare: List<SpareId>) =
         is Paths.Server -> paths.issue(spare)
     }
 
-/**
- * Offers the wake times of the paths: a client whose move found no path is probed again when its retry falls due, and
- * its silence watch wakes for its probe and its verdicts while [readers] reads wait.
- */
-internal fun Paths.offerWake(
-    sink: WakeSink,
-    readers: Int,
-    life: Life,
-) = when (this) {
-    is Paths.Client -> {
-        paths.offerWake(sink, life)
-        paths.silence.offerWake(sink, readers)
-        paths.rebinds.offerWake(sink)
+/** Offers the wake times of a client's machine; a server's paths have none. */
+internal fun ConnParts.offerPathWake(sink: WakeSink) =
+    when (val paths = slots.paths) {
+        is Paths.Client -> paths.paths.machine.offerWake(sink, stage, streams.reads.waiting)
+        is Paths.Server -> Unit
     }
-    is Paths.Server -> Unit
-}
 
 /** Whether a client's socket is moving, or a server's peer is on more than one address. */
 internal enum class PathCalm { Settled, Moving }
@@ -275,7 +230,7 @@ internal enum class PathCalm { Settled, Moving }
 internal fun Paths.calm(): PathCalm =
     when (this) {
         is Paths.Client ->
-            when (paths.address()) {
+            when (paths.machine.address()) {
                 PeerAddress.Validated -> PathCalm.Settled
                 PeerAddress.Unvalidated -> PathCalm.Moving
             }

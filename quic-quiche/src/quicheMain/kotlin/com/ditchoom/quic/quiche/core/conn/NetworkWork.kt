@@ -3,16 +3,19 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.SpareId
-import com.ditchoom.quic.quiche.core.path.MoveWanted
+import com.ditchoom.quic.quiche.core.path.NetworkChange
+import com.ditchoom.quic.quiche.core.path.PathEvent
 import com.ditchoom.quic.quiche.core.time.RttPrior
+import com.ditchoom.quic.quiche.core.udp.LeftEnd
+import com.ditchoom.quic.quiche.core.udp.MoveRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
-/** Inside: the network changed as [change] says. */
-internal class NetworkWork(
-    private val change: NetworkChange,
+/** Inside: [event] happened to the connection's paths. */
+internal class PathWork(
+    private val event: PathEvent,
 ) : ConnWork() {
-    override fun run(inside: Inside) = inside.network(change)
+    override fun run(inside: Inside) = inside.path(event)
 
     override fun gone(end: ConnEnd) = Unit
 }
@@ -24,80 +27,42 @@ internal class MoveTo(
     val ticket: SocketTicket,
 )
 
-/** Inside: the client's socket is wanted on another address ([Inside.moveWanted]). */
-internal class MoveWantedWork(
-    private val wanted: MoveWanted,
-) : ConnWork() {
-    override fun run(inside: Inside) = inside.moveWanted(wanted)
+// What a client's loop says of its sockets, each one event of the connection's paths.
 
-    override fun gone(end: ConnEnd) = Unit
-}
+/** The carrying socket failed for good, as [fault] says, and the connection is to live on. */
+internal fun socketGoneWork(fault: SocketFault) = PathWork(PathEvent.SocketGone(fault))
 
-/** Inside: the client's socket carries an address now on another network, and is wanted on a port of its own there ([Inside.reopen]). */
-internal class ReopenWork(
-    private val wanted: MoveWanted,
-) : ConnWork() {
-    override fun run(inside: Inside) = inside.reopen(wanted)
+/** The loop opened a second socket, which leaves from [to]. */
+internal fun openedWork(to: MoveTo) = PathWork(PathEvent.Opened(to.ticket, to.local, to.prior))
 
-    override fun gone(end: ConnEnd) = Unit
-}
+/** The loop opened no socket [ticket], as [why] says; the connection stays. */
+internal fun notOpenedWork(
+    ticket: SocketTicket,
+    why: MoveRefusal,
+) = PathWork(PathEvent.NotOpened(ticket, why))
 
-/** Inside: the route to the peer is where the socket [ticket] names is, as [home] says ([Inside.stays]). */
-internal class StaysWork(
-    private val ticket: SocketTicket,
-    private val home: MoveWanted,
-) : ConnWork() {
-    override fun run(inside: Inside) = inside.stays(ticket, home)
+/** The socket [ticket] names carries from now on. */
+internal fun promotedWork(ticket: SocketTicket) = PathWork(PathEvent.Promoted(ticket))
 
-    override fun gone(end: ConnEnd) = Unit
-}
+/** The loop lost the socket [ticket] names, open for a move. */
+internal fun besideLostWork(ticket: SocketTicket) = PathWork(PathEvent.BesideLost(ticket))
 
-/** Inside: the client's path went silent, and its socket is wanted on a fresh port of [wanted]'s address ([Inside.rebind]). */
-internal class RebindWork(
-    private val wanted: MoveWanted,
-) : ConnWork() {
-    override fun run(inside: Inside) = inside.rebind(wanted)
+/** The loop closed the socket a landed move left, as [why] says. */
+internal fun leftClosedWork(why: LeftEnd) = PathWork(PathEvent.LeftClosed(why))
 
-    override fun gone(end: ConnEnd) = Unit
-}
+/** The carrying socket is on the network the platform names. */
+internal fun usableWork() = PathWork(PathEvent.Reported(NetworkChange.Usable))
 
-/** Inside: the client let its standby link go ([Inside.unpinned]), and [carried] says it was taken. */
+/** Inside: the client let its standby link go, and [carried] says it was taken. */
 internal class UnpinnedWork(
     private val carried: CarriedCell,
 ) : ConnWork() {
     override fun run(inside: Inside) {
-        inside.unpinned()
+        inside.path(PathEvent.StandbyLetGo)
         carried.unpinned()
     }
 
     override fun gone(end: ConnEnd) = Unit
-}
-
-/** Inside: the client's loop opened a second socket, which leaves from [to]. */
-internal class MovedWork(
-    private val to: MoveTo,
-) : ConnWork() {
-    override fun run(inside: Inside) = inside.moved(to)
-
-    override fun gone(end: ConnEnd) = Unit
-}
-
-/** Why the loop refused a move: the connection stays on the socket that carries it. */
-internal sealed interface MoveRefusal {
-    /** No second socket could be opened at the address the move asked for. */
-    data object Unopened : MoveRefusal
-
-    /** The carrying socket is the caller's: no other socket can replace it. */
-    data object SocketLent : MoveRefusal
-
-    /** The socket's io opens no second socket: it follows the device's paths by itself, or not at all. */
-    data object NoSecond : MoveRefusal
-
-    /** The move asked for a socket pinned to a network, and the socket's io pins none. */
-    data object Unpinnable : MoveRefusal
-
-    /** The connection is pinned to its radio's network ([com.ditchoom.quic.MigrationPolicy.Pinned]): it never leaves it. */
-    data object Pinned : MoveRefusal
 }
 
 /** What asking a client connection to move answered: asked of its loop, or refused at once, as [Refused.why] says. */
@@ -107,65 +72,6 @@ internal sealed interface MoveAsk {
     class Refused(
         val why: MoveRefusal,
     ) : MoveAsk
-}
-
-/** Inside: the loop refused the socket [ticket] the connection asked for, as [why] says; the connection stays. */
-internal class MoveRefusedWork(
-    private val ticket: SocketTicket,
-    private val why: MoveRefusal,
-) : ConnWork() {
-    override fun run(inside: Inside) = inside.moveRefused(ticket, why)
-
-    override fun gone(end: ConnEnd) = Unit
-}
-
-/** Inside: the loop lost the socket [ticket] names, open for a move, which died or could not be reopened; the move ends. */
-internal class BesideLostWork(
-    private val ticket: SocketTicket,
-) : ConnWork() {
-    override fun run(inside: Inside) = inside.secondLost(ticket)
-
-    override fun gone(end: ConnEnd) = Unit
-}
-
-/** Inside: the loop's carrying socket failed for good, as [fault] says, and the connection is to live on ([Inside.socketLost]). */
-internal class SocketLostWork(
-    private val fault: SocketFault,
-) : ConnWork() {
-    override fun run(inside: Inside) = inside.socketLost(fault)
-
-    override fun gone(end: ConnEnd) = Unit
-}
-
-/** Why the loop closed the socket a landed move left. The endpoint leaving ends the connection, and is recorded as that. */
-internal enum class LeftEnd {
-    /** Reading it failed for good: the socket is closed. */
-    SocketFailed,
-
-    /** A further move needed the slot, so at most two sockets are open: it was read empty first. */
-    FurtherMove,
-
-    /** The connection closed the left socket's ticket: read empty first. */
-    MoveGivenUp,
-}
-
-/** Inside: the loop closed the socket [ticket] names, which a landed move left, as [why] says. */
-internal class LeftClosedWork(
-    private val ticket: SocketTicket,
-    private val why: LeftEnd,
-) : ConnWork() {
-    override fun run(inside: Inside) = inside.leftClosed(ticket, why)
-
-    override fun gone(end: ConnEnd) = Unit
-}
-
-/** Inside: the loop promoted the second socket [ticket] names, which carries the connection from now on. */
-internal class PromotedWork(
-    private val ticket: SocketTicket,
-) : ConnWork() {
-    override fun run(inside: Inside) = inside.promoted(ticket)
-
-    override fun gone(end: ConnEnd) = Unit
 }
 
 /** Inside: the loop routed [spare] to this server connection; quiche hands them to the peer. */

@@ -3,44 +3,19 @@ package com.ditchoom.quic.quiche.core.path
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.SingleOwner
-import com.ditchoom.quic.quiche.QuicheRecvInfo
-import com.ditchoom.quic.quiche.SendTarget
-import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.decodePeerKey
-import com.ditchoom.udp.EncodedSockAddr
 
 /**
- * One local endpoint of a client: its address as quiche reads it ([key]), the receive info for datagrams that arrive
- * on it, and the loop's socket that holds it ([socket]), which datagrams quiche writes from here leave by ([out]).
- * [made] says whose its sockaddr and receive info are, and so who frees them; [prior] is the round trip quiche assumes
- * for the path from here until it has a sample.
+ * One local end of a client's paths: its address as quiche reads it ([key]), the loop's socket that holds it ([socket]), and the round
+ * trip quiche assumes for the path from here until it has a sample ([prior]). What quiche's calls need of it is kept by whoever makes
+ * them ([PathEnds]).
  */
-internal class LocalAddr(
+internal class PathEnd(
     val key: PeerKey,
-    val recvInfo: QuicheRecvInfo,
-    val made: Made,
-    val prior: RttPrior,
     val socket: SocketTicket,
-    target: SendTarget,
-) {
-    val info = RecvFrom(recvInfo)
-    val out = Outgoing.To(target, socket)
-
-    /** How the connection's datagrams are sent while this is its one endpoint. */
-    val fixed = Sorting.Fixed(out)
-}
-
-/** Who made a [LocalAddr]'s sockaddr and receive info. */
-internal sealed interface Made {
-    /** The connect's own, freed with the path the connection was opened on. */
-    data object ByEdge : Made
-
-    class Here(
-        val sockAddr: EncodedSockAddr,
-    ) : Made
-}
+    val prior: RttPrior,
+)
 
 /** Why a moved socket's endpoint has no path being validated. */
 internal enum class Unprobed { NoSpareId, ValidationFailed, MigrationRefused }
@@ -51,11 +26,11 @@ internal enum class Unprobed { NoSpareId, ValidationFailed, MigrationRefused }
  * §5.1.2). Each endpoint is one of the loop's sockets: [Settled] and [Asked] have one, and a move owns the second,
  * opened beside the carrying one, until the loop promoted it ([Landing]) or it is closed.
  */
-@SingleOwner(owner = "path/PathsValidation.kt")
+@SingleOwner(owner = "path/PathsState.kt")
 internal sealed interface Move {
     /** The connection's one path leaves from [on]. */
     class Settled(
-        val on: LocalAddr,
+        val on: PathEnd,
     ) : Move
 
     /**
@@ -69,7 +44,7 @@ internal sealed interface Move {
      * [from], and only an answer naming [ticket] moves on from here, or [abandonAt] passing, which gives the ask up.
      */
     class Asked(
-        val from: LocalAddr,
+        val from: PathEnd,
         val ticket: SocketTicket,
         val toward: MoveWanted,
         val abandonAt: Nanos,
@@ -80,8 +55,8 @@ internal sealed interface Move {
      * are still [from]'s.
      */
     class Probing(
-        val from: LocalAddr,
-        val to: LocalAddr,
+        val from: PathEnd,
+        val to: PathEnd,
         /** The probes of this move that found no path. */
         val failed: Int,
         val cadence: Cadence,
@@ -93,8 +68,8 @@ internal sealed interface Move {
      * socket, are still [from]'s.
      */
     class Stranded(
-        val from: LocalAddr,
-        val at: LocalAddr,
+        val from: PathEnd,
+        val at: PathEnd,
         val why: Unprobed,
         val retry: Retry,
         val toward: MoveWanted,
@@ -106,8 +81,8 @@ internal sealed interface Move {
      * move was asked [toward] its want.
      */
     class Landing(
-        val from: LocalAddr,
-        val to: LocalAddr,
+        val from: PathEnd,
+        val to: PathEnd,
         val toward: MoveWanted,
         val promotion: Promotion = Promotion.Asked,
     ) : Move
@@ -128,9 +103,6 @@ internal sealed interface Promotion {
         val cadence: Cadence,
     ) : Promotion
 }
-
-/** Whether the second socket a loop refused was the one a move asked for, which then ended. */
-internal enum class SecondHeld { Lost, LostReopen, Stale }
 
 /** Whether an answer of the loop names the socket a move asked for and still awaits. */
 internal sealed interface Awaited {
@@ -176,23 +148,3 @@ internal fun Move.holding(ticket: SocketTicket): Holding =
 
 /** Whether a path answered within a span. */
 internal enum class Answered { Not, Yes }
-
-/** The connection's one path, from the endpoint its connect opened on, the loop's first socket. */
-internal fun QuicheConnRef.firstMove(first: SinglePath): Move =
-    Move.Settled(
-        LocalAddr(
-            api.decodePeerKey(first.local.address),
-            first.recvInfo,
-            Made.ByEdge,
-            RttPrior.CONFIGURED,
-            SocketTicket.FIRST,
-            first.target,
-        ),
-    )
-
-/** Hands [each] the endpoint kept, if one is. */
-internal fun Previous.held(each: (LocalAddr) -> Unit) =
-    when (this) {
-        is Previous.Held -> each(local)
-        is Previous.None -> Unit
-    }

@@ -3,18 +3,17 @@ package com.ditchoom.quic.quiche.core.loop
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.network.NetworkId
-import com.ditchoom.quic.quiche.core.conn.BesideLostWork
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
 import com.ditchoom.quic.quiche.core.conn.Collected
 import com.ditchoom.quic.quiche.core.conn.Conn
-import com.ditchoom.quic.quiche.core.conn.LeftClosedWork
-import com.ditchoom.quic.quiche.core.conn.MoveRefusedWork
-import com.ditchoom.quic.quiche.core.conn.MovedWork
-import com.ditchoom.quic.quiche.core.conn.NetworkChange
-import com.ditchoom.quic.quiche.core.conn.NetworkWork
-import com.ditchoom.quic.quiche.core.conn.PromotedWork
 import com.ditchoom.quic.quiche.core.conn.SendsRefusedWork
-import com.ditchoom.quic.quiche.core.conn.SocketLostWork
+import com.ditchoom.quic.quiche.core.conn.besideLostWork
+import com.ditchoom.quic.quiche.core.conn.leftClosedWork
+import com.ditchoom.quic.quiche.core.conn.notOpenedWork
+import com.ditchoom.quic.quiche.core.conn.openedWork
+import com.ditchoom.quic.quiche.core.conn.promotedWork
+import com.ditchoom.quic.quiche.core.conn.socketGoneWork
+import com.ditchoom.quic.quiche.core.conn.usableWork
 import com.ditchoom.quic.quiche.core.demux.ServerPhase
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
@@ -74,7 +73,7 @@ internal sealed interface Route {
 /** The carrying socket failed for good, as [fault] says: a client's connection is told, and asks for another. */
 internal fun Route.lost(fault: SocketFault) =
     when (this) {
-        is Route.Fixed -> conn.submitFromLoop(SocketLostWork(fault))
+        is Route.Fixed -> conn.submitFromLoop(socketGoneWork(fault))
         is Route.Demux -> Unit
     }
 
@@ -136,12 +135,12 @@ internal fun Route.told(fact: MoveFact) {
         }
     when (fact) {
         is MoveFact.None -> Unit
-        is MoveFact.Moved -> conn.submitFromLoop(MovedWork(fact.to))
-        is MoveFact.Refused -> conn.submitFromLoop(MoveRefusedWork(fact.ticket, fact.why))
-        is MoveFact.Promoted -> conn.submitFromLoop(PromotedWork(fact.ticket))
-        is MoveFact.BesideLost -> conn.submitFromLoop(BesideLostWork(fact.ticket))
-        is MoveFact.LeftClosed -> conn.submitFromLoop(LeftClosedWork(fact.ticket, fact.why))
-        is MoveFact.OnNetwork -> conn.submitFromLoop(NetworkWork(NetworkChange.Usable))
+        is MoveFact.Moved -> conn.submitFromLoop(openedWork(fact.to))
+        is MoveFact.Refused -> conn.submitFromLoop(notOpenedWork(fact.ticket, fact.why))
+        is MoveFact.Promoted -> conn.submitFromLoop(promotedWork(fact.ticket))
+        is MoveFact.BesideLost -> conn.submitFromLoop(besideLostWork(fact.ticket))
+        is MoveFact.LeftClosed -> conn.submitFromLoop(leftClosedWork(fact.why))
+        is MoveFact.OnNetwork -> conn.submitFromLoop(usableWork())
     }
 }
 

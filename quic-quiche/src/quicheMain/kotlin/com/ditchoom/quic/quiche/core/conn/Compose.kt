@@ -18,7 +18,7 @@ import com.ditchoom.quic.quiche.core.path.ClientPaths
 import com.ditchoom.quic.quiche.core.path.IdIssuer
 import com.ditchoom.quic.quiche.core.path.IdsRetired
 import com.ditchoom.quic.quiche.core.path.IdsWanted
-import com.ditchoom.quic.quiche.core.path.PathSilence
+import com.ditchoom.quic.quiche.core.path.NetworkWatch
 import com.ditchoom.quic.quiche.core.path.ServerPaths
 import com.ditchoom.quic.quiche.core.path.SilenceRule
 import com.ditchoom.quic.quiche.core.path.SinglePath
@@ -186,7 +186,8 @@ private fun composed(
                                 side.ids,
                                 { info, made -> q.freeInfo(info, made) },
                                 side.ask,
-                                PathSilence(q, side.silence),
+                                side.silence,
+                                NetworkWatch(clock.now(), rules.idle),
                             ),
                         )
                     is ConnSide.Server ->
@@ -203,6 +204,7 @@ private fun composed(
                                 IdsRetired(),
                                 { info, made -> q.freeInfo(info, made) },
                             ),
+                            NetworkWatch(clock.now(), rules.idle),
                         )
                 },
             resumption =
@@ -255,7 +257,6 @@ private fun composed(
             ingress = Ingress(q, memory.shared, memory.factory, counts, turnClock),
             egress = Egress(q, counts, turnClock),
             release = Release(q, qlog, sink, ledger),
-            network = NetworkWatch(clock.now(), rules.idle),
             flight = flight,
             inbox = WorkInbox(),
             slots = chosen,

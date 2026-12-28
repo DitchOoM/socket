@@ -7,9 +7,9 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.core.conn.NetworkChange
-import com.ditchoom.quic.quiche.core.conn.NetworkWork
+import com.ditchoom.quic.quiche.core.conn.networkWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.withPort
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -116,7 +116,7 @@ class ScenarioTimersVirtualTests {
             pair.runFor(1.seconds)
             pair.defaultDark = true
             pair.client.parts.conn
-                .submit(NetworkWork(NetworkChange.Gone))
+                .submit(networkWork(NetworkChange.Gone))
             pair.runFor(IDLE * 8 / 10)
             assertIs<EdgeEnd.Open>(pair.client.connection.end(), "the connection ended at 0.8 of the idle timeout")
             pair.defaultDark = false
@@ -136,7 +136,7 @@ class ScenarioTimersVirtualTests {
             pair.defaultDark = true
             val reportedAt = pair.now()
             pair.client.parts.conn
-                .submit(NetworkWork(NetworkChange.Gone))
+                .submit(networkWork(NetworkChange.Gone))
             pair.runFor(IDLE * 12 / 10)
             pair.defaultDark = false
             val ended = assertIs<EdgeEnd.Ended>(pair.client.connection.end())
@@ -157,7 +157,7 @@ class ScenarioTimersVirtualTests {
             val darkAt = pair.now()
             repeat(3) {
                 pair.client.parts.conn
-                    .submit(NetworkWork(NetworkChange.Gone))
+                    .submit(networkWork(NetworkChange.Gone))
                 pair.runFor(10.seconds)
             }
             pair.runUntil(within = 20.seconds) { pair.client.connection.end() is EdgeEnd.Ended }
