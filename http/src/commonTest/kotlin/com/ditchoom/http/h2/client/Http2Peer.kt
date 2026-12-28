@@ -55,7 +55,12 @@ internal class Http2Peer(
 
     /** The frames the client wrote since the last call. */
     fun frames(): List<Frame> {
-        link.flush()
+        link.flush().let { }
+        return written()
+    }
+
+    /** As [frames], of what the client has written by itself: no turn is made for it. */
+    fun written(): List<Frame> {
         val out = link.writtenBytes()
         val bytes = ByteArray(out.remaining()) { out.readByte() }
         var at = 0

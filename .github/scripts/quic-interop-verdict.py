@@ -338,6 +338,27 @@ def amplification_wait(ledger, due, sent):
     return None
 
 
+def own_stateless_resets(ledger, c, origin_ms):
+    """The datagrams of ours that are stateless resets: after our connection ended we hold no keys and answer a 1-RTT datagram of the
+    peer's with one (RFC 9000 §10.3), alone in its datagram, smaller than what it answers (§10.3.3), one for one. They are no packets of
+    the connection: nothing decrypts them and they can acknowledge nothing. None when the evidence does not say when it ended."""
+    if c is None or c.get("end_ms") is None or "capture_minus_qlog_ms" not in c.get("wire", {}):
+        return []
+    ended = c["end_ms"] + c["wire"]["capture_minus_qlog_ms"] - origin_ms
+    asked = sorted((d["arrived"], d["bytes"]) for d in ledger
+                   if d["from"] == "peer" and d["fate"] == "delivered" and d.get("arrived") is not None and d["arrived"] > ended
+                   and any(p["space"] == "1RTT" for p in d["packets"]))
+    resets = []
+    for d in sorted((d for d in ledger if d["from"] == "us" and d["t"] > ended), key=lambda d: d["t"]):
+        if len(d["packets"]) != 1 or d["packets"][0]["space"] != "1RTT" or d["packets"][0]["frames"] is not None:
+            continue
+        answered = next((a for a in asked if a[0] <= d["t"] and a[1] > d["bytes"]), None)
+        if answered is not None:
+            asked.remove(answered)
+            resets.append(d)
+    return resets
+
+
 def unreadable(ledger, c, ours):
     """How many packets the ledger could not decrypt, not counting the peer's Handshake and 1-RTT packets on a connection of
     our client that never received the ServerHello: no key was ever derived for them, by us or in our key log."""
@@ -360,6 +381,8 @@ def judge_connection(port, c, ledger, ours, peer_role, h, origin_ms=0.0):
         return [Unexplained(f"connection on port {port}: our qlog is truncated, so what we did is unknown")]
     if c is not None and "wire" not in c:
         return [Unexplained(f"connection on port {port}: no wire facts (a capture or its key log is missing)")]
+    resets = own_stateless_resets(ledger, c, origin_ms)
+    ledger = [d for d in ledger if not any(d is r for r in resets)]
     n = unreadable(ledger, c, ours)
     if n:
         verdicts.append(Unexplained(f"connection on port {port}: {n} packet(s) of the ledger could not be decrypted"))

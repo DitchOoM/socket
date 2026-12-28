@@ -54,6 +54,7 @@ internal class ClientRig(
     private val watching: Watch = Watch.Off,
     override val memory: BufferFactory = BufferFactory.managed(),
     pause: (Int) -> Unit = Pool.NoPause,
+    override val clock: VirtualClock = VirtualClock(),
     settings: (HttpSettings) -> HttpSettings = { it },
 ) : Dials {
     private val nets = LinkedHashMap<Origin, VirtualTransport>()
@@ -62,7 +63,6 @@ internal class ClientRig(
     /** The protocols each handshake offered, in order. */
     val offers = ArrayList<List<ApplicationProtocol>>()
     var held: CompletableDeferred<Unit> = CompletableDeferred(Unit)
-    override val clock: VirtualClock = VirtualClock()
 
     /** The calendar on the wall: it goes with [clock], and on through a sleep of the device, and is set when someone sets it. */
     val wall = Wall(clock)

@@ -70,7 +70,12 @@ internal class LentContent(
         object Clean : State
 
         object Begun : State
+
+        /** The lane has said [last], and tells the block next. */
+        object Ending : State
     }
+
+    private lateinit var last: End
 
     /** How many bytes came, and with [OVER] the end too. */
     private val arrived = AtomicLong(0)
@@ -113,7 +118,10 @@ internal class LentContent(
 
     /** The last the lane says of a content. */
     fun ended(end: End) {
-        // The counters first: once the end is told, the caller may be on its next call.
+        // The counters first: once the end is told, the caller may be on its next call. It is said here before they are looked at, and who
+        // makes them looks here after: one of the two sees the other.
+        last = end
+        state = State.Ending
         val counted = counting.load()
         if (counted !== CallMeter.Off) {
             report()
@@ -152,11 +160,11 @@ internal class LentContent(
         val made = CallMeter()
         val all = declared.load()
         if (all != UNDECLARED) made.downloads(all.bytes)
-        counting.store(made)
+        // Two that ask at once get the same one: the lane counts for one alone.
+        if (!counting.compareAndSet(now, made)) return counting.load().download
         report()
         // The end may have come before the lane could see that somebody counts.
-        val over = inbox.peer()
-        if (over is PieceInbox.Peer.Over) made.over(over.end)
+        if (state === State.Ending) made.over(last)
         return made.download
     }
 
@@ -181,7 +189,7 @@ internal class LentContent(
 
     /** Ready for another call; false while the lane may still say something of the last one. */
     fun renew(): Boolean {
-        if (state === State.Begun && !isOver) return false
+        if (state !== State.Clean && !isOver) return false
         inbox.renew()
         source.renew()
         reads.renew()

@@ -34,6 +34,7 @@ import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -89,7 +90,7 @@ internal class Leg(
 ) {
     @Suppress("UNDELIVERED_ELEMENT") // The leg is its one reader, cancelled only when the leg is: what still crosses is lost with it.
     private val queue = Channel<Crossing>(Channel.UNLIMITED)
-    private val job: Job = net.scope.launch { run() }
+    private val job: Job = net.scope.launch(CoroutineName("the bytes on their way")) { run() }
 
     fun carry(bytes: ReadBuffer) {
         queue.trySend(Crossing.Bytes(bytes, net.now()))

@@ -596,6 +596,8 @@ public class Http3ServerConnection internal constructor(
                     if (qpackCapacity > ByteCount.ZERO) {
                         val clientMax = clientSettings.qpackMaxTableCapacity
                         if (clientMax > 0.bytes) {
+                            // Until it is here answers are written without a dynamic table: who waits for the settings waits for no more.
+                            @Suppress("TOLD_TOO_EARLY")
                             serverEncoder =
                                 QpackEncoderDriver(
                                     clientMax,

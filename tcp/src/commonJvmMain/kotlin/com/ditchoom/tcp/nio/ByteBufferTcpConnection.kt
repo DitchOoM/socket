@@ -410,13 +410,14 @@ internal abstract class ByteBufferTcpConnection<T : NetworkChannel>(
 
     /** The reset, with what became of our TLS goodbye when none was decided. */
     private fun resetWith(goodbye: GoodbyeOutcome) {
-        if (tlsHandler != null && steps.decideGoodbye()) {
-            (scopedReads as? TcpReads)?.goodbye(goodbye)
-            goodbyeOver.complete(Unit)
+        steps.resetting(
+            goodbyeOver,
+            givesUp = { (tlsHandler != null && steps.decideGoodbye()).also { if (it) (scopedReads as? TcpReads)?.goodbye(goodbye) } },
+        ) {
+            scopedReads.askedClose(CloseWaits.Immediate)
+            closeState.compareAndSet(CloseState.Open, CloseState.Closing)
+            resetNow()
         }
-        scopedReads.askedClose(CloseWaits.Immediate)
-        closeState.compareAndSet(CloseState.Open, CloseState.Closing)
-        resetNow()
         releaseBuffers()
         scopedReads.close()
         closeState.set(CloseState.Closed)

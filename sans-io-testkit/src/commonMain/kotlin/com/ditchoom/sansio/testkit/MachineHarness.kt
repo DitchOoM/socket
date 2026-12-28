@@ -135,6 +135,29 @@ public class MachineHarness(
     /** Told the link's end once, after [Machine.onEnd]: how a [VirtualTransport] answers its dial. */
     internal var onEnded: (Failure) -> Unit = NoOne
 
+    /** Told of every turn of the machine and of the link's end, before [onEnded]: how an explorer of orders sees which links an event reached. */
+    internal var seen: LinkSeen = LinkSeen.Nobody
+
+    /** When the machine asked to be woken, while its link is up; [NEVER] when it did not. */
+    internal val wakesAt: Long
+        get() = if (ended || !opened) NEVER else asked.fold({ NEVER }, { it.raw }, { NEVER }, { NEVER })
+
+    /**
+     * Takes what was written since the last take, run by run: the bytes up to the machine's `Mark.Finished`, and whether it is there. Other
+     * cuts are the machine's own and no link of bytes carries them.
+     */
+    internal fun takeRun(): Pair<ReadBuffer, Mark> {
+        val mark = if (cuts > 0 && cutOf[cuts - 1] == Mark.Finished.raw) Mark.Finished else Mark.None
+        return writtenBytes() to mark
+    }
+
+    /** Whether anything was written or cut since the last take. */
+    internal val hasOutput: Boolean get() = outLen > 0 || cuts > 0
+
+    /** What can be told of the link in one line, the same after the same calls. */
+    internal fun look(): String =
+        "unread ${tail - head}, kept $keptCount, wrote $wroteEver, want $want, next $lastNext, " + if (ended) "ended" else "up"
+
     /** The largest number of bytes the layer below held for the machine at once. */
     public var heldHighWater: Int = 0
         private set
@@ -393,6 +416,7 @@ public class MachineHarness(
     /** Runs the host's turn, then one more for each lane wake that arrived during it. */
     private fun turn() {
         oneThread()
+        seen.turned()
         busy++
         try {
             turnOnce()
@@ -571,6 +595,7 @@ public class MachineHarness(
     private fun endOnce(end: Failure) {
         if (ended) return
         ended = true
+        seen.ended(end)
         machine.onEnd(end, clock.now())
         onEnded(end)
     }
@@ -679,30 +704,45 @@ public class MachineHarness(
 
     private enum class Phase { Open, Finished }
 
-    private companion object {
-        const val DEFAULT_BOUND = 64 * 1024
-        const val MARKS = 1024
-        const val MAX_ROUNDS = 10_000
-        const val NO_REOFFER = -1L
-        const val NOT_REFUSED = 0
-        const val REFUSED = 1
-        val HEX = "0123456789abcdef".toCharArray()
-        val NoOne: (Failure) -> Unit = { }
+    internal companion object {
+        /** No wake asked for. */
+        internal const val NEVER = Long.MAX_VALUE
+        private const val DEFAULT_BOUND = 64 * 1024
+        private const val MARKS = 1024
+        private const val MAX_ROUNDS = 10_000
+        private const val NO_REOFFER = -1L
+        private const val NOT_REFUSED = 0
+        private const val REFUSED = 1
+        private val HEX = "0123456789abcdef".toCharArray()
+        private val NoOne: (Failure) -> Unit = { }
 
-        fun wholeView(buffer: PlatformBuffer): PlatformBuffer {
+        private fun wholeView(buffer: PlatformBuffer): PlatformBuffer {
             buffer.position(0)
             buffer.setLimit(buffer.capacity)
             return buffer.slice()
         }
 
-        fun markName(raw: Int): String = markOfRaw(raw).toString().removePrefix("Mark.")
+        private fun markName(raw: Int): String = markOfRaw(raw).toString().removePrefix("Mark.")
 
-        fun markOfRaw(raw: Int): Mark =
+        private fun markOfRaw(raw: Int): Mark =
             when (raw) {
                 Mark.EndOfMessage.raw -> Mark.EndOfMessage
                 Mark.Finished.raw -> Mark.Finished
                 else -> Mark.None
             }
+    }
+}
+
+/** Who watches a link of a world whose orders are explored. */
+internal interface LinkSeen {
+    fun turned()
+
+    fun ended(end: Failure)
+
+    object Nobody : LinkSeen {
+        override fun turned() = Unit
+
+        override fun ended(end: Failure) = Unit
     }
 }
 

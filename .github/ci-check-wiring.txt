@@ -8,6 +8,7 @@ JDK 17 launcher exclude lists (Jdk17LauncherExcludesCheck) | source-checks.yaml 
 Open interfaces of the QUIC API (ClosedInterfacesCheck) | source-checks.yaml | source-checks | ClosedInterfacesCheck
 Public classes without a generated copy (NoDataCopyCheck) | source-checks.yaml | source-checks | NoDataCopyCheck
 One public top-level name in one module (OnePublicNameCheck) | source-checks.yaml | source-checks | OnePublicNameCheck
+Shared state has a model (SharedStateCheck) | source-checks.yaml | source-checks | SharedStateCheck
 No String names a file in a public API (PathTypesCheck) | source-checks.yaml | source-checks | PathTypesCheck
 Nothing under @EngineApi shows an internal type (EngineApiCheck) | source-checks.yaml | source-checks | EngineApiCheck
 Every byte sink runs its contract (ByteOutContractCheck) | source-checks.yaml | source-checks | ByteOutContractCheck

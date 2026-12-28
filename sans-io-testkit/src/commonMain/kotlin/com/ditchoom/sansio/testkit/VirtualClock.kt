@@ -73,6 +73,25 @@ public class VirtualClock(
         }
     }
 
+    // What an explorer of orders does by itself: the time moves without waking anybody, and each timer that is due goes off alone.
+
+    /** Moves the clock to [to] (never backwards) and wakes nobody: what is due by then waits for [fire]. */
+    internal fun moveTo(to: Nanos) {
+        if (to.raw > time) time = to.raw
+    }
+
+    /** When each timer goes off, a sleeping coroutine's or a wake asked for, in the order they were asked for. */
+    internal fun timersKept(): List<Nanos> = shots.map { Nanos(it.at) } + sleepers.map { Nanos(it.until) }
+
+    /** Lets the timer at [index] of [timersKept] go off, and no other. */
+    internal fun fire(index: Int) {
+        if (index < shots.size) {
+            shots.removeAt(index).wake.wake()
+        } else {
+            sleepers.removeAt(index - shots.size).continuation.resume(Unit)
+        }
+    }
+
     override fun wakeAt(
         time: Nanos,
         on: CoroutineContext,

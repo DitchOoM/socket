@@ -10,7 +10,9 @@ plugins {
     id("com.ditchoom.conventions")
 }
 
-layer(LayerGroup.Support)
+layer(LayerGroup.Support) {
+    mayUse(":sans-io-testkit")
+}
 
 // :io-testkit (com.ditchoom:io-testkit, package com.ditchoom.io.testkit): the fixtures a byte-level or file-level test stands on,
 // with no network: in-memory ByteLink / ByteIn / ByteOut fakes, FakeFileSystem (in memory, with scriptable faults) and the
@@ -94,6 +96,8 @@ kotlin {
         commonMain.dependencies {
             api(project(":io"))
             api(project(":file"))
+            // api: `turns()` makes the turns of coroutines events of an order world, whose types are in its signatures.
+            api(project(":sans-io-testkit"))
             api(libs.kotlinx.coroutines.test)
             // api: the contract kits are test classes their users subclass, so kotlin-test's annotations are their API.
             api(kotlin("test"))

@@ -126,7 +126,7 @@ internal fun check(marked: String) {
                 noReflect = true
                 classpath = path.filter { "kotlin-stdlib" in it || "kotlinx-coroutines" in it }.joinToString(File.pathSeparator)
                 pluginClasspaths = arrayOf(System.getProperty("ownership.jar"))
-                warningLevels = arrayOf("LAUNCH_WITHOUT_END:error", "LOST_ON_CANCEL:error", "SHIELD_RAISES:error", "NOT_GIVEN_BACK:error", "UNDELIVERED_ELEMENT:error", "ATOMIC_START:error", "FLOW_OF_TAKEN:error", "UNDRAINED:error")
+                warningLevels = arrayOf("LAUNCH_WITHOUT_END:error", "LOST_ON_CANCEL:error", "SHIELD_RAISES:error", "NOT_GIVEN_BACK:error", "UNDELIVERED_ELEMENT:error", "ATOMIC_START:error", "FLOW_OF_TAKEN:error", "UNDRAINED:error", "TOLD_TOO_EARLY:error")
                 pluginOptions = arrayOf("plugin:$PLUGIN_ID:rules=${rules.path}")
             }
         val exit = K2JVMCompiler().exec(messages, Services.EMPTY, arguments)

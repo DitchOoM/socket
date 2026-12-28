@@ -256,8 +256,8 @@ class ConnectionScope private constructor(
         when (how) {
             Shutdown.Immediate ->
                 if (now.how !is Shutdown.Immediate) {
-                    now.run.cutoff.complete(UnfinishedWhy.Overtaken)
                     current.compareAndSet(now, ScopeState.Ending(how, now.by, now.run))
+                    now.run.cutoff.complete(UnfinishedWhy.Overtaken)
                 }
             is Shutdown.Graceful -> {
                 val running = now.how

@@ -1241,6 +1241,25 @@ sealed interface com.ditchoom.io.testkit.wait/WaitScenario { // com.ditchoom.io.
     }
 }
 
+sealed interface com.ditchoom.io.testkit/CancelledBy { // com.ditchoom.io.testkit/CancelledBy|null[0]
+    final class TheEvent : com.ditchoom.io.testkit/CancelledBy { // com.ditchoom.io.testkit/CancelledBy.TheEvent|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.io.testkit/CancelledBy.TheEvent.<init>|<init>(kotlin.String){}[0]
+
+        final val what // com.ditchoom.io.testkit/CancelledBy.TheEvent.what|{}what[0]
+            final fun <get-what>(): kotlin/String // com.ditchoom.io.testkit/CancelledBy.TheEvent.what.<get-what>|<get-what>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit/CancelledBy.TheEvent.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit/CancelledBy.TheEvent.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit/CancelledBy.TheEvent.toString|toString(){}[0]
+    }
+
+    final object Nobody : com.ditchoom.io.testkit/CancelledBy { // com.ditchoom.io.testkit/CancelledBy.Nobody|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit/CancelledBy.Nobody.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit/CancelledBy.Nobody.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit/CancelledBy.Nobody.toString|toString(){}[0]
+    }
+}
+
 abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract/BidiStreamsContract { // com.ditchoom.io.testkit.contract/BidiStreamsContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiConnection<#A>>) // com.ditchoom.io.testkit.contract/BidiStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiConnection<1:0>>){}[0]
 
@@ -3271,6 +3290,8 @@ final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.dit
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/isPeerFinished(): kotlin/Boolean // com.ditchoom.io.testkit/isPeerFinished|isPeerFinished@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/isPeerReset(): kotlin/Boolean // com.ditchoom.io.testkit/isPeerReset|isPeerReset@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/peerResetOrNull(): com.ditchoom.outcome/End.PeerReset? // com.ditchoom.io.testkit/peerResetOrNull|peerResetOrNull@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
+final fun (com.ditchoom.sansio.testkit.orders/World).com.ditchoom.io.testkit/calls(kotlin/String, kotlinx.coroutines/CoroutineDispatcher, kotlin/Function0<kotlin/Boolean> = ..., com.ditchoom.io.testkit/CancelledBy = ..., kotlin.coroutines/SuspendFunction0<com.ditchoom.outcome/Outcome<kotlin/Any>>): com.ditchoom.sansio.testkit.orders/Awaited // com.ditchoom.io.testkit/calls|calls@com.ditchoom.sansio.testkit.orders.World(kotlin.String;kotlinx.coroutines.CoroutineDispatcher;kotlin.Function0<kotlin.Boolean>;com.ditchoom.io.testkit.CancelledBy;kotlin.coroutines.SuspendFunction0<com.ditchoom.outcome.Outcome<kotlin.Any>>){}[0]
+final fun (com.ditchoom.sansio.testkit.orders/World).com.ditchoom.io.testkit/turns(): kotlinx.coroutines/CoroutineDispatcher // com.ditchoom.io.testkit/turns|turns@com.ditchoom.sansio.testkit.orders.World(){}[0]
 final fun (kotlinx.coroutines.test/TestScope).com.ditchoom.io.testkit.wait/handClock(): com.ditchoom.sansio/Clock // com.ditchoom.io.testkit.wait/handClock|handClock@kotlinx.coroutines.test.TestScope(){}[0]
 final fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.io.testkit.contract/ContractFactory<#A>).com.ditchoom.io.testkit.contract/map(kotlin.coroutines/SuspendFunction1<#A, #B>): com.ditchoom.io.testkit.contract/ContractFactory<#B> // com.ditchoom.io.testkit.contract/map|map@com.ditchoom.io.testkit.contract.ContractFactory<0:0>(kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final fun com.ditchoom.io.testkit.echo/ago(kotlin.time/Duration): kotlin/String // com.ditchoom.io.testkit.echo/ago|ago(kotlin.time.Duration){}[0]

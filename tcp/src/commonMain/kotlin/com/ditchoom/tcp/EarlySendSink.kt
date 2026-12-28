@@ -271,6 +271,8 @@ internal open class EarlySendSink(
             writer.close(cause)
         }
         // Counted before this is read, and the sender stores its copy before it reads the count: one of the two sees the other.
+        // A close that waits for all of it is not let go by the answer above while this gather is out: it waits for its writers ([allSent]).
+        @Suppress("TOLD_TOO_EARLY")
         if (number <= lateCopied.load() && number == lateSeq.load() && lateSeq.compareAndSet(number, 0L)) {
             val ended = failed.load()
             if (ended != null) writer.gatherFailed(ended) else writer.gatherDone(lateBytes)

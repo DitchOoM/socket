@@ -125,15 +125,19 @@ class ChildProcessInheritanceTests {
         }
 
     /**
-     * A dial of [port] is refused: no socket listens on it, ours or one a program we started kept. The port is not bound again: a bind
-     * of a number the system has freed fails when anybody else (another process's outgoing connection, say) was handed it meanwhile,
-     * and a dial does not.
+     * A dial of [port] does not reach a listener: no socket listens on it, ours or one a program we started kept. The port is not
+     * bound again: a bind of a number the system has freed fails when anybody else (another process's outgoing connection, say) was
+     * handed it meanwhile, and a dial does not. A dial can also be answered by itself: the system hands the dial a local port that is
+     * the dialled one and the two ends are the one socket (a simultaneous open). That is no listener; the failure's text names both ports
+     * so that a connection to another process's listener (different ports) is told from it.
      */
     private suspend fun assertNothingListensOn(port: Int) {
-        TcpConnection.connect(Dial(LOOPBACK, port)).fold(
-            { fail("something still listens on port $port after stopAccepting") },
-            { Unit },
-        )
+        val answered = TcpConnection.connect(Dial(LOOPBACK, port)).fold({ it }, { null }) ?: return
+        val local = answered.localPort()
+        val peer = answered.remotePort()
+        answered.close()
+        if (!aListenerAnswered(local, peer)) return
+        fail("something still listens on port $port after stopAccepting: the dial was answered, local port $local, peer port $peer")
     }
 
     /** The started program, or null after recording that this host starts none. */
@@ -152,5 +156,21 @@ class ChildProcessInheritanceTests {
     private companion object {
         const val LOOPBACK = "127.0.0.1"
         val WAIT = 10.seconds
+    }
+}
+
+/** Whether a connection with these two ends was answered by a listener: not when it is its own peer (a simultaneous open to itself). */
+internal fun aListenerAnswered(
+    local: ConnectionPort,
+    peer: ConnectionPort,
+): Boolean = !(local is ConnectionPort.Known && peer is ConnectionPort.Known && local.port.number == peer.port.number)
+
+class SelfConnectIsNoListenerTests {
+    @Test
+    fun aConnectionWhoseLocalPortIsItsPeerPortIsNoListener() {
+        val at = ConnectionPort.Known(com.ditchoom.address.Port(53732))
+        assertTrue(!aListenerAnswered(at, at), "a connection to itself was taken for a listener")
+        assertTrue(aListenerAnswered(ConnectionPort.Known(com.ditchoom.address.Port(53733)), at), "another port's answer is a listener")
+        assertTrue(aListenerAnswered(ConnectionPort.Unknown, at), "an unknown local port cannot be told from a listener")
     }
 }

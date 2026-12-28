@@ -14,6 +14,7 @@ It changes no code, and nothing we publish contains it or depends on it. Without
 | `UNDELIVERED_ELEMENT` | A channel of things that must be closed does not say what becomes of one that no receiver got: it was cancelled with it inside, or its receiver was cancelled as it was handed over. | `onUndeliveredElement`, or an `Unclaimed` in place of the channel |
 | `FLOW_OF_TAKEN` | A `flow { }` emits things that must be closed and that it took from a channel, itself or through a function of the same module that answers what it took. A collector cancelled meanwhile never sees one, and the channel has it no more. | A function that gives each one to a block; `receiveAsFlow` or `consumeAsFlow`, which emit without that gap |
 | `UNDRAINED` | An `Unclaimed` of things that must be closed is made, and nothing in the class or function around it empties that one: a `poll` of it, a loop around its `next` that leaves when it is over, or a function of the same module that is given it and does so. What waits in it when the last taker is gone has no owner. | `close` it at the end, `poll` what is left and end each one |
+| `TOLD_TOO_EARLY` | A waiter is let go (`complete`, `resume`), and an atomic or `@Volatile` property is written after that. On another thread the waiter runs in between and reads the state of before, or writes to it and is overwritten. | Write first, then tell |
 | `NOT_GIVEN_BACK` | A function makes something that must be closed, and one of its ways out (a `return`, a `throw`, a cancelled suspension) neither closes it nor hands it on. | `heldUntilReturned`, `takeOnce`, a `finally` |
 
 `ownership.txt` says what must be closed and by which functions. The checks know nothing else about our types: **a type that is not in
@@ -50,6 +51,11 @@ Nor does it catch:
 - what happens only inside the block of an inline function that states no contract (`runCatching`), or of a loop, when the same block also
   ends it;
 - a thing ended twice;
+- other faults between threads. `TOLD_TOO_EARLY` does not look into the functions that are called after the waiter was told, nor at plain
+  fields, nor behind a suspension, in a `catch` or outside the lambda that told. Five more kinds were tried over the JVM sources in
+  December 2026 and left out, being right too seldom: an atomic loaded, decided on and stored (113 reports, 1 fault), looked at twice
+  (50, 0), trusted over a suspension (14, 0), two atomics in one decision (41, 0), a `@Confined` class reached from elsewhere (539, none
+  in the 60 read);
 - test source sets, the benchmarks and the documentation's samples: they are not compiled with the checks.
 
 ## Run it

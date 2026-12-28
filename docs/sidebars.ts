@@ -57,6 +57,7 @@ const sidebars: SidebarsConfig = {
         'guides/building-a-protocol',
         'guides/protocols-and-engines',
         'guides/testing-with-a-fake-socket',
+        'guides/every-order',
         'guides/shrinking-and-multi-release-jars',
       ],
     },

@@ -1634,6 +1634,30 @@ project(":sans-io") {
     }
 }
 
+// :file gets the same isolated task, for the streams over one open file (OpenStreams): plain Kotlin state, no file.
+project(":file") {
+    tasks.register<Test>("lincheckTest") {
+        description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+    }
+    afterEvaluate {
+        dependencies.add("jvmTestImplementation", libs.lincheck)
+        val jvmTestTask = tasks.named<Test>("jvmTest").get()
+        tasks.named<Test>("lincheckTest") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = jvmTestTask.classpath
+            filter { includeTestsMatching("*Lincheck*") }
+        }
+        tasks.named<Test>("jvmTest") {
+            filter {
+                excludeTestsMatching("*Lincheck*")
+                isFailOnNoMatchingTests = false
+            }
+        }
+    }
+}
+
 // :udp gets the same isolated task, for the close that never waits for a socket call (SocketCalls): plain Kotlin
 // state, no sockets.
 project(":udp") {
@@ -2782,7 +2806,15 @@ val jfrEvidence = providers.gradleProperty("jfrEvidence").isPresent
 // out of it, and the JVM exits at once, where it would collect garbage until the lane's time is up.
 val oomEvidence = jfrEvidence || providers.gradleProperty("oomEvidence").isPresent
 val jfrEvidenceExcluded =
-    setOf("lincheckTest", "timingSensitiveTest", "jvmSimTest", "handshakeSweepTest", "releaseMeasureTest", "networkWalkTest")
+    setOf(
+        "lincheckTest",
+        "timingSensitiveTest",
+        "jvmSimTest",
+        "handshakeSweepTest",
+        "releaseMeasureTest",
+        "networkWalkTest",
+        "ordersDeepTest",
+    )
 if (oomEvidence) {
     allprojects {
         tasks.withType<Test>().configureEach {
@@ -4005,6 +4037,31 @@ tasks.register("compileEverything") {
             }
         },
     )
+}
+
+// The worlds that `everyOrder` (:sans-io-testkit) runs in every order: jvmTest runs a few hundred orders of each, in seconds, and this task
+// thousands, in minutes. The nightly deep checks run it by name. A module with such a world has a `*OrdersDeepTest` beside its quick test.
+configure(listOf("tcp", "http", "http3", "quic-quiche").map { project(":$it") }) {
+    afterEvaluate {
+        val deep = "*OrdersDeepTest"
+        val quick = tasks.named<Test>("jvmTest").get()
+        quick.filter.excludeTestsMatching(deep)
+        tasks.register<Test>("ordersDeepTest") {
+            description = "Runs the module's worlds in thousands of orders, where jvmTest runs hundreds."
+            group = "verification"
+            useJUnitPlatform()
+            testClassesDirs = quick.testClassesDirs
+            classpath = files(Callable { quick.classpath })
+            javaLauncher.set(quick.javaLauncher)
+            jvmArgumentProviders.add(CommandLineArgumentProvider { quick.jvmArgs.orEmpty() })
+            systemProperties(quick.systemProperties - "leakkit.dir")
+            dependsOn(provider { quick.taskDependencies.getDependencies(quick) })
+            maxParallelForks = 1
+            maxHeapSize = "2g"
+            testLogging { showStandardStreams = true }
+            filter { includeTestsMatching(deep) }
+        }
+    }
 }
 
 // A task that must run alone (a Lincheck run, an allocation gate, a measurement) never has a whole test task in its graph. Taking its

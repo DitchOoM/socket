@@ -27,6 +27,8 @@ import com.ditchoom.network.ReachResolution
 import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Disclosure
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.testkit.orders.World
 import com.ditchoom.tcp.NetworkTime
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.SocketNetwork
@@ -71,6 +73,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
 import com.ditchoom.address.Dial as DialTo
 
 /**
@@ -110,14 +113,79 @@ import com.ditchoom.address.Dial as DialTo
  *
  * Everything the network and its hosts do runs on `dispatcher`, one of the test's own: the one a `cancelledAtEveryStep` world is given, there.
  */
-class FakeNetwork(
-    private val test: TestScope,
+class FakeNetwork private constructor(
+    private val runsOn: RunsOn,
     /** The system whose behaviour the hosts have where systems differ ([NetworkEdge]). */
-    val system: HostSystem = HostSystem.Linux,
-    internal val dispatcher: CoroutineDispatcher = StandardTestDispatcher(test.testScheduler),
+    val system: HostSystem,
+    internal val dispatcher: CoroutineDispatcher,
 ) : SocketNetwork {
-    internal val scope: CoroutineScope =
-        CoroutineScope(test.backgroundScope.coroutineContext + dispatcher + SupervisorJob(test.backgroundScope.coroutineContext[Job]))
+    constructor(
+        test: TestScope,
+        system: HostSystem = HostSystem.Linux,
+        dispatcher: CoroutineDispatcher = StandardTestDispatcher(test.testScheduler),
+    ) : this(RunsOn.Test(test), system, dispatcher)
+
+    /**
+     * The network of a [world] whose events `everyOrder` runs in every order: each crossing, each turn of a host's code and each timer is one
+     * of its events, on [turns], the world's own dispatcher (`world.turns()`), and time passes when the world says. Nothing of it waits for a test.
+     */
+    @ExperimentalSansIoApi
+    constructor(
+        world: World,
+        turns: CoroutineDispatcher,
+        system: HostSystem = HostSystem.Linux,
+    ) : this(RunsOn.OrderedWorld(world), system, turns)
+
+    /** Whose time and job the network has. */
+    private sealed interface RunsOn {
+        val context: CoroutineContext
+        val clocks: Clocks
+
+        fun now(): Duration
+
+        /** What [host] started runs to its first wait. */
+        fun started()
+
+        fun sockets(core: SocketNetwork): SocketNetwork
+
+        class Test(
+            private val test: TestScope,
+        ) : RunsOn {
+            override val context: CoroutineContext get() = test.backgroundScope.coroutineContext
+            override val clocks: Clocks = test.testScheduler.virtualClocks()
+
+            override fun now(): Duration = test.testScheduler.currentTime.milliseconds
+
+            override fun started() = test.testScheduler.runCurrent()
+
+            override fun sockets(core: SocketNetwork): SocketNetwork = FailureReplays.wrap(core)
+        }
+
+        class OrderedWorld(
+            private val world: World,
+        ) : RunsOn {
+            override val context: CoroutineContext = SupervisorJob()
+            override val clocks: Clocks =
+                Clocks(
+                    world.clock,
+                    object : kotlin.time.Clock {
+                        override fun now(): kotlin.time.Instant = kotlin.time.Instant.fromEpochMilliseconds(0) + this@OrderedWorld.now()
+                    },
+                )
+
+            override fun now(): Duration =
+                world.clock
+                    .now()
+                    .raw.nanoseconds
+
+            override fun started() = Unit
+
+            // A failure prints its order, which is the replay: the recordings of every order that held would only be kept for nothing.
+            override fun sockets(core: SocketNetwork): SocketNetwork = core
+        }
+    }
+
+    internal val scope: CoroutineScope = CoroutineScope(runsOn.context + dispatcher + SupervisorJob(runsOn.context[Job]))
 
     private val scripted =
         ScriptedNetworkMonitor(
@@ -144,11 +212,11 @@ class FakeNetwork(
 
     /** The network's time: the test's virtual clocks, which every socket it makes measures its deadlines on. */
     @OptIn(InternalIoApi::class)
-    internal val clocks: Clocks = test.testScheduler.virtualClocks()
+    internal val clocks: Clocks = runsOn.clocks
 
     private val time: NetworkTime = NetworkTime.Simulated(clocks, dispatcher)
 
-    internal fun now(): Duration = test.testScheduler.currentTime.milliseconds
+    internal fun now(): Duration = runsOn.now()
 
     internal fun path(): Path = route.load()
 
@@ -169,7 +237,7 @@ class FakeNetwork(
     ) {
         register(name)
         CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + HostName(name)).start()
-        test.testScheduler.runCurrent()
+        runsOn.started()
     }
 
     /** From now every crossing takes [oneWay] and is impaired by [faults]. Links already up read it from their next crossing. */
@@ -288,7 +356,7 @@ class FakeNetwork(
      * What every socket of this network is made through: [core] itself, or, while a test is kept by a runner, a recording of both ends
      * of every connection that is written as the test's replay file if it fails (`FailureReplays`); nothing for a test nobody keeps.
      */
-    private val sockets: SocketNetwork = FailureReplays.wrap(core)
+    private val sockets: SocketNetwork = runsOn.sockets(core)
 
     override fun allocateClient(config: TcpConfig): TcpClientConnection = sockets.allocateClient(config)
 

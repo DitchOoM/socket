@@ -64,7 +64,9 @@ import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -82,6 +84,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
@@ -934,6 +937,30 @@ class Http3ConnectionTests {
                 val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
                 val error = connection.awaitConnectionError()
                 assertEquals(Http3ErrorCode.ID_ERROR, error.errorCode, "push when disabled ⇒ H3_ID_ERROR")
+            }
+        }
+
+    /** The waiter runs inside the call that tells it, as one on another thread may: what it was told of stands on the connection by then. */
+    @Test
+    fun whoeverIsToldOfAProtocolErrorFindsItOnTheConnection() =
+        recordedTest {
+            coroutineScope {
+                val typePush = dataChunk(listOf(Http3StreamType.PUSH.toInt(), 0x00))
+                val push = RecordingByteStream(listOf(typePush, Outcome.failed(End.PeerFinished)))
+                val scope =
+                    FakeQuicConnection(
+                        ClientStreams().outgoing(),
+                        incoming = listOf(peerControlStream(clientSettings()), peerStream(11, push)),
+                    )
+                val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
+                assertNull(connection.connectionError, "the peer's streams are read after the bootstrap: the waiter below is there first")
+                val seen =
+                    async(Dispatchers.Unconfined) {
+                        val told = connection.awaitConnectionError()
+                        told to connection.connectionError
+                    }
+                val (told, found) = seen.await()
+                assertSame(told, found)
             }
         }
 

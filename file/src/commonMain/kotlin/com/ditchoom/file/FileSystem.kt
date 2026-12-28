@@ -417,13 +417,13 @@ internal suspend fun FileSystem.discarded(
  * inlined into another module and the call really suspends, reading the resumed answer back as an Outcome inside an Outcome.
  */
 @PublishedApi
-internal suspend fun FileSystem.openedRead(path: FilePath): Any = engine.openRead(path).fold({ it }, { it })
+internal suspend fun FileSystem.openedRead(path: FilePath): Any = engine.openRead(path).fold({ BlockReads(it) }, { it })
 
 @PublishedApi
 internal suspend fun FileSystem.openedWrite(
     path: FilePath,
     create: Create,
-): Any = engine.openWrite(path, create).fold({ it }, { it })
+): Any = engine.openWrite(path, create).fold({ BlockWrites(it) }, { it })
 
 /** Makes a file beside [path], with the access of the file [path] leads to, under the first name of a replace's that is free. */
 @PublishedApi
@@ -433,7 +433,7 @@ internal suspend fun FileSystem.openedBeside(path: FilePath): Any {
         val beside = nameBeside(path, taken)
         if (beside !is FilePath) return beside
         // Not cancelled in between: only who has the open file removes it again.
-        val opened = withContext(NonCancellable) { engine.openReplacement(beside, path).fold({ it }, { it }) }
+        val opened = withContext(NonCancellable) { engine.openReplacement(beside, path).fold({ BlockWrites(it) }, { it }) }
         if (opened !is FileFailure.AlreadyExists) return opened
         taken++
     }

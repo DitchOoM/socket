@@ -19,6 +19,7 @@ internal object OwnershipErrors : KtDiagnosticsContainer() {
     val UNDELIVERED_ELEMENT by warning1<PsiElement, String>()
     val FLOW_OF_TAKEN by warning1<PsiElement, String>()
     val UNDRAINED by warning1<PsiElement, String>()
+    val TOLD_TOO_EARLY by warning1<PsiElement, String>()
 
     override fun getRendererFactory(): BaseDiagnosticRendererFactory = OwnershipMessages
 }
@@ -68,6 +69,12 @@ internal object OwnershipMessages : BaseDiagnosticRendererFactory() {
             OwnershipErrors.UNDRAINED,
             "[UNDRAINED] Nobody ends a {0} that still waits in this Unclaimed when its last taker is gone. " +
                 "Close it at the end, poll what is left, and end each one.",
+            STRING,
+        )
+        map.put(
+            OwnershipErrors.TOLD_TOO_EARLY,
+            "[TOLD_TOO_EARLY] A waiter was let go before ''{0}'' is written: on another thread it goes on at once and reads what stood there " +
+                "before. Write first, then tell.",
             STRING,
         )
     }

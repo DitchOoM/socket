@@ -144,6 +144,14 @@ def build(direction, case):
         c["peer_stateless_resets"] = {"datagrams": 0 if case == "finished-lost-no-reset" else 1, "id_seqs": [0]}
         if case == "finished-lost-reset-quiet":  # the reset reached us and our qlog counted it, but the peer sent no more: same verdict
             del c["peer_stateless_resets"]["id_seqs"]
+    elif case in ("own-reset", "own-reset-too-large", "own-reset-while-open", "own-reset-unasked"):
+        # CI run 52226228159, lsquic's client against our server: our connection ended (here at 5000 ms), the client sent on, and
+        # each of its 1-RTT datagrams that arrived was answered with a stateless reset, one byte smaller.
+        c["end_ms"] = 9000.0 if case == "own-reset-while-open" else 5000.0
+        c["wire"]["capture_minus_qlog_ms"] = 0.0
+        if case != "own-reset-unasked":
+            datagrams.append(dg(6000, "peer", "delivered", [pk("1RTT", 24, ("ping",))], size=62))
+        datagrams.append(dg(6016, "us", "delivered", [{"space": "1RTT", "pn": None, "frames": None}], size=62 if case == "own-reset-too-large" else 61))
     elif case == "truncated-qlog":
         c["qlog_end"] = "truncated"
     elif case == "no-keys":

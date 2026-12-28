@@ -209,10 +209,11 @@ internal class StreamLane(
     fun abandon(): Boolean = place.compareAndSet(Place.Waiting, Place.Abandoned)
 
     fun refuse(why: Failure) {
-        opened.complete(OpenResult.Refused(why))
-        head.complete(HeadResult.Failed(why))
+        // Over before its caller hears why: a stream that never was is not reset by whoever releases it.
         halves.store(Halves.Over)
         freeBuilt()
+        opened.complete(OpenResult.Refused(why))
+        head.complete(HeadResult.Failed(why))
     }
 
     // ── the callers' side ────────────────────────────────────────────────────────────────────────────────────────────
@@ -313,8 +314,9 @@ internal class StreamLane(
     override fun gone(end: End) {
         pipe.endWrites(end)
         dropHeld()
-        trailersTaken.complete(Outcome.failed(end))
+        // Over before the writer of trailers hears it: a stream that left the connection is not reset by whoever releases it.
         halves.store(Halves.Over)
+        trailersTaken.complete(Outcome.failed(end))
     }
 
     /** A tunnel's goodbye: the peer's end within [bound], or the stream reset with CANCEL and the reads ended `Lost(EndUnconfirmed)`; then released. */

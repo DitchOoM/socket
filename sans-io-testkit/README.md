@@ -2,6 +2,8 @@
 
 The executable spec of the sans-io contract (`ContractSuite`, `MachineHarness`, `VirtualClock`) and the conformance kit
 (`com.ditchoom.sansio.testkit.conformance`): rows as data, run at every split, accounted for in a per-suite ledger.
+`everyOrder` runs a small world of machines, app calls, faults and timers in every order that can matter, and prints the shortest order that
+breaks a rule: see the guide [Testing a protocol in every order](../docs/docs/guides/every-order.md).
 Common code, JVM, Android, JS, wasmJs and every Kotlin/Native target; no test framework is brought (JUnit 4, JUnit 5 and
 kotlin-test annotations are all carried).
 

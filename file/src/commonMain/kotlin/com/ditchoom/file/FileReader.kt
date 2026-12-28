@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -49,12 +50,15 @@ class FileReader internal constructor(
     extent: Extent,
     memory: BufferFactory,
 ) : ByteIn {
-    private val chunks = FileChunks(file, from, extent, memory)
+    private val chunks = FileChunks(file, from, extent, memory, this)
 
     override val readPolicy: Deadline = Deadline.UntilClosed
 
     @InternalIoApi
     override val scopedReads: ScopedReads = ChunkedReads(chunks, memory = memory, clock = MonotonicClock)
+
+    /** The file is closed: the stream ends as closed by us, and what it holds goes back. */
+    internal fun end() = scopedReads.close()
 
     /** Where the next chunk will be read from: after everything the verbs have taken from the file, and the bytes they hold. */
     val position: FilePosition get() = chunks.at
@@ -62,7 +66,7 @@ class FileReader internal constructor(
 
 /**
  * The stream of the file from [from], as far as [extent]. It is good for the scope's block: after it the stream ends as
- * [End.WeClosed], as a socket's does after its own close.
+ * [End.WeClosed], as a socket's does after its own close, and the bytes it held unread are given back.
  *
  * Memory: a chunk is 64 KiB, growing to 1 MiB while reads come back full, taken from [memory] and the caller's to free. Where
  * the engine reads ahead (the JVM's, after two reads in sequence) an open file being streamed holds one chunk more: the one
@@ -81,6 +85,7 @@ internal class FileChunks(
     start: FilePosition,
     extent: Extent,
     private val memory: BufferFactory,
+    private val reader: FileReader,
 ) : ChunkReads {
     var at: FilePosition = start
         private set
@@ -92,7 +97,38 @@ internal class FileChunks(
     // reads come back full. The chunk is taken from the injected factory per read and handed on to the caller, as before.
     private var grown: Long = ReadChunk.inWholeBytes
 
+    /** What the reader may hold of the file, which is then to end it ([OpenStreams]). */
+    private enum class Holds { Nothing, Chunks, More }
+
+    private var holds = Holds.Nothing
+
+    /** How many chunks were answered and are not back. */
+    private var out = 0
+
+    override fun giveBack(bytes: ReadBuffer) {
+        out--
+        super.giveBack(bytes)
+    }
+
     override suspend fun next(deadline: Duration): Any {
+        if (file !is EndsStreams) return chunk()
+        if (holds == Holds.Nothing) {
+            file.streams.began(reader)
+            holds = Holds.Chunks
+        }
+        // Asked for more with a chunk still out: the reads join the two in a buffer of their own, whose end is not seen here.
+        if (out > 0) holds = Holds.More
+        val got = chunk()
+        if (got is ReadBuffer) {
+            out++
+        } else if (got is End && holds == Holds.Chunks) {
+            holds = Holds.Nothing
+            file.streams.left(reader)
+        }
+        return got
+    }
+
+    private suspend fun chunk(): Any {
         if (left <= 0) return End.PeerFinished
         reach.look()
         val want = minOf(left, grown).toInt()

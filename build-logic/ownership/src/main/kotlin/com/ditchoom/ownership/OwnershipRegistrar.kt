@@ -70,6 +70,6 @@ private class OwnershipCheckers(
         }
     override val declarationCheckers =
         object : DeclarationCheckers() {
-            override val controlFlowAnalyserCheckers: Set<FirControlFlowChecker> = setOf(GiveBackChecker(known))
+            override val controlFlowAnalyserCheckers: Set<FirControlFlowChecker> = setOf(GiveBackChecker(known), ToldTooEarlyChecker(known, session))
         }
 }

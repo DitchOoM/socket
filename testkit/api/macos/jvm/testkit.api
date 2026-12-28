@@ -1350,6 +1350,8 @@ public final class com/ditchoom/testkit/net/FakeDatagramPort {
 }
 
 public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/SocketNetwork {
+	public fun <init> (Lcom/ditchoom/sansio/testkit/orders/World;Lkotlinx/coroutines/CoroutineDispatcher;Lcom/ditchoom/io/testkit/edge/HostSystem;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/testkit/orders/World;Lkotlinx/coroutines/CoroutineDispatcher;Lcom/ditchoom/io/testkit/edge/HostSystem;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/io/testkit/edge/HostSystem;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/io/testkit/edge/HostSystem;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun addressOf (Ljava/lang/String;)Ljava/lang/String;

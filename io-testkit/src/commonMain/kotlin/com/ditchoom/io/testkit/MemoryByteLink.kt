@@ -102,8 +102,9 @@ class MemoryByteLink : ByteLink {
     }
 
     fun releaseWrites() {
-        gate?.complete(Unit)
-        gate = null
+        val held = gate
+        gate = null // before the writers go on: one of them may hold the writes again
+        held?.complete(Unit)
     }
 
     /** Everything written so far, as UTF-8 text. */

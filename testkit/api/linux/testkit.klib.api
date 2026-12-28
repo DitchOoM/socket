@@ -1908,6 +1908,7 @@ final class com.ditchoom.testkit.net/FakeDatagramPort { // com.ditchoom.testkit.
 }
 
 final class com.ditchoom.testkit.net/FakeNetwork : com.ditchoom.tcp/SocketNetwork { // com.ditchoom.testkit.net/FakeNetwork|null[0]
+    constructor <init>(com.ditchoom.sansio.testkit.orders/World, kotlinx.coroutines/CoroutineDispatcher, com.ditchoom.io.testkit.edge/HostSystem = ...) // com.ditchoom.testkit.net/FakeNetwork.<init>|<init>(com.ditchoom.sansio.testkit.orders.World;kotlinx.coroutines.CoroutineDispatcher;com.ditchoom.io.testkit.edge.HostSystem){}[0]
     constructor <init>(kotlinx.coroutines.test/TestScope, com.ditchoom.io.testkit.edge/HostSystem = ..., kotlinx.coroutines/CoroutineDispatcher = ...) // com.ditchoom.testkit.net/FakeNetwork.<init>|<init>(kotlinx.coroutines.test.TestScope;com.ditchoom.io.testkit.edge.HostSystem;kotlinx.coroutines.CoroutineDispatcher){}[0]
 
     final val closedTwice // com.ditchoom.testkit.net/FakeNetwork.closedTwice|{}closedTwice[0]

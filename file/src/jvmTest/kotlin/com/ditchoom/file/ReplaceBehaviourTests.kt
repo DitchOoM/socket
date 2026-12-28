@@ -7,7 +7,6 @@ import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Outcome
-import com.sun.management.UnixOperatingSystemMXBean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -17,7 +16,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
-import java.lang.management.ManagementFactory
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -81,10 +79,6 @@ class ReplaceBehaviourTests {
     private fun mode(p: Path): String = PosixFilePermissions.toString(Files.getPosixFilePermissions(p, LinkOption.NOFOLLOW_LINKS))
 
     private fun gid(p: Path): Int = Files.getAttribute(p, "unix:gid", LinkOption.NOFOLLOW_LINKS) as Int
-
-    /** Windows has no count of open descriptors to ask: the descriptor lines of a test say nothing there, the others are held. */
-    private fun openDescriptors(): Long =
-        if (onWindows) 0L else (ManagementFactory.getOperatingSystemMXBean() as UnixOperatingSystemMXBean).openFileDescriptorCount
 
     /** Gives [p] the [permissions] where files have POSIX ones. */
     private fun permit(
@@ -162,7 +156,6 @@ class ReplaceBehaviourTests {
                     val d = dir()
                     val f = d.resolve("f")
                     Files.write(f, "old-old-old".toByteArray())
-                    val before = openDescriptors()
                     var answer = "cancelled"
                     val seen = ArrayList<String>()
                     val caller =
@@ -187,7 +180,7 @@ class ReplaceBehaviourTests {
                     lane.finish(caller)
                     val line =
                         "step=$step ranBeforeCancel=$reached answer=$answer names=${names(d)} f=${text(f)} " +
-                            "fds=${openDescriptors() - before} seenAtPath=${seen.distinct()}"
+                            "fds=${descriptorsUnder(d)} seenAtPath=${seen.distinct()}"
                     if (measured) report += line
                 }
             }
@@ -382,7 +375,6 @@ class ReplaceBehaviourTests {
             Files.write(f, "old".toByteArray())
             val fs = FileSystem.System
             var kept: WriteScope? = null
-            val before = openDescriptors()
             fs
                 .replace(fp("$f"), Durability.None) {
                     kept = this
@@ -407,7 +399,7 @@ class ReplaceBehaviourTests {
                 )
             val otherSize = other.size()
             other.close()
-            println("PROBE E $said f=${text(f)} other=$otherSize fds=${openDescriptors() - before}")
+            println("PROBE E $said f=${text(f)} other=$otherSize fds=${descriptorsUnder(d)}")
             assertEquals("new", text(f))
             assertEquals(0L, otherSize)
             for ((call, answer) in said.dropLast(1)) check("Closed" in answer) { "$call answered $answer" }

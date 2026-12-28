@@ -1545,3 +1545,4 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/Pkcs12Identity
 testkit/src/blockingMain/kotlin/com/ditchoom/testkit/fixtures/PemIdentity.kt|BW|1|a test's field cannot suspend: it reads two small local files once, on the test's own thread
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConnection.kt|Z:boolean-property|1|burn-down: isOpen moved here from ByteSink, where it predates the rule; not a measured performance exception
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/WriteSettledBeforeItsCallerGoesOnTests.kt|TC|3|the bounds given are zero or below: the timer of the process clock is what the case is about, and it never runs
+io-testkit/src/commonTest/kotlin/com/ditchoom/io/testkit/OrderedTurnsTests.kt|RT|1|a delay on the dispatcher of a world (World.turns()): it waits for an event of that world, never in real time

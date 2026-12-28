@@ -23,6 +23,24 @@ public final class com/ditchoom/io/testkit/CancelAtEveryStepKt {
 	public static final fun cancelledAtEveryStep (Lkotlinx/coroutines/test/TestScope;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface class com/ditchoom/io/testkit/CancelledBy {
+}
+
+public final class com/ditchoom/io/testkit/CancelledBy$Nobody : com/ditchoom/io/testkit/CancelledBy {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/CancelledBy$Nobody;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/CancelledBy$TheEvent : com/ditchoom/io/testkit/CancelledBy {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhat ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/testkit/DirectorySyncSupport : java/lang/Enum {
 	public static final field Refused Lcom/ditchoom/io/testkit/DirectorySyncSupport;
 	public static final field Supported Lcom/ditchoom/io/testkit/DirectorySyncSupport;
@@ -270,6 +288,12 @@ public abstract interface class com/ditchoom/io/testkit/OpenCase {
 	public abstract fun endedTwice ()Ljava/util/List;
 	public abstract fun leftOpen ()Ljava/util/List;
 	public abstract fun open (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/testkit/OrderedTurnsKt {
+	public static final fun calls (Lcom/ditchoom/sansio/testkit/orders/World;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/io/testkit/CancelledBy;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/sansio/testkit/orders/Awaited;
+	public static synthetic fun calls$default (Lcom/ditchoom/sansio/testkit/orders/World;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/io/testkit/CancelledBy;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/orders/Awaited;
+	public static final fun turns (Lcom/ditchoom/sansio/testkit/orders/World;)Lkotlinx/coroutines/CoroutineDispatcher;
 }
 
 public abstract class com/ditchoom/io/testkit/PeerDrivenByteLinkContract : com/ditchoom/io/testkit/ByteLinkContract {

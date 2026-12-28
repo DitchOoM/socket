@@ -87,7 +87,7 @@ class JvmReadAheadBuffersTests {
         return Outcome.ok(n)
     }
 
-    private fun ReadScope.seam(): JvmReadScope.AheadSeam = (this as JvmReadScope).seam
+    private fun ReadScope.seam(): JvmReadScope.AheadSeam = ((this as BlockReads).file as JvmReadScope).seam
 
     @Test
     fun aChunkTakenAndOneNotAskedForGoBackOnce() =

@@ -1028,6 +1028,9 @@ abstract class FileContract {
                         val streamed = ArrayList<Byte>(bytes.size)
                         reader(memory = memory.factory).readEach { while (remaining > 0) streamed += readByte() }
                         assertContentEquals(bytes, streamed.toByteArray(), "$kind streamed")
+                        rig.fs
+                            .read(path) { reader(memory = memory.factory).read { readByte() } }
+                            .ok()
                         assertEquals(
                             bytes[9],
                             read(FilePosition.Start + 9.bytes, 1.bytes, memory.factory) { readByte() }.ok(),

@@ -516,6 +516,9 @@ internal class VirtualPair private constructor(
         return paths
     }
 
+    /** Whether the client's quiche connection has heard the peer's close. Not to be asked once the core's connection ended: it is freed then. */
+    fun clientQuicheDrains(): Boolean = api.connIsDraining(clientConn)
+
     /** The client's quiche starts a key update (RFC 9001 section 6), as the application's own call would; whether it took. */
     fun clientInitiatesKeyUpdate(): Boolean = api.connInitiateKeyUpdate(clientConn)
 

@@ -198,7 +198,7 @@ jobs:
     needs: find-natives
     if: ${{ needs.find-natives.outputs.linux != '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -213,6 +213,13 @@ jobs:
         run: |
           .github/scripts/gradle-retry.sh :quic-quiche:networkWalkTest --no-configuration-cache
 
+      # The worlds of :sans-io-testkit's `everyOrder`, thousands of orders each where jvmTest runs hundreds.
+      - name: Run the worlds in more orders
+        timeout-minutes: 30
+        if: ${{ !cancelled() }}
+        run: |
+          .github/scripts/gradle-retry.sh :tcp:ordersDeepTest :http:ordersDeepTest :http3:ordersDeepTest :quic-quiche:ordersDeepTest --no-configuration-cache --continue
+
       - name: Upload the walk's evidence
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
@@ -222,6 +229,7 @@ jobs:
           path: |
             quic-quiche/build/reports/tests/networkWalkTest/
             quic-quiche/build/test-results/networkWalkTest/
+            */build/test-results/ordersDeepTest/
             quic-quiche/build/core-flight/
           retention-days: 14
           if-no-files-found: ignore

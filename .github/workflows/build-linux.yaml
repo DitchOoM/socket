@@ -3529,7 +3529,7 @@ jobs:
           - name: "modules-io-2"
             tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest -PioLincheckPart=2/2"
           - name: "modules-sans-io"
-            tasks: ":sans-io:lincheckTest :sans-io-call:lincheckTest"
+            tasks: ":sans-io:lincheckTest :sans-io-call:lincheckTest :file:lincheckTest"
           - name: "modules-http"
             tasks: ":http:lincheckTest"
           # On its own: 21 checks, 863 s of them on a Mac beside :http's 14 (660 s), and the longest single check of the two is 297 s. On one 4-core

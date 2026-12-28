@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.nio
 
+import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.atomic.AtomicReference
 
 /** Which steps of a connection's end somebody has taken. */
@@ -15,6 +16,23 @@ internal class EndingSteps : AtomicReference<StepsTaken>(StepsTaken.None) {
 
     /** The end of the channel. */
     fun endChannel(): Boolean = take(alone = StepsTaken.Channel, other = StepsTaken.Goodbye)
+
+    /**
+     * A [reset] of the connection. When it is the one that [givesUp] our goodbye, a close may wait for [goodbyeOver] on another thread: it is
+     * told only after the reset was asked for. Told before, it could end the channel in order first, and the peer of a cut message read an end.
+     */
+    inline fun resetting(
+        goodbyeOver: CompletableDeferred<Unit>,
+        givesUp: () -> Boolean,
+        reset: () -> Unit,
+    ) {
+        val isWaitedFor = givesUp()
+        try {
+            reset()
+        } finally {
+            if (isWaitedFor) goodbyeOver.complete(Unit)
+        }
+    }
 
     private fun take(
         alone: StepsTaken,

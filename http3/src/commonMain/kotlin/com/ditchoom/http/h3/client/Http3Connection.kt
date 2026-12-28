@@ -253,8 +253,10 @@ public class Http3Connection private constructor(
 
     private val controlStreamWriteMutex = Mutex()
 
-    @Volatile
-    private var connectionErrorOrNull: Http3StreamException? = null
+    // Read from the deferred itself: whoever it told finds the error here too, on whatever thread it runs.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val connectionErrorOrNull: Http3StreamException?
+        get() = if (connectionErrorDeferred.isCompleted) connectionErrorDeferred.getCompleted() else null
 
     /**
      * The first fatal connection-level protocol error detected on a critical stream (the peer's
@@ -1580,7 +1582,6 @@ public class Http3Connection private constructor(
      */
     private suspend fun abortConnection(error: Http3StreamException) {
         if (!connectionErrorDeferred.complete(error)) return
-        connectionErrorOrNull = error
         link.watch.tell { ConnectionAborted(it, H3Role.Client, error.violation) }
         if (!peerSettingsDeferred.isCompleted) peerSettingsDeferred.completeExceptionally(error)
         try {
