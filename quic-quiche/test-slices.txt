@@ -1,0 +1,24 @@
+# Slices of the :quic-quiche test binary (test.kexe), for the CI jobs that run it in parts (macOS ARM64 integration, Linux ARM64 integration).
+# A pattern is a class-name prefix: `*` matches anything, as in --ktest_filter. Slice 1 and slice 2 are the lists below; slice 3 is EVERYTHING
+# ELSE (the filter negates slices 1 and 2), so a class added later runs in slice 3 and none can fall between the slices.
+# Balance: measured test time per class in run 52179754715 (macOS ARM64, debug): slice 1 420 s, slice 2 419 s, slice 3 340 s.
+# scripts/native-slices.py verify <test.kexe> proves in the job itself that every test is in exactly one slice.
+slice 1
+com.ditchoom.quic.quiche.core.edge.ConnectionRoomTests*
+com.ditchoom.quic.quiche.core.edge.NewsAsksTests*
+com.ditchoom.quic.quiche.core.edge.St*
+com.ditchoom.quic.quiche.core.edge.CoreM*
+com.ditchoom.quic.quiche.core.edge.D*
+com.ditchoom.quic.quiche.AppleQuic*
+com.ditchoom.quic.quiche.core.edge.CoreD*
+com.ditchoom.quic.quiche.core.edge.M*
+slice 2
+com.ditchoom.quic.quiche.core.edge.CoreStreamCreditVirtualTests*
+com.ditchoom.quic.quiche.core.edge.AbandonedMoveIdsVirtualTests*
+com.ditchoom.quic.quiche.core.edge.LateWakeUploadVirtualTests*
+com.ditchoom.quic.quiche.core.edge.NetworkOrdersVirtualTests*
+com.ditchoom.quic.quiche.core.edge.Quiche*
+com.ditchoom.quic.quiche.core.edge.W*
+com.ditchoom.quic.quiche.core.edge.O*
+com.ditchoom.quic.quiche.core.edge.Lo*
+com.ditchoom.quic.quiche.core.conformance.H3Spec*

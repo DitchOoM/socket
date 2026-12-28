@@ -51,6 +51,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.UdpSocket
@@ -302,9 +303,7 @@ class CorePinnedRadioLifeTests {
         assertIs<Raised.SocketRefused>(pinned.openRefusedAs(DatagramRefusal.Address.InUse))
     }
 
-    private fun anyHandle() =
-        com.ditchoom.quic.quiche.core.udp.PinHandle
-            .NetworkHandle(RIG_HANDLE)
+    private fun anyHandle() = NetworkBinding.Handle(RIG_HANDLE)
 
     private fun radiosStates(): Flow<RadioNow> = MutableStateFlow(RadioNow.Attached)
 

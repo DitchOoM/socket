@@ -608,7 +608,7 @@ abstract interface com.ditchoom.quic/QuicConnection : com.ditchoom.io/BidiStream
     abstract suspend fun openUni(com.ditchoom.io/Deadline): com.ditchoom.io/StreamOpen<com.ditchoom.quic/QuicSendStream> // com.ditchoom.quic/QuicConnection.openUni|openUni(com.ditchoom.io.Deadline){}[0]
     abstract suspend fun stats(): com.ditchoom.quic/QuicStatsRead // com.ditchoom.quic/QuicConnection.stats|stats(){}[0]
     open fun blockEnded() // com.ditchoom.quic/QuicConnection.blockEnded|blockEnded(){}[0]
-    open fun changeStandbyLink(com.ditchoom.quic/StandbyLink): com.ditchoom.quic/StandbyLinkChange // com.ditchoom.quic/QuicConnection.changeStandbyLink|changeStandbyLink(com.ditchoom.quic.StandbyLink){}[0]
+    open fun changeStandbyLink(com.ditchoom.network/StandbyLink): com.ditchoom.quic/StandbyLinkChange // com.ditchoom.quic/QuicConnection.changeStandbyLink|changeStandbyLink(com.ditchoom.network.StandbyLink){}[0]
     open fun layerAbove(com.ditchoom.quic/QuicLayerAbove) // com.ditchoom.quic/QuicConnection.layerAbove|layerAbove(com.ditchoom.quic.QuicLayerAbove){}[0]
     open fun onEnded(kotlin/Function0<kotlin/Unit>) // com.ditchoom.quic/QuicConnection.onEnded|onEnded(kotlin.Function0<kotlin.Unit>){}[0]
     open fun ownedWith(com.ditchoom.transport/OnThrow) // com.ditchoom.quic/QuicConnection.ownedWith|ownedWith(com.ditchoom.transport.OnThrow){}[0]
@@ -3991,32 +3991,6 @@ sealed interface com.ditchoom.quic/ServerCertificateConstraintSupport { // com.d
     }
 }
 
-sealed interface com.ditchoom.quic/StandbyLink { // com.ditchoom.quic/StandbyLink|null[0]
-    final object DefaultLinkOnly : com.ditchoom.quic/StandbyLink { // com.ditchoom.quic/StandbyLink.DefaultLinkOnly|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/StandbyLink.DefaultLinkOnly.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/StandbyLink.DefaultLinkOnly.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/StandbyLink.DefaultLinkOnly.toString|toString(){}[0]
-    }
-
-    final object KeepCellularReady : com.ditchoom.quic/StandbyLink { // com.ditchoom.quic/StandbyLink.KeepCellularReady|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/StandbyLink.KeepCellularReady.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/StandbyLink.KeepCellularReady.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/StandbyLink.KeepCellularReady.toString|toString(){}[0]
-    }
-
-    final object OnDemand : com.ditchoom.quic/StandbyLink { // com.ditchoom.quic/StandbyLink.OnDemand|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/StandbyLink.OnDemand.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/StandbyLink.OnDemand.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/StandbyLink.OnDemand.toString|toString(){}[0]
-    }
-
-    final object OnDemandNotRoaming : com.ditchoom.quic/StandbyLink { // com.ditchoom.quic/StandbyLink.OnDemandNotRoaming|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/StandbyLink.OnDemandNotRoaming.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/StandbyLink.OnDemandNotRoaming.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/StandbyLink.OnDemandNotRoaming.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.quic/StandbyLinkChange { // com.ditchoom.quic/StandbyLinkChange|null[0]
     final class Refused : com.ditchoom.quic/StandbyLinkChange { // com.ditchoom.quic/StandbyLinkChange.Refused|null[0]
         constructor <init>(com.ditchoom.quic/QuicRefusal) // com.ditchoom.quic/StandbyLinkChange.Refused.<init>|<init>(com.ditchoom.quic.QuicRefusal){}[0]
@@ -5259,7 +5233,7 @@ final class com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOptions|nul
     final val sessionStore // com.ditchoom.quic/QuicOptions.sessionStore|{}sessionStore[0]
         final fun <get-sessionStore>(): com.ditchoom.quic.session/QuicSessionStore // com.ditchoom.quic/QuicOptions.sessionStore.<get-sessionStore>|<get-sessionStore>(){}[0]
     final val standbyLink // com.ditchoom.quic/QuicOptions.standbyLink|{}standbyLink[0]
-        final fun <get-standbyLink>(): com.ditchoom.quic/StandbyLink // com.ditchoom.quic/QuicOptions.standbyLink.<get-standbyLink>|<get-standbyLink>(){}[0]
+        final fun <get-standbyLink>(): com.ditchoom.network/StandbyLink // com.ditchoom.quic/QuicOptions.standbyLink.<get-standbyLink>|<get-standbyLink>(){}[0]
     final val trace // com.ditchoom.quic/QuicOptions.trace|{}trace[0]
         final fun <get-trace>(): com.ditchoom.quic/Tracing // com.ditchoom.quic/QuicOptions.trace.<get-trace>|<get-trace>(){}[0]
     final val trust // com.ditchoom.quic/QuicOptions.trust|{}trust[0]
@@ -5299,7 +5273,7 @@ final class com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOptions|nul
     final fun withServerCertVerifiers(kotlin.collections/List<com.ditchoom.quic.trust/ServerCertVerifier>): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withServerCertVerifiers|withServerCertVerifiers(kotlin.collections.List<com.ditchoom.quic.trust.ServerCertVerifier>){}[0]
     final fun withServerCertificateHashes(kotlin.collections/List<com.ditchoom.transport.tls/CertificateHash>): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withServerCertificateHashes|withServerCertificateHashes(kotlin.collections.List<com.ditchoom.transport.tls.CertificateHash>){}[0]
     final fun withSessionStore(com.ditchoom.quic.session/QuicSessionStore): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withSessionStore|withSessionStore(com.ditchoom.quic.session.QuicSessionStore){}[0]
-    final fun withStandbyLink(com.ditchoom.quic/StandbyLink): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withStandbyLink|withStandbyLink(com.ditchoom.quic.StandbyLink){}[0]
+    final fun withStandbyLink(com.ditchoom.network/StandbyLink): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withStandbyLink|withStandbyLink(com.ditchoom.network.StandbyLink){}[0]
     final fun withTrace(com.ditchoom.quic/Tracing): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withTrace|withTrace(com.ditchoom.quic.Tracing){}[0]
     final fun withTrust(com.ditchoom.transport.tls/ClientTrust): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withTrust|withTrust(com.ditchoom.transport.tls.ClientTrust){}[0]
     final fun withUdpBatching(com.ditchoom.quic.tuning/UdpBatching): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withUdpBatching|withUdpBatching(com.ditchoom.quic.tuning.UdpBatching){}[0]

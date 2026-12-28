@@ -18,7 +18,6 @@ import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.loadQuicheApi
@@ -63,7 +62,7 @@ internal class FakeRadios(
             val pin =
                 SocketPin.Network(
                     NetworkId.Link(radio, RIG_HANDLE),
-                    PinHandle.NetworkHandle(RIG_HANDLE),
+                    NetworkBinding.Handle(RIG_HANDLE),
                 )
             RadioRequest(
                 answer = { answer(radio, pin, this) },

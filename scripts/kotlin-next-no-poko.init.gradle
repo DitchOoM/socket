@@ -1,0 +1,8 @@
+// Used by scripts/kotlin-next.sh when the Poko compiler plugin does not load into the next Kotlin: leaves Poko's plugin jar out of every
+// Kotlin compilation, so that what comes after it can still be seen. The classes Poko would complete lack equals/hashCode/toString then,
+// so the results of tests and of the ABI dumps mean nothing; only compilations are looked at.
+allprojects {
+    configurations.matching { it.name.toLowerCase().contains('pluginclasspath') }.configureEach {
+        exclude group: 'dev.drewhamilton.poko'
+    }
+}

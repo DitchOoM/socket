@@ -410,6 +410,32 @@ sealed interface com.ditchoom.network/ReachResolution { // com.ditchoom.network/
     }
 }
 
+sealed interface com.ditchoom.network/StandbyLink { // com.ditchoom.network/StandbyLink|null[0]
+    final object DefaultLinkOnly : com.ditchoom.network/StandbyLink { // com.ditchoom.network/StandbyLink.DefaultLinkOnly|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/StandbyLink.DefaultLinkOnly.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.network/StandbyLink.DefaultLinkOnly.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.network/StandbyLink.DefaultLinkOnly.toString|toString(){}[0]
+    }
+
+    final object KeepCellularReady : com.ditchoom.network/StandbyLink { // com.ditchoom.network/StandbyLink.KeepCellularReady|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/StandbyLink.KeepCellularReady.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.network/StandbyLink.KeepCellularReady.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.network/StandbyLink.KeepCellularReady.toString|toString(){}[0]
+    }
+
+    final object OnDemand : com.ditchoom.network/StandbyLink { // com.ditchoom.network/StandbyLink.OnDemand|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/StandbyLink.OnDemand.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.network/StandbyLink.OnDemand.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.network/StandbyLink.OnDemand.toString|toString(){}[0]
+    }
+
+    final object OnDemandNotRoaming : com.ditchoom.network/StandbyLink { // com.ditchoom.network/StandbyLink.OnDemandNotRoaming|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/StandbyLink.OnDemandNotRoaming.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.network/StandbyLink.OnDemandNotRoaming.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.network/StandbyLink.OnDemandNotRoaming.toString|toString(){}[0]
+    }
+}
+
 final class com.ditchoom.network/MonitorCapability { // com.ditchoom.network/MonitorCapability|null[0]
     constructor <init>(com.ditchoom.network/MonitorMechanism, com.ditchoom.network/ReachResolution, com.ditchoom.network/LinkQualityResolution = ...) // com.ditchoom.network/MonitorCapability.<init>|<init>(com.ditchoom.network.MonitorMechanism;com.ditchoom.network.ReachResolution;com.ditchoom.network.LinkQualityResolution){}[0]
 

@@ -9,10 +9,10 @@ import com.ditchoom.quic.quiche.SimDraws
 import com.ditchoom.quic.quiche.core.edge.TestCertificate
 import com.ditchoom.quic.quiche.core.edge.coreCertPath
 import com.ditchoom.quic.quiche.core.edge.coreTlsConfig
-import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.quiche.tape.TapeBook
 import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.hostOsSockAddrLayout
 
@@ -37,7 +37,7 @@ internal fun platformPeerCertificates(): PeerCertificateSupport =
     PeerCertificateSupport.Available(JcaPeerCertificateBackend, clocks = Clocks.System)
 
 /** A pin handle: a network handle, as Android's pins. */
-internal fun testPinHandle(): PinHandle = PinHandle.NetworkHandle(1L)
+internal fun testBinding(): NetworkBinding = NetworkBinding.Handle(1L)
 
 /** What a socket's open throws on this platform when the host does not hold the address asked: the JDK's `BindException`. */
 internal fun testBindFailure(message: String): Throwable = java.net.BindException(message)

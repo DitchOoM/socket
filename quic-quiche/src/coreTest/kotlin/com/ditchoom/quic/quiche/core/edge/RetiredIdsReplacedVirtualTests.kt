@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo

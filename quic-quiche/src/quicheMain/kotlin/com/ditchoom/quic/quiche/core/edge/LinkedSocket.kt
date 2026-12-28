@@ -15,12 +15,10 @@ import com.ditchoom.quic.quiche.asNotOpened
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.udp.GrantedBuffers
-import com.ditchoom.quic.quiche.core.udp.PinBinding
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.binding
 import com.ditchoom.quic.quiche.isWildcard
 import com.ditchoom.quic.quiche.link.BesideLink
 import com.ditchoom.quic.quiche.link.ClientSockets
@@ -359,11 +357,7 @@ internal fun LinkedSocket.io(
         opened,
         { _, bind, pin ->
             when (pin) {
-                is SocketPin.Network ->
-                    when (val binding = pin.handle.binding()) {
-                        is PinBinding.Unpinnable -> BesideLink.Unpinnable
-                        is PinBinding.Binds -> besideOn(bind, binding.binding)
-                    }
+                is SocketPin.Network -> besideOn(bind, pin.binding)
                 is SocketPin.Default -> besideOn(bind, NetworkBinding.DefaultRoute)
             }
         },

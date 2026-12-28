@@ -1726,15 +1726,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The binaries ran one after another for 19 minutes, :http3 and :tcp 8 of them (run 51134408944). The part without names runs every binary
-        # the other does not, so a module added later is run without anyone editing this.
+        # The binaries ran one after another: 31.7 minutes in `rest`, of which :quic-quiche was 19.7 (run 52179754715, where this job ended the run
+        # at 67 minutes). Five parts of about 8 minutes each. `only` names the modules of a part; the part without names runs every binary no part
+        # names, so a module added later is run without anyone editing this. :quic-quiche is named by none: it runs in every part that has a
+        # `slice`, each slice a --ktest_filter (quic-quiche/test-slices.txt; slice 3 is everything slices 1 and 2 leave, and the step proves
+        # that the three together are the whole binary). Four macOS jobs more than before, against at most 21 at once in that run (the plan allows 50).
         part:
           - name: "tcp and http3"
             slug: "tcp-http3"
             only: "tcp http3"
+            slice: ""
+          - name: "http"
+            slug: "http"
+            only: "http http2 io-testkit http-tunnel"
+            slice: ""
+          - name: "quic 1"
+            slug: "quic-1"
+            only: "quic-quiche"
+            slice: "1"
+          - name: "quic 2"
+            slug: "quic-2"
+            only: "quic-quiche"
+            slice: "2"
           - name: "rest"
             slug: "rest"
             only: ""
+            slice: "3"
     runs-on: macos-26
     # The tests take 20 minutes; a hang at their end is found after 15 more, and the evidence and uploads need the rest.
     timeout-minutes: 50
@@ -1801,6 +1818,7 @@ jobs:
       - name: Run macosArm64 tests (all modules)
         env:
           ONLY: ${{ matrix.part.only }}
+          SLICE: ${{ matrix.part.slice }}
         run: |
           set -uo pipefail
           # find (not a `**` globstar) so this is portable to the macOS runner's bash 3.2.
@@ -1808,7 +1826,7 @@ jobs:
           # this matches both the structure-preserved paths and a flattened single file.
           # `only` names modules; the other part takes what is left.
           all=$(find . -name test.kexe -type f)
-          named="tcp http3"
+          named="tcp http3 http http2 io-testkit http-tunnel"
           # No `case` inside $( ): the bash 3.2 of macOS cannot parse it (run 51155129811).
           found=""
           while IFS= read -r bin; do
@@ -1816,8 +1834,16 @@ jobs:
             m=${bin#./}; m=${m%%/build/*}
             is_named=""
             case " $named " in *" $m "*) is_named=1 ;; esac
-            if [ -n "$ONLY" ] && [ -n "$is_named" ]; then found="$found$bin"$'\n'; fi
-            if [ -z "$ONLY" ] && [ -z "$is_named" ]; then found="$found$bin"$'\n'; fi
+            in_only=""
+            case " $ONLY " in *" $m "*) in_only=1 ;; esac
+            if [ "$m" = quic-quiche ]; then
+              # In every part that has a slice, and in no other.
+              if [ -n "$SLICE" ]; then found="$found$bin"$'\n'; fi
+            elif [ -n "$ONLY" ]; then
+              if [ -n "$in_only" ]; then found="$found$bin"$'\n'; fi
+            elif [ -z "$is_named" ]; then
+              found="$found$bin"$'\n'
+            fi
           done <<< "$all"
           found=${found%$'\n'}
           if [ -z "$found" ]; then
@@ -1833,7 +1859,13 @@ jobs:
             # Not the measurement tests: they print tables and assert nothing, and a debug K/N binary's numbers are not the
             # policy's source. Run 49446333893 spent 9 minutes of this job on them (see quic-quiche/build.gradle.kts).
             # Through the launcher, which gives SIGPIPE its default back (the runner starts steps with it ignored).
-            .github/scripts/native-test-launcher.sh --exec "$bin" "--ktest_filter=$(scripts/measure-test-filter.sh)" 2>&1 | tee -a /tmp/macos-arm64.log
+            filter=$(scripts/measure-test-filter.sh)
+            if [ "${bin#./}" = quic-quiche/build/bin/macosArm64/debugTest/test.kexe ] && [ -n "$SLICE" ]; then
+              # Slice 1, 2 or 3 of :quic-quiche. The check lists the binary's tests and fails the part unless each is in exactly one slice.
+              python3 -I scripts/native-slices.py verify "$bin" || exit 1
+              filter=$(python3 -I scripts/native-slices.py filter "$SLICE")
+            fi
+            .github/scripts/native-test-launcher.sh --exec "$bin" "--ktest_filter=$filter" 2>&1 | tee -a /tmp/macos-arm64.log
             status=${PIPESTATUS[0]}
             if [ "$status" -ne 0 ]; then
               rc=1

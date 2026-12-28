@@ -8,9 +8,10 @@ import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.NativeTestFiles
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.SimDraws
-import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.tape.TapeBook
 import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.transport.InterfaceKind
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.SocketAddressCodec
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlin.native.concurrent.ObsoleteWorkersApi
@@ -46,7 +47,7 @@ internal expect fun nativeCoreTls(): QuicTlsConfig
 internal expect fun nativeCertPath(name: String): String
 
 /** A pin handle: Network.framework's cellular interface, which only Apple's connections honour. */
-internal fun testPinHandle(): PinHandle = PinHandle.CellularInterface
+internal fun testBinding(): NetworkBinding = NetworkBinding.Kind(InterfaceKind.Cellular)
 
 /** What a socket's open throws when the host does not hold the address asked: native sockets name no more than the message. */
 internal fun testBindFailure(message: String): Throwable = IllegalStateException(message)

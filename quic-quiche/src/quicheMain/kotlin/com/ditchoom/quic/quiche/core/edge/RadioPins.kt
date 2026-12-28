@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.loop.Published
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -12,10 +11,7 @@ import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicRefusal
-import com.ditchoom.quic.quiche.LinkSocketRefused
-import com.ditchoom.quic.quiche.core.udp.PinBinding
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.quic.quiche.core.udp.binding
 import com.ditchoom.transport.NetworkBinding
 import kotlinx.coroutines.flow.Flow
 import kotlin.concurrent.atomics.AtomicReference
@@ -118,19 +114,11 @@ internal suspend fun firstPinOf(
             }
     }
 
-/**
- * The binding the first socket is opened with: the default route, or the radio's network; a handle the platform's engine cannot pin
- * raises the radio offering no path, as the engine refusing the pin does.
- */
+/** The binding the first socket is opened with: the default route, or the radio's network. */
 internal fun FirstPin.binding(): NetworkBinding =
     when (this) {
         is FirstPin.Default -> NetworkBinding.DefaultRoute
-        is FirstPin.Radio ->
-            when (val bound = pin.handle.binding()) {
-                is PinBinding.Binds -> bound.binding
-                is PinBinding.Unpinnable ->
-                    raise(noPath(LinkSocketRefused(DatagramRefusal.Pin.Unpinnable)), QuicCloseCircumstance.HandshakeFailed)
-            }
+        is FirstPin.Radio -> pin.binding
     }
 
 /** A pin the platform refused on the first socket, for [cause]: the radio offers no path. */

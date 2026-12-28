@@ -31,7 +31,6 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -87,7 +86,7 @@ class CorePinnedRadioTests {
                 val handles =
                     FakeRadios(answer = { radio, _, radios ->
                         RadioAnswer.Attached(
-                            SocketPin.Network(NetworkId.Link(radio, HANDLE), PinHandle.NetworkHandle(HANDLE)),
+                            SocketPin.Network(NetworkId.Link(radio, HANDLE), NetworkBinding.Handle(HANDLE)),
                             radios.states,
                         )
                     })

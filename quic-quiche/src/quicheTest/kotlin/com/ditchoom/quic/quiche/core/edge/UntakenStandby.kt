@@ -2,14 +2,20 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkUse
+import com.ditchoom.transport.network.DefaultRoute
+import com.ditchoom.transport.network.RadioTerms
+import com.ditchoom.transport.network.StandbyGrant
+import com.ditchoom.transport.network.StandbyHold
+import com.ditchoom.transport.network.StandbyPace
+import com.ditchoom.transport.network.StandbySource
 
 /** A source that answers [standing] and whose links nothing may take. */
 internal class UntakenStandby(
-    private val standing: Standing = Standing.Grantable,
+    private val standing: StandbyGrant = StandbyGrant.Granted,
 ) : StandbySource.Holdable {
-    override fun standing(): Standing = standing
+    override fun standing(): StandbyGrant = standing
 
-    override val pace = ClaimPace()
+    override val pace = StandbyPace()
 
     override fun useAhead(radio: NetworkKind.Radio): RadioTerms = RadioTerms.Said(NetworkUse.Home)
 

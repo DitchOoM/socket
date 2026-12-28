@@ -143,6 +143,8 @@ kotlin {
             languageSettings.optIn("com.ditchoom.http.InternalHttpApi")
             languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
         }
+        // The virtual pair of :quic-quiche's tests takes a standby source, a type for engines. Production sources opt in where they use one.
+        matching { it.name.endsWith("Test") }.configureEach { languageSettings.optIn("com.ditchoom.sansio.EngineApi") }
         commonMain.dependencies {
             // The contract only: HTTP/3 takes the engine at the call site (connectHttp3(engine, ...)).
             api(project(":quic"))

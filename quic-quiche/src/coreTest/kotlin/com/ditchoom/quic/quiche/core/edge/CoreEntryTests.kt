@@ -17,6 +17,7 @@ import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
@@ -42,7 +43,6 @@ import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams

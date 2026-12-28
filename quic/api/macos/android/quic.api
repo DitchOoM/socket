@@ -1673,7 +1673,7 @@ public abstract interface class com/ditchoom/quic/QuicConnection : com/ditchoom/
 	public abstract fun awaitConnectionEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun blockEnded ()V
-	public fun changeStandbyLink (Lcom/ditchoom/quic/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
+	public fun changeStandbyLink (Lcom/ditchoom/network/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
 	public abstract fun close (Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun close$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun closeAs (Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1701,7 +1701,7 @@ public final class com/ditchoom/quic/QuicConnection$Companion {
 public final class com/ditchoom/quic/QuicConnection$DefaultImpls {
 	public static fun awaitEnd (Lcom/ditchoom/quic/QuicConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun blockEnded (Lcom/ditchoom/quic/QuicConnection;)V
-	public static fun changeStandbyLink (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
+	public static fun changeStandbyLink (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/network/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
 	public static synthetic fun close$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun closeAs (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun layerAbove (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/QuicLayerAbove;)V
@@ -2509,7 +2509,7 @@ public final class com/ditchoom/quic/QuicOptions {
 	public final fun getServerCertVerifiers ()Ljava/util/List;
 	public final fun getServerCertificateHashes ()Ljava/util/List;
 	public final fun getSessionStore ()Lcom/ditchoom/quic/session/QuicSessionStore;
-	public final fun getStandbyLink ()Lcom/ditchoom/quic/StandbyLink;
+	public final fun getStandbyLink ()Lcom/ditchoom/network/StandbyLink;
 	public final fun getTrace ()Lcom/ditchoom/quic/Tracing;
 	public final fun getTrust ()Lcom/ditchoom/transport/tls/ClientTrust;
 	public final fun getTrustedCaCertificatesPem ()Ljava/util/List;
@@ -2543,7 +2543,7 @@ public final class com/ditchoom/quic/QuicOptions {
 	public final fun withServerCertVerifiers (Ljava/util/List;)Lcom/ditchoom/quic/QuicOptions;
 	public final fun withServerCertificateHashes (Ljava/util/List;)Lcom/ditchoom/quic/QuicOptions;
 	public final fun withSessionStore (Lcom/ditchoom/quic/session/QuicSessionStore;)Lcom/ditchoom/quic/QuicOptions;
-	public final fun withStandbyLink (Lcom/ditchoom/quic/StandbyLink;)Lcom/ditchoom/quic/QuicOptions;
+	public final fun withStandbyLink (Lcom/ditchoom/network/StandbyLink;)Lcom/ditchoom/quic/QuicOptions;
 	public final fun withTrace (Lcom/ditchoom/quic/Tracing;)Lcom/ditchoom/quic/QuicOptions;
 	public final fun withTrust (Lcom/ditchoom/transport/tls/ClientTrust;)Lcom/ditchoom/quic/QuicOptions;
 	public final fun withUdpBatching (Lcom/ditchoom/quic/tuning/UdpBatching;)Lcom/ditchoom/quic/QuicOptions;
@@ -3915,37 +3915,6 @@ public abstract interface class com/ditchoom/quic/SizedEncoder : com/ditchoom/bu
 public final class com/ditchoom/quic/SizedEncoder$DefaultImpls {
 	public static fun sizeHint (Lcom/ditchoom/quic/SizedEncoder;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public static fun wireSize-fFbuUVc (Lcom/ditchoom/quic/SizedEncoder;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)J
-}
-
-public abstract interface class com/ditchoom/quic/StandbyLink {
-}
-
-public final class com/ditchoom/quic/StandbyLink$DefaultLinkOnly : com/ditchoom/quic/StandbyLink {
-	public static final field INSTANCE Lcom/ditchoom/quic/StandbyLink$DefaultLinkOnly;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/StandbyLink$KeepCellularReady : com/ditchoom/quic/StandbyLink {
-	public static final field INSTANCE Lcom/ditchoom/quic/StandbyLink$KeepCellularReady;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/StandbyLink$OnDemand : com/ditchoom/quic/StandbyLink {
-	public static final field INSTANCE Lcom/ditchoom/quic/StandbyLink$OnDemand;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/StandbyLink$OnDemandNotRoaming : com/ditchoom/quic/StandbyLink {
-	public static final field INSTANCE Lcom/ditchoom/quic/StandbyLink$OnDemandNotRoaming;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/quic/StandbyLinkChange {

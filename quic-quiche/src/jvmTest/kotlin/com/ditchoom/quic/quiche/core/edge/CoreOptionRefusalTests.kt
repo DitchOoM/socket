@@ -5,13 +5,13 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioRefusal
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.ServerConfig

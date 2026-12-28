@@ -7,10 +7,10 @@ import com.ditchoom.io.loop.SleepPlan
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -57,6 +57,7 @@ import com.ditchoom.quic.quiche.tape.TapeSeat
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.network.StandbySource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

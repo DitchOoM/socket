@@ -6,10 +6,9 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.RadioNetworkRequest
 import com.ditchoom.network.RadioNetworkState
 import com.ditchoom.quic.PinnedRadioUnavailable
-import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.quic.quiche.core.udp.handleOf
 import com.ditchoom.quic.quiche.unavailableOf
+import com.ditchoom.transport.NetworkBinding
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -79,7 +78,10 @@ private suspend fun answerOf(
             when (val now = answer.state) {
                 is RadioNetworkState.Attached ->
                     RadioAnswer.Attached(
-                        SocketPin.Network(NetworkId.Link(radio, now.network.networkHandle), pinOf(now.network)),
+                        SocketPin.Network(
+                            NetworkId.Link(radio, now.network.networkHandle),
+                            NetworkBinding.Handle(now.network.networkHandle),
+                        ),
                         statesOf(state, now.network),
                     )
                 is RadioNetworkState.Refused -> RadioAnswer.Unavailable(unavailableOf(now.reason))
@@ -100,6 +102,3 @@ private fun statesOf(
                 is RadioNetworkState.Requesting, is RadioNetworkState.Refused, is RadioNetworkState.Closed -> RadioNow.Lost
             }
         }.distinctUntilChanged()
-
-/** [network] in the form Android's stack pins a socket with: its stack is the native one, `qnet`, on every device. */
-internal fun pinOf(network: Network): PinHandle = handleOf(network)

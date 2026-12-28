@@ -14,6 +14,7 @@ An application never needs this page. `connectTcp`, `bindUdp`, `connectQuic`, `H
 | an application | the connections, streams and datagram flows | none of these |
 | a protocol over datagrams (DNS, STUN, your own) | `DatagramMachine`, `DatagramOutlet`, `DatagramLoops` | `EngineApi`, `ExperimentalSansIoApi` |
 | a protocol over a byte stream (MQTT, WebSocket) | `Machine` and `Session` of `:sans-io`; `Owned` and `ConnectionScope.admit` where your client belongs to an owner | `ExperimentalSansIoApi`, and `EngineApi` for `Owned` |
+| a protocol that moves between Wi-Fi and mobile by its own means (ICE) | `StandbyClaims` of `:transport-network` | `EngineApi`, `ExperimentalSansIoApi` |
 | something that carries bytes or datagrams (a relay, a tunnel, a test network) | `ByteLink`, `DatagramLink` | `EngineApi`, `ExperimentalSansIoApi` |
 
 `EngineApi` is in `com.ditchoom:sans-io`, which every module of the library brings along: nothing new to depend on.
@@ -151,6 +152,73 @@ suspend fun serveEcho(port: Int, memory: BufferFactory = BufferPool.io): Datagra
 ```
 
 What this did not need: an `Internal…Api` marker, a thread of your own, or a receive buffer per session.
+
+## The mobile network beside a Wi-Fi that stops answering
+
+`StandbyLink` is the policy an application sets, the same for every protocol: `OnDemand` asks for mobile only when answers are late or the path is silent, and gives it back
+after 30 seconds unless it then carries. `StandbyClaims` does that for a protocol: it asks, waits and gives back, and shares one pace with every other connection of the
+process, so ten calls and three QUIC connections on one bad Wi-Fi turn the radio on no oftener than one would. It opens no socket and moves nothing. That is your protocol's.
+
+You tell it facts, and nothing of how you know them: how the path that carries answers (`PathAnswers`), what the default network is, which network carries, and what your
+sockets do on each radio. You call it at each wake, in this order:
+
+```kotlin top
+import com.ditchoom.network.StandbyLink
+import com.ditchoom.sansio.EngineApi
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.network.HoldWatcherOn
+import com.ditchoom.transport.network.StandbyClaims
+import com.ditchoom.transport.network.StandbyFacts
+import com.ditchoom.transport.network.StandbyNow
+import com.ditchoom.transport.network.StandbySource
+import com.ditchoom.transport.network.standbySourceOfThisDevice
+
+/** What your protocol does itself: a machine, a call, a session. */
+@OptIn(EngineApi::class)
+interface MyPaths {
+    fun facts(): StandbyFacts
+
+    /** Opens a socket with [binding] and checks it beside the path that carries, unless one is open there. */
+    fun openBeside(binding: NetworkBinding)
+
+    /** Closes what was opened and does not carry yet; answers which give-up this is, counted from 1. */
+    fun giveUp(): Long
+}
+
+@OptIn(EngineApi::class, ExperimentalSansIoApi::class)
+class MyStandby(source: StandbySource.Claimable, private val paths: MyPaths, scope: CoroutineScope, wake: () -> Unit) {
+    private val claims = StandbyClaims(source, HoldWatcherOn(scope, wake = wake)) { paths.giveUp() }
+
+    fun wants(link: StandbyLink) = claims.wants(link)
+
+    /** After each check's answer or silence, each change of the default network, and each `wake`. */
+    fun look() {
+        claims.ask(paths.facts())
+        when (val now = claims.attached(paths.facts())) {
+            is StandbyNow.Attached -> paths.openBeside(now.binding)
+            is StandbyNow.Unattached -> Unit
+        }
+        claims.settle(paths.facts())
+    }
+
+    fun end() = claims.release()
+}
+
+/** Only Android and iOS have a radio to ask for; elsewhere there is nothing to run. */
+@OptIn(EngineApi::class, ExperimentalSansIoApi::class)
+fun standbyOf(paths: MyPaths, scope: CoroutineScope, wake: () -> Unit): Result<MyStandby> =
+    when (val source = standbySourceOfThisDevice) {
+        is StandbySource.Claimable -> Result.success(MyStandby(source, paths, scope, wake))
+        is StandbySource.None -> Result.failure(UnsupportedOperationException())
+    }
+```
+
+- **Call it from one place at a time**: your loop's thread, or one coroutine. `wake` comes from a coroutine of `scope` and only hands over to that place.
+- **`PathAnswers.Unsettled` claims nothing**: say it for a path that was never heard on, or while you could not leave for another network anyway.
+- **An application that asks for `KeepCellularReady` where no radio can be held** is refused where it asks: `standbySourceOfThisDevice.grants(link)` says so.
+- **Beside a VPN nothing is claimed**: what you send stays in the tunnel.
+- **A test gives its own `StandbySource.Claimable` and its own clock**, and then an hour of bad Wi-Fi takes milliseconds.
 
 ## A link of your own
 

@@ -16,6 +16,8 @@ import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.hostLiteral
+import com.ditchoom.transport.network.DefaultRoute
+import com.ditchoom.transport.network.defaultRouteOf
 
 // What the network feed asks of its connection for each step it judges: a move, a rehome, a rebind, or the way back.
 

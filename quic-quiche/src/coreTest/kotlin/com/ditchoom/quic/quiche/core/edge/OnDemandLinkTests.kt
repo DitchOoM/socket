@@ -5,14 +5,23 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.NetworkUse
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.PeerTransportParams
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.testkit.search.SearchBreadth
+import com.ditchoom.transport.network.DefaultRoute
+import com.ditchoom.transport.network.HoldWatcherOn
+import com.ditchoom.transport.network.PathAnswers
+import com.ditchoom.transport.network.RadioTerms
+import com.ditchoom.transport.network.RadioUse
+import com.ditchoom.transport.network.StandbyClaims
+import com.ditchoom.transport.network.StandbyFacts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -100,11 +109,36 @@ class OnDemandLinkTests {
             run.pair.runFor(3.seconds)
             run.pair.defaultDark = true
             run.pair.runUntil(within = 10.seconds) { run.standby.holds == 1 }
-            assertEquals(LateClaim.Allowed, standby.source.pace.lateClaim(run.pair.feedTimer.now()))
             run.stop()
             run.pair.runFor(100.milliseconds)
             assertEquals(1, standby.releases)
-            assertEquals(LateClaim.Paused, standby.source.pace.lateClaim(run.pair.feedTimer.now()))
+            val clock =
+                object : Clock {
+                    override fun now() =
+                        Nanos(
+                            run.pair.feedTimer
+                                .sleepless()
+                                .value,
+                        )
+
+                    override suspend fun sleepUntil(time: Nanos) =
+                        run.pair.feedTimer.until(
+                            run.pair.feedTimer.now() + (time.raw - now().raw),
+                        )
+                }
+            val next =
+                StandbyClaims(
+                    standby.source,
+                    HoldWatcherOn(this, clock) {},
+                    clock,
+                ) { 1L }
+            next.wants(StandbyLink.OnDemand)
+            next.ask(LATE_ON_WIFI)
+            assertEquals(1, standby.holds, "the next connection claimed within the pause")
+            run.pair.runFor(60.seconds)
+            next.ask(LATE_ON_WIFI)
+            assertEquals(2, standby.holds, "the pause is longer than its minute")
+            next.release()
         }
     }
 
@@ -398,5 +432,7 @@ class OnDemandLinkTests {
 
         /** The new path's own round trip, and the passes around it. */
         val MOVE = 150.milliseconds
+
+        val LATE_ON_WIFI = StandbyFacts(PathAnswers.Late(1), DefaultRoute.Link, STANDBY_WIFI, RadioUse.None, RadioUse.None, gaveUp = 0)
     }
 }

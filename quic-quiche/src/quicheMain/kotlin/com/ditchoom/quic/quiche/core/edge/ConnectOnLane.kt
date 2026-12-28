@@ -55,6 +55,7 @@ import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.network.standbySourceOfThisDevice
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.encodeToNative
@@ -212,7 +213,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         capture = capture,
                         silence = ride.silenceOn(options.migration, monitor),
                         openedOn = on,
-                        standby = standbySourceOfThisRuntime,
+                        standby = standbySourceOfThisDevice,
                         pin = pin.socketPin(),
                         sight = sight,
                         handlers = handlers,

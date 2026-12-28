@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.network.NetworkState
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.core.path.PathNews
 import kotlinx.coroutines.CoroutineScope
 import kotlin.test.Test

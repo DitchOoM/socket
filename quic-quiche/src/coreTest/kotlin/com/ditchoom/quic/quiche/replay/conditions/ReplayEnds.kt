@@ -52,7 +52,6 @@ import com.ditchoom.quic.quiche.core.edge.ServerPort
 import com.ditchoom.quic.quiche.core.edge.ServerSetup
 import com.ditchoom.quic.quiche.core.edge.SocketBound
 import com.ditchoom.quic.quiche.core.edge.StackSocket
-import com.ditchoom.quic.quiche.core.edge.StandbySource
 import com.ditchoom.quic.quiche.core.edge.TEST_FLIGHT
 import com.ditchoom.quic.quiche.core.edge.addressOf
 import com.ditchoom.quic.quiche.core.edge.ceilingOn
@@ -113,6 +112,7 @@ import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.SystemEntropy
+import com.ditchoom.transport.network.StandbySource
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.DatagramEngine

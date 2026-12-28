@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.StandbyLink
+import com.ditchoom.network.StandbyLink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

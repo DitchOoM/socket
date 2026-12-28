@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.StandbyLink
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.testkit.search.SearchBreadth
 import kotlin.test.Test

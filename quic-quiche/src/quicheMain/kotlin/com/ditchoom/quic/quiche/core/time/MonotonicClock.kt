@@ -15,6 +15,3 @@ internal object MonotonicClock : LoopClock {
 
 /** One reading of the clock [MonotonicClock] reports, in nanoseconds. */
 internal expect fun monotonicNanos(): Long
-
-/** One reading of a monotonic clock that counts the time the device sleeps, which [monotonicNanos] does not on a phone. */
-internal expect fun sleeplessNanos(): Long

@@ -362,7 +362,7 @@ class CoreLostSocketAttemptsVirtualTests {
     /** The standby link a rung was owed toward is let go while no socket carries: the default route is asked instead. */
     @Test
     fun aRungOwedTowardAStandbyThatIsLetGoIsAskedOfTheDefaultRoute() =
-        standbyRun(options.withStandbyLink(com.ditchoom.quic.StandbyLink.KeepCellularReady)) { run ->
+        standbyRun(options.withStandbyLink(com.ditchoom.network.StandbyLink.KeepCellularReady)) { run ->
             val pair = run.pair
             pair.refuseOpens = true
             pair.carryingDies(UdpError.SocketClosed)

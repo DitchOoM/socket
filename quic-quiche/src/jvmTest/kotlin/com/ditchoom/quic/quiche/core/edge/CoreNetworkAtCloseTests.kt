@@ -15,9 +15,9 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
@@ -167,7 +167,7 @@ class CoreNetworkAtCloseTests {
     @Test
     fun aLostPinnedRadioKeepsTheConnectionUntilItsIdleTimeoutEndsItAsNetworkLost() {
         val states = MutableStateFlow(RadioNow.Attached)
-        val pin = FirstPin.Radio(NetworkKind.Wifi, SocketPin.Network(wifi, PinHandle.NetworkHandle(1L)), states)
+        val pin = FirstPin.Radio(NetworkKind.Wifi, SocketPin.Network(wifi, NetworkBinding.Handle(1L)), states)
         lateinit var sight: NetworkSight
         VirtualPair.with(options, sight = { clock -> sightOf(pin, NetworkMonitor.AlwaysAvailable, clock).also { sight = it } }) { pair ->
             val watching = Job(coroutineContext[Job])

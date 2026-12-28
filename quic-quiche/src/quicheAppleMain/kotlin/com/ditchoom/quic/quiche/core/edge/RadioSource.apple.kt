@@ -2,8 +2,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.transport.InterfaceKind
+import com.ditchoom.transport.NetworkBinding
 import kotlinx.coroutines.flow.emptyFlow
 
 /**
@@ -22,8 +23,8 @@ internal actual val radioSourceOfThisRuntime: RadioSource =
     }
 
 /** The pin that requires [radio]'s interface type. */
-internal fun interfaceOf(radio: NetworkKind.Radio): PinHandle =
+internal fun interfaceOf(radio: NetworkKind.Radio): NetworkBinding =
     when (radio) {
-        NetworkKind.Wifi -> PinHandle.WifiInterface
-        NetworkKind.Cellular -> PinHandle.CellularInterface
+        NetworkKind.Wifi -> NetworkBinding.Kind(InterfaceKind.Wifi)
+        NetworkKind.Cellular -> NetworkBinding.Kind(InterfaceKind.Cellular)
     }

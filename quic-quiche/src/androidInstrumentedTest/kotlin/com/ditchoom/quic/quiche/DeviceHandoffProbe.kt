@@ -47,6 +47,7 @@ import com.ditchoom.io.testkit.echo.StreamReply
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.CellularStandby
 import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.network.installAndroidApplicationContext
 import com.ditchoom.network.shared
 import com.ditchoom.quic.Gone
@@ -61,7 +62,6 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.describe

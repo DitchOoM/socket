@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.network.NetworkId
-import com.ditchoom.quic.StandbyLink
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
@@ -14,12 +14,13 @@ import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
 import com.ditchoom.quic.quiche.core.testing.StillClock
-import com.ditchoom.quic.quiche.core.testing.testPinHandle
+import com.ditchoom.quic.quiche.core.testing.testBinding
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.network.DefaultRoute
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.runCurrent
@@ -38,23 +39,23 @@ class StandbyReleaseTests {
         recordedBlocking {
             val standby = ScriptedStandby().apply { attach() }
             val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.KeepCellularReady), standby.source))
-            val watch = StandbyWatch(target.standby, FeedTimer.OnClock(StillClock))
-            watch.take(DefaultRoute.Link, this, target) {}
+            val watch = StandbyWatch(target, FeedTimer.OnClock(StillClock), this) {}
+            watch.take(DefaultRoute.Link)
             assertEquals(1, standby.holds, "precondition: the hold was taken")
             (target.standby as StandbyDoor.Open).asks.ask(StandbyLink.OnDemand)
             // quiche migrated onto the standby link's socket, and the loop has not yet promoted it: the default route carries.
-            watch.take(DefaultRoute.Link, this, target) {}
-            watch.settle(target.carried.read())
+            watch.take(DefaultRoute.Link)
+            watch.settle(target.look(), DefaultRoute.Link, STANDBY_WIFI)
             assertEquals(1, target.unpins, "precondition: the let-go was handed to the loop")
             assertEquals(0, standby.releases, "released before the loop took the let-go, a pinned socket landing")
             target.loopTookTheLetGo(landing = true)
-            watch.settle(target.carried.read())
+            watch.settle(target.look(), DefaultRoute.Link, STANDBY_WIFI)
             assertEquals(0, standby.releases, "released while a socket pinned to the standby link was landing")
             target.landingPromoted()
-            watch.settle(target.carried.read())
+            watch.settle(target.look(), DefaultRoute.Link, STANDBY_WIFI)
             assertEquals(0, standby.releases, "released while the standby link's socket carried")
             target.backOnTheDefaultRoute()
-            watch.settle(target.carried.read())
+            watch.settle(target.look(), DefaultRoute.Link, STANDBY_WIFI)
             assertEquals(1, standby.releases, "the hold was not released once nothing pinned to it was left")
             watch.release()
             assertEquals(1, standby.releases, "the hold was released twice")
@@ -65,14 +66,14 @@ class StandbyReleaseTests {
         recordedBlocking {
             val standby = ScriptedStandby().apply { attach() }
             val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.KeepCellularReady), standby.source))
-            val watch = StandbyWatch(target.standby, FeedTimer.OnClock(StillClock))
-            watch.take(DefaultRoute.Link, this, target) {}
+            val watch = StandbyWatch(target, FeedTimer.OnClock(StillClock), this) {}
+            watch.take(DefaultRoute.Link)
             (target.standby as StandbyDoor.Open).asks.ask(StandbyLink.OnDemand)
-            watch.take(DefaultRoute.Link, this, target) {}
-            watch.settle(target.carried.read())
+            watch.take(DefaultRoute.Link)
+            watch.settle(target.look(), DefaultRoute.Link, STANDBY_WIFI)
             assertEquals(0, standby.releases, "released before the loop took the let-go")
             target.loopTookTheLetGo(landing = false)
-            watch.settle(target.carried.read())
+            watch.settle(target.look(), DefaultRoute.Link, STANDBY_WIFI)
             assertEquals(1, standby.releases, "a let-go the loop took, nothing pinned, was not released")
             watch.release()
             assertEquals(1, standby.releases, "the hold was released twice")
@@ -224,7 +225,7 @@ class StandbyReleaseTests {
         val PINNED =
             SocketPin.Network(
                 STANDBY_CELLULAR,
-                testPinHandle(),
+                testBinding(),
             )
     }
 }

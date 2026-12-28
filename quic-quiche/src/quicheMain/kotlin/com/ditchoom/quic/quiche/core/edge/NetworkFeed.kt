@@ -25,6 +25,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.sameNetwork
 import com.ditchoom.quic.quiche.hostLiteral
 import com.ditchoom.quic.quiche.pathKeyAt
+import com.ditchoom.transport.network.defaultRouteOf
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -218,7 +219,8 @@ internal fun CoroutineScope.feedNetwork(
     @Suppress("LAUNCH_WITHOUT_END")
     return launch(context + CoroutineName("quic-core/network")) {
         val watch = HomeWatch(onMove)
-        val standby = StandbyWatch(target.standby, timer)
+        val poke: () -> Unit = { target.news.wake.poke() }
+        val standby = StandbyWatch(target, timer, this, poke)
         val probe = NewsProbe(timer)
         val route = FeedRoute(monitor, routeSource)
         var judged = opened.reading
@@ -230,7 +232,6 @@ internal fun CoroutineScope.feedNetwork(
                     it.state.networkId.sameNetwork(carried.network) &&
                     (monitor.observationCount.value == opened.observations || carried.isHeldIn(it.links))
             }
-        val poke: () -> Unit = { target.news.wake.poke() }
         val returnDue = DueWait<StandbyReturn>(this, timer, poke)
         val probeDue = DueWait<NewsPace>(this, timer, poke)
         val woken =
@@ -249,7 +250,7 @@ internal fun CoroutineScope.feedNetwork(
                 .filter { target.news.told().hopes == HopesForNews.Yes }
                 .map(FeedInput::Said)
         try {
-            standby.take(defaultRouteOf(judged.state), this, target, poke)
+            standby.take(defaultRouteOf(judged.state))
             merge(readings.map(FeedInput::Reading), said, woken).collect { input ->
                 val was = judged.state
                 judged =
@@ -258,7 +259,7 @@ internal fun CoroutineScope.feedNetwork(
                         is FeedInput.Woken, is FeedInput.Said, is FeedInput.Due, is FeedInput.ProbeDue -> judged
                     }
                 val default = defaultRouteOf(judged.state)
-                standby.take(default, this, target, poke)
+                standby.take(default)
                 when (input) {
                     is FeedInput.Reading -> {
                         heard = monitor.observationCount.value
@@ -316,8 +317,8 @@ internal fun CoroutineScope.feedNetwork(
                 val told = look.told
                 val carried = look.carried
                 val on = networkOf(carried, judged.state.networkId)
-                standby.reach(told, default, on, this, target, poke)
-                when (val onto = standby.onto(told, carried, default, on, target)) {
+                standby.reach(told, carried, default, on)
+                when (val onto = standby.onto(told, carried, default, on)) {
                     is Onto.Standby -> {
                         val then = defaultRung(Judged(judged, route.asked(input.question), carried), bindKey)
                         target.rebind(standbyBind(carried.local), priorOf(onto.pin.id), onto.pin.id, onto.pin, then)
@@ -334,8 +335,7 @@ internal fun CoroutineScope.feedNetwork(
                     is Onto.Nothing -> Unit
                 }
                 val after = target.look()
-                standby.settle(after.carried)
-                standby.relax(after.told, after.carried, default, target)
+                standby.settle(after, default, networkOf(after.carried, judged.state.networkId))
                 standby.returns.reconcile(judged.state, after.carried)
                 returnDue.follow(standby.returns.dueAt())
                 probeDue.follow(probe.dueAt())

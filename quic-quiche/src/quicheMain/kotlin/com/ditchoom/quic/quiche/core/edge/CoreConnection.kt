@@ -13,6 +13,7 @@ import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.io.loop.Published
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.AbortWhy
@@ -26,7 +27,6 @@ import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicUnreadAtClose
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.asEnd

@@ -5,6 +5,7 @@ import android.net.LinkAddress
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import com.ditchoom.address.IpAddress
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,9 +40,11 @@ class AndroidEveryNetworkTests {
 
     private fun withMonitor(
         refusal: RuntimeException? = null,
+        there: () -> Unit = {},
         block: Callbacks.() -> Unit,
     ) {
         RecordingConnectivityManager.reset()
+        there()
         RecordingConnectivityManager.refuses = refusal
         val monitor = NetworkMonitor.android(RuntimeEnvironment.getApplication())
         try {
@@ -62,6 +65,8 @@ class AndroidEveryNetworkTests {
             shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
+            // Those of an ordinary network, which every request asks for by itself.
+            for (usual in NetworkRequest.Builder().build().capabilities) shadowOf(it).addCapability(usual)
         }
 
     private fun addresses(vararg cidrs: String): LinkProperties =
@@ -81,6 +86,65 @@ class AndroidEveryNetworkTests {
     }
 
     private fun Callbacks.links() = (monitor.linkAddresses.value as LinkAddresses.Reported).byLink
+
+    /** What Android holds as an app starts: Wi-Fi, the default network, and beside it mobile, of which [besideIs] what it can do. */
+    private fun twoNetworks(besideIs: NetworkCapabilities = capabilities(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+        val system = shadowOf(RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager::class.java))
+        system.setNetworkCapabilities(wifi, capabilities(NetworkCapabilities.TRANSPORT_WIFI))
+        system.setLinkProperties(wifi, addresses("10.0.0.7/24"))
+        system.setNetworkCapabilities(mobile, besideIs)
+        system.setLinkProperties(mobile, addresses("2001:db8:5::1/64"))
+        RecordingConnectivityManager.there = listOf(wifi, mobile)
+    }
+
+    private val both =
+        mapOf<NetworkId, Set<IpAddress>>(
+            wifiId to setOf(IpAddress("10.0.0.7")),
+            mobileId to setOf(IpAddress("2001:db8:5::1")),
+        )
+
+    /** Before the platform has called back once: a socket opened now can be tied to the network its address is on. */
+    @Test
+    fun everyNetworkIsKnownFromTheStart() =
+        withMonitor(there = ::twoNetworks) {
+            assertEquals(both, links())
+            assertEquals(NetworkState.Routable(wifiId, InternetAccess.Observed.Confirmed), monitor.state.value)
+            assertEquals(0L, monitor.observationCount.value, "a reading at the start is no word of the platform's")
+        }
+
+    /** Mobile ended after it was read and before the callback stood, so no one tells of its end: the callback's first words are of Wi-Fi alone. */
+    @Test
+    fun aNetworkThatEndedAsTheMonitorStartedIsForgottenWithTheNextWord() =
+        withMonitor(there = ::twoNetworks) {
+            for (c in every + default) c.tell(wifi, NetworkCapabilities.TRANSPORT_WIFI, "10.0.0.7/24")
+            assertEquals(both, links(), "mobile may be the next one told of")
+            for (c in every) c.onCapabilitiesChanged(wifi, capabilities(NetworkCapabilities.TRANSPORT_WIFI))
+            assertEquals(both - mobileId, links())
+        }
+
+    /** The same, told of by the first words: it stays until it is lost. */
+    @Test
+    fun aNetworkReadAtTheStartAndToldOfStaysUntilItEnds() =
+        withMonitor(there = ::twoNetworks) {
+            backOnWifi()
+            for (c in every) c.onCapabilitiesChanged(wifi, capabilities(NetworkCapabilities.TRANSPORT_WIFI))
+            assertEquals(both, links())
+            for (c in every) c.onLost(mobile)
+            assertEquals(both - mobileId, links())
+        }
+
+    /** A network the callback would never tell of (a carrier's own, for picture messages) is not one to know at the start either. */
+    @Test
+    fun aNetworkThatLeadsNowhereForAppsIsNotRead() =
+        withMonitor(there = { twoNetworks(ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(0) }) }) {
+            assertEquals(both - mobileId, links())
+        }
+
+    @Test
+    fun withoutRoomForASecondCallbackNoNetworkIsKeptThatNobodyWouldTellTheEndOf() =
+        withMonitor(refusal = tooManyRequests(), there = ::twoNetworks) {
+            assertEquals(both - mobileId, links())
+        }
 
     private fun Callbacks.backOnWifi() {
         for (c in every + default) c.tell(mobile, NetworkCapabilities.TRANSPORT_CELLULAR, "2001:db8:5::1/64")

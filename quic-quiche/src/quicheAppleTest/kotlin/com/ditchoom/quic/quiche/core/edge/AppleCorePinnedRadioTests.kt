@@ -22,9 +22,7 @@ import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.quic.quiche.core.udp.PinBinding
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.quic.quiche.core.udp.binding
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.InterfaceKind
 import com.ditchoom.transport.NetworkBinding
@@ -59,7 +57,7 @@ class AppleCorePinnedRadioTests {
             for ((radio, required) in listOf(NetworkKind.Wifi to InterfaceKind.Wifi, NetworkKind.Cellular to InterfaceKind.Cellular)) {
                 val taken = assertIs<RadioAnswer.Attached>(source.open(radio).answer(1.seconds))
                 assertEquals(NetworkId.KindOnly(radio), taken.pin.id)
-                assertEquals(PinBinding.Binds(NetworkBinding.Kind(required)), taken.pin.handle.binding())
+                assertEquals(NetworkBinding.Kind(required), taken.pin.binding)
             }
         }
 
@@ -100,8 +98,8 @@ class AppleCorePinnedRadioTests {
                 try {
                     val carried = client.parts.carried.read()
                     assertEquals(
-                        PinBinding.Binds(NetworkBinding.Kind(InterfaceKind.Wifi)),
-                        assertIs<SocketPin.Network>(carried.pin).handle.binding(),
+                        NetworkBinding.Kind(InterfaceKind.Wifi),
+                        assertIs<SocketPin.Network>(carried.pin).binding,
                     )
                     val payload = Random(5).nextBytes(16 * 1024)
                     assertContentEquals(payload, echoOver(client.connection.openStream(), payload))

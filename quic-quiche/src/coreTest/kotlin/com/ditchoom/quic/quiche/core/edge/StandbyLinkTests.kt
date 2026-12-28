@@ -22,7 +22,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * [com.ditchoom.quic.StandbyLink.KeepCellularReady] on a real core pair on virtual time, its network feed real:
+ * [com.ditchoom.network.StandbyLink.KeepCellularReady] on a real core pair on virtual time, its network feed real:
  * a silent path moves onto the standby link through the one move mechanism (a second socket, pinned), and the
  * connection asks its way back to the default route on a schedule. Where the socket is comes only from what the loop
  * writes ([com.ditchoom.quic.quiche.core.conn.CarriedCell]).

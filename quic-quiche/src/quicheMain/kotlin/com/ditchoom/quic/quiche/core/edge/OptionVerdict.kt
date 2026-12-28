@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.DatagramMaxAge
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramOverflow
@@ -15,7 +16,6 @@ import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.RootsHere
 import com.ditchoom.quic.quiche.core.conn.MIN_SEND_DEPTH
@@ -29,6 +29,10 @@ import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.HandshakePacing
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.network.StandbyGrant
+import com.ditchoom.transport.network.StandbySource
+import com.ditchoom.transport.network.grants
+import com.ditchoom.transport.network.standbySourceOfThisDevice
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
@@ -53,7 +57,7 @@ internal sealed interface OptionVerdict {
  */
 internal fun verdictOn(
     options: QuicOptions,
-    standby: StandbySource = standbySourceOfThisRuntime,
+    standby: StandbySource = standbySourceOfThisDevice,
     radios: RadioSource = radioSourceOfThisRuntime,
 ): OptionVerdict =
     firstRefused(
@@ -130,7 +134,7 @@ private fun anchorsVerdict(options: QuicOptions): OptionVerdict =
  */
 internal fun clientVerdictOn(
     options: QuicOptions,
-    standby: StandbySource = standbySourceOfThisRuntime,
+    standby: StandbySource = standbySourceOfThisDevice,
     radios: RadioSource = radioSourceOfThisRuntime,
 ): OptionVerdict = firstRefused(protocolVerdict(options.applicationProtocols), verdictOn(options, standby, radios))
 
@@ -161,14 +165,10 @@ private fun standbyVerdict(
                         QuicRefusal.Platform.StandbyLinkNotHeld,
                     )
                 is MigrationPolicy.Automatic ->
-                    when (standby) {
-                        is StandbySource.None -> refused(QuicRefusal.Platform.StandbyLinkNotHeld)
-                        is StandbySource.Holdable ->
-                            when (val standing = standby.standing()) {
-                                is Standing.Grantable -> OptionVerdict.Honoured
-                                is Standing.Refused -> refused(standing.refusal)
-                            }
-                        is StandbySource.Claimable -> refused(QuicRefusal.Platform.StandbyLinkNotHeld)
+                    if (standby.grants(link) == StandbyGrant.Granted) {
+                        OptionVerdict.Honoured
+                    } else {
+                        refused(QuicRefusal.Platform.StandbyLinkNotHeld)
                     }
             }
     }

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.udp.UdpError

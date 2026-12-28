@@ -8,8 +8,8 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.quic.quiche.core.time.sleeplessNanos
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.transport.network.SleeplessClock
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.nanoseconds
 
@@ -29,7 +29,7 @@ internal interface FeedTimer {
     ) : FeedTimer {
         override fun now(): Nanos = clock.now()
 
-        override fun sleepless(): Nanos = Nanos(sleeplessNanos())
+        override fun sleepless(): Nanos = Nanos(SleeplessClock.now().raw)
 
         override suspend fun until(at: Nanos) = delay((at - now()).coerceAtLeast(0L).nanoseconds)
     }

@@ -1,12 +1,14 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicRefusal
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.quiche.core.path.FeedWake
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.transport.network.DefaultRoute
+import com.ditchoom.transport.network.StandbyGrant
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -135,11 +137,11 @@ class StandbyChangeTests {
     fun anAskReadAgainIsTakenOnce() =
         standbyRun { run ->
             val target = CountingTarget(ClientFeed(run.pair.client.connection, run.pair.client.parts))
-            val watch = StandbyWatch(target.standby, run.pair.feedTimer)
-            watch.take(DefaultRoute.Link, this, target) { }
+            val watch = StandbyWatch(target, run.pair.feedTimer, this) { }
+            watch.take(DefaultRoute.Link)
             run.pair.client.connection
                 .changeStandbyLink(StandbyLink.OnDemand)
-            repeat(3) { watch.take(DefaultRoute.Link, this, target) { } }
+            repeat(3) { watch.take(DefaultRoute.Link) }
             assertEquals(1, target.unpins, "the same ask was taken again")
             watch.release()
         }
@@ -156,7 +158,7 @@ class StandbyChangeTests {
     @Test
     fun keepingAStandbyLinkThePlatformRefusedIsRefusedTyped() {
         val refused = QuicRefusal.Platform.StandbyLinkNotHeld
-        val source = UntakenStandby(Standing.Refused(refused))
+        val source = UntakenStandby(StandbyGrant.NotHeld)
         val door = StandbyDoor.Open(StandbyAsks(FeedWake(), StandbyLink.OnDemand), source)
         assertEquals<QuicRefusal>(refused, assertIs<StandbyLinkChange.Refused>(door.change(StandbyLink.KeepCellularReady)).refusal)
         assertEquals(1L, door.asks.read().ticket, "a refused change was asked of the feed")

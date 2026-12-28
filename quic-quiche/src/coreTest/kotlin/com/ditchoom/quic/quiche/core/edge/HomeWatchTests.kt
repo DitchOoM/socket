@@ -10,7 +10,7 @@ import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.testing.pathKeyOf
-import com.ditchoom.quic.quiche.core.testing.testPinHandle
+import com.ditchoom.quic.quiche.core.testing.testBinding
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlin.test.Test
@@ -202,7 +202,7 @@ class HomeWatchTests {
     @Test
     fun aSocketThatLandsForTheWayBackOffTheStandbyLinkIsNotJudgedAsAReadingIs() {
         val cell = NetworkId.Link(NetworkKind.Cellular, 2L)
-        val onStandby = Carried(SocketTicket(2), pathKeyOf("198.51.100.7", 0), cell, SocketPin.Network(cell, testPinHandle()))
+        val onStandby = Carried(SocketTicket(2), pathKeyOf("198.51.100.7", 0), cell, SocketPin.Network(cell, testBinding()))
         val landed = carried("192.0.2.10", before, ticket = 3)
         val renewed = RouteSource.Resolved("203.0.113.9")
         val watch = HomeWatch(OnMove.Migrate)

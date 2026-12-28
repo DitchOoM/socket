@@ -2,6 +2,7 @@ package com.ditchoom.network
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkRequest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +55,9 @@ class AndroidNetworkMonitorPermissionTests {
  */
 @Implements(ConnectivityManager::class)
 class PermissionDeniedConnectivityManager : ShadowConnectivityManager() {
+    @Implementation
+    override fun getActiveNetwork(): Network = throw permissionDenied()
+
     @Implementation
     override fun registerNetworkCallback(
         request: NetworkRequest?,

@@ -804,6 +804,37 @@ public final class com/ditchoom/network/ScriptedNetworkMonitor : com/ditchoom/ne
 	public final fun set (Lcom/ditchoom/network/NetworkState;)V
 }
 
+public abstract interface class com/ditchoom/network/StandbyLink {
+}
+
+public final class com/ditchoom/network/StandbyLink$DefaultLinkOnly : com/ditchoom/network/StandbyLink {
+	public static final field INSTANCE Lcom/ditchoom/network/StandbyLink$DefaultLinkOnly;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/network/StandbyLink$KeepCellularReady : com/ditchoom/network/StandbyLink {
+	public static final field INSTANCE Lcom/ditchoom/network/StandbyLink$KeepCellularReady;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/network/StandbyLink$OnDemand : com/ditchoom/network/StandbyLink {
+	public static final field INSTANCE Lcom/ditchoom/network/StandbyLink$OnDemand;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/network/StandbyLink$OnDemandNotRoaming : com/ditchoom/network/StandbyLink {
+	public static final field INSTANCE Lcom/ditchoom/network/StandbyLink$OnDemandNotRoaming;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/network/StandbyWait {
 }
 

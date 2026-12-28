@@ -32,7 +32,6 @@ import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
@@ -42,6 +41,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.walk.WalkPath
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.NetworkBinding
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -565,7 +565,7 @@ class RebindLadderTests {
             cellular,
             SocketPin.Network(
                 cellular,
-                PinHandle.NetworkHandle(2L),
+                NetworkBinding.Handle(2L),
             ),
             next = then,
         )

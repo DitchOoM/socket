@@ -2404,11 +2404,7 @@ public class CoreDefaultsCheck {
         SEAMS.put("ConnSink", "conn");
         // A client's network feed acts on its connection through this, so a test can drive the feed alone.
         SEAMS.put("FeedTarget", "edge");
-        // A platform's standby link (Android's cellular standby), and the feed's clock, which a test drives on virtual time.
-        SEAMS.put("StandbyHold", "edge");
-        // The platform's radios themselves, whose claim answers a hold of the radio asked: a function with a type parameter of its own.
-        SEAMS.put("Claimable", "edge");
-        SEAMS.put("Holdable", "edge");
+        // The feed's clock, which a test drives on virtual time.
         SEAMS.put("FeedTimer", "edge");
         // Who has a stream's read buffer: its moves, which a test drives in a chosen order and under a model checker.
         SEAMS.put("ReadHoldCell", "edge");

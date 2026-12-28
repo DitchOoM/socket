@@ -4,18 +4,20 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioRefusal
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.transport.network.StandbyGrant
+import com.ditchoom.transport.network.StandbySource
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -164,7 +166,7 @@ class OptionVerdictTests {
     @Test
     fun everyStandbyLinkIsDecidedWhateverTheMigrationPolicy() {
         val holdable = UntakenStandby()
-        val refusedHere = UntakenStandby(Standing.Refused(QuicRefusal.Platform.StandbyLinkNotHeld))
+        val refusedHere = UntakenStandby(StandbyGrant.NotHeld)
         for (migration in listOf(MigrationPolicy.Automatic, MigrationPolicy.Manual, MigrationPolicy.Forbidden)) {
             for (link in listOf(StandbyLink.OnDemand, StandbyLink.KeepCellularReady)) {
                 val options = base.withStandbyLink(link).withMigration(migration)

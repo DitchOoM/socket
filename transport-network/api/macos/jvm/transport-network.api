@@ -36,6 +36,81 @@ public final class com/ditchoom/transport/network/BindingRefusal : java/lang/Enu
 	public static fun values ()[Lcom/ditchoom/transport/network/BindingRefusal;
 }
 
+public abstract interface class com/ditchoom/transport/network/DefaultRoute {
+}
+
+public abstract interface class com/ditchoom/transport/network/DefaultRoute$Bare : com/ditchoom/transport/network/DefaultRoute {
+}
+
+public final class com/ditchoom/transport/network/DefaultRoute$HeldBack : com/ditchoom/transport/network/DefaultRoute$Bare {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/DefaultRoute$HeldBack;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/DefaultRoute$Link : com/ditchoom/transport/network/DefaultRoute$Bare {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/DefaultRoute$Link;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/DefaultRoute$Offline : com/ditchoom/transport/network/DefaultRoute$Bare {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/DefaultRoute$Offline;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/DefaultRoute$Tunnel : com/ditchoom/transport/network/DefaultRoute {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/DefaultRoute$Tunnel;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/DefaultRoute$Unnamed : com/ditchoom/transport/network/DefaultRoute {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/DefaultRoute$Unnamed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/DefaultRouteKt {
+	public static final fun defaultRouteOf (Lcom/ditchoom/network/NetworkState;)Lcom/ditchoom/transport/network/DefaultRoute;
+}
+
+public abstract interface class com/ditchoom/transport/network/HoldWait {
+}
+
+public final class com/ditchoom/transport/network/HoldWait$AtMost : com/ditchoom/transport/network/HoldWait {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLimit-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/HoldWait$WhileKept : com/ditchoom/transport/network/HoldWait {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/HoldWait$WhileKept;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/network/HoldWatcher {
+	public abstract fun leave (Lcom/ditchoom/transport/network/StandbyHold;)V
+	public abstract fun watch (Lcom/ditchoom/transport/network/StandbyHold;Lcom/ditchoom/transport/network/HoldWait;)V
+}
+
+public final class com/ditchoom/transport/network/HoldWatcherOn : com/ditchoom/transport/network/HoldWatcher {
+	public fun <init> (Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun leave (Lcom/ditchoom/transport/network/StandbyHold;)V
+	public fun watch (Lcom/ditchoom/transport/network/StandbyHold;Lcom/ditchoom/transport/network/HoldWait;)V
+}
+
 public final class com/ditchoom/transport/network/Network : com/ditchoom/sansio/Layer {
 	public static final field INSTANCE Lcom/ditchoom/transport/network/Network;
 }
@@ -70,6 +145,179 @@ public final class com/ditchoom/transport/network/NetworkWire {
 	public static final field INSTANCE Lcom/ditchoom/transport/network/NetworkWire;
 	public static final field LAYER Ljava/lang/String;
 	public static final field PROTOCOL Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/network/PathAnswers {
+}
+
+public final class com/ditchoom/transport/network/PathAnswers$InTime : com/ditchoom/transport/network/PathAnswers {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/PathAnswers$InTime;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/PathAnswers$Late : com/ditchoom/transport/network/PathAnswers$Stopped {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getStop ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/PathAnswers$Silent : com/ditchoom/transport/network/PathAnswers$Stopped {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getStop ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/network/PathAnswers$Stopped : com/ditchoom/transport/network/PathAnswers {
+	public abstract fun getStop ()J
+}
+
+public final class com/ditchoom/transport/network/PathAnswers$Unsettled : com/ditchoom/transport/network/PathAnswers$Stopped {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getStop ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/network/RadioTerms {
+}
+
+public final class com/ditchoom/transport/network/RadioTerms$RoamingUnsaid : com/ditchoom/transport/network/RadioTerms {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/RadioTerms$RoamingUnsaid;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/RadioTerms$Said : com/ditchoom/transport/network/RadioTerms {
+	public fun <init> (Lcom/ditchoom/network/NetworkUse;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getUse ()Lcom/ditchoom/network/NetworkUse;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/RadioUse : java/lang/Enum {
+	public static final field Beside Lcom/ditchoom/transport/network/RadioUse;
+	public static final field Carries Lcom/ditchoom/transport/network/RadioUse;
+	public static final field None Lcom/ditchoom/transport/network/RadioUse;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/network/RadioUse;
+	public static fun values ()[Lcom/ditchoom/transport/network/RadioUse;
+}
+
+public final class com/ditchoom/transport/network/Settled : java/lang/Enum {
+	public static final field GivenBack Lcom/ditchoom/transport/network/Settled;
+	public static final field Unchanged Lcom/ditchoom/transport/network/Settled;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/network/Settled;
+	public static fun values ()[Lcom/ditchoom/transport/network/Settled;
+}
+
+public final class com/ditchoom/transport/network/SleeplessClock : com/ditchoom/sansio/Clock {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/SleeplessClock;
+	public fun now-KZdvzcA ()J
+	public fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun wakeAt-fv4YsJA (JLkotlin/coroutines/CoroutineContext;Lcom/ditchoom/sansio/LaneWake;)Lcom/ditchoom/sansio/OneShot;
+}
+
+public final class com/ditchoom/transport/network/StandbyClaims {
+	public fun <init> (Lcom/ditchoom/transport/network/StandbySource$Claimable;Lcom/ditchoom/transport/network/HoldWatcher;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/network/StandbySource$Claimable;Lcom/ditchoom/transport/network/HoldWatcher;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun ask (Lcom/ditchoom/transport/network/StandbyFacts;)V
+	public final fun attached (Lcom/ditchoom/transport/network/StandbyFacts;)Lcom/ditchoom/transport/network/StandbyNow;
+	public final fun over (Lcom/ditchoom/transport/network/DefaultRoute;)Lcom/ditchoom/transport/network/Settled;
+	public final fun release ()V
+	public final fun renewed ()V
+	public final fun settle (Lcom/ditchoom/transport/network/StandbyFacts;)Lcom/ditchoom/transport/network/Settled;
+	public final fun wants (Lcom/ditchoom/network/StandbyLink;)V
+}
+
+public final class com/ditchoom/transport/network/StandbyClaimsKt {
+	public static final fun getCLAIM_LIMIT ()J
+}
+
+public final class com/ditchoom/transport/network/StandbyFacts {
+	public fun <init> (Lcom/ditchoom/transport/network/PathAnswers;Lcom/ditchoom/transport/network/DefaultRoute;Lcom/ditchoom/network/NetworkId;Lcom/ditchoom/transport/network/RadioUse;Lcom/ditchoom/transport/network/RadioUse;J)V
+	public final fun getCellular ()Lcom/ditchoom/transport/network/RadioUse;
+	public final fun getGaveUp ()J
+	public final fun getOn ()Lcom/ditchoom/network/NetworkId;
+	public final fun getPath ()Lcom/ditchoom/transport/network/PathAnswers;
+	public final fun getRoute ()Lcom/ditchoom/transport/network/DefaultRoute;
+	public final fun getWifi ()Lcom/ditchoom/transport/network/RadioUse;
+}
+
+public final class com/ditchoom/transport/network/StandbyGrant : java/lang/Enum {
+	public static final field Granted Lcom/ditchoom/transport/network/StandbyGrant;
+	public static final field NotHeld Lcom/ditchoom/transport/network/StandbyGrant;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/network/StandbyGrant;
+	public static fun values ()[Lcom/ditchoom/transport/network/StandbyGrant;
+}
+
+public abstract interface class com/ditchoom/transport/network/StandbyHold {
+	public abstract fun getChanges ()Lkotlinx/coroutines/flow/Flow;
+	public abstract fun now ()Lcom/ditchoom/transport/network/StandbyNow;
+	public abstract fun release ()V
+}
+
+public abstract interface class com/ditchoom/transport/network/StandbyNow {
+}
+
+public final class com/ditchoom/transport/network/StandbyNow$Attached : com/ditchoom/transport/network/StandbyNow {
+	public fun <init> (Lcom/ditchoom/network/NetworkId;Lcom/ditchoom/transport/NetworkBinding;Lcom/ditchoom/transport/network/RadioTerms;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBinding ()Lcom/ditchoom/transport/NetworkBinding;
+	public final fun getNetwork ()Lcom/ditchoom/network/NetworkId;
+	public final fun getTerms ()Lcom/ditchoom/transport/network/RadioTerms;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/StandbyNow$Unattached : com/ditchoom/transport/network/StandbyNow {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/StandbyNow$Unattached;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/StandbyPace {
+	public fun <init> ()V
+}
+
+public abstract interface class com/ditchoom/transport/network/StandbySource {
+}
+
+public abstract interface class com/ditchoom/transport/network/StandbySource$Claimable : com/ditchoom/transport/network/StandbySource {
+	public abstract fun claim (Lcom/ditchoom/transport/network/DefaultRoute$Bare;Lcom/ditchoom/network/NetworkKind$Radio;)Lcom/ditchoom/transport/network/StandbyHold;
+	public abstract fun getPace ()Lcom/ditchoom/transport/network/StandbyPace;
+	public abstract fun useAhead (Lcom/ditchoom/network/NetworkKind$Radio;)Lcom/ditchoom/transport/network/RadioTerms;
+}
+
+public abstract interface class com/ditchoom/transport/network/StandbySource$Holdable : com/ditchoom/transport/network/StandbySource$Claimable {
+	public abstract fun keep (Lcom/ditchoom/transport/network/DefaultRoute$Bare;)Lcom/ditchoom/transport/network/StandbyHold;
+	public abstract fun standing ()Lcom/ditchoom/transport/network/StandbyGrant;
+}
+
+public final class com/ditchoom/transport/network/StandbySource$None : com/ditchoom/transport/network/StandbySource {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/StandbySource$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/StandbySourceKt {
+	public static final fun grants (Lcom/ditchoom/transport/network/StandbySource;Lcom/ditchoom/network/StandbyLink;)Lcom/ditchoom/transport/network/StandbyGrant;
+}
+
+public final class com/ditchoom/transport/network/StandbySource_jvmKt {
+	public static final fun getStandbySourceOfThisDevice ()Lcom/ditchoom/transport/network/StandbySource;
 }
 
 public final class com/ditchoom/transport/network/TracedNetworkConversionsKt {

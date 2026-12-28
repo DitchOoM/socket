@@ -2,6 +2,7 @@ package com.ditchoom.network
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import org.junit.Test
@@ -95,6 +96,12 @@ class AndroidNetworkMonitorRegistrationTests {
 @Implements(ConnectivityManager::class)
 class RecordingConnectivityManager : ShadowConnectivityManager() {
     @Implementation
+    override fun getActiveNetwork(): Network? = there.firstOrNull() ?: super.getActiveNetwork()
+
+    @Implementation
+    override fun getAllNetworks(): Array<Network> = if (there.isEmpty()) super.getAllNetworks() else there.toTypedArray()
+
+    @Implementation
     override fun registerNetworkCallback(
         request: NetworkRequest?,
         networkCallback: ConnectivityManager.NetworkCallback?,
@@ -134,6 +141,9 @@ class RecordingConnectivityManager : ShadowConnectivityManager() {
         /** Those that hear of every network their request fits. */
         val requestCallbacks = ArrayList<ConnectivityManager.NetworkCallback>()
 
+        /** The networks there are, the default one first; none: Robolectric's own. */
+        var there = emptyList<Network>()
+
         /** What a registration for a request throws. */
         var refuses: RuntimeException? = null
 
@@ -145,6 +155,7 @@ class RecordingConnectivityManager : ShadowConnectivityManager() {
             defaultCallbacks.clear()
             requestCallbacks.clear()
             refuses = null
+            there = emptyList()
         }
     }
 }

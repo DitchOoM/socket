@@ -10,6 +10,7 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.within
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.InternalQuicApi
@@ -33,7 +34,6 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamSide
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.handleStreams

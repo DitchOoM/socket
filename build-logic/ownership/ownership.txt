@@ -180,7 +180,6 @@ owned com/ditchoom/quic/quiche/core/edge/ReadLend letGo leave
 owned com/ditchoom/quic/quiche/core/edge/ReceiveHalf close
 owned com/ditchoom/quic/quiche/core/edge/SendChunks close leave
 owned com/ditchoom/quic/quiche/core/edge/SenderGate release
-owned com/ditchoom/quic/quiche/core/edge/StandbyHold release
 owned com/ditchoom/quic/quiche/core/edge/StandbyWatch release
 owned com/ditchoom/quic/quiche/core/edge/UnstartedClient release
 owned com/ditchoom/quic/quiche/core/edge/WaiterCell leave
@@ -253,6 +252,8 @@ owned com/ditchoom/trace/FlightLedger discard
 owned com/ditchoom/trace/ParkedFlights drop
 owned com/ditchoom/transport/SeatedBuffer freeNativeMemory
 owned com/ditchoom/transport/SlotTable leave
+owned com/ditchoom/transport/network/StandbyClaims release
+owned com/ditchoom/transport/network/StandbyHold release
 owned com/ditchoom/udp/BoundPollerCalls close
 owned com/ditchoom/udp/BoundSocketCalls close
 owned com/ditchoom/udp/ChannelPoller close

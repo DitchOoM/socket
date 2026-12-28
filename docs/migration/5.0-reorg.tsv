@@ -928,7 +928,7 @@ type	com.ditchoom.socket.quic.SendEnd	com.ditchoom.quic.SendEnd
 type	com.ditchoom.socket.quic.ServerCertificateConstraintSupport	com.ditchoom.quic.ServerCertificateConstraintSupport
 type	com.ditchoom.socket.quic.ServerEarlyData	com.ditchoom.quic.ServerEarlyData
 type	com.ditchoom.socket.quic.SizedEncoder	com.ditchoom.quic.SizedEncoder
-type	com.ditchoom.socket.quic.StandbyLink	com.ditchoom.quic.StandbyLink
+type	com.ditchoom.socket.quic.StandbyLink	com.ditchoom.network.StandbyLink
 type	com.ditchoom.socket.quic.StandbyLinkChange	com.ditchoom.quic.StandbyLinkChange
 type	com.ditchoom.socket.quic.StreamEnded	com.ditchoom.quic.StreamEnded
 type	com.ditchoom.socket.quic.StreamOpen	com.ditchoom.io.StreamOpen

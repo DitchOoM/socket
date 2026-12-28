@@ -20,7 +20,8 @@ internal actual fun runTestNoTimeSkipping(
     runBlocking {
         try {
             withTimeout(timeout) {
-                withContext(Dispatchers.Default.limitedParallelism(count)) {
+                // Not a view of Default: kotlinx.coroutines 1.11.0 can lose the wake-up of a worker there (#4528), and the timeout with it.
+                withContext(Dispatchers.IO.limitedParallelism(count)) {
                     block()
                 }
             }

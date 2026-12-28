@@ -15,14 +15,12 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
 import com.ditchoom.quic.quiche.core.edge.OptionVerdict
-import com.ditchoom.quic.quiche.core.edge.StandbySource
 import com.ditchoom.quic.quiche.core.edge.io
 import com.ditchoom.quic.quiche.core.edge.specOf
-import com.ditchoom.quic.quiche.core.edge.standbySourceOfThisRuntime
 import com.ditchoom.quic.quiche.core.edge.verdictOn
 import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
@@ -37,7 +35,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.core.udp.handleOf
 import com.ditchoom.quic.quiche.link.LinkBatchIo
 import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.ReceiveSlab
@@ -47,6 +44,8 @@ import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.network.StandbySource
+import com.ditchoom.transport.network.standbySourceOfThisDevice
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
@@ -94,7 +93,7 @@ class AndroidStandbyLinkTests {
                     .withApplicationProtocols(
                         listOf(ApplicationProtocol("test")),
                     ).withStandbyLink(StandbyLink.KeepCellularReady)
-            assertIs<StandbySource.Holdable>(standbySourceOfThisRuntime)
+            assertIs<StandbySource.Holdable>(standbySourceOfThisDevice)
             assertIs<OptionVerdict.Honoured>(verdictOn(options))
         }
 
@@ -113,7 +112,11 @@ class AndroidStandbyLinkTests {
                 )
                 assumeTrue(why, false)
             }
-            val pin = SocketPin.Network(NetworkId.Link(NetworkKind.Cellular, network.networkHandle), handleOf(network))
+            val pin =
+                SocketPin.Network(
+                    NetworkId.Link(NetworkKind.Cellular, network.networkHandle),
+                    NetworkBinding.Handle(network.networkHandle),
+                )
 
             // Sends: a receiver on the device's own cellular address hears the pinned socket.
             val receiver = DatagramChannel.open().also { closing += it }
@@ -153,7 +156,11 @@ class AndroidStandbyLinkTests {
     fun aPinnedSocketOfTheOtherFamilyThanThePeerIsRefusedTypedAtOnce(): Unit =
         recordedBlocking {
             val (network, _) = cellular()
-            val pin = SocketPin.Network(NetworkId.Link(NetworkKind.Cellular, network.networkHandle), handleOf(network))
+            val pin =
+                SocketPin.Network(
+                    NetworkId.Link(NetworkKind.Cellular, network.networkHandle),
+                    NetworkBinding.Handle(network.networkHandle),
+                )
             val toV6 = client(PathKey(6, DISCARD_PORT, TEST_NET_V6_HI, 1L), ANY_V6)
             val refused = assertIs<Beside.Refused>(toV6.openBeside(ANY_V4, SocketTicket.FIRST.next(), pin))
             assertEquals(DatagramRefusal.Address.FamilyUnsupported, assertIs<LinkSocketRefused>(refused.thrown.throwable).refusal)
@@ -168,8 +175,7 @@ class AndroidStandbyLinkTests {
             val pin =
                 SocketPin.Network(
                     NetworkId.Link(NetworkKind.Cellular, UNKNOWN_HANDLE),
-                    com.ditchoom.quic.quiche.core.udp.PinHandle
-                        .NetworkHandle(UNKNOWN_HANDLE),
+                    NetworkBinding.Handle(UNKNOWN_HANDLE),
                 )
             val refused = assertIs<Beside.Refused>(toReceiver.openBeside(ANY_V4, SocketTicket.FIRST.next(), pin))
             assertIs<DatagramRefusal.Pin>(assertIs<LinkSocketRefused>(refused.thrown.throwable).refusal)

@@ -4070,12 +4070,26 @@ jobs:
   # rest. No Gradle here. The list below is pinned by .github/scripts/test-coverage.py against what the build declares
   # (`linkDebugTestLinuxArm64 -m` on an x64 host): a module added later must be in it or in .github/test-elsewhere.txt with a reason.
   linux-arm64-tests:
-    name: "Linux ARM64 native tests (all modules)"
+    name: "Linux ARM64 native tests (${{ matrix.part.name }})"
     needs: link-arm64
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    # One job ran the 30 binaries one after another for 19.7 minutes, :tcp 8.8 and :http 3.2 of them (run 52179754715). Two parts of about 10:
+    # the part with names runs those tasks, the other every task of ARM64_TESTS it does not name, so a module added later runs without an edit here.
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - name: "tcp"
+            slug: "tcp"
+            only: ":tcp:linuxArm64Test :http-tunnel:linuxArm64Test"
+          - name: "all other modules"
+            slug: "rest"
+            only: ""
     env:
+      PART_ONLY: ${{ matrix.part.only }}
+      PART_NAMED: ":tcp:linuxArm64Test :http-tunnel:linuxArm64Test"
       ARM64_TESTS: >-
         :address:linuxArm64Test :file-path:linuxArm64Test :file:linuxArm64Test :http:linuxArm64Test :http-core:linuxArm64Test :http-json:linuxArm64Test :http-testkit:linuxArm64Test :http-tunnel:linuxArm64Test :http1:linuxArm64Test :http2:linuxArm64Test :http2-testkit:linuxArm64Test :http3:linuxArm64Test :io:linuxArm64Test :io-loop:linuxArm64Test :io-loop-testkit:linuxArm64Test :io-testkit:linuxArm64Test :network-monitor:linuxArm64Test :outcome:linuxArm64Test :quic:linuxArm64Test :sans-io:linuxArm64Test :sans-io-call:linuxArm64Test :sans-io-testkit:linuxArm64Test :tcp:linuxArm64Test :tcp-testkit:linuxArm64Test :testkit:linuxArm64Test :testsuite:linuxArm64Test :trace:linuxArm64Test :transport-network:linuxArm64Test :webtransport:linuxArm64Test :webtransport-testkit:linuxArm64Test
     steps:
@@ -4101,6 +4115,8 @@ jobs:
           failed=""
           ran=0
           for t in $ARM64_TESTS; do
+            case " $PART_NAMED " in *" $t "*) named=1 ;; *) named="" ;; esac
+            if [ -n "$PART_ONLY" ]; then [ -n "$named" ] || continue; else [ -z "$named" ] || continue; fi
             mod="${t%:*}"; mod="${mod#:}"; mod="${mod//:/\/}"
             bin="$mod/build/bin/linuxArm64/debugTest/test.kexe"
             if [ ! -f "$bin" ]; then
@@ -4120,7 +4136,7 @@ jobs:
         if: ${{ always() }}
         with:
           mode: collect
-          artifact-name: native-crash-linux-arm64-modules
+          artifact-name: native-crash-linux-arm64-modules-${{ matrix.part.slug }}
 
   # ── Stage 2d: publish ────────────────────────────────────────────────────────────────────────
   # OFF THE TEST CRITICAL PATH. This job depends only on the natives, never on the test results —
@@ -4492,10 +4508,26 @@ jobs:
   # `needs: link` for the same reason as integration-linux-x64: this job downloads
   # linux-arm64-test-binary + quic-echo-docker-context, both produced by `link`.
   integration-linux-arm64:
-    name: "Integration Tests (Linux ARM64)"
+    name: "Integration Tests (Linux ARM64${{ matrix.part.suffix }})"
     needs: [link, link-arm64]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
+    # The :quic-quiche binary ran 22.6 minutes in one job (run 52179754715, where this job ended at 50.7 minutes). Three slices of it (quic-quiche/test-slices.txt;
+    # slice 3 is everything slices 1 and 2 leave, and every part proves that the three together are the whole binary), about 8 minutes each.
+    # Slice 3 keeps this job's old name and artifact names, the root and :udp binaries, and the QUIC audit, which counts the harness suite that sits in it.
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - slice: "1"
+            slug: "-quic-1"
+            suffix: ", quic 1"
+          - slice: "2"
+            slug: "-quic-2"
+            suffix: ", quic 2"
+          - slice: "3"
+            slug: ""
+            suffix: ""
     steps:
       # Checkout is needed for test-harness/ scripts + docker-compose.yml.
       # This job runs raw K/Native .kexe binaries and bypasses Gradle, so the
@@ -4571,6 +4603,7 @@ jobs:
           mode: start
 
       - name: Run ARM64 tests (base module)
+        if: ${{ matrix.part.slice == '3' }}
         run: |
           chmod +x build/bin/linuxArm64/debugTest/test.kexe
           "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 300 ./build/bin/linuxArm64/debugTest/test.kexe
@@ -4580,7 +4613,7 @@ jobs:
       # so the arm64 datapath is only validatable on native arm64. The .kexe was linked in the
       # `link` job (:udp:linkDebugTestLinuxArm64) and uploaded via linux-arm64-test-binary.
       - name: Run ARM64 tests (udp)
-        if: ${{ !cancelled() && steps.arm_binary.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.arm_binary.outcome == 'success' && matrix.part.slice == '3' }}
         run: |
           if [ -f udp/build/bin/linuxArm64/debugTest/test.kexe ]; then
             chmod +x udp/build/bin/linuxArm64/debugTest/test.kexe
@@ -4590,6 +4623,8 @@ jobs:
           fi
 
       - name: Run ARM64 tests (quic)
+        env:
+          SLICE: ${{ matrix.part.slice }}
         if: ${{ !cancelled() && steps.arm_binary.outcome == 'success' }}
         run: |
           # pipefail: Actions' default `bash -e {0}` shell doesn't set it, so the `| tee`
@@ -4602,7 +4637,9 @@ jobs:
             # step below can grep harness OK/SKIP markers from
             # QuicHarnessIntegrationTests.withHarness without re-running.
             # Not the measurement tests (see the x64 lane).
-            "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 720 ./quic-quiche/build/bin/linuxArm64/debugTest/test.kexe "--ktest_filter=$(scripts/measure-test-filter.sh)" 2>&1 | tee /tmp/quic-arm64.log
+            # The slice of the binary this part runs; the check fails the part unless every test of the binary is in exactly one slice.
+            python3 -I scripts/native-slices.py verify ./quic-quiche/build/bin/linuxArm64/debugTest/test.kexe || exit 1
+            "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 720 ./quic-quiche/build/bin/linuxArm64/debugTest/test.kexe "--ktest_filter=$(python3 -I scripts/native-slices.py filter "$SLICE")" 2>&1 | tee /tmp/quic-arm64.log
           else
             echo "quic ARM64 binary not found — skipping"
           fi
@@ -4613,7 +4650,7 @@ jobs:
       # the Linux ARM64 client (every test skips via the catch, suite
       # stays green) as a CI warning.
       - name: Audit QUIC harness coverage on Linux ARM64
-        if: always()
+        if: ${{ always() && matrix.part.slice == '3' }}
         continue-on-error: true
         run: |
           LOG=/tmp/quic-arm64.log
@@ -4675,7 +4712,7 @@ jobs:
           fi
 
       - name: Upload Linux ARM64 QUIC audit artifact
-        if: always()
+        if: ${{ always() && matrix.part.slice == '3' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quic-audit-linux-arm64
@@ -4689,7 +4726,7 @@ jobs:
         uses: ./.github/actions/linux-native-crash
         with:
           mode: collect
-          artifact-name: native-crash-linux-arm64
+          artifact-name: native-crash-linux-arm64${{ matrix.part.slug }}
 
       # What a failed core test wrote: the flight recording of each connection it touched (client and server),
       # one .trace file per connection, named for the test. The test binary's working directory is the repo
@@ -4699,7 +4736,7 @@ jobs:
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: core-flight-linux-arm64-native
+          name: core-flight-linux-arm64-native${{ matrix.part.slug }}
           path: build/core-flight/
           retention-days: 14
           if-no-files-found: ignore

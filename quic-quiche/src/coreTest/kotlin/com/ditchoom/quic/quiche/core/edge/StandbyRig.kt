@@ -23,10 +23,17 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.testing.pathKeyOf
-import com.ditchoom.quic.quiche.core.testing.testPinHandle
+import com.ditchoom.quic.quiche.core.testing.testBinding
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.transport.network.DefaultRoute
+import com.ditchoom.transport.network.RadioTerms
+import com.ditchoom.transport.network.StandbyGrant
+import com.ditchoom.transport.network.StandbyHold
+import com.ditchoom.transport.network.StandbyNow
+import com.ditchoom.transport.network.StandbyPace
+import com.ditchoom.transport.network.StandbySource
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
@@ -68,9 +75,9 @@ internal class ScriptedStandby(
 
     val source =
         object : StandbySource.Holdable {
-            override fun standing(): Standing = Standing.Grantable
+            override fun standing(): StandbyGrant = StandbyGrant.Granted
 
-            override val pace = ClaimPace()
+            override val pace = StandbyPace()
 
             override fun useAhead(radio: NetworkKind.Radio): RadioTerms = ahead
 
@@ -121,7 +128,7 @@ internal class ScriptedStandby(
         network: NetworkId,
         terms: RadioTerms,
     ) {
-        state.value = StandbyNow.Attached(SocketPin.Network(network, testPinHandle()), terms)
+        state.value = StandbyNow.Attached(network, testBinding(), terms)
     }
 }
 
@@ -349,6 +356,6 @@ internal val STANDBY_OPTIONS =
         .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
-        .withStandbyLink(com.ditchoom.quic.StandbyLink.KeepCellularReady)
+        .withStandbyLink(com.ditchoom.network.StandbyLink.KeepCellularReady)
 
 internal val ANY_V4 = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)

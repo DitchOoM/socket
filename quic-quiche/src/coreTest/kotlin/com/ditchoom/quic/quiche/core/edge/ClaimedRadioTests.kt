@@ -2,12 +2,13 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkUse
+import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicRefusal
-import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.testkit.search.SearchBreadth
+import com.ditchoom.transport.network.RadioTerms
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
