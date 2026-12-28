@@ -194,27 +194,7 @@ internal class NodeTcpListener(
         nodeSocket.isClosed = false
         nodeSocket.netSocket = clientSocket
         clientSocket.applyTcpOptions(config.options)
-        // The first `data` listener starts the flow: what the peer sent, and its end, while the connection waited come now.
-        clientSocket.on("data") { data ->
-            val buffer = PlatformBuffer.wrapNodeBuffer(data)
-            nodeSocket.received(clientSocket, buffer, buffer.remaining())
-        }
-        // The client's end: reads drain what came before it, then end; this side may still write.
-        clientSocket.on("end") { _ -> nodeSocket.endIncoming(TransportException(TransportFailure.Closed.EndOfStream)) }
-        clientSocket.on("close") { _ ->
-            clientSocket.removeAllListeners()
-            clientSocket.on("error") { _ -> }
-            // No error came first, so the peer closed gracefully.
-            nodeSocket.endIncoming(TransportException(TransportFailure.Closed.EndOfStream))
-            nodeSocket.isClosed = true
-        }
-        clientSocket.on("error") { e ->
-            clientSocket.removeAllListeners()
-            clientSocket.on("error") { _ -> }
-            nodeSocket.hadTransmissionError = true
-            nodeSocket.endIncoming(wrapNodeError(e, WhileDialing.Not(SocketOperation.Read)))
-            nodeSocket.isClosed = true
-        }
+        nodeSocket.hearAccepted(clientSocket)
         // A flow already ending takes no more: this connection is closed alone, not thrown from Node's event loop.
         if (sink.trySend(nodeSocket).isFailure) {
             clientSocket.destroy()
@@ -419,3 +399,27 @@ private const val DEFAULT_BACKLOG = 511
 
 /** The peer's port of an accept that failed before a connection existed. */
 private const val NO_REMOTE_PORT = 0
+
+/** An accepted connection hears its [clientSocket] from now on. */
+internal fun NodeSocket.hearAccepted(clientSocket: Socket) {
+    // The first `data` listener starts the flow: what the peer sent, and its end, while the connection waited come now.
+    clientSocket.on("data") { data ->
+        val buffer = PlatformBuffer.wrapNodeBuffer(data)
+        received(clientSocket, buffer, buffer.remaining())
+    }
+    // The client's end: reads drain what came before it, then end; this side may still write.
+    clientSocket.on("end") { _ -> endIncoming(TransportException(TransportFailure.Closed.EndOfStream)) }
+    clientSocket.on("close") { _ ->
+        clientSocket.removeAllListeners()
+        clientSocket.on("error") { _ -> }
+        // No error came first, so the peer closed gracefully.
+        endIncoming(TransportException(TransportFailure.Closed.EndOfStream))
+        isClosed = true
+    }
+    clientSocket.on("error") { e ->
+        clientSocket.removeAllListeners()
+        clientSocket.on("error") { _ -> }
+        lostTo(wrapNodeError(e, WhileDialing.Not(SocketOperation.Read)))
+        isClosed = true
+    }
+}

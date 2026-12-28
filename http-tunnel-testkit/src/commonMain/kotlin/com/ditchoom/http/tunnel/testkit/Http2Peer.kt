@@ -65,7 +65,8 @@ public class Http2Peer(
     /**
      * Opens the client's send windows by [increment] bytes, on the stream and on the connection (WINDOW_UPDATE, RFC 9113 section
      * 6.9). Call after [accept]; a peer with a [PeerWindow.Initial] of the test's own lets the client send past it only by this call. One with
-     * the default window gives back what it took, as a server does.
+     * the default window gives back what it took once that is half the window, as servers do: credit in smaller parts makes the client
+     * send smaller and smaller frames.
      */
     public fun grant(increment: Int) {
         val payload = BufferFactory.managed().allocate(4.bytes)
@@ -76,6 +77,16 @@ public class Http2Peer(
         connection.writeInt(increment)
         connection.resetForRead()
         link.peerSends(frame(WINDOW_UPDATE, 0, 0, connection))
+    }
+
+    // Octets taken from the client that its windows were not told of yet.
+    private var owedCredit = 0
+
+    private fun giveBack(taken: Int) {
+        owedCredit += taken
+        if (owedCredit < HALF_WINDOW) return
+        grant(owedCredit)
+        owedCredit = 0
     }
 
     // Reads client frames until its first request stream's HEADERS, acknowledging SETTINGS on the way.
@@ -131,7 +142,7 @@ public class Http2Peer(
                     val taken = f.payload.remaining()
                     if (taken > 0) {
                         ours.write(f.payload)
-                        if (window === PeerWindow.Default) grant(taken)
+                        if (window === PeerWindow.Default) giveBack(taken)
                     }
                     if (f.flags and END_STREAM != 0) ours.closeWrite()
                 }
@@ -177,6 +188,9 @@ public class Http2Peer(
         const val SETTINGS_ENABLE_CONNECT_PROTOCOL = 0x8
         const val SETTINGS_INITIAL_WINDOW_SIZE = 0x4
         const val CANCEL = 0x8L
+
+        /** Half of the protocol's window of 65,535 octets (RFC 9113 section 6.9.2). */
+        const val HALF_WINDOW = 32_768
         val CANCEL_CODE: ReadBuffer
             get() =
                 BufferFactory.managed().allocate(4.bytes).also {

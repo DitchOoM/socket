@@ -260,9 +260,8 @@ internal fun wrapNodeError(
             TransportException(
                 TransportFailure.Connect.NoLocalPort(context.dialed, detail),
             )
-        // On Windows libuv renames WSAECONNABORTED of a queued write to this (win/tcp.c, uv__process_tcp_write_req), and it is that whenever it gets here:
-        // our own close also cancels the queued writes, but closes the stream first, and Node tells an error of a closed stream to nobody (destroy.js,
-        // errorOrDestroy).
+        // On Windows libuv renames WSAECONNABORTED of a queued write to this (win/tcp.c, uv__process_tcp_write_req). A write that was cancelled because
+        // its socket had been closed under it says the same, and is answered with what closed the socket before it gets here (NodeSocket.writeFailure).
         code == "ECANCELED" && context is WhileDialing.Not && host == NodeHost.Windows ->
             TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, detail))
         // N14 (libuv "operation canceled"): our own close of the handle with a pending connect or write.
@@ -380,6 +379,9 @@ private val tlsCertErrorCodes =
         "INVALID_PURPOSE",
         "PATH_LENGTH_EXCEEDED",
     )
+
+/** Whether libuv cancelled the call because its socket was closed under it: [error] says nothing of why it was closed. */
+internal fun isCancelled(error: dynamic): Boolean = errorCode(error) == "ECANCELED"
 
 private fun isResetAtConnect(e: dynamic): Boolean = errorCode(e) == "ECONNRESET" && e.syscall == "connect"
 

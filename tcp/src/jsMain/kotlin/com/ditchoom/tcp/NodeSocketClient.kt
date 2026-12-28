@@ -19,7 +19,6 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
-import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
@@ -42,7 +41,6 @@ import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
-import com.ditchoom.transport.linkEnd
 import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
@@ -319,7 +317,7 @@ internal open class NodeSocket(
             NodeGatherSink(
                 socket,
                 config.bufferFactory,
-                failure = { error -> wrapNodeError(error, WhileDialing.Not(SocketOperation.Write), peer) },
+                failure = ::writeFailure,
                 closeLink = {
                     cutSocket(socket)
                     if (netSocket === socket) netSocket = null
@@ -400,32 +398,48 @@ internal open class NodeSocket(
      * by the teardown that follows it.
      */
     internal fun endIncoming(cause: TransportException) {
-        if (incomingEnd === IncomingEnd.NotYet) incomingEnd = IncomingEnd.Ended(cause)
         incomingMessageChannel.close(cause)
     }
 
-    /** What ended the incoming stream first, which no read need have seen: a write or a closeWrite after a reset answers it. */
-    private var incomingEnd: IncomingEnd = IncomingEnd.NotYet
-
     /**
-     * Why our direction takes nothing more on a socket that is gone. A connection the peer reset ended with that reset, whether or not
-     * a read saw it: not with a close of ours.
+     * Node closes this socket for an error, which [cause] tells: how the connection ended, for its reads (unless the peer had finished
+     * before) and for its writes.
      */
-    private fun gone(): TransportException {
-        val ended = incomingEnd
-        return if (ended is IncomingEnd.Ended && linkEnd(ended.cause) is End.PeerReset) {
-            ended.cause
-        } else {
-            TransportException(nodeClosure(hadTransmissionError))
-        }
+    internal fun lostTo(cause: TransportException) {
+        hadTransmissionError = true
+        if (loss === Loss.None) loss = Loss.Seen(cause)
+        endIncoming(cause)
     }
 
-    private sealed interface IncomingEnd {
-        data object NotYet : IncomingEnd
+    /** What Node said the connection was lost to, the first it said; no read need have seen it. */
+    private var loss: Loss = Loss.None
 
-        class Ended(
+    private sealed interface Loss {
+        data object None : Loss
+
+        class Seen(
             val cause: TransportException,
-        ) : IncomingEnd
+        ) : Loss
+    }
+
+    /**
+     * Why our direction takes nothing more on a socket that is gone. A connection the peer reset, or that was lost, ended with that,
+     * whether or not a read saw it: not with a close of ours.
+     */
+    private fun gone(): TransportException =
+        when (val seen = loss) {
+            is Loss.Seen -> seen.cause
+            Loss.None -> TransportException(nodeClosure(hadTransmissionError))
+        }
+
+    /**
+     * What an [error] of Node's says of the write it was given to. Node closes a socket at the first error any call on it meets, and
+     * libuv then cancels the write that was still out: that `ECANCELED` says only that the socket was closed under the write, so the
+     * answer is what closed it. On Linux it is the read that hears a peer's reset first; macOS tells the write.
+     */
+    private fun writeFailure(error: dynamic): TransportException {
+        val closedUnderIt = loss is Loss.Seen || ending == Ending.Ended
+        return if (closedUnderIt && isCancelled(error)) gone() else wrapNodeError(error, WhileDialing.Not(SocketOperation.Write), peer)
     }
 
     /** Ends our direction (`end()`: close_notify under TLS, then a FIN) after what was written; reads go on. */
@@ -620,7 +634,7 @@ internal class NodeTcpConnection internal constructor(
             isClosed = false
         }
         claim.handedOver(SocketOperation.Connect)
-        netSocket?.let(::listenTo)
+        netSocket?.let(::hearDialled)
     }
 
     /** The socket the dial won, its TLS handshake over. */
@@ -711,11 +725,11 @@ internal class NodeTcpConnection internal constructor(
         return netSocket
     }
 
-    private fun listenTo(netSocket: Socket) {
+    /** A dialled connection hears its [netSocket] from now on. */
+    internal fun hearDialled(netSocket: Socket) {
         if (netSocket.resetAtConnect) {
             // Connected, then reset before the `connect` event: the connection's reads end with the reset, as after any reset.
-            hadTransmissionError = true
-            endIncoming(TransportException(TransportFailure.Closed.ConnectionReset()))
+            lostTo(TransportException(TransportFailure.Closed.ConnectionReset()))
             cleanSocket(netSocket)
             return
         }
@@ -727,8 +741,7 @@ internal class NodeTcpConnection internal constructor(
         // The peer's end: reads drain what came before it, then end; this side may still write.
         netSocket.on("end") { _ -> endIncoming(TransportException(TransportFailure.Closed.EndOfStream)) }
         netSocket.on("error") { e ->
-            hadTransmissionError = true
-            endIncoming(wrapNodeError(e, WhileDialing.Not(SocketOperation.Read), peer))
+            lostTo(wrapNodeError(e, WhileDialing.Not(SocketOperation.Read), peer))
             cleanSocket(netSocket)
         }
         netSocket.on("close") { transmissionError ->
