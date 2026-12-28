@@ -137,12 +137,16 @@ private class Driver(
                 timers.coroutineContext[Job]!!.cancel()
                 uncancelled {
                     if (lane.phase == LanePhase.Open) lane.linkEnded(stopped, clock.now())
-                    if (lane.phase == LanePhase.Aborted) link.abort(lane.abortCode)
-                    link.close()
-                    reader.cancelAndJoin()
-                    writer.cancelAndJoin()
-                    lane.release()
-                    pool.close()
+                    try {
+                        // Throws for a code the link cannot carry: the machine's mistake, which must not keep the link or its memory.
+                        if (lane.phase == LanePhase.Aborted) link.abort(lane.abortCode)
+                    } finally {
+                        link.close()
+                        reader.cancelAndJoin()
+                        writer.cancelAndJoin()
+                        lane.release()
+                        pool.close()
+                    }
                 }
             }
         }

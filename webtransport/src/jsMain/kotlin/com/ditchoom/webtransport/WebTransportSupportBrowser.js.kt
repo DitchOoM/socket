@@ -3,6 +3,7 @@ package com.ditchoom.webtransport
 import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.await
 import kotlinx.coroutines.awaitCancellation
@@ -13,6 +14,7 @@ internal actual suspend fun openBrowserSession(
     url: String,
     options: WebTransportOptions,
     pooling: BrowserPooling,
+    config: TransportConfig,
 ): Outcome<WebTransportSession> {
     val init: dynamic = js("({})")
     init.allowPooling = pooling == BrowserPooling.Shared
@@ -40,7 +42,7 @@ internal actual suspend fun openBrowserSession(
             wt.close()
             throw left
         }
-        Outcome.ok(BrowserWebTransportSession(wt, url))
+        Outcome.ok(BrowserWebTransportSession(wt, url, config))
     } catch (c: CancellationException) {
         throw c
     } catch (t: Throwable) {
@@ -52,7 +54,8 @@ internal actual suspend fun openBrowserSession(
 internal fun BrowserWebTransportSession(
     wt: WebTransport,
     url: String,
-) = BrowserWebTransportSession(JsPage(wt), BrowserDatagrams(wt, urlPort(url)))
+    config: TransportConfig = TransportConfig.Default,
+) = BrowserWebTransportSession(JsPage(wt), BrowserDatagrams(wt, urlPort(url)), config)
 
 /** The page's own `WebTransport` object. */
 private class JsPage(

@@ -63,7 +63,6 @@ import platform.posix.memcpy
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 
 /** Where a Network.framework connection stands, as its state handler last said. */
@@ -76,23 +75,6 @@ internal sealed interface NwLinkState {
     class Ended(
         val refusal: DatagramRefusal,
     ) : NwLinkState
-}
-
-/** Where a closed link stands with its connection's cancel. */
-private sealed interface NwCancel {
-    data object NotRequested : NwCancel
-
-    /** Closed with sends still awaiting their completion: the last completion cancels the connection, or the drain bound does. */
-    data object Draining : NwCancel
-
-    data object Cancelled : NwCancel
-}
-
-/** Whether a completed send must wake the loop: set when a send stopped at the cap, cleared by the wake. */
-private sealed interface SendGate {
-    data object Flowing : SendGate
-
-    data object Blocked : SendGate
 }
 
 /** What a link's sends call Kotlin by. The blocks hold the link, and the link holds them: let go of with the connection. */
@@ -119,13 +101,6 @@ private sealed interface Pass {
         /** The blocks this pass goes out by, whatever a close does meanwhile. Let go of when the pass is over. */
         var by: Sender = Sender.LetGo
     }
-}
-
-/** Whether the next arrival re-arms the receive: not while the ring is full. */
-private sealed interface Arming {
-    data object Armed : Arming
-
-    data object Paused : Arming
 }
 
 /**
@@ -165,12 +140,10 @@ internal class NwDatagramLink(
     private val results = PassResults()
     private val state = AtomicReference<NwLinkState>(NwLinkState.Starting)
     private val settled = dispatch_semaphore_create(0)
-    private val inFlight = AtomicInt(0)
-    private val gate = AtomicReference<SendGate>(SendGate.Flowing)
-    private val arming = AtomicReference<Arming>(Arming.Armed)
-    private val cancel = AtomicReference<NwCancel>(NwCancel.NotRequested)
+    private val places = SendPlaces(MAX_IN_FLIGHT, room = wake::fire, cancelled = ::cancelConnection)
+    private val pause = ReceivePause()
     private val arrivals = NwArrivalRing(MAX_ARRIVALS)
-    private val sender = AtomicReference<Sender>(Sender.Kept(nw_udp_keep_sender(::handOver) { _, _ -> sendCompleted() }))
+    private val sender = AtomicReference<Sender>(Sender.Kept(nw_udp_keep_sender(::handOver) { _, _ -> places.giveBack() }))
     private var pass: Pass = Pass.None
     private var limit: PayloadLimit = PayloadLimit.Unknown
 
@@ -330,11 +303,7 @@ internal class NwDatagramLink(
             sendWait = SendWait.Open
             return results.took(count)
         }
-        // The increment that found the cap full took no place. A completion from now on wakes the loop; one that came before the mark
-        // found nothing to wake, so the loop is told now.
-        inFlight.decrementAndFetch()
-        gate.store(SendGate.Blocked)
-        if (inFlight.load() < MAX_IN_FLIGHT && gate.compareAndSet(SendGate.Blocked, SendGate.Flowing)) wake.fire()
+        places.full()
         records.settle(handed, RecordOutcome.WouldBlock)
         sendWait = SendWait.SocketFull
         return results.took(handed)
@@ -354,9 +323,9 @@ internal class NwDatagramLink(
         if (by !is Sender.Kept) return
         val carrying = connection.connection
         val count = now.records.count
-        while (now.handed < count && inFlight.incrementAndFetch() <= MAX_IN_FLIGHT) {
+        while (now.handed < count && places.take()) {
             val at = (now.base + now.records.offset(now.handed)).toCPointer<ByteVar>()
-            if (at == null) inFlight.decrementAndFetch() else nw_udp_send_kept(carrying, at, now.records.length(now.handed), by.blocks)
+            if (at == null) places.giveBack() else nw_udp_send_kept(carrying, at, now.records.length(now.handed), by.blocks)
             now.handed++
         }
     }
@@ -370,12 +339,6 @@ internal class NwDatagramLink(
         val outcome = RecordOutcome.Refused(refusal)
         for (i in 0 until records.count) records.settle(i, outcome)
         return results.took(records.count)
-    }
-
-    /** On Network.framework's queue: a send completed. The last one of a closed link cancels the connection. */
-    private fun sendCompleted() {
-        if (inFlight.decrementAndFetch() == 0 && cancel.load() == NwCancel.Draining) cancelOnce()
-        if (gate.compareAndSet(SendGate.Blocked, SendGate.Flowing)) wake.fire()
     }
 
     // ------------------------------------------------------------------------------------------------------------- receive
@@ -412,7 +375,7 @@ internal class NwDatagramLink(
             arrivals.pop()
             got++
         }
-        if (arrivals.hasRoom() && arming.compareAndSet(Arming.Paused, Arming.Armed)) arm()
+        pause.read(arrivals::hasRoom, ::arm)
         if (got + cut == 0) return if (state.load() is NwLinkState.Ended) endedReceive() else ReceiveResult.Empty
         return if (arrivals.peek() == NwArrivalKind.Datagram) results.backlog(got) else results.got(got)
     }
@@ -442,7 +405,7 @@ internal class NwDatagramLink(
     /** On Network.framework's queue: a datagram arrived. The next receive is armed only while the ring has room. */
     override fun datagram(content: NSData) {
         arrivals.addDatagram(content)
-        if (arrivals.hasRoom()) arm() else arming.store(Arming.Paused)
+        pause.arrived(arrivals::hasRoom, ::arm)
         wake.fire()
     }
 
@@ -472,25 +435,20 @@ internal class NwDatagramLink(
      */
     override fun close(): LinkClosed {
         state.store(NwLinkState.Ended(DatagramRefusal.LinkRefusal.Closed))
-        if (!cancel.compareAndSet(NwCancel.NotRequested, NwCancel.Draining)) return LinkClosed.Closed
-        if (inFlight.load() == 0) {
-            cancelOnce()
-        } else {
-            dispatch_after(
-                dispatch_time(DISPATCH_TIME_NOW, DRAIN_BOUND_NANOS),
-                dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.convert(), 0u),
-            ) {
-                cancelOnce()
-            }
+        when (places.drain()) {
+            Drain.Begun, Drain.Over -> Unit
+            Drain.Waits ->
+                dispatch_after(
+                    dispatch_time(DISPATCH_TIME_NOW, DRAIN_BOUND_NANOS),
+                    dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.convert(), 0u),
+                ) {
+                    places.cancelNow()
+                }
         }
         return LinkClosed.Closed
     }
 
-    private fun cancelOnce() {
-        if (cancel.compareAndSet(NwCancel.Draining, NwCancel.Cancelled)) cancelNow()
-    }
-
-    private fun cancelNow() {
+    private fun cancelConnection() {
         connection.cancel()
         sender.store(Sender.LetGo)
     }
@@ -498,8 +456,7 @@ internal class NwDatagramLink(
     /** Cancels the connection at once, for a connection that never became a link. */
     fun abandon() {
         state.store(NwLinkState.Ended(DatagramRefusal.LinkRefusal.Closed))
-        cancel.store(NwCancel.Cancelled)
-        cancelNow()
+        places.abandon()
     }
 
     companion object {

@@ -1826,6 +1826,21 @@ blocked our-server own-reset-too-large Unexplained "1 packet(s) of the ledger co
 blocked our-server own-reset-while-open Unexplained "1 packet(s) of the ledger could not be decrypted"
 blocked our-server own-reset-unasked Unexplained "1 packet(s) of the ledger could not be decrypted"
 
+# CI run 52250186102 (aioquic's server, handshakecorruption): the runner counts the server's Initial source ids and said "Expected 50
+# handshakes. Got: 51". Our client opened 50 connections and every download arrived: the server answered one of them three times with
+# an id, every datagram corrupted, dropped it, and made a new connection (a new id) for the same client. Explained only when all of that
+# holds; our own server doing it is our fault; any other count blocks.
+loss our-client extra-handshake
+expect_rc "client: a surplus handshake that is the server's second connection for one client of ours, its first answers all lost, is explained" $rc 0
+expect "client: ...by the loss, with both ids" "$out" "ExplainedByLoss: the runner counted 2 handshakes for 1 expected: the server's 2 datagram(s) with an earlier source id were all lost or corrupted"
+expect "client: ...naming the ids" "$out" "source id e5e5e5e5e5e5e5e5 then 5858585858585858"
+blocked our-client extra-handshake-answer-arrived Unexplained "the server's datagram with its earlier source id e5e5e5e5e5e5e5e5 reached us"
+blocked our-client extra-handshake-opened-two Unexplained "our client opened 2 connection(s)"
+blocked our-client extra-handshake-two-extra Unexplained "the runner counted 2 handshake(s) too many, and the ledger shows 1 server source id(s)"
+blocked our-client extra-handshake-lower Unexplained "no connection of the ledger shows a failure"
+blocked our-client extra-handshake-missing-download Unexplained "our client did not finish every download"
+blocked our-server extra-handshake OurFault "OurFault(one-connection-per-client)"
+
 # A copy that arrives after its receiver's idle deadline (RFC 9000 §10.1, the effective idle timeout after the later of the
 # last packet the receiver could read and its first ack-eliciting send after that) reached a connection that was gone: it is
 # no delivery. Without the idle timeout in the evidence, or with a copy in time, or with a probe of ours late, nothing changes.

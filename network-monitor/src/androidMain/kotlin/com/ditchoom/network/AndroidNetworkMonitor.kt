@@ -88,7 +88,7 @@ class AndroidNetworkMonitor(
     private val connectivityManager =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
-    private val links = KnownLinks()
+    private val links = KnownLinks<Network>()
 
     /**
      * The addresses of the network [state] names and of every other that leads to the internet, from their `LinkProperties`: all of them from
@@ -513,14 +513,6 @@ internal fun androidNetworkId(
 
 /** The addresses of [LinkProperties], as the numeric literals the platform prints. */
 private fun LinkProperties.addressLiterals(): List<String> = linkAddresses.mapNotNull { it.address.hostAddress }
-
-/** A view holding the networks the monitor knows, each with the addresses it carries. One without an identity is none it can name. */
-internal fun androidLinkAddresses(links: List<Pair<NetworkId, List<String>>>): LinkAddresses =
-    LinkAddresses.Reported(
-        links
-            .filter { (id, _) -> id != NetworkId.Unidentified }
-            .associate { (id, addresses) -> id to linkAddressesOf(addresses) },
-    )
 
 /**
  * Pure mapper from `NetworkCapabilities.getSignalStrength()` to a [LinkQuality] (unit-testable without

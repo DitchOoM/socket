@@ -1,8 +1,9 @@
-@file:OptIn(InternalIoApi::class, ExperimentalIoApi::class)
+@file:OptIn(InternalIoApi::class, ExperimentalIoApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.webtransport
 
 import com.ditchoom.address.Port
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
@@ -18,7 +19,10 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +47,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal class BrowserWebTransportSession(
     private val page: BrowserPage,
     override val datagrams: Datagrams.OnePeer,
+    private val config: TransportConfig,
 ) : WebTransportSession {
+    override val bufferFactory: BufferFactory get() = config.bufferFactory
+
+    override val clock: Clock get() = config.clocks.monotonic
+
     // JavaScript runs on one event loop, so plain vars are safe here.
     private val scope = CoroutineScope(SupervisorJob())
 

@@ -2071,6 +2071,19 @@ sealed interface com.ditchoom.io/WorkEnd { // com.ditchoom.io/WorkEnd|null[0]
     }
 }
 
+abstract class <#A: com.ditchoom.io/StreamCode, #B: com.ditchoom.io/ResettableSendStream<#A> & com.ditchoom.io/StoppableReceiveStream<#A>> com.ditchoom.io/StreamsTransport : com.ditchoom.sansio/Transport { // com.ditchoom.io/StreamsTransport|null[0]
+    constructor <init>(com.ditchoom.io/BidiStreams<#B>, com.ditchoom.sansio/Clock) // com.ditchoom.io/StreamsTransport.<init>|<init>(com.ditchoom.io.BidiStreams<1:1>;com.ditchoom.sansio.Clock){}[0]
+
+    final val clock // com.ditchoom.io/StreamsTransport.clock|{}clock[0]
+        final fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.io/StreamsTransport.clock.<get-clock>|<get-clock>(){}[0]
+
+    abstract fun codeOf(com.ditchoom.outcome/EndCode): #A // com.ditchoom.io/StreamsTransport.codeOf|codeOf(com.ditchoom.outcome.EndCode){}[0]
+    final suspend fun run(com.ditchoom.sansio/Driven): com.ditchoom.outcome/Failure // com.ditchoom.io/StreamsTransport.run|run(com.ditchoom.sansio.Driven){}[0]
+    open fun failureOf(com.ditchoom.io/StreamOpen.NotOpened): com.ditchoom.outcome/Failure // com.ditchoom.io/StreamsTransport.failureOf|failureOf(com.ditchoom.io.StreamOpen.NotOpened){}[0]
+    open suspend fun idle(com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial) // com.ditchoom.io/StreamsTransport.idle|idle(com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial){}[0]
+    open suspend fun onLink(#B, kotlin.coroutines/SuspendFunction1<com.ditchoom.io/ByteLink, com.ditchoom.outcome/End>): com.ditchoom.outcome/End // com.ditchoom.io/StreamsTransport.onLink|onLink(1:1;kotlin.coroutines.SuspendFunction1<com.ditchoom.io.ByteLink,com.ditchoom.outcome.End>){}[0]
+}
+
 abstract class <#A: kotlin/Any> com.ditchoom.io/InPlaceReads : com.ditchoom.io/ScopedReads { // com.ditchoom.io/InPlaceReads|null[0]
     constructor <init>(com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.io/InPlaceReads.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 

@@ -47,6 +47,13 @@ So the write contract is:
    write throws `SocketClosedException`. Only the opt-in bounded path is destructive — the
    default (suspend) never kills the connection.
 
+   The rule is by what of THAT write had left (`WriteWithin.kt`): a bound that passes before any byte of the write
+   left (it waited for its turn, or the link took none of it) times the write out and the connection **goes on** (the
+   next write works); a bound that passes with a part sent, or with all of it sent in the instant the bound passed,
+   ends the connection, since half a message may be on the wire. The conformance test writes into a peer that reads
+   nothing, so the first piece it blocks on was always partly taken by the empty buffers (a part out): there the
+   connection must be closed.
+
 Rationale for "destructive only on the opt-in bounded path": it is cheap and uniform
 across platforms (no orphaned-write single-flight / partial-byte accounting is needed —
 the one place we deliberately kill the connection is exactly the place where killing it is

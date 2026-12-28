@@ -127,7 +127,7 @@ class NowWrite(
      * caller's memory (the completion frees).
      */
     internal fun leaving(expired: Boolean = false): CompletableDeferred<Boolean>? {
-        if (progress.load() is Progress.Over) return free().let { null }
+        if (progress.load() is Progress.Over) return countedIfWhole(expired).let { free().let { null } }
         val waits = writer.cancelledCaller == CancelledCaller.WaitsForTheGather
         val leaves = CompletableDeferred<Boolean>()
         val cancelled = Progress.Cancelled(leaves)
@@ -141,6 +141,7 @@ class NowWrite(
             val now = progress.load()
             if (now is Progress.Over) {
                 if (waits) writer.settledForCaller(this, expired = false)
+                countedIfWhole(expired)
                 return free().let { null }
             }
             if (progress.compareAndSet(now, if (waits) cancelled else Progress.Abandoned)) break
@@ -148,6 +149,15 @@ class NowWrite(
         // The owner may have settled the write between the flag and the move to Cancelled, when nobody was told.
         if (waits && (isWithdrawn || detached != null)) settle(cancelled)
         return if (waits) leaves else null
+    }
+
+    /**
+     * The write was over when its caller's bound passed (its last bytes left in the instant the bound did): counts it, and the
+     * caller leaves at once. An expired bound that finds the write written whole counts as one that left bytes out, as every other give-up
+     * after a byte left does: all of the message is on the wire, so the caller never hears that none of it left, and the link ends.
+     */
+    private fun countedIfWhole(expired: Boolean) {
+        if (expired && progress.load() === Progress.Written) writer.countLeftWithBytes()
     }
 
     /** The gather's owner: the write no longer reads the caller's memory (it was copied, or taken out). */

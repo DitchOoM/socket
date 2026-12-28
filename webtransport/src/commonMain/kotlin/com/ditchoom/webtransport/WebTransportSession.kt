@@ -1,5 +1,6 @@
 package com.ditchoom.webtransport
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.BidiStreams
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
@@ -8,6 +9,8 @@ import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
 
 /**
@@ -39,6 +42,14 @@ interface WebTransportSession :
     UniStreams<WebTransportSendStream, WebTransportReceiveStream> {
     /** The application protocol both ends agreed for the session. */
     val subprotocol: WebTransportSubprotocol
+
+    /** The memory of the session's connection: what a protocol on its streams builds its bytes in. */
+    val bufferFactory: BufferFactory
+
+    /** The clock of the config the session was made with. */
+    @InternalSocketApi
+    @OptIn(ExperimentalSansIoApi::class)
+    val clock: Clock
 
     /**
      * Suspends until the session ended, and answers how, the same to every caller: [End.PeerClosed] when the peer closed it, with its

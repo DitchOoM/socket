@@ -16,6 +16,7 @@ An application never needs this page. `connectTcp`, `bindUdp`, `connectQuic`, `H
 | a protocol over a byte stream (MQTT, WebSocket) | `Machine` and `Session` of `:sans-io`; `Owned` and `ConnectionScope.admit` where your client belongs to an owner | `ExperimentalSansIoApi`, and `EngineApi` for `Owned` |
 | a protocol that moves between Wi-Fi and mobile by its own means (ICE) | `StandbyClaims` of `:transport-network` | `EngineApi`, `ExperimentalSansIoApi` |
 | something that carries bytes or datagrams (a relay, a tunnel, a test network) | `ByteLink`, `DatagramLink` | `EngineApi`, `ExperimentalSansIoApi` |
+| a connection with many streams that reset and stop, and protocols are to run on them | `StreamsTransport` of `:io`, tested with `StreamsTransportContract` of `:io-testkit` | `EngineApi`, `ExperimentalSansIoApi` |
 
 `EngineApi` is in `com.ditchoom:sans-io`, which every module of the library brings along: nothing new to depend on.
 

@@ -11,6 +11,7 @@ import kotlinx.coroutines.Runnable
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
+import org.jetbrains.lincheck.datastructures.Validate
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
@@ -84,7 +85,7 @@ abstract class LentConnection {
  * Linearizable against the same calls run in order, where a caller the lane resumed finds its connection idle, and dials
  * another only when its leaving ended that one.
  */
-class GiveBackModel : LentConnection() {
+internal class GiveBackModel : LentConnection() {
     override fun giveBack(
         lease: Long,
         caller: Continuation<Unit>,
@@ -100,8 +101,30 @@ class GiveBackModel : LentConnection() {
     fun leaves() = leave()
 }
 
+/** The client closes while the connection is given back: whichever is first, a closed client is left with no idle connection. */
+internal class CloseAsItIsGivenBackModel : LentConnection() {
+    private val closed = AtomicInteger(0)
+
+    override fun giveBack(
+        lease: Long,
+        caller: Continuation<Unit>,
+    ) = pool.giveBack(conn, lease, true, Pool.NO_KEEP_ALIVE, caller)
+
+    @Operation(runOnce = true)
+    fun ends() = end()
+
+    @Operation(runOnce = true)
+    fun closes() {
+        pool.stopLending()
+        closed.set(1)
+    }
+
+    @Validate
+    fun nothingIsIdleInAClosedPool() = check(closed.get() == 0 || pool.idleCount() == 0) { "an idle connection nobody will close" }
+}
+
 /** Control: the caller resumed and the connection given back after, as it once was. */
-class ResumeFirstModel : LentConnection() {
+internal class ResumeFirstModel : LentConnection() {
     override fun giveBack(
         lease: Long,
         caller: Continuation<Unit>,
@@ -131,6 +154,20 @@ private fun options() =
 class GiveBackLincheckTest {
     @Test
     fun aResumedCallerFindsItsConnectionIdle() = options().check(GiveBackModel::class.java)
+}
+
+class CloseAsItIsGivenBackLincheckTest {
+    @Test
+    fun aClosedPoolKeepsNoIdleConnection() =
+        ModelCheckingOptions()
+            .iterations(0)
+            .invocationsPerIteration(3_000)
+            .addCustomScenario {
+                parallel {
+                    thread { actor(CloseAsItIsGivenBackModel::ends) }
+                    thread { actor(CloseAsItIsGivenBackModel::closes) }
+                }
+            }.check(CloseAsItIsGivenBackModel::class.java)
 }
 
 class ResumeFirstLincheckTest {

@@ -176,6 +176,28 @@ browser's `WebTransportError.streamErrorCode`; it is mapped into HTTP/3's code s
 back as `End.PeerReset(code)`. A stream cut because its session ended reads as the session's end, never as a finished stream; the bytes that had
 arrived before a clean close stay readable.
 
+## A protocol of your own on a session's streams
+
+A sans-io protocol (a `Machine` in a `Session`, as MQTT is) runs on a `Transport`. `streamTransport()` is a session's, the same call as a QUIC
+connection's: every run of the protocol opens a stream, and a reconnect gets the next stream of the same WebTransport session.
+
+```kotlin
+import com.ditchoom.http.h3.webtransport.Http3WebTransport
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Session
+import com.ditchoom.webtransport.connectWebTransport
+import com.ditchoom.webtransport.streamTransport
+
+@OptIn(ExperimentalSansIoApi::class)
+suspend fun run(protocol: Session) =
+    connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt")) {
+        println(protocol.runOn(streamTransport()))
+    }
+```
+
+The machine's codes are the application's 32-bit numbers. In a browser two things are unknown to the page, and the protocol is told so: how many
+streams the server allows (a run at the limit waits), and the code of a reset the browser reports without one (`EndCode.None`, not a code 0).
+
 ## Datagrams
 
 `session.datagrams` sends and receives unreliable datagrams (RFC 9297), as a `Datagrams.OnePeer` like a UDP socket's. A session cannot exist

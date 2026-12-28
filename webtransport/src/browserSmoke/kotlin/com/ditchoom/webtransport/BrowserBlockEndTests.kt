@@ -1,4 +1,8 @@
-@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(
+    com.ditchoom.io.ExperimentalIoApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
 
 package com.ditchoom.webtransport
 
@@ -10,12 +14,29 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.contract.BidiConnection
 import com.ditchoom.io.testkit.contract.BidiStreamsContract
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.io.testkit.contract.StreamsTransportContract
+import com.ditchoom.io.testkit.contract.StreamsTransportRig
 import com.ditchoom.io.testkit.contract.UniConnection
 import com.ditchoom.io.testkit.contract.UniStreamsContract
 import com.ditchoom.io.write
+import com.ditchoom.outcome.CodeOutOfRange
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkAttempt
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.MachineFactory
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Want
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -29,6 +50,7 @@ import kotlinx.coroutines.yield
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
@@ -50,6 +72,18 @@ class BrowserUniStreamsContractTests :
     UniStreamsContract<WebTransportSendStream, WebTransportReceiveStream>(
         ContractFactory { PagePair().let { UniConnection(it.local, it.remote, {}, it::close) } },
     )
+
+/** A transport over a page's streams answers the contract QUIC's and the native WebTransport's do. */
+class BrowserStreamsTransportContractTests :
+    StreamsTransportContract<WebTransportAppErrorCode, WebTransportStream>({ memory ->
+        ContractFactory {
+            val pages = PagePair(TransportConfig.Default.withBufferFactory(memory))
+            pages.near.oneAtATime = true
+            StreamsTransportRig(pages.local.streamTransport(), pages.remote, { WebTransportAppErrorCode(it.toUInt()) }) {
+                pages.remote.close(WebTransportAppErrorCode(1u), "over").let { }
+            }
+        }
+    })
 
 /** What a browser stream does when the block that has it is cancelled while a call of it waits for the page. */
 class BrowserBlockEndTests {
@@ -89,6 +123,44 @@ class BrowserBlockEndTests {
         var bytes = 0
         val end = stream.readEach { bytes += remaining.also { skip() } }
         return bytes to end
+    }
+
+    /** WebTransport's codes have 32 bits: a machine's larger one is thrown, never sent as another number. */
+    @Test
+    fun aCodeOfMoreThan32BitsIsThrownAndTheStreamResetWithNone() =
+        onEventLoop {
+            val pages = PagePair()
+            val ended = CompletableDeferred<Failure>()
+            val accept = launch { pages.remote.acceptEach { ended.complete(it.stream().readEach { skip() }) } }
+            val session = Session(AbortsAtOnce, Limits.Default, Reconnect.Never)
+            assertEquals(1L shl 32, assertFailsWith<CodeOutOfRange> { session.runOn(pages.local.streamTransport()) }.wire)
+            assertEquals(WebTransportAppErrorCode.None.end, assertIs<End.PeerReset>(ended.await()).code)
+            accept.cancelAndJoin()
+        }
+
+    private object AbortsAtOnce : Machine, MachineFactory {
+        override fun machine(
+            session: Session,
+            link: LinkAttempt,
+        ): Machine = this
+
+        override fun verdict(end: Failure): Failure = end
+
+        override fun onBytes(
+            input: Inlet,
+            mark: Mark,
+            now: Nanos,
+        ): Want = Want.More
+
+        override fun onFlush(
+            out: Outlet,
+            now: Nanos,
+        ): Next = Next.abort(RawCode(1L shl 32))
+
+        override fun onEnd(
+            end: Failure,
+            now: Nanos,
+        ) = Unit
     }
 
     @Test

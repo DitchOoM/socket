@@ -8,7 +8,9 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicServe
@@ -35,13 +37,11 @@ import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkSpec
 import com.ditchoom.udp.Opened
 import com.ditchoom.udp.Opening
-import java.net.DatagramSocket
-import java.net.InetAddress
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -98,16 +98,14 @@ class FailedServeClosesItsSocketTests {
     private fun failsAndCloses(stack: NetStack): Unit =
         recordedBlocking {
             val factory = RefusingFactory(planted)
-            var port = 0
+            val sockets = OpenedSockets()
             val served =
-                served(stack, factory) { opened ->
-                    port = opened.local.port
+                served(stack, factory, sockets) {
                     factory.armed = true
                 }
             assertIsPlanted(assertIs<QuicServe.Failed>(served).fault, "after the bind")
-            assertNotEquals(0, port, "the server's socket was opened")
-            // A socket the failed serve still held would refuse this bind with a BindException.
-            DatagramSocket(port, InetAddress.getByName("127.0.0.1")).close()
+            assertEquals(1, sockets.all.size, "the server's socket was opened")
+            sockets.assertAllClosedOnce("after the bind")
             assertEquals(0, factory.unfreed(), "no buffer is left held")
         }
 
@@ -117,18 +115,16 @@ class FailedServeClosesItsSocketTests {
             var bound = 0
             while (true) {
                 val factory = RunsOutAt(nth)
-                var port = 0
-                val served = served(stack, factory) { port = it.local.port }
+                val sockets = OpenedSockets()
+                val served = served(stack, factory, sockets) {}
                 if (served is QuicServe.Serving) {
                     (served.value as CoreListener).closeAll()
                     break
                 }
                 assertIsPlanted(assertIs<QuicServe.Failed>(served, "buffer $nth").fault, "buffer $nth")
                 assertEquals(0, factory.unfreed(), "buffer $nth was refused: no other is left held")
-                if (port != 0) {
-                    bound++
-                    DatagramSocket(port, InetAddress.getByName("127.0.0.1")).close()
-                }
+                if (sockets.all.isNotEmpty()) bound++
+                sockets.assertAllClosedOnce("buffer $nth")
                 nth++
             }
             assertTrue(bound > 0, "a buffer was refused after the bind too")
@@ -174,15 +170,49 @@ class FailedServeClosesItsSocketTests {
         assertSame<Throwable>(planted, causes.last(), at)
     }
 
+    /**
+     * A link whose [close] is counted: the question "is the socket of this serve closed" is put to the link the serve was given, never
+     * to the system by binding the port again, since a port that was freed may be handed to anybody before the test asks.
+     */
+    private class CountedLink(
+        private val real: DatagramLink,
+    ) : DatagramLink by real {
+        val closes = AtomicInteger()
+
+        override fun close(): LinkClosed {
+            closes.incrementAndGet()
+            return real.close()
+        }
+    }
+
+    /** The links an engine opened for one serve. */
+    private class OpenedSockets {
+        val all = CopyOnWriteArrayList<CountedLink>()
+
+        fun assertAllClosedOnce(at: String) {
+            all.forEachIndexed { i, link -> assertEquals(1, link.closes.get(), "$at: the serve closed its socket $i exactly once") }
+        }
+    }
+
     private suspend fun served(
         stack: NetStack,
         factory: BufferFactory,
-        opened: (Opened.Link) -> Unit,
+        sockets: OpenedSockets,
+        opened: () -> Unit,
     ): QuicServe<*> {
         val real = stack.platformLinks()
         val engine =
             object : DatagramEngine by real.engine {
-                override fun open(spec: LinkSpec): Opened = real.engine.open(spec).also { opened(it as Opened.Link) }
+                override fun open(spec: LinkSpec): Opened =
+                    when (val made = real.engine.open(spec)) {
+                        is Opened.Link -> {
+                            val counted = CountedLink(made.link)
+                            sockets.all += counted
+                            opened()
+                            Opened.Link(counted, made.paths, made.groups, made.local, made.granted)
+                        }
+                        is Opened.Refused -> made
+                    }
             }
         return servedOrWhyNot {
             QuicServe.Serving(

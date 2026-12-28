@@ -1,4 +1,6 @@
 
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.webtransport.testkit
 
 import com.ditchoom.address.BindTo
@@ -25,16 +27,21 @@ import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.PairClose
 import com.ditchoom.io.testkit.contract.ResettablePair
 import com.ditchoom.io.testkit.contract.StoppablePair
+import com.ditchoom.io.testkit.contract.StreamsTransportRig
 import com.ditchoom.io.testkit.contract.UniConnection
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportFailure
@@ -45,6 +52,7 @@ import com.ditchoom.webtransport.WebTransportServerSession
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.WebTransportStream
 import com.ditchoom.webtransport.connectWebTransport
+import com.ditchoom.webtransport.streamTransport
 import com.ditchoom.webtransport.testkit.contract.WebTransportContractRig
 import com.ditchoom.webtransport.testkit.contract.WebTransportSessions
 import kotlinx.coroutines.CompletableDeferred
@@ -66,13 +74,22 @@ import kotlin.time.Duration.Companion.seconds
  * The real HTTP/3 WebTransport engine behind the WebTransport contracts: a loopback server and a client over quiche, made per
  * fixture and closed by [close]. A session's server end is the neutral session of the offer the server accepted.
  */
-internal class Http3WebTransportRig : WebTransportContractRig {
+internal class Http3WebTransportRig(
+    /** The server's: its buffers above all. */
+    private val served: TransportConfig = TransportConfig.Default,
+    /** How many bidirectional streams the client lets the server have at once. */
+    private val streams: QuicStreamLimit = QuicStreamLimit.Default,
+) : WebTransportContractRig {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val owner = ConnectionScope(scope)
     private val tls = engineTestTlsConfig()
     private val options = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
 
-    private val engine = Http3WebTransport(Quiche, Http3WebTransportOptions.Default.withQuic(options))
+    private val engine =
+        Http3WebTransport(
+            Quiche,
+            Http3WebTransportOptions.Default.withQuic(options.withIncomingStreams(IncomingStreams.Accept(bidirectional = streams))),
+        )
 
     /** The server's block threw on purpose. */
     private class ServerBlockFailed : IllegalStateException("the server's block failed")
@@ -106,13 +123,13 @@ internal class Http3WebTransportRig : WebTransportContractRig {
         val serving =
             scope.launch {
                 // On a listener, as one a relay hands out is served; `bindHttp3` with its own port is the plain server's below and :http3's.
-                bindQuic(Quiche, BindTo.at(loopback, LocalPort.Ephemeral), Alpn(Http3Alpn), tls, options.forWebTransportServer()) {
+                bindQuic(Quiche, BindTo.at(loopback, LocalPort.Ephemeral), Alpn(Http3Alpn), tls, options.forWebTransportServer(), served) {
                     val listener = this
                     port.complete(listener.port.number)
                     coroutineScope {
                         val offers =
                             launch {
-                                listener.serveWebTransport { offer ->
+                                listener.serveWebTransport(config = served) { offer ->
                                     offer.accept {
                                         server.complete(this)
                                         // The session is closed when this block ends: it ends with the session, or when it is to fail.
@@ -242,6 +259,18 @@ internal class Http3WebTransportRig : WebTransportContractRig {
 
     override suspend fun stoppablePair(): StoppablePair<WebTransportAppErrorCode, WebTransportStream> =
         streamPair().let { (left, right) -> StoppablePair(left, right) { WebTransportAppErrorCode(it.toUInt()) } }
+
+    /**
+     * The server's transport over its session's streams, of which the client allows as many as [streams] says. The server's and not the
+     * client's: a listener owns its loops, so all the memory it was given comes back with it, while a client's loops are the process's and
+     * keep what the first connection of all brought.
+     */
+    suspend fun streamsTransport(): StreamsTransportRig<WebTransportAppErrorCode, WebTransportStream> =
+        sessions().let {
+            StreamsTransportRig(it.server.streamTransport(), it.client, { code -> WebTransportAppErrorCode(code.toUInt()) }) {
+                it.client.close(WebTransportAppErrorCode(1u), "over").let { }
+            }
+        }
 
     // ---- one session ------------------------------------------------------------------------------------------
 

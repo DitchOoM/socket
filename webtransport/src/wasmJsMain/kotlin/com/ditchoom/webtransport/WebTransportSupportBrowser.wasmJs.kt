@@ -4,6 +4,7 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.await
 import kotlinx.coroutines.awaitCancellation
@@ -15,6 +16,7 @@ internal actual suspend fun openBrowserSession(
     url: String,
     options: WebTransportOptions,
     pooling: BrowserPooling,
+    config: TransportConfig,
 ): Outcome<WebTransportSession> {
     // W3C WebTransport serverCertificateHashes: [{ algorithm, value: BufferSource }]. The browser
     // treats these as the sole trust check (no chain validation). Each value is copied to a fresh
@@ -35,7 +37,7 @@ internal actual suspend fun openBrowserSession(
             wt.close(makeCloseInfo(0, ""))
             throw left
         }
-        Outcome.ok(BrowserWebTransportSession(wt, url))
+        Outcome.ok(BrowserWebTransportSession(wt, url, config))
     } catch (c: CancellationException) {
         throw c
     } catch (t: Throwable) {
@@ -47,7 +49,8 @@ internal actual suspend fun openBrowserSession(
 internal fun BrowserWebTransportSession(
     wt: WebTransportJs,
     url: String,
-) = BrowserWebTransportSession(WasmPage(wt), BrowserDatagrams(wt, urlPort(url)))
+    config: TransportConfig = TransportConfig.Default,
+) = BrowserWebTransportSession(WasmPage(wt), BrowserDatagrams(wt, urlPort(url)), config)
 
 /** The page's own `WebTransport` object. */
 private class WasmPage(

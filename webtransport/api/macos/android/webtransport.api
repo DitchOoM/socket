@@ -356,6 +356,8 @@ public abstract interface class com/ditchoom/webtransport/WebTransportSession : 
 	public abstract fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun close-9-OOvjc (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun close-9-OOvjc$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
+	public abstract fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public abstract fun getDatagrams ()Lcom/ditchoom/io/datagram/Datagrams$OnePeer;
 	public abstract fun getSubprotocol ()Lcom/ditchoom/webtransport/WebTransportSubprotocol;
 }
@@ -473,6 +475,11 @@ public final class com/ditchoom/webtransport/WebTransportStreamDelivery$SentNoAc
 }
 
 public abstract interface class com/ditchoom/webtransport/WebTransportStreamDelivery$Undelivered : com/ditchoom/webtransport/WebTransportStreamDelivery {
+}
+
+public final class com/ditchoom/webtransport/WebTransportStreamTransportKt {
+	public static final fun streamTransport (Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/sansio/Clock;)Lcom/ditchoom/sansio/Transport;
+	public static synthetic fun streamTransport$default (Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/sansio/Clock;ILjava/lang/Object;)Lcom/ditchoom/sansio/Transport;
 }
 
 public abstract interface class com/ditchoom/webtransport/WebTransportSubprotocol {

@@ -1313,6 +1313,7 @@ quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/StreamVerbsKi
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/ValueSendTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/VirtualPair.kt|TC|1|burn-down: convert to a clock of the test's own
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/testing/HandClock.kt|TC|1|only the calendar is the machine's; every wait is the test's
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/testing/LaneStack.kt|TC|1|a real loop on a thread of its own, for a rig that counts the memory it takes; each caller names its reason (RealTime)
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/replay/conditions/ReplayEnds.kt|TC|1|burn-down: convert to a clock of the test's own
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/trace/CaptureEndTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/jvmLeakKitTest/kotlin/com/ditchoom/quic/quiche/core/edge/WriteOwnershipTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own

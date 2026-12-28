@@ -139,6 +139,19 @@ class MemorySendStream internal constructor(
         // The direction is over: the memory its writes were built in goes back, as an engine's stream gives it back.
         scopedSends.close()
     }
+
+    internal val isOver: Boolean get() = pipe.writerEnd is Ending.Ended
+
+    /** The connection ended under this direction: our writes fail with [ours], and the reader comes to [theirs] behind what was written. */
+    internal fun connectionEnded(
+        ours: End,
+        theirs: End,
+    ) {
+        if (isOver) return
+        pipe.writerEnd = Ending.Ended(ours)
+        pipe.steps.offer(MemoryPipe.Step.Ends(theirs))
+        scopedSends.close()
+    }
 }
 
 /** The receiving half of an in-memory stream. */
@@ -211,13 +224,17 @@ fun memoryStreamPair(): Pair<MemoryStream, MemoryStream> {
  * Two ends of one in-memory connection, [local] and [remote], each opening streams the other accepts. A stream opened while
  * the handshake is not complete ([completeHandshake]) arrives [Arrival.Early]; one opened after it arrives
  * [Arrival.Confirmed]. [closedByLocal] ends the connection from [local]: [local] sees [End.WeClosed] and [remote] [End.PeerClosed]
- * (accepting returns that end, later opens fail with it, and a waiting [Arrival.Early.confirmed] fails with it). There is no
+ * (accepting returns that end, later opens fail with it, a waiting [Arrival.Early.confirmed] fails with it, and so do the reads and writes
+ * of a stream that was open: a read after what was written before). There is no
  * stream limit, so an open never waits.
  */
 class MemoryConnection {
     private val handshake = CompletableDeferred<Outcome<Unit>>()
     private var closed = false
     private var shaken = false
+
+    /** The sending directions of the streams that go on, each with the end that writes it. */
+    private val sends = ArrayList<Pair<MemoryStreamHost, MemorySendStream>>()
 
     val local: MemoryStreamHost = MemoryStreamHost(this)
     val remote: MemoryStreamHost = MemoryStreamHost(this)
@@ -240,10 +257,21 @@ class MemoryConnection {
         if (closed) return
         closed = true
         handshake.complete(Outcome.failed(End.WeClosed(EndCode.None)))
+        for ((writer, send) in sends) send.connectionEnded(endFor(writer), endFor(writer.peer))
+        sends.clear()
         local.inboundBidi.offer(MemoryStreamHost.Incoming.Over(endFor(local)))
         local.inboundUni.offer(MemoryStreamHost.Incoming.Over(endFor(local)))
         remote.inboundBidi.offer(MemoryStreamHost.Incoming.Over(endFor(remote)))
         remote.inboundUni.offer(MemoryStreamHost.Incoming.Over(endFor(remote)))
+    }
+
+    /** [writer] opened or was given a stream whose sending direction is [send]. */
+    internal fun carries(
+        writer: MemoryStreamHost,
+        send: MemorySendStream,
+    ) {
+        sends.removeAll { it.second.isOver }
+        sends += writer to send
     }
 
     /** What [host] sees of the end: the closer's own close, or the peer's. */
@@ -311,6 +339,8 @@ class MemoryStreamHost internal constructor(
         val over = connection.ending()
         if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(connection.endFor(this))
         val (mine, theirs) = memoryStreamPair()
+        connection.carries(this, mine.send)
+        connection.carries(peer, theirs.send)
         peer.inboundBidi.offer(Incoming.Arrived(theirs, peer.arrival(theirs)))
         return StreamOpen.Opened(mine)
     }
@@ -327,7 +357,7 @@ class MemoryStreamHost internal constructor(
         val pipe = MemoryPipe()
         val theirs = MemoryReceiveStream(pipe)
         peer.inboundUni.offer(Incoming.Arrived(theirs, peer.arrival(theirs)))
-        return StreamOpen.Opened(MemorySendStream(pipe))
+        return StreamOpen.Opened(MemorySendStream(pipe).also { connection.carries(this, it) })
     }
 
     override suspend fun acceptUniEach(each: suspend (Arrival<MemoryReceiveStream>) -> Unit): End =

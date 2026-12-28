@@ -209,3 +209,25 @@ ktlint {
         exclude("**/build/**")
     }
 }
+
+// Lincheck model checking runs in its own task on a clean JVM (it fails open under another agent), as for :sans-io.
+val lincheckTest by tasks.registering(Test::class) {
+    description = "Model checks the pace of a radio's claims with Lincheck (runs on a JVM with no other agents)"
+    group = "verification"
+    dependsOn("compileTestKotlinJvm")
+}
+afterEvaluate {
+    dependencies.add("jvmTestImplementation", libs.lincheck)
+    val jvmTestTask = tasks.named<Test>("jvmTest").get()
+    tasks.named<Test>("lincheckTest") {
+        testClassesDirs = jvmTestTask.testClassesDirs
+        classpath = jvmTestTask.classpath
+        filter { includeTestsMatching("*Lincheck*") }
+    }
+    tasks.named<Test>("jvmTest") {
+        filter {
+            excludeTestsMatching("*Lincheck*")
+            isFailOnNoMatchingTests = false
+        }
+    }
+}

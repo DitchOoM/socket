@@ -107,6 +107,7 @@ owned com/ditchoom/io/ChunkedReads close
 owned com/ditchoom/io/ChunkedSends close
 owned com/ditchoom/io/DriverLane release
 owned com/ditchoom/io/ScopedSends close
+owned com/ditchoom/io/StreamLink abort close
 owned com/ditchoom/io/chunk/HeldBytes release
 owned com/ditchoom/io/chunk/HeldChunk drop
 owned com/ditchoom/io/chunk/HeldFrames leave
@@ -148,7 +149,6 @@ owned com/ditchoom/network/ScriptedNetworkMonitor close
 owned com/ditchoom/outcome/Evidence release
 owned com/ditchoom/outcome/EvidenceBudget close
 owned com/ditchoom/quic/P256KeyPair close
-owned com/ditchoom/quic/QuicStreamLink abort close
 owned com/ditchoom/quic/quiche/BoringSslP256KeyPair close
 owned com/ditchoom/quic/quiche/FfmNetShim close
 owned com/ditchoom/quic/quiche/JcaP256KeyPair close

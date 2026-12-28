@@ -1159,6 +1159,21 @@ public final class com/ditchoom/io/StreamOpen$Opened : com/ditchoom/io/StreamOpe
 	public final synthetic fun unbox-impl ()Ljava/lang/Object;
 }
 
+public abstract class com/ditchoom/io/StreamsTransport : com/ditchoom/sansio/Transport {
+	public fun <init> (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/sansio/Clock;)V
+	protected abstract fun codeOf (Lcom/ditchoom/outcome/EndCode;)Lcom/ditchoom/io/StreamCode;
+	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
+	protected fun failureOf (Lcom/ditchoom/io/StreamOpen$NotOpened;)Lcom/ditchoom/outcome/Failure;
+	public final fun getClock ()Lcom/ditchoom/sansio/Clock;
+	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun link (Lcom/ditchoom/sansio/Driven;)Lcom/ditchoom/sansio/LinkTurn;
+	public fun misused (Lcom/ditchoom/sansio/DueNotAhead;)V
+	protected fun onLink (Lcom/ditchoom/io/ResettableSendStream;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun replay ()Lcom/ditchoom/sansio/Replaying;
+	public final fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun watch ()Lcom/ditchoom/sansio/Watch;
+}
+
 public final class com/ditchoom/io/SystemClocksKt {
 	public static final fun asTimeSource (Lcom/ditchoom/sansio/Clock;)Lkotlin/time/TimeSource$WithComparableMarks;
 	public static final fun droppableShot-1lqvQ-I (Lcom/ditchoom/sansio/Clock;JLkotlin/coroutines/CoroutineContext;Lcom/ditchoom/sansio/LaneWake;)Lcom/ditchoom/sansio/OneShot;

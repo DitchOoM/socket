@@ -137,7 +137,10 @@ internal class SessionSendStream(
     ): Outcome<Unit> {
         val length = bytes.remaining()
         val policy = if (wait.isInfinite()) Deadline.UntilClosed else Deadline.Within(wait)
-        val taken = writing { headed({ quic.write(bytes, SendEnd.More, policy) }) { firstWrite(it, bytes, policy) } }
+        val taken =
+            writing(WaitEnd.of(wait, live.session.table.link.clock)) {
+                headed({ quic.write(bytes, SendEnd.More, policy) }) { firstWrite(it, bytes, policy) }
+            }
         // QUIC reads in place and never moves the cursor.
         return taken.fold({ Outcome.ok(bytes.position(bytes.position() + length)) }, { Outcome.failed(it) })
     }
@@ -152,16 +155,17 @@ internal class SessionSendStream(
 
     /** Ends the direction, after every write before it: the FIN alone, or with the header where nothing was sent. */
     private suspend fun finish(): Outcome<Unit> =
-        writing { headed({ quic.writeEnd() }) { quic.writeValue(it, HeaderOnly, SendEnd.Finish, writePolicy) } }
-            .fold(
-                {
-                    live.left(LiveStream.SEND)
-                    over(End.WeFinished)
-                    Outcome.Ok
-                },
-                // Finished before is finished.
-                { if (it === End.WeFinished) Outcome.Ok else Outcome.failed(it) },
-            )
+        writing(WaitEnd.of(writePolicy.toDuration(), live.session.table.link.clock)) {
+            headed({ quic.writeEnd() }) { quic.writeValue(it, HeaderOnly, SendEnd.Finish, writePolicy) }
+        }.fold(
+            {
+                live.left(LiveStream.SEND)
+                over(End.WeFinished)
+                Outcome.Ok
+            },
+            // Finished before is finished.
+            { if (it === End.WeFinished) Outcome.Ok else Outcome.failed(it) },
+        )
 
     override fun reset(code: WebTransportAppErrorCode) {
         val ours = End.WeReset(code.end)
@@ -193,8 +197,11 @@ internal class SessionSendStream(
         }
     }
 
-    /** Runs [write] while the direction and its session go on, and answers what came of it in the app's terms. */
-    private inline fun writing(write: () -> StreamWrite): Outcome<Unit> {
+    /** Runs [write], whose wait ends at [until], while the direction and its session go on, and answers what came of it in the app's terms. */
+    private suspend inline fun writing(
+        until: WaitEnd,
+        write: () -> StreamWrite,
+    ): Outcome<Unit> {
         when (val now = direction.load()) {
             is Sending.Over -> return Outcome.failed(now.end)
             Sending.Open, Sending.Finishing -> Unit
@@ -213,12 +220,15 @@ internal class SessionSendStream(
             }
         return when (written) {
             StreamWrite.Written -> Outcome.Ok
-            is StreamWrite.NotWritten -> Outcome.failed(refused(written))
+            is StreamWrite.NotWritten -> Outcome.failed(refused(written, until))
         }
     }
 
     // Why a write or a finish did not go. One refused for another call's write or as too large leaves the direction as it was.
-    private fun refused(written: StreamWrite.NotWritten): Failure {
+    private suspend fun refused(
+        written: StreamWrite.NotWritten,
+        until: WaitEnd,
+    ): Failure {
         when (written) {
             is NotNow, is NeverThis -> Unit
             is Gone -> {
@@ -226,6 +236,7 @@ internal class SessionSendStream(
                 live.left(LiveStream.SEND)
             }
         }
+        if (written is Gone.PeerStopped && written.code.value == WebTransportWire.WT_SESSION_GONE) sessionEnds(until)
         live.session.ifEnded { return over(it.end) }
         return when (written) {
             Gone.Finished -> over(End.WeFinished)
@@ -235,6 +246,12 @@ internal class SessionSendStream(
             NotNow.SenderBusy -> Busy(BusyKind.Sender)
             is NeverThis.TooLarge -> TooLarge(written.neededBytes.inWholeBytes, written.maxBytes.inWholeBytes)
         }
+    }
+
+    /** The peer stopped the stream with its session: waits for the session's end, or until [until] when it is not in time. */
+    private suspend fun sessionEnds(until: WaitEnd) {
+        val clock = live.session.table.link.clock
+        clock.within<Unit>(until.left(clock), { }) { live.session.ended.await() }
     }
 
     /**

@@ -1,7 +1,8 @@
-@file:OptIn(InternalSocketApi::class, InternalIoApi::class, ExperimentalIoApi::class)
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class, ExperimentalIoApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
@@ -9,6 +10,8 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportReceiveStream
@@ -26,6 +29,10 @@ internal open class Http3WebTransportSession(
     /** Always the endpoint: a connection whose peer lacks datagrams refuses the CONNECT, so no session lacks them. */
     override val datagrams: SessionDatagrams,
 ) : WebTransportSession {
+    override val bufferFactory: BufferFactory get() = core.table.link.bufferFactory
+
+    override val clock: Clock get() = core.table.link.clock
+
     override suspend fun awaitEnd(): End = core.awaitEnd()
 
     override suspend fun awaitDrain(): Outcome<Unit> = core.awaitDrain()

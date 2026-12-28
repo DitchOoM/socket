@@ -1,4 +1,4 @@
-# owed: 324
+# owed: 288
 #
 # Every class that holds state several threads see, and what shows that no order of threads breaks it (scripts/SharedStateCheck.java).
 # <module>/<File.kt>:<Class> modelled <Test.kt> [via <File.kt>] | reason <words> | owed
@@ -15,33 +15,33 @@ file/OpenStreams.kt:OpenStreams modelled OpenStreamsLincheckTest.kt
 file/PowerSource.android.kt:AndroidPower owed
 file/RingReads.kt:ProcessRing owed
 file/SyncRecord.kt:SyncRecord owed
-file/Uses.kt:Uses owed
+file/Uses.kt:Uses modelled UsesLincheckTest.kt
 http-core/RedirectFollower.kt:RedirectReplyBase owed
 http-json/JsonCodec.kt:JsonCodec owed
 http-okhttp/Hops.kt:Hops owed
 http-okhttp/Wire.kt:BodyFailure owed
 http-tunnel/Http2Tunnels.kt:Dials owed
-http/AgeClock.kt:AgeClock owed
+http/AgeClock.kt:AgeClock modelled AgeClockLincheckTest.kt
 http/CallProgress.kt:CallProgress modelled CallProgressLincheckTest.kt
 http/CallTracking.kt:CallMeter modelled CallProgressLincheckTest.kt
 http/Handover.kt:Handover modelled HandoverLincheckTest.kt
 http/Http2Core.kt:Http2Core owed
 http/Http2Serve.kt:ServedServer owed
 http/Http2Shared.kt:Http2Shared owed
-http/Http2Streams.kt:StreamLane owed
+http/Http2Streams.kt:StreamLane modelled StreamLaneLincheckTest.kt
 http/Http3Race.kt:Http3Memory owed
 http/Http3Race.kt:Http3Race owed
 http/HttpOrigin.kt:Exchanges owed
 http/HttpOrigin.kt:HttpCore owed
 http/Inflaters.kt:Inflaters modelled InflatersLincheckTest.kt
-http/Learning.kt:Learning owed
-http/Lease.kt:CallLife owed
+http/Learning.kt:Learning modelled LearningLincheckTest.kt
+http/Lease.kt:CallLife modelled CallLifeLincheckTest.kt
 http/LentContent.kt:LentContent modelled ContentProgressLincheckTest.kt
 http/OwnedHttp.kt:OwnedHttp owed
 http/Permits.kt:Permits modelled PermitsLincheckTest.kt
 http/PipeMemory.kt:PipeMemory modelled Http2PipeMemoryLincheckTest.kt
-http/PipeMemory.kt:Shared owed
-http/Pool.kt:CallSet owed
+http/PipeMemory.kt:Shared modelled Http2PipeMemoryLincheckTest.kt via PipeMemory.kt
+http/Pool.kt:CallSet modelled CallSetLincheckTest.kt
 http/Pool.kt:Conn owed
 http/Pool.kt:Pool modelled GiveBackLincheckTest.kt
 http/PoolState.kt:PoolState modelled SharedConnectionLincheckTest.kt
@@ -51,16 +51,16 @@ http/RequestBody.kt:Outflow owed
 http/RequestBody.kt:Writer owed
 http/ServedCore.kt:ServedCore owed
 http/ServerLane.kt:ServerLane owed
-http/ServersRoom.kt:ServersRoom owed
+http/ServersRoom.kt:ServersRoom reason one reference to an immutable value, moved by the connection's lane alone; any thread reads it once
 http/SharedConnection.kt:SharedCall modelled SharedConnectionLincheckTest.kt via SharedConnection.kt
 http/SharedConnection.kt:SharedConnection modelled SharedConnectionLincheckTest.kt
-http/SharedSeat.kt:Dialling owed
-http/SharedSeat.kt:SharedSeat owed
+http/SharedSeat.kt:Dialling modelled SharedSeatLincheckTest.kt via SharedSeat.kt
+http/SharedSeat.kt:SharedSeat modelled SharedSeatLincheckTest.kt
 http/Silence.kt:BlockTurns owed
 http/Silence.kt:SilenceWatch modelled SharedConnectionLincheckTest.kt
 http/Sites.kt:ByOrigin modelled ByOriginLincheckTest.kt
 http/Sites.kt:Held modelled ByOriginLincheckTest.kt
-http/UnpackedRoom.kt:UnpackedRoom owed
+http/UnpackedRoom.kt:UnpackedRoom reason one counter: a take is one compare-and-set of what it read, a give-back one addition, and nothing else hangs on it
 http2/HpackBenchmarks.kt:Churn owed
 http3/BindHttp3.kt:LiveHttp3Connections owed
 http3/CriticalStreamGuard.kt:CriticalStreamGuard owed
@@ -84,8 +84,8 @@ http3/QpackDecoderDriver.kt:QpackDecoderDriver modelled QpackDriverLincheckTest.
 http3/QpackDecoderStream.kt:QpackDecoderStream owed
 http3/QpackDecoderStream.kt:StreamSections modelled QpackDriverLincheckTest.kt
 http3/QpackEncoderDriver.kt:QpackEncoderDriver modelled QpackDriverLincheckTest.kt
-http3/QuicSeam.kt:H3Stream owed
-http3/RequestsInFlight.kt:RequestsInFlight owed
+http3/QuicSeam.kt:H3Stream modelled RequestsInFlightLincheckTest.kt
+http3/RequestsInFlight.kt:RequestsInFlight modelled RequestsInFlightLincheckTest.kt
 http3/StreamsGivenUp.kt:StreamsGivenUp owed
 http3/WebTransportDatagramDemux.kt:WebTransportDatagramDemux owed
 http3/WebTransportDatagramRing.kt:RingSlot modelled WebTransportDatagramRingLincheckTest.kt via WebTransportDatagramRing.kt
@@ -149,7 +149,7 @@ io/LookWait.kt:LookWait modelled LookWaitLincheckTest.kt
 io/LoopFrameAsk.kt:LoopFrameAsk modelled LoopFrameAskLincheckTest.kt
 io/NowWrite.kt:NowWrite modelled NowWriteCancelLincheckTest.kt
 io/OffCaller.kt:OpenPreparation owed
-io/PackingWriter.kt:GroupMember owed
+io/PackingWriter.kt:GroupMember modelled GroupLeavesLincheckTest.kt via PackingWriter.kt
 io/PackingWriter.kt:PackingQueue modelled PackingQueueLincheckTest.kt
 io/PackingWriter.kt:PackingWriter modelled EndAfterWritesLincheckTest.kt
 io/PackingWriter.kt:PendingWrite modelled NowWriteCancelLincheckTest.kt
@@ -161,16 +161,17 @@ io/PieceQueue.kt:PieceQueue modelled PieceInboxLeaveLincheckTest.kt via PieceInb
 io/PreparedErrnoTable.kt:PreparedErrnoTable owed
 io/ReadTurn.kt:ReadTurn modelled ReadTurnMarkLincheckTest.kt
 io/ReceiveChunkPool.kt:FactoryChunkMemory modelled GatheredPiecesLincheckTest.kt
-io/ReceiveChunkPool.kt:KeptSlice owed
-io/ReceiveChunkPool.kt:Rare owed
+io/ReceiveChunkPool.kt:KeptSlice modelled KeptCreditLincheckTest.kt via ReceiveChunkPool.kt
+io/ReceiveChunkPool.kt:Rare modelled TakenOverChunksLincheckTest.kt via ReceiveChunkPool.kt
 io/ReceiveChunkPool.kt:ReceiveChunk modelled ReceiveChunkPoolLincheckTest.kt
 io/ReceiveChunkPool.kt:ReceiveChunkPool modelled ReceiveChunkPoolLincheckTest.kt
 io/ReceiveChunkPool.kt:Segment modelled ReceiveChunkPoolLincheckTest.kt via ReceiveChunkPool.kt
 io/SendsOver.kt:SendsOver owed
-io/SharedRun.kt:SharedRun owed
+io/SharedRun.kt:SharedRun modelled SharedRunLincheckTest.kt
 io/Signal.kt:Signal modelled TunnelPipeLincheckTest.kt via TunnelPipe.kt
 io/Staging.kt:Staging modelled StagingLifeLincheckTest.kt
-io/TakeOnce.kt:TakeOnce owed
+io/StreamsTransport.kt:StreamLink reason two bits, each set once by a compare-and-set whose winner alone makes the call on the stream; a stop sets its bit before it stops, so the read it ends finds the bit
+io/TakeOnce.kt:TakeOnce modelled TakeOnceLincheckTest.kt
 io/TunnelPipe.kt:TunnelPipe modelled TunnelPipeLincheckTest.kt
 io/WriteTally.kt:CountingTally owed
 io/WriteTally.kt:WriteCounting owed
@@ -181,7 +182,7 @@ network-monitor/CellularStandby.kt:StandbyRegistration owed
 network-monitor/FfmRoutingSocketNetworkMonitor.kt:FfmRoutingSocketNetworkMonitor owed
 network-monitor/FfmRoutingSocketNetworkMonitor.kt:RoutingDescriptors owed
 network-monitor/JvmNetworkMonitorSelector.kt:JvmNetworkMonitorSelector.kt owed
-network-monitor/KnownLinks.kt:KnownLinks owed
+network-monitor/KnownLinks.kt:KnownLinks modelled KnownLinksLincheckTest.kt
 network-monitor/LinuxNetworkMonitor.kt:NetlinkDescriptors owed
 network-monitor/NetworkMonitor.kt:NetworkMonitor owed
 outcome/Evidence.kt:EvidenceBudget owed
@@ -214,7 +215,7 @@ quic-quiche/DueWait.kt:DueWait owed
 quic-quiche/EdgeState.kt:EdgeState owed
 quic-quiche/EdgeWatch.kt:EdgeWatch owed
 quic-quiche/EndedBytes.kt:EndedBytes owed
-quic-quiche/Hand.kt:Hand owed
+quic-quiche/Hand.kt:Hand modelled HandLincheckTest.kt
 quic-quiche/HandlerLane.kt:HandlerLane modelled LaneRingLincheckTest.kt
 quic-quiche/HandlerOutbox.kt:HandlerOutbox modelled HandlerLaneLincheckTest.kt
 quic-quiche/HandlerPool.kt:HandlerPool modelled HandlerLaneLincheckTest.kt
@@ -224,7 +225,7 @@ quic-quiche/HeldLinks.kt:Held owed
 quic-quiche/HeldLinks.kt:HeldLinks owed
 quic-quiche/HeldReads.kt:HeldStream modelled HeldStreamLincheckTest.kt
 quic-quiche/IdleRead.kt:AtomicIdleCells modelled IdleReadBankLincheckTest.kt via IdleRead.kt
-quic-quiche/IdleRead.kt:IdleRead owed
+quic-quiche/IdleRead.kt:IdleRead modelled IdleReadLincheckTest.kt
 quic-quiche/IdleRead.kt:IdleReadBank modelled IdleReadBankLincheckTest.kt
 quic-quiche/Ingress.kt:Ingress owed
 quic-quiche/InsideLane.kt:InsideLane modelled InsideLaneLincheckTest.kt
@@ -285,7 +286,7 @@ quic-quiche/ReadInbox.kt:ReadInbox owed
 quic-quiche/ReadLend.kt:ReadLend owed
 quic-quiche/ReadsAtRest.kt:ReadsAtRest modelled ReadsAtRestLincheckTest.kt
 quic-quiche/ReadsAtRest.kt:RestSeat modelled ReadsAtRestLincheckTest.kt
-quic-quiche/ReceiveRoom.kt:ReceiveRoom owed
+quic-quiche/ReceiveRoom.kt:ReceiveRoom reason one reference to an immutable value, written only by whoever is inside the connection (Conn, modelled); any thread reads it once
 quic-quiche/RecorderSink.kt:Losses owed
 quic-quiche/RecvInfoLifecycleGuard.kt:RecvInfoLiveness owed
 quic-quiche/Release.kt:Release owed
@@ -313,7 +314,7 @@ quic-quiche/TraceMemory.kt:Part modelled TraceHoldersLincheckTest.kt
 quic-quiche/TraceRing.kt:TraceRing modelled TraceRingLincheckTest.kt
 quic-quiche/UdpSocketChannelFactory.kt:RouteProbePort owed
 quic-quiche/Untraced.kt:Untraced owed
-quic-quiche/WaiterCell.kt:WaiterCell owed
+quic-quiche/WaiterCell.kt:WaiterCell modelled HandLincheckTest.kt
 quic-quiche/WaitingBytes.kt:WaitingBytes owed
 quic/PeerCertificate.kt:PeerCertificate owed
 quic/QlogDirectory.kt:QlogDirectory owed
@@ -321,14 +322,13 @@ quic/QuicConnect.kt:QuicDial owed
 quic/QuicOwned.kt:OwnedQuic owed
 quic/QuicOwned.kt:OwnedQuicListener owed
 quic/QuicSessionStore.kt:QuicSessionMemory owed
-quic/QuicStreamTransport.kt:QuicStreamLink owed
 sans-io-call/BudgetCounter.kt:BudgetCounter modelled BudgetLincheckTest.kt
 sans-io-call/BudgetCounter.kt:Window modelled BudgetLincheckTest.kt via BudgetCounter.kt
 sans-io/Backlog.kt:Backlog modelled GatheredPiecesLincheckTest.kt
 sans-io/Credit.kt:Credit modelled CreditLincheckTest.kt
 sans-io/Fallback.kt:Fallback owed
 sans-io/InFlight.kt:InFlightTable modelled FirstReservationsLincheckTest.kt
-sans-io/InFlight.kt:Slots owed
+sans-io/InFlight.kt:Slots modelled InFlightLincheckTest.kt via InFlight.kt
 sans-io/KeptPieces.kt:KeptPiece owed
 sans-io/KeptPieces.kt:KeptPieces modelled KeptPiecesLincheckTest.kt
 sans-io/KeptPieces.kt:SharedCell modelled KeptPiecesLincheckTest.kt
@@ -337,7 +337,7 @@ sans-io/ObserverLane.kt:Ring modelled ObserverLaneLincheckTest.kt via ObserverLa
 sans-io/Offline.kt:SleepingShot owed
 sans-io/OfflineLane.kt:OfflineLane modelled OfflineLaneLincheckTest.kt
 sans-io/OrderedRing.kt:OrderedRing modelled OrderedRingLincheckTest.kt
-sans-io/OrderedRing.kt:Slots owed
+sans-io/OrderedRing.kt:Slots modelled OrderedRingLincheckTest.kt via OrderedRing.kt
 sans-io/Recorder.kt:Recorder modelled RecorderLincheckTest.kt
 sans-io/RecorderSlots.kt:LatestSlots modelled RecorderLincheckTest.kt via Recorder.kt
 sans-io/RecorderSlots.kt:Ordered modelled RecorderLincheckTest.kt via Recorder.kt
@@ -355,7 +355,7 @@ sans-io/TransferProgress.kt:TransferMeter owed
 sans-io/UploadFacts.kt:KeptFields owed
 sans-io/UploadFacts.kt:UploadSent owed
 socket/BlockingHostResolver.kt:BlockingHostResolver modelled SharedLookupLincheckTest.kt
-socket/BlockingHostResolver.kt:NameWait owed
+socket/BlockingHostResolver.kt:NameWait reason one reference that its own caller writes as it begins to wait and reads when that wait is over
 socket/BlockingHostResolver.kt:SharedLookup modelled SharedLookupLincheckTest.kt
 socket/BufferSeat.kt:BufferSeat owed
 socket/BufferSeat.kt:SeatedBuffer owed
@@ -367,7 +367,7 @@ socket/ObserverRuntime.kt:ConnectRecorder owed
 socket/ObserverRuntime.kt:LinkEnd owed
 socket/ObserverRuntime.kt:LinkNames owed
 socket/Releases.kt:Releases owed
-socket/SlotTable.kt:Chunk owed
+socket/SlotTable.kt:Chunk modelled SlotTableLincheckTest.kt via SlotTable.kt
 socket/SlotTable.kt:SlotTable modelled SlotTableLincheckTest.kt
 socket/SocketReads.kt:On owed
 socket/SocketReads.kt:SocketReads owed
@@ -410,7 +410,7 @@ tcp/NwStateTrace.kt:NwStateTrace owed
 tcp/OurDirection.kt:OurDirection owed
 tcp/OwedAnswers.kt:OwedAnswers modelled OwedAnswersLincheckTest.kt
 tcp/ReadBufferSource.kt:ReadBufferSource modelled TlsRecordsLincheckTest.kt
-tcp/ReadCarry.kt:ReadCarry owed
+tcp/ReadCarry.kt:ReadCarry modelled ReadCarryLincheckTest.kt
 tcp/RecordingNetwork.kt:Book owed
 tcp/RecvSalvage.kt:RecvSalvage owed
 tcp/SeatDeadlines.kt:TimedWrite owed
@@ -434,7 +434,7 @@ tcp/TlsRecords.kt:TlsRecords modelled TlsRecordsLincheckTest.kt
 tcp/TlsSessions.kt:TlsSessions modelled TlsSessionsLincheckTest.kt
 tcp/TurnsUntilRelease.kt:TurnsUntilRelease modelled TurnsUntilReleaseLincheckTest.kt
 tcp/WhenQuiet.kt:QuietTrim modelled QuietTrimLincheckTest.kt
-tcp/WhenQuiet.kt:Waiting owed
+tcp/WhenQuiet.kt:Waiting modelled QuietTrimLincheckTest.kt via WhenQuiet.kt
 trace/FlightEvidence.kt:FlightEvidence owed
 trace/FlightLedger.kt:FlightLedger owed
 trace/LiveFlights.kt:Listed owed
@@ -442,12 +442,12 @@ trace/LiveFlights.kt:LiveFlights owed
 trace/LiveFlights.kt:LiveListing owed
 trace/LoopCallbackWatch.kt:LoopCallbackWatch owed
 transport-network/NetworkRedial.kt:NetworkRedial owed
-transport-network/StandbyPace.kt:StandbyPace owed
+transport-network/StandbyPace.kt:StandbyPace modelled StandbyPaceLincheckTest.kt
 udp/AbsentPeer.kt:AbsentPeer owed
-udp/ClaimLane.kt:Lane owed
-udp/ClaimLane.kt:Outbox owed
-udp/ClaimLane.kt:PortCore owed
-udp/ClaimLane.kt:SharedCounters owed
+udp/ClaimLane.kt:Lane modelled SharedPortLanesLincheckTest.kt
+udp/ClaimLane.kt:Outbox modelled SharedPortLanesLincheckTest.kt via ClaimLane.kt
+udp/ClaimLane.kt:PortCore modelled SharedPortLanesLincheckTest.kt
+udp/ClaimLane.kt:SharedCounters modelled SharedPortLanesLincheckTest.kt via ClaimLane.kt
 udp/CutDatagrams.kt:CutDatagrams owed
 udp/DarwinSourcePinning.kt:DarwinSourcePinning owed
 udp/DatagramWait.kt:EpollDatagramWait owed
@@ -462,7 +462,7 @@ udp/NioDatagramChannel.kt:NioDatagramChannelCore owed
 udp/NwArrivalRing.kt:NwArrivalRing owed
 udp/NwConnectTrace.kt:NwConnectTrace owed
 udp/NwConnectVerdict.kt:NwConnectSettle owed
-udp/NwDatagramLink.kt:NwDatagramLink owed
+udp/NwDatagramLink.kt:NwDatagramLink reason what its loop and Network.framework's queue do at once is SendPlaces, ReceivePause, LoopWake and NwArrivalRing, each with a line of its own; the rest is one word written by one of them, or a state that only moves on
 udp/NwUdpConnection.kt:NwUdpConnection owed
 udp/NwUdpDatagramChannel.kt:NwUdpDatagramChannel owed
 udp/NwUdpDatagramChannel.kt:Receive owed
@@ -473,6 +473,8 @@ udp/PosixUdpDatagramChannel.kt:PosixUdpDatagramChannel owed
 udp/QnetDatagramLink.kt:QnetDatagramLink owed
 udp/RouteWatch.kt:RouteWatch owed
 udp/ScratchCell.kt:ScratchCell modelled ScratchCellLincheckTest.kt
+udp/SendPlaces.kt:ReceivePause modelled SendPlacesLincheckTest.kt
+udp/SendPlaces.kt:SendPlaces modelled SendPlacesLincheckTest.kt
 udp/SharedLinkLoops.kt:Running owed
 udp/SharedLinkLoops.kt:SharedLinkLoops owed
 udp/SharedPort.kt:SharedPort owed

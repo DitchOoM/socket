@@ -55,7 +55,8 @@ internal sealed interface Came {
  * leaves), or taken. Connections that left the place finish the calls they carry; the client's end waits for them too.
  */
 internal class SharedSeat(
-    private val site: Site,
+    /** Held while a dial runs and for each connection made here. */
+    private val site: Held,
     private val makings: Makings,
     private val dial: suspend () -> Seated,
 ) {
@@ -69,6 +70,8 @@ internal class SharedSeat(
             val came = CompletableDeferred<Came>()
 
             val job = CompletableDeferred<Job>()
+
+            fun isBeside(connection: SharedConnection): Boolean = beside is Beside.Suspect && beside.connection === connection
 
             /** How many wait for it, or [GIVEN_UP] and below: one word, so that nobody joins a dial that is being given up. */
             private val waiting = AtomicInt(0)
@@ -202,27 +205,28 @@ internal class SharedSeat(
                 makings.scope.startOwed(
                     begins = Begins.WhileActive,
                     work = { beside.connection.connection.awaitSign() },
-                ) { answered(dialling, beside.connection) }
+                ) { answered(beside.connection) }
         }
     }
 
     /**
-     * The connection a dial was begun beside gave its sign of life, or ended: when the dial is still the place's and the connection is
-     * well, it takes the place back, the dial is given up and the callers that waited for the dial go on it. Otherwise it is not the
-     * place's (the dial won, or the place is another's): it takes no new call, says its goodbye when the last it carries ends, and
-     * so is never a live connection that nobody can use or end. The connection the place was given back to stays.
+     * The connection a dial was begun beside gave its sign of life, or ended: when the place is that of a dial beside it (this one, or one
+     * begun after this one failed) and the connection is well, it takes the place back, the dial is given up and the callers that waited for
+     * the dial go on it. Otherwise it is not the place's (the dial won, or the place is another's): it takes no new call, says its goodbye
+     * when the last it carries ends, and so is never a live connection that nobody can use or end. The connection the place was given back
+     * to stays.
      */
-    private fun answered(
-        dialling: Now.Dialling,
-        suspect: SharedConnection,
-    ) {
-        val at = now.load()
-        if (at is Now.On && at.connection === suspect) return
-        if (suspect.connection.standing === ConnectionStanding.Open && now.compareAndSet(dialling, Now.On(suspect))) {
-            dialling.came.complete(Came.Up)
-            if (dialling.job.isCompleted) dialling.job.getCompleted().cancel()
-        } else {
-            suspect.retire()
+    private fun answered(suspect: SharedConnection) {
+        while (true) {
+            val at = now.load()
+            if (at is Now.On && at.connection === suspect) return
+            val isWell = suspect.connection.standing === ConnectionStanding.Open
+            if (at !is Now.Dialling || !at.isBeside(suspect) || !isWell) return suspect.retire()
+            // The dial may fail this moment and leave the place to the connection itself: looked at again.
+            if (!now.compareAndSet(at, Now.On(suspect))) continue
+            at.came.complete(Came.Up)
+            if (at.job.isCompleted) at.job.getCompleted().cancel()
+            return
         }
     }
 

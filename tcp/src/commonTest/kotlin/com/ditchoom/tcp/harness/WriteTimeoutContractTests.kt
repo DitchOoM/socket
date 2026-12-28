@@ -167,10 +167,18 @@ class WriteTimeoutContractTests {
         }
 
     /**
-     * Contract §4 (destructive — the deliberate asymmetry with reads): after a `Bounded` write times out,
-     * the connection is **closed**. `isOpen` is false and a subsequent write fails with
+     * Contract §4 (destructive — the deliberate asymmetry with reads): after a `Bounded` write times out
+     * with part of it sent, the connection is **closed**. `isOpen` is false and a subsequent write fails with
      * [SocketClosedException] — the timeout wedged the send buffer and killed the write half, so the
      * connection is not handed back as usable (unlike a read timeout, which is non-destructive).
+     *
+     * The rule is by what of the write that threw had left (`WriteWithin.kt`): a bound that passes before any byte of it left
+     * lets the link go on. This test cannot tell that case from the other by counting, so it writes so that it cannot arise:
+     * pieces of 256 KiB into two 8 KiB buffers, so the piece that blocks has had a part taken (the first one met empty buffers: Windows
+     * took all but two bytes of it, the others a prefix) and the link must be closed. A piece refused whole would need a send buffer filled to the
+     * byte by the piece before it. The case
+     * of nothing taken, which does not close, is held by construction in `WriteWithinTests` (a link that takes none, a link that
+     * takes a part, a write whose last bytes leave as the bound passes), where what the link took is the test's own.
      */
     @Test
     fun boundedWriteTimeoutClosesConnection() =

@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, EngineApi::class)
 
 package com.ditchoom.quic
 
@@ -13,13 +13,17 @@ import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.BidiStreams
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InPlaceReads
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ScopedReads
-import com.ditchoom.io.drive
+import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamsTransport
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
@@ -28,8 +32,7 @@ import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.retry
-import com.ditchoom.sansio.Clock
-import com.ditchoom.sansio.Driven
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
@@ -42,7 +45,6 @@ import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
-import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.testTimeScale
@@ -209,16 +211,22 @@ class QuicStreamTransportTests {
             }
         val session = Session(factory, Limits.Default, Reconnect.Never)
         val transport =
-            object : Transport {
+            object : StreamsTransport<QuicAppErrorCode, QuicStream>(OneStream(stream), MonotonicClock) {
                 override val memory: BufferFactory = BufferFactory.managed()
 
-                override val clock: Clock get() = MonotonicClock
-
-                override suspend fun run(session: Driven): Failure =
-                    drive(QuicStreamLink(stream), session, clock, Limits.Default, 1024.bytes, memory)
+                override fun codeOf(code: EndCode): QuicAppErrorCode = code.app()
             }
         val done = async(Dispatchers.Default) { session.runOn(transport).last }
         return Run(recorder, done)
+    }
+
+    /** A connection whose one stream is [stream]. */
+    private class OneStream(
+        private val stream: QuicStream,
+    ) : BidiStreams<QuicStream> {
+        override suspend fun open(wait: Deadline): StreamOpen<QuicStream> = StreamOpen.Opened(stream)
+
+        override suspend fun acceptEach(each: suspend (Arrival<QuicStream>) -> Unit): End = End.WeFinished
     }
 
     /** Writes [say] once, records what arrives, stops on `!stop`, aborts on `!abort`, finishes after the peer or a stop. */

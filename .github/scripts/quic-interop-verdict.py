@@ -23,6 +23,11 @@ about it. The verdict is one of four named outcomes, no cell-specific knowledge 
   Unexplained(reason)                  blocks. The evidence is missing or truncated, a packet could not be read, or
                                        nothing in the ledger accounts for the failure.
 
+A test that failed only because the runner counted more handshakes than it expected (it counts the server's Initial source
+ids) is judged by surplus_handshakes: ExplainedByLoss only when our client opened as many connections as expected and every
+extra source id is a server's second answer to a client connection that had been answered before, with every datagram the
+earlier id sent lost or corrupted. A server of ours that made two connections for one client is OurFault(one-connection-per-client).
+
 A failure is never ExplainedByLoss because some packets were lost: the lost data has to be what the failure needed,
 and have no delivered copy.
 """
@@ -375,6 +380,58 @@ def unreadable(ledger, c, ours):
     return n - min(resets, len(solo))
 
 
+def server_ids_per_client(ledger, ours):
+    """{(client UDP port, client source id): [(first ms, server source id, [its datagrams])]} in order of first appearance: the
+    source ids the server's long-header packets (Initial and Handshake; a Retry's is no connection's) gave to answer each client
+    connection, which a long header names by its destination id (the client's source id)."""
+    server = "peer" if ours == "client" else "us"
+    found = collections.defaultdict(dict)
+    for group in ledger["connections"].values():
+        for d in group["datagrams"]:
+            if d["from"] != server:
+                continue
+            for p in d["packets"]:
+                if p["space"] in ("initial", "handshake") and p.get("scid") and p.get("dcid"):
+                    ids = found[(group["port"], p["dcid"])]
+                    entry = ids.setdefault(p["scid"], [d["t"], []])
+                    entry[0] = min(entry[0], d["t"])
+                    if not any(d is x for x in entry[1]):
+                        entry[1].append(d)
+    return {key: sorted((t, sid, ds) for sid, (t, ds) in ids.items()) for key, ids in found.items()}
+
+
+def surplus_handshakes(te, ledger, ours):
+    """[verdict] for a test whose every connection of ours finished: the runner's reason, when it is a handshake count, is judged
+    here. Not a count above the expected one: [] (no connection of the ledger shows a failure, as before)."""
+    counted = te.get("runner", {}).get("handshakes")
+    if not counted or counted["got"] <= counted["expected"]:
+        return []
+    surplus = counted["got"] - counted["expected"]
+    ids = server_ids_per_client(ledger, ours)
+    extra = sum(len(answers) - 1 for answers in ids.values())
+    where = "; ".join(f"port {port}: source id {answers[0][1]} then {', '.join(sid for _, sid, _ in answers[1:])}"
+                      for (port, _), answers in sorted(ids.items()) if len(answers) > 1)
+    if ours == "server":
+        if extra:
+            return [OurFault("one-connection-per-client", f"the runner counted {counted['got']} handshakes for {counted['expected']} expected and our server answered one client connection with more than one connection of its own ({where})")]
+        return [Unexplained(f"the runner counted {counted['got']} handshakes for {counted['expected']} expected, and the ledger shows no client connection our server answered twice")]
+    opened = len(te.get("connections", []))
+    if opened != counted["expected"]:
+        return [Unexplained(f"the runner counted {counted['got']} handshakes for {counted['expected']} expected and our client opened {opened} connection(s)")]
+    runner = te.get("runner", {})
+    code = te.get("exits", {}).get(ours)
+    if code != 0 or any(runner.get(k) for k in ("missing_downloads", "empty_downloads", "download_checks_failed", "short_downloads")):
+        return [Unexplained(f"the runner counted {counted['got']} handshakes for {counted['expected']} expected, but our client did not finish every download")]
+    if extra != surplus:
+        return [Unexplained(f"the runner counted {surplus} handshake(s) too many, and the ledger shows {extra} server source id(s) that answered a client connection another one had answered before")]
+    arrived = [(sid, d) for (_, _), answers in ids.items() if len(answers) > 1 for _, sid, ds in answers[:-1] for d in ds if d["fate"] == "delivered"]
+    if arrived:
+        sid, d = arrived[0]
+        return [Unexplained(f"the runner counted {surplus} handshake(s) too many, but the server's datagram with its earlier source id {sid} reached us at {d['arrived'] / 1000:.3f} s ({len(arrived)} of them): the earlier connection was not given up for loss")]
+    sent = sum(len(ds) for answers in ids.values() if len(answers) > 1 for _, _, ds in answers[:-1])
+    return [ExplainedByLoss(f"the runner counted {counted['got']} handshakes for {counted['expected']} expected: the server's {sent} datagram(s) with an earlier source id were all lost or corrupted, so it made a new connection for the same client ({where})")]
+
+
 def judge_connection(port, c, ledger, ours, peer_role, h, origin_ms=0.0):
     verdicts = []
     if c is not None and not h.qlog_whole(c):
@@ -476,5 +533,5 @@ def judge(te, peer_role, h):
         failing += 1
         verdicts += judge_connection(f"{group['port']} (connection {number})", c, group["datagrams"], ours, peer_role, h, ledger["origin_ms"])
     if failing == 0 and not verdicts:
-        verdicts.append(Unexplained("the test failed but no connection of the ledger shows a failure"))
+        verdicts += surplus_handshakes(te, ledger, ours) or [Unexplained("the test failed but no connection of the ledger shows a failure")]
     return verdicts

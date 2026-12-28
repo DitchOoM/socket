@@ -505,6 +505,8 @@ internal class Pool(
             if (conn.lease.compareAndSet(lease, lease + 1)) {
                 permits.release()
                 startReaper()
+                // The pool stopped lending since it was asked above, and looked at this connection while it was still lent.
+                if (isClosed) closeIdle(goodbyeWithin.load().nanoseconds, goodbyeBy.load())
             }
             return
         }
@@ -599,6 +601,13 @@ internal class Pool(
         goodbyeBy.store(by)
         goodbyeWithin.store(within.inWholeNanoseconds.coerceAtLeast(0))
         state.close()
+        closeIdle(within, by)
+    }
+
+    private fun closeIdle(
+        within: Duration,
+        by: CloseAsker,
+    ) {
         for (slot in slots) {
             val c = slot.load()
             if (c !is Conn) continue

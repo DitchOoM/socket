@@ -1,47 +1,27 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, InternalOutcomeApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, EngineApi::class, InternalSocketApi::class, InternalOutcomeApi::class)
 
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ByteLink
-import com.ditchoom.io.Deadline
-import com.ditchoom.io.LinkReads
-import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.MonotonicClock
-import com.ditchoom.io.Portion
 import com.ditchoom.io.StreamOpen
-import com.ditchoom.io.dialUnlessAbandoned
-import com.ditchoom.io.drive
-import com.ditchoom.io.read
-import com.ditchoom.io.sleepUntilOrRung
-import com.ditchoom.io.write
+import com.ditchoom.io.StreamsTransport
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.RefusedDial
 import com.ditchoom.outcome.WireCode
-import com.ditchoom.outcome.getOrElse
-import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
-import com.ditchoom.sansio.Driven
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Limits
-import com.ditchoom.sansio.LinkInfo
-import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Transport
-import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.ApplicationProtocol
-import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * A sans-io [Transport] over this connection's streams: every [Transport.run] opens a bidirectional stream and pumps
@@ -66,124 +46,22 @@ fun QuicConnection.streamTransport(
 
 private class QuicStreamTransport(
     private val connection: QuicConnection,
-    override val clock: Clock,
-) : Transport {
+    clock: Clock,
+) : StreamsTransport<QuicAppErrorCode, QuicStream>(connection, clock) {
     /** The connection's: its streams' bytes are made where its packets are. */
     override val memory: BufferFactory get() = connection.bufferFactory
 
-    override suspend fun run(session: Driven): Failure {
-        val dialed =
-            session.dialUnlessAbandoned<Outcome<QuicStream>>(Outcome.failed(End.WeFinished)) {
-                when (val opened = connection.open()) {
-                    is StreamOpen.Opened -> Outcome.ok(opened.stream)
-                    is StreamOpen.NotOpened -> Outcome.failed(opened.asFailure(connection.handshake.applicationProtocol))
-                }
-            }
-        val stream = dialed.getOrElse { return it }
-        return if (stream is QuicLinkedStream) {
-            stream.onLink { link -> pump(link, session) }
-        } else {
-            pump(QuicStreamLink(stream), session)
-        }
-    }
+    override fun codeOf(code: EndCode): QuicAppErrorCode = code.app()
 
-    private suspend fun pump(
-        link: ByteLink,
-        session: Driven,
-    ): End = drive(link, session, clock, Limits.Default, CHUNK_BYTES.bytes, memory)
+    override fun failureOf(why: StreamOpen.NotOpened): Failure = why.asFailure(connection.handshake.applicationProtocol)
 
-    override suspend fun idle(
-        until: Nanos,
-        redial: Redial,
-    ) = clock.sleepUntilOrRung(until, redial)
+    /** A link inside the connection where it makes one: its calls change no threads and copy nothing twice. */
+    override suspend fun onLink(
+        stream: QuicStream,
+        pump: suspend (ByteLink) -> End,
+    ): End = if (stream is QuicLinkedStream) stream.onLink(pump) else super.onLink(stream, pump)
 
     override fun toString(): String = "QuicStreamTransport(${connection.identity})"
-
-    private companion object {
-        const val CHUNK_BYTES = 16 * 1024
-    }
-}
-
-/** A [ByteLink] over the calls of a bidirectional stream whose connection makes no link of its own ([QuicLinkedStream]). */
-internal class QuicStreamLink(
-    private val stream: QuicStream,
-) : ByteLink {
-    override val info: LinkInfo get() = LinkInfo.ByteStream
-
-    /** Which directions this side has ended: bits [SENT] (FIN or reset) and [STOPPED] (STOP_SENDING or read to its end). */
-    private val ended = AtomicInt(0)
-
-    override suspend fun read(
-        into: WriteBuffer,
-        to: LinkReads,
-    ) {
-        while (true) {
-            stream.receive.read(Deadline.UntilClosed) { readInto(into) }.fold(
-                { return to.bytes(it) },
-                { why ->
-                    when (why) {
-                        End.PeerFinished -> {
-                            mark(STOPPED)
-                            return to.finished()
-                        }
-                        // We stopped reading while this read waited: nothing more comes.
-                        is End.WeReset -> return to.finished()
-                        is End -> return to.ended(why)
-                        // Reads never time out here; a read that says so is asked again.
-                        else -> Unit
-                    }
-                },
-            )
-        }
-    }
-
-    override suspend fun write(
-        portion: Portion,
-        to: LinkWrites,
-    ) {
-        val segments = portion.segments
-        for (i in segments.indices) {
-            stream.send.write(segments[i], Deadline.UntilClosed).orReturn { return to.ended(it.asEnd()) }
-        }
-        to.written()
-    }
-
-    override suspend fun finish(to: LinkWrites) {
-        val finished = stream.send.closeWrite()
-        mark(SENT)
-        finished.fold({ to.written() }, { to.ended(it.asEnd()) })
-    }
-
-    override fun stop(code: EndCode) {
-        if (mark(STOPPED)) stream.receive.stop(code.app())
-    }
-
-    override suspend fun abort(code: EndCode) {
-        val app = code.app()
-        if (mark(SENT)) stream.send.reset(app)
-        if (mark(STOPPED)) stream.receive.stop(app)
-    }
-
-    /** A direction still open when the link ends is reset (sending) and stopped (receiving), as an abandoned stream is. */
-    override suspend fun close() {
-        if (mark(SENT)) stream.send.reset(LEFT_OPEN)
-        if (mark(STOPPED)) stream.receive.stop(LEFT_OPEN)
-    }
-
-    /** Marks [bit] ended; true for the call that marked it first. */
-    private fun mark(bit: Int): Boolean {
-        while (true) {
-            val now = ended.load()
-            if (now and bit != 0) return false
-            if (ended.compareAndSet(now, now or bit)) return true
-        }
-    }
-
-    private companion object {
-        const val SENT = 1
-        const val STOPPED = 2
-        val LEFT_OPEN = QuicAppErrorCode(0)
-    }
 }
 
 /** Why no stream was opened, as a failure of a run on a connection that agreed on [agreed]. */
@@ -237,7 +115,7 @@ internal fun connectionEnd(
     }
 
 /** The number [this] goes on the wire as; a link that ends without a code sends 0. */
-private fun EndCode.app(): QuicAppErrorCode =
+internal fun EndCode.app(): QuicAppErrorCode =
     when (this) {
         EndCode.None -> QuicAppErrorCode(0)
         is WireCode -> QuicAppErrorCode(wire)

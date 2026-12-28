@@ -1053,6 +1053,9 @@ abstract class PendingWrite : QueueTop() {
 
     private var start = 0
 
+    /** Where in [buffer] the bytes of a write that goes on from no copy began. */
+    internal val startedAt: Int get() = start
+
     /** Whether this write is the only one of its gather: its memory is made when the gather begins, and one is held at a time. */
     internal open val isAlone: Boolean get() = false
 
@@ -1363,9 +1366,15 @@ private abstract class GroupMember(
      */
     fun goOnFromCopy(copies: BufferFactory) {
         if (!isQueued) return
-        given.store(copyOfUnsent(copies, unsent))
+        given.store(copyOfWhole(copies))
         if (!isQueued) giveBackGiven()
     }
+
+    /**
+     * All of it, from where it began: nothing of a queued member was sent, and what the owner counts, should it take the member meanwhile, is
+     * not read here.
+     */
+    protected abstract fun copyOfWhole(copies: BufferFactory): ReadBuffer
 
     private fun giveBackGiven() {
         given.exchange(null)?.freeIfNeeded()
@@ -1397,6 +1406,8 @@ private class BufferMember(
     group: GroupWait,
 ) : GroupMember(group) {
     override val buffer: ReadBuffer get() = detached ?: source
+
+    override fun copyOfWhole(copies: BufferFactory): ReadBuffer = copies.allocate(total.bytes).also { it.set(0, source, startedAt, total) }
 
     override fun forgetSource() {
         source = ReadBuffer.EMPTY_BUFFER
@@ -1433,6 +1444,8 @@ private class StagedMember(
         copies: BufferFactory,
         length: Int,
     ): ReadBuffer = copies.allocate(length.bytes).also { it.set(0, source, from + sent, length) }
+
+    override fun copyOfWhole(copies: BufferFactory): ReadBuffer = copies.allocate(length.bytes).also { it.set(0, source, from, length) }
 }
 
 /** How a message whose memory a link cannot take is put into memory it can ([PackingWriter.writeStaged]). */

@@ -16,7 +16,7 @@ internal open class TakeOnceModel {
     private val got = AtomicInteger(0)
     protected val released = AtomicInteger(0)
     private val asked = AtomicInteger(0)
-    private val once = takeOnce(this) { released.incrementAndGet().let { } }
+    private val once: TakeOnce<TakeOnceModel> = takeOnce(this) { released.incrementAndGet().let { } }
 
     protected open fun taken(): Boolean = once.take({ true }, { false }, { false })
 

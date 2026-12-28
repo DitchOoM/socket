@@ -16,6 +16,7 @@ import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 
 /** One direction of a stream between two pages, with the reasons a real page's reader and writer are rejected with. */
@@ -24,6 +25,18 @@ internal class PagePipe {
     private var news = CompletableDeferred<Unit>()
     private var cut: BrowserStreamRejection? = null
     private var stopped: BrowserStreamRejection? = null
+    private var cancelled = false
+    private var sessionOver = false
+
+    /** Done once nothing more crosses: finished, aborted, cancelled, or the session is over. */
+    val over = CompletableDeferred<Unit>()
+
+    /** The session ended under the stream: what arrived is still read, then its reads and writes are rejected. */
+    fun sessionEnds() {
+        sessionOver = true
+        over.complete(Unit)
+        told()
+    }
 
     /** What a finish waits for, as a peer that reads slowly makes it. */
     var closes = CompletableDeferred(Unit)
@@ -39,6 +52,7 @@ internal class PagePipe {
         object : BrowserWriter {
             override suspend fun write(bytes: ReadBuffer) {
                 stopped?.let { throw BrowserRejected(it) }
+                if (sessionOver) throw BrowserRejected(BrowserStreamRejection.SessionEnded)
                 val from = bytes.position()
                 val copy = BufferFactory.managed().allocate(bytes.remaining().bytes)
                 copy.write(bytes)
@@ -51,12 +65,14 @@ internal class PagePipe {
 
             override suspend fun close() {
                 arrived += BrowserChunk.Done
+                over.complete(Unit)
                 told()
                 closes.await()
             }
 
             override fun abort(code: UInt) {
                 cut = BrowserStreamRejection.PeerAborted(code)
+                over.complete(Unit)
                 told()
             }
         }
@@ -66,7 +82,9 @@ internal class PagePipe {
             override suspend fun read(): BrowserChunk {
                 while (true) {
                     cut?.let { throw BrowserRejected(it) }
+                    if (cancelled) return BrowserChunk.Done
                     if (arrived.isNotEmpty()) return arrived.removeAt(0)
+                    if (sessionOver) throw BrowserRejected(BrowserStreamRejection.SessionEnded)
                     news = CompletableDeferred()
                     news.await()
                 }
@@ -74,6 +92,9 @@ internal class PagePipe {
 
             override fun cancel(code: UInt) {
                 stopped = BrowserStreamRejection.PeerAborted(code)
+                cancelled = true
+                over.complete(Unit)
+                told()
             }
         }
 }
@@ -85,6 +106,9 @@ internal class MemoryPage : BrowserPage {
 
     /** What an open waits for, as a peer whose stream limit is reached makes it. */
     var opens = CompletableDeferred(Unit)
+
+    /** Whether the peer allows one stream at a time: the page then makes the next once both directions of the last are over. */
+    var oneAtATime = false
 
     /** The pipes this page opened streams with, its own direction first. */
     val opened = ArrayList<Pair<PagePipe, PagePipe>>()
@@ -138,6 +162,11 @@ internal class MemoryPage : BrowserPage {
 
     override suspend fun openBidi(): BrowserBidi {
         opens.await()
+        while (oneAtATime) {
+            val (sent, answered) = opened.firstOrNull { (a, b) -> !a.over.isCompleted || !b.over.isCompleted } ?: break
+            sent.over.await()
+            answered.over.await()
+        }
         check(!ended.isCompleted) { "the session is closed" }
         val out = PagePipe()
         val back = PagePipe()
@@ -160,6 +189,10 @@ internal class MemoryPage : BrowserPage {
     ) {
         for (page in listOf(this, peer)) {
             page.ended.complete(BrowserClosed(code, reason))
+            for ((sent, answered) in page.opened) {
+                sent.sessionEnds()
+                answered.sessionEnds()
+            }
             page.bidi.ends()
             page.uni.ends()
         }
@@ -167,7 +200,9 @@ internal class MemoryPage : BrowserPage {
 }
 
 /** The sessions of two pages: what one opens the other accepts. */
-internal class PagePair {
+internal class PagePair(
+    config: TransportConfig = TransportConfig.Default,
+) {
     val near = MemoryPage()
     val far = MemoryPage()
     val local: BrowserWebTransportSession
@@ -176,8 +211,8 @@ internal class PagePair {
     init {
         near.peer = far
         far.peer = near
-        local = BrowserWebTransportSession(near, NoDatagrams)
-        remote = BrowserWebTransportSession(far, NoDatagrams)
+        local = BrowserWebTransportSession(near, NoDatagrams, config)
+        remote = BrowserWebTransportSession(far, NoDatagrams, config)
     }
 }
 

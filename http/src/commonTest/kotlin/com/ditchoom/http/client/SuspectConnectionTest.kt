@@ -382,4 +382,32 @@ class SuspectConnectionTest {
             runCurrent()
             assertEquals(0, rig.running(), "nothing is left after the client ended")
         }
+
+    @Test
+    fun aLateAnswerDuringASecondDialBesideKeepsTheConnectionThatTheFirstDialLeftInItsPlace() =
+        runTest {
+            val rig = ClientRig()
+            val peer = used(rig)
+            val ping = suspect(rig, peer)
+            rig.servers[A] = Server.Refuses(Unreachable)
+            val refused = call(rig)
+            pass(rig, 1.seconds)
+            assertTrue(refused.await() !is HttpResult.Success, "the caller is told the dial's failure")
+            // The network is back, and slow: the second dial beside the connection is under way as its answer comes.
+            rig.servers[A] = Server.Http2
+            val held = call(rig)
+            pass(rig, 1.seconds)
+            assertEquals(2, rig.net(A).dials, "the first connection and the dial under way")
+            peer.pong(ping)
+            runCurrent()
+            val old = peer.frames()
+            assertTrue(old.none { it.type == Http2Peer.GOAWAY }, "the connection that answered is kept: ${old.map { it.type }}")
+            peer.head(old.single { it.type == Http2Peer.HEADERS }.stream, end = true)
+            runCurrent()
+            held.await().success()
+            assertEquals(2, rig.net(A).dials, "no third connection")
+            rig.cut()
+            runCurrent()
+            assertEquals(0, rig.running(), "nothing is left after the client ended")
+        }
 }

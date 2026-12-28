@@ -35,6 +35,10 @@ abstract interface com.ditchoom.webtransport/WebTransportServerSession : com.dit
 }
 
 abstract interface com.ditchoom.webtransport/WebTransportSession : com.ditchoom.io/BidiStreams<com.ditchoom.webtransport/WebTransportStream>, com.ditchoom.io/UniStreams<com.ditchoom.webtransport/WebTransportSendStream, com.ditchoom.webtransport/WebTransportReceiveStream> { // com.ditchoom.webtransport/WebTransportSession|null[0]
+    abstract val bufferFactory // com.ditchoom.webtransport/WebTransportSession.bufferFactory|{}bufferFactory[0]
+        abstract fun <get-bufferFactory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.webtransport/WebTransportSession.bufferFactory.<get-bufferFactory>|<get-bufferFactory>(){}[0]
+    abstract val clock // com.ditchoom.webtransport/WebTransportSession.clock|{}clock[0]
+        abstract fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.webtransport/WebTransportSession.clock.<get-clock>|<get-clock>(){}[0]
     abstract val datagrams // com.ditchoom.webtransport/WebTransportSession.datagrams|{}datagrams[0]
         abstract fun <get-datagrams>(): com.ditchoom.io.datagram/Datagrams.OnePeer // com.ditchoom.webtransport/WebTransportSession.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
     abstract val subprotocol // com.ditchoom.webtransport/WebTransportSession.subprotocol|{}subprotocol[0]
@@ -539,6 +543,7 @@ final object com.ditchoom.webtransport/WebTransportErrorCodes { // com.ditchoom.
 final val com.ditchoom.webtransport/end // com.ditchoom.webtransport/end|@com.ditchoom.webtransport.WebTransportStreamCode{}end[0]
     final fun (com.ditchoom.webtransport/WebTransportStreamCode).<get-end>(): com.ditchoom.outcome/EndCode // com.ditchoom.webtransport/end.<get-end>|<get-end>@com.ditchoom.webtransport.WebTransportStreamCode(){}[0]
 
+final fun (com.ditchoom.webtransport/WebTransportSession).com.ditchoom.webtransport/streamTransport(com.ditchoom.sansio/Clock = ...): com.ditchoom.sansio/Transport // com.ditchoom.webtransport/streamTransport|streamTransport@com.ditchoom.webtransport.WebTransportSession(com.ditchoom.sansio.Clock){}[0]
 final fun com.ditchoom.webtransport/closeReasonOf(kotlin/String): kotlin/String // com.ditchoom.webtransport/closeReasonOf|closeReasonOf(kotlin.String){}[0]
 final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.webtransport/connectWebTransport(com.ditchoom.webtransport/WebTransportEngine, com.ditchoom.http/Url.Https, com.ditchoom.webtransport/WebTransportOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/WebTransportSession> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport@com.ditchoom.transport.ConnectionScope(com.ditchoom.webtransport.WebTransportEngine;com.ditchoom.http.Url.Https;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
 final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.webtransport/holds(com.ditchoom.webtransport/WebTransportSession, com.ditchoom.transport/Owned, kotlin.coroutines/SuspendFunction1<kotlin/Throwable, kotlin/Unit>): com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/DialedWebTransport> // com.ditchoom.webtransport/holds|holds@com.ditchoom.transport.ConnectionScope(com.ditchoom.webtransport.WebTransportSession;com.ditchoom.transport.Owned;kotlin.coroutines.SuspendFunction1<kotlin.Throwable,kotlin.Unit>){}[0]

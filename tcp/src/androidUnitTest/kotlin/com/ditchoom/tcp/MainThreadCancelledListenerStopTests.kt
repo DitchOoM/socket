@@ -12,9 +12,9 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import java.net.BindException
+import java.net.ConnectException
 import java.net.InetSocketAddress
-import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.Callable
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -24,15 +24,16 @@ import kotlin.test.assertTrue
  * returned or raised. Off the main thread it is; on Android's main thread the hop around `aClose` is entered cancelled.
  */
 class MainThreadCancelledListenerStopTests {
+    /**
+     * Nothing listens on [port]: a dial of it is refused. The port is not bound again: a bind of a number the system has freed fails when
+     * anybody else was handed it meanwhile, and a dial is refused whoever else holds the number as a client.
+     */
     private fun portIsFree(port: Int): Boolean =
         try {
-            ServerSocket().use {
-                it.reuseAddress = false
-                it.bind(InetSocketAddress("127.0.0.1", port))
-            }
-            true
-        } catch (_: BindException) {
+            Socket().use { it.connect(InetSocketAddress("127.0.0.1", port)) }
             false
+        } catch (_: ConnectException) {
+            true
         }
 
     private fun stoppedByACancelledCaller(on: CoroutineDispatcher): Pair<Boolean, Boolean> =

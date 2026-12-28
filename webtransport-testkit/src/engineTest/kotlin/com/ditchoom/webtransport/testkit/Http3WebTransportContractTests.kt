@@ -1,6 +1,12 @@
 package com.ditchoom.webtransport.testkit
 
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.io.testkit.contract.StreamsTransportContract
+import com.ditchoom.io.testkit.contract.StreamsTransportRig
+import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportStream
 import com.ditchoom.webtransport.testkit.contract.WebTransportBidiStreamContract
 import com.ditchoom.webtransport.testkit.contract.WebTransportBidiStreamsContract
 import com.ditchoom.webtransport.testkit.contract.WebTransportContractRig
@@ -60,3 +66,14 @@ class Http3WebTransportSessionContractTests private constructor(
 ) : WebTransportSessionContract(rigs) {
     constructor() : this(Rigs())
 }
+
+/** A transport over the streams a server opens in its session. */
+class Http3WebTransportStreamsTransportContractTests :
+    StreamsTransportContract<WebTransportAppErrorCode, WebTransportStream>({ memory ->
+        val rig = Http3WebTransportRig(TransportConfig.Default.withBufferFactory(memory), QuicStreamLimit(1u))
+        object : ContractFactory<StreamsTransportRig<WebTransportAppErrorCode, WebTransportStream>> {
+            override suspend fun create() = rig.streamsTransport()
+
+            override suspend fun dispose() = rig.close()
+        }
+    })

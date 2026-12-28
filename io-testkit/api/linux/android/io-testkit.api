@@ -675,6 +675,36 @@ public final class com/ditchoom/io/testkit/contract/StreamFixturesKt {
 	public static final fun map (Lcom/ditchoom/io/testkit/contract/ContractFactory;Lkotlin/jvm/functions/Function2;)Lcom/ditchoom/io/testkit/contract/ContractFactory;
 }
 
+public abstract class com/ditchoom/io/testkit/contract/StreamsTransportContract {
+	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public final fun aRunCancelledAsItFinishesGivesThePeerTheWholeOrAReset ()V
+	public final fun aRunCancelledWhileItOpensLeavesTheNextOneItsStream ()V
+	public final fun aRunCancelledWhileItReadsResetsItsStream ()V
+	public final fun aRunCancelledWhileItWritesResetsItsStream ()V
+	public final fun aSecondRunAfterTheFirstEndedGetsAStreamOfItsOwn ()V
+	public final fun aSessionClosedWhileItOpensEndsAtOnce ()V
+	public final fun aStopOfOursReachesThePeersWritesAndLeavesOurDirectionOpen ()V
+	public final fun aStopOfThePeerEndsTheRunWithItsCodeOnceWeWrite ()V
+	public final fun anAbortEndsBothDirectionsAtThePeerWithTheMachinesCode ()V
+	public final fun anAbortWithoutACodeIsTheCarriersCodeForNone ()V
+	public final fun atThePeersLimitARunWaitsForTheStreamBeforeIt ()V
+	public final fun theConnectionsEndIsTheAnswerOfARunThatFinishedAndReads ()V
+	public final fun theConnectionsEndIsTheAnswerOfARunThatOpens ()V
+	public final fun theConnectionsEndIsTheAnswerOfARunThatReads ()V
+	public final fun theConnectionsEndIsTheAnswerOfARunThatWrites ()V
+	public final fun thePeerFinishesFirstAndStillReadsWhatWeSay ()V
+	public final fun thePeersResetEndsTheRunWithItsCode ()V
+	public final fun weFinishFirstAndStillReadWhatThePeerSays ()V
+}
+
+public final class com/ditchoom/io/testkit/contract/StreamsTransportRig {
+	public fun <init> (Lcom/ditchoom/sansio/Transport;Lcom/ditchoom/io/BidiStreams;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public final fun getCode ()Lkotlin/jvm/functions/Function1;
+	public final fun getPeer ()Lcom/ditchoom/io/BidiStreams;
+	public final fun getPeerCloses ()Lkotlin/jvm/functions/Function1;
+	public final fun getTransport ()Lcom/ditchoom/sansio/Transport;
+}
+
 public final class com/ditchoom/io/testkit/contract/UniConnection {
 	public fun <init> (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/UniStreams;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
 	public final fun getCompleteHandshake ()Lkotlin/jvm/functions/Function0;

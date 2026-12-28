@@ -152,6 +152,34 @@ def build(direction, case):
         if case != "own-reset-unasked":
             datagrams.append(dg(6000, "peer", "delivered", [pk("1RTT", 24, ("ping",))], size=62))
         datagrams.append(dg(6016, "us", "delivered", [{"space": "1RTT", "pn": None, "frames": None}], size=62 if case == "own-reset-too-large" else 61))
+    elif case.startswith("extra-handshake"):
+        # CI run 52250186102, aioquic's server against our client (handshakecorruption): the runner counts the server's Initial source
+        # ids. Every datagram the server answered a client connection with was corrupted, it dropped that connection and made a new one
+        # for the same client (same client source id and port) when the next Initial arrived: one connection of ours, two ids.
+        # The connection finished and delivered; the runner says it expected 1 handshake and got 2.
+        def ids(p, dcid, scid):
+            return dict(p, dcid=dcid, scid=scid)
+        client_id, first, second = "cc" * 8, "e5" * 8, "58" * 8
+        earlier_fate = "delivered" if case == "extra-handshake-answer-arrived" else "corrupted"
+        answered = [
+            dg(0, "us", "delivered", [ids(pk("initial", 0, ("crypto", 0, 250)), "dd" * 8, client_id)]),
+            dg(100, "peer", earlier_fate, [ids(pk("initial", 0, ("crypto", 0, 90)), client_id, first), ids(pk("handshake", 1, ("crypto", 0, 725)), client_id, first)]),
+            dg(1100, "peer", "lost", [ids(pk("initial", 2, ("crypto", 0, 90)), client_id, first)]),
+            dg(5000, "us", "delivered", [ids(pk("initial", 1, ("crypto", 0, 250)), "dd" * 8, client_id)]),
+            dg(5100, "peer", "delivered", [ids(pk("initial", 0, ("crypto", 0, 90)), client_id, second), ids(pk("handshake", 1, ("crypto", 0, 725)), client_id, second)]),
+        ]
+        if direction.endswith("server"):
+            for d in answered:
+                d["from"] = "peer" if d["from"] == "us" else "us"
+        datagrams = answered
+        runner["handshakes"] = {"expected": 1, "got": 3 if case == "extra-handshake-two-extra" else 2}
+        if case == "extra-handshake-lower":
+            runner["handshakes"] = {"expected": 2, "got": 1}
+        exits = {"server" if server else "client": 0}
+        c = connection(close_reason="idle" if server else "", first_request_ms=10.0, wire={"port": 40000, "scid": OUR_SCID, "capture_minus_qlog_ms": 0.0, "peer_packets_unread": 0, "key_windows": {"1RTT": [10.0, None]}})
+        extra_connections = [dict(c), dict(c)] if case == "extra-handshake-opened-two" else [c]
+        if case == "extra-handshake-missing-download":
+            runner["missing_downloads"] = 1
     elif case == "truncated-qlog":
         c["qlog_end"] = "truncated"
     elif case == "no-keys":
@@ -192,7 +220,7 @@ def build(direction, case):
 
     if ledger is None:
         ledger = {"origin_ms": 0.0, "connections": {"1": {"port": 40000, "cids": [OUR_SCID], "datagrams": sorted(datagrams, key=lambda d: d["t"])}}}
-    test = {"connections": [c], "exits": exits, "migrations": [], "runner": runner}
+    test = {"connections": extra_connections if case.startswith("extra-handshake") else [c], "exits": exits, "migrations": [], "runner": runner}
     if ledger is not False:
         test["ledger"] = ledger
     return test

@@ -17,6 +17,8 @@ import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.transport.ShutdownReport
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
@@ -94,6 +96,31 @@ class PoolTest {
             assertEquals("GET /b HTTP/1.1", link.requestLine())
             link.feed(Origin.ok("two"))
             assertEquals("onetwo", calls.await())
+        }
+
+    @Test
+    fun aClientClosedAsTheLastExchangeEndsClosesThatConnectionToo() =
+        runTest {
+            // The client stops lending when the lane has decided to keep the connection, and has not said so yet.
+            val giveBack = AtGiveBack()
+            val o = Origin(pause = giveBack::pause)
+            val call = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.requestLine()
+            val closing = async(start = CoroutineStart.LAZY) { o.http.shutdown() }
+            giveBack.run {
+                closing.start()
+                runCurrent()
+            }
+            link.feed(Origin.ok("one"))
+            runCurrent()
+            assertEquals("one", call.await().value())
+            assertEquals(0, o.pool.idleCount(), "a closed client keeps no idle connection")
+            link.flush()
+            assertTrue(link.writtenHex().endsWith("|Finished|"), "the connection said its goodbye: ${link.writtenHex()}")
+            link.finish()
+            assertSame(ShutdownReport.Clean, closing.await())
         }
 
     @Test

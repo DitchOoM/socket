@@ -14,6 +14,7 @@ A datagram is {"t": ms since the capture's first datagram, "from": "us" | "peer"
 "1RTT", "pn": n, "frames": [frame, ...]} with frames
   ["crypto", offset, length]  ["stream", id, offset, length, fin]  ["ack", [[low, high], ...]]
   ["handshake_done"]  ["close", code]  ["ping"]  ["other", type]  (padding is left out).
+A long-header packet also carries "dcid" and "scid" (hex), the ids its header names.
 A packet tshark could not decrypt carries "frames": null, which a judge must treat as unknown, never as empty.
 
 Fate is read from the two captures by content: the sender's capture holds every datagram it sent; one the other
@@ -147,6 +148,11 @@ def packet_of(quic):
         "conn": first_int(info.get("quic.connection.number"), -1) if isinstance(info, dict) else -1,
         "cids": [str(quic[k]).replace(":", "") for k in ("quic.dcid", "quic.scid") if isinstance(quic.get(k), str) and quic[k]],
     }
+    if long_header:
+        # The ids a long header names in the clear: who the packet is for (dcid) and who sent it (scid), which is how a verdict
+        # tells one connection of a server from another that answers the same client.
+        base.update({name: str(quic[k]).replace(":", "") for name, k in (("dcid", "quic.dcid"), ("scid", "quic.scid"))
+                     if isinstance(quic.get(k), str) and quic[k]})
     if "quic.packet_number" not in quic:
         return {**base, "pn": None, "frames": None}
     frames = [f for f in (frame_of(x) for x in as_list(quic.get("quic.frame")) if isinstance(x, dict)) if f is not None]

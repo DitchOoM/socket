@@ -53,7 +53,7 @@ class BrowserWebTransport(
         if (config.dialling is Dialling.Checked) return Outcome.failed(WebTransportRejected(WebTransportFailure.DialCheckNotPossible))
         owner.refusal()?.let { return Outcome.failed(it) }
         val pooled = if (options.serverCertificateHashes.isEmpty()) pooling else BrowserPooling.Dedicated
-        return openBrowserSession(url.toString(), options, pooled).fold(
+        return openBrowserSession(url.toString(), options, pooled, config).fold(
             { session ->
                 // A page can end a session with a close only.
                 owner.holds(session, OwnedBrowserSession(session, LinkNames.next("webtransport"), onThrow)) { session.close() }
@@ -68,6 +68,7 @@ internal expect suspend fun openBrowserSession(
     url: String,
     options: WebTransportOptions,
     pooling: BrowserPooling,
+    config: TransportConfig,
 ): Outcome<WebTransportSession>
 
 /** A browser session as its owner holds it: ending it closes the `WebTransport`. A page has no way to ask for a drain first. */

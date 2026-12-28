@@ -1372,6 +1372,118 @@ abstract class <#A: com.ditchoom.io/SendStream, #B: com.ditchoom.io/ReceiveStrea
     final fun theOpenerOnlyWritesAndTheAccepterOnlyReads() // com.ditchoom.io.testkit.contract/UniStreamsContract.theOpenerOnlyWritesAndTheAccepterOnlyReads|theOpenerOnlyWritesAndTheAccepterOnlyReads(){}[0]
 }
 
+abstract class <#A: com.ditchoom.io/StreamCode, #B: com.ditchoom.io/BidiStream & com.ditchoom.io/ResettableSendStream<#A> & com.ditchoom.io/StoppableReceiveStream<#A>> com.ditchoom.io.testkit.contract/StreamsTransportContract { // com.ditchoom.io.testkit.contract/StreamsTransportContract|null[0]
+    constructor <init>(kotlin/Function1<com.ditchoom.buffer/BufferFactory, com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/StreamsTransportRig<#A, #B>>>) // com.ditchoom.io.testkit.contract/StreamsTransportContract.<init>|<init>(kotlin.Function1<com.ditchoom.buffer.BufferFactory,com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.StreamsTransportRig<1:0,1:1>>>){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aRunCancelledAsItFinishesGivesThePeerTheWholeOrAReset(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.aRunCancelledAsItFinishesGivesThePeerTheWholeOrAReset|aRunCancelledAsItFinishesGivesThePeerTheWholeOrAReset(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aRunCancelledWhileItOpensLeavesTheNextOneItsStream(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.aRunCancelledWhileItOpensLeavesTheNextOneItsStream|aRunCancelledWhileItOpensLeavesTheNextOneItsStream(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aRunCancelledWhileItReadsResetsItsStream(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.aRunCancelledWhileItReadsResetsItsStream|aRunCancelledWhileItReadsResetsItsStream(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aRunCancelledWhileItWritesResetsItsStream(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.aRunCancelledWhileItWritesResetsItsStream|aRunCancelledWhileItWritesResetsItsStream(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aSecondRunAfterTheFirstEndedGetsAStreamOfItsOwn(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.aSecondRunAfterTheFirstEndedGetsAStreamOfItsOwn|aSecondRunAfterTheFirstEndedGetsAStreamOfItsOwn(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aSessionClosedWhileItOpensEndsAtOnce(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.aSessionClosedWhileItOpensEndsAtOnce|aSessionClosedWhileItOpensEndsAtOnce(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aStopOfOursReachesThePeersWritesAndLeavesOurDirectionOpen(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.aStopOfOursReachesThePeersWritesAndLeavesOurDirectionOpen|aStopOfOursReachesThePeersWritesAndLeavesOurDirectionOpen(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aStopOfThePeerEndsTheRunWithItsCodeOnceWeWrite(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.aStopOfThePeerEndsTheRunWithItsCodeOnceWeWrite|aStopOfThePeerEndsTheRunWithItsCodeOnceWeWrite(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun anAbortEndsBothDirectionsAtThePeerWithTheMachinesCode(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.anAbortEndsBothDirectionsAtThePeerWithTheMachinesCode|anAbortEndsBothDirectionsAtThePeerWithTheMachinesCode(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun anAbortWithoutACodeIsTheCarriersCodeForNone(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.anAbortWithoutACodeIsTheCarriersCodeForNone|anAbortWithoutACodeIsTheCarriersCodeForNone(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun atThePeersLimitARunWaitsForTheStreamBeforeIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.atThePeersLimitARunWaitsForTheStreamBeforeIt|atThePeersLimitARunWaitsForTheStreamBeforeIt(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theConnectionsEndIsTheAnswerOfARunThatFinishedAndReads(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.theConnectionsEndIsTheAnswerOfARunThatFinishedAndReads|theConnectionsEndIsTheAnswerOfARunThatFinishedAndReads(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theConnectionsEndIsTheAnswerOfARunThatOpens(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.theConnectionsEndIsTheAnswerOfARunThatOpens|theConnectionsEndIsTheAnswerOfARunThatOpens(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theConnectionsEndIsTheAnswerOfARunThatReads(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.theConnectionsEndIsTheAnswerOfARunThatReads|theConnectionsEndIsTheAnswerOfARunThatReads(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theConnectionsEndIsTheAnswerOfARunThatWrites(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.theConnectionsEndIsTheAnswerOfARunThatWrites|theConnectionsEndIsTheAnswerOfARunThatWrites(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun thePeerFinishesFirstAndStillReadsWhatWeSay(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.thePeerFinishesFirstAndStillReadsWhatWeSay|thePeerFinishesFirstAndStillReadsWhatWeSay(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun thePeersResetEndsTheRunWithItsCode(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.thePeersResetEndsTheRunWithItsCode|thePeersResetEndsTheRunWithItsCode(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun weFinishFirstAndStillReadWhatThePeerSays(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StreamsTransportContract.weFinishFirstAndStillReadWhatThePeerSays|weFinishFirstAndStillReadWhatThePeerSays(){}[0]
+
+    // Targets: [linux]
+    final fun aRunCancelledAsItFinishesGivesThePeerTheWholeOrAReset() // com.ditchoom.io.testkit.contract/StreamsTransportContract.aRunCancelledAsItFinishesGivesThePeerTheWholeOrAReset|aRunCancelledAsItFinishesGivesThePeerTheWholeOrAReset(){}[0]
+
+    // Targets: [linux]
+    final fun aRunCancelledWhileItOpensLeavesTheNextOneItsStream() // com.ditchoom.io.testkit.contract/StreamsTransportContract.aRunCancelledWhileItOpensLeavesTheNextOneItsStream|aRunCancelledWhileItOpensLeavesTheNextOneItsStream(){}[0]
+
+    // Targets: [linux]
+    final fun aRunCancelledWhileItReadsResetsItsStream() // com.ditchoom.io.testkit.contract/StreamsTransportContract.aRunCancelledWhileItReadsResetsItsStream|aRunCancelledWhileItReadsResetsItsStream(){}[0]
+
+    // Targets: [linux]
+    final fun aRunCancelledWhileItWritesResetsItsStream() // com.ditchoom.io.testkit.contract/StreamsTransportContract.aRunCancelledWhileItWritesResetsItsStream|aRunCancelledWhileItWritesResetsItsStream(){}[0]
+
+    // Targets: [linux]
+    final fun aSecondRunAfterTheFirstEndedGetsAStreamOfItsOwn() // com.ditchoom.io.testkit.contract/StreamsTransportContract.aSecondRunAfterTheFirstEndedGetsAStreamOfItsOwn|aSecondRunAfterTheFirstEndedGetsAStreamOfItsOwn(){}[0]
+
+    // Targets: [linux]
+    final fun aSessionClosedWhileItOpensEndsAtOnce() // com.ditchoom.io.testkit.contract/StreamsTransportContract.aSessionClosedWhileItOpensEndsAtOnce|aSessionClosedWhileItOpensEndsAtOnce(){}[0]
+
+    // Targets: [linux]
+    final fun aStopOfOursReachesThePeersWritesAndLeavesOurDirectionOpen() // com.ditchoom.io.testkit.contract/StreamsTransportContract.aStopOfOursReachesThePeersWritesAndLeavesOurDirectionOpen|aStopOfOursReachesThePeersWritesAndLeavesOurDirectionOpen(){}[0]
+
+    // Targets: [linux]
+    final fun aStopOfThePeerEndsTheRunWithItsCodeOnceWeWrite() // com.ditchoom.io.testkit.contract/StreamsTransportContract.aStopOfThePeerEndsTheRunWithItsCodeOnceWeWrite|aStopOfThePeerEndsTheRunWithItsCodeOnceWeWrite(){}[0]
+
+    // Targets: [linux]
+    final fun anAbortEndsBothDirectionsAtThePeerWithTheMachinesCode() // com.ditchoom.io.testkit.contract/StreamsTransportContract.anAbortEndsBothDirectionsAtThePeerWithTheMachinesCode|anAbortEndsBothDirectionsAtThePeerWithTheMachinesCode(){}[0]
+
+    // Targets: [linux]
+    final fun anAbortWithoutACodeIsTheCarriersCodeForNone() // com.ditchoom.io.testkit.contract/StreamsTransportContract.anAbortWithoutACodeIsTheCarriersCodeForNone|anAbortWithoutACodeIsTheCarriersCodeForNone(){}[0]
+
+    // Targets: [linux]
+    final fun atThePeersLimitARunWaitsForTheStreamBeforeIt() // com.ditchoom.io.testkit.contract/StreamsTransportContract.atThePeersLimitARunWaitsForTheStreamBeforeIt|atThePeersLimitARunWaitsForTheStreamBeforeIt(){}[0]
+
+    // Targets: [linux]
+    final fun theConnectionsEndIsTheAnswerOfARunThatFinishedAndReads() // com.ditchoom.io.testkit.contract/StreamsTransportContract.theConnectionsEndIsTheAnswerOfARunThatFinishedAndReads|theConnectionsEndIsTheAnswerOfARunThatFinishedAndReads(){}[0]
+
+    // Targets: [linux]
+    final fun theConnectionsEndIsTheAnswerOfARunThatOpens() // com.ditchoom.io.testkit.contract/StreamsTransportContract.theConnectionsEndIsTheAnswerOfARunThatOpens|theConnectionsEndIsTheAnswerOfARunThatOpens(){}[0]
+
+    // Targets: [linux]
+    final fun theConnectionsEndIsTheAnswerOfARunThatReads() // com.ditchoom.io.testkit.contract/StreamsTransportContract.theConnectionsEndIsTheAnswerOfARunThatReads|theConnectionsEndIsTheAnswerOfARunThatReads(){}[0]
+
+    // Targets: [linux]
+    final fun theConnectionsEndIsTheAnswerOfARunThatWrites() // com.ditchoom.io.testkit.contract/StreamsTransportContract.theConnectionsEndIsTheAnswerOfARunThatWrites|theConnectionsEndIsTheAnswerOfARunThatWrites(){}[0]
+
+    // Targets: [linux]
+    final fun thePeerFinishesFirstAndStillReadsWhatWeSay() // com.ditchoom.io.testkit.contract/StreamsTransportContract.thePeerFinishesFirstAndStillReadsWhatWeSay|thePeerFinishesFirstAndStillReadsWhatWeSay(){}[0]
+
+    // Targets: [linux]
+    final fun thePeersResetEndsTheRunWithItsCode() // com.ditchoom.io.testkit.contract/StreamsTransportContract.thePeersResetEndsTheRunWithItsCode|thePeersResetEndsTheRunWithItsCode(){}[0]
+
+    // Targets: [linux]
+    final fun weFinishFirstAndStillReadWhatThePeerSays() // com.ditchoom.io.testkit.contract/StreamsTransportContract.weFinishFirstAndStillReadWhatThePeerSays|weFinishFirstAndStillReadWhatThePeerSays(){}[0]
+}
+
 abstract class <#A: com.ditchoom.io/StreamCode, #B: com.ditchoom.io/BidiStream & com.ditchoom.io/ResettableSendStream<#A>> com.ditchoom.io.testkit.contract/ResettableSendStreamContract { // com.ditchoom.io.testkit.contract/ResettableSendStreamContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/ResettablePair<#A, #B>>) // com.ditchoom.io.testkit.contract/ResettableSendStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.ResettablePair<1:0,1:1>>){}[0]
 
@@ -2375,6 +2487,19 @@ final class <#A: com.ditchoom.io/SendStream, #B: com.ditchoom.io/ReceiveStream> 
         final fun <get-local>(): com.ditchoom.io/UniStreams<#A, #B> // com.ditchoom.io.testkit.contract/UniConnection.local.<get-local>|<get-local>(){}[0]
     final val remote // com.ditchoom.io.testkit.contract/UniConnection.remote|{}remote[0]
         final fun <get-remote>(): com.ditchoom.io/UniStreams<#A, #B> // com.ditchoom.io.testkit.contract/UniConnection.remote.<get-remote>|<get-remote>(){}[0]
+}
+
+final class <#A: com.ditchoom.io/StreamCode, #B: com.ditchoom.io/BidiStream & com.ditchoom.io/ResettableSendStream<#A> & com.ditchoom.io/StoppableReceiveStream<#A>> com.ditchoom.io.testkit.contract/StreamsTransportRig { // com.ditchoom.io.testkit.contract/StreamsTransportRig|null[0]
+    constructor <init>(com.ditchoom.sansio/Transport, com.ditchoom.io/BidiStreams<#B>, kotlin/Function1<kotlin/Long, #A>, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.io.testkit.contract/StreamsTransportRig.<init>|<init>(com.ditchoom.sansio.Transport;com.ditchoom.io.BidiStreams<1:1>;kotlin.Function1<kotlin.Long,1:0>;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+
+    final val code // com.ditchoom.io.testkit.contract/StreamsTransportRig.code|{}code[0]
+        final fun <get-code>(): kotlin/Function1<kotlin/Long, #A> // com.ditchoom.io.testkit.contract/StreamsTransportRig.code.<get-code>|<get-code>(){}[0]
+    final val peer // com.ditchoom.io.testkit.contract/StreamsTransportRig.peer|{}peer[0]
+        final fun <get-peer>(): com.ditchoom.io/BidiStreams<#B> // com.ditchoom.io.testkit.contract/StreamsTransportRig.peer.<get-peer>|<get-peer>(){}[0]
+    final val peerCloses // com.ditchoom.io.testkit.contract/StreamsTransportRig.peerCloses|{}peerCloses[0]
+        final fun <get-peerCloses>(): kotlin.coroutines/SuspendFunction0<kotlin/Unit> // com.ditchoom.io.testkit.contract/StreamsTransportRig.peerCloses.<get-peerCloses>|<get-peerCloses>(){}[0]
+    final val transport // com.ditchoom.io.testkit.contract/StreamsTransportRig.transport|{}transport[0]
+        final fun <get-transport>(): com.ditchoom.sansio/Transport // com.ditchoom.io.testkit.contract/StreamsTransportRig.transport.<get-transport>|<get-transport>(){}[0]
 }
 
 final class <#A: com.ditchoom.io/StreamCode, #B: com.ditchoom.io/BidiStream & com.ditchoom.io/ResettableSendStream<#A>> com.ditchoom.io.testkit.contract/ResettablePair { // com.ditchoom.io.testkit.contract/ResettablePair|null[0]

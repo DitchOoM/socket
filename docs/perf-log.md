@@ -4028,3 +4028,25 @@ Every wait of a receiver cost an `EPOLL_CTL_ADD` and a `DEL`. The socket is now 
 | TCP bulk in 64 KiB writes, MiB/s | 2346 (2316 to 2371) | 2339 (2055 to 2363) | 1.00 | 2125 | 2190 |
 
 The IPv4 echo gained nothing. The TCP rows carry the turn before every 64th call, which is the one object more a round trip.
+
+## 2026-12-28: one machine decides about a client's paths
+
+Old = 527e08b927, new = cefeda1345. Mac, JDK 25, the machine busy with other builds.
+
+| QUIC echo 64 B on one connection, 36 pairs, half of them with the sides swapped | old | new | ratio of a pair, median (middle half) |
+|---|---:|---:|---:|
+| mean, us | 107.6 | 124.0 | 1.01 (0.82 to 1.16) |
+| median, us | 92.9 | 103.4 | 1.00 (0.87 to 1.22) |
+| CPU per echo | | | 1.01 |
+| allocated per echo, B | 691 | 691 | 1.00 |
+
+The spread is about 15 %: a difference of a few percent would not be seen here. A first run of 9 pairs, always the old one first, read 1.08 (0.66 to 1.50).
+
+| Kept by a client that moved four times, its server side included (200 clients, runs in turn) | old | new |
+|---|---:|---:|
+| live heap, B | 77,322 to 77,503 | 77,480 to 77,885 |
+| native, B | 245,465 to 249,784 | 243,338 to 246,951 |
+| sockets | 2 | 2 |
+| native per further move, 1,600 moves on 8 clients, B | 180 and 449 | 179 and 475 |
+
+About 100 B more heap a client are ends of paths (`PathEnd`). A further move leaves no object of ours behind on either side.

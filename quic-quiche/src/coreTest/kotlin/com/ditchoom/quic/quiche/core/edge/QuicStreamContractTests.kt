@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.BidiStreamContract
 import com.ditchoom.io.testkit.contract.BidiStreamsContract
@@ -9,8 +12,11 @@ import com.ditchoom.io.testkit.contract.EarlyBidiStreamsContract
 import com.ditchoom.io.testkit.contract.EarlyUniStreamsContract
 import com.ditchoom.io.testkit.contract.ResettableSendStreamContract
 import com.ditchoom.io.testkit.contract.StoppableReceiveStreamContract
+import com.ditchoom.io.testkit.contract.StreamsTransportContract
+import com.ditchoom.io.testkit.contract.StreamsTransportRig
 import com.ditchoom.io.testkit.contract.UniStreamsContract
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
@@ -104,3 +110,35 @@ class QuicheBufferKindsContractTests :
             override suspend fun dispose() = rig.close()
         }
     })
+
+/** A transport over QUIC's streams, on the link the connection makes of its own ([com.ditchoom.quic.QuicLinkedStream]). */
+class QuicheStreamsTransportContractTests :
+    StreamsTransportContract<QuicAppErrorCode, QuicStream>({ transportRigs(it) { connection -> connection } })
+
+/** The same over the calls of a stream, as on a connection that makes no link of its own: the one link every other carrier has. */
+class QuicheStreamsTransportOverCallsContractTests :
+    StreamsTransportContract<QuicAppErrorCode, QuicStream>({ transportRigs(it, ::CallsOnly) })
+
+private fun transportRigs(
+    memory: BufferFactory,
+    through: (QuicConnection) -> QuicConnection,
+): ContractFactory<StreamsTransportRig<QuicAppErrorCode, QuicStream>> {
+    val config = TransportConfig.Default.withBufferFactory(memory)
+    val rig = QuicStreamContractRig({ config.quicBufferFactory() }, { config })
+    return object : ContractFactory<StreamsTransportRig<QuicAppErrorCode, QuicStream>> {
+        override suspend fun create() = rig.streamsTransport(through)
+
+        override suspend fun dispose() = rig.close()
+    }
+}
+
+/** [inner], whose streams make no link of their own. */
+private class CallsOnly(
+    private val inner: QuicConnection,
+) : QuicConnection by inner {
+    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
+        when (val opened = inner.open(wait)) {
+            is StreamOpen.Opened -> StreamOpen.Opened(object : QuicStream by opened.stream {})
+            is StreamOpen.NotOpened -> opened
+        }
+}

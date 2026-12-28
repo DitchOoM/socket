@@ -1,3 +1,5 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.ByteCount
@@ -21,9 +23,11 @@ import com.ditchoom.http.h3.ValueSend
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.End
@@ -40,7 +44,9 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.WaitEnd
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.testshared.FixtureBuffers
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportReceiveStream
 import com.ditchoom.webtransport.WebTransportSendStream
@@ -72,7 +78,11 @@ class WebTransportSessionStreamsTests {
     private val code0x1e7 = WebTransportWire.toHttp3ErrorCode(0x1e7)
     private val peerEnd = PeerClosedClean
 
-    private fun core(id: Long = 0): WebTransportSessionCore = (testSessions().admit(QuicStreamId(id)) as SessionAdmit.Admitted).session
+    private fun core(sessions: WebTransportSessions = testSessions()): WebTransportSessionCore =
+        (sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
+
+    private fun TestScope.onVirtualTime() =
+        testSessions(config = TransportConfig.Default.leaked().withClocks(testScheduler.virtualClocks()))
 
     /** A session that opened one unidirectional stream over [quic]. */
     private suspend fun TestScope.uniOver(quic: QuicSendStream): Pair<OpenSession, SessionSendStream> {
@@ -526,6 +536,40 @@ class WebTransportSessionStreamsTests {
             val send = FakeSend(3, ConnectStreamPeer()).apply { refuseWith = Gone.PeerStopped(QuicAppErrorCode(gone)) }
             assertTells(End.PeerReset(WebTransportStreamCode.SessionGone.end), sendOf(session.core, send).write(buffer(1)).failure())
             assertEquals(0, session.core.streams.liveCount, "an over direction leaves the session")
+            session.connect.fin()
+        }
+
+    /** A session's end stops its streams, and the stop may be here before the end is: a write and a finish it met wait for that end, as a read does. */
+    @Test
+    fun aSendStoppedWithItsSessionAnswersTheSessionsEndOnceItIsHere() =
+        recordedTest {
+            val session = open(core(onVirtualTime()))
+            session.control.await()
+            val stopped = Gone.PeerStopped(QuicAppErrorCode(gone))
+            val written = sendOf(session.core, FakeSend(3, ConnectStreamPeer()).apply { refuseWith = stopped })
+            val finished = sendOf(session.core, FakeSend(7, ConnectStreamPeer()).apply { finishRefusal = stopped })
+            finished.takes(1)
+            val write = async { written.write(buffer(1)).failure() }
+            val finish = async { finished.closeWrite().failure() }
+            runCurrent()
+            session.connect.fin()
+            assertTells(peerEnd.end, write.await())
+            assertTells(peerEnd.end, finish.await())
+            assertTells(peerEnd.end, written.write(buffer(1)).failure())
+        }
+
+    /** The session's end never comes: the wait is the write's own, and what is known is answered. */
+    @Test
+    fun aWriteStoppedWithItsSessionWaitsForTheEndNoLongerThanItsDeadline() =
+        recordedTest {
+            val session = open(core(onVirtualTime()))
+            session.control.await()
+            val send =
+                sendOf(session.core, FakeSend(3, ConnectStreamPeer()).apply { refuseWith = Gone.PeerStopped(QuicAppErrorCode(gone)) })
+            val began = testScheduler.currentTime
+            val end = send.write(buffer(1), Deadline.Within(5.seconds)).failure()
+            assertTells(End.PeerReset(WebTransportStreamCode.SessionGone.end), end)
+            assertEquals(5_000, testScheduler.currentTime - began)
             session.connect.fin()
         }
 

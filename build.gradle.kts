@@ -1634,7 +1634,7 @@ project(":sans-io") {
     }
 }
 
-// :file gets the same isolated task, for the streams over one open file (OpenStreams): plain Kotlin state, no file.
+// :file gets the same isolated task, for the streams over one open file (OpenStreams) and the uses of its descriptor (Uses): plain Kotlin state, no file.
 project(":file") {
     tasks.register<Test>("lincheckTest") {
         description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"

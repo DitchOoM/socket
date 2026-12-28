@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.IpAddress
@@ -16,6 +18,7 @@ import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.PairClose
 import com.ditchoom.io.testkit.contract.ResettablePair
 import com.ditchoom.io.testkit.contract.StoppablePair
+import com.ditchoom.io.testkit.contract.StreamsTransportRig
 import com.ditchoom.io.testkit.contract.UniConnection
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
@@ -31,6 +34,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.candidatesDial
@@ -50,6 +54,8 @@ import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.streamTransport
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.LinkNames
@@ -248,6 +254,21 @@ internal class QuicStreamContractRig(
 
     suspend fun stoppablePair(): StoppablePair<QuicAppErrorCode, QuicStream> =
         streamPair().let { (left, right) -> StoppablePair(left, right, ::QuicAppErrorCode) }
+
+    // ---- a transport over the streams of one connection ----------------------------------------------------------
+
+    /** The client's transport, over the client as [through] makes it, on a server that allows one stream at a time. */
+    suspend fun streamsTransport(through: (QuicConnection) -> QuicConnection = { it }): StreamsTransportRig<QuicAppErrorCode, QuicStream> =
+        withContext(Dispatchers.Default) {
+            val oneAtATime =
+                com.ditchoom.quic.IncomingStreams
+                    .Accept(bidirectional = QuicStreamLimit(1u))
+            val both = connected(options, options.withIncomingStreams(oneAtATime))
+            closing += { both.server.close(Shutdown.Graceful()) }
+            StreamsTransportRig(through(both.client).streamTransport(), both.server, ::QuicAppErrorCode) {
+                both.server.close(Shutdown.Immediate)
+            }
+        }
 
     // ---- one pair of connections, datagrams negotiated -------------------------------------------------------
 

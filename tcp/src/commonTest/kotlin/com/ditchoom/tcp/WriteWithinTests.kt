@@ -42,7 +42,7 @@ private fun bytes(text: String): ReadBuffer =
 private class Sink(
     var mode: Mode,
 ) : GatherSink {
-    enum class Mode { Takes, Fails, Holds }
+    enum class Mode { Takes, Fails, Holds, TakesPartThenHolds }
 
     lateinit var writer: PackingWriter
 
@@ -68,6 +68,11 @@ private class Sink(
         when (mode) {
             Mode.Takes -> if (writer.advance(total)) gather(writer.stagedFirst, writer.stagedCount)
             Mode.Fails -> writer.gatherFailed(TransportException(ClosedFault.Closed))
+            Mode.TakesPartThenHolds -> {
+                // The link takes one byte, as a socket that took part of a write does, and then holds the rest.
+                mode = Mode.Holds
+                if (writer.advance(1)) gather(writer.stagedFirst, writer.stagedCount)
+            }
             Mode.Holds -> {
                 heldBytes = total
                 writer.gatherCopied()
@@ -189,5 +194,63 @@ class WriteWithinTests {
                 async(start = CoroutineStart.UNDISPATCHED) { writer.writeGroupWithin(listOf(bytes("ef"), bytes("g")), 5.seconds, bell) }
             assertTrue(next.isCompleted, "the link was not free")
             assertEquals(3, next.await())
+        }
+
+    // ── the bound passes: what of the write had left decides whether the link goes on ──────────────────────────────
+
+    /** The rule: nothing of the write left (it waited behind another and was never given to the link), so the link goes on and the next write is taken. */
+    @Test
+    fun aBoundThatPassesWithNothingOfTheWriteTakenLetsTheLinkGoOnAndTheNextWriteWorks() =
+        runTest {
+            sink.mode = Sink.Mode.Holds
+            val first = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("ab"), Duration.INFINITE, HandClock()) }
+            yield()
+            val clock = HandClock()
+            val second = async { writer.writeWithin(bytes("cd"), 50.milliseconds, clock) }
+            assertEquals(Nanos(50_000_000), clock.sleeps.receive())
+            repeat(4) { yield() }
+            clock.advance(50.milliseconds)
+            assertEquals(WRITE_EXPIRED_UNSENT, second.await())
+            sink.mode = Sink.Mode.Takes
+            sink.finishHeld()
+            assertEquals(2, first.await())
+            val next = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("efg"), 5.seconds, HandClock()) }
+            assertTrue(next.isCompleted, "the link was not free")
+            assertEquals(3, next.await())
+        }
+
+    /** The rule: a part left, so the bound ends the link ([WRITE_EXPIRED]: the caller closes it, and its next write finds it closed). */
+    @Test
+    fun aBoundThatPassesWithAPartOfTheWriteTakenEndsTheLink() =
+        runTest {
+            sink.mode = Sink.Mode.TakesPartThenHolds
+            val clock = HandClock()
+            val write = async { writer.writeWithin(bytes("abcd"), 50.milliseconds, clock) }
+            assertEquals(Nanos(50_000_000), clock.sleeps.receive())
+            sink.held.await()
+            clock.advance(50.milliseconds)
+            assertEquals(WRITE_EXPIRED, write.await())
+        }
+
+    /**
+     * CI run 52250186102 (Windows): the system took all of a write but its last bytes at once, and those left in the instant the bound
+     * passed. The write was written whole when its caller left, the caller's resumption not yet run: the answer is the one for a part
+     * out, never "none of it left" (the link would stay open under a Timeout that claimed nothing was sent).
+     */
+    @Test
+    fun aWriteThatEndsWholeAsItsBoundPassesEndsTheLinkLikeAnyWriteWithBytesOut() =
+        runTest {
+            val resumptions = mutableListOf<() -> Unit>()
+            val sink = Sink(Sink.Mode.Holds)
+            val clock = HandClock()
+            val writer = PackingWriter(sink) { c, r -> resumptions += { c.resumeWith(r) } }.also { sink.writer = it }
+            val write = async { writer.writeWithin(bytes("abcd"), 5.seconds, clock) }
+            assertEquals(Nanos(5_000_000_000), clock.sleeps.receive())
+            sink.held.await()
+            // The link finishes the write; its caller's resumption waits (it is never run); the bound passes first.
+            sink.finishHeld()
+            clock.advance(5.seconds)
+            assertEquals(WRITE_EXPIRED, write.await())
+            assertEquals(1, resumptions.size, "the caller's resumption was held back, as the case needs")
         }
 }

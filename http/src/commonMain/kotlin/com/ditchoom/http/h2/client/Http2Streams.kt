@@ -388,8 +388,9 @@ internal class StreamLane(
         }
         freeBuilt()
         responseEnded()
-        trailersTaken.complete(Outcome.failed(end))
-        // A response that ended whole leaves our direction open (the upload may go on); any other end ends it, then what was held goes.
+        // A response that ended whole leaves our direction open (the upload may go on, and its trailers with it); any other end ends it, then
+        // what was held goes.
+        if (end !== End.PeerFinished) trailersTaken.complete(Outcome.failed(end))
         pipe.readsEnded(end)
         if (end !== End.PeerFinished) dropHeld()
     }
