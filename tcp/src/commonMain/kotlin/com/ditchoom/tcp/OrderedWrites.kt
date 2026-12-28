@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.Portion
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteRoute
@@ -18,7 +19,16 @@ class OrderedWrites(
     private val gather: suspend (List<ReadBuffer>, Duration) -> Unit,
     /** The link's packing writer when it is open and can take bytes at once; null otherwise. Used for the runs of codec writes only: a plain send is unchanged. */
     private val packer: (() -> PackingWriter?)? = null,
+    private val sealing: PortionSealing = PortionSealing.Never,
 ) : WriteRoute {
+    /** A link that seals records reads its bytes in steps of its own; nothing for one that packs. */
+    override suspend fun writePortion(portion: Portion) {
+        val seals = sealing
+        if (seals is PortionSealing.By && seals.write(portion)) return
+        // None for a link that is not open, which its own write says.
+        packer?.invoke()?.let { return it.writePortion(portion) } ?: super.writePortion(portion)
+    }
+
     override fun nowRuns(buffers: List<ReadBuffer>): Any {
         val writer = packer?.invoke() ?: return NotNow
         return if (buffers.size == 1) writer.writeNow(buffers[0]) else writer.writeGroupNow(buffers)
@@ -35,6 +45,17 @@ class OrderedWrites(
     ) {
         writeInOrder(bytes, deadline) { write.invoke(bytes, deadline) }
     }
+}
+
+/** How a link that seals its bytes writes a [Portion]: a step of the portion's for each read of its memory. */
+@InternalSocketApi
+sealed interface PortionSealing {
+    data object Never : PortionSealing
+
+    /** [write] writes all of a portion, or takes none of it and answers false: it is not sealing now. */
+    class By(
+        val write: suspend (Portion) -> Boolean,
+    ) : PortionSealing
 }
 
 /** What [OrderedWrites.write] does, for a link that is its own route and keeps no object for it: [bytes] whole, by [write]. */

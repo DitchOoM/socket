@@ -36,6 +36,9 @@ import com.ditchoom.transport.InternalSocketApi
  * - **The code of some resets.** Where the browser reports a reset without its code, the link ends `End.PeerReset(EndCode.None)`: no code is
  *   made up, and `EndCode.None` is not a peer's code 0.
  * - **Why a session was lost.** It ends `End.Lost(LossKind.Other)`; only a close carries the peer's code and reason.
+ *
+ * A write that lends the machine its caller's buffer (an HTTP/2 answer over this transport) and then gives up comes back once the peer took
+ * what was on its way, or the session ended: the stream reads that buffer until then.
  */
 @ExperimentalSansIoApi
 @ExperimentalIoApi

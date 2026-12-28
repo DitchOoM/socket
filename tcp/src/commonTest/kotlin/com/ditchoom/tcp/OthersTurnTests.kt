@@ -12,6 +12,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -113,7 +114,7 @@ class OthersTurnTests {
                 message.writeByte(7)
                 var writes = 0
                 val writer =
-                    launch(oneThread) {
+                    launch(oneThread, start = CoroutineStart.LAZY) {
                         // 1000 bytes: no socket is ever full of them, and nobody reads.
                         while (writes < WRITES) {
                             message.resetForRead()
@@ -121,7 +122,9 @@ class OthersTurnTests {
                             writes++
                         }
                     }
+                // Started from the thread it is to share, by the one who waits for it: it cannot be done before that one is in the queue.
                 launch(oneThread) {
+                    writer.start()
                     while (writes == 0) yield()
                     writer.cancelAndJoin()
                 }.join()

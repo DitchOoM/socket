@@ -11,6 +11,10 @@ import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
@@ -169,6 +173,58 @@ class WatchesTheStateModel : NowWriteCancelModel() {
     override fun stranded() = watched.get()?.isCompleted != true
 }
 
+/**
+ * As [NowWriteCancelChecked], with a caller that waits on and wants its memory back ([PackingWriter.goOnFromCopy]): told once the gather
+ * is read from a copy, or over. The kernel's end is of a gather that wrote nothing, so the write goes on.
+ */
+class NowWriteLetsGoChecked : NowWriteCancelModel() {
+    private val sink =
+        object : GatherSink {
+            override fun gather(
+                first: PendingWrite,
+                count: Int,
+            ) = Unit
+
+            override fun takenCancelled() = Unit
+
+            // Nobody drives a gather that is parked in this model: the one end below is what settles it.
+            override fun abandoned(expired: Boolean) = Unit
+
+            override val cancelledCaller get() = CancelledCaller.WaitsForTheGather
+        }
+    private val writer = PackingWriter(sink) { cont, result -> cont.resumeWith(result) }
+    private val now =
+        writer.writeNow(
+            BufferFactory.managed().allocate(1.bytes).also {
+                it.writeByte(1)
+                it.resetForRead()
+            },
+        ) as NowWrite
+    private val asked = AtomicBoolean()
+    private val told = AtomicBoolean()
+
+    override fun leave() {
+        val ask: suspend () -> Unit = { now.letGo() }
+        asked.set(true)
+        ask.startCoroutine(
+            object : Continuation<Unit> {
+                override val context: CoroutineContext get() = EmptyCoroutineContext
+
+                override fun resumeWith(result: Result<Unit>) {
+                    result.getOrThrow()
+                    told.set(true)
+                    callerReturned()
+                }
+            },
+        )
+    }
+
+    override fun end() = writer.gatherDone(0)
+
+    /** One that asked after the gather came back waits for the next look of its owner, which the sink's wake makes. */
+    override fun stranded() = asked.get() && !told.get() && !writer.abandonedPending
+}
+
 private fun cancelOptions(): ModelCheckingOptions =
     ModelCheckingOptions()
         .iterations(0)
@@ -184,6 +240,11 @@ class NowWriteCancelLincheckTest {
     @Test
     fun aCancelledCallerLeavesOnlyOnceTheKernelIsDoneAndIsAlwaysTold() {
         cancelOptions().check(NowWriteCancelChecked::class.java)
+    }
+
+    @Test
+    fun aCallerThatWantsItsMemoryBackGetsItOnceTheGatherIsDoneWithIt() {
+        cancelOptions().check(NowWriteLetsGoChecked::class.java)
     }
 
     @Test

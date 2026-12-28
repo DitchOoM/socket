@@ -9,6 +9,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.LetGo
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.Portion
@@ -323,6 +324,12 @@ internal class ByteStreamLink(
             counts.sent(size)
             to.written()
         }, { why -> to.ended(why.asEnd()) })
+    }
+
+    /** Every engine goes on from a copy: its own, or one made between two of its reads of the memory. */
+    override suspend fun letGo(portion: Portion): LetGo {
+        stream.scopedSends.letGo(portion)
+        return LetGo.Now
     }
 
     /**

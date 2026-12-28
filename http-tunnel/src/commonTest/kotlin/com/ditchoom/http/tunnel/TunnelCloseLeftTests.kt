@@ -9,6 +9,7 @@
 
 package com.ditchoom.http.tunnel
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.tunnel.testkit.ClientReset
 import com.ditchoom.http.tunnel.testkit.Http2Peer
 import com.ditchoom.http.tunnel.testkit.Http2TunnelRigs
@@ -69,6 +70,8 @@ class TunnelCloseLeftTests {
             said += "aborted"
             pipe.readsEnded(End.WeReset(com.ditchoom.outcome.EndCode.None))
         }
+
+        override fun letGo(lent: ReadBuffer) = Unit
     }
 
     @Test

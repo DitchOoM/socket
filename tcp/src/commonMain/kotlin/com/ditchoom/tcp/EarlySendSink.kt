@@ -112,7 +112,7 @@ internal open class EarlySendSink(
 
     /** Records that the link was ended on purpose, before the platform's own failure for it: the writers it fails see [cause], not the platform's. */
     fun end(cause: Throwable) {
-        failed.compareAndSet(null, cause)
+        failed.compareAndSet(null, cause).let { }
     }
 
     /** What an earlier send failed with, if one did: the next read or write answers it. */
@@ -214,19 +214,19 @@ internal open class EarlySendSink(
                 if (i + 1 < n) w = w.nextInBatch!!
             }
             val early = isEarly(total)
-            outstanding.incrementAndFetch()
+            outstanding.incrementAndFetch().let { }
             val seq = started.incrementAndFetch()
             sizes.storeAt((seq and SLOT_MASK).toInt(), total)
-            held.addAndFetch(total)
+            held.addAndFetch(total).let { }
             if (!early) {
                 lateBytes = total
                 lateSeq.store(seq)
             }
             if (!platform.send(from, n, total)) {
                 // No completion will come for it: its number goes back, and it is not the late gather.
-                outstanding.decrementAndFetch()
-                held.addAndFetch(-total)
-                started.decrementAndFetch()
+                outstanding.decrementAndFetch().let { }
+                held.addAndFetch(-total).let { }
+                started.decrementAndFetch().let { }
                 lateSeq.store(0L)
                 val why = TransportException(IoFault.SendAllocationFailed(total.bytes))
                 starts.store(Starts.Refused(why))
@@ -256,8 +256,8 @@ internal open class EarlySendSink(
     /** The platform answered the oldest send: [cause] when it failed. From any thread. */
     fun completed(cause: Throwable?) {
         val number = completions.incrementAndFetch()
-        held.addAndFetch(-sizes.loadAt((number and SLOT_MASK).toInt()))
-        outstanding.decrementAndFetch()
+        held.addAndFetch(-sizes.loadAt((number and SLOT_MASK).toInt())).let { }
+        outstanding.decrementAndFetch().let { }
         // Before a close is told that all is answered: it asks this whether all of it is out.
         val firstFailure = cause != null && failed.compareAndSet(null, cause)
         // Read again, not taken from the decrement: a send may have started since, and then its completion is the one that ends the wait.

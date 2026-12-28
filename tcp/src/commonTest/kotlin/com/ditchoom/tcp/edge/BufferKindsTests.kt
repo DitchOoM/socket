@@ -6,13 +6,12 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.BufferKindsContract
 import com.ditchoom.io.testkit.contract.ContractFactory
-import com.ditchoom.io.testkit.contract.PairClose
 import com.ditchoom.io.testkit.contract.map
 import com.ditchoom.tcp.LoopbackPairs
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.testkit.contract.TcpPair
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bind
 import com.ditchoom.testkit.net.connect
@@ -33,15 +32,15 @@ class TcpBufferKindsTests :
     BufferKindsContract({ LoopbackPairs(tls = false, TransportConfig.Default.withBufferFactory(it)).map { pair -> pair.bidi() } })
 
 /** The fake network's connections are the library's own over a link in memory: held to the same. */
-class FakeNetworkBufferKindsTests : BufferKindsContract(::FakePairs)
+class FakeNetworkBufferKindsTests : BufferKindsContract({ FakePairs(it).map { pair -> pair.bidi() } })
 
 /** Two connected ends on a [FakeNetwork], which runs on the scheduler of the test that asks. */
-private class FakePairs(
+internal class FakePairs(
     private val memory: BufferFactory,
-) : ContractFactory<BidiPair> {
+) : ContractFactory<TcpPair> {
     private val made = ArrayList<TcpConnection>()
 
-    override suspend fun create(): BidiPair {
+    override suspend fun create(): TcpPair {
         val scheduler = checkNotNull(currentCoroutineContext()[TestCoroutineScheduler]) { "not in a test" }
         return withContext(StandardTestDispatcher(scheduler)) {
             val net = FakeNetwork(TestScope(scheduler))
@@ -60,7 +59,7 @@ private class FakePairs(
             val client = net.connect(Dial("server.test", 7000), config).fold({ it }, { error("not connected: $it") })
             val server = arrivals.receive()
             made += listOf(client, server)
-            BidiPair(client, server, PairClose({ client.close() }, { client.abort() }))
+            TcpPair(client, server)
         }
     }
 

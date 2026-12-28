@@ -2,14 +2,19 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.CancelledCaller
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.GatherStart
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
+import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.LoopClock
+import com.ditchoom.io.loop.LoopStopped
+import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.transport.TransportException
 import kotlin.concurrent.Volatile
@@ -43,11 +48,13 @@ internal class SeatGathers(
     private val limit: UnsentLimit = UnsentLimit.PlatformKept(NoLimitReason.UnsupportedHost("unspecified")),
     /** Told of every write call and how it returned: a write may be the one call the socket tells how the connection ended. */
     private val ends: StreamEnds = StreamEnds(),
+    /** Where the copy lives that a write goes on from once its caller has its memory back: the connection's injected factory. */
+    override val copies: BufferFactory = BufferFactory.managed(),
 ) : GatherSink {
     private val cost: SendCost = coalescing.gauge(clock, start)
 
     /** Whether the kernel's unsent bytes are limited here: a connection the platform keeps reads no clock to wait. */
-    private val limited = limit !is UnsentLimit.PlatformKept
+    private val limited get() = limit !is UnsentLimit.PlatformKept
 
     lateinit var writer: PackingWriter
 
@@ -267,4 +274,13 @@ internal interface WriteInterest {
 
     /** Any thread: close the channel now. */
     fun closeLink()
+}
+
+/** One look, on the loop, at the writes whose callers want out ([SeatGathers.sweep]). */
+internal class SweepTask(
+    private val gathers: SeatGathers,
+) : LoopTask() {
+    override fun run(loop: ChannelLoop) = gathers.sweep()
+
+    override fun gone(end: LoopStopped) = Unit
 }

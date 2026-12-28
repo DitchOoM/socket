@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class, InternalSocketApi::class, EngineApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
@@ -8,25 +8,35 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.Begins
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.Portion
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.after
 import com.ditchoom.tcp.FeedPort
 import com.ditchoom.tcp.FrameFeed
 import com.ditchoom.tcp.ReadBufferSource
+import com.ditchoom.tcp.RepliesOut
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpReceiving
+import com.ditchoom.tcp.WithinDeadline
+import com.ditchoom.tcp.awaitWithin
+import com.ditchoom.tcp.withinDeadline
 import com.ditchoom.tcp.writeGroupWithin
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -52,13 +62,29 @@ internal fun SeatedLink.takesAllInPlace(buffers: List<ReadBuffer>): Boolean {
     return true
 }
 
+/**
+ * [takesAllInPlace] for the segments of [portion], looked at in a step of it: between two steps they may be swapped for a copy. False when
+ * they are being swapped this moment; the route for memory that is not taken in place writes a copy, which is right for them too.
+ */
+internal fun SeatedLink.takesAllInPlace(portion: Portion): Boolean {
+    if (!portion.beginNow()) return false
+    try {
+        return takesAllInPlace(portion.segments)
+    } finally {
+        portion.rest()
+    }
+}
+
 /** The buffers the channel is given for [buffers]; [buffers] itself when they already are. */
 internal fun unwrappedAll(buffers: List<ReadBuffer>): List<ReadBuffer> {
     for (i in 0 until buffers.size) if (buffers[i].unwrapFully() !== buffers[i]) return buffers.map { it.unwrapFully() }
     return buffers
 }
 
-/** The feed's side on the loop: a pass's replies leave in one write at the end of the pass, with no hop. */
+/**
+ * The feed's side on the loop: a pass's replies leave in one write at the end of the pass, with no hop. What the socket does not take at
+ * once waits as long as the connection's [writePolicy][TcpConnection.writePolicy] says, as any other write of it; a deadline is armed only then.
+ */
 internal class SeatFeedPort<L>(
     private val link: L,
 ) : FeedPort where L : TcpConnection, L : SeatedLink {
@@ -74,64 +100,117 @@ internal class SeatFeedPort<L>(
 
     override fun sendNow(
         bytes: PlatformBuffer,
-        done: Runnable,
+        out: RepliesOut,
     ): Boolean {
-        if (!link.takesInPlace(bytes) || !link.isOpen) {
-            done.run()
-            return true
-        }
+        if (!link.isOpen) return true
+        if (!link.takesInPlace(bytes)) return sendFromAWorker(out) { link.write(bytes) }
         val direct = bytes.unwrapFully()
-        when (val now = seat.writer.writeNow(direct)) {
-            Unit -> return true
+        return when (val now = seat.writer.writeNow(direct)) {
+            Unit -> true
             is Throwable -> {
-                link.abort()
-                return true
+                out.notSent(link.failureOf(now))
+                false
             }
-            else -> {
-                // The socket took part of it, or the link is busy: the rest goes out from a worker, and the queue waits for it.
-                CoroutineScope(ioThreads).startOwed(begins = Begins.WhileActive, work = {
-                    try {
-                        if (now is NowWrite) now.await() else seat.writer.write(direct)
-                    } catch (e: Throwable) {
-                        link.abort()
-                    }
-                }) { done.run() }
-                return false
-            }
+            // The socket took part of it, or the link is busy: the rest goes out from a worker, and the queue waits for it.
+            else ->
+                sendFromAWorker(out) {
+                    theRest(now, direct)
+                    Outcome.Ok
+                }
         }
+    }
+
+    private inline fun sendFromAWorker(
+        out: RepliesOut,
+        crossinline send: suspend () -> Outcome<Unit>,
+    ): Boolean {
+        // What a worker that never ran comes to: the connection's threads are gone.
+        var came: Outcome<Unit> = Outcome.failed(End.WeClosed(EndCode.None))
+        CoroutineScope(ioThreads).startOwed(begins = Begins.WhileActive, work = {
+            came =
+                try {
+                    send()
+                } catch (e: Throwable) {
+                    Outcome.failed(link.failureOf(e))
+                }
+        }) { came.fold({ out.sent() }, { out.notSent(it) }) }
+        return false
     }
 
     override suspend fun write(
         queued: PlatformBuffer?,
         bytes: ReadBuffer,
-    ) {
-        if (!link.isOpen) throw TransportException(ClosedFault.Closed)
+    ): Outcome<Unit> {
+        if (!link.isOpen) return Outcome.failed(link.failureOf(TransportException(ClosedFault.Closed)))
         if (!link.takesInPlace(bytes) || (queued != null && !link.takesInPlace(queued))) {
             // Memory the channel cannot take as it is: written one after the other, in order.
-            if (queued != null) link.write(queued)
-            link.write(bytes)
-            return
+            if (queued != null) link.write(queued).orReturn { return Outcome.failed(it) }
+            return link.write(bytes)
         }
         val second = bytes.unwrapFully()
-        if (queued == null) return writeAlone(second)
-        val group = listOf(queued.unwrapFully(), second)
-        when (val now = seat.writer.writeGroupNow(group)) {
-            Unit -> return
-            is Throwable -> throw now
-            is NowWrite -> now.await()
-            else -> seat.writer.writeGroupWithin(group, Duration.INFINITE, link.linkClock)
+        try {
+            if (queued == null) writeAlone(second) else writeGroup(listOf(queued.unwrapFully(), second))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            return Outcome.failed(link.failureOf(e))
         }
+        return Outcome.Ok
+    }
+
+    private suspend fun writeGroup(group: List<ReadBuffer>) {
+        val within = link.writePolicy.toDuration()
+        whole(seat.writer.writeGroupWithin(group, within, link.linkClock), within)
     }
 
     private suspend fun writeAlone(direct: ReadBuffer) {
         when (val now = seat.writer.writeNow(direct)) {
             Unit -> return
             is Throwable -> throw now
-            is NowWrite -> now.await()
-            else -> seat.writer.write(direct)
+            else -> return theRest(now, direct)
         }
     }
+
+    /** What the socket did not take at once of [direct]: [now] is the write that has begun, or says that none has. */
+    private suspend fun theRest(
+        now: Any,
+        direct: ReadBuffer,
+    ) {
+        val within = link.writePolicy.toDuration()
+        if (within.isInfinite()) {
+            if (now is NowWrite) now.await() else seat.writer.write(direct)
+            return
+        }
+        val waited =
+            if (now is NowWrite) {
+                now.awaitWithin(link.linkClock, within)
+            } else {
+                withinDeadline(link.linkClock, within) { seat.writer.write(direct).let { } }
+            }
+        when (waited) {
+            is WithinDeadline.Completed -> Unit
+            WithinDeadline.Expired -> throw outOfTime(within)
+        }
+    }
+
+    /** A reply that did not leave in time ends the connection, whether a part of it is out or none: whoever waits for it waits in vain. */
+    private fun whole(
+        written: Int,
+        within: Duration,
+    ) {
+        if (written < 0) throw outOfTime(within)
+    }
+
+    private fun outOfTime(within: Duration): Throwable = TransportException(TransportFailure.Timeout.Write(within, seat.loop.stallNow()))
 }
+
+/** What [thrown], a read's or a write's of the seat, says of the connection. */
+private fun TcpConnection.failureOf(thrown: Throwable): Failure =
+    try {
+        (scopedReads as ChunkedReads).failure(thrown)
+    } catch (_: Throwable) {
+        End.Threw(thrown)
+    }
 
 /**
  * [receiver] takes the seat's reads for good and runs on its loop. [reads] is the turn of the connection's reads: it stays taken once this
@@ -144,7 +223,15 @@ internal fun <L> L.installOnSeat(
 ): TcpReceiving where L : TcpConnection, L : SeatedLink {
     if (!reads.tryLock()) return TcpReceiving.NotReceiving.AlreadyReading
     receiver.attach(port)
-    return when (val installed = linkSeat.push(receiver, PushEnds { state -> receiver.onEnd(endOf(state)) })) {
+    return when (
+        val installed =
+            linkSeat.push(
+                receiver,
+                PushEnds { state ->
+                    if (state.isCut) receiver.onCut(endOf(state)) else receiver.onEnd(endOf(state))
+                },
+            )
+    ) {
         PushInstall.Installed -> TcpReceiving.Receiving
         PushInstall.Busy -> {
             reads.unlock()
@@ -157,17 +244,13 @@ internal fun <L> L.installOnSeat(
     }
 }
 
+/** Whether the connection ended because a write was given up with a part of it out. */
+private val ReadState.isCut: Boolean
+    get() = this is ReadState.Failed && cause.let { it is TransportException && it.failure == ClosedFault.WriteCancelledInFlight }
+
 private fun TcpConnection.endOf(state: ReadState): End =
     when (state) {
-        is ReadState.Failed ->
-            (
-                try {
-                    (scopedReads as ChunkedReads).failure(state.cause)
-                } catch (_: Throwable) {
-                    null
-                }
-            ) as? End
-                ?: End.Threw(state.cause)
+        is ReadState.Failed -> failureOf(state.cause) as? End ?: End.Threw(state.cause)
         else -> End.PeerFinished
     }
 

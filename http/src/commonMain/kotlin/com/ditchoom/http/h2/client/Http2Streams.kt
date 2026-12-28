@@ -9,6 +9,7 @@
 
 package com.ditchoom.http.h2.client
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.http.ContentLengthMismatch
@@ -33,6 +34,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.letGo
 import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
@@ -347,6 +349,8 @@ internal class StreamLane(
     override fun closed() = Unit
 
     override fun aborted() = askReset(H2Code.Cancel)
+
+    override fun letGo(lent: ReadBuffer) = core.session.letGo(lent)
 
     // ── the stream's response, on the lane ───────────────────────────────────────────────────────────────────────────
 

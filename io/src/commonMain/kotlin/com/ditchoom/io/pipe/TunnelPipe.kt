@@ -32,12 +32,10 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.LaneWake
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Where a tunnel's lane and its caller meet. The lane (the session's machine) hands bytes in with [deliver] and its end with
@@ -61,6 +59,9 @@ class TunnelPipe(
     /** Whether our direction is still writable. */
     private sealed interface WriteEnd {
         object Open : WriteEnd
+
+        /** Only in [endAtLetGo]: the lent piece was not let go of yet. */
+        object StillLent : WriteEnd
 
         class Ended(
             val end: End,
@@ -160,8 +161,8 @@ class TunnelPipe(
      */
     fun noRoom(lent: Long) {
         slot.store(lent)
-        // Our direction may have ended while the lane had it: nobody else lets go of it then.
-        if (writeEnd.load() is WriteEnd.Ended) letGoOfLent()
+        // Our direction may have ended, or the writer given up, while the lane had it: nobody else lets go of it then.
+        if (writeEnd.load() is WriteEnd.Ended || turn.load() === Turn.Leaving) letGoOfLent()
     }
 
     private fun letGoOfLent() {
@@ -226,6 +227,9 @@ class TunnelPipe(
 
         /** Held by a write of which a piece went and more is to come: one that leaves now leaves a part of a message out. */
         data object HeldPartOut : Turn
+
+        /** Held by a write that gave up and waits for the lane to let go of its piece: one the lane gives back ([noRoom]) goes nowhere. */
+        data object Leaving : Turn
     }
 
     private val turn = AtomicReference<Turn>(Turn.Free)
@@ -305,6 +309,7 @@ class TunnelPipe(
         pieceLast = bytes.limit()
         pieceLength = minOf(pieceLast - pieceFirst, piece)
         bytes.setLimit(pieceFirst + pieceLength)
+        endAtLetGo = WriteEnd.StillLent
         // Lent as they are: the lane frames these very bytes, and lets go of them when the windows took them and the link wrote them.
         slot.store(handleOf(byteSegmentsOfRun(bytes, lent)))
         wake()
@@ -427,7 +432,7 @@ class TunnelPipe(
             }
             ender.load().aborted()
         } else {
-            cut()
+            cut(bytes)
             pieceDone(bytes)
         }
         endWrites(LocalClose)
@@ -444,11 +449,23 @@ class TunnelPipe(
 
     /**
      * The lane holds bytes of a write that gave up (cancelled, or past its bound), and the caller is about to use that memory again:
-     * the stream is reset, which makes the connection let go, and the caller waits for that (a bounded moment) before it goes on.
+     * the stream is reset, and the connection asked to let go of them. The caller goes on once it did, and not before: until then
+     * they are read. That does not wait for the peer: what is owed of them goes out from a copy, and a piece the lane had no room for is
+     * owed to nobody.
      */
-    private suspend fun cut() {
-        ender.load().aborted()
-        withContext(NonCancellable) { withTimeoutOrNull(CUT_WAIT) { letGo.await() } }
+    private suspend fun cut(bytes: ReadBuffer) {
+        // Said before the slot is looked at, and the lane looks for it after it filled the slot: one of the two sees the other.
+        turn.store(Turn.Leaving)
+        letGoOfLent()
+        val stream = ender.load()
+        stream.aborted()
+        stream.letGo(bytes)
+        withContext(NonCancellable) { lentIsLetGoOf() }
+    }
+
+    /** The wait that gave up may have used up the raise in the moment it was ended: whether the piece is out is asked, and the raise only waited for. */
+    private suspend fun lentIsLetGoOf() {
+        while (endAtLetGo === WriteEnd.StillLent) letGo.await()
     }
 
     /** [SendStream.closeWrite]: our direction ends in order, after everything written. */
@@ -478,9 +495,6 @@ class TunnelPipe(
         /** The finish of our direction, in place of a piece's handle. */
         const val FINISH = -1L
 
-        /** How long a write that gave up waits for the connection to let go of its bytes, once the stream was reset. */
-        private val CUT_WAIT = 5.seconds
-
         private val LocalClose: End = End.WeClosed(com.ditchoom.outcome.EndCode.None)
         private val NoWake = LaneWake { }
         private val NoEnder: StreamEnder =
@@ -488,6 +502,8 @@ class TunnelPipe(
                 override fun closed() = Unit
 
                 override fun aborted() = Unit
+
+                override fun letGo(lent: ReadBuffer) = Unit
             }
     }
 }
@@ -503,4 +519,7 @@ interface StreamEnder {
 
     /** [TunnelStream.abort]: both directions end at once. */
     fun aborted()
+
+    /** After [aborted]: the connection may still have a piece of [lent] on its way, and its owner wants it back ([com.ditchoom.io.LentRuns]). */
+    fun letGo(lent: ReadBuffer)
 }

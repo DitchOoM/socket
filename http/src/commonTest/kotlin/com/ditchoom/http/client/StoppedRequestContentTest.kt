@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.BegunCall
@@ -74,6 +75,8 @@ class StoppedRequestContentTest {
                 override fun leave() = events.ended(End.WeReset(RawCode(CANCELLED)), Fields.Empty)
             }
         }
+
+        override fun letGo(lent: ReadBuffer) = Unit
 
         override suspend fun drain() = abort()
 

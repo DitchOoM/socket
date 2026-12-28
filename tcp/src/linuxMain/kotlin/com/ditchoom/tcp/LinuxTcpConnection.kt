@@ -14,6 +14,7 @@ import com.ditchoom.buffer.withNativeAddress
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.Portion
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.MessageTurn
@@ -420,7 +421,7 @@ class LinuxTcpConnection internal constructor(
     @InternalSocketApi
     override val scopedSends: ChunkedSends =
         ScopedSends(
-            OrderedWrites(::writeWhole, ::gathered, ::packerNow),
+            OrderedWrites(::writeWhole, ::gathered, ::packerNow, PortionSealing.By(::sealPortion)),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -683,6 +684,72 @@ class LinuxTcpConnection internal constructor(
         }
     }
 
+    /**
+     * Under TLS, all of [portion] as one message; false, with none of it taken, without. Its owner may take the memory back while this waits:
+     * only OpenSSL's own call reads it, in a step of the portion's. A call that has to be made again gets the same bytes, from a copy then
+     * (`SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER`).
+     */
+    private suspend fun sealPortion(portion: Portion): Boolean {
+        val ssl = ssl ?: return false
+        descriptor.withOpen { fd ->
+            takeTlsTurn(Duration.INFINITE)
+            var begun = false
+            var turns = TlsTurns.Start
+            try {
+                ourDirection.refuseWrite()
+                while (true) {
+                    val answer =
+                        turn.withLock {
+                            if (!portion.begin()) return@withLock SEALED_ALL
+                            try {
+                                ssl_socket_moved_nothing()
+                                val bytes = portion.current
+                                val result =
+                                    bytes.withNativeAddress { address, _ ->
+                                        SSL_write(ssl, address.toCPointer<ByteVar>()!!, minOf(bytes.remaining(), RECORD))
+                                    }
+                                if (result > 0) {
+                                    bytes.position(bytes.position() + result)
+                                    return@withLock SEALED_SOME
+                                }
+                                val failure = errno
+                                turns = turns.again(ssl_socket_moved() != 0)
+                                waitsFor(SSL_get_error(ssl, result), failure)
+                            } finally {
+                                portion.rest()
+                            }
+                        }
+                    if (answer == SEALED_ALL) return@withOpen
+                    begun = true
+                    if (answer == SEALED_SOME) {
+                        turns = TlsTurns.Start
+                        continue
+                    }
+                    waitForPoll(fd, SocketDescriptor.Lane.Write, answer.toShort(), Expiry.Never, turns).let { }
+                }
+            } catch (e: Throwable) {
+                if (begun) cutLink()
+                throw e
+            } finally {
+                tlsWrites.give()
+            }
+        }
+        return true
+    }
+
+    /** What the socket must be for OpenSSL's call to be made again, or the throw it came to. */
+    private fun waitsFor(
+        error: Int,
+        failure: Int,
+    ): Int =
+        when (error) {
+            SSL_ERROR_WANT_READ -> POLLIN
+            SSL_ERROR_WANT_WRITE -> POLLOUT
+            // The socket itself: its error, as a write with no TLS tells it.
+            SSL_ERROR_SYSCALL -> throw mapErrnoToException(failure, "send")
+            else -> throw TransportException(openFault(TlsIoPhase.Write, peer))
+        }
+
     /** Waits for the writes ahead no longer than [deadline]: past it nothing of this write went, and the link goes on. */
     private suspend fun takeTlsTurn(deadline: Duration) {
         if (!tlsWrites.tryTake() && tlsWrites.take(deadline, config.clocks.monotonic) == MessageTurn.PASSED) throw writeTimeout(deadline)
@@ -731,15 +798,7 @@ class LinuxTcpConnection internal constructor(
                         if (result > 0) return result
                         val failure = errno
                         turns = turns.again(ssl_socket_moved() != 0)
-                        when (SSL_get_error(ssl, result)) {
-                            SSL_ERROR_WANT_READ -> POLLIN.toShort()
-                            SSL_ERROR_WANT_WRITE -> POLLOUT.toShort()
-                            // The socket itself: its error, as a write with no TLS tells it.
-                            SSL_ERROR_SYSCALL -> throw mapErrnoToException(failure, "send")
-                            else -> throw TransportException(
-                                openFault(TlsIoPhase.Write, peer),
-                            )
-                        }
+                        waitsFor(SSL_get_error(ssl, result), failure).toShort()
                     }
                 recordHalfSent = true
                 if (until.hasPassed()) throw writeTimeout(timeout)
@@ -946,3 +1005,10 @@ class LinuxTcpConnection internal constructor(
 
 /** `SIOCOUTQ` of linux/sockios.h: bytes in the send queue not yet acknowledged. */
 internal const val SIOCOUTQ_REQUEST = 0x5411
+
+/** The most bytes one TLS record holds (RFC 8446 section 5.1). */
+private const val RECORD = 16 * 1024
+
+/** What a step of a sealed portion came to, beside the events a wait is for. */
+private const val SEALED_ALL = 0
+private const val SEALED_SOME = -1

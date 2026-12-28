@@ -29,7 +29,11 @@ public abstract class com/ditchoom/tcp/testkit/contract/TcpBidiStreamContract : 
 public abstract class com/ditchoom/tcp/testkit/contract/TcpByteLinkContract : com/ditchoom/io/testkit/ByteLinkContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;Lcom/ditchoom/tcp/testkit/contract/TcpLinks;)V
 	public final fun aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten ()V
+	public final fun aWriteThatNobodyWantsBackIsNotCopied ()V
 	protected fun disposed (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected fun getCopiesAllowed ()I
+	protected fun lateRig (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected fun mayAnswer (Lcom/ditchoom/io/LetGo;)Z
 	protected fun rig (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

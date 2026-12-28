@@ -54,6 +54,7 @@ tcp/StacklessFailure.jvm.kt:StacklessFailure defect never thrown itself, only as
 tcp/StacklessFailure.kt:StacklessFailure defect never thrown itself, only as the two above
 tcp/StacklessFailure.linux.kt:StacklessFailure defect never thrown itself, only as the two above
 tcp/AcceptedHandOff.kt:HandshakeTimedOut caught AcceptedHandOff.kt the accept answers a handshake that took too long
+tcp/ReplyTurns.kt:NothingTaken defect the queued replies asked for by one who had not taken them
 root/CertificateNames.kt:NotForServer caught ChainVerdict.jvm.kt the connect answers that the certificate is not for the host
 tcp/JvmChainRejection.kt:RefusedChain carried JvmChainRejection.kt the peer's chain, suppressed inside the typed refusal
 tcp/NwStateTrace.kt:NwStateTimeline carried NWTcpConnection.kt the states of the connect, suppressed inside its typed failure
@@ -86,6 +87,7 @@ io/ReceiveChunkPool.kt:HeldAfterRelease defect a chunk held after its last holde
 io/ReceiveChunkPool.kt:ReleasedTwice defect a chunk given back twice
 io/Leases.kt:TooManyLeases defect half a million lent blocks at once
 io/DatagramOutbox.kt:OutboxFreed defect an outbox used after it was freed
+io/LentTurns.kt:NobodysTurnGivenUp defect a turn at lent bytes given up by who does not have it
 io/DriverLane.kt:KeptPastOffered defect a machine keeps more than it was offered
 io/DriverLane.kt:ReadGrantedWithNoChunk defect a read granted with no memory
 io/DriverLane.kt:ReadPastOffered defect a machine reads more than it was offered

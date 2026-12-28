@@ -5,6 +5,7 @@ package com.ditchoom.io.pipe
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.byteSegmentsOf
@@ -20,21 +21,30 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.OneShot
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
@@ -159,12 +169,100 @@ class StoppedWritePositionTests {
             assertIs<End.WeReset>(rig.write(bytes).fold({ error("it went") }, { it }))
         }
 
+    /**
+     * As above, but the connection has no room for the piece before the reset reaches it, at each moment it can say so: as the reset is asked
+     * for, as the memory is, and once the writer waits. Nobody ends the stream here, so the writer is held by nothing but the piece.
+     */
+    @Test
+    fun aPieceGivenBackBeforeTheResetReachedTheConnectionIsLetGoOf() =
+        runTest {
+            for (at in GivenBack.entries) {
+                for (cancelled in listOf(false, true)) {
+                    val rig = Rig(this)
+                    val bytes = lent()
+                    val began = currentTime
+                    val policy = if (cancelled) Deadline.UntilClosed else Deadline.Within(1.seconds)
+                    val writing = launch(start = CoroutineStart.UNDISPATCHED) { rig.write(bytes, policy).fold({ error("it went") }, { }) }
+                    val inHand = rig.pipe.takeOutbound()
+
+                    fun now(moment: GivenBack) {
+                        if (at == moment) rig.pipe.noRoom(inHand)
+                    }
+                    rig.pipe.endWith(
+                        object : StreamEnder {
+                            override fun closed() = Unit
+
+                            override fun aborted() = now(GivenBack.AsTheResetIsAskedFor)
+
+                            override fun letGo(lent: ReadBuffer) = now(GivenBack.AsTheMemoryIsAskedFor)
+                        },
+                    )
+                    if (cancelled) writing.cancel()
+                    advanceTimeBy(1.seconds)
+                    runCurrent()
+                    now(GivenBack.OnceTheWriterWaits)
+                    runCurrent()
+                    assertTrue(writing.isCompleted, "$at, cancelled $cancelled: the writer waits for a piece that nobody has")
+                    assertEquals(began + 1_000, currentTime, "$at, cancelled $cancelled")
+                    assertFalse(rig.pipe.isLentOut(), "$at, cancelled $cancelled")
+                    assertEquals(TunnelPipe.NONE, rig.pipe.takeOutbound(), "$at, cancelled $cancelled: nothing of it is offered again")
+                }
+            }
+        }
+
+    /** The connection lets go of the piece at once, and the bound has passed by the time the writer looks: it waits for nothing more. */
+    @Test
+    fun aPieceThatWentAsTheBoundPassedIsNotWaitedForAgain() {
+        var time = 0L
+        val clock =
+            object : Clock {
+                override fun now(): Nanos = Nanos(time)
+
+                override suspend fun sleepUntil(time: Nanos) = awaitCancellation()
+
+                override fun wakeAt(
+                    time: Nanos,
+                    on: CoroutineContext,
+                    wake: LaneWake,
+                ): OneShot {
+                    if (time.raw <= now().raw) wake.wake()
+                    return OneShot { }
+                }
+            }
+        val pipe = TunnelPipe(BufferFactory.managed(), clock, TEXT.length)
+        pipe.wakeWith(
+            LaneWake {
+                val taken = pipe.takeOutbound()
+                if (taken != TunnelPipe.NONE) {
+                    time += 2.seconds.inWholeNanoseconds
+                    byteSegmentsOf(taken).close()
+                }
+            },
+        )
+        val out =
+            object : ByteOut {
+                override val writePolicy: Deadline get() = Deadline.UntilClosed
+                override val scopedSends: ScopedSends get() = pipe.sends
+            }
+        // A scope of its own: a writer that waits for good fails the assertion, and not the end of the test.
+        val writing =
+            CoroutineScope(Dispatchers.Unconfined + Job()).launch(start = CoroutineStart.UNDISPATCHED) {
+                out.write(lent(), Deadline.Within(1.seconds)).fold({ }, { })
+            }
+        assertTrue(writing.isCompleted, "the writer waits for a piece that is out")
+        assertFalse(pipe.isLentOut())
+    }
+
+    private enum class GivenBack { AsTheResetIsAskedFor, AsTheMemoryIsAskedFor, OnceTheWriterWaits }
+
     private class LettingGo(
         private val go: () -> Unit,
     ) : StreamEnder {
         override fun closed() = Unit
 
         override fun aborted() = go()
+
+        override fun letGo(lent: ReadBuffer) = Unit
     }
 
     /** The stream takes the rest of [bytes], which is all of it. */

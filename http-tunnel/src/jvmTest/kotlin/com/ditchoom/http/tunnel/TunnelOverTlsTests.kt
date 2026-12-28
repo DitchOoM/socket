@@ -97,8 +97,8 @@ class TunnelOverTlsTests {
             }
         }
 
-    private companion object {
-        private val store: ByteArray by lazy {
+    internal companion object {
+        val store: ByteArray by lazy {
             val dir =
                 kotlin.io.path
                     .createTempDirectory("tunnel-tls")

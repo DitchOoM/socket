@@ -80,6 +80,18 @@ internal class LoopInboxHost(
         override fun gone(end: ConnEnd) = Unit
     }
 
+    /** The loop's part of our reset of a stream's sending side. */
+    class Resets(
+        private val stream: QuicStreamId,
+        private val code: QuicAppErrorCode,
+    ) : ConnWork() {
+        override fun run(inside: Inside) = on(inside.streams)
+
+        fun on(table: StreamTable) = table.resetSend(stream, code, AbortWhy.AppAsked)
+
+        override fun gone(end: ConnEnd) = Unit
+    }
+
     /** The loop's turn: the inbox's work runs. */
     fun runQueued(table: StreamTable) {
         loop.drain {
@@ -102,6 +114,7 @@ internal fun ConnWork.runsOn(table: StreamTable) =
         is StreamInbox.Leaves -> on(table)
         is StreamInbox.Stopped -> on(table)
         is LoopInboxHost.Stops -> on(table)
+        is LoopInboxHost.Resets -> on(table)
         else -> Unit
     }
 

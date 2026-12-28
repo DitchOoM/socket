@@ -7,6 +7,8 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.Runnable
@@ -70,24 +72,32 @@ interface FeedPort : ReplyNow {
 
     /**
      * Writes [queued] (when there is any) and then all of [bytes], in order, in one gather where the connection can make one, and
-     * returns once the socket took every byte of both: [bytes] is the caller's memory, read in place, never copied. Returns
-     * without suspending when the socket takes them at once.
+     * answers once the socket took every byte of both, or why it did not: [bytes] is the caller's memory, read in place, never
+     * copied. Answers without suspending when the socket takes them at once.
      */
     suspend fun write(
         queued: PlatformBuffer?,
         bytes: ReadBuffer,
-    )
+    ): Outcome<Unit>
+}
+
+/** What came of the replies [ReplyNow.sendNow] took on: exactly one of the two is told, once nothing reads their memory any more. */
+@InternalSocketApi
+interface RepliesOut {
+    fun sent()
+
+    fun notSent(why: Failure)
 }
 
 /**
- * The loop thread's way to send without suspending: [sendNow] writes all of [bytes] at once when the socket takes them (answers
- * true) or else takes them on (answers false) and calls [done] when [bytes] may be reused.
+ * The loop thread's way to send without suspending: [sendNow] writes all of [bytes] at once when the socket takes them (answers true, and
+ * tells [out] nothing), or else takes them on or fails (answers false) and tells [out] which, from any thread, at the latest when it is done.
  */
 @InternalSocketApi
 interface ReplyNow {
     fun sendNow(
         bytes: PlatformBuffer,
-        done: Runnable,
+        out: RepliesOut,
     ): Boolean
 }
 

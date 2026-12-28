@@ -57,6 +57,7 @@ class OutboxFeedWokenSettlesTests {
 
     @Test
     fun aFeedThatSettlesWhenItsWindowOpensLeavesItsOpenChunkToTheConnectionsEnd() {
+        table.entry(stream)
         // A little, with more to follow: the queue's last chunk stays open for the next write to join.
         outbox.queue(BufferFactory.deterministic().allocate(64.bytes), 0, WriteEnd.More)
         val feed = host.handed.filterIsInstance<OutboxFeed>().first()

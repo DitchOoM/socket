@@ -110,12 +110,12 @@ class SocketLinkTurn private constructor(
     fun negotiated(tls: Tls) = this.tls.store(tls)
 
     override fun received(bytes: Long) {
-        bytesIn.addAndFetch(bytes)
+        bytesIn.addAndFetch(bytes).let { }
         watch.tell(Tcp, Level.Debug) { Received(at, bytes.bytes) }
     }
 
     override fun sent(bytes: Long) {
-        bytesOut.addAndFetch(bytes)
+        bytesOut.addAndFetch(bytes).let { }
         watch.tell(Tcp, Level.Debug) { Sent(at, bytes.bytes) }
     }
 

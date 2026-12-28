@@ -4,29 +4,38 @@ package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LentWrites
+import com.ditchoom.io.LetGo
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.writeAll
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 /** A link under test, and what its peer has seen. */
 interface ByteLinkRig {
@@ -34,6 +43,9 @@ interface ByteLinkRig {
 
     /** Everything the link has written, as the peer has it, as UTF-8 text. */
     suspend fun peerReceived(): String
+
+    /** From now on the peer reads, if it did not from the start ([ByteLinkContract.lateRig]). */
+    fun peerReads() = Unit
 }
 
 /**
@@ -46,6 +58,7 @@ interface ByteLinkRig {
  * - bytes come in the order the peer sent them, none lost or repeated, however small the room each read is given;
  * - after the peer finished, every later read says so again;
  * - a write puts every byte of every segment out, in order, and tells its [LinkWrites] exactly once;
+ * - memory a write under way let go of ([ByteLink.letGo]) is read no more, however late the peer reads, and the write goes out whole;
  * - our direction ending ([ByteLink.finish]) leaves reads working;
  * - [ByteLink.stop] never suspends, and [ByteLink.close] after use is the last call and is harmless.
  *
@@ -61,6 +74,18 @@ abstract class ByteLinkContract {
      * every test, however it ends; a suite whose rigs end themselves keeps this one.
      */
     protected open suspend fun disposed() {}
+
+    /**
+     * A link whose peer has sent nothing and reads nothing before [ByteLinkRig.peerReads], where the link's peer can be late: writes then
+     * wait. One that never waits is any link of [rig].
+     */
+    protected open suspend fun lateRig(): ByteLinkRig = rig(emptyList())
+
+    /** Where the link's writes and its peer run: off the test's virtual clock for a peer that is a real one. */
+    protected open suspend fun elsewhere(): CoroutineContext = Dispatchers.Default
+
+    /** What this link says to who wants the memory of a waiting write back: one that lets go at once overrides this to insist on it. */
+    protected open fun mayAnswer(said: LetGo): Boolean = true
 
     /** One test: recorded in [TestStartMarker], and ended by awaiting [disposed]. */
     protected fun runLinkTest(body: suspend TestScope.() -> Unit): TestResult {
@@ -99,6 +124,43 @@ abstract class ByteLinkContract {
                 rig.link.close()
             }
         }
+
+    @Test
+    @JupiterTest
+    fun memoryThatWasLetGoOfIsNotReadAgain() =
+        runLinkTest {
+            val rig = lateRig()
+            val writes = LentWrites(rig.link)
+            val buffers = List(MOST_LENT / LENT) { BufferFactory.Default.allocate(LENT.bytes) }
+            for (b in buffers) b.filledWith(LENT_BYTE)
+            withContext(elsewhere()) {
+                val writing = launch { writes.writeAll(buffers, Ignored()) }
+                // A write to a peer that reads nothing waits for ever: any bound shows it, and one that came too soon proves the same.
+                withTimeoutOrNull(PATIENCE) { writing.join() }
+                for (b in buffers) {
+                    val said = writes.letGo(b)
+                    assertTrue(mayAnswer(said), "a waiting write said $said")
+                    if (said == LetGo.Now) b.filledWith(OWNERS_BYTE)
+                }
+                rig.peerReads()
+                writing.join()
+            }
+            val received = rig.peerReceived()
+            assertEquals(0, received.count { it == OWNERS_BYTE.toInt().toChar() }, "bytes put into the memory after it was let go of")
+            assertEquals(MOST_LENT, received.length, "the write went out whole")
+            rig.link.close()
+            for (b in buffers) b.freeIfNeeded()
+        }
+
+    private fun PlatformBuffer.filledWith(byte: Byte) {
+        for (i in 0 until LENT) set(i, byte)
+    }
+
+    private class Ignored : LinkWrites {
+        override fun written() = Unit
+
+        override fun ended(end: End) = Unit
+    }
 
     @Test
     @JupiterTest
@@ -271,6 +333,18 @@ abstract class ByteLinkContract {
     }
 
     protected fun text(value: String): ReadBuffer = value.toReadBuffer()
+
+    private companion object {
+        const val LENT_BYTE = 'a'.code.toByte()
+        const val OWNERS_BYTE = 'Z'.code.toByte()
+
+        /** A portion has several of these. */
+        const val LENT = 16 * 1024
+
+        /** More than a loopback connection holds of what nobody reads. */
+        const val MOST_LENT = 8 * 1024 * 1024
+        val PATIENCE = 200.milliseconds
+    }
 }
 
 /** A [ByteLinkRig] whose peer can be scripted while the link runs: what a link that waits for its peer is tested with. */

@@ -103,14 +103,25 @@ abstract class com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract : com.dit
 abstract class com.ditchoom.tcp.testkit.contract/TcpByteLinkContract : com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TcpPair>, com.ditchoom.tcp.testkit.contract/TcpLinks) // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TcpPair>;com.ditchoom.tcp.testkit.contract.TcpLinks){}[0]
 
+    open val copiesAllowed // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.copiesAllowed|{}copiesAllowed[0]
+        open fun <get-copiesAllowed>(): kotlin/Int // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.copiesAllowed.<get-copiesAllowed>|<get-copiesAllowed>(){}[0]
+
+    open fun mayAnswer(com.ditchoom.io/LetGo): kotlin/Boolean // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.mayAnswer|mayAnswer(com.ditchoom.io.LetGo){}[0]
     open suspend fun disposed() // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.disposed|disposed(){}[0]
+    open suspend fun lateRig(): com.ditchoom.io.testkit/ByteLinkRig // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.lateRig|lateRig(){}[0]
     open suspend fun rig(kotlin.collections/List<kotlin/String>): com.ditchoom.io.testkit/ByteLinkRig // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.rig|rig(kotlin.collections.List<kotlin.String>){}[0]
 
     // Targets: [apple]
     final fun aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten() // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten|aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten(){}[0]
 
+    // Targets: [apple]
+    final fun aWriteThatNobodyWantsBackIsNotCopied() // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.aWriteThatNobodyWantsBackIsNotCopied|aWriteThatNobodyWantsBackIsNotCopied(){}[0]
+
     // Targets: [js, wasmJs]
     final fun aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten|aPeersResetUnderAGatheredWriteIsToldAndNeverAsWritten(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aWriteThatNobodyWantsBackIsNotCopied(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.aWriteThatNobodyWantsBackIsNotCopied|aWriteThatNobodyWantsBackIsNotCopied(){}[0]
 }
 
 abstract class com.ditchoom.tcp.testkit.contract/TcpRecordingContract { // com.ditchoom.tcp.testkit.contract/TcpRecordingContract|null[0]

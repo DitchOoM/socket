@@ -10,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.Portion
 import com.ditchoom.io.chunk.MessageTurn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -320,9 +321,9 @@ internal class LinuxTlsRecords(
             when (reached) {
                 TlsStep.Done -> next = Next.Open
                 TlsStep.NeedsBytes -> next = Next.Receive
-                TlsStep.PeerFinished -> inbound.compareAndSet(Inbound.Open, Inbound.Finished)
+                TlsStep.PeerFinished -> inbound.compareAndSet(Inbound.Open, Inbound.Finished).let { }
                 TlsStep.Failed ->
-                    inbound.compareAndSet(Inbound.Open, Inbound.Refused(TransportException(openFault(TlsIoPhase.Read, peer))))
+                    inbound.compareAndSet(Inbound.Open, Inbound.Refused(TransportException(openFault(TlsIoPhase.Read, peer)))).let { }
             }
             if (inbound.value !== Inbound.Open) giveBackHeld() else giveBackHeldIfDone()
             if (plain.position() == 0) return EMPTY_BUFFER
@@ -377,6 +378,43 @@ internal class LinuxTlsRecords(
                 written
             },
         ) { buffers.movedPastWritten() }
+
+    /** As [writeAll], for a [portion] whose memory its owner may take back while this waits: only a seal reads it, in a step of the portion's. */
+    suspend fun writePortion(portion: Portion) {
+        whole(
+            Duration.INFINITE,
+            { room ->
+                while (true) {
+                    val left =
+                        step {
+                            if (!portion.begin()) return@step Sealed.All
+                            try {
+                                sealNext(portion.current, room)
+                            } finally {
+                                portion.rest()
+                            }
+                        }
+                    if (left == Sealed.All) break
+                    if (left == Sealed.RoomFull) sendAll(room)
+                }
+                portion.size
+            },
+        ) { }.let { }
+    }
+
+    private enum class Sealed { Segment, RoomFull, All }
+
+    /** With [library]: seals what [room] takes of [bytes], and moves past it. */
+    private fun sealNext(
+        bytes: ReadBuffer,
+        room: PlatformBuffer,
+    ): Sealed {
+        val went = steps.seal(bytes, bytes.position(), bytes.remaining(), room)
+        if (went == LinuxTlsSteps.REFUSED) throw refusedToSeal()
+        if (went > 0) message = Message.Begun
+        bytes.position(bytes.position() + went)
+        return if (bytes.hasRemaining()) Sealed.RoomFull else Sealed.Segment
+    }
 
     /** One message, in its turn and within [timeout], the wait for the messages ahead included; [went] once all of it was sent. */
     private suspend inline fun whole(
@@ -477,7 +515,7 @@ internal class LinuxTlsRecords(
     /** With [library], after a seal it refused: the reads say what ended the connection when they learned it first. */
     private fun refusedToSeal(): TransportException {
         val why = TransportException(openFault(TlsIoPhase.Write, peer))
-        inbound.compareAndSet(Inbound.Open, Inbound.Refused(why))
+        inbound.compareAndSet(Inbound.Open, Inbound.Refused(why)).let { }
         return when (val now = inbound.value) {
             is Inbound.Refused -> now.why
             Inbound.Open, Inbound.Finished -> why

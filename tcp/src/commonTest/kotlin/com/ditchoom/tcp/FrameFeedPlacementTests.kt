@@ -19,7 +19,6 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.testkit.net.FakeNetwork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runTest
@@ -194,7 +193,7 @@ class FrameFeedPlacementTests {
             try {
                 val out = ArrayList<Byte>()
                 var held: PlatformBuffer? = null
-                var done: Runnable? = null
+                var done: RepliesOut? = null
                 var handedWhileHeld = 0
                 val codec = TickCodec(WireSize.atLeast(8.bytes), DecodeCost.Transform)
                 val feed =
@@ -247,7 +246,7 @@ class FrameFeedPlacementTests {
                 while (rest.remaining() > 0) out += rest.readByte()
                 done = pendingDone
                 held = null
-                done!!.run()
+                done!!.sent()
                 val expected = chunk(1 to 24)
                 val want = ArrayList<Byte>()
                 while (expected.remaining() > 0) want += expected.readByte()
@@ -258,5 +257,5 @@ class FrameFeedPlacementTests {
             }
         }
 
-    private var pendingDone: Runnable? = null
+    private var pendingDone: RepliesOut? = null
 }

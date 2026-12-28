@@ -16,13 +16,13 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.testkit.net.FakeNetwork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runTest
@@ -56,7 +56,7 @@ class FrameFeedSuspendTests {
 
     /** Whether the socket takes a send at once; when not, [pendingDone] is what the test runs to say it did. */
     private var sendsComplete = true
-    private var pendingDone: Runnable? = null
+    private var pendingDone: RepliesOut? = null
 
     /** True while the test is the connection's thread, inside [FrameFeed.onChunk]. */
     private var onLoop = false
@@ -227,7 +227,7 @@ class FrameFeedSuspendTests {
                 scheduler.runCurrent()
                 assertEquals(listOf("1:sent:loop", "2:sent:loop"), ran, "the send waits for the socket")
                 sendsComplete = true
-                pendingDone!!.run()
+                pendingDone!!.sent()
                 settle { resumed == 1 }
                 assertEquals(listOf("1:sent:loop", "2:sent:loop", "3:sent:worker", "4:sent:worker"), ran)
                 assertEquals(listOf(3, 4), workerSent(wire, 2))
@@ -258,7 +258,7 @@ class FrameFeedSuspendTests {
                         }
                     }
                 assertEquals(ChunkUse.Kept, feed.pass(chunk(1, 2, 3)))
-                feed.onEnd(End.PeerFinished)
+                feed.onEnd(End.PeerReset(EndCode.None))
                 settle { givenBack.size == 1 }
                 assertEquals(listOf("1:start:loop", "2:start:loop", "2:cancelled:worker"), ran, "frame 3 is never handled")
                 assertEquals(0, resumed, "an ended connection does not read again")
@@ -448,7 +448,7 @@ class FrameFeedSuspendTests {
                 scheduler.runCurrent()
                 assertTrue(port.writes.isEmpty(), "nothing leaves while the socket has the earlier bytes")
                 sendsComplete = true
-                pendingDone!!.run()
+                pendingDone!!.sent()
                 settle { resumed == 1 }
                 assertEquals(1, port.writes.size)
                 assertEquals(-1, port.writes.single().first, "nothing was queued: the large reply is alone")

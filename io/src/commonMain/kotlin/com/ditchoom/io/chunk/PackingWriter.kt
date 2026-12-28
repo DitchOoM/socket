@@ -7,8 +7,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.Portion
 import com.ditchoom.io.isElapsedBudget
+import com.ditchoom.sansio.EngineApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -248,10 +251,56 @@ class PackingWriter(
         return total
     }
 
+    /**
+     * As [writeGroup], for a [portion] of a machine's: its memory can be taken back while this waits, behind other writes or for the peer.
+     * What waits goes on from a copy then, in its place in the queue, and this returns as if nobody had asked.
+     */
+    @InternalIoApi
+    @OptIn(EngineApi::class)
+    suspend fun writePortion(portion: Portion) {
+        if (!portion.begin()) return
+        val group = GroupWait(resume)
+        val members =
+            try {
+                membersOf(portion.segments, group)
+            } catch (e: Throwable) {
+                portion.rest()
+                throw e
+            }
+        portion.passTo { letGoOf(members) }
+        writeMembers(group, members)
+    }
+
+    private fun membersOf(
+        buffers: List<ReadBuffer>,
+        group: GroupWait,
+    ): Array<GroupMember> {
+        var runs = 0
+        for (i in buffers.indices) if (buffers[i].hasRemaining()) runs++
+        var at = 0
+        return Array(runs) {
+            while (!buffers[at].hasRemaining()) at++
+            BufferMember(buffers[at++].unwrapFully(), group)
+        }
+    }
+
+    /**
+     * Another coroutine than the caller of the message [members], which goes on waiting: nothing reads the memory from the return on. A member
+     * in no gather goes on from a copy given here; those in one are its owner's, or the sink's that copies what it takes.
+     */
+    private suspend fun letGoOf(members: Array<GroupMember>) {
+        for (member in members) member.goOnFromCopy(sink.copies)
+        if (sink.cancelledCaller == CancelledCaller.Leaves) {
+            for (member in members) readNoMore(member)
+        } else if (members.any { !it.isQueued }) {
+            settledByOwner(members[members.size - 1], GaveUp.WANTS_ITS_MEMORY)
+        }
+    }
+
     /** One caller's message, whatever number of [members] it has: they enter the queue in one step, and go or stay together. */
     private suspend fun writeMembers(
         group: GroupWait,
-        members: Array<GroupMember?>,
+        members: Array<out GroupMember?>,
     ) {
         for (i in 1 until members.size) {
             val member = members[i]!!
@@ -278,7 +327,7 @@ class PackingWriter(
      * Where the gathers copy, the members in no gather yet go on from copies.
      */
     private suspend fun groupCancelled(
-        members: Array<GroupMember?>,
+        members: Array<out GroupMember?>,
         expired: Boolean,
     ) {
         val first = members[0]!!
@@ -656,7 +705,7 @@ class PackingWriter(
         var more = owed() is PendingWrite
         // Between two operating-system calls the owner is the one that may settle a write whose caller gave up.
         while (more && abandoned.load() > 0) {
-            sweepBatch()
+            if (!swept()) return false
             if (batchCount > 0) break
             more = stageNext() is PendingWrite
         }
@@ -676,10 +725,24 @@ class PackingWriter(
     @InternalIoApi
     fun sweepOwned(): Boolean {
         if (batchHead == null) return false
-        sweepBatch()
+        if (!swept()) return false
         keepBegunMessage()
         return owed() is PendingWrite
     }
+
+    /**
+     * [sweepBatch]: whether this queue is still its owner's. Where there is no memory for a copy, the message can go on neither from the
+     * caller's memory nor without it: the link ends, and only this one. Nobody reads the batch any more then, so every caller may leave.
+     */
+    private fun swept(): Boolean =
+        try {
+            sweepBatch()
+            true
+        } catch (none: Throwable) {
+            gatherFailed(none)
+            sink.takenCancelled()
+            false
+        }
 
     /**
      * Owner only, with no call in progress on the batch: a taken message whose caller gave up is settled, all its buffers as one, those in no
@@ -707,6 +770,10 @@ class PackingWriter(
             val gaveUp = last.gaveUpHow()
             when {
                 gaveUp == GaveUp.NO || gaveUp == GaveUp.SETTLED -> before = lastHere
+                gaveUp == GaveUp.WANTS_ITS_MEMORY -> {
+                    detach(first, last)
+                    before = lastHere
+                }
                 first.nothingOut -> {
                     if (before == null) batchHead = after else before.nextInBatch = after
                     batchCount -= here
@@ -721,14 +788,7 @@ class PackingWriter(
                     before = lastHere
                 }
                 else -> {
-                    var member: PendingWrite = first
-                    member.detach(sink.copies)
-                    while (member !== last) {
-                        member = member.nextInBatch!!
-                        member.detach(sink.copies)
-                    }
-                    settled(last)
-                    last.released()
+                    detach(first, last)
                     before = lastHere
                 }
             }
@@ -736,6 +796,21 @@ class PackingWriter(
             left -= here
         }
         if (batchCount == 0) batchHead = null
+    }
+
+    /** The message from [first] to [last] goes on from copies of what is unsent, and its caller hears that its memory is free. */
+    private fun detach(
+        first: PendingWrite,
+        last: PendingWrite,
+    ) {
+        var member: PendingWrite = first
+        member.detach(sink.copies)
+        while (member !== last) {
+            member = member.nextInBatch!!
+            member.detach(sink.copies)
+        }
+        settled(last)
+        last.released()
     }
 
     /** The buffers of one message, from [first] to [last], leave the queue. Each is let go once the next is known: its owner may reuse it at once. */
@@ -951,6 +1026,15 @@ class PackingWriter(
         return settledByOwner(write, expired)
     }
 
+    /**
+     * For a write in a gather whose caller goes on waiting for it, and wants its memory back: the gather goes on from a copy of what is
+     * unsent, or has one, and nothing reads the memory from the return on. Does not wait for the peer. [write] is not armed again before.
+     */
+    internal suspend fun goOnFromCopy(write: PendingWrite) {
+        if (sink.cancelledCaller == CancelledCaller.Leaves) return readNoMore(write)
+        settledByOwner(write, GaveUp.WANTS_ITS_MEMORY)
+    }
+
     /** Waits, uncancellably, until the thread that took [write] has copied it: a taken write is copied at once, but its memory is read until then. */
     private suspend fun readNoMore(write: PendingWrite) {
         if (!write.isTaken || write.isCopied) return
@@ -963,23 +1047,30 @@ class PackingWriter(
         write: PendingWrite,
         expired: Boolean,
     ): Boolean {
-        // The watch stands before the flag: the owner settles a flagged write at once, on its own thread, and wakes only who watches by then.
-        val over = write.watchOver()
-        write.markGaveUp(if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
-        abandoned.incrementAndFetch()
-        try {
-            if (!over.isCompleted) {
-                sink.abandoned(expired)
-                withContext(NonCancellable) { over.await() }
-            }
-        } finally {
-            settled(write)
-        }
+        settledByOwner(write, if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
         if (expired && !write.isWithdrawn) {
             leftBytes.incrementAndFetch()
             return true
         }
         return false
+    }
+
+    private suspend fun settledByOwner(
+        write: PendingWrite,
+        how: Int,
+    ) {
+        // The watch stands before the flag: the owner settles a flagged write at once, on its own thread, and wakes only who watches by then.
+        val over = write.watchOver()
+        write.markGaveUp(how)
+        abandoned.incrementAndFetch()
+        try {
+            if (!over.isCompleted) {
+                sink.abandoned(how == GaveUp.EXPIRED)
+                withContext(NonCancellable) { over.await() }
+            }
+        } finally {
+            settled(write)
+        }
     }
 
     /**
@@ -1025,6 +1116,9 @@ internal object GaveUp {
 
     /** The gather's owner (or the caller, once it is over) has dealt with it: nothing waits on it any more. */
     const val SETTLED = 3
+
+    /** Its caller waits for it still, and wants its memory back: it goes on from a copy, whatever part of it is out. */
+    const val WANTS_ITS_MEMORY = 4
 }
 
 /**
@@ -1117,7 +1211,7 @@ abstract class PendingWrite : QueueTop() {
 
     /**
      * One atomic word for the whole write, so a write allocates one [AtomicInt] and not two (an atomic is 16 B, and a write is made
-     * per operation): the write's state (QUEUED, TAKEN, CANCELLED, DONE) in the low two bits, and in the next two how its caller gave
+     * per operation): the write's state (QUEUED, TAKEN, CANCELLED, DONE) in the low two bits, and in the next three how its caller gave
      * up on it while it was taken (a [GaveUp] value), set by that caller and read by the gather's owner.
      */
     private val word = AtomicInt(QUEUED)
@@ -1260,8 +1354,8 @@ abstract class PendingWrite : QueueTop() {
         const val DONE = 3
         const val STATE_MASK = 3
         const val GAVE_UP_SHIFT = 2
-        const val GAVE_UP_MASK = 3
-        const val COPIED = 16
+        const val GAVE_UP_MASK = 7
+        const val COPIED = 32
     }
 }
 
@@ -1386,6 +1480,17 @@ private abstract class GroupMember(
         return taken
     }
 
+    /** The copy given while this was queued has it already, if its message goes on from copies before this is taken. */
+    override fun copyOfUnsent(
+        copies: BufferFactory,
+        length: Int,
+    ): ReadBuffer = given.exchange(null) ?: readUnsent(copies, length)
+
+    protected open fun readUnsent(
+        copies: BufferFactory,
+        length: Int,
+    ): ReadBuffer = super.copyOfUnsent(copies, length)
+
     override fun giveBackCopies() {
         super.giveBackCopies()
         if (given.load() != null) giveBackGiven()
@@ -1440,7 +1545,7 @@ private class StagedMember(
         arm(0, length)
     }
 
-    override fun copyOfUnsent(
+    override fun readUnsent(
         copies: BufferFactory,
         length: Int,
     ): ReadBuffer = copies.allocate(length.bytes).also { it.set(0, source, from + sent, length) }

@@ -1,14 +1,18 @@
 package com.ditchoom.tcp.testkit.contract
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.KiB
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.use
 import com.ditchoom.io.ByteLink
+import com.ditchoom.io.LentWrites
+import com.ditchoom.io.LetGo
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.read
@@ -18,14 +22,15 @@ import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.io.writeAll
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.TcpConnection
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -50,16 +55,28 @@ abstract class TcpByteLinkContract(
 ) : ByteLinkContract() {
     override suspend fun disposed() = pairs.dispose()
 
-    override suspend fun rig(inbound: List<String>): ByteLinkRig {
+    override suspend fun rig(inbound: List<String>): ByteLinkRig = rig(inbound, CompletableDeferred(Unit))
+
+    override suspend fun lateRig(): ByteLinkRig = rig(emptyList(), CompletableDeferred())
+
+    /** Every engine of ours goes on from a copy. */
+    override fun mayAnswer(said: LetGo): Boolean = said == LetGo.Now
+
+    private suspend fun rig(
+        inbound: List<String>,
+        reads: CompletableDeferred<Unit>,
+    ): ByteLinkRig {
         // Off the test dispatcher: runTest skips its delays, and a connect's own deadline would pass at once.
-        val pair = withContext(Dispatchers.Default) { pairs.create() }
-        val peerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val runsOn = elsewhere()
+        val pair = withContext(runsOn) { pairs.create() }
+        val peerScope = CoroutineScope(SupervisorJob() + runsOn)
         // Awaited by [ByteLinkRig.peerReceived], which so sees a failure of the peer, and its cancellation at the close.
         val peerHeard =
             peerScope.async {
                 val peer = links.linkOf(pair.accepted)
                 for (chunk in inbound) peer.writeAll(listOf(chunk.toReadBuffer()), IgnoreWrites)
                 peer.finish(IgnoreWrites)
+                reads.await()
                 readUntilFinished(peer)
             }
         val client = links.linkOf(pair.client)
@@ -70,7 +87,7 @@ abstract class TcpByteLinkContract(
                     to: LinkReads,
                 ) {
                     // Off the test dispatcher, as the connect: runTest skips delays, and a read's deadline would pass at once.
-                    withContext(Dispatchers.Default) { client.read(into, to) }
+                    withContext(runsOn) { client.read(into, to) }
                 }
 
                 override suspend fun close() {
@@ -86,6 +103,43 @@ abstract class TcpByteLinkContract(
                 client.finish(IgnoreWrites)
                 return peerHeard.await()
             }
+
+            override fun peerReads() = reads.complete(Unit).let { }
+        }
+    }
+
+    /** The copies a write that nobody wants back may make: none. A link in memory, which copies all it is given, says otherwise. */
+    protected open val copiesAllowed: Int = 0
+
+    @Test
+    fun aWriteThatNobodyWantsBackIsNotCopied() =
+        runTcpContract(pairs) {
+            val rig = rig(emptyList())
+            val copies = CopiesMade()
+            val told = ToldWrites()
+            withContext(elsewhere()) {
+                val writes = LentWrites(rig.link, copies)
+                BufferFactory.Default.allocate(PIECE).use { piece ->
+                    piece.position(piece.limit())
+                    piece.resetForRead()
+                    repeat(ROUNDS) { writes.writeAll(List(PIECES) { piece.slice(0, piece.limit(), piece.byteOrder) }, told.next()) }
+                }
+            }
+            assertEquals(ROUNDS * PIECES * PIECE.inWholeBytes.toInt(), rig.peerReceived().length)
+            assertTrue(copies.made <= copiesAllowed, "${copies.made} copies of what nobody wanted back")
+            rig.link.close()
+        }
+
+    private class CopiesMade : BufferFactory by BufferFactory.Default {
+        var made = 0
+            private set
+
+        override fun allocate(
+            size: ByteCount,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer {
+            made++
+            return BufferFactory.Default.allocate(size, byteOrder)
         }
     }
 
@@ -136,7 +190,7 @@ abstract class TcpByteLinkContract(
     private suspend fun readUntilFinished(link: ByteLink): String {
         val text = StringBuilder()
         while (true) {
-            val into = BufferFactory.Default.allocate(64.bytes)
+            val into = BufferFactory.Default.allocate(READ)
             val reads = Told()
             link.read(into, reads)
             when (val said = reads.end) {
@@ -151,6 +205,10 @@ abstract class TcpByteLinkContract(
 
     private companion object {
         val PIECE = 4.KiB
+
+        /** Rounds of [PIECES]: more than a loopback connection holds. */
+        const val ROUNDS = 100
+        val READ = 16.KiB
         const val PIECES = 64
     }
 

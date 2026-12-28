@@ -2,6 +2,7 @@
 
 package com.ditchoom.http
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -161,6 +162,12 @@ public interface ClientConnection {
         content: MessageContent,
         events: CallEvents,
     ): BegunCall
+
+    /**
+     * After [BegunCall.leave]: the connection may still have a piece of [lent], the content of that call, on its way, and its owner wants it
+     * back. What is owed of it goes out from a copy, which does not wait for the peer; a connection that sends from its own memory has none.
+     */
+    public fun letGo(lent: ReadBuffer)
 
     /** Says goodbye: no new call from now on; returns once the calls in flight ended and the link is closed. Cancelled, the goodbye stands. */
     public suspend fun drain()

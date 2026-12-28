@@ -59,6 +59,16 @@ interface ByteLink {
         to: LinkWrites,
     )
 
+    /**
+     * The owner of memory in [portion], the write under way, wants it back, and does not wait for the peer to take the bytes. [LetGo.Now]:
+     * this link reads nothing of [portion]'s memory from the return on, whatever the peer does, and sends what is left from a copy of its
+     * own; [write] tells its [LinkWrites] as ever. [LetGo.WithTheWrite]: it reads the memory until the write is over, so the pump keeps it
+     * until then, and so does the call that lent it, cancelled or past its bound: until the peer took the bytes or the link ended, with no
+     * limit of its own. A link that says nothing here says that. Called while [write] waits, from another coroutine, never twice at once.
+     * A throw ends the link, as one of [write] does.
+     */
+    suspend fun letGo(portion: Portion): LetGo = LetGo.WithTheWrite
+
     /** Ends our direction after everything written (FIN where the link can half-close). Tells [to] once. */
     suspend fun finish(to: LinkWrites)
 
@@ -70,6 +80,16 @@ interface ByteLink {
 
     /** Releases the link. Called once, last; a read or write still waiting ends. */
     suspend fun close()
+}
+
+/** From when on a link reads nothing of a write's memory ([ByteLink.letGo]). */
+@EngineApi
+enum class LetGo {
+    /** From now on. */
+    Now,
+
+    /** From the end of the write on. */
+    WithTheWrite,
 }
 
 /** Where a [ByteLink.read] reports. Exactly one call per read. */

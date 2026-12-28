@@ -248,6 +248,10 @@ public class Session internal constructor(
     /** Runs the pump's next turn on the current link; between links an offline pass ([Op.offline]). */
     public val laneWake: LaneWake = SessionWake(this, LaneWake { wakeNow.wake() })
 
+    /** The wake the pump of the current link opened this session with, whatever more that one can do; the session's own while there is none. */
+    @InternalSansIoApi
+    public val pumpWake: LaneWake get() = wakeNow
+
     /**
      * The random values a machine of this session needs: the platform's secure source. When the session keeps its replay inputs
      * each value drawn is kept ([RandomUsed]); in a replay the values are the recorded ones. Any thread.

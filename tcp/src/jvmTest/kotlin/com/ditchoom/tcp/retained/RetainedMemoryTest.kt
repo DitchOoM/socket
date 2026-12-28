@@ -7,6 +7,17 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.FrameSize
+import com.ditchoom.buffer.codec.ViewCodec
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
@@ -28,10 +39,12 @@ import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
+import com.ditchoom.tcp.TcpReceiving
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.receiveFrames
 import com.ditchoom.tcp.testServerIdentity
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.evidence.PerfEvidence
@@ -156,6 +169,15 @@ class RetainedMemoryTest {
     fun tcpServerAcceptedNoRead() =
         serverCase(Case("tcp-server-no-read", GATE_TCP_SERVER_NO_READ_HEAP, GATE_PLAIN_NATIVE), parkedRead = false)
 
+    /** A receiver on the connection's own thread that has answered one frame: what the feed holds between frames, its reply buffer with it. */
+    @Test
+    fun tcpServerReceivingFrames() =
+        serverCase(Case("tcp-server-receiving", GATE_TCP_SERVER_RECEIVING_HEAP, GATE_RECEIVING_NATIVE)) {
+            val receiving = receiveFrames(OneByteFrames) { _, reply -> reply.send(1.bytes) { it.writeByte(1) } }
+            check(receiving == TcpReceiving.Receiving) { "not receiving: $receiving" }
+            kotlinx.coroutines.awaitCancellation()
+        }
+
     @Test
     fun tlsServerAcceptedNoRead() =
         serverCase(Case("tls-server-no-read", GATE_TLS_SERVER_NO_READ_HEAP, GATE_TLS_IDLE_NATIVE), parkedRead = false, tls = true)
@@ -277,6 +299,16 @@ class RetainedMemoryTest {
         case: Case,
         parkedRead: Boolean,
         tls: Boolean = false,
+    ) = serverCase(case, tls) {
+        readString(deadline = 30.seconds).let { text -> write { writeText(text) } }.orThrow()
+        if (parkedRead) runCatching { readString(deadline = 30.minutes) } else kotlinx.coroutines.awaitCancellation()
+    }
+
+    /** Each connection the peer opens is [serves]'s: it answers the peer's byte with one, and holds the connection. */
+    private fun serverCase(
+        case: Case,
+        tls: Boolean = false,
+        serves: suspend TcpConnection.() -> Unit,
     ) = runBlocking {
         val scope = CoroutineScope(Dispatchers.Default)
         val config = TransportConfig.Default.leaked()
@@ -293,10 +325,7 @@ class RetainedMemoryTest {
                 }
         val serving =
             scope.launch {
-                server.serve {
-                    readString(deadline = 30.seconds).let { text -> write { writeText(text) } }.orThrow()
-                    if (parkedRead) runCatching { readString(deadline = 30.minutes) } else kotlinx.coroutines.awaitCancellation()
-                }
+                server.serve { serves() }
             }
         Peer(*(listOf("dial", server.port.toString()) + if (tls) listOf("tls") else emptyList()).toTypedArray()).use { peer ->
             check(peer.line() == "READY")
@@ -401,6 +430,29 @@ class RetainedMemoryTest {
         )
     }
 
+    /** Frames of one byte, as a view; one for all connections, so that none holds a codec of its own. */
+    private object OneByteFrames : Codec<Unit>, ViewCodec<Unit>, FrameDetector {
+        override val wireSize: WireSize get() = WireSize.exact(1.bytes)
+
+        override fun encode(
+            buffer: WriteBuffer,
+            value: Unit,
+            context: EncodeContext,
+        ) {
+            buffer.writeByte(1)
+        }
+
+        override fun decode(
+            buffer: ReadBuffer,
+            context: DecodeContext,
+        ) = buffer.position(buffer.position() + 1)
+
+        override fun frameSize(
+            stream: StreamProcessor,
+            baseOffset: Int,
+        ): FrameSize = FrameSize.declared(0, 1L)
+    }
+
     private sealed interface Came {
         /** Its link is up, TLS included. */
         data object Live : Came
@@ -484,6 +536,8 @@ class RetainedMemoryTest {
         private const val GATE_TCP_CLIENT_PARKED_HEAP = 4_670L // measured 4,607
         private const val GATE_TCP_SERVER_HEAP = 5_190L // measured 5,123
         private const val GATE_TCP_SERVER_NO_READ_HEAP = 4_630L // measured 4,566
+        private const val GATE_TCP_SERVER_RECEIVING_HEAP = 6_230L // measured 6,164: the bare connection plus the feed
+        private const val GATE_RECEIVING_NATIVE = 6_144L // measured 5,154: the reply buffer, kept for the next frame
         private const val GATE_TLS_CLIENT_HEAP = 9_270L // measured 9,208 (9,174 before the write and read bounds)
         private const val GATE_TLS_CLIENT_PARKED_HEAP = 10_160L // measured 10,092 (10,050 before)
         private const val GATE_TLS_SERVER_NO_READ_HEAP = 10_410L // measured 10,348 (10,299 before; CI saw 10,362)

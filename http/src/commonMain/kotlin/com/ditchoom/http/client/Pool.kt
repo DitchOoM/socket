@@ -8,6 +8,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.h1.H1Calls
@@ -65,6 +66,9 @@ internal interface Placement {
     /** Ends the attempt with its caller still waiting: the caller is resumed with the end it comes to. */
     fun cut(lease: Long)
 
+    /** After [cut]: the connection may still have a piece of [lent], the attempt's content, and its owner wants it back. */
+    fun letGo(lent: ReadBuffer)
+
     /** The request content has something new to offer. */
     fun contentReady()
 
@@ -97,6 +101,8 @@ internal object NotPlaced : Placement {
     ) = Unit
 
     override fun cut(lease: Long) = Unit
+
+    override fun letGo(lent: ReadBuffer) = Unit
 
     override fun contentReady() = Unit
 }

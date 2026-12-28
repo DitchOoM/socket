@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.BegunCall
 import com.ditchoom.http.CallEvents
@@ -314,6 +315,8 @@ internal class SharedCall(
         val was = begun.exchange(Begun.Left)
         if (was is Begun.Is) was.call.leave()
     }
+
+    override fun letGo(lent: ReadBuffer) = on.connection.letGo(lent)
 
     override fun serversTime(now: Long): Long = on.connection.peersTime(Nanos(now)).raw
 

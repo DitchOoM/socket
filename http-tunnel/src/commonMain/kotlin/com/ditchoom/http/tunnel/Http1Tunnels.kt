@@ -8,6 +8,7 @@
 package com.ditchoom.http.tunnel
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
@@ -30,6 +31,7 @@ import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.WorkEnd
+import com.ditchoom.io.letGo
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.io.startOwed
@@ -329,6 +331,8 @@ internal class Http1Ender(
     override fun closed() = session.close(GOODBYE, EndCode.None)
 
     override fun aborted() = session.close(Duration.ZERO, EndCode.None)
+
+    override fun letGo(lent: ReadBuffer) = session.letGo(lent)
 
     private companion object {
         val GOODBYE = 1.seconds

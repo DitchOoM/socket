@@ -162,7 +162,7 @@ internal class AppleServerHandshakes(
     ) {
         val remote = nw_helper_remote_port(conn)
         if (pending.addAndGet(1) > MAX_PENDING_HANDSHAKES) {
-            pending.addAndGet(-1)
+            pending.addAndGet(-1).let { }
             nw_helper_force_cancel(conn)
             return
         }
@@ -173,7 +173,7 @@ internal class AppleServerHandshakes(
         // Exactly one of ready, failed and timed out settles the connection.
         fun settle(): Boolean {
             if (!settled.compareAndSet(0, 1)) return false
-            pending.addAndGet(-1)
+            pending.addAndGet(-1).let { }
             timer.value?.cancel()
             return true
         }

@@ -1,9 +1,10 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.EngineApi::class)
 
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LetsGo
 import com.ditchoom.io.isElapsedBudget
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
@@ -28,7 +29,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 class NowWrite(
     private val writer: PackingWriter,
     private val resume: WriterResume,
-) : PendingWrite() {
+) : PendingWrite(),
+    LetsGo {
     private val claimed = AtomicBoolean(false)
 
     private var source: ReadBuffer = ReadBuffer.EMPTY_BUFFER
@@ -93,6 +95,14 @@ class NowWrite(
             is Progress.Failed -> now.cause.also { free() }
             Progress.InFlight, is Progress.Awaited, Progress.Abandoned, is Progress.Cancelled -> this
         }
+
+    /**
+     * Another coroutine than the claimer, which waits in [await] or is about to and starts no other write before this returned: the write
+     * goes on, and reads nothing of the caller's memory from the return on.
+     */
+    override suspend fun letGo() {
+        if (progress.load() !is Progress.Over) writer.goOnFromCopy(this)
+    }
 
     /** The claimer, after [look] answered this: waits for the write to be over. */
     suspend fun await() {

@@ -179,12 +179,12 @@ public abstract interface class com/ditchoom/tcp/FeedPort : com/ditchoom/tcp/Rep
 	public abstract fun onLoopThread ()Z
 	public abstract fun resumeReading ()V
 	public abstract fun runOnLoop (Ljava/lang/Runnable;)V
-	public abstract fun write (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun write-lPfEYJk (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/FrameFeed {
-	public synthetic fun <init> (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/tcp/TcpFrameHandler;Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;JJLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/io/decode/DecodePolicy;Lkotlinx/coroutines/CoroutineScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/tcp/TcpFrameHandler;Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;JJLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/io/decode/DecodePolicy;Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/tcp/TcpFrameHandler;Lcom/ditchoom/tcp/TcpConnection;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;JJLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/io/decode/DecodePolicy;Lkotlinx/coroutines/CoroutineScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/tcp/TcpFrameHandler;Lcom/ditchoom/tcp/TcpConnection;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;JJLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/io/decode/DecodePolicy;Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun attach (Lcom/ditchoom/tcp/FeedPort;)V
 	public final fun getReplyBufferBytes ()I
 	public final fun onChunk (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/tcp/ChunkUse;
@@ -509,14 +509,15 @@ public final class com/ditchoom/tcp/NoLimitReason$UnsupportedHost : com/ditchoom
 }
 
 public final class com/ditchoom/tcp/OrderedWrites : com/ditchoom/io/chunk/WriteRoute {
-	public fun <init> (Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;)V
-	public synthetic fun <init> (Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/tcp/PortionSealing;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/tcp/PortionSealing;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun atOnce (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
 	public fun nowRuns (Ljava/util/List;)Ljava/lang/Object;
 	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeGroup-8Mi8wO0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writePortion (Lcom/ditchoom/io/Portion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/OrderedWritesKt {
@@ -541,6 +542,21 @@ public final class com/ditchoom/tcp/PlatformTcpListener$DefaultImpls {
 
 public final class com/ditchoom/tcp/PlatformTcpListenerKt {
 	public static final fun asked (Lcom/ditchoom/address/Backlog;)I
+}
+
+public abstract interface class com/ditchoom/tcp/PortionSealing {
+}
+
+public final class com/ditchoom/tcp/PortionSealing$By : com/ditchoom/tcp/PortionSealing {
+	public fun <init> (Lkotlin/jvm/functions/Function2;)V
+	public final fun getWrite ()Lkotlin/jvm/functions/Function2;
+}
+
+public final class com/ditchoom/tcp/PortionSealing$Never : com/ditchoom/tcp/PortionSealing {
+	public static final field INSTANCE Lcom/ditchoom/tcp/PortionSealing$Never;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/tcp/Reach {
@@ -614,8 +630,13 @@ public final class com/ditchoom/tcp/RecordingNetworkVerbsKt {
 	public static synthetic fun transport$default (Lcom/ditchoom/tcp/RecordingNetwork;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;ILjava/lang/Object;)Lcom/ditchoom/sansio/Transport;
 }
 
+public abstract interface class com/ditchoom/tcp/RepliesOut {
+	public abstract fun notSent (Lcom/ditchoom/outcome/Failure;)V
+	public abstract fun sent ()V
+}
+
 public abstract interface class com/ditchoom/tcp/ReplyNow {
-	public abstract fun sendNow (Lcom/ditchoom/buffer/PlatformBuffer;Ljava/lang/Runnable;)Z
+	public abstract fun sendNow (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/tcp/RepliesOut;)Z
 }
 
 public final class com/ditchoom/tcp/Sent : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {

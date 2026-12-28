@@ -197,7 +197,7 @@ internal class SeatReader(
         } catch (cancelled: CancellationException) {
             // Only this caller waits (the read mutex), so a cancelled waiter still waiting is this one.
             val now = state.load()
-            if (now is ReadState.Waiting && now.reader.isCancelled) state.compareAndSet(now, ReadState.Abandoned)
+            if (now is ReadState.Waiting && now.reader.isCancelled) state.compareAndSet(now, ReadState.Abandoned).let { }
             throw cancelled
         } finally {
             if (limit.isFinite()) deadlines.disarm()
@@ -327,7 +327,13 @@ internal class SeatReader(
         while (true) {
             val now = state.load()
             when (now) {
-                ReadState.Finished, is ReadState.Failed -> return
+                is ReadState.Failed -> return
+                // A receiver may still be at work on what came before the peer's end: that the connection broke since then ends it.
+                ReadState.Finished -> {
+                    val receiver = pushEnds
+                    if (receiver != null && end is ReadState.Failed && state.compareAndSet(now, end)) receiver.ended(end)
+                    return
+                }
                 else -> if (!state.compareAndSet(now, end)) continue
             }
             when (now) {

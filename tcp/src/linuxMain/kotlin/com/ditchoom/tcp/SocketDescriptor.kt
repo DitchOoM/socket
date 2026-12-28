@@ -235,7 +235,7 @@ internal class SocketDescriptor(
     fun closeGracefully(until: Expiry) {
         // Before the closing bit: an abort that finds the bit set must find the goodbye too, or it would miss it. A close that
         // began by a failure or an abort leaves this alone (an abort already set Reset), and a failure's drain ends on its error.
-        ending.compareAndSet(Ending.Immediate, Ending.Graceful(until))
+        ending.compareAndSet(Ending.Immediate, Ending.Graceful(until)).let { }
         if (!beginClosing()) return
         cancelParked()
         if (exit()) release()

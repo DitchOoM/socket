@@ -318,7 +318,7 @@ internal inline fun StreamTable.fill(
                 },
                 last = { read ->
                     bytes.grewBy(read)
-                    entry(stream).finished()
+                    readTheEnd(stream, Side.Finished)
                     ended(ScopedRead.End.PeerFinished)
                     Filled.AllThereIs
                 },
@@ -328,7 +328,7 @@ internal inline fun StreamTable.fill(
                     Filled.AllThereIs
                 },
                 reset = { code ->
-                    entry(stream).receiveEnded(Side.Reset(code))
+                    readTheEnd(stream, Side.Reset(code))
                     ended(ScopedRead.End.PeerReset(code))
                     Filled.AllThereIs
                 },

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.AbortWhy
+import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReceiver
@@ -13,6 +14,7 @@ import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamRecvStep
 import com.ditchoom.quic.quiche.StubQuicheApi
+import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
 import com.ditchoom.quic.quiche.core.stream.Awaits
@@ -29,8 +31,9 @@ import kotlin.test.assertEquals
 
 /**
  * A stream with a receiver ends: the peer's bytes and its FIN or reset arrive, our side finishes, the app may stop reading, a full send queue may
- * get room, the loop takes its queued work and the lane makes its calls. Every order of these is played on the loop's real pieces, for each kind
- * of receiver; when nothing is left to do the stream has no entry, and the receiver's seat was given back once.
+ * get room or its direction end with none made, the loop takes its queued work and the lane makes its calls. Every order of these is played on
+ * the loop's real pieces, for each kind of receiver; when nothing is left to do the stream has no entry, the receiver's seat was given back once, every buffer is back, and the
+ * connection's end then changes nothing.
  */
 class StreamEndsOrdersTests {
     /** What may happen; the moves of one enum constant are alike, and those of [PeersBytes] come before [PeersEnd]. */
@@ -38,7 +41,8 @@ class StreamEndsOrdersTests {
 
     private enum class PeersEnd { Fin, Reset }
 
-    private enum class Extra { None, AppStops, RoomForReplies }
+    /** What else happens; in the last three the send queue is full, and in the last two that is how our side ends. */
+    private enum class Extra { None, AppStops, RoomForReplies, PeerStopsReplies, AppResetsReplies }
 
     private enum class Takes { All, Nothing, Throws }
 
@@ -71,15 +75,18 @@ class StreamEndsOrdersTests {
         private val q = QuicheConnRef(api, QuicheConn(1L))
         private val table = StreamTable(q, StreamIo(q, testDriverActions()), QuicRole.Client, drains, EarlyCopy.Off, SendBook())
         private val stream = QuicStreamId(0L)
-        private val host = LoopInboxHost()
+        private val memory = RefusingFactory(IllegalStateException())
+        private val host = LoopInboxHost(memory)
         private val lane = PlayedLane()
         private val receiver = Receives(takes)
         private val replies = StreamOutbox(host, stream, SenderGate(HandClock().clocks()))
         private val inbox = StreamInbox(host, stream, lane, receiver, QuicAppErrorCode(1L), replies)
 
         init {
-            if (extra == Extra.RoomForReplies) {
-                replies.queue(BufferFactory.deterministic().allocate(OUTBOX_CAPACITY.bytes), 0, WriteEnd.More)
+            when (extra) {
+                Extra.None, Extra.AppStops -> Unit
+                Extra.RoomForReplies, Extra.PeerStopsReplies, Extra.AppResetsReplies ->
+                    replies.queue(aFullQueue, 0, WriteEnd.More)
             }
             replies.listen(inbox)
             table.entry(stream).park(inbox, Awaits.Reply)
@@ -107,6 +114,16 @@ class StreamEndsOrdersTests {
                             inbox.stopped()
                         }
                         Extra.RoomForReplies -> quicheTakesTheReplies()
+                        Extra.PeerStopsReplies -> {
+                            // As the queue's feed does it once quiche refuses its bytes.
+                            table.stopped(stream)
+                            replies.over(Gone.PeerStopped(QuicAppErrorCode(3L)))
+                        }
+                        Extra.AppResetsReplies -> {
+                            // As the public stream's reset does it: the queue on the app's thread, the stream on the loop.
+                            replies.resetHere()
+                            host.handToLoop(LoopInboxHost.Resets(stream, QuicAppErrorCode(4L)))
+                        }
                     }
             }
 
@@ -143,16 +160,22 @@ class StreamEndsOrdersTests {
                 host.runQueued(table)
                 laneRuns()
             }
-            val wrong =
-                listOfNotNull(
-                    "${table.liveStreams()} entries".takeIf { table.liveStreams() != 0 },
-                    "the seat given back ${host.left} times".takeIf { host.left != 1 },
-                    "the end told ${receiver.ends} times".takeIf { extra != Extra.AppStops && takes != Takes.Throws && receiver.ends != 1 },
-                )
+            val open = wrong()
+            host.loop.shut(ConnEnd.Released) { it.gone(ConnEnd.Released) }
+            table.endAll(ConnEnd.Released)
+            while (lane.hasCalls()) laneRuns()
             replies.letGo()
             host.idle.close()
-            return wrong.joinToString()
+            val ended = wrong() + listOfNotNull("${memory.unfreed()} buffers out".takeIf { memory.unfreed() != 0 })
+            return (open + ended.map { "$it after the connection's end" }).joinToString()
         }
+
+        private fun wrong(): List<String> =
+            listOfNotNull(
+                "${table.liveStreams()} entries".takeIf { table.liveStreams() != 0 },
+                "the seat given back ${host.left} times".takeIf { host.left != 1 },
+                "the end told ${receiver.ends} times".takeIf { extra != Extra.AppStops && takes != Takes.Throws && receiver.ends != 1 },
+            )
     }
 
     private class Orders(
@@ -188,8 +211,13 @@ class StreamEndsOrdersTests {
         extra: Extra,
         orders: Int,
     ) {
-        val moves = mapOf(Move.PeersBytes to 1, Move.PeersEnd to 1, Move.Loop to 2, Move.Lane to 2, Move.OurEnd to 1)
-        val all = if (extra == Extra.None) moves else moves + (Move.Extra to 1)
+        val moves = mapOf(Move.PeersBytes to 1, Move.PeersEnd to 1, Move.Loop to 2, Move.Lane to 2)
+        val all =
+            when (extra) {
+                Extra.None -> moves + (Move.OurEnd to 1)
+                Extra.AppStops, Extra.RoomForReplies -> moves + (Move.OurEnd to 1) + (Move.Extra to 1)
+                Extra.PeerStopsReplies, Extra.AppResetsReplies -> moves + (Move.Extra to 1)
+            }
         for (takes in Takes.entries) {
             for (end in PeersEnd.entries) {
                 val walk = Orders(end, extra, takes)
@@ -209,9 +237,18 @@ class StreamEndsOrdersTests {
     @Test
     fun aStreamWhoseReplyWaitedForRoomLeavesTheTableInEveryOrder() = every(Extra.RoomForReplies, orders = 5_040)
 
+    @Test
+    fun aStreamWhoseWaitingReplyThePeerStoppedLeavesTheTableInEveryOrder() = every(Extra.PeerStopsReplies, orders = 630)
+
+    @Test
+    fun aStreamWhoseWaitingReplyItsAppResetLeavesTheTableInEveryOrder() = every(Extra.AppResetsReplies, orders = 630)
+
     private companion object {
         /** The memory the loops share: one for all orders. */
         val drains = testLoopMemory().drains
+
+        /** What fills a queue, which copies it: one for all orders, since a queue does not give back what it was only shown. */
+        val aFullQueue = BufferFactory.deterministic().allocate(OUTBOX_CAPACITY.bytes)
 
         /** More than any order leaves to do. */
         const val ROUNDS = 6

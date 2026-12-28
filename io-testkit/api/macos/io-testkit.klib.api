@@ -7,6 +7,17 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:io-testkit>
+final enum class com.ditchoom.io.testkit.contract/GivesUp : kotlin/Enum<com.ditchoom.io.testkit.contract/GivesUp> { // com.ditchoom.io.testkit.contract/GivesUp|null[0]
+    enum entry AtItsBound // com.ditchoom.io.testkit.contract/GivesUp.AtItsBound|null[0]
+    enum entry Cancelled // com.ditchoom.io.testkit.contract/GivesUp.Cancelled|null[0]
+
+    final val entries // com.ditchoom.io.testkit.contract/GivesUp.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.contract/GivesUp> // com.ditchoom.io.testkit.contract/GivesUp.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.contract/GivesUp // com.ditchoom.io.testkit.contract/GivesUp.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.contract/GivesUp> // com.ditchoom.io.testkit.contract/GivesUp.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.io.testkit.contract/MessageShape : kotlin/Enum<com.ditchoom.io.testkit.contract/MessageShape> { // com.ditchoom.io.testkit.contract/MessageShape|null[0]
     enum entry ForeignBuffer // com.ditchoom.io.testkit.contract/MessageShape.ForeignBuffer|null[0]
     enum entry ManyBuffers // com.ditchoom.io.testkit.contract/MessageShape.ManyBuffers|null[0]
@@ -248,6 +259,7 @@ abstract interface com.ditchoom.io.testkit/ByteLinkRig { // com.ditchoom.io.test
         abstract fun <get-link>(): com.ditchoom.io/ByteLink // com.ditchoom.io.testkit/ByteLinkRig.link.<get-link>|<get-link>(){}[0]
 
     abstract suspend fun peerReceived(): kotlin/String // com.ditchoom.io.testkit/ByteLinkRig.peerReceived|peerReceived(){}[0]
+    open fun peerReads() // com.ditchoom.io.testkit/ByteLinkRig.peerReads|peerReads(){}[0]
 }
 
 abstract interface com.ditchoom.io.testkit/PeerDrivenRig : com.ditchoom.io.testkit/ByteLinkRig { // com.ditchoom.io.testkit/PeerDrivenRig|null[0]
@@ -1799,6 +1811,9 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun whatAReadLeavesIsTheNextReads() // com.ditchoom.io.testkit.contract/BidiStreamContract.whatAReadLeavesIsTheNextReads|whatAReadLeavesIsTheNextReads(){}[0]
 
     // Targets: [apple]
+    final fun whatIsPutIntoABufferOnceItsWriteReturnedNeverGoesOut() // com.ditchoom.io.testkit.contract/BidiStreamContract.whatIsPutIntoABufferOnceItsWriteReturnedNeverGoesOut|whatIsPutIntoABufferOnceItsWriteReturnedNeverGoesOut(){}[0]
+
+    // Targets: [apple]
     final fun writesAfterCloseWriteFailWeFinished() // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1872,6 +1887,9 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
 
     // Targets: [js, wasmJs]
     final fun whatAReadLeavesIsTheNextReads(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.whatAReadLeavesIsTheNextReads|whatAReadLeavesIsTheNextReads(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun whatIsPutIntoABufferOnceItsWriteReturnedNeverGoesOut(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.whatIsPutIntoABufferOnceItsWriteReturnedNeverGoesOut|whatIsPutIntoABufferOnceItsWriteReturnedNeverGoesOut(){}[0]
 
     // Targets: [js, wasmJs]
     final fun writesAfterCloseWriteFailWeFinished(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
@@ -2119,7 +2137,10 @@ abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.tes
 
     abstract suspend fun rig(kotlin.collections/List<kotlin/String>): com.ditchoom.io.testkit/ByteLinkRig // com.ditchoom.io.testkit/ByteLinkContract.rig|rig(kotlin.collections.List<kotlin.String>){}[0]
     final fun text(kotlin/String): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io.testkit/ByteLinkContract.text|text(kotlin.String){}[0]
+    open fun mayAnswer(com.ditchoom.io/LetGo): kotlin/Boolean // com.ditchoom.io.testkit/ByteLinkContract.mayAnswer|mayAnswer(com.ditchoom.io.LetGo){}[0]
     open suspend fun disposed() // com.ditchoom.io.testkit/ByteLinkContract.disposed|disposed(){}[0]
+    open suspend fun elsewhere(): kotlin.coroutines/CoroutineContext // com.ditchoom.io.testkit/ByteLinkContract.elsewhere|elsewhere(){}[0]
+    open suspend fun lateRig(): com.ditchoom.io.testkit/ByteLinkRig // com.ditchoom.io.testkit/ByteLinkContract.lateRig|lateRig(){}[0]
 
     // Targets: [apple]
     final fun aLinkOfNoBytesIsFinishedAtOnce() // com.ditchoom.io.testkit/ByteLinkContract.aLinkOfNoBytesIsFinishedAtOnce|aLinkOfNoBytesIsFinishedAtOnce(){}[0]
@@ -2138,6 +2159,9 @@ abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.tes
 
     // Targets: [apple]
     final fun finishingOurDirectionReportsOnceAndLeavesReadsWorking() // com.ditchoom.io.testkit/ByteLinkContract.finishingOurDirectionReportsOnceAndLeavesReadsWorking|finishingOurDirectionReportsOnceAndLeavesReadsWorking(){}[0]
+
+    // Targets: [apple]
+    final fun memoryThatWasLetGoOfIsNotReadAgain() // com.ditchoom.io.testkit/ByteLinkContract.memoryThatWasLetGoOfIsNotReadAgain|memoryThatWasLetGoOfIsNotReadAgain(){}[0]
 
     // Targets: [apple]
     final fun readsDeliverEveryByteInOrderWhateverTheRoom() // com.ditchoom.io.testkit/ByteLinkContract.readsDeliverEveryByteInOrderWhateverTheRoom|readsDeliverEveryByteInOrderWhateverTheRoom(){}[0]
@@ -2165,6 +2189,9 @@ abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.tes
 
     // Targets: [js, wasmJs]
     final fun finishingOurDirectionReportsOnceAndLeavesReadsWorking(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/ByteLinkContract.finishingOurDirectionReportsOnceAndLeavesReadsWorking|finishingOurDirectionReportsOnceAndLeavesReadsWorking(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun memoryThatWasLetGoOfIsNotReadAgain(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/ByteLinkContract.memoryThatWasLetGoOfIsNotReadAgain|memoryThatWasLetGoOfIsNotReadAgain(){}[0]
 
     // Targets: [js, wasmJs]
     final fun readsDeliverEveryByteInOrderWhateverTheRoom(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/ByteLinkContract.readsDeliverEveryByteInOrderWhateverTheRoom|readsDeliverEveryByteInOrderWhateverTheRoom(){}[0]
@@ -2589,6 +2616,7 @@ final class com.ditchoom.io.testkit.contract/ByteOutContract { // com.ditchoom.i
 
     final suspend fun aBoundThatPassesIsTheCallsOwn(com.ditchoom.sansio/Clock): kotlin/String // com.ditchoom.io.testkit.contract/ByteOutContract.aBoundThatPassesIsTheCallsOwn|aBoundThatPassesIsTheCallsOwn(com.ditchoom.sansio.Clock){}[0]
     final suspend fun aWriteThatIsRefusedLeavesItsBufferAsItWas() // com.ditchoom.io.testkit.contract/ByteOutContract.aWriteThatIsRefusedLeavesItsBufferAsItWas|aWriteThatIsRefusedLeavesItsBufferAsItWas(){}[0]
+    final suspend fun everyBufferIsItsOwnersOnceItsWriteReturned(com.ditchoom.io.testkit.contract/GivesUp) // com.ditchoom.io.testkit.contract/ByteOutContract.everyBufferIsItsOwnersOnceItsWriteReturned|everyBufferIsItsOwnersOnceItsWriteReturned(com.ditchoom.io.testkit.contract.GivesUp){}[0]
     final suspend fun everyCopyMovesEachByteOnce(): kotlin/String // com.ditchoom.io.testkit.contract/ByteOutContract.everyCopyMovesEachByteOnce|everyCopyMovesEachByteOnce(){}[0]
     final suspend fun everyWriteLeavesItsBufferAtItsLimit(): kotlin/String // com.ditchoom.io.testkit.contract/ByteOutContract.everyWriteLeavesItsBufferAtItsLimit|everyWriteLeavesItsBufferAtItsLimit(){}[0]
 }
@@ -3213,6 +3241,7 @@ final class com.ditchoom.io.testkit/MemoryByteLink : com.ditchoom.io/ByteLink { 
     final suspend fun abort(com.ditchoom.outcome/EndCode) // com.ditchoom.io.testkit/MemoryByteLink.abort|abort(com.ditchoom.outcome.EndCode){}[0]
     final suspend fun close() // com.ditchoom.io.testkit/MemoryByteLink.close|close(){}[0]
     final suspend fun finish(com.ditchoom.io/LinkWrites) // com.ditchoom.io.testkit/MemoryByteLink.finish|finish(com.ditchoom.io.LinkWrites){}[0]
+    final suspend fun letGo(com.ditchoom.io/Portion): com.ditchoom.io/LetGo // com.ditchoom.io.testkit/MemoryByteLink.letGo|letGo(com.ditchoom.io.Portion){}[0]
     final suspend fun read(com.ditchoom.buffer/WriteBuffer, com.ditchoom.io/LinkReads) // com.ditchoom.io.testkit/MemoryByteLink.read|read(com.ditchoom.buffer.WriteBuffer;com.ditchoom.io.LinkReads){}[0]
     final suspend fun write(com.ditchoom.io/Portion, com.ditchoom.io/LinkWrites) // com.ditchoom.io.testkit/MemoryByteLink.write|write(com.ditchoom.io.Portion;com.ditchoom.io.LinkWrites){}[0]
 }

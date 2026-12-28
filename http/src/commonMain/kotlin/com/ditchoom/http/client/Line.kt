@@ -1,7 +1,8 @@
-@file:OptIn(com.ditchoom.sansio.InternalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.InternalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.HttpCalls
@@ -13,6 +14,7 @@ import com.ditchoom.http.UploadTap
 import com.ditchoom.http.h1.Begun
 import com.ditchoom.http.h1.Http1Protocol
 import com.ditchoom.http.h1.ReceivedResponse
+import com.ditchoom.io.letGo
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
@@ -92,6 +94,8 @@ internal class Line(
     }
 
     override fun cut(lease: Long) = pool.retire(conn, lease).let { }
+
+    override fun letGo(lent: ReadBuffer) = conn.session.letGo(lent)
 
     override fun contentReady() = conn.session.laneWake.wake()
 

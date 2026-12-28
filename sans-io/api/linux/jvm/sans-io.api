@@ -2254,6 +2254,7 @@ public final class com/ditchoom/sansio/Session {
 	public final fun getDriven ()Lcom/ditchoom/sansio/Driven;
 	public final fun getLaneWake ()Lcom/ditchoom/sansio/LaneWake;
 	public final fun getLimits ()Lcom/ditchoom/sansio/Limits;
+	public final fun getPumpWake ()Lcom/ditchoom/sansio/LaneWake;
 	public final fun getRandom ()Lcom/ditchoom/sansio/RandomSource;
 	public final fun getRecordsUploads ()Z
 	public final fun getSlots ()I

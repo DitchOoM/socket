@@ -10,6 +10,7 @@ import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.Portion
 import com.ditchoom.io.chunk.MessageTurn
 import com.ditchoom.io.within
 import com.ditchoom.sansio.Clock
@@ -210,6 +211,51 @@ internal class TlsRecords(
             throw e
         } finally {
             turn.give()
+        }
+    }
+
+    /**
+     * As [wrapAll], for a [portion] whose memory its owner may take back while this waits for the turn or the socket: only the sealing itself
+     * reads it, in a step of the portion's.
+     */
+    suspend fun wrapPortion(portion: Portion) {
+        if (!turn.tryTake()) turn.take()
+        try {
+            beginWrite(Duration.INFINITE)
+            refuseAfterACut()
+            while (portion.begin()) {
+                if (sendRecordOf(portion) == 0) throw noMoreSealed()
+            }
+        } catch (e: Throwable) {
+            cutBy(e)
+            throw e
+        } finally {
+            turn.give()
+        }
+    }
+
+    /** [sendRecord] of the step of [portion] that is under way, which it ends; how many bytes of ciphertext went. */
+    private suspend fun sendRecordOf(portion: Portion): Int {
+        val lease =
+            try {
+                plaintexts.takeRaw(engine.session.packetBufferSize.bytes)
+            } catch (e: Throwable) {
+                portion.rest()
+                throw e
+            }
+        try {
+            (lease.unwrapFully() as BaseJvmBuffer).resetForWrite()
+            val sealed =
+                try {
+                    seal(portion.current.unwrapFully() as BaseJvmBuffer, lease.unwrapFully() as BaseJvmBuffer).bytesProduced()
+                } finally {
+                    portion.rest()
+                }
+            (lease.unwrapFully() as BaseJvmBuffer).resetForRead()
+            sendAll { lease.unwrapFully() as BaseJvmBuffer }
+            return sealed
+        } finally {
+            plaintexts.giveBackRaw(lease)
         }
     }
 
@@ -635,7 +681,7 @@ internal class TlsRecords(
     private suspend inline fun sendAll(sealed: () -> BaseJvmBuffer) {
         while (sealed().hasRemaining()) {
             try {
-                rawWrite(sealed(), writeLeft())
+                rawWrite(sealed(), writeLeft()).let { }
             } catch (thrown: TransportException) {
                 throw askedFor(thrown)
             }

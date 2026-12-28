@@ -22,7 +22,6 @@ import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.CoroutineContext
-import kotlin.time.Duration
 
 /**
  * The [ScopedSends] of a link that writes one buffer after another through [route]: a socket, a file, an in-memory sink.
@@ -196,12 +195,28 @@ open class ChunkedSends(
      * What the pump of a machine writes through ([write]).
      */
     fun sendPortionNow(portion: Portion): Any {
-        val buffers = portion.segments
-        return when (buffers.size) {
-            0 -> Unit
-            1 -> sendNow(buffers[0], Deadline.UntilClosed)
-            else -> groupNow(Deadline.UntilClosed, { buffers }, { portion.size.toLong() }).also { if (it === Unit) gone(buffers) }
+        // Its memory is being taken back this moment: the write that waits has it from the copy.
+        if (!portion.beginNow()) return NotNow
+        var reader = LetsGo.NoMemory
+        try {
+            return portionNow(portion).also {
+                if (it is NowWrite) {
+                    reader = it
+                } else if (it === Unit) {
+                    portion.wentWhole()
+                }
+            }
+        } finally {
+            portion.passTo(reader)
         }
+    }
+
+    private fun portionNow(portion: Portion): Any {
+        if (portion.size == 0) return Unit
+        if (pending.load()?.owes() == true) return NotNow
+        val answer = route.nowRuns(portion.segments)
+        if (answer !== NotNow && answer !is Throwable) counted(portion.size.toLong())
+        return settled(answer)
     }
 
     /** After [sendPortionNow] answered neither [Unit] nor a [Failure]: the rest of it, waiting for as long as the peer takes. */
@@ -215,14 +230,19 @@ open class ChunkedSends(
             } else {
                 pending.load()?.drained(Deadline.UntilClosed)?.let { return it }
                 counted(portion.size.toLong())
-                val buffers = portion.segments
-                if (buffers.size == 1) route.write(buffers[0], Duration.INFINITE) else route.writeGroup(buffers, Duration.INFINITE)
+                route.writePortion(portion)
             }
-            // Read from the portion again: a local kept across the waits above would be one more field in the frame of each.
-            gone(portion.segments)
+            if (portion.beginNow() || portion.begin()) {
+                portion.wentWhole()
+                portion.rest()
+            }
+            Unit
         } catch (e: Exception) {
             failures.failure(e)
         }
+
+    /** While a write of [portion] is under way: its memory is not read any more from the return on ([ByteLink.letGo]). */
+    suspend fun letGo(portion: Portion) = portion.letGo()
 
     final override fun <T> valueNow(
         value: T,
@@ -294,10 +314,6 @@ open class ChunkedSends(
     /** All of [bytes] went: its position is behind the last one, whether or not the route moved it. */
     private fun gone(bytes: ReadBuffer) {
         if (bytes.hasRemaining()) bytes.position(bytes.limit())
-    }
-
-    private fun gone(buffers: List<ReadBuffer>) {
-        for (at in buffers.indices) gone(buffers[at])
     }
 
     private fun settled(answer: Any): Any =

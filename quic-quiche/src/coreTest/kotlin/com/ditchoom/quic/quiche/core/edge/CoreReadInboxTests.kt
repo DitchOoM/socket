@@ -6,6 +6,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicReceiveStream
@@ -40,6 +41,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
@@ -154,6 +156,33 @@ class CoreReadInboxTests {
                 val expected = (1..ROUNDS).flatMap { message(it).asList() }.toByteArray()
                 assertContentEquals(expected, rest.bytes())
                 client.close()
+            }
+        }
+
+    /** The receiver came after reads, and its app stops the stream: it hears nothing more, not the connection's end either. */
+    @Test
+    fun aReceiverAfterReadsHearsNothingOnceItsAppStopped() =
+        recordedBlocking {
+            withCoreServer(realClock, onConnection = { core ->
+                core.public().handleStreams {
+                    val stream = this as QuicStream
+                    stream.receive.seam.readEach { stream.send.seam.write(it) }
+                }
+            }) { server ->
+                val client = connect(server.port)
+                val stopped = Collect()
+                val goesOn = Collect()
+                for (receiver in listOf(stopped, goesOn)) {
+                    val (send, receive) = client.open().orFail()
+                    assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message(0))))
+                    assertContentEquals(message(0), readExactly(receive, MESSAGE))
+                    assertSame(StreamReceive.Receiving, receive.receive(receiver))
+                    if (receiver === stopped) receive.stop(QuicAppErrorCode(7L))
+                }
+                client.close()
+                // The lane makes both calls in the order the end found the streams: the second is told, so the first would have been.
+                withTimeout(WAIT) { goesOn.end.await() }
+                assertFalse(stopped.end.isCompleted, "it was stopped by its app")
             }
         }
 

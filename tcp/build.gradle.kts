@@ -268,13 +268,20 @@ kotlin {
     // Ensure consistent JDK version across all developer machines and CI
     jvmToolchain(25)
 
-    // connect and bind answer an Outcome a caller must read (Connect.kt, Bind.kt are @MustUseReturnValues).
+    // connect, bind and every write answer an Outcome a caller must read (Connect.kt, Bind.kt, :io's verbs are @MustUseReturnValues).
     compilerOptions {
         freeCompilerArgs.add("-Xreturn-value-checker=check")
         // The seams :socket exposes to its own transport modules (the byte-verb engine, the observer's constructors).
         optIn.add("com.ditchoom.transport.InternalSocketApi")
         optIn.add("com.ditchoom.io.InternalIoApi")
         optIn.add("com.ditchoom.sansio.EngineApi")
+    }
+
+    // In what we publish an answer nobody reads is an error: a write that failed there would be lost without a word.
+    targets.configureEach {
+        compilations.matching { !it.name.contains("test", ignoreCase = true) }.configureEach {
+            compileTaskProvider.configure { compilerOptions.freeCompilerArgs.add("-Xwarning-level=RETURN_VALUE_NOT_USED:error") }
+        }
     }
 
     androidTarget {

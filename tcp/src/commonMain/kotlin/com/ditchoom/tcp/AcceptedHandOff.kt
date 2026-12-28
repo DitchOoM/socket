@@ -135,7 +135,7 @@ internal fun <Raw> handshakenFlow(
                     val handshakes = this
                     acceptEach { raw ->
                         if (pending.addAndFetch(1) > maxPending) {
-                            pending.addAndFetch(-1)
+                            pending.addAndFetch(-1).let { }
                             closeRaw(raw)
                         } else {
                             handshakes.startOwed(begins = Begins.Always, work = {

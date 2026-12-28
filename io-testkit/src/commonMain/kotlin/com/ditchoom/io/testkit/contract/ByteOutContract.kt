@@ -4,6 +4,7 @@ package com.ditchoom.io.testkit.contract
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -13,6 +14,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ByteOut
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Extent
+import com.ditchoom.io.Lent
 import com.ditchoom.io.copy
 import com.ditchoom.io.forwardTo
 import com.ditchoom.io.readEach
@@ -24,11 +26,13 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
@@ -41,6 +45,8 @@ import kotlin.time.Duration.Companion.seconds
  * - One that failed or was cancelled leaves the position somewhere from where it was to the limit, and never behind a byte that was not
  *   handed over; where nothing of it could go, it is where it was.
  * - The limit and the bytes are never changed, nor is anything of the buffer outside its window sent.
+ * - Once a write returned, whatever it came to, the buffer is its owner's: what is put into it then never goes out, however late the other side
+ *   reads.
  * - A write is bounded by the policy of its call, for as long as it waits and whatever the sink's own policy is; one of which nothing went says
  *   [DeadlinePassed] and leaves the sink to be written on.
  * - `copy`, `forwardTo` and `readEach { write(this) }` move every byte once, and `copy` counts what it moved.
@@ -124,6 +130,35 @@ class ByteOutContract(
                 }
             }
         }
+    }
+
+    /**
+     * The other side reads nothing yet: one buffer of [LENT] bytes is lent again and again until a write gives up as [how] says, or [MOST_LENT]
+     * bytes went to a sink that holds them all, and is written over each time a write returned. What the other side reads afterwards is
+     * [strangeBytesOf]'s to judge.
+     */
+    suspend fun everyBufferIsItsOwnersOnceItsWriteReturned(how: GivesUp) {
+        BufferFactory.Default.allocate(LENT.bytes).use { bytes ->
+            repeat(MOST_LENT / LENT) {
+                bytes.filledWith(LENT_BYTES)
+                val went =
+                    when (how) {
+                        GivesUp.AtItsBound -> out.write(bytes, Deadline.Within(PATIENCE)).fold({ true }, { false })
+                        GivesUp.Cancelled ->
+                            withTimeoutOrNull(PATIENCE) {
+                                out.write(bytes, Deadline.UntilClosed).fold({ true }, { false })
+                            } == true
+                    }
+                bytes.filledWith(OWNERS_BYTES)
+                if (!went) return
+            }
+        }
+    }
+
+    private fun PlatformBuffer.filledWith(eight: Long) {
+        resetForWrite()
+        repeat(LENT / Long.SIZE_BYTES) { writeLong(eight) }
+        resetForRead()
     }
 
     /**
@@ -232,7 +267,32 @@ class ByteOutContract(
 
     private fun Outcome<Unit>.went(what: String) = fold({ }, { throw AssertionError("$what failed: $it") })
 
-    private companion object {
+    internal companion object {
+        /** How many of the bytes [read] lends were not lent by [everyBufferIsItsOwnersOnceItsWriteReturned]. */
+        fun strangeBytesOf(read: Lent): Int {
+            var strange = 0
+            // per-byte: eight at a time, and each is compared here.
+            while (read.remaining > 0) {
+                if (read.remaining >= Long.SIZE_BYTES) {
+                    if (read.readLong() != LENT_BYTES) strange += Long.SIZE_BYTES
+                } else if (read.readByte() != LENT_BYTES.toByte()) {
+                    strange++
+                }
+            }
+            return strange
+        }
+
+        /** Every byte the same, so that a read may begin anywhere. */
+        private const val LENT_BYTES = 0x6161616161616161L
+        private const val OWNERS_BYTES = 0x5A5A5A5A5A5A5A5AL
+        private const val LENT = 16 * 1024
+
+        /** More than a loopback connection holds of what nobody reads. */
+        private const val MOST_LENT = 8 * 1024 * 1024
+
+        /** A write to a peer that reads nothing waits for ever: any bound shows it, and one that came too soon proves the same. */
+        private val PATIENCE = 200.milliseconds
+
         /** None, one, few, and more than one frame or record of any carrier holds. */
         val SIZES = listOf(0, 1, 700, 20_000)
         const val LARGE = 20_000
@@ -251,6 +311,9 @@ class ByteOutContract(
         const val MOST_HELD = 1024
     }
 }
+
+/** How a write to a peer that reads nothing gives up. */
+enum class GivesUp { AtItsBound, Cancelled }
 
 /** [size] characters that say where in the whole they are ([from] on), so a byte that is missing, doubled or moved is seen. */
 internal fun marked(

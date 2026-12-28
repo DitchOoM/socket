@@ -11,6 +11,7 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LetGo
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.Portion
@@ -151,13 +152,21 @@ class MemoryByteLink : ByteLink {
     ) {
         gate?.await()
         (writesEnd ?: (if (closed) End.WeClosed(EndCode.None) else null))?.let { return to.ended(it) }
-        for (segment in portion.segments) {
+        while (portion.begin()) {
+            val segment = portion.current
             val copy = BufferFactory.managed().allocate(segment.remaining().bytes)
             copy.write(segment)
             copy.resetForRead()
             written += copy
+            portion.rest()
         }
         to.written()
+    }
+
+    /** A write that waits has read nothing yet, and reads a copy then. */
+    override suspend fun letGo(portion: Portion): LetGo {
+        portion.letGo()
+        return LetGo.Now
     }
 
     override suspend fun finish(to: LinkWrites) {

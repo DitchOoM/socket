@@ -4,7 +4,9 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNotAllowed
@@ -34,7 +36,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicLong
@@ -160,10 +161,16 @@ internal class Outflow(
                     // The connection may let go of the piece the moment it takes it: its size is read first.
                     val piece = byteSegmentsOf(step)
                     val size = piece.size.inWholeBytes
-                    if (out.piece(piece) == Put.Full) {
-                        lastOffer = LastOffer.NoRoom
+                    try {
+                        if (out.piece(piece) == Put.Full) {
+                            lastOffer = LastOffer.NoRoom
+                            pipe.noRoom(step)
+                            return
+                        }
+                    } catch (e: ContentLengthMismatch) {
+                        // Refused, so it is the writer's still: the end that follows lets go of it.
                         pipe.noRoom(step)
-                        return
+                        throw e
                     }
                     took(size)
                 }
@@ -173,9 +180,10 @@ internal class Outflow(
 
     /** No connection will take more of the content: what is held goes back, and the writer's next write fails with [end]. */
     fun over(end: End) {
+        // The direction ends first: the writer of a piece that is let go of here finds it ended, and not that the piece went.
+        pipe.endWrites(end)
         lastOffer = LastOffer.Taken
         trailersTaken.complete(Outcome.failed(end))
-        pipe.endWrites(end)
     }
 
     // ── the writer ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -184,6 +192,8 @@ internal class Outflow(
 
     /** A write that cannot be taken back ends the attempt, which makes the connection let go of its bytes. */
     override fun aborted() = on.load().cut(lease.load())
+
+    override fun letGo(lent: ReadBuffer) = on.load().letGo(lent)
 
     suspend fun closeWrite(fields: Fields): Outcome<Unit> {
         for (i in 0 until fields.size) {
@@ -251,10 +261,17 @@ internal class Writer(
 
     val wrote: Wrote get() = how.load()
 
-    /** The call is over: the writer is cancelled where it still writes, and gone when this returns, unless its code refuses to stop. */
+    /** The call is over: the writer is cancelled where it still writes, and gone when this returns, unless its code refuses to stop. Nothing it lent is with the connection then. */
     suspend fun end() {
         outflow.pipe.endWrites(CALL_OVER)
-        withContext(NonCancellable) { outflow.clock.within(STOPS_WITHIN, { }) { job.cancelAndJoin() } }
+        job.cancel()
+        withContext(NonCancellable) {
+            // Code that refuses to stop is not waited for, but memory it lent is: whoever has it goes on when this returns.
+            // The bound that passed needs no answer: the loop looks at what it would tell, and nothing is lent anew once the direction ended.
+            do {
+                outflow.clock.within(STOPS_WITHIN, { }) { job.join() }
+            } while (!job.isCompleted && outflow.isLentOut)
+        }
         // What the writes were built in goes back now, or as the connection lets go of the last of it.
         outflow.pipe.sends.close()
     }

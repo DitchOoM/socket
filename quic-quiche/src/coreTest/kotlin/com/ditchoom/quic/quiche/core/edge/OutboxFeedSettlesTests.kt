@@ -63,6 +63,7 @@ class OutboxFeedSettlesTests {
 
     @Test
     fun aFeedThatParkedBlockedAndThenTakesTheFinLeavesNoWriterAndTheSpentStreamIsCollected() {
+        table.entry(stream)
         outbox.queue(BufferFactory.deterministic().allocate(64.bytes), 0, WriteEnd.Finish)
         val feed = host.handed.filterIsInstance<OutboxFeed>().first()
         stub.connStreamSendResult = QUICHE_ERR_DONE

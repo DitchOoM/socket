@@ -88,6 +88,8 @@ socket.receiveFrames(PingCodec) { ping, reply ->
   behind what is queued; `send` then returns once the socket took it, so leave it unchanged until then.
 - **`send` waits only when the other side is behind**, and then the connection stops reading until it caught up. `trySend`
   never suspends: it answers `Busy` instead.
+- **Reply from any dispatcher** until the handler returns: `withContext(Dispatchers.IO) { reply.send(load(ping), PongCodec) }` is fine, and so are replies from child
+  coroutines. A `send` waits for its turn; a `trySend` that comes while another thread has the queue is `Busy`.
 - **The reply buffer follows the connection**: it starts at 1 KiB, grows to what the replies need and shrinks when they no longer
   do, from the buffer factory you gave the connection, up to `maxReplyBytes` (64 KiB by default). A reply bigger than that
   still goes, from memory of its own. Naming the codecs you reply with (`replies = listOf(...)`) makes one whose declared
@@ -99,14 +101,19 @@ socket.receiveFrames(PingCodec) { ping, reply ->
   (`WireSize`, `DeclaresDecodeCost`, measured rates in `DecodePolicy`) is handed to a worker, where the same handler runs, in
   order. A codec that is not a `ViewCodec` always runs on a worker.
 - A handler that holds the thread longer than the config's `SlowStep` before it returns or waits is told to the observer as
-  `StepHeld` at `StepSite.LoopCallback`. One that throws ends the connection (`End.Threw`); when the connection ends while a
-  handler waits it is cancelled and `onEnd(end)` says why.
+  `StepHeld` at `StepSite.LoopCallback`. One that throws ends the connection (`End.Threw`), and so does a reply that could
+  not be written, with that failure as the end.
+- When the other side finishes sending (`End.PeerFinished`), every frame that arrived whole is handled to its end, also by a handler that waits,
+  and its replies go out; then `onEnd(end)` is told. Only a reset, your own close or a reply that could not be written ends it sooner: a handler
+  that waits is cancelled and `onEnd(end)` says why.
+- **How long replies wait for a peer that reads nothing is the connection's `writePolicy`**: `config.withWritePolicy(Deadline.Within(30.seconds))`
+  ends such a connection. The default has no limit, also for a peer that has finished sending, so set one where you do not trust the peer.
 - Allocation: a handler that calls no suspend function allocates nothing per frame; one whose last call is `reply.send(...)`
   allocates nothing on a JVM server and in an R8 release build (in a debug Android build ART's JIT allocates 40 bytes a frame
   for Kotlin 2.5's tail-call wrapper). `trySend` never costs. A handler that does more after a suspend call costs one
   continuation object per frame.
-- A connection has one reader: after `receiveFrames`, `read` and a second `receiveFrames` are refused. On Apple, Linux native,
-  Node.js and under TLS the same handler runs on a worker for now.
+- A connection has one reader: after `receiveFrames`, `read` and a second `receiveFrames` are refused. On Apple, Node.js and
+  under TLS the same handler runs on a worker for now.
 
 ## Streaming Patterns
 

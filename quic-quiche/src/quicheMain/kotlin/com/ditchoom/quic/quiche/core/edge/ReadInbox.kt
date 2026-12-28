@@ -151,7 +151,7 @@ internal class ReadInbox(
             when (failed(it)) {
                 Retry.Settled -> inside.streams.unpark(stream, this)
                 // The buffer still has bytes: the connection's end finds it here.
-                Retry.Held, Retry.Again -> inside.streams.park(stream, this, Awaits.Nothing)
+                Retry.Held, Retry.Again -> parks(inside.streams, Awaits.Nothing)
             }
         }) {
             when (val state = inside.streams.state) {
@@ -169,7 +169,7 @@ internal class ReadInbox(
                             Retry.Settled -> inside.streams.unpark(stream, this)
                             // The stream goes on and holds its buffer for the next read, which may never come (its caller was cancelled as
                             // it parked): the connection's end finds only the readers parked in the table, so this is parked as the place-holder.
-                            Retry.Held, Retry.Again -> inside.streams.park(stream, this, Awaits.Nothing)
+                            Retry.Held, Retry.Again -> parks(inside.streams, Awaits.Nothing)
                         }
                         return
                     }
@@ -199,10 +199,9 @@ internal class ReadInbox(
                     }
                 is ReadEnd.Open -> Unit
             }
-            val entry = inside.streams.entry(stream)
             when (drain(inside.streams)) {
                 Retry.Again -> {
-                    entry.park(this, Awaits.Reply)
+                    parks(inside.streams, Awaits.Reply)
                     when (val now = buffer.now()) {
                         is ReadHold.Waiting -> if (leaseFor !== now) arm(now, inside)
                         is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent,
@@ -212,16 +211,43 @@ internal class ReadInbox(
                         -> Unit
                     }
                     // A session's end asked for a stop once the stream was found empty: this read just found it so.
+                    val entry = inside.streams.entryOf(stream)
                     val stopAsked = entry.stopAfterLooking
                     if (stopAsked !== NoStop && buffer.now() is ReadHold.Waiting) {
                         entry.stopAfterLookingDone()
                         stopAsked.run()
                     }
                 }
-                Retry.Held -> entry.park(this, Awaits.Nothing)
+                Retry.Held -> parks(inside.streams, Awaits.Nothing)
                 // A read parked on an earlier run is still the entry's reader: it leaves, so the spent entry goes.
                 Retry.Settled -> inside.streams.unpark(stream, this)
             }
+        }
+    }
+
+    private fun parks(
+        table: StreamTable,
+        awaits: Awaits,
+    ) = table.park(stream, this, awaits) { streamGone() }
+
+    /**
+     * Inside: the stream is spent, so nothing more comes to this reader. A read that waits is answered the end, or that what is kept is all
+     * there is; with none, the buffer goes back, or with bytes kept once the next read took them or the stream's block ended.
+     * No order known today comes here, as a stream with a reader keeps its entry: it is here so that one that does loses nobody.
+     */
+    private fun streamGone() {
+        val met =
+            when (val now = end) {
+                is ReadEnd.Ended -> now
+                // How the peer's side ended was never learnt, so nobody is told that all of its bytes came.
+                is ReadEnd.Open -> readEndOf(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released))).also { end = it }
+            }
+        when (val now = buffer.now()) {
+            is ReadHold.Waiting -> if (buffer.bytes.kept() == 0) answered(now, met.answer) else unmet(now, met)
+            is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent,
+            is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.Passing,
+            is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent,
+            -> settledOr()
         }
     }
 

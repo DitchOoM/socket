@@ -159,6 +159,7 @@ public abstract interface class com/ditchoom/http/ClientConnection {
 	public abstract fun getStanding ()Lcom/ditchoom/http/ConnectionStanding;
 	public abstract fun getVersion-oZG0mM8 ()I
 	public fun givesRoom ()Z
+	public abstract fun letGo (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public fun peersTime-mtk3rfY (J)J
 }
 

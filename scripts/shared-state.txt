@@ -1,4 +1,4 @@
-# owed: 287
+# owed: 285
 #
 # Every class that holds state several threads see, and what shows that no order of threads breaks it (scripts/SharedStateCheck.java).
 # <module>/<File.kt>:<Class> modelled <Test.kt> [via <File.kt>] | reason <words> | owed
@@ -145,6 +145,7 @@ io/LaneSignal.kt:LaneSignal modelled LaneSignalLincheckTest.kt
 io/LateLoops.kt:LateLoops owed
 io/Leases.kt:LeaseTable modelled LeasesLincheckTest.kt
 io/Leases.kt:Slot modelled LeasesLincheckTest.kt via Leases.kt
+io/LentTurns.kt:LentTurns modelled LentTurnsLincheckTest.kt
 io/LookWait.kt:LookWait modelled LookWaitLincheckTest.kt
 io/LoopFrameAsk.kt:LoopFrameAsk modelled LoopFrameAskLincheckTest.kt
 io/NowWrite.kt:NowWrite modelled NowWriteCancelLincheckTest.kt
@@ -385,7 +386,8 @@ tcp/EpollTcpConnection.kt:EpollTcpConnection owed
 tcp/EpollTcpListener.kt:EpollListenerEngine owed
 tcp/ErrnosSeen.kt:ErrnosSeen owed
 tcp/FailureDetail.kt:FailureDetail owed
-tcp/FrameFeed.kt:FrameFeed owed
+tcp/FrameFeed.kt:FeedUsers modelled FrameFeedLincheckTest.kt via FrameFeed.kt
+tcp/FrameFeed.kt:FrameFeed modelled FrameFeedLincheckTest.kt
 tcp/HandshakeLanes.kt:HandshakeLane owed
 tcp/HandshakeLanes.kt:Seat owed
 tcp/HandshakeWitness.kt:HandshakeSeam owed
@@ -399,6 +401,7 @@ tcp/LinuxTlsContexts.kt:LinuxTlsContexts owed
 tcp/LinuxTlsRecords.kt:LinuxTlsRecords owed
 tcp/ListenerStates.kt:ListenerStart owed
 tcp/ListenerStates.kt:ListenerStates owed
+tcp/LoopTurns.kt:LoopTurns modelled LoopTurnsLincheckTest.kt
 tcp/MemoryLink.kt:MemoryLink owed
 tcp/MemoryLink.kt:Stalled owed
 tcp/NWSocketWrapper.kt:NWSocketWrapper owed
@@ -413,6 +416,7 @@ tcp/ReadBufferSource.kt:ReadBufferSource modelled TlsRecordsLincheckTest.kt
 tcp/ReadCarry.kt:ReadCarry modelled ReadCarryLincheckTest.kt
 tcp/RecordingNetwork.kt:Book owed
 tcp/RecvSalvage.kt:RecvSalvage owed
+tcp/ReplyTurns.kt:ReplyTurns modelled ReplyTurnsLincheckTest.kt
 tcp/SeatDeadlines.kt:TimedWrite owed
 tcp/SeatGathers.kt:SeatGathers modelled SeatGathersCloseLincheckTest.kt
 tcp/SeatReader.kt:SeatReader modelled SeatReaderLincheckTest.kt
@@ -426,7 +430,6 @@ tcp/StreamEnds.kt:StreamEnds modelled StreamEndsLincheckTest.kt
 tcp/TcpListener.kt:SocketServer owed
 tcp/TcpOwned.kt:OwnedTcp owed
 tcp/TcpReads.kt:TcpReads owed
-tcp/TcpReplyQueue.kt:ReplyQueue owed
 tcp/TcpSeat.kt:TcpSeat owed
 tcp/TcpTap.kt:On owed
 tcp/TlsClientContexts.kt:TlsClientContexts owed

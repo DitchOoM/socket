@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.BegunCall
 import com.ditchoom.http.CallEvents
 import com.ditchoom.http.ClientConnection
@@ -58,6 +59,8 @@ private class Real : Counted {
             content: MessageContent,
             events: CallEvents,
         ): BegunCall = error("no call is made")
+
+        override fun letGo(lent: ReadBuffer) = Unit
 
         override suspend fun drain() {
             said.incrementAndGet()
@@ -259,6 +262,8 @@ class SharedConnectionStandingModel {
             ): BegunCall = error("no call is made")
 
             override suspend fun awaitSign() = sign.await()
+
+            override fun letGo(lent: ReadBuffer) = Unit
 
             override suspend fun drain() {
                 said.incrementAndGet()

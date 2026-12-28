@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.EngineApi::class)
 
 package com.ditchoom.io.chunk
 
@@ -11,6 +11,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.Portion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -80,7 +81,10 @@ internal abstract class GroupLeavesModel {
 
             override fun takenCancelled() = Unit
 
-            override val cancelledCaller get() = CancelledCaller.Leaves
+            // Who drives a gather that is parked is [link], as it comes by.
+            override fun abandoned(expired: Boolean) = Unit
+
+            override val cancelledCaller get() = howItGathers
 
             override val copies: BufferFactory =
                 object : BufferFactory by BufferFactory.managed() {
@@ -94,10 +98,13 @@ internal abstract class GroupLeavesModel {
                 }
         }
 
+    /** Whether the link copies a gather as it takes it, or reads the callers' memory until the gather is over. */
+    protected open val howItGathers: CancelledCaller get() = CancelledCaller.Leaves
+
     protected val writer = PackingWriter(sink) { cont, result -> cont.resumeWith(result) }
 
     /** One octet of the caller's, which has another value once the caller has it back. */
-    private fun octet(value: Char): PlatformBuffer =
+    protected fun octet(value: Char): PlatformBuffer =
         BufferFactory.managed().allocate(1.bytes).also {
             it.writeByte(value.code.toByte())
             it.resetForRead()
@@ -119,7 +126,7 @@ internal abstract class GroupLeavesModel {
         }
     }
 
-    private fun started(
+    protected fun started(
         context: CoroutineContext,
         block: suspend () -> Unit,
     ) {
@@ -141,16 +148,34 @@ internal abstract class GroupLeavesModel {
     fun other() = started(Job()) { message('x', 'y') }
 
     @Operation(runOnce = true)
-    fun send() = started(cancelled) { message('a', 'b') }
+    open fun send() = started(cancelled) { message('a', 'b') }
 
     @Operation(runOnce = true)
-    fun leave() = cancelled.cancel()
+    open fun leave() {
+        cancelled.cancel()
+    }
 
-    /** The link copies the gather in flight, says so, and then has written all of it. */
+    /**
+     * The link copies the gather in flight, says so, and then has written all of it. One that reads as it writes takes an octet at a time,
+     * and first settles whoever wants out.
+     */
     @Operation(nonParallelGroup = "link")
     fun link() {
-        val now = inFlight.getAndSet(Gather.None)
+        var now = inFlight.getAndSet(Gather.None)
         if (now !is Gather.Of) return
+        if (howItGathers == CancelledCaller.WaitsForTheGather) {
+            if (writer.abandonedPending) {
+                if (!writer.sweepOwned()) return
+                now = Gather.Of(writer.stagedFirst, writer.stagedCount)
+            }
+            wire.append(
+                now.first
+                    .let { it.buffer[it.unsentFrom] }
+                    .toInt()
+                    .toChar(),
+            )
+            return writer.gatherDone(1L)
+        }
         var w: PendingWrite? = now.first
         var bytes = 0L
         repeat(now.count) {
@@ -180,7 +205,7 @@ internal abstract class GroupLeavesModel {
     }
 
     private companion object {
-        const val STEPS = 4
+        const val STEPS = 6
         val WHOLE = setOf("", "xy", "ab", "xyab", "abxy")
     }
 }
@@ -197,6 +222,52 @@ internal class GoesAtOnceModel : GroupLeavesModel() {
         currentCoroutineContext()[Job]!!.invokeOnCompletion { overwritten(message) }
         writer.writeGroup(message)
     }
+}
+
+/**
+ * As [RealGroupLeavesModel], for a machine's message ([Portion]) whose caller stays and only wants its memory back. The message goes out
+ * whole all the same, and nothing of what its owner puts into the memory afterwards does.
+ */
+internal open class LentGroupModel : GroupLeavesModel() {
+    private val lent = listOf(octet('a'), octet('b'))
+    private val portion =
+        Portion(BufferFactory.managed()).also {
+            it.cut.addAll(lent)
+            it.size = 2
+        }
+
+    override suspend fun sends(message: List<ReadBuffer>) {
+        writer.writeGroup(message)
+    }
+
+    @Operation(runOnce = true)
+    override fun send() = started(Job()) { writer.writePortion(portion) }
+
+    @Operation(runOnce = true)
+    override fun leave() =
+        started(Job()) {
+            portion.letGo()
+            overwritten(lent)
+        }
+}
+
+internal class ReadingLinkLentGroupModel : LentGroupModel() {
+    override val howItGathers get() = CancelledCaller.WaitsForTheGather
+}
+
+/** The control: an owner that does not ask before it puts something into the memory. It must fail. */
+internal class NeverAsksModel : GroupLeavesModel() {
+    private val lent = listOf(octet('a'), octet('b'))
+
+    override suspend fun sends(message: List<ReadBuffer>) {
+        writer.writeGroup(message)
+    }
+
+    @Operation(runOnce = true)
+    override fun send() = started(Job()) { writer.writeGroup(lent) }
+
+    @Operation(runOnce = true)
+    override fun leave() = overwritten(lent)
 }
 
 private fun options() =
@@ -236,5 +307,18 @@ class GoesAtOnceLincheckTest {
     @Test
     fun aCallerThatGoesBeforeTheLinkHasItsCopyIsCaught() {
         assertFailsWith<LincheckAssertionError> { options().check(GoesAtOnceModel::class.java) }.let { }
+    }
+}
+
+class LentGroupLincheckTest {
+    @Test
+    fun aLinkThatCopiesReadsNothingOfAMessageItLetGoOf() = options().check(LentGroupModel::class.java)
+
+    @Test
+    fun aLinkThatReadsAsItWritesReadsNothingOfAMessageItLetGoOf() = options().check(ReadingLinkLentGroupModel::class.java)
+
+    @Test
+    fun anOwnerThatDoesNotAskIsCaught() {
+        assertFailsWith<LincheckAssertionError> { options().check(NeverAsksModel::class.java) }.let { }
     }
 }

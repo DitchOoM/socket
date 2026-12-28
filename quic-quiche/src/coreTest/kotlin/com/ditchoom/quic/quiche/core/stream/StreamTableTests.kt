@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.fail
 
 private val idleEnd = ConnEnd.IdleTimeout(LocalStall.Unsupported)
 
@@ -106,8 +107,21 @@ class StreamTableTests {
         assertEquals(0, table.reads.waiting, "answered, it holds its buffer and nobody waits")
         table.entry(stream).park(Counting(Retry.Again), Awaits.Reply)
         assertEquals(1, table.reads.waiting, "the next read parked")
-        table.park(stream, Counting(Retry.Held), Awaits.Nothing)
+        table.park(stream, Counting(Retry.Held), Awaits.Nothing) { fail("the stream has an entry") }
         assertEquals(0, table.reads.waiting, "it was cancelled")
+    }
+
+    /** Nothing would ever reach what waits on a spent stream, so who asked is told, and no entry is made. */
+    @Test
+    fun aSpentStreamTakesNoWaiterAndSaysSo() {
+        val stream = QuicStreamId(0L)
+        var gone = 0
+        table.park(stream, Counting(Retry.Held), Awaits.Nothing) { gone++ }
+        table.parkWriter(stream, Counting(Retry.Again)) { gone++ }
+        table.holdQueue(stream, Counting(Retry.Settled)) { gone++ }
+        table.readTheEnd(stream, Side.Finished)
+        assertEquals(3, gone)
+        assertEquals(0, table.liveStreams())
     }
 
     /** The peer owes nothing on a stream only it sends on: HTTP/3's control streams are read for as long as the connection lives. */

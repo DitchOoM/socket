@@ -54,7 +54,7 @@ internal class StreamEnds(
     /** The writer: a write call goes into the operating system now. [writeReturned] or [writeFailed] follows. */
     fun writeBegins() {
         // An end that is known stays, whatever the call returns.
-        end.compareAndSet(StreamEnd.NotYet.Quiet, StreamEnd.NotYet.WriteInCall)
+        end.compareAndSet(StreamEnd.NotYet.Quiet, StreamEnd.NotYet.WriteInCall).let { }
     }
 
     /** The writer: the call took bytes, or none now. It was told of no loss, so an end that a read met meanwhile is the peer's. */
@@ -96,7 +96,7 @@ internal class StreamEnds(
 
     /** The reader, after [StreamEnd.NotYet.AsksTheWrite]: the platform says the connection still stands, so the end is the peer's FIN. */
     fun thePeerFinished(): StreamEnd.Known {
-        end.compareAndSet(StreamEnd.NotYet.AsksTheWrite, StreamEnd.Known.PeerFinished)
+        end.compareAndSet(StreamEnd.NotYet.AsksTheWrite, StreamEnd.Known.PeerFinished).let { }
         // The write may have decided first: what it said stands.
         return end.load() as StreamEnd.Known
     }

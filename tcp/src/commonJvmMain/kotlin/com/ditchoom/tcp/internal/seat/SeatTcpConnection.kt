@@ -15,6 +15,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.Portion
 import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.ChunkReads
@@ -235,6 +236,13 @@ internal abstract class SeatTcpConnection(
             if (!isOpen) throw TransportException(ClosedFault.Closed)
             tls.wrap(jvm, deadline)
             if (bytes.hasRemaining()) throw notTaken(deadline)
+        }
+
+        override suspend fun writePortion(portion: Portion) {
+            if (onAndroidMainThread() || !takesAllInPlace(portion)) return super.writePortion(portion)
+            if (!isOpen) throw TransportException(ClosedFault.Closed)
+            val tls = tlsHandler
+            if (tls == null) seat.writer.writePortion(portion) else tls.wrapPortion(portion)
         }
     }
 

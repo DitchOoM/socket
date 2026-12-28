@@ -99,12 +99,30 @@ internal class StreamInbox(
             }
             is InboxEnding.Not -> Unit
         }
-        val entry = inside.streams.entry(stream)
-        when (drain(inside.streams)) {
-            Retry.Again -> entry.park(this, Awaits.Reply)
-            Retry.Held -> entry.park(this, Awaits.Nothing)
-            Retry.Settled -> inside.streams.collect(entry)
+        seats(inside.streams, drain(inside.streams))
+    }
+
+    /** Inside: the stream's reader from here, or not, as a look [answered]. */
+    private fun seats(
+        table: StreamTable,
+        answered: Retry,
+    ) = when (answered) {
+        Retry.Again -> table.park(stream, this, Awaits.Reply) { streamGone() }
+        Retry.Held -> table.park(stream, this, Awaits.Nothing) { streamGone() }
+        Retry.Settled -> table.unpark(stream, this)
+    }
+
+    /**
+     * Inside: the stream is spent, so no arrival and no end of the connection comes to this any more. The receiver is told now, and what it
+     * left is dropped; with a call out, that call hands [again], which finds the stream so once more.
+     */
+    private fun streamGone() {
+        if (!out.compareAndSet(IDLE, OUT)) return
+        when (ending) {
+            is InboxEnding.Not -> ending = InboxEnding.With(publicEndOf(ConnEnd.Released).asEnd())
+            is InboxEnding.With -> Unit
         }
+        tellEnd()
     }
 
     override fun retry(table: StreamTable): Retry =
@@ -378,13 +396,7 @@ internal class StreamInbox(
     internal inner class Again : HandedOnceWork() {
         override fun runs(inside: Inside) = on(inside.streams)
 
-        fun on(table: StreamTable) {
-            when (retry(table)) {
-                Retry.Again -> table.park(stream, this@StreamInbox, Awaits.Reply)
-                Retry.Held -> table.park(stream, this@StreamInbox, Awaits.Nothing)
-                Retry.Settled -> table.unpark(stream, this@StreamInbox)
-            }
-        }
+        fun on(table: StreamTable) = seats(table, retry(table))
 
         /** With a call out the receiver is told once that call hands this again. */
         override fun refused(end: ConnEnd) = connectionEnded(end)

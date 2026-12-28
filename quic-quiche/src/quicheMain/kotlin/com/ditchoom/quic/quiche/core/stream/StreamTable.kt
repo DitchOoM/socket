@@ -86,6 +86,9 @@ internal class StreamTable(
     /** [id]'s entry, or one that says nothing of any stream when it has none; none is made. */
     fun entryOf(id: QuicStreamId): StreamEntry = entries.getOrDefault(id.id, absent)
 
+    /** Whether [entry] is a stream's, and not what [entryOf] answers for one that has none. */
+    fun isEntry(entry: StreamEntry): Boolean = entry !== absent
+
     /** Whether [id] names a stream that is spent: one this side opened or was told of, whose entry was let go. */
     fun isSpent(id: QuicStreamId): Boolean {
         if (entries.containsKey(id.id)) return false
@@ -96,14 +99,30 @@ internal class StreamTable(
         }
     }
 
-    /** [waiter] is [id]'s reader and waits for [awaits], if the stream still has an entry; none is made for a stream without one. */
-    fun park(
+    /**
+     * [waiter] is [id]'s reader and waits for [awaits]. A spent stream has no entry and none is made: neither an arrival nor the connection's end
+     * would reach [waiter], so the caller ends it in [gone].
+     */
+    inline fun park(
         id: QuicStreamId,
         waiter: Waiter,
         awaits: Awaits,
+        gone: () -> Unit,
     ) {
-        val entry = entries.getOrDefault(id.id, absent)
-        if (entry !== absent) entry.park(waiter, awaits)
+        val entry = entryOf(id)
+        if (!isEntry(entry)) return gone()
+        entry.park(waiter, awaits)
+    }
+
+    /** [waiter] is [id]'s writer; a spent stream has none, and [gone] ends [waiter], as in [park]. */
+    inline fun parkWriter(
+        id: QuicStreamId,
+        waiter: Waiter,
+        gone: () -> Unit,
+    ) {
+        val entry = entryOf(id)
+        if (!isEntry(entry)) return gone()
+        entry.parkWriter(waiter)
     }
 
     /** Clears [waiter] from [id]'s entry, if the stream still has one. */
@@ -238,15 +257,30 @@ internal class StreamTable(
         collect(entry)
     }
 
-    /** [waiter]'s queue for [id] holds memory while it is parked nowhere ([holding]), or holds none; a stream with no entry holds none. */
-    fun queueHeld(
+    /** [waiter]'s queue for [id] holds memory while it is parked nowhere: the stream's end tells it. On a spent stream nothing would, and [gone] ends it. */
+    inline fun holdQueue(
         id: QuicStreamId,
         waiter: Waiter,
-        holding: Boolean,
+        gone: () -> Unit,
+    ) {
+        val entry = entryOf(id)
+        if (!isEntry(entry)) return gone()
+        entry.holdQueue(waiter)
+    }
+
+    /** [waiter]'s queue for [id] holds nothing more. */
+    fun releaseQueue(
+        id: QuicStreamId,
+        waiter: Waiter,
+    ) = entries.getOrDefault(id.id, absent).releaseQueue(waiter)
+
+    /** A read met the end of the peer's side of [id], [how]. The entry stays for the reader, who says what becomes of it; none is made. */
+    fun readTheEnd(
+        id: QuicStreamId,
+        how: Side.Ended,
     ) {
         val entry = entries.getOrDefault(id.id, absent)
-        if (entry === absent) return
-        if (holding) entry.holdQueue(waiter) else entry.releaseQueue(waiter)
+        if (entry !== absent) entry.receiveEnded(how)
     }
 
     /** [collect] for [id]'s entry, if the stream still has one. */

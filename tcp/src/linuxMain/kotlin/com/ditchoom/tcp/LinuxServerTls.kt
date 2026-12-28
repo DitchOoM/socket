@@ -9,8 +9,10 @@ import com.ditchoom.tcp.linux.SSL_CTX_free
 import com.ditchoom.tcp.linux.SSL_CTX_load_verify_locations
 import com.ditchoom.tcp.linux.SSL_CTX_new
 import com.ditchoom.tcp.linux.SSL_CTX_set_default_verify_paths
+import com.ditchoom.tcp.linux.SSL_CTX_set_mode
 import com.ditchoom.tcp.linux.SSL_CTX_set_session_cache_mode
 import com.ditchoom.tcp.linux.SSL_CTX_set_session_id_context
+import com.ditchoom.tcp.linux.SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER
 import com.ditchoom.tcp.linux.SSL_SESS_CACHE_SERVER
 import com.ditchoom.tcp.linux.TLS_server_method
 import com.ditchoom.tcp.linux.alpn_preference
@@ -81,6 +83,8 @@ internal class LinuxServerTls private constructor(
             val context = SSL_CTX_new(method) ?: throw TransportException(TlsFault.SetupFailed(TlsSetupStep.Context))
             var alpn: CPointer<alpn_preference>? = null
             try {
+                // A write that waits may go on from a copy of its bytes.
+                SSL_CTX_set_mode(context, SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER.convert()).let { }
                 useIdentity(config.identity, context, null)
                 val minimum = config.minimumVersion.minor
                 if (ssl_ctx_set_min_version(context, minimum) != 1) {

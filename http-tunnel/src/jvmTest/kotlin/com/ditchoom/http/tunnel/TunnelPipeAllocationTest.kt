@@ -8,6 +8,7 @@
 package com.ditchoom.http.tunnel
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.RunRelease
@@ -196,6 +197,8 @@ class TunnelPipeAllocationTest {
         override fun closed() = Unit
 
         override fun aborted() = Unit
+
+        override fun letGo(lent: ReadBuffer) = Unit
     }
 
     private companion object {

@@ -346,6 +346,7 @@ abstract interface com.ditchoom.http/ClientConnection { // com.ditchoom.http/Cli
 
     abstract fun abort() // com.ditchoom.http/ClientConnection.abort|abort(){}[0]
     abstract fun begin(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/CallEvents): com.ditchoom.http/BegunCall // com.ditchoom.http/ClientConnection.begin|begin(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.http.CallEvents){}[0]
+    abstract fun letGo(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http/ClientConnection.letGo|letGo(com.ditchoom.buffer.ReadBuffer){}[0]
     abstract suspend fun awaitEnd(): com.ditchoom.outcome/Failure // com.ditchoom.http/ClientConnection.awaitEnd|awaitEnd(){}[0]
     abstract suspend fun drain() // com.ditchoom.http/ClientConnection.drain|drain(){}[0]
     open fun givesRoom(): kotlin/Boolean // com.ditchoom.http/ClientConnection.givesRoom|givesRoom(){}[0]

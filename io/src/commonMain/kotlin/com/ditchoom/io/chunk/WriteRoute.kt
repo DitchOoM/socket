@@ -2,6 +2,8 @@ package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.Portion
+import com.ditchoom.sansio.EngineApi
 import kotlin.time.Duration
 
 /**
@@ -46,6 +48,17 @@ interface WriteRoute {
         buffers: List<ReadBuffer>,
         deadline: Duration,
     )
+
+    /**
+     * Writes all of [portion], which [nowRuns] did not take, for as long as the peer takes. A link that has waits between its reads of the
+     * memory makes each read a step of [portion]'s, so that the memory can be taken back in between. One that says nothing here writes a copy.
+     */
+    @OptIn(EngineApi::class)
+    suspend fun writePortion(portion: Portion) {
+        portion.letGo()
+        val own = portion.segments
+        if (own.size == 1) write(own[0], Duration.INFINITE) else writeGroup(own, Duration.INFINITE)
+    }
 
     /** Writes all of [bytes] within [deadline]; throws as the link's writes do. */
     suspend fun write(

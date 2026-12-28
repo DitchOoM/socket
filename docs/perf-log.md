@@ -39,6 +39,17 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-28: one owner of a TCP connection's queued replies (`receiveFrames`)
+
+`ReplyTurns` decides with one word who may touch the replies: one compare-and-set for the first reply of a pass, one look at the word for each further one. The buffer a frame in
+pieces is joined in doubles, or takes the declared length once that is near.
+
+    Perf: 64 B echo, answer by `send`: p50 29.6 us -> 25.6, p99 112 -> 88, client CPU 19.6 -> 16.4 us/op; 64 B by `trySend`: p50 26.4 -> 26.3; 32 KiB: p50 65.7 -> 67.8, p99 197 -> 181; within noise
+    Perf: copied for a 256 KiB frame in 1 KiB pieces: 33.9 MB -> at most 768 KiB; clear
+    Rig: macOS arm64, JDK 25, loopback, 40,000 echoes a run, 6 interleaved rounds; the 32 KiB row's old side is the branch before this change
+
+The steady path allocates nothing, as before (C1, C2 and narrow cache gates). Not measured: native Linux, Android, many connections at once.
+
 ## 2026-12-28: the library's own work leaves Dispatchers.Default (`ownWork`, a view of Dispatchers.IO as wide as the processors)
 
     Perf: TCP round trip 64 B p50 76.7 -> 75.7 us (ranges 36.8-112.7, 35.0-127.3), QUIC long-lived round trip 64 B p50 77.3 -> 95.6 us (44.3-178.2, 45.2-178.8; median of the paired ratios 1.005,
@@ -4059,3 +4070,20 @@ The spread is about 15 %: a difference of a few percent would not be seen here. 
 | native per further move, 1,600 moves on 8 clients, B | 180 and 449 | 179 and 475 |
 
 About 100 B more heap a client are ends of paths (`PathEnd`). A further move leaves no object of ours behind on either side.
+
+## 2026-12-28: `receiveFrames`, every reply within the write policy, a handler's coroutines in turns
+
+Old = e781fe7141, new = d136ca8767. Mac, JDK 25, loopback, one connection, `DecodePlacementAb` arm `tcp-susp`, 20,000 warm and 60,000 timed round trips a run, 9 rounds
+taking turns, the machine busy with other builds. Median (range).
+
+| | old | new | ratio of a round, median |
+|---|---:|---:|---:|
+| 64 B, p50, us | 22.9 (22.6 to 33.5) | 23.1 (21.9 to 26.9) | 0.99 |
+| 64 B, server CPU per echo, us | 7.3 (6.7 to 11.2) | 6.9 (6.4 to 9.6) | 0.96 |
+| 32 KiB, p50, us | 60.0 (56.4 to 68.7) | 59.0 (56.8 to 60.1) | 0.98 |
+| 32 KiB, server CPU per echo, us | 29.1 (22.9 to 34.8) | 27.2 (25.0 to 30.1) | 0.92 |
+
+Within noise. New row of the retained memory gate, `tcp-server-receiving` (a connection with `receiveFrames` that answered one frame and went idle), live heap a connection:
+6,203 B before the frame feed's rework (e324a87ace), 6,187 B at e781fe7141, 6,235 B with the turns behind a `lazy`, 6,164 and 6,188 B (two runs)
+with them behind one field. Native 5.0 to 5.1 KiB in all of them:
+the reply buffer, which stays for the next frame.

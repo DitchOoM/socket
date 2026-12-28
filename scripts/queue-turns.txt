@@ -27,6 +27,7 @@ tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/nio/util/EphemeralListene
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/nio/SelectorTcpListener.kt 1 turn-in tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/AcceptLoop.kt
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/AcceptedHandOff.kt 1 turn
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/FrameFeed.kt 1 ours the library's own workers take from it, and the connection's reads pause at two frames' worth of bytes
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/LoopTurns.kt 1 ours at most InlineRun.LONGEST, within the policy's budget, in one turn of the thread; then the thread's next turn is asked for
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt 3 turn-in io/src/commonMain/kotlin/com/ditchoom/io/ByteInVerbs.kt
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt 1 turn-in io/src/commonMain/kotlin/com/ditchoom/io/ByteInVerbs.kt
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTcpListener.kt 1 ours Node hands over a connection as an event of its one thread, so none comes while the collector runs

@@ -227,6 +227,54 @@ class StreamInboxAgainTests {
         replies.letGo()
     }
 
+    /** The app stops the stream with a call out, and the connection ends before that call returned: the receiver is called no more. */
+    @Test
+    fun aReceiverWhoseAppStoppedDoesNotHearTheConnectionsEnd() {
+        val counted = RefusingFactory(IllegalStateException())
+        val ending = LoopInboxHost(counted)
+        val leaves = TakesNothing()
+        val inbox = StreamInbox(ending, other, lane, leaves, QuicAppErrorCode(1L), NoRoomSource)
+        table.entry(other).park(inbox, Awaits.Reply)
+        api.streamRecvSteps.addLast(StreamRecvStep.data(3, false))
+        table.entryOf(other).wakeReader(table)
+        inbox.stopped()
+        ending.runQueued(table)
+        ending.loop.shut(ConnEnd.Released) { it.gone(ConnEnd.Released) }
+        table.endAll(ConnEnd.Released)
+        lane.runRest()
+        assertEquals(emptyList(), leaves.ended)
+        assertEquals(1, ending.left, "its seat is given back once")
+        ending.idle.close()
+        assertEquals(0, counted.unfreed(), "the bytes it left went back")
+    }
+
+    /** Neither an arrival nor the connection's end reaches a reader of a stream without an entry: it is ended as it asks to wait. */
+    @Test
+    fun aReceiverThatWouldWaitOnASpentStreamIsToldItIsOver() {
+        val counted = RefusingFactory(IllegalStateException())
+        val spent = LoopInboxHost(counted)
+        val waits = TakesNothing()
+        val inbox = StreamInbox(spent, other, lane, waits, QuicAppErrorCode(1L), NoRoomSource)
+        table.entry(other).park(inbox, Awaits.Reply)
+        api.streamRecvSteps.addLast(StreamRecvStep.data(3, false))
+        table.entryOf(other).wakeReader(table)
+        // Both sides end with the call out, and nobody waits on the stream.
+        table.sendEnded(other, Side.Finished)
+        table.receiveEnded(other, Side.Stopped)
+        table.unpark(other, inbox)
+        assertEquals(0, table.liveStreams())
+        lane.runRest()
+        assertEquals(emptyList(), waits.ended)
+        spent.runQueued(table)
+        lane.runRest()
+        spent.runQueued(table)
+        assertEquals(1, waits.ended.size, "it hears the end once")
+        assertEquals(1, spent.left, "its seat is given back once")
+        assertEquals(0, table.liveStreams(), "no entry is made for it")
+        spent.idle.close()
+        assertEquals(0, counted.unfreed(), "the bytes it left went back")
+    }
+
     @Test
     fun aReceiverThatThrowsAtTheEndGivesTheBufferAndItsSeatBack() {
         val counted = RefusingFactory(IllegalStateException())

@@ -15,14 +15,10 @@ import com.ditchoom.buffer.codec.encodeToPlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
 import com.ditchoom.transport.InternalSocketApi
-import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.concurrent.atomics.AtomicBoolean
-import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * Where a frame handler replies. A reply is queued and goes out when the pass that made it ends, in one send for all of them.
@@ -31,6 +27,9 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * is behind, and the connection stops reading meanwhile), and a reply too big for the connection's reply buffer leaves from
  * memory of its own. A handler whose last call is a [send] is a tail call: it costs nothing when there is room.
  *
+ * It may be called from any thread and any dispatcher until the handler returns: a [send] waits for its turn, a [trySend] that comes
+ * while another thread has the queue is [Busy]. Replies made one after another leave in that order.
+ *
  * The queue's buffer is the connection's own: it starts small, grows to what the replies need and shrinks again when they no
  * longer do, from the buffer factory the connection was given, never past the cap set in `receiveFrames`.
  */
@@ -38,7 +37,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 interface TcpReply {
     /**
      * Queues all of [bytes] (read in place, never moved) or none: [Busy] ([BusyKind.Queue]) when the replies queued in this
-     * pass or still going out leave no room for them, [TooLarge] for bytes that no queue takes whole. Never suspends.
+     * pass or still going out leave no room for them, also while another thread has the queue; [TooLarge] for bytes that no queue
+     * takes whole; [End.WeFinished] once the connection's replies are over. Never suspends.
      */
     fun trySend(bytes: ReadBuffer): Outcome<Unit>
 
@@ -88,9 +88,9 @@ interface TcpReply {
 }
 
 /** What the reply queue asks of its feed: to send what is queued, and to write a big reply without copying it. */
-internal interface ReplyRoute {
-    /** Sends what is queued, on the thread the handler is on (the connection's, in its pass, or a worker). */
-    suspend fun sendQueued()
+internal interface ReplyRoute : PassCheck {
+    /** Has what is queued sent: from the pass at once, from anywhere else by the feed's own coroutine, so a caller that gives up takes nothing with it. */
+    fun sendQueued()
 
     /** Writes [queued] (when there is any), then all of [bytes], and returns once the socket took them. */
     suspend fun writeLarge(
@@ -99,7 +99,9 @@ internal interface ReplyRoute {
     )
 
     object None : ReplyRoute {
-        override suspend fun sendQueued() {}
+        override fun inPass(): Boolean = false
+
+        override fun sendQueued() {}
 
         override suspend fun writeLarge(
             queued: PlatformBuffer?,
@@ -108,7 +110,7 @@ internal interface ReplyRoute {
     }
 }
 
-/** What a [ReplyQueue] has become: its buffer's size follows the replies, within [ReplyQueue.cap]. */
+/** How big the reply buffer is: its size follows the replies, within [cap]. */
 internal class ReplySizing(
     val cap: Int,
 ) {
@@ -159,37 +161,23 @@ internal class ReplySizing(
 }
 
 /**
- * A pass's replies, packed into one buffer made from the injected factory the first time one is queued and sized by what the
- * replies need. The buffer is the connection thread's while it is filled, and the socket's from [takeOwed] until [released].
+ * A connection's replies, packed into one buffer made from the injected factory the first time one is queued and sized by what the
+ * replies need. A handler may reply from any thread: [turns] alone says who may touch the buffer, and has it. A reply that finds it taken
+ * waits for its turn, or is refused as [Busy] when it cannot wait.
  */
-@OptIn(ExperimentalAtomicApi::class)
 internal class ReplyQueue(
     private val memory: BufferFactory,
-    cap: Int,
+    private val cap: Int,
     /** The most a reply is copied into the queue: above it, the reply is written from where it is. */
     private val copyLimit: Int = minOf(COPY_LIMIT, cap),
+    private val route: ReplyRoute = ReplyRoute.None,
 ) : TcpReply {
-    private val sizing = ReplySizing(cap)
-    private val cap = cap
-    private var buffer: PlatformBuffer? = null
-    private var lastUsed = 0
-    private val sending = AtomicBoolean(false)
-
-    /** A [send] waiting for the socket to give the buffer back. At most one: frames are handled one at a time. */
-    private val waiter = AtomicReference<CancellableContinuation<Unit>?>(null)
-
-    /** Set once by the feed, before the first frame. */
-    var route: ReplyRoute = ReplyRoute.None
-
-    /** The bytes the queue's buffer can hold now: what a test of the adaptive size reads. */
-    val bufferBytes: Int get() = buffer?.capacity ?: 0
+    val turns = ReplyTurns(memory, cap, route)
 
     override fun trySend(bytes: ReadBuffer): Outcome<Unit> {
         val size = bytes.remaining()
         if (size > cap) return Outcome.failed(TooLarge(size.toLong(), cap.toLong()))
-        val room = roomFor(size) ?: return BUSY
-        room.write(bytes, bytes.position(), size)
-        return Outcome.Ok
+        return answer(turns.copy(bytes, size))
     }
 
     override fun <V> trySend(
@@ -198,9 +186,7 @@ internal class ReplyQueue(
     ): Outcome<Unit> {
         val max = maxOf(value, encoder)
         if (max < 0 || max > cap) return tooLarge(value, encoder, max)
-        val room = roomFor(max.toInt()) ?: return BUSY
-        encoder.encode(room, value, EncodeContext.Empty)
-        return Outcome.Ok
+        return answer(turns.encode(value, encoder, max.toInt()))
     }
 
     override fun trySend(
@@ -209,17 +195,22 @@ internal class ReplyQueue(
     ): Outcome<Unit> {
         val max = maxBytes.inWholeBytes
         if (max > cap) return Outcome.failed(TooLarge(max, cap.toLong()))
-        val room = roomFor(max.toInt()) ?: return BUSY
-        fill(room, max.toInt(), write)
-        return Outcome.Ok
+        return answer(turns.lend(max.toInt(), write))
     }
+
+    private fun answer(came: Queueing): Outcome<Unit> =
+        when (came) {
+            Queueing.Queued -> Outcome.Ok
+            Queueing.Full, Queueing.Taken -> BUSY
+            Queueing.Over -> OVER
+        }
 
     // The sends call another suspend function only in tail position: no state machine, nothing allocated when there is room.
     override suspend fun send(bytes: ReadBuffer) {
         val size = bytes.remaining()
         if (size > copyLimit) return sendLarge(bytes, null)
-        val room = roomFor(size) ?: return sendWhenRoom(bytes, size)
-        room.write(bytes, bytes.position(), size)
+        val came = turns.copy(bytes, size)
+        if (came != Queueing.Queued) return sendWhenRoom(bytes, size, came)
     }
 
     override suspend fun <V> send(
@@ -228,8 +219,8 @@ internal class ReplyQueue(
     ) {
         val max = maxOf(value, encoder)
         if (max < 0 || max > cap) return sendEncodedOnItsOwn(value, encoder)
-        val room = roomFor(max.toInt()) ?: return sendWhenRoom(value, encoder, max.toInt())
-        encoder.encode(room, value, EncodeContext.Empty)
+        val came = turns.encode(value, encoder, max.toInt())
+        if (came != Queueing.Queued) return sendWhenRoom(value, encoder, max.toInt(), came)
     }
 
     override suspend fun send(
@@ -238,64 +229,46 @@ internal class ReplyQueue(
     ) {
         val max = maxBytes.inWholeBytes
         if (max > cap) return sendWrittenOnItsOwn(max, write)
-        val room = roomFor(max.toInt()) ?: return sendWhenRoom(max.toInt(), write)
-        fill(room, max.toInt(), write)
+        val came = turns.lend(max.toInt(), write)
+        if (came != Queueing.Queued) return sendWhenRoom(max.toInt(), write, came)
     }
 
     private suspend fun sendWhenRoom(
         bytes: ReadBuffer,
         size: Int,
+        first: Queueing,
     ) {
-        while (true) {
-            makeRoom()
-            val room = roomFor(size) ?: continue
-            room.write(bytes, bytes.position(), size)
-            return
-        }
+        var came = first
+        while (mayTryAgain(came)) came = turns.copy(bytes, size)
     }
 
     private suspend fun <V> sendWhenRoom(
         value: V,
         encoder: Encoder<V>,
         max: Int,
+        first: Queueing,
     ) {
-        while (true) {
-            makeRoom()
-            val room = roomFor(max) ?: continue
-            encoder.encode(room, value, EncodeContext.Empty)
-            return
-        }
+        var came = first
+        while (mayTryAgain(came)) came = turns.encode(value, encoder, max)
     }
 
     private suspend fun sendWhenRoom(
         max: Int,
         write: (WriteBuffer) -> Unit,
+        first: Queueing,
     ) {
-        while (true) {
-            makeRoom()
-            val room = roomFor(max) ?: continue
-            fill(room, max, write)
-            return
-        }
+        var came = first
+        while (mayTryAgain(came)) came = turns.lend(max, write)
     }
 
-    /** Lends [room] to [write] for at most [max] bytes; what [write] wrote stays queued, and what a throwing [write] wrote is dropped. */
-    private fun fill(
-        room: PlatformBuffer,
-        max: Int,
-        write: (WriteBuffer) -> Unit,
-    ) {
-        val start = room.position()
-        val limit = room.limit()
-        room.setLimit(start + max)
-        try {
-            write(room)
-        } catch (thrown: Throwable) {
-            room.position(start)
-            throw thrown
-        } finally {
-            room.setLimit(limit)
+    /** Waits for what a reply that [came] to this lacks. False when there is nothing to wait for: it is queued, or the connection is over. */
+    private suspend fun mayTryAgain(came: Queueing): Boolean {
+        when (came) {
+            Queueing.Queued, Queueing.Over -> return false
+            Queueing.Full -> route.sendQueued()
+            Queueing.Taken -> turns.awaitTurn()
         }
+        return true
     }
 
     private suspend fun <V> sendEncodedOnItsOwn(
@@ -322,35 +295,25 @@ internal class ReplyQueue(
     }
 
     /**
-     * Writes [bytes] from where they are, behind what is queued and in one gather with it, and returns once the socket took them.
-     * [owned] is freed once nothing reads it any more.
+     * Writes [bytes] from where they are, behind what is queued and in one gather with it, and returns once the socket took them. What the
+     * socket still has of the queue goes first: nothing overtakes it. [owned] is freed once nothing reads it any more.
      */
     private suspend fun sendLarge(
         bytes: ReadBuffer,
         owned: PlatformBuffer?,
     ) {
         try {
-            // What the socket still has of the queue goes first, in its order: nothing of ours overtakes it.
-            while (sending.load()) makeRoom()
-            val queued = takeOwed()
+            while (!turns.takeAll()) {
+                if (turns.isOver) return
+                turns.awaitTurn()
+            }
             try {
-                route.writeLarge(queued, bytes)
+                route.writeLarge(turns.taken(), bytes)
             } finally {
-                if (queued != null) released()
+                turns.released()
             }
         } finally {
             owned?.freeIfNeeded()
-        }
-    }
-
-    /** Sends what is queued (unless the socket still has an earlier send), then waits until the socket gave the buffer back. */
-    private suspend fun makeRoom() {
-        if (!sending.load()) route.sendQueued()
-        if (!sending.load()) return
-        suspendCancellableCoroutine { waiting ->
-            waiter.store(waiting)
-            // The socket may have given it back between the check and the store.
-            if (!sending.load()) waiter.exchange(null)?.resume(Unit) { _, _, _ -> }
         }
     }
 
@@ -377,57 +340,9 @@ internal class ReplyQueue(
         max: Long,
     ): Outcome<Unit> = Outcome.failed(TooLarge(leastOf(value, encoder, max), cap.toLong()))
 
-    /**
-     * The buffer to write [need] more bytes into, or null while the socket still has the last pass's or the queue is full. A queue
-     * that holds nothing and is too small for [need] is made again, bigger.
-     */
-    private fun roomFor(need: Int): PlatformBuffer? {
-        if (sending.load()) return null
-        var own = buffer
-        if (own == null || (own.position() == 0 && own.remaining() < need)) {
-            if (own != null) own.freeIfNeeded()
-            sizing.fit(need)
-            own = memory.allocate(sizing.size.bytes)
-            buffer = own
-        }
-        if (own.remaining() >= need) return own
-        // Replies it held leave no room: the next buffer is bigger.
-        sizing.pressure = true
-        return null
-    }
-
-    /** The replies queued, ready to send, or null when there are none. */
-    fun takeOwed(): PlatformBuffer? {
-        // While the socket still has the last ones, the buffer is the socket's: its position is how far the send got.
-        if (sending.load()) return null
-        val own = buffer ?: return null
-        if (own.position() == 0) return null
-        lastUsed = own.position()
-        own.resetForRead()
-        sending.store(true)
-        return own
-    }
-
-    /** The socket is done with what [takeOwed] gave: the queue starts again, and a [send] waiting for room goes on. */
-    fun released() {
-        val own = buffer ?: return
-        own.resetForWrite()
-        if (sizing.passed(lastUsed)) {
-            // Empty and the socket's no more: made again at the new size on the next reply.
-            own.freeIfNeeded()
-            buffer = null
-        }
-        sending.store(false)
-        if (waiter.load() != null) waiter.exchange(null)?.resume(Unit) { _, _, _ -> }
-    }
-
-    fun free() {
-        buffer?.freeIfNeeded()
-        buffer = null
-    }
-
-    companion object {
-        private val BUSY: Outcome<Unit> = Outcome.failed(Busy(BusyKind.Queue))
+    private companion object {
+        val BUSY: Outcome<Unit> = Outcome.failed(Busy(BusyKind.Queue))
+        val OVER: Outcome<Unit> = Outcome.failed(End.WeFinished)
 
         /** The most a reply is copied into the queue rather than written from where it is. */
         const val COPY_LIMIT = 4_096

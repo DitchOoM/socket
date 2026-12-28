@@ -7,6 +7,7 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.BegunCall
 import com.ditchoom.http.CallEvents
@@ -41,6 +42,7 @@ import com.ditchoom.http.h2.Http2Protocol
 import com.ditchoom.http.h2.Http2Session
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Droppable
+import com.ditchoom.io.letGo
 import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -222,6 +224,8 @@ internal class Http2Shared(
         call.takePlace()
         return call
     }
+
+    override fun letGo(lent: ReadBuffer) = session.letGo(lent)
 
     override suspend fun drain() {
         ask(Ask.Goodbye)

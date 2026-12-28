@@ -129,7 +129,7 @@ internal class NwConnectionRelease(
     private val answers = AtomicReference(Answer(Nanos(0)))
 
     init {
-        unreleased.addAndGet(1)
+        unreleased.addAndGet(1).let { }
     }
 
     /**
@@ -391,7 +391,7 @@ internal class NwConnectionRelease(
 
     /** The connection is no longer ours to hold: uncounts it and lets go of the timer. */
     private fun left() {
-        unreleased.addAndGet(-1)
+        unreleased.addAndGet(-1).let { }
         disposeTimer()
     }
 

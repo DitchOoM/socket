@@ -61,7 +61,7 @@ internal class OutboxFeed(
      */
     internal fun drainAndPark(table: StreamTable) {
         when (drain(table)) {
-            Retry.Again, Retry.Held -> table.entry(stream).parkWriter(this)
+            Retry.Again, Retry.Held -> table.parkWriter(stream, this) { streamGone() }
             Retry.Settled -> {
                 table.writerSettled(stream, this)
                 settled(table)
@@ -85,9 +85,17 @@ internal class OutboxFeed(
      * closes, and a connection that ends first is the only thing left to close it, so the stream's entry is told to hold it.
      */
     private fun settled(table: StreamTable) {
-        val open = outbox.stateNow().let { it is OutboxState.Going || it is OutboxState.Closing }
-        table.queueHeld(stream, this, open)
+        when (outbox.stateNow()) {
+            is OutboxState.Going, is OutboxState.Closing -> table.holdQueue(stream, this) { streamGone() }
+            is OutboxState.FinTaken, is OutboxState.ResetHere, is OutboxState.Over -> table.releaseQueue(stream, this)
+        }
     }
+
+    /**
+     * The stream is spent with the queue still open, as only a peer that stopped it leaves one: its memory goes back, and who waits is told.
+     * No order known today comes here, as quiche refuses a spent stream's bytes first: it is here so that one that does loses nobody.
+     */
+    private fun streamGone() = outbox.over(Gone.PeerStopped(QuicAppErrorCode(0L)))
 
     /** Inside, after a step that may have answered the sender's wait: the deadline of a wait that left is let go. */
     internal fun leaseSettled() {

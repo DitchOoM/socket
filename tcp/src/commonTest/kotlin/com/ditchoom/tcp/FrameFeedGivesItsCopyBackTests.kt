@@ -20,12 +20,17 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.testkit.FakeTcpConnection
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -47,13 +52,22 @@ class FrameFeedGivesItsCopyBackTests {
         var out = 0
             private set
 
+        /** The largest buffer made: a frame's joined copy, where there is one. */
+        var largest: PlatformBuffer? = null
+            private set
+
         override fun allocate(
             size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
             out++
-            return Counted(BufferFactory.managed().allocate(size, byteOrder))
+            return Counted(BufferFactory.managed().allocate(size, byteOrder)).also {
+                if (it.capacity > (largest?.capacity ?: 0)) largest = it
+            }
         }
+
+        /** Whether the largest buffer went back. */
+        val largestIsBack: Boolean get() = (largest as? CloseableBuffer)?.isFreed == true
 
         private inner class Counted(
             private val inner: PlatformBuffer,
@@ -80,7 +94,11 @@ class FrameFeedGivesItsCopyBackTests {
         override suspend fun sleepUntil(time: Nanos) = Unit
     }
 
-    private fun feed(handler: TcpFrameHandler<Tick>): FrameFeed<Tick> {
+    private fun feed(
+        port: TestFeedPort = TestFeedPort(onLoop = { onLoop }),
+        workers: CoroutineDispatcher = StandardTestDispatcher(scheduler),
+        handler: TcpFrameHandler<Tick>,
+    ): FrameFeed<Tick> {
         val codec = TickCodec(WireSize.atLeast(TickCodec.HEADER.bytes), DecodeCost.Transform)
         return FrameFeed(
             decoder = codec,
@@ -96,8 +114,54 @@ class FrameFeedGivesItsCopyBackTests {
             sent = { },
             received = { },
             failed = { },
-            scope = CoroutineScope(StandardTestDispatcher(scheduler)),
-        ).also { it.attach(TestFeedPort(onLoop = { onLoop })) }
+            scope = CoroutineScope(workers),
+        ).also { it.attach(port) }
+    }
+
+    /** A worker as fast as one can be: it runs before the connection's thread, which started it, does anything more. */
+    private inner class WorkerAtOnce : CoroutineDispatcher() {
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            val was = onLoop
+            onLoop = false
+            block.run()
+            onLoop = was
+        }
+    }
+
+    /** A small frame and a large one arrive together: the answer to the first leaves before a worker has the second and the replies. */
+    @Test
+    fun theRepliesOfAPassLeaveBeforeAWorkerHasTheFrameAfterThem() {
+        val order = ArrayList<String>()
+        val port =
+            TestFeedPort(onLoop = { onLoop }, send = { _, _ ->
+                order += "the socket has the replies"
+                true
+            })
+        val codec = TickCodec()
+        val feed =
+            feed(port, WorkerAtOnce()) { t, reply ->
+                order += "frame ${t.id}"
+                if (t.payload == SMALL) reply.trySend(t, codec).orReturn { error("no reply: $it") }
+            }
+        val both = BufferFactory.managed().allocate((2 * TickCodec.HEADER + SMALL + LARGE).bytes)
+        for ((id, payload) in listOf(1 to SMALL, 2 to LARGE)) {
+            val tick =
+                Tick().also {
+                    it.id = id
+                    it.payload = payload
+                }
+            codec.encode(both, tick, EncodeContext.Empty)
+        }
+        both.resetForRead()
+        onLoop = true
+        feed.onChunk(both)
+        onLoop = false
+        assertEquals(listOf("frame 1", "the socket has the replies", "frame 2"), order)
+        feed.onEnd(End.PeerFinished)
+        assertEquals(0, memory.out, "buffers the feed kept")
     }
 
     /** One frame of [payload] bytes, handed over as its first ten bytes and then the rest. */
@@ -157,10 +221,62 @@ class FrameFeedGivesItsCopyBackTests {
         feed.takesInTwoChunks(LARGE)
         scheduler.advanceUntilIdle()
         assertEquals(listOf(1), ran, "the handler waits")
-        feed.onEnd(End.PeerFinished)
+        feed.onEnd(End.PeerReset(EndCode.None))
         scheduler.advanceUntilIdle()
         assertEquals(0, memory.out, "buffers the feed kept")
     }
+
+    /** The connection's thread takes one more chunk and then the end, all while a worker is inside the handler of a frame in two chunks. */
+    private fun aChunkAndThenWhileAWorkerHandlesAFrame(end: End) {
+        var backInTheHandler = false
+        lateinit var feed: FrameFeed<Tick>
+        feed =
+            feed { t, _ ->
+                ran += t.id
+                onLoop = true
+                feed.onChunk(BufferFactory.managed().allocate(4.bytes).also { it.setLimit(4) })
+                feed.onEnd(end)
+                onLoop = false
+                backInTheHandler = memory.largestIsBack
+            }
+        feed.takesInTwoChunks(LARGE)
+        scheduler.advanceUntilIdle()
+        assertEquals(listOf(1), ran)
+        assertEquals(false, backInTheHandler, "whether the feed let go of the copy before the handler returned")
+        assertEquals(0, memory.out, "buffers the feed kept")
+    }
+
+    @Test
+    fun aChunkAndTheEndWhileAWorkerHandlesAFrame() = aChunkAndThenWhileAWorkerHandlesAFrame(End.PeerFinished)
+
+    @Test
+    fun aChunkAndAResetWhileAWorkerHandlesAFrame() = aChunkAndThenWhileAWorkerHandlesAFrame(End.PeerReset(EndCode.None))
+
+    /** The end comes before the socket is done with the replies: their buffer goes back after both. */
+    private fun whileTheSocketHasTheReplies(end: End) {
+        val sending = ArrayList<RepliesOut>()
+        val port =
+            TestFeedPort(onLoop = { onLoop }, send = { _, out ->
+                sending += out
+                false
+            })
+        val feed = feed(port) { t, reply -> reply.trySend(t, TickCodec()).orReturn { error("no reply: $it") } }
+        feed.takesInTwoChunks(SMALL)
+        assertEquals(1, sending.size, "the replies are the socket's")
+        val lent = memory.out
+        feed.onEnd(end)
+        scheduler.advanceUntilIdle()
+        assertEquals(lent, memory.out, "buffers out until the socket is done with the replies")
+        sending.single().sent()
+        scheduler.advanceUntilIdle()
+        assertEquals(0, memory.out, "buffers the feed kept")
+    }
+
+    @Test
+    fun theEndWhileTheSocketHasTheReplies() = whileTheSocketHasTheReplies(End.PeerFinished)
+
+    @Test
+    fun aResetWhileTheSocketHasTheReplies() = whileTheSocketHasTheReplies(End.PeerReset(EndCode.None))
 
     @Test
     fun aFrameHandledToItsEnd() {

@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.BegunCall
@@ -106,6 +107,8 @@ class WholeRequestContentTest {
                 },
             )
         }
+
+        override fun letGo(lent: ReadBuffer) = Unit
 
         override suspend fun drain() = abort()
 

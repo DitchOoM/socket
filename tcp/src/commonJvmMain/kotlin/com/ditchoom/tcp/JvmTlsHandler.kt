@@ -9,6 +9,7 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.Portion
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.after
@@ -477,6 +478,9 @@ internal class JvmTlsHandler(
         timeout: Duration,
     ): BytesWritten = records.wrap(plainText, timeout)
 
+    /** [wrap] for a portion of a pump's, whose memory may be taken back meanwhile ([TlsRecords.wrapPortion]). */
+    suspend fun wrapPortion(portion: Portion) = records.wrapPortion(portion)
+
     /** [wrap] for a message in several pieces ([TlsRecords.wrapAll]). */
     suspend fun wrapAll(
         timeout: Duration,
@@ -545,7 +549,7 @@ internal class JvmTlsHandler(
                     else -> { // UNWRAP + UNWRAP AGAIN
                         if (!inbound.hasRemaining()) {
                             inbound.release()
-                            rawRead(inbound, timeout)
+                            rawRead(inbound, timeout).let { }
                             inbound.readable()
                         }
                         val ciphertext = inbound.buffer().byteBuffer
@@ -559,7 +563,7 @@ internal class JvmTlsHandler(
                                 // Part of a record: the rest of it after what is kept.
                                 val kept = inbound.buffer().remaining()
                                 inbound.buffer().compact()
-                                rawRead(inbound, timeout)
+                                rawRead(inbound, timeout).let { }
                                 inbound.readable()
                                 if (inbound.buffer().remaining() == kept) throw steps.handshakeStuck("read", engine.handshakeStatus)
                             }

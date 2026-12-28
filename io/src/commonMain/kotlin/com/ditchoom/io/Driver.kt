@@ -4,6 +4,7 @@ package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.chunk.FactoryChunkMemory
 import com.ditchoom.io.chunk.KeptMemory
 import com.ditchoom.io.chunk.ReceiveChunkPool
@@ -11,7 +12,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Nanos
 import kotlinx.coroutines.CancellableContinuation
@@ -86,7 +86,7 @@ private class Driver(
     private val clock: Clock,
     private val bounds: DriveBounds,
     private val factory: BufferFactory,
-) {
+) : LentRuns {
     private val signal = LaneSignal()
     private val laneWait = SignalWait(signal)
     private val readGo = LaneSignal()
@@ -94,8 +94,9 @@ private class Driver(
     private val memory = FactoryChunkMemory(factory)
     private val starved = StarveLatch(signal)
     private val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory) { starved.recycled() }
-    private val wake = LaneWake { signal.post(DriverLane.WAKE) }
-    private val lane = DriverLane(session, link, pool, memory, bounds, wake)
+
+    private val portions = Portions(factory)
+    private val lane = DriverLane(session, link, pool, memory, bounds, this)
 
     /** The time the running timer posts [DriverLane.TIMER] at, or [DriverLane.NEVER]. */
     private var armedAt = DriverLane.NEVER
@@ -106,6 +107,16 @@ private class Driver(
      */
     private val childThrew = AtomicReference<Throwable?>(null)
 
+    override fun wake() = signal.post(DriverLane.WAKE)
+
+    override fun letGo(lent: ReadBuffer) = ask(LetGoAsk.Wanted(lent))
+
+    /** What [DriverLane.LET_GO] is about: what is wanted back, and what the write in flight let go of. */
+    private fun ask(ask: LetGoAsk) {
+        portions.portion.turns.ask(ask)
+        signal.post(DriverLane.LET_GO)
+    }
+
     suspend fun run(): End =
         coroutineScope {
             val reader = launch(start = CoroutineStart.UNDISPATCHED) { readLoop() }
@@ -115,7 +126,7 @@ private class Driver(
             // How the machine is ended if the lane stops while the link is open: a bug thrown on the lane is End.Threw.
             var stopped: End = End.WeFinished
             try {
-                session.opened(link.info, wake, clock.now())
+                session.opened(link.info, this@Driver, clock.now())
                 lane.start(clock.now())
                 while (true) {
                     if (lane.phase != LanePhase.Open) break
@@ -126,6 +137,7 @@ private class Driver(
                     val bits = laneWait.await()
                     if (bits and DriverLane.TIMER != 0) armedAt = DriverLane.NEVER
                     lane.turn(bits, clock.now())
+                    if (bits and DriverLane.LET_GO != 0) letGo(this)
                 }
                 lane.end
             } catch (e: Throwable) {
@@ -144,10 +156,38 @@ private class Driver(
                         link.close()
                         reader.cancelAndJoin()
                         writer.cancelAndJoin()
+                        // The link is closed and nothing writes to it, so nothing reads what was asked for: the release below lets go of it.
+                        lettingGo.forEach { it.cancelAndJoin() }
+                        portions.clear()
                         lane.release()
                         pool.close()
                     }
                 }
+            }
+        }
+
+    /** Who asks the link for memory of the write in flight. None, as long as nobody gives up on a write. */
+    private var lettingGo: List<Job> = emptyList()
+
+    /** What others asked for: the lane lets go of what waits with it, and the write in flight of its part, on a coroutine of its own. */
+    private fun letGo(scope: CoroutineScope) =
+        portions.portion.turns.eachAsk { ask ->
+            when (ask) {
+                is LetGoAsk.Wanted ->
+                    if (lane.letGo(ask.lent)) {
+                        val number = lane.writeNumber
+                        val segments = lane.writeSegments
+                        val asks =
+                            scope.launch {
+                                // With no memory for the copy the link ends, as after any throw of its own; the owner waits for that end.
+                                recordingThrows {
+                                    if (portions.letGo(ask.lent, link, segments, number) == LetGo.Now) ask(LetGoAsk.Done(ask.lent, number))
+                                }
+                            }
+                        // Not the active ones: one that was called off may still read, and the end waits for it.
+                        lettingGo = lettingGo.filterNot { it.isCompleted } + asks
+                    }
+                is LetGoAsk.Done -> lane.letGoInFlight(ask.lent, ask.number)
             }
         }
 
@@ -168,27 +208,25 @@ private class Driver(
     private suspend fun writeLoop(): Unit =
         recordingThrows {
             val go = SignalWait(writeGo)
-            val portions = Portions()
             while (true) {
                 go.await()
                 if (lane.writeIsFinish) {
                     link.finish(lane.writes)
                 } else {
-                    portions.of(lane.writeSegments)
-                    while (portions.hasNext()) {
-                        val portion = portions.next()
-                        link.write(portion, lane.writes)
-                        if (lane.writes.isEnded) break
-                        lane.took(portion)
-                        if (portions.hasNext()) signal.post(DriverLane.TOOK)
+                    // Asked of the portion and kept in no variable: what is live over a wait is held by every idle connection.
+                    portions.portion.turns.holding(Place.Cuts) { portions.begin(lane.writeSegments, lane.writeNumber) }
+                    while (portions.portion.isUnderWay) {
+                        link.write(portions.portion, lane.writes)
+                        if (!lane.writes.isEnded) lane.took(portions.portion)
+                        portions.portion.turns.holding(Place.Cuts) { portions.goOn(lane.writes.isEnded) }
+                        if (portions.portion.isUnderWay) signal.post(DriverLane.TOOK)
                     }
-                    portions.clear()
                 }
                 signal.post(DriverLane.WRITTEN)
             }
         }
 
-    /** Runs a child's loop; what it throws (not a cancellation) is kept for the lane's end first, then rethrown. */
+    /** Runs a child's work; what it throws (not a cancellation) is kept for the lane's end first, then rethrown. */
     private inline fun recordingThrows(loop: () -> Unit): Unit =
         try {
             loop()

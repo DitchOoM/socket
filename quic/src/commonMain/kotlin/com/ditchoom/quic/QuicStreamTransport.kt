@@ -37,6 +37,9 @@ import com.ditchoom.transport.tls.ApplicationProtocol
  * The link's codes are QUIC's own: a peer's RESET_STREAM ends it `End.PeerReset(code)`; a connection the peer
  * closed, with an application code or a transport error, ends it `End.PeerClosed(code, reason)`. The machine's `Mark.Finished` is our
  * FIN, `Want.stop(code)` is STOP_SENDING and `Next.abort(code)` resets both directions with `code`.
+ *
+ * A write that lends the machine its caller's buffer (an HTTP/2 answer over this transport) and then gives up comes back once the peer took
+ * what was on its way, or the connection ended: the stream reads that buffer until then.
  */
 @ExperimentalSansIoApi
 fun QuicConnection.streamTransport(

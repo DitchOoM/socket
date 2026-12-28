@@ -292,6 +292,8 @@ internal class CoreReceiveStream(
             connection.handlers.left()
             return StreamReceive.NotReceiving.AlreadyReading
         }
+        // A stop that closed the half before the inbox was there to see did not tell it.
+        if (!half.isOpen()) inbox.stopped()
         replies.listen(inbox)
         connection.handToLoop(inbox)
         return StreamReceive.Receiving

@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.BegunCall
 import com.ditchoom.http.CallEvents
 import com.ditchoom.http.ClientConnection
@@ -93,6 +94,8 @@ class RefusedAsItsCallerLeavesTest {
             events.started()
             return Request(this, events).also { begun.add(it) }
         }
+
+        override fun letGo(lent: ReadBuffer) = Unit
 
         override suspend fun drain() = abort()
 

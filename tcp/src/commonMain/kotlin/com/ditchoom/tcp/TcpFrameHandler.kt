@@ -32,8 +32,19 @@ import kotlin.coroutines.Continuation
  * it, and a read after the handler returned throws [com.ditchoom.buffer.ViewGone].
  *
  * A handler that holds the connection's thread longer than the config's [SlowStep] before it returns or suspends is reported
- * as [StepHeld] at [StepSite.LoopCallback]. What it throws ends the connection as the connection's [OnThrow] says (the owner's setting, resolved when it was opened): [OnThrow.Cut], the default, resets it; [OnThrow.Finish] closes it gracefully. Its end is [End.Threw] either way. When the
- * connection ends while a handler waits, the handler is cancelled at its suspension point and [onEnd] says why.
+ * as [StepHeld] at [StepSite.LoopCallback]. What it throws ends the connection as the connection's [OnThrow] says (the owner's setting, resolved when it was opened): [OnThrow.Cut], the default, resets it; [OnThrow.Finish] closes it gracefully. Its end is [End.Threw] either way.
+ *
+ * **The end.** When the sender finishes in order ([End.PeerFinished]), every frame that arrived whole is handled to its end, also by a handler
+ * that waits, however long, and its replies go out before [onEnd] is told, on every platform. Only a reset, a close by this side or a reply
+ * that could not be written ends the connection before that: a handler that waits is then cancelled at its suspension point, and [onEnd] says
+ * why at once. A connection reads nothing while a handler waits on its thread, so a reset can show itself only when the next reply is written;
+ * where every handler runs on a worker (under TLS, on Apple and on Node.js) this side's own close, too, is seen only then, or once the handler
+ * returned.
+ *
+ * How long replies wait for a peer that reads nothing is the connection's [writePolicy][TcpConnection.writePolicy] to say, for each write: one
+ * that passes ends the connection. The default sets no limit, so a peer that stays connected and never reads keeps the connection, its replies
+ * and a handler that waits in `send` until this side closes it, also when that peer has finished sending. Set a
+ * [Deadline.Within][com.ditchoom.io.Deadline.Within] where peers are not trusted.
  *
  * Allocation: a handler that calls no suspend function allocates nothing per frame; one whose **last** call is a
  * [TcpReply.send] allocates nothing on a JVM server (the tail call needs no continuation). A handler that does more after a
@@ -45,7 +56,10 @@ fun interface TcpFrameHandler<T> {
         reply: TcpReply,
     )
 
-    /** The connection's reads ended, as [end] says; called once, last. A handler suspended then is cancelled first. */
+    /**
+     * The connection's reads ended, as [end] says; called once. After [End.PeerFinished] it is the last call: every handler has returned. Any
+     * other end does not wait for a handler: one that is running then may still be, until it returns or comes to its next suspension point.
+     */
     fun onEnd(end: End) {}
 }
 

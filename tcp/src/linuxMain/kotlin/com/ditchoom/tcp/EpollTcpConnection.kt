@@ -24,6 +24,7 @@ import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.Portion
 import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
@@ -194,7 +195,7 @@ internal abstract class EpollTcpConnection(
         val loop = loops.next { none -> throw notSeated(none, dialing) }
         val held = SeatedDescriptor(fd)
         val limit = UnsentLimit.KernelKept(UnsentRule(), LinuxUnsentSocket(held), UnsentToldTo(scopedReads))
-        return Seat(held, TcpSeat(LinuxSeatChannel(held, ourDirection), loop, chunks, limit))
+        return Seat(held, TcpSeat(LinuxSeatChannel(held, ourDirection), loop, chunks, limit, config.bufferFactory))
     }
 
     protected class Seat(
@@ -322,6 +323,13 @@ internal abstract class EpollTcpConnection(
             bytes: ReadBuffer,
             deadline: Duration,
         ) = writeInOrder(bytes, deadline) { writeWhole(bytes, deadline) }
+
+        override suspend fun writePortion(portion: Portion) {
+            if (!takesAllInPlace(portion)) return super.writePortion(portion)
+            val to = requireOpen()
+            val now = layer
+            if (now is Layer.Records) now.tls.writePortion(portion) else to.writer.writePortion(portion)
+        }
     }
 
     /** All of [buffer]; what is left in it was not taken in time. Throws how the link ended. */

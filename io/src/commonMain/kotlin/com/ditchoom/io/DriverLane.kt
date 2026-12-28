@@ -446,6 +446,7 @@ internal class DriverLane(
                     fill.cutInto(batch)
                     // A view of a run is re-pointed by the next one on the same link: two runs of one link need a view each.
                     val shared = body.runCountOf() > 1
+                    var alone: ReadBuffer = ReadBuffer.EMPTY_BUFFER
                     body.forEachRunInPlace {
                         if (shared) {
                             val view = it.slice()
@@ -453,15 +454,48 @@ internal class DriverLane(
                             batch.add(view)
                         } else {
                             batch.add(it)
+                            alone = it
                         }
                     }
-                    linkedHandles.add(handleOf(body))
+                    linkedHandles.add(handleOf(body), alone)
                     linkedQueued += size
                 }
                 cut(mark)
                 return Put.Taken
             }
         }
+
+    /** Which write is, or was last, in flight. It may wrap: what is compared with it was asked during one of the last few. */
+    var writeNumber = 0
+        private set
+
+    /**
+     * The owner of [lent] wants it back and does not wait for the peer. What waits here goes out from a copy, and is let go of; whether the
+     * write in flight has any of it too, which is for whoever has that write to say ([letGoInFlight]).
+     */
+    fun letGo(lent: ReadBuffer): Boolean {
+        if (linkedHandles.has(lent)) {
+            for (i in batch.indices) {
+                val bytes = batch[i]
+                if (!bytes.isThe(lent)) continue
+                val copy = memory.allocate(bytes.remaining())
+                copy.write(bytes)
+                copy.resetForRead()
+                batch[i] = copy
+                batchViews.add(copy)
+            }
+            linkedHandles.close(lent)
+        }
+        return writing == Io.Busy && flightHandles.has(lent)
+    }
+
+    /** Nothing reads [lent] for the write [number] any more; one that is over let go of it by itself. */
+    fun letGoInFlight(
+        lent: ReadBuffer,
+        number: Int,
+    ) {
+        if (writing == Io.Busy && writeNumber == number) flightHandles.close(lent)
+    }
 
     // ── turns ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -483,7 +517,8 @@ internal class DriverLane(
         // A chunk came back: the flush of this turn sees reads that can go on, whatever the next ask finds.
         if (bits and RECYCLED != 0) starved = false
         if (phase == LanePhase.Open && bits and (TOOK or WRITTEN) != 0) tellTaken()
-        if (bits == TOOK) return
+        // Neither says anything to the machine.
+        if (bits and (TOOK or LET_GO).inv() == 0) return
         if (bits and READ != 0) readDone(now)
         if (bits and WRITTEN != 0) writeDone(now)
         if (phase != LanePhase.Open) return
@@ -604,6 +639,7 @@ internal class DriverLane(
             spare = flight
             fill.reset()
             writing = Io.Busy
+            writeNumber++
             return Grant.Go
         }
         if (ours == Ours.FinishOwed) {
@@ -644,6 +680,9 @@ internal class DriverLane(
 
         /** The link took a portion of the write in flight and more of it is on its way. */
         const val TOOK = 32
+
+        /** Somebody wants lent memory back ([letGo]), or the write in flight let go of some. */
+        const val LET_GO = 64
         const val NEVER = Long.MAX_VALUE
         private const val FIRST_VIEWS = 4
 
@@ -1092,16 +1131,49 @@ internal fun wholeView(buffer: PlatformBuffer): PlatformBuffer {
 @OptIn(InternalBufferApi::class)
 private class Handles {
     private var handles = LongArray(4)
+
+    /** The one buffer each handle is a run of; none for one of several runs, which nobody lends. As long as [handles] from the first on. */
+    private var buffers = NoBuffers
     private var count = 0
 
-    fun add(handle: Long) {
+    fun add(
+        handle: Long,
+        buffer: ReadBuffer,
+    ) {
         if (count == handles.size) handles = handles.copyOf(count * 2)
+        if (count == buffers.size) buffers = Array(handles.size) { if (it < count) buffers[it] else ReadBuffer.EMPTY_BUFFER }
+        buffers[count] = buffer
         handles[count++] = handle
+    }
+
+    fun has(lent: ReadBuffer): Boolean {
+        for (i in 0 until count) if (buffers[i].isThe(lent)) return true
+        return false
+    }
+
+    /** Closes what is a run of [lent]. */
+    fun close(lent: ReadBuffer) {
+        var kept = 0
+        for (i in 0 until count) {
+            if (buffers[i].isThe(lent)) {
+                byteSegmentsOf(handles[i]).close()
+            } else {
+                handles[kept] = handles[i]
+                buffers[kept++] = buffers[i]
+            }
+        }
+        buffers.fill(ReadBuffer.EMPTY_BUFFER, kept, count)
+        count = kept
     }
 
     fun closeAll() {
         for (i in 0 until count) byteSegmentsOf(handles[i]).close()
+        buffers.fill(ReadBuffer.EMPTY_BUFFER, 0, count)
         count = 0
+    }
+
+    private companion object {
+        val NoBuffers = emptyArray<ReadBuffer>()
     }
 }
 

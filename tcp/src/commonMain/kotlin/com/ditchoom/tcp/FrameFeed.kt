@@ -15,16 +15,20 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameTooLargeException
 import com.ditchoom.buffer.codec.ViewCodec
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.Begins
 import com.ditchoom.io.ByteIn
-import com.ditchoom.io.ByteOut
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.DecodePlace
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.io.decode.FrameLook
 import com.ditchoom.io.ownWork
 import com.ditchoom.io.read
+import com.ditchoom.io.startOwed
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.InternalSocketApi
@@ -33,9 +37,12 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicBoolean
@@ -57,6 +64,9 @@ import kotlin.time.Duration.Companion.nanoseconds
  * the thread's turn, or when a [TcpFrameHandler] suspended. The hand-over is one atomic [stage]: the worker keeps the stage until
  * it has caught up and holds no part of a frame, and bytes that come meanwhile are queued for it, never decoded out of order.
  *
+ * What the feed holds of frames (the carry, the queued chunks) goes back once, when it has ended and nobody uses it any more: [users]
+ * counts who does. The replies are not part of that: a handler may reply from any thread, and [ReplyTurns] alone says whose turn it is.
+ *
  * A handler starts on the connection's thread with this feed's one [finished] continuation as its completion: when it returns
  * without suspending nothing is allocated for it (see `docs/design` suspend-handler-on-loop). When it suspends, the frame's
  * bytes stay where they are ([Parked]): the chunk is kept from the connection ([ChunkUse.Kept]) or the carry is, reading stops,
@@ -69,7 +79,7 @@ class FrameFeed<T>(
     private val framing: FrameDetector,
     private val maxFrameBytes: ByteCount,
     private val handler: TcpFrameHandler<T>,
-    private val link: ByteOut,
+    private val link: TcpConnection,
     private val memory: BufferFactory,
     private val clock: Clock,
     replyCap: ByteCount,
@@ -86,15 +96,41 @@ class FrameFeed<T>(
     private val bound = maxFrameBytes.toIntClamped()
     private val look = FrameLook()
     private val view = LoopView()
-    private val reply = ReplyQueue(memory, replyCap.toIntClamped())
+
+    /** The replies, sent the way the thread that asks may send them. Who may touch them is theirs to say ([ReplyTurns]). */
+    private val reply =
+        ReplyQueue(
+            memory,
+            replyCap.toIntClamped(),
+            route =
+                object : ReplyRoute {
+                    override fun inPass(): Boolean = pass.load() !== Pass.Between && onLoopThread()
+
+                    override fun sendQueued() = if (inPass()) flushReplies() else flushBeside()
+
+                    override suspend fun writeLarge(
+                        queued: PlatformBuffer?,
+                        bytes: ReadBuffer,
+                    ) = writeBig(queued, bytes)
+                },
+        )
 
     /** What the frame logic holds of a frame that has not all arrived: owned by whoever runs the feed. */
     private var carry: PlatformBuffer? = null
 
     private var port: FeedPort? = null
 
-    /** What the connection runs when it is done with a pass's replies: one object, so a send allocates none. */
-    private val replyDone = Runnable { reply.released() }
+    /** Told what came of a pass's replies the socket did not take at once: one object, so a send allocates none. */
+    private val repliesOut =
+        object : RepliesOut {
+            override fun sent() = reply.turns.released()
+
+            override fun notSent(why: Failure) {
+                // Before who waits for the queue goes on: the first end told is the one that counts.
+                writeFailed(why)
+                reply.turns.released()
+            }
+        }
 
     /** The connection's side (see [FeedPort]): set once, before the first chunk. Without one, everything runs on workers. */
     fun attach(port: FeedPort) {
@@ -105,23 +141,25 @@ class FrameFeed<T>(
 
     private fun onLoopThread(): Boolean = port?.onLoopThread() == true
 
+    /**
+     * Who runs the frames. [LOOP]: the connection's thread. Otherwise a worker does: [OWNED], with [RUNS] while one runs or is about to,
+     * [COMING] while the connection's thread copies a chunk for it, and [NEWS] once that chunk is in [queued] and the worker has not looked
+     * since. [LAST]: the sender has finished, and the worker that finds nothing more ends the feed. One word, so a worker that finds
+     * nothing to do leaves in one step and touches nothing of the feed after it.
+     */
     private val stage = AtomicInt(LOOP)
+
+    /** The feed's end, and how many use what it holds of frames: the pass, a worker's turn, a suspended handler. */
+    private val users = FeedUsers { release() }
 
     @Suppress("UNDELIVERED_ELEMENT") // Nobody waits in a receive, and [release] frees what is left.
     private val queued = Channel<PlatformBuffer>(Channel.UNLIMITED)
     private val queuedBytes = AtomicLong(0L)
-    private val worker = AtomicBoolean(false)
-    private val over = AtomicBoolean(false)
-
-    /** Whether the handler was told its end: the one thing [fail] does not decide, so a throw of the handler still ends with its [onEnd]. */
-    private val told = AtomicBoolean(false)
-    private val inPass = AtomicInt(0)
-    private val released = AtomicBoolean(false)
     private val paused = AtomicBoolean(false)
     private val reported = AtomicInt(0)
 
     /** The bytes the reply buffer holds room for now (0 while it has none): it follows what the replies need, within the cap. */
-    val replyBufferBytes: Int get() = reply.bufferBytes
+    val replyBufferBytes: Int get() = reply.turns.bufferBytes
 
     /** Whether the decoder may run on the connection's thread at all: only a view codec's value is safe to lend. */
     private val onLoopAllowed = decoder is ViewCodec<*>
@@ -130,9 +168,6 @@ class FrameFeed<T>(
 
     /** The frame a handler is being started with: set and cleared around the start, on the connection's thread. */
     private var current: Any? = null
-
-    /** Whether the code running now is on the connection's thread, inside [onChunk]: where a reply that needs room is sent from. */
-    private var onLoopNow = false
 
     /** Where a suspended handler's bytes are until it returns. */
     private var parked: Parked = Parked.Nothing
@@ -147,14 +182,23 @@ class FrameFeed<T>(
             override fun resumeWith(result: Result<Unit>) = handlerFinished(result)
         }
 
-    /** Whether the connection's thread is inside [onChunk]: a suspended handler's resumption waits until it is not. */
-    private val loopPass = AtomicBoolean(false)
+    /** Where the connection's thread is, and what waits until its pass is over. */
+    private val pass = AtomicReference<Pass>(Pass.Between)
 
-    /** A resumption of a suspended handler that came while the connection's thread was still in the pass. */
-    private val deferred = AtomicReference<Runnable?>(null)
+    private sealed interface Pass {
+        data object Between : Pass
 
-    /** Whether the resumption held in [deferred] came from the connection's own thread. */
-    private val deferredFromLoop = AtomicBoolean(false)
+        /** The connection's thread is inside [onChunk]. */
+        sealed interface Running : Pass
+
+        data object Alone : Running
+
+        /** A resumption of a handler, or of a child of its, came meanwhile, after what [before] holds: [goesOn] once the pass is over. */
+        class Holds(
+            var before: Pass,
+            val goesOn: Runnable,
+        ) : Running
+    }
 
     /** Where work that does not belong on the connection's thread runs: the scope's own dispatcher. */
     private val workers: CoroutineDispatcher =
@@ -176,11 +220,12 @@ class FrameFeed<T>(
             block: Runnable,
         ) {
             val here = onLoopThread()
-            if (!loopPass.load()) return route(here, context, block)
-            deferredFromLoop.store(here)
-            deferred.store(block)
-            // The pass may have ended between the check and the store: whoever takes the block dispatches it.
-            if (!loopPass.load()) deferred.exchange(null)?.let { route(here, context, it) }
+            while (true) {
+                when (val now = pass.load()) {
+                    Pass.Between -> return route(here, context, block)
+                    is Pass.Running -> if (pass.compareAndSet(now, Pass.Holds(now, Runnable { route(here, context, block) }))) return
+                }
+            }
         }
 
         private fun route(
@@ -188,27 +233,60 @@ class FrameFeed<T>(
             context: CoroutineContext,
             block: Runnable,
         ) {
-            val to = port
-            if (fromLoop && to != null) to.runOnLoop(timed(block)) else workers.dispatch(context, block)
+            if (fromLoop) loopTurns().add(block) else workers.dispatch(context, block)
         }
 
-        /** The connection's thread, as its pass ends: a resumption that waited for it goes on. */
-        fun passEnded() {
-            deferred.exchange(null)?.let { route(deferredFromLoop.load(), finished.context, it) }
+        /** What waited for the pass goes on, in the order it came: a handler may have started any number of children in the pass. */
+        fun goOn(held: Pass) {
+            var latestFirst = held
+            var inOrder: Pass = Pass.Between
+            while (latestFirst is Pass.Holds) {
+                val earlier = latestFirst.before
+                latestFirst.before = inOrder
+                inOrder = latestFirst
+                latestFirst = earlier
+            }
+            while (inOrder is Pass.Holds) {
+                inOrder.goesOn.run()
+                inOrder = inOrder.before
+            }
         }
     }
 
-    /** [block], run on the connection's thread: the time it holds the thread is measured against the same bound as a frame's. */
-    private fun timed(block: Runnable): Runnable =
-        Runnable {
-            val began = clock.now().raw
-            try {
-                block.run()
-            } finally {
-                val took = clock.now().raw - began
-                if (took > heldBoundNanos) overran(took)
-            }
+    /** Made with the first resumption: a connection whose handlers never suspend holds none. On the connection's thread only. */
+    private var turns: Turns = Turns.NoneYet
+
+    private fun loopTurns(): LoopTurns =
+        when (val now = turns) {
+            is LoopTurns -> now
+            Turns.NoneYet ->
+                LoopTurns(
+                    clock,
+                    policy,
+                    object : TurnRunner {
+                        override fun ask(turns: Runnable) {
+                            port?.runOnLoop(turns)
+                        }
+
+                        override fun resume(block: Runnable) = contained(block)
+                    },
+                ).also { turns = it }
         }
+
+    /**
+     * [block], run on the connection's thread: the time it holds the thread is measured against the same bound as a frame's, and what it throws
+     * ends this connection, not the thread, which serves others too.
+     */
+    private fun contained(block: Runnable) {
+        val began = clock.now().raw
+        try {
+            block.run()
+            val took = clock.now().raw - began
+            if (took > heldBoundNanos) overran(took)
+        } catch (thrown: Throwable) {
+            fail(thrown)
+        }
+    }
 
     /** The start of the handler for [current]: a reference to a function that tail-calls the handler, made once. */
     private val start: suspend FrameFeed<T>.() -> Unit = FrameFeed<T>::handleCurrent
@@ -216,64 +294,50 @@ class FrameFeed<T>(
     @Suppress("UNCHECKED_CAST")
     private suspend fun handleCurrent() = handler.onFrame(current as T, reply)
 
-    init {
-        reply.route =
-            object : ReplyRoute {
-                override suspend fun sendQueued() = if (onLoopNow) flushReplies() else flushOnWorker()
-
-                override suspend fun writeLarge(
-                    queued: PlatformBuffer?,
-                    bytes: ReadBuffer,
-                ) = writeBig(queued, bytes)
-            }
-    }
-
     /**
      * The connection's thread: [chunk] has arrived. What the feed keeps of it is copied, unless a handler suspended while reading
      * it ([ChunkUse.Kept]); otherwise [chunk] is the connection's again when this returns.
      */
     fun onChunk(chunk: PlatformBuffer): ChunkUse {
-        inPass.store(1)
-        loopPass.store(true)
+        if (!users.enter()) return ChunkUse.Pause
+        pass.store(Pass.Alone)
         var holding = false
         try {
-            if (over.load()) return ChunkUse.Pause
             received(chunk)
-            if (stage.load() != LOOP && enqueue(chunk)) return if (keepReading()) ChunkUse.Read else ChunkUse.Pause
-            onLoopNow = true
             val stopped =
                 try {
-                    assemble(chunk)
+                    if (stage.load() != LOOP && enqueue(chunk)) Stopped.Queued else assemble(chunk)
                 } catch (thrown: Throwable) {
                     fail(thrown)
                     Stopped.Done
-                } finally {
-                    onLoopNow = false
                 }
             when (stopped) {
-                Stopped.NeedsWorker -> handOver()
+                Stopped.NeedsWorker -> {
+                    // Before the worker has the feed: from then on the replies are the worker's too.
+                    flushReplies()
+                    handOver()
+                }
                 Stopped.Suspended -> {
                     // From here the worker has the stage: a chunk that still comes is queued for it, behind the parked bytes.
-                    stage.store(WORKER)
-                    worker.store(true)
+                    stage.store(OWNED or RUNS)
                     paused.store(true)
+                    holding = true
                     // The pass's earlier replies leave now; the handler's own go when it is done.
                     flushReplies()
-                    holding = true
                     return if (parked is Parked.InChunk) ChunkUse.Kept else ChunkUse.Pause
                 }
-                Stopped.Done, Stopped.Partial -> Unit
+                Stopped.Done, Stopped.Partial -> flushReplies()
+                Stopped.Queued -> Unit
             }
-            flushReplies()
-            return if (!over.load() && keepReading()) ChunkUse.Read else ChunkUse.Pause
+            return if (!users.isOver && keepReading()) ChunkUse.Read else ChunkUse.Pause
+        } catch (thrown: Throwable) {
+            // It ends this connection, not the thread, which serves others too. A handler that waits still reads the chunk it has.
+            fail(thrown)
+            return if (holding && parked is Parked.InChunk) ChunkUse.Kept else ChunkUse.Pause
         } finally {
-            // A suspended handler's pass is not over: what the feed holds stays until it returned.
-            if (!holding) {
-                inPass.store(0)
-                if (over.load()) releaseOnce()
-            }
-            loopPass.store(false)
-            if (deferred.load() != null) afterThePass.passEnded()
+            // A suspended handler's pass is not over: what the feed holds stays until it returned ([afterParked]).
+            if (!holding) users.left()
+            afterThePass.goOn(pass.exchange(Pass.Between))
         }
     }
 
@@ -286,34 +350,84 @@ class FrameFeed<T>(
     }
 
     /**
-     * The connection's reads ended, as [end] says: a suspended handler is cancelled, the handler is told once, what the feed holds goes back.
-     * A feed that [fail]ed already told its handler [End.Threw], and a later end is not told again.
+     * The connection's reads ended, as [end] says. When the sender finished in order, every frame that arrived whole is still handled and the
+     * replies go out first, on a worker when there is anything to wait for. Any other end is at once, also while that goes on: a suspended
+     * handler is cancelled and what the feed holds goes back. The handler is told once, by the first end that ends the feed.
      */
     fun onEnd(end: End) {
-        if (over.compareAndSet(expectedValue = false, newValue = true)) scope.cancel()
-        tell(end)
+        if (end != End.PeerFinished || !endsLater()) over(end)
     }
 
-    /** The handler's [TcpFrameHandler.onEnd], once, whichever way the feed ended first. */
+    /**
+     * The connection was cut, which reads as [end], because a write of it was given up with a part out. If that write is a reply, it still has
+     * its turn and says itself why it was given up; [end] is told when it does not, and for a write of anybody else.
+     */
+    internal fun onCut(end: End) {
+        if (!reply.turns.isTaken) return over(end).let { }
+        // The scope ends only with the feed, which is all this is for.
+        @Suppress("LAUNCH_WITHOUT_END")
+        scope.launch {
+            reply.turns.awaitTurn()
+            over(end)
+        }
+    }
+
+    /** Whether something is left to do before the sender's end is told: then a worker does it, and ends the feed ([finish]). */
+    private fun endsLater(): Boolean {
+        while (true) {
+            val seen = stage.load()
+            if (seen == LOOP && reply.turns.isIdle) return false
+            if (!stage.compareAndSet(seen, seen or OWNED or RUNS or NEWS or LAST)) continue
+            if (seen and RUNS == 0) startWorker()
+            return true
+        }
+    }
+
+    /** The last worker, with every whole frame handled: the replies go out, then the end is told. */
+    private suspend fun finish() {
+        while (!reply.turns.isIdle) {
+            flushOnWorker()
+            reply.turns.awaitTurn()
+        }
+        over(End.PeerFinished)
+    }
+
+    /** Ends the feed; false when it had ended. */
+    private fun over(end: End): Boolean {
+        if (!users.end()) return false
+        scope.cancel()
+        // A handler that threw is told how its connection ends, before the end the connection's own reset brings.
+        tell(end)
+        users.left()
+        return true
+    }
+
+    private fun fail(thrown: Throwable) {
+        if (over(End.Threw(thrown))) failed(thrown)
+    }
+
+    /** A reply the link did not take: nobody may wait for its answer in vain, so the feed ends with [why] and the connection is cut. */
+    private fun writeFailed(why: Failure) {
+        if (over(why.asEnd())) link.abort()
+    }
+
+    /** The handler's [TcpFrameHandler.onEnd]: only by who ended the feed, so once. */
     private fun tell(end: End) {
-        if (!told.compareAndSet(expectedValue = false, newValue = true)) return
         try {
             handler.onEnd(end)
         } catch (_: Throwable) {
             // The link already ended: nothing more is told of what its end callback threw.
         }
-        // A pass under way frees these as it returns; with none, nothing else will.
-        if (inPass.load() == 0) releaseOnce()
     }
 
     private fun backlogLimit(): Long = maxFrameBytes.inWholeBytes * 2
 
     /** Runs the feed on a worker for good, over a connection that has no loop of its own to run it on. */
     fun runOnWorkers(source: ByteIn): TcpReceiving {
-        stage.store(WORKER_ONLY)
+        stage.store(OWNED or RUNS)
         scope.launch {
             var end: End = End.PeerFinished
-            while (!over.load()) {
+            while (!users.isOver) {
                 // The link keeps what a partial frame leaves unread, so a worker needs no carry of its own.
                 val read =
                     source.read(com.ditchoom.io.Deadline.UntilClosed) {
@@ -328,27 +442,18 @@ class FrameFeed<T>(
                     end = why.asEnd()
                     finished = true
                 })
-                flushOnWorker()
                 if (finished) break
+                flushOnWorker()
             }
-            onEnd(end)
-            releaseOnce()
+            // As on a connection's own thread: the replies go out before the sender's end is told, any other end is at once.
+            if (end == End.PeerFinished) finish() else over(end)
         }
         return TcpReceiving.Receiving
     }
 
-    private fun fail(thrown: Throwable) {
-        if (over.compareAndSet(expectedValue = false, newValue = true)) {
-            scope.cancel()
-            // "Called once, last": a handler that threw is told how its connection ends, before the end the connection's own reset brings.
-            tell(End.Threw(thrown))
-            failed(thrown)
-        }
-    }
-
     // ---- the pass, on the connection's thread ----
 
-    private enum class Stopped { Done, Partial, NeedsWorker, Suspended }
+    private enum class Stopped { Done, Partial, NeedsWorker, Suspended, Queued }
 
     /**
      * Decodes and delivers every whole frame of what is held (the carry, then [chunk]); what is left of a frame is kept in
@@ -486,35 +591,39 @@ class FrameFeed<T>(
 
     private suspend fun afterParked() {
         try {
-            if (!over.load()) {
-                when (val was = parked) {
-                    is Parked.InChunk -> drainOnWorker(was.chunk)
-                    Parked.InCarry -> carry?.let { drainOnWorker(it) }
-                    Parked.Nothing -> Unit
+            try {
+                if (!users.isOver) {
+                    when (val was = parked) {
+                        is Parked.InChunk -> drainOnWorker(was.chunk)
+                        Parked.InCarry -> carry?.let { drainOnWorker(it) }
+                        Parked.Nothing -> Unit
+                    }
                 }
+            } finally {
+                unpark()
             }
         } catch (thrown: Throwable) {
             fail(thrown)
-        } finally {
-            unpark()
         }
         try {
-            if (!over.load()) flushOnWorker()
+            if (!users.isOver) flushOnWorker()
         } finally {
-            inPass.store(0)
-            if (over.load()) releaseOnce()
+            users.left()
         }
         // Frames that came meanwhile were copied for a worker: on the connection's thread they go on a worker's turn.
         if (onLoopThread() && !queued.isEmpty) withContext(workers) { work() } else work()
-        if (!over.load() && paused.compareAndSet(expectedValue = true, newValue = false)) resumeReading()
+        if (!users.isOver && paused.compareAndSet(expectedValue = true, newValue = false)) resumeReading()
     }
 
     /** What a suspended handler held goes back: a part of a frame left in the chunk is copied first. */
     private fun unpark() {
         when (val was = parked) {
             is Parked.InChunk -> {
-                if (!over.load() && was.chunk.remaining() > 0) carry = keep(was.chunk)
-                port?.giveBack(was.chunk) ?: was.chunk.freeIfNeeded()
+                try {
+                    if (!users.isOver && was.chunk.remaining() > 0) carry = keep(was.chunk)
+                } finally {
+                    port?.giveBack(was.chunk) ?: was.chunk.freeIfNeeded()
+                }
             }
             Parked.InCarry -> dropReadCarry()
             Parked.Nothing -> Unit
@@ -540,7 +649,7 @@ class FrameFeed<T>(
             if (held.limit() + chunk.remaining() <= held.capacity && held.position() == 0) {
                 held.also { it.setLimit(it.limit() + chunk.remaining()) }
             } else {
-                memory.allocate(maxOf(need, MIN_CARRY).bytes)
+                memory.allocate(maxOf(roomFor(held, need), MIN_CARRY).bytes)
             }
         if (whole === held) {
             val at = held.limit() - chunk.remaining()
@@ -556,72 +665,111 @@ class FrameFeed<T>(
         return whole
     }
 
+    /**
+     * How big the next carry is, for the [need] bytes there are now of the frame [held] begins: twice what is held, so that a frame in many
+     * pieces is not copied anew for each, and all of the frame once that is within twice as much again. Never more than four times what came,
+     * whatever length the frame declares; a frame is copied at most once more in all for it.
+     */
+    private fun roomFor(
+        held: PlatformBuffer,
+        need: Int,
+    ): Int {
+        val next = maxOf(2L * held.remaining(), need.toLong())
+        val declared = look.declaredBytes(held, framing)
+        return when {
+            declared < 0 -> minOf(next, maxOf(need, bound).toLong())
+            declared <= 2 * next -> maxOf(declared, need.toLong())
+            else -> next
+        }.toInt()
+    }
+
     // ---- the worker ----
 
-    /** Copies [chunk] for the worker; false when the worker caught up and the stage went back to the loop. */
+    /** Copies [chunk] for the worker; false when the worker caught up and the stage went back to the connection's thread. */
     private fun enqueue(chunk: ReadBuffer): Boolean {
         while (true) {
             val seen = stage.load()
             if (seen == LOOP) return false
-            if (stage.compareAndSet(seen, seen + 1)) break
+            if (stage.compareAndSet(seen, seen or COMING)) break
         }
         val own = memory.allocate(chunk.remaining().bytes)
         own.write(chunk)
         own.resetForRead()
-        queuedBytes.addAndFetch(own.remaining().toLong())
+        queuedBytes.addAndFetch(own.remaining().toLong()).let { }
         queued.trySend(own)
-        wakeWorker()
-        return true
+        while (true) {
+            val seen = stage.load()
+            if (!stage.compareAndSet(seen, (seen and COMING.inv()) or RUNS or NEWS)) continue
+            if (seen and RUNS == 0) startWorker()
+            return true
+        }
     }
 
-    /** The connection's thread met a frame it must not run: the rest goes to the worker, which takes the stage. */
+    /** The connection's thread, which has the stage, met a frame it must not run: the rest goes to the worker, with the stage. */
     private fun handOver() {
         val rest = carry
         carry = null
-        stage.store(WORKER)
         if (rest != null) {
-            queuedBytes.addAndFetch(rest.remaining().toLong())
-            stage.addAndFetch(1)
+            queuedBytes.addAndFetch(rest.remaining().toLong()).let { }
             queued.trySend(rest)
         }
-        wakeWorker()
+        stage.store(OWNED or RUNS or NEWS)
+        startWorker()
     }
 
-    private fun wakeWorker() {
-        if (!worker.compareAndSet(expectedValue = false, newValue = true)) return
-        // The scope ends only with the feed ([onEnd], [fail]), and then who ended it frees what is queued.
+    private fun startWorker() {
+        // The scope ends only with the feed ([onEnd], [fail]), and then who uses the feed last frees what is queued.
         @Suppress("LAUNCH_WITHOUT_END")
         scope.launch { work() }
+    }
+
+    /** What a worker that found nothing queued does. */
+    private enum class Leaving { LookAgain, Left, Finish }
+
+    /**
+     * The worker found nothing queued: it leaves, and in that step. It gives the stage back to the connection's thread, unless it
+     * holds a part of a frame or the thread is just copying a chunk for a worker, which that thread then starts. After the sender's end
+     * nothing more comes, and the worker keeps the stage to [finish].
+     */
+    private fun leaves(): Leaving {
+        while (true) {
+            val seen = stage.load()
+            if (seen and NEWS != 0) {
+                stage.compareAndSet(seen, seen and NEWS.inv()).let { }
+                return Leaving.LookAgain
+            }
+            if (seen and LAST != 0) return Leaving.Finish
+            val next = if (seen == OWNED or RUNS && carry == null) LOOP else seen and RUNS.inv()
+            if (stage.compareAndSet(seen, next)) return Leaving.Left
+        }
     }
 
     private suspend fun work() {
         while (true) {
             val next = queued.tryReceive().getOrNull()
             if (next == null) {
-                worker.store(false)
-                if (queued.isEmpty || !worker.compareAndSet(expectedValue = false, newValue = true)) {
-                    // Nothing waits: if the feed holds no part of a frame the stage goes back to the connection's thread.
-                    if (carry == null) stage.compareAndSet(WORKER, LOOP)
-                    if (over.load()) releaseOnce()
-                    return
+                when (leaves()) {
+                    Leaving.LookAgain -> continue
+                    Leaving.Left -> return
+                    Leaving.Finish -> return finish()
                 }
+            }
+            queuedBytes.addAndFetch(-next.remaining().toLong()).let { }
+            if (!users.enter()) {
+                next.freeIfNeeded()
                 continue
             }
-            queuedBytes.addAndFetch(-next.remaining().toLong())
-            inPass.store(1)
             try {
-                if (!over.load()) assembleOnWorker(next)
-            } catch (thrown: Throwable) {
-                fail(thrown)
+                try {
+                    assembleOnWorker(next)
+                } catch (thrown: Throwable) {
+                    fail(thrown)
+                } finally {
+                    next.freeIfNeeded()
+                }
+                if (!users.isOver) flushOnWorker()
             } finally {
-                next.freeIfNeeded()
-                stage.addAndFetch(-1)
-            }
-            try {
-                if (!over.load()) flushOnWorker()
-            } finally {
-                inPass.store(0)
-                if (over.load()) releaseOnce()
+                users.left()
             }
             if (paused.load() &&
                 queuedBytes.load() < backlogLimit() &&
@@ -663,52 +811,118 @@ class FrameFeed<T>(
 
     // ---- replies ----
 
-    /** The connection's thread: what the pass queued leaves in one send, as the socket takes it. */
+    /** The connection's thread, in its pass: what the pass queued leaves in one send, as the socket takes it. */
     private fun flushReplies() {
-        val out = reply.takeOwed() ?: return
+        if (!reply.turns.takeOwed()) return
+        val out = reply.turns.owed()
         sent(out.remaining().toLong())
-        val to = port
-        if (to == null || to.sendNow(out, replyDone)) reply.released()
+        val to = port ?: return reply.turns.released()
+        if (to.sendNow(out, repliesOut)) repliesOut.sent()
     }
 
+    /** A worker, between two handlers. */
     private suspend fun flushOnWorker() {
-        val out = reply.takeOwed() ?: return
-        sent(out.remaining().toLong())
+        if (!reply.turns.takeOwedAfterTurn()) return
         try {
-            link.write(out)
+            writeQueued(reply.turns.owed())
         } finally {
-            reply.released()
+            reply.turns.released()
         }
     }
 
-    /** A reply too big to copy: [queued] and [bytes] leave together, from where they are, and this returns once the socket took them. */
+    /** What is queued leaves by itself, for a handler that waits for room: one that gives up waiting takes none of it back. */
+    private fun flushBeside() {
+        if (!reply.turns.takeOwed()) return
+        scope.startOwed(begins = Begins.WhileActive, work = { writeQueued(reply.turns.owed()) }) { reply.turns.released() }
+    }
+
+    private suspend fun writeQueued(out: PlatformBuffer) {
+        val size = out.remaining().toLong()
+        link.write(out).fold({ sent(size) }, ::writeFailed)
+    }
+
+    /**
+     * A reply too big to copy: [queued] and [bytes] leave together, from where they are, and this returns once the socket took them. The
+     * replies [queued] are other calls', so a caller that gives up on its own waits until they are out.
+     */
     private suspend fun writeBig(
         queued: PlatformBuffer?,
         bytes: ReadBuffer,
     ) {
-        sent((queued?.remaining() ?: 0).toLong() + bytes.remaining())
+        val size = (queued?.remaining() ?: 0).toLong() + bytes.remaining()
+        val came = if (queued == null) writeBoth(null, bytes) else withContext(NonCancellable) { writeBoth(queued, bytes) }
+        came.fold({ sent(size) }, {
+            writeFailed(it)
+            // The connection is over, and with it the handler that asked.
+            currentCoroutineContext().ensureActive()
+        })
+    }
+
+    private suspend fun writeBoth(
+        queued: PlatformBuffer?,
+        bytes: ReadBuffer,
+    ): Outcome<Unit> {
         val to = port
         if (to != null) return to.write(queued, bytes)
-        if (queued != null) link.write(queued)
-        link.write(bytes)
+        if (queued != null) link.write(queued).orReturn { return Outcome.failed(it) }
+        return link.write(bytes)
     }
 
-    private fun releaseOnce() {
-        if (released.compareAndSet(expectedValue = false, newValue = true)) release()
-    }
-
+    /** Once, by the last user of an ended feed. */
     private fun release() {
         carry?.freeIfNeeded()
         carry = null
         while (true) queued.tryReceive().getOrNull()?.freeIfNeeded() ?: break
-        reply.free()
+        reply.turns.end()
     }
 
     private companion object {
         const val LOOP = 0
-        const val WORKER = 1
-        const val WORKER_ONLY = -1
+        const val OWNED = 1
+        const val RUNS = 2
+        const val COMING = 4
+        const val NEWS = 8
+        const val LAST = 16
         const val MIN_CARRY = 4_096
         const val MAX_REPORTS = 32
+    }
+}
+
+/**
+ * Whether a [FrameFeed] ended, and how many use what it holds. One word: whoever ends it counts as a user until it has told so, nobody new
+ * comes after the end, and [lastLeft] runs once, by the last user of an ended feed.
+ */
+@OptIn(ExperimentalAtomicApi::class)
+internal class FeedUsers(
+    private val lastLeft: () -> Unit,
+) {
+    private val word = AtomicInt(0)
+
+    val isOver: Boolean get() = word.load() and OVER != 0
+
+    /** One more user, who calls [left] when it is done; false once the feed ended. */
+    fun enter(): Boolean {
+        while (true) {
+            val now = word.load()
+            if (now and OVER != 0) return false
+            if (word.compareAndSet(now, now + 1)) return true
+        }
+    }
+
+    /** Ends the feed, with the caller as a user of it; false when it had ended. */
+    fun end(): Boolean {
+        while (true) {
+            val now = word.load()
+            if (now and OVER != 0) return false
+            if (word.compareAndSet(now, (now or OVER) + 1)) return true
+        }
+    }
+
+    fun left() {
+        if (word.addAndFetch(-1) == OVER) lastLeft()
+    }
+
+    private companion object {
+        const val OVER = 1 shl 30
     }
 }

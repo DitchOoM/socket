@@ -374,7 +374,11 @@ internal class StreamOutbox(
             host.book.ending {
                 state.settle(finOwed, to).also { if (it == StateMove.Moved) closeFreeing() }
             }
-        if (moved == StateMove.Moved) gate.wake(this)
+        if (moved == StateMove.Moved) {
+            gate.wake(this)
+            // No room is to be waited for any more: a receiver that holds bytes until there is some is asked again.
+            listener.load().roomMade()
+        }
     }
 
     /** Our FIN was asked for and goes no more: a peer that stopped the stream waits for no end, any other never learns of ours. */

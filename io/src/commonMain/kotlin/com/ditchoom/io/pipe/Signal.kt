@@ -73,7 +73,7 @@ class Signal {
             when {
                 now === Raised ->
                     if (state.compareAndSet(now, Idle)) {
-                        waiter.resume(Unit)
+                        waiter.resume(Unit, again)
                         return
                     }
                 now === Idle ->

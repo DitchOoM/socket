@@ -3,8 +3,10 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.BaseJvmBuffer
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.ChannelLoop
@@ -178,8 +180,9 @@ internal fun TcpSeat(
     channel: SocketChannel,
     loop: ChannelLoop,
     limit: UnsentLimit = UnsentLimit.PlatformKept(NoLimitReason.UnsupportedHost("unspecified")),
+    copies: BufferFactory = BufferFactory.managed(),
     chunks: ChunkSource,
-): TcpSeat = TcpSeat(NioSeatChannel(channel), loop, chunks, limit)
+): TcpSeat = TcpSeat(NioSeatChannel(channel), loop, chunks, limit, copies)
 
 /** The NIO channel the seat runs on. */
 internal val TcpSeat.nio: SocketChannel get() = (channel as NioSeatChannel).channel

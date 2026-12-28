@@ -10,7 +10,9 @@ import com.ditchoom.tcp.linux.SSL_CTX_load_verify_locations
 import com.ditchoom.tcp.linux.SSL_CTX_new
 import com.ditchoom.tcp.linux.SSL_CTX_sess_set_new_cb
 import com.ditchoom.tcp.linux.SSL_CTX_set_default_verify_paths
+import com.ditchoom.tcp.linux.SSL_CTX_set_mode
 import com.ditchoom.tcp.linux.SSL_CTX_set_session_cache_mode
+import com.ditchoom.tcp.linux.SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER
 import com.ditchoom.tcp.linux.SSL_SESSION
 import com.ditchoom.tcp.linux.SSL_SESSION_free
 import com.ditchoom.tcp.linux.SSL_SESSION_should_be_single_use
@@ -34,6 +36,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.StableRef
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.asStableRef
+import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.staticCFunction
@@ -179,6 +182,8 @@ internal class LinuxTlsContext(
             SSL_CTX_free(pointer)
             throw TransportException(TlsFault.SetupFailed(TlsSetupStep.MinimumVersion))
         }
+        // A write that waits may go on from a copy of its bytes.
+        SSL_CTX_set_mode(pointer, SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER.convert()).let { }
         ssl_ctx_set_verify_peer(pointer, if (config.certificateCheck is CertificateCheck.Required) 1 else 0)
         SSL_CTX_set_session_cache_mode(pointer, SSL_SESS_CACHE_CLIENT)
         SSL_CTX_sess_set_new_cb(pointer, staticCFunction(::sessionMade))

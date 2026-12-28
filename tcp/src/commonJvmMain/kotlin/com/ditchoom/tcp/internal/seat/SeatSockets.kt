@@ -71,7 +71,8 @@ internal class SeatTcpClientConnection(
                                 channel,
                                 TcpSeat.loops.next { throw wrapJvmException(it, WhileDialing.To(dialed)) },
                                 unsentLimitOf(channel, scopedReads),
-                                if (config.tls == null) plainChunks() else tlsChunks(),
+                                copies = config.bufferFactory,
+                                chunks = if (config.tls == null) plainChunks() else tlsChunks(),
                             )
                         } catch (e: Throwable) {
                             // No seat has it yet: nobody else would close it.
@@ -136,7 +137,8 @@ internal class SeatAcceptedTcpConnection(
                 channel,
                 TcpSeat.loops.next { throw wrapJvmException(it, WhileDialing.Not(SocketOperation.Accept)) },
                 unsentLimitOf(channel, scopedReads),
-                if (config.serverTls == null) plainChunks() else tlsChunks(),
+                copies = config.bufferFactory,
+                chunks = if (config.serverTls == null) plainChunks() else tlsChunks(),
             ),
         )
     }

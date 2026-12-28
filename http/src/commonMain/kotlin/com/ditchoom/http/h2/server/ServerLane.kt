@@ -10,6 +10,7 @@ package com.ditchoom.http.h2.server
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
@@ -47,6 +48,7 @@ import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WorkEnd
+import com.ditchoom.io.letGo
 import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
@@ -413,6 +415,8 @@ internal class ServerLane(
     override fun closed() = Unit
 
     override fun aborted() = askReset(H2Code.Cancel)
+
+    override fun letGo(lent: ReadBuffer) = core.session.letGo(lent)
 
     companion object {
         /** RFC 9113 section 4.2: no peer asks for less than this, so a piece of this size is never split by a frame. */

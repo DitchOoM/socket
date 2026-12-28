@@ -13,11 +13,13 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
+import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -190,6 +192,21 @@ abstract class BidiStreamContract(
             val pair = factory.create()
             pair.left.closeWrite().mustSucceed()
             ByteOutContract(pair.left).aWriteThatIsRefusedLeavesItsBufferAsItWas()
+        }
+
+    @Test
+    @JupiterTest
+    fun whatIsPutIntoABufferOnceItsWriteReturnedNeverGoesOut() =
+        runContractTest(factory) {
+            for (how in GivesUp.entries) {
+                val pair = factory.create()
+                ByteOutContract(pair.left).everyBufferIsItsOwnersOnceItsWriteReturned(how)
+                val ending = launch { pair.left.closeWrite().fold({ }, { }) }
+                var strange = 0
+                pair.right.readEach { strange += ByteOutContract.strangeBytesOf(this) }.let { }
+                ending.join()
+                assertEquals(0, strange, "$how: bytes the peer read that were put into the buffer after its write had returned")
+            }
         }
 
     @Test

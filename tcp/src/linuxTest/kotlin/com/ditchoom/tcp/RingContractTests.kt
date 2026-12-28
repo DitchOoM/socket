@@ -31,3 +31,10 @@ class RingByteLinkContractTests : TcpByteLinkContract(pairs, { ByteStreamLink(it
         val pairs = ringPairs(tls = false)
     }
 }
+
+/** A machine's link over io_uring, sealed on its way. */
+class RingTlsByteLinkContractTests : TcpByteLinkContract(pairs, { ByteStreamLink(it) }) {
+    private companion object {
+        val pairs = ringPairs(tls = true)
+    }
+}

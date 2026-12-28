@@ -44,6 +44,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -823,11 +824,13 @@ class HttpClientCallTest {
             for (at in listOf(url, plain)) {
                 val rig = ClientRig()
                 val content = HttpContent.streamed("text/plain", TransferTotal.Known(3.bytes)) { write { writeText("four") }.let { } }
+                val began = currentTime
                 val call = async { rig.http.put(at, content, Bodies.Discard) }
                 runCurrent()
                 if (at == url) peer(rig, A) else rig.link(PLAIN)
                 runCurrent()
                 val why = assertIs<LengthMismatch>(assertIs<HttpResult.NoResponse>(call.await()).why)
+                assertEquals(began, currentTime, "the call waited for a piece that nobody has")
                 assertEquals(3L to 4L, why.declared to why.sent)
                 rig.cut()
             }

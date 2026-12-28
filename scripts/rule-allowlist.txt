@@ -8,6 +8,7 @@
 file/src/commonMain/kotlin/com/ditchoom/file/FileLink.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 file-path/src/commonMain/kotlin/com/ditchoom/file/path/FilePath.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FilePosition.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/pipe/TunnelPipe.kt|N|1|the caller has its memory back only when nobody reads it, so no time limit can end this wait; the pump was asked first and answers from a copy, which does not wait for the peer (ByteLink.letGo; GivenUpWriteLincheckTest)
 file/src/commonMain/kotlin/com/ditchoom/file/FileLock.kt|N|1|(b) giving a lock up closes one local descriptor (Node: one listening socket): no peer to wait for, it ends when the OS call returns
 file/src/commonMain/kotlin/com/ditchoom/file/FileLane.kt|N|2|(b) closing the local file, lock or buffer a cancelled caller never saw: no peer to wait for, it ends when the OS call returns
 file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|N|8|(b) FileScope.close() on the engine, the open, the rename and the removal of the new file of a replace: a local file call has no peer to wait for; each engine call completes or fails when the OS call returns
@@ -146,7 +147,7 @@ io/src/commonMain/kotlin/com/ditchoom/io/chunk/NowWrite.kt|N|1|(b) memory safety
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/NowWrite.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|N|2|(b) same wait as NowWrite: watchOver completes when the taken write is over (written/failed) or withdrawn, and the link ending fails it; bounding it would free the caller memory early; the second is the same wait of a cancelled group, told once for all its buffers
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
-io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:nullable|25|burn-down: predates the rule, not a measured performance exception; the links of its pre-allocated chains, where a wrapper would allocate on each write
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:nullable|23|burn-down: predates the rule, not a measured performance exception; the links of its pre-allocated chains, where a wrapper would allocate on each write
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:nullable|11|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
@@ -492,6 +493,7 @@ src/commonMain/kotlin/com/ditchoom/transport/ConnectRace.kt|N|2|(b) closing a lo
 src/commonMain/kotlin/com/ditchoom/transport/ConnectRace.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/DescriptorLimitRaise.kt|N|1|(b) one report call on the blocking pool after the bind, no wait on anything outside the process
 src/commonMain/kotlin/com/ditchoom/transport/DescriptorLimitRaise.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/FrameFeed.kt|N|1|(b) the replies queued before a big one are other calls' replies: a caller that gives up on its own waits until the socket has them, or the connection's end fails the write
 io/src/commonMain/kotlin/com/ditchoom/io/HeldUntilReturned.kt|N|1|(b) releasing a held value after the block returned or threw: the value own close
 io/src/commonMain/kotlin/com/ditchoom/io/TakeOnce.kt|N|1|(b) releasing what nobody took: the value's own close, which carries its own bound
 src/commonMain/kotlin/com/ditchoom/transport/HostResolver.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
@@ -583,6 +585,7 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/Bind.kt|Z:nullable|1|burn-down: preda
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/ClientIdentitySupport.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/DeadlineWait.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/EarlySendSink.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/ReplyTurns.kt|Z:nullable|3|moved here from TcpReplyQueue.kt (7 before, 3 there now): no buffer before the first reply, no room, and no replies before a big one
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/FrameFeed.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
@@ -601,7 +604,7 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOwned.kt|N|1|(b) a finishing throw
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOwned.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReads.kt|Z:nullable|3|burn-down: moved from SocketReads (the unavailable-limit and owner slots), predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReads.kt|DC|1|burn-down: a default that hides the system's clock; the parent or the configuration passes it
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReplyQueue.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReplyQueue.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AbPlatform.kt|S|2|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AbortTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AcceptLogTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 6
@@ -1467,6 +1470,9 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/HandClock.kt|TC|1|only the calendar i
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/HandshakenFlowTests.kt|TC|7|burn-down: convert to a clock of the test's own
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/OthersTurnTests.kt|RT|3|real integration: calls that are answered at once by the kernel, on every engine; the limit is only a guard against a hang
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/PeerResetBeforeAcceptTests.kt|RT|5|real integration or CPU proof: a peer of the platform's own sockets resets before the real accept; only a real kernel answers what the accept hands over
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/FrameEchoTests.kt|RT|1|real integration or CPU proof: every platform's own sockets and threads carry the frames; bounded, no time measured
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ReplyLimitTests.kt|RT|1|real integration or CPU proof: the bytes a platform's own socket takes for a peer that reads nothing, on every engine; the limit itself is on a clock the test moves
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ReplyMemoryOfAnyKindTests.kt|RT|1|real integration or CPU proof: the platform's own socket has to be given the memory; two small replies over loopback, no time measured
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/SessionLinkFactsTests.kt|TC|2|burn-down: convert to a clock of the test's own
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/SocketTransportTests.kt|TC|1|burn-down: convert to a clock of the test's own
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|TC|1|burn-down: convert to a clock of the test's own

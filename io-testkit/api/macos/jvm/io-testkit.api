@@ -6,7 +6,11 @@ public abstract class com/ditchoom/io/testkit/ByteLinkContract {
 	public final fun afterTheEndEveryReadSaysSoAgain ()V
 	public final fun closingAUsedLinkIsHarmless ()V
 	protected fun disposed (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected fun elsewhere (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun finishingOurDirectionReportsOnceAndLeavesReadsWorking ()V
+	protected fun lateRig (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected fun mayAnswer (Lcom/ditchoom/io/LetGo;)Z
+	public final fun memoryThatWasLetGoOfIsNotReadAgain ()V
 	public final fun readsDeliverEveryByteInOrderWhateverTheRoom ()V
 	protected abstract fun rig (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun runLinkTest (Lkotlin/jvm/functions/Function2;)V
@@ -16,7 +20,12 @@ public abstract class com/ditchoom/io/testkit/ByteLinkContract {
 
 public abstract interface class com/ditchoom/io/testkit/ByteLinkRig {
 	public abstract fun getLink ()Lcom/ditchoom/io/ByteLink;
+	public fun peerReads ()V
 	public abstract fun peerReceived (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/testkit/ByteLinkRig$DefaultImpls {
+	public static fun peerReads (Lcom/ditchoom/io/testkit/ByteLinkRig;)V
 }
 
 public final class com/ditchoom/io/testkit/CancelAtEveryStepKt {
@@ -197,6 +206,7 @@ public final class com/ditchoom/io/testkit/MemoryByteLink : com/ditchoom/io/Byte
 	public fun getReadsWithoutBuffer ()Z
 	public final fun getStoppedWith ()Lcom/ditchoom/outcome/EndCode;
 	public final fun holdWrites ()V
+	public fun letGo (Lcom/ditchoom/io/Portion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun peerFinishes ()V
 	public final fun peerLoses-CiyOTC4 (I)V
 	public final fun peerResets ()V
@@ -311,6 +321,10 @@ public abstract interface class com/ditchoom/io/testkit/PeerDrivenRig : com/ditc
 	public abstract fun peerSends (Ljava/lang/String;)V
 }
 
+public final class com/ditchoom/io/testkit/PeerDrivenRig$DefaultImpls {
+	public static fun peerReads (Lcom/ditchoom/io/testkit/PeerDrivenRig;)V
+}
+
 public final class com/ditchoom/io/testkit/ReadOutcomesKt {
 	public static final fun buffer-jybwUwo (Ljava/lang/Object;)Lcom/ditchoom/buffer/ReadBuffer;
 	public static final fun bufferOrNull-jybwUwo (Ljava/lang/Object;)Lcom/ditchoom/buffer/ReadBuffer;
@@ -392,6 +406,7 @@ public abstract class com/ditchoom/io/testkit/contract/BidiStreamContract {
 	public final fun theSideThatWasClosedOnKeepsWriting ()V
 	public final fun twoLongWritesDoNotMixAndTheFinishComesAfterBoth ()V
 	public final fun whatAReadLeavesIsTheNextReads ()V
+	public final fun whatIsPutIntoABufferOnceItsWriteReturnedNeverGoesOut ()V
 	public final fun writesAfterCloseWriteFailWeFinished ()V
 }
 
@@ -426,6 +441,7 @@ public final class com/ditchoom/io/testkit/contract/ByteOutContract {
 	public fun <init> (Lcom/ditchoom/io/ByteOut;)V
 	public final fun aBoundThatPassesIsTheCallsOwn (Lcom/ditchoom/sansio/Clock;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aWriteThatIsRefusedLeavesItsBufferAsItWas (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun everyBufferIsItsOwnersOnceItsWriteReturned (Lcom/ditchoom/io/testkit/contract/GivesUp;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun everyCopyMovesEachByteOnce (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun everyWriteLeavesItsBufferAtItsLimit (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -524,6 +540,14 @@ public final class com/ditchoom/io/testkit/contract/FullQueue$HostDecides : com/
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/contract/GivesUp : java/lang/Enum {
+	public static final field AtItsBound Lcom/ditchoom/io/testkit/contract/GivesUp;
+	public static final field Cancelled Lcom/ditchoom/io/testkit/contract/GivesUp;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/contract/GivesUp;
+	public static fun values ()[Lcom/ditchoom/io/testkit/contract/GivesUp;
 }
 
 public final class com/ditchoom/io/testkit/contract/LimitedMessagePair {

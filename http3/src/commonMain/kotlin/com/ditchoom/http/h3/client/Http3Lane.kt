@@ -288,6 +288,9 @@ internal class Http3Lane(
         return true
     }
 
+    // QUIC sends from a copy of its own, made before a write of content returns, and a call that left ends the coroutine that writes it.
+    override fun letGo(lent: ReadBuffer) = Unit
+
     override suspend fun drain() {
         closing(Shutdown.Graceful())
         awaitEnd()

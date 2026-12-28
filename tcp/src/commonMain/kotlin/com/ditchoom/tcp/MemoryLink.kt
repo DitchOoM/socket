@@ -196,7 +196,7 @@ class MemoryLink(
      */
     fun stallSends(afterBytes: ByteCount = ByteCount.ZERO) {
         val now = sends.load()
-        if (now is Sends.Free) sends.compareAndSet(now, Sends.Stalled(CompletableDeferred(), AtomicInt(afterBytes.toIntClamped())))
+        if (now is Sends.Free) sends.compareAndSet(now, Sends.Stalled(CompletableDeferred(), AtomicInt(afterBytes.toIntClamped()))).let { }
     }
 
     /** Sends the stall held go on, and later ones are not held. */
@@ -207,7 +207,7 @@ class MemoryLink(
 
     /** Our direction ends, as a FIN does: sends fail from now on, and reads go on. */
     fun finishSends() {
-        peerGone.compareAndSet(null, TransportException(ClosedFault.Closed))
+        peerGone.compareAndSet(null, TransportException(ClosedFault.Closed)).let { }
     }
 
     /** This side closes the link: reads and sends answer it. The ask is told to the observer first, as every transport's close tells it. */
@@ -236,7 +236,7 @@ class MemoryLink(
         // What every link's read does when this side closes it.
         val closed = TransportException(ClosedFault.Closed)
         arrivals.close(closed)
-        peerGone.compareAndSet(null, closed)
+        peerGone.compareAndSet(null, closed).let { }
         while (true) (holds.tryReceive().getOrNull() ?: break).gate.complete(Unit)
         resumeSends()
         // Writes were built in the link's staging memory: it ends with the link, as every socket's does (linear memory is never collected).

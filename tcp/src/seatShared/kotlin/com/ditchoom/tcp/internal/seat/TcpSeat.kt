@@ -2,7 +2,9 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.managed
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
@@ -53,6 +55,8 @@ internal class TcpSeat(
     val chunks: ChunkSource,
     /** Who keeps this connection's unsent bytes in the kernel within its limit. */
     val limit: UnsentLimit = UnsentLimit.PlatformKept(NoLimitReason.UnsupportedHost("unspecified")),
+    /** The connection's injected memory, for the copy a write goes on from once its caller has its own back. */
+    copies: BufferFactory = BufferFactory.managed(),
 ) : ChannelSeat,
     ClaimedSocket {
     /**
@@ -123,6 +127,7 @@ internal class TcpSeat(
             start = SendCost.platformStart,
             limit = limit,
             ends = ends,
+            copies = copies,
         )
 
     /** Every write on the channel: inline while it is free, packed while one is in flight (see [SeatGathers]). */
@@ -557,7 +562,8 @@ internal class TcpSeat(
 
         override fun run(loop: ChannelLoop) = this@TcpSeat.run(job)
 
-        override fun gone(end: LoopStopped) = loopStopped(end)
+        /** The chunk a receiver gave back goes to the pool all the same: the reader hands it over once, on any thread. */
+        override fun gone(end: LoopStopped) = loopStopped(end).also { if (job == Job.ReturnKept) reader.returnKept() }
     }
 
     private inner class Sides : WriteInterest {
@@ -573,13 +579,7 @@ internal class TcpSeat(
          */
         override fun sweepSoon() {
             hand(HandoffKind.CancelArrived)
-            loop.submit(
-                object : LoopTask() {
-                    override fun run(loop: ChannelLoop) = gathers.sweep()
-
-                    override fun gone(end: LoopStopped) = Unit
-                },
-            )
+            loop.submit(SweepTask(gathers))
         }
 
         override fun readySince(now: Long): Long = loop.readySince(now)
