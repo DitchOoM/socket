@@ -74,14 +74,11 @@ HSPLcom/ditchoom/io/ChunkedReads;-><init>(Lcom/ditchoom/io/chunk/ChunkReads;Lcom
 HSPLcom/ditchoom/io/ChunkedReads;->access$arrived(Lcom/ditchoom/io/ChunkedReads;Ljava/lang/Object;)Ljava/lang/Object;
 HSPLcom/ditchoom/io/ChunkedReads;->access$getHeld$p(Lcom/ditchoom/io/ChunkedReads;)Lcom/ditchoom/io/chunk/HeldChunk;
 HSPLcom/ditchoom/io/ChunkedReads;->access$getSource$p(Lcom/ditchoom/io/ChunkedReads;)Lcom/ditchoom/io/chunk/ChunkReads;
-HSPLcom/ditchoom/io/ChunkedReads;->access$getTurn$p(Lcom/ditchoom/io/ChunkedReads;)Lcom/ditchoom/io/chunk/ReadTurn;
 HSPLcom/ditchoom/io/ChunkedReads;->access$leftOf-UqaQ4Hc(Lcom/ditchoom/io/ChunkedReads;JJ)J
 HSPLcom/ditchoom/io/ChunkedReads;->arrived(Ljava/lang/Object;)Ljava/lang/Object;
-HSPLcom/ditchoom/io/ChunkedReads;->asEnd(Lcom/ditchoom/outcome/End;)Lcom/ditchoom/outcome/End;
 HSPLcom/ditchoom/io/ChunkedReads;->askFor-IKPSbEI(Lcom/ditchoom/buffer/codec/Decoder;J)Lcom/ditchoom/io/decode/LoopFrameAsk;
 HSPLcom/ditchoom/io/ChunkedReads;->counted(Lcom/ditchoom/buffer/ReadBuffer;)V
 HSPLcom/ditchoom/io/ChunkedReads;->decode(Lcom/ditchoom/buffer/codec/Decoder;)Ljava/lang/Object;
-HSPLcom/ditchoom/io/ChunkedReads;->ended(Lcom/ditchoom/outcome/Failure;)Ljava/lang/Object;
 HSPLcom/ditchoom/io/ChunkedReads;->frameDone()V
 HSPLcom/ditchoom/io/ChunkedReads;->frameNow-IKPSbEI(Lcom/ditchoom/buffer/codec/Decoder;J)Ljava/lang/Object;
 HSPLcom/ditchoom/io/ChunkedReads;->frameWaiting-bf4m0lg(Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -493,7 +490,6 @@ HSPLcom/ditchoom/io/chunk/ReadTurn$State;-><init>(Ljava/lang/String;I)V
 HSPLcom/ditchoom/io/chunk/ReadTurn;-><init>(Lcom/ditchoom/io/chunk/HeldChunk;)V
 HSPLcom/ditchoom/io/chunk/ReadTurn;->finish()V
 HSPLcom/ditchoom/io/chunk/ReadTurn;->getGate()Lkotlinx/coroutines/CompletableDeferred;
-HSPLcom/ditchoom/io/chunk/ReadTurn;->getOurSide()Lcom/ditchoom/io/OurSide;
 HSPLcom/ditchoom/io/chunk/ReadTurn;->giveTurn()V
 HSPLcom/ditchoom/io/chunk/ReadTurn;->start()Lcom/ditchoom/io/chunk/ReadTurn$Start;
 HSPLcom/ditchoom/io/chunk/ReadTurnKt;-><clinit>()V
@@ -1071,9 +1067,12 @@ Lcom/ditchoom/io/decode/FrameLook;
 Lcom/ditchoom/io/decode/LoopFrameAsk$Answer;
 Lcom/ditchoom/io/decode/LoopFrameAsk$Companion;
 Lcom/ditchoom/io/decode/LoopFrameAsk;
+PLcom/ditchoom/io/ChunkedReads;->access$getTurn$p(Lcom/ditchoom/io/ChunkedReads;)Lcom/ditchoom/io/chunk/ReadTurn;
 PLcom/ditchoom/io/ChunkedReads;->access$keepLate(Lcom/ditchoom/io/ChunkedReads;)V
+PLcom/ditchoom/io/ChunkedReads;->asEnd(Lcom/ditchoom/outcome/End;)Lcom/ditchoom/outcome/End;
 PLcom/ditchoom/io/ChunkedReads;->close()V
 PLcom/ditchoom/io/ChunkedReads;->closing()V
+PLcom/ditchoom/io/ChunkedReads;->ended(Lcom/ditchoom/outcome/Failure;)Ljava/lang/Object;
 PLcom/ditchoom/io/ChunkedReads;->keepLate()V
 PLcom/ditchoom/io/ChunkedReads;->truncated(Lcom/ditchoom/outcome/End;)Lcom/ditchoom/outcome/End;
 PLcom/ditchoom/io/ChunkedReads;->waitThrew(Ljava/lang/Throwable;)Ljava/lang/Object;
@@ -1120,6 +1119,7 @@ PLcom/ditchoom/io/chunk/PendingRuns;->end()V
 PLcom/ditchoom/io/chunk/PendingRuns;->freeRuns()V
 PLcom/ditchoom/io/chunk/PendingRuns;->owes()Z
 PLcom/ditchoom/io/chunk/ReadTurn;->close()V
+PLcom/ditchoom/io/chunk/ReadTurn;->getOurSide()Lcom/ditchoom/io/OurSide;
 PLcom/ditchoom/io/chunk/Staging;->close()V
 PLcom/ditchoom/io/chunk/Staging;->settled()V
 PLcom/ditchoom/io/datagram/DatagramRefusal$PeerRefusal$Unreachable$Port;->equals(Ljava/lang/Object;)Z

@@ -158,6 +158,7 @@ HSPLcom/ditchoom/network/ObservationSequence$Companion;-><init>(Lkotlin/jvm/inte
 HSPLcom/ditchoom/network/ObservationSequence$Companion;->getNone-9xcghus()J
 HSPLcom/ditchoom/network/ObservationSequence;-><clinit>()V
 HSPLcom/ditchoom/network/ObservationSequence;->access$getNone$cp()J
+HSPLcom/ditchoom/network/ObservationSequence;->compareTo-2gLIi08(JJ)I
 HSPLcom/ditchoom/network/ObservationSequence;->constructor-impl(J)J
 HSPLcom/ditchoom/network/ObservationSequence;->equals-impl0(JJ)Z
 HSPLcom/ditchoom/network/ReachResolution$Asserted;-><clinit>()V
@@ -229,4 +230,3 @@ Lcom/ditchoom/network/ReachResolution$Asserted;
 Lcom/ditchoom/network/ReachResolution$RouteAndInternet;
 Lcom/ditchoom/network/ReachResolution;
 Lcom/ditchoom/network/internal/BlockingWork_jvmKt;
-PLcom/ditchoom/network/NetworkKind$Cellular;->equals(Ljava/lang/Object;)Z
