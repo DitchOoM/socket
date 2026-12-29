@@ -42,7 +42,7 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.DialTransport
-import com.ditchoom.transport.Dialling
+import com.ditchoom.transport.Dialing
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NetworkHere
@@ -416,7 +416,7 @@ class FakeNetwork private constructor(
         to: DialTo,
         config: TransportConfig,
     ) {
-        if (config.dialling is Dialling.Unchecked) return dialAllowed(client, from, to, config)
+        if (config.dialing is Dialing.Unchecked) return dialAllowed(client, from, to, config)
         val resolution =
             when (val chosen = config.nameResolution) {
                 NameResolution.Platform -> NameResolution.Via(::resolveHere)

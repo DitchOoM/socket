@@ -37,6 +37,7 @@ http3/Http3Lane.kt:NoAuthority defect a pool puts a Host field on every request 
 http2/ClientSlots.kt:NoFreeSlot defect send checked for a free slot before
 http2/RecordedBlocks.kt:NoBlockOffered defect a recorded block keeps bytes outside an offer
 http1/Client.kt:KeptFromNoBytes defect a machine keeps bytes of a delivery that has none
+http/RequestBody.kt:ContentFailed caught RequestBody.kt the call ends as NoResponse with the failure that was said
 http/Sites.kt:HeldByNobody defect a connection opened for an origin nobody held
 http/Pieces.kt:PieceOfManyRuns defect an inlet keeps one run a piece
 http-core/RedirectFollower.kt:NoReplyHeld defect a redirect followed with no reply in hand

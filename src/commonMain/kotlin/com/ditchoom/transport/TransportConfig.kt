@@ -117,7 +117,7 @@ class TransportConfig private constructor(
     val interceptors: List<Interceptor>,
     /** Whether connects ask [dialCheck], as the engines read it. */
     @property:InternalSocketApi
-    val dialling: Dialling,
+    val dialing: Dialing,
     /** Which networks this config's connections may use ([withNetworks]); all of them by default. */
     @property:InternalSocketApi
     val networks: AllowedNetworks,
@@ -130,9 +130,9 @@ class TransportConfig private constructor(
     /** What is asked about every address right before it is dialled ([withDialCheck]); [DialCheck.None] by default. */
     val dialCheck: DialCheck
         get() =
-            when (val how = dialling) {
-                Dialling.Unchecked -> DialCheck.None
-                is Dialling.Checked -> how.check
+            when (val how = dialing) {
+                Dialing.Unchecked -> DialCheck.None
+                is Dialing.Checked -> how.check
             }
 
     /** [interceptors] as the chain every dial, stream open, session open and request runs through; [Interceptors.None] when there are none. */
@@ -160,7 +160,7 @@ class TransportConfig private constructor(
         endWork: CoroutineDispatcher = this.endWork,
         sendBudget: SendBudget = this.sendBudget,
         interceptors: List<Interceptor> = this.interceptors,
-        dialling: Dialling = this.dialling,
+        dialing: Dialing = this.dialing,
         networks: AllowedNetworks = this.networks,
         aroundVpn: AroundVpnChoice = this.aroundVpn,
         // Bound to a dispatcher and an observer: kept while both are, made again when either changed.
@@ -194,7 +194,7 @@ class TransportConfig private constructor(
             endWork,
             sendBudget,
             interceptors,
-            dialling,
+            dialing,
             networks,
             aroundVpn,
             releases,
@@ -243,7 +243,7 @@ class TransportConfig private constructor(
     fun withConnectPacing(pacing: ConnectPacing): TransportConfig = with(connectPacing = pacing)
 
     /**
-     * This configuration dialling only the addresses [check] allows, for a program that connects to where a stranger says (a link
+     * This configuration dialing only the addresses [check] allows, for a program that connects to where a stranger says (a link
      * preview, a webhook, a followed redirect). TCP, QUIC and `connectUdp` ask it about each address right before that address is
      * dialled, IP literals included; a refused one is not dialled, and a connect with no address allowed fails with
      * [TransportFailure.Connect.NotAllowed]. It replaces the check set before.
@@ -261,7 +261,7 @@ class TransportConfig private constructor(
      * val config = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
      * ```
      */
-    fun withDialCheck(check: DialCheck): TransportConfig = with(dialling = diallingBy(check))
+    fun withDialCheck(check: DialCheck): TransportConfig = with(dialing = dialingBy(check))
 
     /**
      * This configuration using only the networks [allowed] names. A dial goes out over one of them, or fails with
@@ -503,7 +503,7 @@ class TransportConfig private constructor(
             endWork == other.endWork &&
             sendBudget == other.sendBudget &&
             interceptors == other.interceptors &&
-            dialling == other.dialling &&
+            dialing == other.dialing &&
             networks == other.networks &&
             aroundVpn == other.aroundVpn
 
@@ -542,7 +542,7 @@ class TransportConfig private constructor(
         h = 31 * h + endWork.hashCode()
         h = 31 * h + sendBudget.hashCode()
         h = 31 * h + interceptors.size
-        h = 31 * h + dialling.hashCode()
+        h = 31 * h + dialing.hashCode()
         h = 31 * h + networks.hashCode()
         return 31 * h + aroundVpn.hashCode()
     }
@@ -580,7 +580,7 @@ class TransportConfig private constructor(
                 endWork = blockingWork,
                 sendBudget = SendBudget.Default,
                 interceptors = emptyList(),
-                dialling = Dialling.Unchecked,
+                dialing = Dialing.Unchecked,
                 networks = AllowedNetworks.All,
                 aroundVpn = AroundVpnChoice.NotSet,
                 releases = Releases(blockingWork, Watch.Off),

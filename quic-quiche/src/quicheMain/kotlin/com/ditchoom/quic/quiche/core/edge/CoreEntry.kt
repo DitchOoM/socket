@@ -30,7 +30,7 @@ import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.raceEndpoints
 import com.ditchoom.transport.DialTransport
-import com.ditchoom.transport.Dialling
+import com.ditchoom.transport.Dialing
 import com.ditchoom.transport.NetworksHere
 import com.ditchoom.transport.RouteAnswer
 import com.ditchoom.transport.Shutdown
@@ -125,7 +125,7 @@ private suspend fun admitted(
     transport: TransportConfig,
     deadline: ConnectDeadline,
 ) {
-    if (transport.dialling is Dialling.Unchecked) return
+    if (transport.dialing is Dialing.Unchecked) return
     when (boundedOn(deadline.until) { transport.admit(endpoint, to, DialTransport.Quic) }) {
         is OnClock.Done -> Unit
         OnClock.Passed ->

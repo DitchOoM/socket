@@ -4,7 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.sansio.FieldName
 
 /**
- * Well-known field names, lower case as HTTP/2 and HTTP/3 send them; HTTP/1.1 compares names without case. The names of
+ * The names of headers: RFC 9110 calls a header a field. Well-known field names, lower case as HTTP/2 and HTTP/3 send them; HTTP/1.1 compares names without case. The names of
  * the HPACK (RFC 7541) and QPACK (RFC 9204) static tables, plus the HTTP/1.1 connection fields and the WebSocket
  * handshake fields. A parser hands these instances out for a name it knows, so a known name costs no allocation.
  */

@@ -215,9 +215,9 @@ public abstract class Op {
     internal var use: OpUse = OpUse.Free
 
     /**
-     * API REVIEW: the bytes this operation holds to send. While it waits for a link they count toward [Limits.maxQueuedSendBytes], and
-     * [Session.reserve] answers full to one that would pass it. Read once, as it is placed. Zero unless overridden: an operation that says
-     * nothing is bounded by [Limits.maxInFlightOps] alone.
+     * The bytes this operation holds to send. From its placing until the session's lane runs it they count toward [Limits.maxQueuedSendBytes], and
+     * [Session.reserve] answers full to one that would pass it; with a link up the lane runs it at once, and the count ends there. Read once,
+     * as it is placed. Zero unless overridden: an operation that says nothing is bounded by [Limits.maxInFlightOps] alone.
      */
     public open val sendBytes: ByteCount get() = 0.bytes
 

@@ -120,4 +120,4 @@ internal class SessionServer(
 }
 
 /** JSSE and Conscrypt take a server name through `SNIHostName`, which holds the host names of RFC 952 only ([JsseServerName]). */
-internal actual fun underscoreNameCheckedBy(): UnderscoreName = UnderscoreName.RefusedBeforeDialling
+internal actual fun underscoreNameCheckedBy(): UnderscoreName = UnderscoreName.RefusedBeforeDialing

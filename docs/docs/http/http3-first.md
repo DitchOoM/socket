@@ -60,20 +60,16 @@ suspend fun fetch(owner: ConnectionScope) {
 
 ## Switch it off
 
-For one call, ask for HTTP/1.1 or HTTP/2 only: the request's own setting wins over the client's. For the client, leave `withHttp3` out of its settings.
+For the client, leave `withHttp3` out of its settings, or name the versions it may use, here HTTP/1.1 and HTTP/2 only (`Versions.Auto`). The versions are a setting of the client, not of one request: a client for the calls that may use HTTP/3 and a second one for the rest share nothing but their owner.
 
 ```kotlin
-import com.ditchoom.http.Method
 import com.ditchoom.http.Versions
-import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpClient
-import com.ditchoom.http.client.HttpRequest
-import com.ditchoom.http.client.send
+import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.http.client.httpClient
+import com.ditchoom.transport.ConnectionScope
 
-suspend fun overTcpThisTime(http: HttpClient) {
-    val request = HttpRequest.of(Method.Get, "https://example.com/").withVersions(Versions.Auto)
-    println(http.send(request, Bodies.Text))
-}
+fun overTcpOnly(net: ConnectionScope): HttpClient = net.httpClient(HttpSettings.Default.withVersions(Versions.Auto))
 ```
 
 ## What it costs

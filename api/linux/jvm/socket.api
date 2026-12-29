@@ -845,10 +845,10 @@ public final class com/ditchoom/transport/DialTransport : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/transport/DialTransport;
 }
 
-public abstract interface class com/ditchoom/transport/Dialling {
+public abstract interface class com/ditchoom/transport/Dialing {
 }
 
-public final class com/ditchoom/transport/Dialling$Checked : com/ditchoom/transport/Dialling {
+public final class com/ditchoom/transport/Dialing$Checked : com/ditchoom/transport/Dialing {
 	public fun <init> (Lcom/ditchoom/transport/DialCheck;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCheck ()Lcom/ditchoom/transport/DialCheck;
@@ -856,8 +856,8 @@ public final class com/ditchoom/transport/Dialling$Checked : com/ditchoom/transp
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/Dialling$Unchecked : com/ditchoom/transport/Dialling {
-	public static final field INSTANCE Lcom/ditchoom/transport/Dialling$Unchecked;
+public final class com/ditchoom/transport/Dialing$Unchecked : com/ditchoom/transport/Dialing {
+	public static final field INSTANCE Lcom/ditchoom/transport/Dialing$Unchecked;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -2670,7 +2670,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun getConnectTimeout-UwyO8pc ()J
 	public final fun getDescriptorLimit ()Lcom/ditchoom/transport/DescriptorLimitPolicy;
 	public final fun getDialCheck ()Lcom/ditchoom/transport/DialCheck;
-	public final fun getDialling ()Lcom/ditchoom/transport/Dialling;
+	public final fun getDialing ()Lcom/ditchoom/transport/Dialing;
 	public final fun getDisclosure ()Lcom/ditchoom/sansio/Disclosure;
 	public final fun getEndWork ()Lkotlinx/coroutines/CoroutineDispatcher;
 	public final fun getHeldBytes-6dmygjs ()J

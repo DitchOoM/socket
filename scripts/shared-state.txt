@@ -57,7 +57,7 @@ http/ServerLane.kt:ServerLane owed
 http/ServersRoom.kt:ServersRoom reason one reference to an immutable value, moved by the connection's lane alone; any thread reads it once
 http/SharedConnection.kt:SharedCall modelled SharedConnectionLincheckTest.kt via SharedConnection.kt
 http/SharedConnection.kt:SharedConnection modelled SharedConnectionLincheckTest.kt
-http/SharedSeat.kt:Dialling modelled SharedSeatLincheckTest.kt via SharedSeat.kt
+http/SharedSeat.kt:Dialing modelled SharedSeatLincheckTest.kt via SharedSeat.kt
 http/SharedSeat.kt:SharedSeat modelled SharedSeatLincheckTest.kt
 http/Silence.kt:BlockTurns owed
 http/Silence.kt:SilenceWatch modelled SharedConnectionLincheckTest.kt

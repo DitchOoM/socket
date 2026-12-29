@@ -478,7 +478,7 @@ abstract class QuicServerTestSuite {
      * A wildcard-bound server answers each client from the address that client dialled.
      *
      * Each client is a socket bound to a loopback address, and the connection over it accepts only datagrams whose
-     * source (as `recvfrom` reports it) is the address it dialled. Dialling one of this host's interface addresses from
+     * source (as `recvfrom` reports it) is the address it dialled. Dialing one of this host's interface addresses from
      * loopback is the pairing a server that leaves the reply's source to the kernel gets wrong on Darwin, which answers
      * a local destination from that destination.
      */

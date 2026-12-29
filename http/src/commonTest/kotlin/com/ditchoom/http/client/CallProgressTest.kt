@@ -38,7 +38,7 @@ class CallProgressTest {
         // An interceptor's limit left it, while the connection was about to say that the head came.
         call.waits(CallWord.CONNECTING)
         call.head(first, stops = false)
-        assertSame(CallState.InFlight.Connecting.Dialling, call.state)
+        assertSame(CallState.InFlight.Connecting.Dialing, call.state)
         assertSame(CallConnection.None, call.connection)
         val second = call.onHttp2()
         call.head(first, stops = false)

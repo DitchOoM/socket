@@ -52,7 +52,7 @@ class NoRingForTcpAndUdpTests {
 
     private fun nothingMakesARing(
         tcpServer: PlatformTcpListener,
-        dialling: TcpConfig,
+        dialing: TcpConfig,
         carried: KClass<out Tls>,
     ) = runTestNoTimeSkipping(timeout = 60.seconds) {
         IoUringManager.cleanup()
@@ -93,7 +93,7 @@ class NoRingForTcpAndUdpTests {
                 TcpConnection
                     .connect(
                         Dial("127.0.0.1", tcpServer.port()),
-                        dialling,
+                        dialing,
                     ).orReturn { error("no connection: $it") }
             assertTrue(carried.isInstance(tcpClient.tls), "the connection carries ${tcpClient.tls}")
             client = tcpClient

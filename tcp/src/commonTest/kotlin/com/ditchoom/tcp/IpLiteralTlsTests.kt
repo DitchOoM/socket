@@ -34,7 +34,7 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A TLS client dialling an IP literal: it sends no SNI (RFC 6066 section 3 allows a DNS name only, and a JSSE server answers
+ * A TLS client dialing an IP literal: it sends no SNI (RFC 6066 section 3 allows a DNS name only, and a JSSE server answers
  * an IP there with a fatal alert), connects with the certificate check off, and with it on matches the IP against the
  * certificate's IP SANs.
  */
@@ -144,7 +144,7 @@ class IpLiteralTlsTests {
             val check = CertificateCheck.Required(HostnameCheck.Required)
             val config = anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check))
             // A server of its own per form: the three are one address, and a session cache keys a session by the peer's
-            // address and port, so a second form dialling the first's server would (correctly) resume its session and
+            // address and port, so a second form dialing the first's server would (correctly) resume its session and
             // never check the certificate against its name. A new port is a new peer, so each form is a full handshake.
             for (host in listOf("[::1]", "::1%lo0", "[::1%lo0]")) {
                 val server = startTrustedNameServer(TlsVersion.Tls13)

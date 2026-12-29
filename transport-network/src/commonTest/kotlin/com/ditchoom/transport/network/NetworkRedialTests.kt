@@ -342,7 +342,7 @@ class NetworkRedialTests {
                 )
             advanceTimeBy(20.seconds)
             runCurrent()
-            assertTrue(t.dialsAt.size > 3, "the session kept redialling: ${t.dialsAt}")
+            assertTrue(t.dialsAt.size > 3, "the session kept redialing: ${t.dialsAt}")
             assertEquals(1, asked)
         }
 

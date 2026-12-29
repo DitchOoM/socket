@@ -105,19 +105,19 @@ enum class DialTransport {
 
 /** How a config's connects dial: whatever the target comes to, or only what a check allows. */
 @InternalSocketApi
-sealed interface Dialling {
+sealed interface Dialing {
     /** No check was set. A platform may resolve a name and pick its address itself. */
-    data object Unchecked : Dialling
+    data object Unchecked : Dialing
 
     /** Each address is resolved here and dialled only once [check] allows it. */
     @Value
     class Checked(
         val check: DialCheck,
-    ) : Dialling
+    ) : Dialing
 }
 
 /** What setting [check] means: [DialCheck.None] is none. */
-internal fun diallingBy(check: DialCheck): Dialling = if (check is NoCheck) Dialling.Unchecked else Dialling.Checked(check)
+internal fun dialingBy(check: DialCheck): Dialing = if (check is NoCheck) Dialing.Unchecked else Dialing.Checked(check)
 
 /**
  * Addresses that are public by number and answer inside a cloud's network. The other metadata addresses need no entry, because their
@@ -183,9 +183,9 @@ suspend fun TransportConfig.admit(
     address: SocketAddress,
     to: Dial,
     transport: DialTransport,
-) = when (val how = dialling) {
-    Dialling.Unchecked -> Unit
-    is Dialling.Checked -> asked(how.check, DialCandidate(address, to, transport), Translations.ofThisPlatform)
+) = when (val how = dialing) {
+    Dialing.Unchecked -> Unit
+    is Dialing.Checked -> asked(how.check, DialCandidate(address, to, transport), Translations.ofThisPlatform)
 }
 
 /**
@@ -197,9 +197,9 @@ suspend fun TransportConfig.admitWithin(
     address: SocketAddress,
     to: Dial,
     transport: DialTransport,
-) = when (val how = dialling) {
-    Dialling.Unchecked -> Unit
-    is Dialling.Checked -> askedWithin(connectTimeout, how.check, DialCandidate(address, to, transport))
+) = when (val how = dialing) {
+    Dialing.Unchecked -> Unit
+    is Dialing.Checked -> askedWithin(connectTimeout, how.check, DialCandidate(address, to, transport))
 }
 
 private suspend fun TransportConfig.askedWithin(

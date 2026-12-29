@@ -126,7 +126,7 @@ sealed interface AttemptVerdict {
  * owns its own cleanup on failure or cancellation; [verdict] says whether a failure ends the race;
  * [close] releases a connection that completed after the race was decided, and its own failure
  * never costs the winner. The first success is the answer; the last failure is the error, and an address a [DialCheck] refused
- * is the error only when every one was: a refusal never hides what dialling an allowed address came to.
+ * is the error only when every one was: a refusal never hides what dialing an allowed address came to.
  *
  * Every attempt that has not completed when the race is decided is cancelled, and one that completes
  * anyway is handed to [close] — so an attempt is either the answer, closed, or cancelled, and there

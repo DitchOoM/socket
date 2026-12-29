@@ -44,18 +44,28 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
- * The HTTP client: one for every origin and every version, made with [httpClient] and owned by the [ConnectionScope] that made it.
+ * The HTTP client: one for every origin and every version, made once with [httpClient] and owned by the [ConnectionScope] that made it. An
+ * app keeps one. HTTP says header and body where this client says field and content, the words of RFC 9110 (`withField`, `HttpContent`):
+ * a header is a field of the head, and a body is the content of a message.
+ *
+ * ## Get something
  *
  * ```kotlin given="appScope: CoroutineScope"
- * val net = ConnectionScope(appScope)                       // one stored owner
+ * val net = ConnectionScope(appScope) // one stored owner: when it ends, its connections end
  * val http = net.httpClient()
  * when (val greeting = http.get("https://api.example.com/greeting", Bodies.Text)) {
  *     is HttpResult.Success -> println(greeting.value)
  *     is HttpResult.ClientError.NotFound -> println("no greeting today")
  *     is Unsuccessful -> println("failed: $greeting")
  * }
+ * ```
+ *
+ * The block after `get` (and after `send`, `head`) reads the answer; it never sets the request up. Ktor's block sets the request up, which is
+ * [HttpRequest] here:
+ *
+ * ```kotlin given="http: HttpClient"
  * val size =
- *     http.get("https://files.example.com/videos/42") {     // a big answer: read as it arrives
+ *     http.get("https://files.example.com/videos/42") { // a big answer: read as it arrives, in the block
  *         var bytes = 0L
  *         body.readEach {
  *             bytes += remaining
@@ -66,6 +76,131 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  * println(size)
  * ```
  *
+ * ## Send and read JSON
+ *
+ * The JSON part is the small module `http-json`. A type that is not `@Serializable` compiles, and the call is then `NotSent` with the reason.
+ *
+ * ```kotlin top
+ * @Serializable
+ * class NewNote(val text: String)
+ *
+ * @Serializable
+ * class Note(val id: Long, val text: String)
+ *
+ * suspend fun addNote(http: HttpClient, text: String): HttpResult<Note> {
+ *     val api = http.withCodec(JsonCodec(Json))
+ *     return api.post("https://api.example.com/notes", NewNote(text))
+ * }
+ * ```
+ *
+ * ## Download a big file, with progress
+ *
+ * The bytes go to the file as they arrive. The answer is a result around a result: the call's (`HttpResult`), and the file's (`Outcome`),
+ * so a full disk is not a `Success`.
+ *
+ * ```kotlin top
+ * import com.ditchoom.file.*
+ * import com.ditchoom.file.path.FilePath
+ *
+ * suspend fun download(http: HttpClient, url: String, file: FilePath, show: (Long) -> Unit): HttpResult<Outcome<ByteCount>> {
+ *     val request = HttpRequest.of(Method.Get, url)
+ *     val track = CallTracking.Default.onDownload { show(it.received.inWholeBytes) }
+ *     return http.send(request, track) {
+ *         FileSystem.System.replace(file, Durability.Flushed) { copy(from = body, to = writer()) }
+ *     }
+ * }
+ * ```
+ *
+ * ## Upload a file
+ *
+ * A streamed content is written beside the call. When the file cannot be read, say why with [RequestBody.fail]: the call is then
+ * `NoResponse` with that failure, and not a [LengthMismatch] for the bytes that were not written.
+ *
+ * ```kotlin top
+ * import com.ditchoom.file.*
+ * import com.ditchoom.file.path.FilePath
+ *
+ * suspend fun upload(http: HttpClient, url: String, file: FilePath): HttpResult<Unit> {
+ *     val disk = FileSystem.System
+ *     val size = disk.metadata(file).orReturn { return HttpResult.notSent(it) }.size
+ *     val photo =
+ *         HttpContent.streamed("image/jpeg", TransferTotal.Known(size)) {
+ *             val out = this
+ *             disk.read(file) { copy(reader(), out) }.orReturn { fail(it) }
+ *         }
+ *     return http.send(HttpRequest.of(Method.Put, url).withContent(photo), Bodies.Discard)
+ * }
+ * ```
+ *
+ * ## Say what went wrong
+ *
+ * Nothing is thrown because of the network, and the compiler knows every case. Name the exact cases that matter first; the last line takes
+ * the rest. `kind` is one of eleven and says what to tell the user.
+ *
+ * ```kotlin top
+ * fun message(answer: HttpResult<Note>): String =
+ *     when (answer) {
+ *         is HttpResult.Success -> answer.value.text
+ *         is HttpResult.ClientError.NotFound -> "It is gone"
+ *         is HttpResult.NotSent -> "Nothing was sent"
+ *         is Unsuccessful ->
+ *             when (answer.kind) {
+ *                 is FailureKind.Offline -> "You are offline"
+ *                 is FailureKind.TooSlow -> "This takes too long"
+ *                 else -> "Something went wrong"
+ *             }
+ *     }
+ * ```
+ *
+ * ## Cancel, and limit the time
+ *
+ * Cancelling the coroutine ends that call, not the client. A limit on a whole call is Kotlin's `withTimeout`; `null` says that the time is
+ * over and not whether the server has the request.
+ *
+ * ```kotlin top
+ * suspend fun order(http: HttpClient, order: HttpContent): HttpResult<Unit>? =
+ *     withTimeoutOrNull(30.seconds) { http.post("https://api.example.com/orders", order, Bodies.Discard) }
+ *
+ * fun startAndStop(screen: CoroutineScope, http: HttpClient) {
+ *     val call = screen.launch { println(http.get("https://api.example.com/greeting", Bodies.Text)) }
+ *     call.cancel()
+ * }
+ * ```
+ *
+ * ## Settings of the whole client
+ *
+ * ```kotlin top
+ * val settings =
+ *     HttpSettings.Default
+ *         .withUserAgent(UserAgent.Text("Shop/3.1"))
+ *         .withConnect(ConnectLimit.After.of(5.seconds)) // how long a dial may take
+ *         .withSilence(Silence.After.of(20.seconds)) // how long nothing may move
+ *         .withPool(PoolLimits.Default.withMaxConnections(4))
+ *
+ * fun shopClient(net: ConnectionScope): HttpClient = net.httpClient(settings)
+ * ```
+ *
+ * ## Watch a call
+ *
+ * `onState`, `onUpload` and `onDownload` run on a thread of the connection, not always on the main thread: an app switches threads itself before it
+ * touches the screen. The short calls (`get`, `post`, ...) take the [CallTracking] as their last argument, as `send` does.
+ *
+ * ```kotlin top
+ * fun label(state: CallState): String =
+ *     when (state) {
+ *         is CallState.Queued -> "Waiting"
+ *         is CallState.InFlight -> "Loading"
+ *         is CallState.Ended -> "Done"
+ *     }
+ *
+ * suspend fun load(http: HttpClient, url: String, show: (String) -> Unit): HttpResult<String> {
+ *     val track = CallTracking.Default.onState { _, state -> show(label(state)) }
+ *     return http.get(url, Bodies.Text, track)
+ * }
+ * ```
+ *
+ * ## What a call is
+ *
  * A call never throws for the network: it is an [HttpResult]. `NotSent` means that the server certainly did not act on it; `NoResponse`
  * that it may have; `retry` of both says whether asking again can help. The client itself sends a request again in the first case, on another connection, once; and also, once, a GET, HEAD or
  * OPTIONS without content whose connection had carried requests before and ended without one byte of a response: that is what a server that
@@ -73,7 +208,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  *
  * No call has a time limit of its own: use `withTimeout`. A cancelled call ends the smallest thing it can: its stream (HTTP/2, HTTP/3) or
  * its connection (HTTP/1.1). Main-thread safe: nothing blocks, connections are pumped on [HttpSettings.dispatcher], and content is decoded
- * off a main thread.
+ * off a main thread. What a request sets besides its method and URL (other fields, streamed content, its own redirects or silence limit) is
+ * an [HttpRequest]; the versions are a setting of the client ([HttpSettings.withVersions]). One server with its own login is an [HttpOrigin] ([at]).
  */
 @ExperimentalHttpApi
 public class HttpClient internal constructor(
@@ -169,6 +305,8 @@ internal sealed interface Writing : BlockStage {
             val came = came
             if (how is Wrote.Threw) {
                 told.threw(how.error)
+            } else if (how is Wrote.Failed) {
+                told.answered(HttpResult.noResponse(how.why))
             } else if (came is Came.Result) {
                 told.answered(came.result)
             }
@@ -192,11 +330,23 @@ internal sealed interface Writing : BlockStage {
 
     /** The call is over: the writer is gone when this returns, and what it threw is thrown here. */
     suspend fun end() {
-        if (this !is By) return
+        // Only what the writer threw is told (thrown by [gone]): this call has no result of its own to change.
+        gone().let { }
+    }
+
+    /** As [end], and the call's result is [result], or `NoResponse` of what the writer's block failed with ([RequestBody.fail]). */
+    suspend fun <T> ended(result: HttpResult<T>): HttpResult<T> {
+        val how = gone()
+        return if (how is Wrote.Failed) HttpResult.noResponse(how.why) else result
+    }
+
+    private suspend fun gone(): Wrote {
+        if (this !is By) return Wrote.All
         writer.end()
         val how = writer.wrote
         tell(how)
         if (how is Wrote.Threw) throw how.error
+        return how
     }
 }
 
@@ -395,6 +545,9 @@ internal class LentResponse(
 
     /** The writer is gone when this returns, and what it threw is thrown here. */
     suspend fun finishWriting() = writing.end()
+
+    /** As [finishWriting], and the call's result: [result], or the failure of the writer's block ([RequestBody.fail]). */
+    suspend fun <T> finishWriting(result: HttpResult<T>): HttpResult<T> = writing.ended(result)
 }
 
 /** The response of a call was used after the block it was lent to: keep what you need of it inside the block (`head.toHead`, `copy`, `retain`). */
@@ -422,8 +575,7 @@ internal suspend inline fun <T> OpenedCall.reading(read: HttpResponse.() -> T): 
                     }
                 }
             val result = finished(value)
-            if (hasWriter()) finishWriting()
-            result
+            if (hasWriter()) finishWriting(result) else result
         }
     }
 
@@ -494,8 +646,7 @@ internal suspend fun <T : Any> Caller.whole(
             throw e
         }
     if (writing is Writing.By) writing.has(result)
-    writing.end()
-    return result
+    return writing.ended(result)
 }
 
 /** One call whose 2xx a block reads. */

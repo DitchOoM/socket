@@ -94,7 +94,7 @@ public class VirtualTransport(
     /** Throws [mistake]: the session ends with it, and so does the test that reads how it ended. */
     override fun misused(mistake: DueNotAhead): Unit = throw mistake
 
-    private val dialling = ArrayDeque<Dial>()
+    private val dialing = ArrayDeque<Dial>()
     private var opened: Opened = Opened.Never
 
     /** Every link opened and not yet ended: a pool's connections all live at once, and time passes for each. */
@@ -105,7 +105,7 @@ public class VirtualTransport(
         private set
 
     /** How many dials wait for [open] or [refuse]. */
-    public val waiting: Int get() = dialling.size
+    public val waiting: Int get() = dialing.size
 
     /**
      * The link the last [open] made, live or ended.
@@ -149,16 +149,16 @@ public class VirtualTransport(
         suspendCoroutine { continuation ->
             dials++
             val dial = Dial(session, continuation)
-            dialling.addLast(dial)
+            dialing.addLast(dial)
             // A session closed while this dial waits gives it up, as a real transport's.
-            session.whenAbandoned { givesUp { if (dialling.remove(dial)) continuation.resume(End.WeFinished) } }
+            session.whenAbandoned { givesUp { if (dialing.remove(dial)) continuation.resume(End.WeFinished) } }
         }
 
     /**
      * Opens the oldest waiting dial with ample room: the session's machine (or its carrier) is reached and its first `onFlush`
      * runs. Answers the link.
      *
-     * @throws NoDialWaiting when the session is not dialling.
+     * @throws NoDialWaiting when the session is not dialing.
      */
     public fun open(): MachineHarness = open(Int.MAX_VALUE)
 
@@ -180,7 +180,7 @@ public class VirtualTransport(
     /**
      * Ends the oldest waiting dial with [end] before any link: refused, unreachable, a handshake that never completed.
      *
-     * @throws NoDialWaiting when the session is not dialling.
+     * @throws NoDialWaiting when the session is not dialing.
      */
     public fun refuse(end: Failure) {
         take().done.resume(end)
@@ -204,7 +204,7 @@ public class VirtualTransport(
         return ReplayLink(dial.driven, memory, dial.done, credits)
     }
 
-    private fun take(): Dial = dialling.removeFirstOrNull() ?: throw NoDialWaiting()
+    private fun take(): Dial = dialing.removeFirstOrNull() ?: throw NoDialWaiting()
 
     override fun toString(): String = "VirtualTransport($info, $dials dials)"
 
@@ -227,7 +227,7 @@ public class VirtualTransport(
     }
 }
 
-/** [VirtualTransport.open] or [VirtualTransport.refuse] was called while the session was not dialling. */
+/** [VirtualTransport.open] or [VirtualTransport.refuse] was called while the session was not dialing. */
 public class NoDialWaiting : IllegalStateException()
 
 /** [VirtualTransport.link] was read before any dial was opened. */

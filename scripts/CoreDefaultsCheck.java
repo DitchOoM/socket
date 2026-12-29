@@ -428,6 +428,7 @@ public class CoreDefaultsCheck {
         names.add("Reflect");
         names.add("B");
         names.add("CE");
+        names.add("RC");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         names.add("Z:bare-exception");
         names.add("Z:buffer-hides-memory");
@@ -1521,6 +1522,7 @@ public class CoreDefaultsCheck {
                 hits.addAll(ruleKindCompared(path, text));
                 hits.addAll(ruleMainDelivery(path, text));
                 hits.addAll(ruleCauseDropped(path, text));
+                hits.addAll(ruleRunCatchingSuspend(path, text));
                 // Everywhere, the engines and the test kits too: a kit that hides memory tests another machine than the real lane runs.
                 hits.addAll(ruleBufferHidesMemory(path, text));
                 hits.addAll(ruleInterruptedCaller(path, text));
@@ -1966,6 +1968,25 @@ public class CoreDefaultsCheck {
                 "fun g(): End = End.Lost(LossKind.Other)\nfun h(why: Failure): Boolean = why is End\n")) {
             if (!ruleCauseDropped(prod, right).isEmpty()) {
                 System.err.println("SELFTEST: rule CE hits a right form: " + right.strip());
+                failures++;
+            }
+        }
+        for (String caught : List.of(
+                "suspend fun a() {\n    val _ = runCatching { response.close() }\n}\n",
+                "private suspend inline fun <T> b(work: suspend () -> T): T {\n    val ran = runCatching { work() }\n    return ran.getOrThrow()\n}\n",
+                "suspend fun c() {\n    for (x in xs) {\n        runCatching { channel.send(x) }\n    }\n}\n")) {
+            if (ruleRunCatchingSuspend(prod, caught).size() != 1) {
+                System.err.println("SELFTEST: rule RC misses a runCatching in a suspend function: " + caught.strip());
+                failures++;
+            }
+        }
+        for (String fine : List.of(
+                "fun a() {\n    val _ = runCatching { file.delete() }\n}\n",
+                "suspend fun b() {\n    // cancellation-ok: inside NonCancellable\n    withContext(NonCancellable) { runCatching { close() } }\n}\n",
+                "suspend fun c() {\n    withContext(NonCancellable) { runCatching { close() } } // cancellation-ok: it cannot be cancelled\n}\n",
+                "suspend fun d() = Unit\nfun e() {\n    runCatching { f() }\n}\n")) {
+            if (!ruleRunCatchingSuspend(prod, fine).isEmpty()) {
+                System.err.println("SELFTEST: rule RC flags a right form: " + fine.strip());
                 failures++;
             }
         }
@@ -6853,6 +6874,63 @@ public class CoreDefaultsCheck {
         }
         System.out.println("  rule JDK17: " + scanned + " sources the 17 base compiles, " + hits.size() + " violations");
         return hits;
+    }
+
+    // ─── Rule RC: no runCatching in a suspend function of production code ─────────────────────────────────────────────────────────
+    //
+    // `runCatching { }` catches Throwable, a CancellationException too: a suspend function that wraps a suspending call in it swallows its own
+    // coroutine's cancellation and goes on as if nothing had been asked (http3's server closed a response that way and skipped the reset that tells
+    // the client the request was abandoned). A text rule: a `runCatching {` inside a function whose head says `suspend` is a finding. Fine where the
+    // block cannot be cancelled (inside `withContext(NonCancellable)`) or the cancellation is rethrown after: say so, `// cancellation-ok: <reason>`
+    // on that line or the one above. The right forms: `try { .. } catch (e: CancellationException) { throw e } catch (_: Throwable) { .. }`, or
+    // a block with nothing that suspends, in a function that does not.
+
+    static final Pattern RUN_CATCHING_CALL = Pattern.compile("\\brunCatching\\s*\\{");
+
+    static boolean inMainSources(String path) {
+        String[] parts = path.split("/");
+        if (!path.endsWith(".kt") || parts[0].startsWith(".") || parts[0].equals("tools") || parts[0].equals("benchmarks") || parts[0].equals("ios-probe")) return false;
+        int src = parts[0].equals("src") ? 0 : 1;
+        return parts.length >= src + 3 && parts[src].equals("src") && parts[src + 1].endsWith("Main");
+    }
+
+    static boolean cancellationOk(String[] raw, int line) {
+        for (int l = Math.max(0, line - 2); l <= Math.min(raw.length - 1, line - 1); l++) {
+            if (raw[l].contains("cancellation-ok:")) return true;
+        }
+        return false;
+    }
+
+    static List<Finding> ruleRunCatchingSuspend(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inMainSources(path)) return out;
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        String[] lines = code.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            Matcher m = RUN_CATCHING_CALL.matcher(lines[i]);
+            if (!m.find()) continue;
+            int indent = lines[i].length() - lines[i].stripLeading().length();
+            boolean suspending = false;
+            String before = lines[i].substring(0, m.start());
+            if (FUNCTION_HEAD.matcher(before + "fun").find() && before.contains("fun ")) {
+                suspending = before.contains("suspend");
+            } else {
+                // The nearest function head above this line that is declared at a shallower indent: the function this block is in.
+                for (int j = i - 1; j >= 0; j--) {
+                    String head = lines[j];
+                    if (head.isBlank()) continue;
+                    int at = head.length() - head.stripLeading().length();
+                    if (at < indent && FUNCTION_HEAD.matcher(head).find()) {
+                        suspending = head.contains("suspend");
+                        break;
+                    }
+                    if (at == 0 && !head.stripLeading().startsWith("@")) break;
+                }
+            }
+            if (suspending && !cancellationOk(raw, i + 1)) out.add(new Finding(path, i + 1, "RC", raw[i].strip()));
+        }
+        return out;
     }
 
     // ─── Rule Y: a test does not drop the cause of a failure ─────────────────────────────────────────────────────────────

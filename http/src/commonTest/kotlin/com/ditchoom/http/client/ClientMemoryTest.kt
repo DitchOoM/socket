@@ -298,7 +298,7 @@ class ClientMemoryTest {
             assertSteady(heldByRounds { rig -> cancelled(async { rig.http.get("$A/x", Bodies.Text) }) })
         }
 
-    /** The pool lent it a connection that is still dialling: the call has a place no link ever runs, and leaving it ends the dial. */
+    /** The pool lent it a connection that is still dialing: the call has a place no link ever runs, and leaving it ends the dial. */
     @Test
     fun aCallCancelledWhileItsHttp11ConnectionIsDialled() =
         runTest {

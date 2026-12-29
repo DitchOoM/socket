@@ -268,7 +268,7 @@ public class CallProgress internal constructor(
         when (CallWord.code(word)) {
             CallWord.FOR_APP -> CallState.Queued.ForApp
             CallWord.FOR_CONNECTION -> CallState.Queued.ForConnection
-            CallWord.CONNECTING, CallWord.CONNECTING_PLACED -> CallState.InFlight.Connecting.Dialling
+            CallWord.CONNECTING, CallWord.CONNECTING_PLACED -> CallState.InFlight.Connecting.Dialing
             CallWord.FOR_STREAM -> CallState.Queued.ForStream
             CallWord.UPLOADING -> CallState.InFlight.Uploading.Content
             CallWord.AWAITING -> CallState.InFlight.AwaitingResponse.Head

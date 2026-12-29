@@ -33,7 +33,7 @@ class CloseDuringDialTests {
     private class NeverAnswers(
         private val inner: SocketNetwork,
     ) : SocketNetwork by inner {
-        val dialling = CompletableDeferred<Unit>()
+        val dialing = CompletableDeferred<Unit>()
         val closed = CompletableDeferred<Unit>()
 
         override fun allocateClient(
@@ -43,7 +43,7 @@ class CloseDuringDialTests {
             val socket = inner.allocateClient(config, route)
             return object : TcpClientConnection by socket {
                 override suspend fun open(to: Dial) {
-                    dialling.complete(Unit)
+                    dialing.complete(Unit)
                     awaitCancellation()
                 }
 
@@ -79,7 +79,7 @@ class CloseDuringDialTests {
             val network = NeverAnswers(FakeNetwork(this))
             val session = Session(NoMachine, Limits.Default, Reconnect.Default)
             val run = async { session.runOn(network.transport()) }
-            network.dialling.await()
+            network.dialing.await()
             session.close(10.minutes, EndCode.None)
             assertSame<Failure>(End.WeFinished, run.await().last)
             assertEquals(Unit, network.closed.await())
@@ -92,7 +92,7 @@ class CloseDuringDialTests {
             val network = NeverAnswers(FakeNetwork(this))
             val session = Session(NoMachine, Limits.Default, Reconnect.Default)
             val run = async { session.runOn(network.transport()) }
-            network.dialling.await()
+            network.dialing.await()
             run.cancelAndJoin()
             network.closed.await()
             assertEquals(0L, testScheduler.currentTime, "nothing waited for a time")

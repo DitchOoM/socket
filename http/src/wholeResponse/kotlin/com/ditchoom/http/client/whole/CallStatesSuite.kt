@@ -126,7 +126,7 @@ abstract class CallStatesSuite {
         val queued: CallState get() = if (isStream) CallState.Queued.ForStream else CallState.Queued.ForConnection
 
         /** The states of a call that needs its own dial, up to the point where its request goes out. */
-        val dialled: List<String> get() = listOf("Queued.ForApp", "InFlight.Connecting.Dialling") + stream
+        val dialled: List<String> get() = listOf("Queued.ForApp", "InFlight.Connecting.Dialing") + stream
 
         /** And of one that finds the connection there. */
         val warm: List<String> get() = listOf("Queued.ForApp") + stream
@@ -412,7 +412,7 @@ abstract class CallStatesSuite {
         served({ it.withConnect(ConnectLimit.After.of(1.minutes)) }) {
             val seen = Seen()
             val call = get(seen)
-            assertSame(CallState.InFlight.Connecting.Dialling, seen.now)
+            assertSame(CallState.InFlight.Connecting.Dialing, seen.now)
             assertEquals(0, seen.call.attempts)
             assertSame(CallConnection.None, seen.call.connection)
             server.comesUp()
@@ -453,7 +453,7 @@ abstract class CallStatesSuite {
             server.head(421, 2)
             server.piece("no", isLast = true)
             server.pass()
-            assertSame(CallState.InFlight.Connecting.Dialling, seen.now)
+            assertSame(CallState.InFlight.Connecting.Dialing, seen.now)
             assertSame(TransferState.Moving, seen.call.download.state)
             assertEquals(0, ends)
             server.comesUp()
@@ -518,7 +518,7 @@ abstract class CallStatesSuite {
             val call = get(seen)
             server.pass(25.seconds)
             assertFalse(call.isCompleted, "the dial has a limit of its own")
-            assertSame(CallState.InFlight.Connecting.Dialling, seen.now)
+            assertSame(CallState.InFlight.Connecting.Dialing, seen.now)
             server.comesUp()
             server.pass(9.seconds)
             answer("ok")
@@ -603,7 +603,7 @@ abstract class CallStatesSuite {
             server.dies()
             server.pass()
             running.await().let { }
-            assertSame(CallState.InFlight.Connecting.Dialling, seen.now, "at once, with no limit run out")
+            assertSame(CallState.InFlight.Connecting.Dialing, seen.now, "at once, with no limit run out")
             server.comesUp()
             answer("ok")
             assertEquals("ok", assertIs<HttpResult.Success<String>>(waits.await()).value)

@@ -2708,6 +2708,8 @@ final value class com.ditchoom.http/Status : com.ditchoom.outcome/WireCode { // 
         final fun <get-statusClass>(): com.ditchoom.http/StatusClass // com.ditchoom.http/Status.statusClass.<get-statusClass>|<get-statusClass>(){}[0]
     final val wire // com.ditchoom.http/Status.wire|{}wire[0]
         final fun <get-wire>(): kotlin/Long // com.ditchoom.http/Status.wire.<get-wire>|<get-wire>(){}[0]
+    final val written // com.ditchoom.http/Status.written|{}written[0]
+        final fun <get-written>(): com.ditchoom.outcome/CodeBase // com.ditchoom.http/Status.written.<get-written>|<get-written>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Status.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.http/Status.hashCode|hashCode(){}[0]

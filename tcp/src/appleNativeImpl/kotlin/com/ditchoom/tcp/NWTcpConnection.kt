@@ -20,7 +20,7 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_version
 import com.ditchoom.tcp.nwhelpers.nw_helper_unsatisfied_reason
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.DialTransport
-import com.ditchoom.transport.Dialling
+import com.ditchoom.transport.Dialing
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.PeerProof
@@ -107,9 +107,9 @@ internal class NWTcpConnection internal constructor(
             // Network.framework resolves the name and races the families itself (RFC 8305): endpoints given are dialed as they are.
             // It does not say which address it is about to dial, so with a check to ask the name is resolved here.
             NameResolution.Platform ->
-                when (config.transport.dialling) {
-                    is Dialling.Checked -> raceEndpoints(config.transport.endpointsOf(to), to, identity)
-                    Dialling.Unchecked ->
+                when (config.transport.dialing) {
+                    is Dialing.Checked -> raceEndpoints(config.transport.endpointsOf(to), to, identity)
+                    Dialing.Unchecked ->
                         when (to) {
                             is Dial.HostPort ->
                                 lookedUpAsThisDeviceSays {

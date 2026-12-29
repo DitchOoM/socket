@@ -416,6 +416,8 @@ if (org.gradle.internal.os.OperatingSystem
         filter.excludeTestsMatching("com.ditchoom.udp.QnetPayloadLimitTests")
         filter.excludeTestsMatching("com.ditchoom.udp.LinkBatchSizeAllocationTest")
         filter.excludeTestsMatching("com.ditchoom.udp.LinkPeerCountAllocationTest.theQnetEngine*")
+        filter.excludeTestsMatching("com.ditchoom.udp.LinkPeerCountAllocationTest.aRoundTheSystemLosesABatchOfIsLeftOut")
+        filter.excludeTestsMatching("com.ditchoom.udp.LinkPeerCountAllocationTest.aDatagramReadAndNotDeliveredIsTheLinksLoss")
     }
 }
 

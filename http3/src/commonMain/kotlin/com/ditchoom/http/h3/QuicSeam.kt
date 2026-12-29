@@ -629,7 +629,18 @@ internal class H3Stream private constructor(
      */
     suspend fun finish() {
         when (sending) {
-            is Sending.To -> if (sendSide.compareAndSet(OPEN, LEFT)) finished(sending.stream.seam.writeEnd(writePolicy))
+            is Sending.To ->
+                if (sendSide.compareAndSet(OPEN, LEFT)) {
+                    val outcome =
+                        try {
+                            sending.stream.seam.writeEnd(writePolicy)
+                        } catch (t: Throwable) {
+                            // Cancelled as it waited: whether the FIN left is not known, so whoever gives the stream up resets it, as for a write.
+                            sendSide.compareAndSet(LEFT, OPEN).let { }
+                            throw t
+                        }
+                    finished(outcome)
+                }
             Sending.Absent -> Unit
         }
     }

@@ -15,7 +15,7 @@ import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.Dialling
+import com.ditchoom.transport.Dialing
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NetworksHere
@@ -57,7 +57,7 @@ class BrowserWebTransport(
         config: TransportConfig,
         onThrow: OnThrow,
     ): Outcome<DialedWebTransport> {
-        if (config.dialling is Dialling.Checked) return Outcome.failed(WebTransportRejected(WebTransportFailure.DialCheckNotPossible))
+        if (config.dialing is Dialing.Checked) return Outcome.failed(WebTransportRejected(WebTransportFailure.DialCheckNotPossible))
         val around = config.aroundVpnOr(AroundVpn.Never)
         when (val route = config.networks.routeAmong(Dialed.Target(url.origin.dial), around) { NetworksHere.CannotChoose }) {
             is RouteAnswer.By -> Unit

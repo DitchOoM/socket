@@ -1650,6 +1650,8 @@ public final class com/ditchoom/http/Status : com/ditchoom/outcome/WireCode {
 	public static final fun getStatusClass-impl (I)Lcom/ditchoom/http/StatusClass;
 	public fun getWire ()J
 	public static fun getWire-impl (I)J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
+	public static fun getWritten-impl (I)Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public static fun hashCode-impl (I)I
 	public fun toString ()Ljava/lang/String;

@@ -157,13 +157,13 @@ class DialCheckTests {
 
     @Test
     fun settingNoneIsHavingNoCheckAndAnyOtherCheckIsOne() {
-        assertEquals(Dialling.Unchecked, TransportConfig.Default.dialling)
+        assertEquals(Dialing.Unchecked, TransportConfig.Default.dialing)
         assertEquals(DialCheck.None, TransportConfig.Default.dialCheck)
         val checked = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
-        assertEquals(Dialling.Checked(DialCheck.PublicAddressesOnly), checked.dialling)
+        assertEquals(Dialing.Checked(DialCheck.PublicAddressesOnly), checked.dialing)
         assertEquals(DialCheck.PublicAddressesOnly, checked.dialCheck)
         assertEquals(TransportConfig.Default, checked.withDialCheck(DialCheck.None))
-        assertIs<Dialling.Checked>(TransportConfig.Default.withDialCheck { DialAnswer.Allow }.dialling)
+        assertIs<Dialing.Checked>(TransportConfig.Default.withDialCheck { DialAnswer.Allow }.dialing)
     }
 
     @Test

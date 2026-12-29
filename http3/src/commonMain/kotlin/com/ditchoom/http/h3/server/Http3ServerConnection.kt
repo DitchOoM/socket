@@ -831,7 +831,15 @@ public class Http3ServerConnection internal constructor(
                 }
                 // A response the handler streamed is ended by its return; one it answered or reset has ended itself.
                 if (responded !is Responded.Reset) {
-                    val _ = runCatching { response.close() } // a close that fails leaves the stream reset, which the peer reads
+                    try {
+                        response.close()
+                    } catch (e: CancellationException) {
+                        // The request was abandoned while its end went out: whether the FIN left is not known, so the stream is reset, as for a handler.
+                        cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+                        throw e
+                    } catch (_: Throwable) {
+                        // a close that fails leaves the stream reset, which the peer reads
+                    }
                 }
             } finally {
                 request.release()

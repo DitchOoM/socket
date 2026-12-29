@@ -289,7 +289,7 @@ sealed interface TransportFailure : Failure {
 
         /**
          * The config's [DialCheck] refused the address of [dialed], for [why], so it was not dialled: no address of the target was
-         * allowed. When some were, the connect fails with what dialling those came to. The same dial is refused again, so it is
+         * allowed. When some were, the connect fails with what dialing those came to. The same dial is refused again, so it is
          * not retried as it is; only [DialRefusal.TranslationUnknown] is this network's answer and not the check's, and another try may
          * get another one.
          */

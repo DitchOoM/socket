@@ -34,7 +34,8 @@ public class CodecHttp<out C : HttpCodec>(
     public suspend fun <T : Any> get(
         url: String,
         decoder: BodyDecoder<T>,
-    ): HttpResult<T> = client.get(url, decoder)
+        track: CallTracking = CallTracking.Default,
+    ): HttpResult<T> = client.get(url, decoder, track)
 
     override fun toString(): String = "CodecHttp($codec)"
 }

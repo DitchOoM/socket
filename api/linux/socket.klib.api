@@ -1144,22 +1144,22 @@ sealed interface com.ditchoom.transport/DialRoute { // com.ditchoom.transport/Di
     }
 }
 
-sealed interface com.ditchoom.transport/Dialling { // com.ditchoom.transport/Dialling|null[0]
-    final class Checked : com.ditchoom.transport/Dialling { // com.ditchoom.transport/Dialling.Checked|null[0]
-        constructor <init>(com.ditchoom.transport/DialCheck) // com.ditchoom.transport/Dialling.Checked.<init>|<init>(com.ditchoom.transport.DialCheck){}[0]
+sealed interface com.ditchoom.transport/Dialing { // com.ditchoom.transport/Dialing|null[0]
+    final class Checked : com.ditchoom.transport/Dialing { // com.ditchoom.transport/Dialing.Checked|null[0]
+        constructor <init>(com.ditchoom.transport/DialCheck) // com.ditchoom.transport/Dialing.Checked.<init>|<init>(com.ditchoom.transport.DialCheck){}[0]
 
-        final val check // com.ditchoom.transport/Dialling.Checked.check|{}check[0]
-            final fun <get-check>(): com.ditchoom.transport/DialCheck // com.ditchoom.transport/Dialling.Checked.check.<get-check>|<get-check>(){}[0]
+        final val check // com.ditchoom.transport/Dialing.Checked.check|{}check[0]
+            final fun <get-check>(): com.ditchoom.transport/DialCheck // com.ditchoom.transport/Dialing.Checked.check.<get-check>|<get-check>(){}[0]
 
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Dialling.Checked.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/Dialling.Checked.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/Dialling.Checked.toString|toString(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Dialing.Checked.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/Dialing.Checked.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/Dialing.Checked.toString|toString(){}[0]
     }
 
-    final object Unchecked : com.ditchoom.transport/Dialling { // com.ditchoom.transport/Dialling.Unchecked|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Dialling.Unchecked.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/Dialling.Unchecked.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/Dialling.Unchecked.toString|toString(){}[0]
+    final object Unchecked : com.ditchoom.transport/Dialing { // com.ditchoom.transport/Dialing.Unchecked|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Dialing.Unchecked.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/Dialing.Unchecked.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/Dialing.Unchecked.toString|toString(){}[0]
     }
 }
 
@@ -4146,8 +4146,8 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
         final fun <get-descriptorLimit>(): com.ditchoom.transport/DescriptorLimitPolicy // com.ditchoom.transport/TransportConfig.descriptorLimit.<get-descriptorLimit>|<get-descriptorLimit>(){}[0]
     final val dialCheck // com.ditchoom.transport/TransportConfig.dialCheck|{}dialCheck[0]
         final fun <get-dialCheck>(): com.ditchoom.transport/DialCheck // com.ditchoom.transport/TransportConfig.dialCheck.<get-dialCheck>|<get-dialCheck>(){}[0]
-    final val dialling // com.ditchoom.transport/TransportConfig.dialling|{}dialling[0]
-        final fun <get-dialling>(): com.ditchoom.transport/Dialling // com.ditchoom.transport/TransportConfig.dialling.<get-dialling>|<get-dialling>(){}[0]
+    final val dialing // com.ditchoom.transport/TransportConfig.dialing|{}dialing[0]
+        final fun <get-dialing>(): com.ditchoom.transport/Dialing // com.ditchoom.transport/TransportConfig.dialing.<get-dialing>|<get-dialing>(){}[0]
     final val disclosure // com.ditchoom.transport/TransportConfig.disclosure|{}disclosure[0]
         final fun <get-disclosure>(): com.ditchoom.sansio/Disclosure // com.ditchoom.transport/TransportConfig.disclosure.<get-disclosure>|<get-disclosure>(){}[0]
     final val endWork // com.ditchoom.transport/TransportConfig.endWork|{}endWork[0]

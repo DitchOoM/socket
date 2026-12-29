@@ -425,8 +425,16 @@ internal class FakeSend(
         return StreamWrite.Written
     }
 
+    /** When set, the FIN waits here (and [finishReached] says that it does): a test cancels a request whose end is going out. */
+    var finishGate: CompletableDeferred<Unit>? = null
+    val finishReached = CompletableDeferred<Unit>()
+
     override suspend fun writeEnd(policy: Deadline): StreamWrite {
         finishes++
+        finishGate?.let {
+            finishReached.complete(Unit)
+            it.await()
+        }
         finishRefusal?.let { return it }
         (double as? PeerSees)?.finished()
         return StreamWrite.Written

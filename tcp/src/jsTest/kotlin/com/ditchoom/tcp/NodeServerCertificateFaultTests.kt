@@ -10,6 +10,7 @@ import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.dialEnd
+import com.ditchoom.transport.isNodeJs
 import com.ditchoom.transport.tls.TlsVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -86,6 +87,7 @@ class NodeServerCertificateFaultTests {
     @Test
     fun aRealSelfSignedServerIsAnUntrustedIssuer() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
+            if (!isNodeJs) return@runTestNoTimeSkipping
             val server = startSessionTlsServer(TlsVersion.Tls13)
             try {
                 val trust = NodeTrust { arrayOf(UNRELATED_ROOT_PEM) }

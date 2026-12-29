@@ -89,7 +89,7 @@ import com.ditchoom.http.client.CallState
 import com.ditchoom.http.client.CallTracking
 import com.ditchoom.http.client.HttpClient
 import com.ditchoom.http.client.HttpRequest
-import com.ditchoom.http.client.send
+import com.ditchoom.http.client.get
 import com.ditchoom.sansio.TransferTotal
 
 fun labelOf(call: CallProgress, state: CallState): String =
@@ -118,7 +118,7 @@ suspend fun loadPhoto(http: HttpClient, photo: Url, show: (String) -> Unit): Htt
         CallTracking.Default
             .onState { call, state -> show(labelOf(call, state)) }
             .onDownload { p -> show("${p.received.inWholeBytes} bytes") }
-    return http.send(HttpRequest.of(Method.Get, photo), Bodies.Text, track)
+    return http.get(photo, Bodies.Text, track)
 }
 ```
 
@@ -127,7 +127,7 @@ suspend fun loadPhoto(http: HttpClient, photo: Url, show: (String) -> Unit): Htt
 | `Queued.ForApp` | is with your own code: a step runs, its content is encoded, or an interceptor has it (see [below](#calls-through-an-origin-and-generated-apis)) |
 | `Queued.ForConnection` | waits because every connection to that server is busy, or because the one there is has been silent and must first answer |
 | `Queued.ForStream` | has its connection and waits until the server allows one more request (HTTP/2 and HTTP/3). Every such call passes here, mostly for far less than a millisecond |
-| `InFlight.Connecting.Dialling` | waits for the name lookup, the dial and the TLS handshake. The server has nothing of it yet |
+| `InFlight.Connecting.Dialing` | waits for the name lookup, the dial and the TLS handshake. The server has nothing of it yet |
 | `InFlight.Uploading.Content` | sends its content; no answer yet. A request without content skips this |
 | `InFlight.AwaitingResponse.Head` | is sent, and the server has not answered |
 | `InFlight.Downloading.WhileUploading` | is being answered while its content still goes out |
@@ -182,7 +182,7 @@ fun statesOf(run: suspend (CallTracking) -> Unit): Flow<CallState> =
 
 ## Calls through an origin, and generated APIs
 
-The calls of `http.at(origin)` take the same `CallTracking`, as their last value before the block:
+The short calls of the client (`get`, `post`, `put`, `patch`, `delete`, `head`) take the `CallTracking` as their last value before the block, as `send` does. So do the calls of `http.at(origin)`:
 
 ```kotlin given="http: HttpClient, track: CallTracking"
 import com.ditchoom.http.RequestTarget

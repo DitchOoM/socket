@@ -110,7 +110,26 @@ public value class LossKind(
 public value class FrameKind(
     public val id: Int,
 ) {
-    override fun toString(): String = if (this == None) "FrameKind.None" else "FrameKind($id)"
+    /**
+     * `FrameKind.None`, `FrameKind(2)` for an id of this module's range, and for a protocol's own `FrameKind(WS:2)`: the two letters that
+     * its prefix spells (`0x5753` is `WS`) and the number below them, so that a log line names the protocol. A prefix that is no two letters
+     * or digits prints as `FrameKind(0x1234:2)`.
+     */
+    override fun toString(): String =
+        when {
+            this == None -> "FrameKind.None"
+            id ushr 16 == 0 -> "FrameKind($id)"
+            else -> "FrameKind(${prefixText(id ushr 16)}:${id and 0xFFFF})"
+        }
+
+    private fun prefixText(prefix: Int): String {
+        val high = prefix ushr 8
+        val low = prefix and 0xFF
+        val letters = high.isLetterOrDigitCode() && low.isLetterOrDigitCode()
+        return if (letters) "${high.toChar()}${low.toChar()}" else "0x${prefix.toString(16)}"
+    }
+
+    private fun Int.isLetterOrDigitCode(): Boolean = this in '0'.code..'9'.code || this in 'A'.code..'Z'.code || this in 'a'.code..'z'.code
 
     public companion object {
         /** Not at a frame: a failure of the link itself. */

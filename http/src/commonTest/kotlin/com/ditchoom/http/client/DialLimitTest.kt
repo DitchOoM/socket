@@ -50,7 +50,7 @@ class DialLimitTest {
             advanceTimeBy((after - 1).seconds)
             runCurrent()
             assertFalse(call.isCompleted)
-            assertSame(CallState.InFlight.Connecting.Dialling, calls.single().state)
+            assertSame(CallState.InFlight.Connecting.Dialing, calls.single().state)
             advanceTimeBy(1.seconds)
             runCurrent()
             assertTrue(call.isCompleted, "after $after s")

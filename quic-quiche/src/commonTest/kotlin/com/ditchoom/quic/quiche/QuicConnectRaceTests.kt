@@ -259,7 +259,7 @@ class QuicConnectRaceTests {
             assertEquals(
                 listOf("peer.example", "peer.example", "peer.example"),
                 engine.identities,
-                "a candidate list is many endpoints and ONE identity; dialling a literal as the server " +
+                "a candidate list is many endpoints and ONE identity; dialing a literal as the server " +
                     "name would put it into SNI and fail verification against every certificate the peer has",
             )
             assertNothingLeaked(engine, connection)

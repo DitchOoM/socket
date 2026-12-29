@@ -46,8 +46,8 @@ public sealed interface CallState {
         /** A connection for it is being made. That counts as in flight, although the server has nothing of the request yet. */
         public sealed interface Connecting : InFlight {
             /** The name is looked up, the server dialled and the TLS handshake done: one step to the client. The dial may be another call's too. */
-            public object Dialling : Connecting {
-                override fun toString(): String = "InFlight.Connecting.Dialling"
+            public object Dialing : Connecting {
+                override fun toString(): String = "InFlight.Connecting.Dialing"
             }
         }
 

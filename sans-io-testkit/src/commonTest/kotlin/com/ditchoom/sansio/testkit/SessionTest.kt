@@ -565,7 +565,7 @@ class SessionTest {
 
     private val hinted = everySecond.withHintPace(1.seconds).withOfflineEvery(30.seconds)
 
-    private fun failIfDialling() {
+    private fun failIfDialing() {
         if (transport.pending()) transport.dial.fail(lost)
     }
 
@@ -592,7 +592,7 @@ class SessionTest {
         repeat(10) {
             transport.redial.dialNow()
             clock.advance(100_000_000)
-            failIfDialling()
+            failIfDialing()
         }
         assertEquals(null, run.result, "ten hints passed a budget of two")
         assertTrue(transport.dials.size <= 3, "a second's pace, a second of hints: ${transport.dials.size} dials")
@@ -607,7 +607,7 @@ class SessionTest {
         transport.dial.fail(lost)
         repeat(600) {
             clock.advance(SECOND)
-            failIfDialling()
+            failIfDialing()
         }
         assertEquals(null, run.result, "ten minutes offline did not end the session")
         assertTrue(transport.dials.size in 18..22, "one dial per 30 s offline, not per plan: ${transport.dials.size}")
@@ -655,7 +655,7 @@ class SessionTest {
         repeat(50) { i ->
             if (i % 2 == 0) transport.redial.dialNow() else transport.redial.offline()
             clock.advance(100_000_000)
-            failIfDialling()
+            failIfDialing()
         }
         assertTrue(transport.dials.size <= 7, "at most one hinted dial a second: ${transport.dials.size}")
     }
@@ -699,7 +699,7 @@ class SessionTest {
     }
 
     @Test
-    fun aCloseWhileWaitingEndsAtTheRetryTimeWithoutDialling() {
+    fun aCloseWhileWaitingEndsAtTheRetryTimeWithoutDialing() {
         val session = session()
         val run = Running(session, transport)
         transport.dial.fail(lost)

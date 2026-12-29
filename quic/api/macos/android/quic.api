@@ -1284,6 +1284,8 @@ public final class com/ditchoom/quic/QuicAppErrorCode : com/ditchoom/io/StreamCo
 	public final fun getValue ()J
 	public fun getWire ()J
 	public static fun getWire-impl (J)J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
+	public static fun getWritten-impl (J)Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
 	public fun toString ()Ljava/lang/String;
@@ -2202,6 +2204,7 @@ public final class com/ditchoom/quic/QuicErrorCode : com/ditchoom/outcome/WireCo
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

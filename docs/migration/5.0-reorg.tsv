@@ -2517,3 +2517,7 @@ report	com.ditchoom.sansio.InternalSansIoApi	com.ditchoom.sansio.EngineApi (alph
 type	com.ditchoom.socket.quic.QuicRefusal.Platform.RadioNotPinnable	com.ditchoom.transport.TransportFailure.Connect.NoAllowedNetwork with NetworkRefusal.CannotChoose (alpha19)
 type	com.ditchoom.socket.quic.StandbyLink.KeepCellularReady	com.ditchoom.network.StandbyLink.KeepReady
 report	MigrationPolicy.Pinned	TransportConfig.withNetworks(AllowedNetworks.only(InterfaceKind.Cellular)) (alpha19); a VPN that is up is not gone around without withAroundVpn(AroundVpn.Allowed)
+type	com.ditchoom.transport.Dialling	com.ditchoom.transport.Dialing (alpha19: American spelling, as Dialed)
+member	com.ditchoom.transport.TransportConfig.dialling	com.ditchoom.transport.TransportConfig.dialing (alpha19)
+type	com.ditchoom.http.client.CallState.InFlight.Connecting.Dialling	com.ditchoom.http.client.CallState.InFlight.Connecting.Dialing (alpha19)
+member	com.ditchoom.http.client.HttpRequest.withVersions	(alpha19: for engines only, @InternalHttpApi; an app sets HttpSettings.withVersions on its client)

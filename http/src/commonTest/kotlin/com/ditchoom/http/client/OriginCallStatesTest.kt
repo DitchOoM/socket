@@ -125,7 +125,7 @@ class OriginCallStatesTest {
     private fun TestScope.up(rig: ClientRig): MachineHarness = rig.link(PLAIN).also { runCurrent() }
 
     private val asked =
-        listOf("Queued.ForApp", "InFlight.Connecting.Dialling", "InFlight.AwaitingResponse.Head", "InFlight.Downloading.Content")
+        listOf("Queued.ForApp", "InFlight.Connecting.Dialing", "InFlight.AwaitingResponse.Head", "InFlight.Downloading.Content")
 
     @Test
     fun anInterceptorThatPassesTheCallOnChangesNothing() =

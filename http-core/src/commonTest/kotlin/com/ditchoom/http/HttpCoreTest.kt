@@ -220,7 +220,7 @@ class HttpCoreTest {
         val refused = IllegalArgumentException("not JSON")
         assertEquals("NotAsIs: $refused", text(Undecodable.WrongFormat(refused, Evidence.None)))
         assertEquals("NotAsIs: ${End.WeFinished}", text(End.WeFinished))
-        assertEquals("Not Found(0x194)", Status.NotFound.describe())
+        assertEquals("Not Found(404)", Status.NotFound.describe())
     }
 
     /** An error body is lent to the block that handles the failure, like any evidence; a copy outlives it. */

@@ -25,6 +25,7 @@ import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -62,6 +63,13 @@ public interface RequestBody : SendStream {
      * not declared: with a known size this is [Unsupported], and the content is still to be ended with [closeWrite].
      */
     public suspend fun closeWrite(trailers: Fields): Outcome<Unit>
+
+    /**
+     * Ends the call because the source of the content failed for [why] (a file that cannot be read, a stream that broke): the call's result is
+     * `NoResponse(why)`, not a [LengthMismatch] for the bytes that were not written, and nothing is thrown. Whatever was written is cut off.
+     * Use it where the block would otherwise return early.
+     */
+    public fun fail(why: Failure): Nothing
 }
 
 /** The way a streamed request's bytes take: what its writer lends, given to whichever connection carries the attempt. */
@@ -207,6 +215,12 @@ internal class Outflow(
         return pipe.closeWrite().fold({ trailersTaken.await() }, { Outcome.failed(it) })
     }
 
+    // Said here and not only by the throw: a block that catches everything swallows that, and would go on as if its content were whole.
+    private val givenUp = AtomicReference<Wrote>(Wrote.NotYet)
+
+    /** [how] the writer's block went, or that it called [RequestBody.fail], whatever it did afterwards. */
+    fun wrote(how: Wrote): Wrote = givenUp.load().let { if (it is Wrote.Failed) it else how }
+
     /** What the writer's block is given. */
     val body: RequestBody =
         object : RequestBody {
@@ -217,6 +231,12 @@ internal class Outflow(
             override suspend fun closeWrite(): Outcome<Unit> = pipe.closeWrite()
 
             override suspend fun closeWrite(trailers: Fields): Outcome<Unit> = this@Outflow.closeWrite(trailers)
+
+            override fun fail(why: Failure): Nothing {
+                givenUp.store(Wrote.Failed(why))
+                aborted()
+                throw ContentFailed(why)
+            }
         }
 
     private companion object {
@@ -234,6 +254,18 @@ internal sealed interface Wrote {
     class Threw(
         val error: Throwable,
     ) : Wrote
+
+    /** It called [RequestBody.fail]: the source of the content failed for [why]. */
+    class Failed(
+        val why: Failure,
+    ) : Wrote
+}
+
+/** What [RequestBody.fail] throws inside the writer's block: caught by the [Writer], never seen by the app. */
+internal class ContentFailed(
+    private val why: Failure,
+) : Throwable() {
+    override fun toString(): String = "ContentFailed($why)"
 }
 
 /** The coroutine that runs a streamed request's [write] beside the call, in the caller's own context. It never outlives the call: [end]. */
@@ -251,16 +283,18 @@ internal class Writer(
                 outflow.awaitAsked()
                 outflow.body.write()
                 how.store(Wrote.All)
-                outflow.pipe.closeWrite().let { }
+                if (wrote == Wrote.All) outflow.pipe.closeWrite().let { }
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
+            } catch (_: ContentFailed) {
+                // [RequestBody.fail] said why, and cut the attempt off.
             } catch (e: Throwable) {
                 how.store(Wrote.Threw(e))
                 outflow.aborted()
             }
         }
 
-    val wrote: Wrote get() = how.load()
+    val wrote: Wrote get() = outflow.wrote(how.load())
 
     /** The call is over: the writer is cancelled where it still writes, and gone when this returns, unless its code refuses to stop. Nothing it lent is with the connection then. */
     suspend fun end() {

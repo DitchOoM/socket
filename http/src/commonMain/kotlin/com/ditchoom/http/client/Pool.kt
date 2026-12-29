@@ -227,7 +227,7 @@ internal class Pool(
     private val transport: Transport,
     private val makings: Makings,
     /** A connection is about to be dialled, and one has ended: what holds the origin's [Site]. */
-    private val dialling: () -> Unit = {},
+    private val dialing: () -> Unit = {},
     private val emptied: () -> Unit = {},
 ) {
     private val settings = makings.settings
@@ -317,7 +317,7 @@ internal class Pool(
         link: Transport,
         holds: Droppable = HoldsNothing,
     ) {
-        dialling()
+        dialing()
         conn.pump.began(
             scope.startOwed(holds, pumpOf(settings.dispatcher), Begins.Always, work = { conn.session.runOn(link).let { } }) {
                 linkEnded(conn)
@@ -484,7 +484,7 @@ internal class Pool(
     /**
      * On the lane, an exchange on [conn] under [lease] ended: idle again when [reusable], else retired. [keepAlive] is
      * the server's `Keep-Alive: timeout` in nanoseconds, or [NO_KEEP_ALIVE]. Resumes [caller] last, so a call it makes
-     * next finds the connection idle instead of dialling another.
+     * next finds the connection idle instead of dialing another.
      */
     fun giveBack(
         conn: Conn,

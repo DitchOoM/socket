@@ -102,6 +102,7 @@ public final class com/ditchoom/http/h3/H3Code$ClosedCriticalStream : com/ditcho
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -117,6 +118,7 @@ public final class com/ditchoom/http/h3/H3Code$ConnectError : com/ditchoom/http/
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -127,12 +129,14 @@ public final class com/ditchoom/http/h3/H3Code$DatagramError : com/ditchoom/http
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h3/H3Code$DefaultImpls {
 	public static fun getKind (Lcom/ditchoom/http/h3/H3Code;)Lcom/ditchoom/outcome/FailureKind;
+	public static fun getWritten (Lcom/ditchoom/http/h3/H3Code;)Lcom/ditchoom/outcome/CodeBase;
 }
 
 public final class com/ditchoom/http/h3/H3Code$ExcessiveLoad : com/ditchoom/http/h3/H3Code {
@@ -141,6 +145,7 @@ public final class com/ditchoom/http/h3/H3Code$ExcessiveLoad : com/ditchoom/http
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -151,6 +156,7 @@ public final class com/ditchoom/http/h3/H3Code$FrameError : com/ditchoom/http/h3
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -161,6 +167,7 @@ public final class com/ditchoom/http/h3/H3Code$FrameUnexpected : com/ditchoom/ht
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -171,6 +178,7 @@ public final class com/ditchoom/http/h3/H3Code$GeneralProtocolError : com/ditcho
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -181,6 +189,7 @@ public final class com/ditchoom/http/h3/H3Code$IdError : com/ditchoom/http/h3/H3
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -191,6 +200,7 @@ public final class com/ditchoom/http/h3/H3Code$InternalError : com/ditchoom/http
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -201,6 +211,7 @@ public final class com/ditchoom/http/h3/H3Code$MessageError : com/ditchoom/http/
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -211,6 +222,7 @@ public final class com/ditchoom/http/h3/H3Code$MissingSettings : com/ditchoom/ht
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -221,6 +233,7 @@ public final class com/ditchoom/http/h3/H3Code$NoError : com/ditchoom/http/h3/H3
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -231,6 +244,7 @@ public final class com/ditchoom/http/h3/H3Code$QpackDecoderStreamError : com/dit
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -241,6 +255,7 @@ public final class com/ditchoom/http/h3/H3Code$QpackDecompressionFailed : com/di
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -251,6 +266,7 @@ public final class com/ditchoom/http/h3/H3Code$QpackEncoderStreamError : com/dit
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -261,6 +277,7 @@ public final class com/ditchoom/http/h3/H3Code$RequestCancelled : com/ditchoom/h
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -271,6 +288,7 @@ public final class com/ditchoom/http/h3/H3Code$RequestIncomplete : com/ditchoom/
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -281,6 +299,7 @@ public final class com/ditchoom/http/h3/H3Code$RequestRejected : com/ditchoom/ht
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -291,6 +310,7 @@ public final class com/ditchoom/http/h3/H3Code$SettingsError : com/ditchoom/http
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -301,6 +321,7 @@ public final class com/ditchoom/http/h3/H3Code$StreamCreationError : com/ditchoo
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -311,6 +332,7 @@ public final class com/ditchoom/http/h3/H3Code$Unknown : com/ditchoom/http/h3/H3
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -321,6 +343,7 @@ public final class com/ditchoom/http/h3/H3Code$VersionFallback : com/ditchoom/ht
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
