@@ -9,20 +9,6 @@ import com.ditchoom.quic.quiche.core.edge.nullTerminated
 import com.ditchoom.quic.quiche.core.edge.refuse
 
 /**
- * Write the supplied CA PEM blocks to a single temp bundle file and return its path.
- *
- * quiche/BoringSSL only loads verification anchors from a file path, so the in-memory PEM
- * must land on disk; the caller deletes it once `load_verify_locations` has read it. The
- * byte encoding happens inside `java.io` at this file boundary — no `ByteArray` in our code.
- */
-private fun writeCaBundleToTempFile(pems: List<String>): String {
-    val file = java.io.File.createTempFile("ditchoom-quic-ca", ".pem")
-    file.deleteOnExit()
-    file.writeText(pems.joinToString("\n"))
-    return file.absolutePath
-}
-
-/**
  * The CA trust anchors a peer is checked against: the caller's pinned PEM bundle if it gave one, else, when the peer is verified,
  * the roots of the system's trust, where that is a list of them ([systemTrust]). A quiche config starts
  * with no anchors and loads them only from a file, so the bundle goes through a temporary file.
@@ -44,15 +30,17 @@ internal actual fun loadTrustAnchors(
                 }
         }
     if (caPems.isNotEmpty()) {
-        val caBundlePath = writeCaBundleToTempFile(caPems)
+        val bundle = java.io.File.createTempFile("ditchoom-quic-ca", ".pem")
         try {
-            nullTerminated(caBundlePath, bufferFactory).use { caBuf ->
+            bundle.writeText(caPems.joinToString("\n"))
+            nullTerminated(bundle.absolutePath, bufferFactory).use { caBuf ->
                 val rc = api.configLoadVerifyLocationsFromFile(config, caBuf.nativeMemoryAccess!!.nativeAddress.toLong())
                 if (rc != 0 && quicOptions.trustedCaCertificatesPem.isNotEmpty()) refuse(QuicRefusal.Option.Trust.NoCertificate)
                 check(rc == 0) { "Failed to load trusted CA certificates: $rc" }
             }
         } finally {
-            runCatching { java.io.File(caBundlePath).delete() }
+            // The JVM keeps every path registered with deleteOnExit until it exits, even one already deleted.
+            if (!bundle.delete()) bundle.deleteOnExit()
         }
     }
 }

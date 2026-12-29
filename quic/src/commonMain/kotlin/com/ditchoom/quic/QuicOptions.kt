@@ -689,9 +689,9 @@ class QuicOptions
                     copy(trust = ClientTrust.Anchors(trust.pem.managedCopy()), trustedCaCertificatesPem = pemCertificates(trust.pem))
             }
 
-        /** This value with [serverCertificateHashes]. */
+        /** This value with a snapshot of [serverCertificateHashes]. A later change of the list cannot change a connect's trust. */
         fun withServerCertificateHashes(serverCertificateHashes: List<CertificateHash>): QuicOptions =
-            copy(serverCertificateHashes = serverCertificateHashes)
+            copy(serverCertificateHashes = buildList { addAll(serverCertificateHashes) })
 
         /** This value with [certificateHashVerification]. */
         fun withCertificateHashVerification(certificateHashVerification: CertificateHashVerification): QuicOptions =
@@ -722,9 +722,9 @@ class QuicOptions
         /** This value with [standbyLink]. */
         fun withStandbyLink(standbyLink: StandbyLink): QuicOptions = copy(standbyLink = standbyLink)
 
-        /** This value with [serverCertVerifiers]. */
+        /** This value with a snapshot of [serverCertVerifiers], in the order given. */
         fun withServerCertVerifiers(serverCertVerifiers: List<ServerCertVerifier>): QuicOptions =
-            copy(serverCertVerifiers = serverCertVerifiers)
+            copy(serverCertVerifiers = buildList { addAll(serverCertVerifiers) })
 
         /** This value with [appleTrustSource]. */
         fun withAppleTrustSource(appleTrustSource: AppleTrustSource): QuicOptions = copy(appleTrustSource = appleTrustSource)

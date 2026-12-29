@@ -2,12 +2,17 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.NegativeByteCountException
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.trust.ServerCertVerdict
+import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.CertificateHash
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -18,6 +23,24 @@ import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 class QuicOptionsTests {
+    @Test
+    fun serverChecksBelongToTheOptionsEvenWhenTheCallerReusesItsLists() {
+        val pin = CertificateHash.sha256("01234567890123456789012345678901".toReadBuffer()).getOrElse { error("$it") }
+        val verifier = ServerCertVerifier { ServerCertVerdict.Rejected("test policy") }
+        val pins = mutableListOf<CertificateHash>()
+        val verifiers = mutableListOf<ServerCertVerifier>()
+        val before = QuicOptions.Default.withServerCertificateHashes(pins).withServerCertVerifiers(verifiers)
+        pins.add(pin)
+        verifiers.add(verifier)
+        val after = QuicOptions.Default.withServerCertificateHashes(pins).withServerCertVerifiers(verifiers)
+        assertEquals(emptyList(), before.serverCertificateHashes)
+        assertEquals(emptyList(), before.serverCertVerifiers)
+        pins.clear()
+        verifiers.clear()
+        assertEquals(listOf(pin), after.serverCertificateHashes)
+        assertEquals(listOf(verifier), after.serverCertVerifiers)
+    }
+
     @Test
     fun validOptions_constructsSuccessfully() {
         val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
