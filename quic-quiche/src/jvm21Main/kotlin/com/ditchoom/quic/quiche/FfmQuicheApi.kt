@@ -574,6 +574,12 @@ internal class FfmQuicheApi private constructor(
         return out.get(JAVA_LONG, 16) + out.get(JAVA_LONG, 32) // lost + retrans, offsets as in connStats
     }
 
+    override fun connAckedBytes(conn: QuicheConn): Long {
+        val out = outParams.get().connStats
+        HotCalls.hConnStats.invokeExact(conn.handle, out.address())
+        return out.get(JAVA_LONG, 56) // acked_bytes, offset as in connStats
+    }
+
     /**
      * `quiche_conn_peer_transport_params` returns false until the handshake has processed the peer's
      * parameters — [PeerTransportParams.NotYetNegotiated], a timing state that resolves on its own.
@@ -937,6 +943,91 @@ internal class FfmQuicheApi private constructor(
         ) as Int
 
     // --- Path migration ---
+    override fun configOfferMultipath(
+        config: QuicheConfig,
+        largest: MultipathId,
+    ): Int = MultipathCalls.hConfigOfferMultipath.invokeExact(config.handle, largest.value) as Int
+
+    override fun connMaxPathId(conn: QuicheConn): PathIdLimit = PathIdLimit(MultipathCalls.hConnMaxPathId.invokeExact(conn.handle) as Long)
+
+    override fun connRaiseMaxPathId(
+        conn: QuicheConn,
+        largest: MultipathId,
+    ): Int = MultipathCalls.hConnRaiseMaxPathId.invokeExact(conn.handle, largest.value) as Int
+
+    override fun connScidsLeftOnPath(
+        conn: QuicheConn,
+        path: MultipathId,
+    ): Long = MultipathCalls.hConnScidsLeftOnPath.invokeExact(conn.handle, path.value) as Long
+
+    override fun connNewScidOnPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        scidAddr: Long,
+        scidLen: Int,
+        resetTokenAddr: Long,
+    ): QuicheNumber =
+        QuicheNumber(
+            MultipathCalls.hConnNewScidOnPath.invokeExact(conn.handle, path.value, scidAddr, scidLen.toLong(), resetTokenAddr) as Long,
+        )
+
+    override fun connOpenPath(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+        initialRttNanos: Long,
+    ): PathOpening =
+        PathOpening(MultipathCalls.hConnOpenPath.invokeExact(conn.handle, localAddr, localLen, peerAddr, peerLen, initialRttNanos) as Long)
+
+    override fun connCarryOnPath(
+        conn: QuicheConn,
+        order: CarryOrder,
+    ): Int = MultipathCalls.hConnCarryOnPath.invokeExact(conn.handle, order.raw) as Int
+
+    override fun connMovePath(
+        conn: QuicheConn,
+        path: MultipathId,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): QuicheNumber =
+        QuicheNumber(MultipathCalls.hConnMovePath.invokeExact(conn.handle, path.value, localAddr, localLen, peerAddr, peerLen) as Long)
+
+    override fun connAbandonPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        errorCode: Long,
+    ): Int = MultipathCalls.hConnAbandonPath.invokeExact(conn.handle, path.value, errorCode) as Int
+
+    override fun connSetPathWish(
+        conn: QuicheConn,
+        path: MultipathId,
+        wish: PathWish,
+    ): Int = MultipathCalls.hConnSetPathWish.invokeExact(conn.handle, path.value, wish == PathWish.Backup) as Int
+
+    override fun connSetStreamPlace(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        place: StreamPlace,
+    ): Int = MultipathCalls.hConnSetStreamPlace.invokeExact(conn.handle, streamId.id, place.kind, place.path.value) as Int
+
+    override fun connHoldPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        writes: PathWrites,
+    ): Int = MultipathCalls.hConnHoldPath.invokeExact(conn.handle, path.value, writes == PathWrites.Held) as Int
+
+    override fun connAnswerWhereAsked(conn: QuicheConn): Int = MultipathCalls.hConnAnswerWhereAsked.invokeExact(conn.handle) as Int
+
+    override fun connPaths(
+        conn: QuicheConn,
+        out: Long,
+        maxPaths: Int,
+    ): Int = (MultipathCalls.hConnPaths.invokeExact(conn.handle, out, maxPaths.toLong()) as Long).toInt()
+
     override fun connProbePath(
         conn: QuicheConn,
         localAddr: Long,

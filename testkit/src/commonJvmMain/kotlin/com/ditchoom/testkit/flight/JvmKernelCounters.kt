@@ -33,14 +33,47 @@ internal sealed interface CounterSource {
     data object Proc : CounterSource
 
     /**
-     * macOS: `netstat -s -p udp` and `-p ip`, run by one shell started once. A process the JVM starts holds a copy of
-     * every JDK socket descriptor until it runs its program, so a JDK socket closed meanwhile keeps its port: with a
+     * `netstat -s`, once a protocol, run by one [shell] started once: a read starts no process of the JVM's own. A process the JVM
+     * starts can hold a JDK socket, which then keeps its port after the JVM closed it, for as long as each host's source below says.
+     */
+    sealed interface ByShell : CounterSource {
+        /** The command that starts the shell: it reads a protocol name a line and prints its counters, then a line of [END] and netstat's exit status. */
+        val shell: List<String>
+        val protocols: List<String>
+
+        fun parse(printed: String): Map<String, Long>
+    }
+
+    /**
+     * macOS: `-p udp` and `-p ip`. A new process holds a copy of every JDK socket descriptor until it runs its program: with a
      * netstat started per read, 307 of 3000 rebinds of a just-closed port were refused; with none, 0.
      */
-    data object PosixNetstat : CounterSource
+    data object PosixNetstat : ByShell {
+        override val shell = listOf("/bin/sh", "-c", "while read p; do $NETSTAT -s -p \"\$p\" 2>&1; echo \"$END \$?\"; done")
+        override val protocols = listOf("udp", "ip")
 
-    /** Windows: `netstat -s -p UDP` and `-p UDPv6`, run per read; the JDK makes every Windows socket uninheritable. */
-    data object WindowsNetstat : CounterSource
+        override fun parse(printed: String) = netstatCounters(printed)
+    }
+
+    /**
+     * Windows: `-p UDP` and `-p UDPv6`. The JDK makes a socket and only then marks it uninheritable, in two calls: a process that another
+     * thread starts between them holds that socket until it ends. Beside a loop that opens and closes sockets about 1 netstat in 50 took one,
+     * and its port was refused for the 15 to 25 ms that netstat ran; with none started, 0 of 3 million rebinds were refused. The loop ends with its input (`set /p` fails).
+     */
+    data object WindowsNetstat : ByShell {
+        override val shell =
+            listOf(
+                "cmd.exe",
+                "/d",
+                "/q",
+                "/v:on",
+                "/c",
+                "for /l %i in (1,0,2) do ((set /p p=|| exit)& $WINDOWS_NETSTAT -s -p !p! 2>&1& echo $END !errorlevel!)",
+            )
+        override val protocols = listOf("UDP", "UDPv6")
+
+        override fun parse(printed: String) = windowsNetstatCounters(printed)
+    }
 
     class None(
         val looked: List<String>,
@@ -69,13 +102,12 @@ private val source = counterSource(System.getProperty("os.name"), { File(it).can
 private fun readHere(): KernelCounters =
     when (source) {
         is CounterSource.Proc -> linuxCounters()
-        is CounterSource.PosixNetstat ->
+        is CounterSource.ByShell ->
             when (val running = shell.load()) {
-                is Shell.Running -> netstatRead(POSIX_PROTOCOLS, ::netstatCounters, running::run)
+                is Shell.Running -> netstatRead(source, running)
                 is Shell.Refused -> KernelCounters.Unread(running.why)
                 is Shell.NotStarted -> KernelCounters.Unread(Unreadable.ToolFailed.ShellEnded(NETSTAT))
             }
-        is CounterSource.WindowsNetstat -> netstatRead(WINDOWS_PROTOCOLS, ::windowsNetstatCounters) { spawned(WINDOWS_NETSTAT, it) }
         is CounterSource.None -> KernelCounters.Unread(Unreadable.NoSource(source.looked))
     }
 
@@ -90,16 +122,15 @@ private fun linuxCounters(): KernelCounters =
         KernelCounters.Unread(Unreadable.FileFailed("/proc/net", failed))
     }
 
-/** Each of [protocols] printed by [run], each printout read by [parse]. */
+/** Each of [from]'s protocols printed by [shell], each printout read as [from] prints it. */
 private fun netstatRead(
-    protocols: List<String>,
-    parse: (String) -> Map<String, Long>,
-    run: (String) -> Netstat,
+    from: CounterSource.ByShell,
+    shell: Shell.Running,
 ): KernelCounters {
     val values = LinkedHashMap<String, Long>()
-    for (protocol in protocols) {
-        when (val printed = run(protocol)) {
-            is Netstat.Printed -> values += parse(printed.text)
+    for (protocol in from.protocols) {
+        when (val printed = shell.run(protocol)) {
+            is Netstat.Printed -> values += from.parse(printed.text)
             is Netstat.Failed -> return KernelCounters.Unread(printed.why)
         }
     }
@@ -116,29 +147,7 @@ private sealed interface Netstat {
     ) : Netstat
 }
 
-/** [tool] `-s -p` [protocol] in a process of its own. */
-private fun spawned(
-    tool: String,
-    protocol: String,
-): Netstat {
-    val command = "$tool -s -p $protocol"
-    return try {
-        val process = ProcessBuilder(tool, "-s", "-p", protocol).redirectErrorStream(true).start()
-        val text = process.inputStream.bufferedReader().readText()
-        when {
-            !process.waitFor(READ_BOUND_SECONDS, TimeUnit.SECONDS) -> {
-                process.destroyForcibly()
-                Netstat.Failed(Unreadable.ToolFailed.RanPast(command, READ_BOUND_SECONDS))
-            }
-            process.exitValue() != 0 -> Netstat.Failed(Unreadable.ToolFailed.Exited(command, process.exitValue(), text))
-            else -> Netstat.Printed(text)
-        }
-    } catch (failed: java.io.IOException) {
-        Netstat.Failed(Unreadable.ToolFailed.Threw(command, failed))
-    }
-}
-
-/** The shell that runs every macOS read: started once, on the thread of the first test to ask. */
+/** The shell that runs every netstat ([CounterSource.ByShell.shell]): started once, on the thread of the first test to ask. */
 private sealed interface Shell {
     data object NotStarted : Shell
 
@@ -146,7 +155,6 @@ private sealed interface Shell {
         val why: Unreadable.ToolFailed,
     ) : Shell
 
-    /** Reads a protocol name a line and prints its counters, then a line of [END] and netstat's exit status. */
     class Running(
         val process: Process,
     ) : Shell {
@@ -155,7 +163,7 @@ private sealed interface Shell {
 
         /** Reader thread only. */
         fun run(protocol: String): Netstat {
-            val command = "$NETSTAT -s -p $protocol"
+            val command = "netstat -s -p $protocol"
             return try {
                 input.write(protocol)
                 input.newLine()
@@ -180,15 +188,14 @@ private sealed interface Shell {
 
 private val shell = AtomicReference<Shell>(Shell.NotStarted)
 
-/** Starts the macOS shell here, once: the asking thread is between tests, closing no socket while the shell starts. */
+/** Starts the shell here, once: the asking thread is between tests, closing no socket while the shell starts. */
 private fun startShell() {
-    if (source !is CounterSource.PosixNetstat || shell.load() !is Shell.NotStarted) return
+    if (source !is CounterSource.ByShell || shell.load() !is Shell.NotStarted) return
     val started =
         try {
-            val script = "while read p; do $NETSTAT -s -p \"\$p\" 2>&1; echo \"$END \$?\"; done"
-            Shell.Running(ProcessBuilder("/bin/sh", "-c", script).redirectErrorStream(true).start())
+            Shell.Running(ProcessBuilder(source.shell).redirectErrorStream(true).start())
         } catch (failed: java.io.IOException) {
-            Shell.Refused(Unreadable.ToolFailed.Threw("/bin/sh running $NETSTAT", failed))
+            Shell.Refused(Unreadable.ToolFailed.Threw(source.shell.joinToString(" "), failed))
         }
     if (!shell.compareAndSet(Shell.NotStarted, started) && started is Shell.Running) started.process.destroy()
 }
@@ -214,10 +221,8 @@ private const val SNMP = "/proc/net/snmp"
 private const val SNMP6 = "/proc/net/snmp6"
 private const val SOFTNET = "/proc/net/softnet_stat"
 private const val NETSTAT = "/usr/sbin/netstat"
-private val POSIX_PROTOCOLS = listOf("udp", "ip")
 
 /** Windows' own, in System32, which every Windows `PATH` holds. */
 private const val WINDOWS_NETSTAT = "netstat"
-private val WINDOWS_PROTOCOLS = listOf("UDP", "UDPv6")
 private const val END = "core-flight-counters-end"
 private const val READ_BOUND_SECONDS = 5L

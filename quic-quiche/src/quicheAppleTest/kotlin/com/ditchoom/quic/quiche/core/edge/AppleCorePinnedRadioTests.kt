@@ -2,9 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AllowedNetworks
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
+import com.ditchoom.address.InterfaceKind
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
@@ -12,9 +15,6 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PinnedRadioUnavailable
-import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.conn.MoveAsk
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -24,8 +24,10 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.MoveRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.InterfaceKind
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.udp.NwRequiredInterface
 import com.ditchoom.udp.UdpConnectException
 import com.ditchoom.udp.UdpSocket
@@ -47,8 +49,6 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
  * cellular, so each case finds out first and says so when it cannot run.
  */
 class AppleCorePinnedRadioTests {
-    private val pinnedOptions = { radio: NetworkKind.Radio -> coreTestOptions.withMigration(MigrationPolicy.Pinned(radio)) }
-
     @Test
     fun eachRadioRequiresItsOwnInterfaceType() =
         recordedBlocking {
@@ -57,7 +57,7 @@ class AppleCorePinnedRadioTests {
             for ((radio, required) in listOf(NetworkKind.Wifi to InterfaceKind.Wifi, NetworkKind.Cellular to InterfaceKind.Cellular)) {
                 val taken = assertIs<RadioAnswer.Attached>(source.open(radio).answer(1.seconds))
                 assertEquals(NetworkId.KindOnly(radio), taken.pin.id)
-                assertEquals(NetworkBinding.Kind(required), taken.pin.binding)
+                assertEquals(NetworkPin.Kind(required), taken.pin.pin)
             }
         }
 
@@ -69,12 +69,17 @@ class AppleCorePinnedRadioTests {
                 return@recordedBlocking
             }
             val failure =
-                assertFailsWith<PinnedRadioUnavailableException> {
-                    connectCore(realClock, 443, host = DOC_PEER, options = pinnedOptions(NetworkKind.Cellular), loops = realClock.loops)
+                assertFailsWith<TransportException> {
+                    connectCore(
+                        realClock,
+                        443,
+                        host = DOC_PEER,
+                        options = coreTestOptions,
+                        networks = AllowedNetworks.only(InterfaceKind.Cellular),
+                        loops = realClock.loops,
+                    )
                 }
-            assertEquals(NetworkKind.Cellular, failure.radio)
-            // NoPath is the answer of the pin's own check, before anything is sent: not a connect that ran out its deadline.
-            assertIs<PinnedRadioUnavailable.NoPath>(failure.reason)
+            assertEquals(NetworkRefusal.NoneIsHere, assertIs<TransportFailure.Connect.NoAllowedNetwork>(failure.failure).why)
         }
 
     @Test
@@ -92,14 +97,15 @@ class AppleCorePinnedRadioTests {
                         realClock,
                         server.port,
                         host = wifiAddress,
-                        options = pinnedOptions(NetworkKind.Wifi),
+                        options = coreTestOptions,
+                        networks = AllowedNetworks.only(InterfaceKind.Wifi),
                         loops = realClock.loops,
                     )
                 try {
                     val carried = client.parts.carried.read()
                     assertEquals(
-                        NetworkBinding.Kind(InterfaceKind.Wifi),
-                        assertIs<SocketPin.Network>(carried.pin).binding,
+                        NetworkPin.Kind(InterfaceKind.Wifi),
+                        assertIs<SocketPin.Network>(carried.pin).pin,
                     )
                     val payload = Random(5).nextBytes(16 * 1024)
                     assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
@@ -115,7 +121,14 @@ class AppleCorePinnedRadioTests {
     private suspend fun addressOn(kind: NwRequiredInterface): String? {
         val probe =
             try {
-                UdpSocket.connect(Dial.HostPort(Host(DOC_PEER), Port(9)), BindTo.Ephemeral, 1500.bytes, BufferFactory.deterministic(), kind)
+                UdpSocket.connect(
+                    Dial.HostPort(Host(DOC_PEER), Port(9)),
+                    BindTo.Ephemeral,
+                    1500.bytes,
+                    BufferFactory.deterministic(),
+                    kind,
+                    AroundVpn.Allowed,
+                )
             } catch (e: UdpConnectException) {
                 return null
             }

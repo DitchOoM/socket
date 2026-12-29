@@ -4,8 +4,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
@@ -80,7 +80,7 @@ abstract class TlsRecordsModel {
     }
 
     protected fun plain(text: String): BaseJvmBuffer {
-        val buffer = BufferFactory.Default.allocate(text.length.bytes)
+        val buffer = BufferFactory.managed().allocate(text.length.bytes)
         buffer.writeBytes(text.encodeToByteArray())
         buffer.resetForRead()
         return buffer.unwrapFully() as BaseJvmBuffer
@@ -98,7 +98,7 @@ class TlsRecordsOrderedModel : TlsRecordsModel() {
             { _, _ -> 0 },
             { buffer, _ -> rawWrite(buffer) },
             Clocks.System.monotonic,
-            BufferFactory.Default,
+            BufferFactory.managed(),
             warmPlaintexts(),
             RECORD_ROOM,
             answerWithin = Duration.INFINITE,
@@ -124,7 +124,7 @@ class TlsRecordsOrderedModel : TlsRecordsModel() {
  * its send.
  */
 private fun warmPlaintexts(): ReadBufferSource {
-    val source = plaintextsOf(BufferFactory.Default)
+    val source = plaintextsOf(BufferFactory.managed())
     List(WRITERS) { source.takeRaw(SequencingEngine.PACKET.bytes) }.forEach(source::giveBackRaw)
     return source
 }
@@ -147,7 +147,7 @@ class UnorderedModel : TlsRecordsModel() {
     override suspend fun sayGoodbye() = closeNotify()
 
     private suspend fun sealAndSend(plainText: BaseJvmBuffer) {
-        val out = BufferFactory.Default.allocate(SequencingEngine.PACKET.bytes).unwrapFully() as BaseJvmBuffer
+        val out = BufferFactory.managed().allocate(SequencingEngine.PACKET.bytes).unwrapFully() as BaseJvmBuffer
         engine.wrap(plainText.byteBuffer, out.byteBuffer)
         out.resetForRead()
         rawWrite(out)

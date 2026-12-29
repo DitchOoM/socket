@@ -19,7 +19,7 @@ connectTcp(Dial("169.254.169.254", 80), config) { }.fold(
 - **Every address is asked about, IP literals included**, on every attempt of every connect made with the config: TCP, QUIC and
   `connectUdp`. A name that resolves to something else a moment later is judged again, by its new address.
 - **Only allowed addresses are dialled.** `Connect.NotAllowed` is the answer when every address was refused; when some were allowed, it is
-  what dialling those came to. An observer sees each refused address as an attempt either way.
+  what dialing those came to. An observer sees each refused address as an attempt either way.
 - **A check that throws refuses.**
 - **A check belongs to the config.** An HTTP client keeps its connections to itself, so one never uses a connection another config dialled.
   If your app follows a redirect to another origin with a client of its own, build that client with the checked config too.

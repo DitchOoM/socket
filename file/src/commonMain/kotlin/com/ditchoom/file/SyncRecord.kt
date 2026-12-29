@@ -37,7 +37,7 @@ internal class SyncRecord {
     ): Outcome<Durability> =
         answer.fold({ answer.atLeast(asked) }, { why ->
             if (why === FileFailure.Closed) return@fold Outcome.failed(why)
-            state.compareAndSet(State.Sound, State.Broken(FileFailure.SyncFailed(why)))
+            state.compareAndSet(State.Sound, State.Broken(FileFailure.SyncFailed(why))).let { }
             soFar().fold({ answer }, { Outcome.failed(it) })
         })
 }

@@ -324,6 +324,7 @@ sealed interface Tracing {
  * [com.ditchoom.transport.TransportConfig] alone: the memory, how long a stream's read and write wait, the time a connect has, the network
  * monitor.
  */
+@OptIn(ExperimentalMultipathApi::class)
 class QuicOptions
     private constructor(
         /** The protocols this endpoint offers, set by the connect or bind from its [Alpn]. */
@@ -379,8 +380,7 @@ class QuicOptions
          *
          * One decision replacing the `disableActiveMigration` + `autoMigrateOnNetworkChange` pair, whose
          * fourth combination (advertise `disable_active_migration` *and* react to network changes) was a
-         * contradiction the constructor resolved silently. See [MigrationPolicy]; [MigrationPolicy.Pinned]
-         * also opens the path on one radio instead of the OS default network.
+         * contradiction the constructor resolved silently. See [MigrationPolicy].
          */
         val migration: MigrationPolicy,
         /**
@@ -524,11 +524,13 @@ class QuicOptions
         /**
          * **Client-side, under [MigrationPolicy.Automatic]**: whether a second link is kept attached, or asked for
          * once the path's answers are late, for the connection to move onto. Defaults to [StandbyLink.OnDemand]; [QuicConnection.changeStandbyLink] changes it while
-         * the connection runs. A connect asking for [StandbyLink.KeepCellularReady] is refused with
+         * the connection runs. A connect asking for [StandbyLink.KeepReady] is refused with
          * [QuicRefusal.Platform.StandbyLinkNotHeld] where no standby link can be held (every platform but Android with a socket that
          * can be pinned) and under every [MigrationPolicy] but [MigrationPolicy.Automatic]. Ignored for the server role.
          */
         val standbyLink: StandbyLink,
+        /** Whether the connection offers its peer several paths at once (RFC 10069): [QuicMultipath.Off] by default. */
+        @ExperimentalMultipathApi val multipath: QuicMultipath,
         /**
          * **Client-side**: verifiers consulted in order with the server's whole certificate chain after the
          * handshake and before the connection is handed to the caller; the first rejection fails the connect.
@@ -600,6 +602,7 @@ class QuicOptions
             trace: Tracing = this.trace,
             resumption: QuicResumption = this.resumption,
             standbyLink: StandbyLink = this.standbyLink,
+            multipath: QuicMultipath = this.multipath,
             serverCertVerifiers: List<ServerCertVerifier> = this.serverCertVerifiers,
             appleTrustSource: AppleTrustSource = this.appleTrustSource,
             handshakePacing: HandshakePacing = this.handshakePacing,
@@ -635,6 +638,7 @@ class QuicOptions
                 trace = trace,
                 resumption = resumption,
                 standbyLink = standbyLink,
+                multipath = multipath,
                 serverCertVerifiers = serverCertVerifiers,
                 appleTrustSource = appleTrustSource,
                 handshakePacing = handshakePacing,
@@ -742,6 +746,10 @@ class QuicOptions
         /** This value with [standbyLink]. */
         fun withStandbyLink(standbyLink: StandbyLink): QuicOptions = copy(standbyLink = standbyLink)
 
+        /** This value with [multipath]. */
+        @ExperimentalMultipathApi
+        fun withMultipath(multipath: QuicMultipath): QuicOptions = copy(multipath = multipath)
+
         /** This value with a snapshot of [serverCertVerifiers], in the order given. */
         fun withServerCertVerifiers(serverCertVerifiers: List<ServerCertVerifier>): QuicOptions =
             copy(serverCertVerifiers = buildList { addAll(serverCertVerifiers) })
@@ -792,6 +800,7 @@ class QuicOptions
                 trace == other.trace &&
                 resumption == other.resumption &&
                 standbyLink == other.standbyLink &&
+                multipath == other.multipath &&
                 serverCertVerifiers == other.serverCertVerifiers &&
                 appleTrustSource == other.appleTrustSource &&
                 handshakePacing == other.handshakePacing &&
@@ -828,6 +837,7 @@ class QuicOptions
             h = 31 * h + trace.hashCode()
             h = 31 * h + resumption.hashCode()
             h = 31 * h + standbyLink.hashCode()
+            h = 31 * h + multipath.hashCode()
             h = 31 * h + serverCertVerifiers.hashCode()
             h = 31 * h + appleTrustSource.hashCode()
             h = 31 * h + handshakePacing.hashCode()
@@ -865,6 +875,7 @@ class QuicOptions
                 "trace=$trace, " +
                 "resumption=$resumption, " +
                 "standbyLink=$standbyLink, " +
+                "multipath=$multipath, " +
                 "serverCertVerifiers=$serverCertVerifiers, " +
                 "appleTrustSource=$appleTrustSource, " +
                 "handshakePacing=$handshakePacing, " +
@@ -903,6 +914,7 @@ class QuicOptions
                     trace = Tracing.Off,
                     resumption = QuicResumption.None,
                     standbyLink = StandbyLink.OnDemand,
+                    multipath = QuicMultipath.Off,
                     serverCertVerifiers = emptyList(),
                     appleTrustSource = AppleTrustSource.SystemTrustStore,
                     handshakePacing = HandshakePacing.Adaptive(),

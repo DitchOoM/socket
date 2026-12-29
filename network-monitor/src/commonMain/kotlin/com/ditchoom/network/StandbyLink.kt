@@ -11,7 +11,7 @@ package com.ditchoom.network
  * seconds, but a migration then has nowhere to go: the default route still points at the dead Wi-Fi
  * link, and cellular is not attached.
  *
- * | Platform | [KeepCellularReady] | [OnDemand], [OnDemandNotRoaming] |
+ * | Platform | [KeepReady] | [OnDemand], [OnDemandNotRoaming] |
  * |---|---|---|
  * | Android, either socket stack | holds a `ConnectivityManager.requestNetwork` for cellular + `INTERNET` while any such connection is open | the same request, or one for Wi-Fi beside a cellular default, only while an answer is late, the path is silent or that network carries |
  * | iPhone, iPad | refused as not held: a move's second connection can be pinned to the cellular interface, but nothing keeps that link attached | a second connection that requires cellular, or Wi-Fi beside a cellular default, only once an answer is late or the path is silent; [OnDemandNotRoaming] never asks cellular there |
@@ -21,10 +21,10 @@ package com.ditchoom.network
  * While the platform's default network is a VPN, or one it cannot name, no other network is claimed and none is moved onto,
  * whichever case is asked for: what the connection sends stays in the tunnel. A kept link is held again once the VPN ends.
  *
- * [KeepCellularReady] is also refused where the platform refused the request (a missing permission), and for a connection that never moves
+ * [KeepReady] is also refused where the platform refused the request (a missing permission), and for a connection that never moves
  * on its own. QUIC answers it with `QuicRefusal.Platform.StandbyLinkNotHeld`.
  *
- * Where the protocol lets a live connection change it (QUIC's `QuicConnection.changeStandbyLink`), it can be [KeepCellularReady] during a
+ * Where the protocol lets a live connection change it (QUIC's `QuicConnection.changeStandbyLink`), it can be [KeepReady] during a
  * call and [OnDemand] after it. [OnDemand] can turn mobile data on in the background too; [DefaultLinkOnly] never does.
  */
 sealed interface StandbyLink {
@@ -60,7 +60,7 @@ sealed interface StandbyLink {
      * `com.ditchoom:network-monitor`'s manifest already declares. If an app strips it, the platform refuses the
      * request, and a later connect or change asking for this is refused as not held.
      */
-    data object KeepCellularReady : StandbyLink
+    data object KeepReady : StandbyLink
 
     /**
      * Keep nothing attached while the path answers. Once an answer to the connection's data is late (three probe
@@ -77,7 +77,7 @@ sealed interface StandbyLink {
      *
      * Traffic can so move to mobile data, also while roaming abroad, unless the user forbids it (mobile or roaming data
      * switched off, Data Saver, Low Data Mode) or the app sets [OnDemandNotRoaming] or [DefaultLinkOnly]. The way back is that of
-     * [KeepCellularReady].
+     * [KeepReady].
      */
     data object OnDemand : StandbyLink
 

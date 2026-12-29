@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.retained
 
+import com.ditchoom.buffer.pool.BufferPool
 import java.io.File
 import java.lang.management.ManagementFactory
 import javax.management.ObjectName
@@ -13,6 +14,8 @@ internal object RetainedMeter {
     data class Reading(
         val heapBytes: Long,
         val nativeBytes: Long,
+        /** What the process's buffer pool kept for the next connection, given back before [nativeBytes] was read: no connection's. */
+        val poolIdleBytes: Long,
         val rssKb: Long,
         val descriptors: Long,
         val nativeCommittedKb: Long,
@@ -52,9 +55,16 @@ internal object RetainedMeter {
         System.gc()
         Thread.sleep(250)
         val heap = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
+        // The pool's slabs are 1 MiB each and up to 16 MiB of them stay idle, as many as the busiest moment so far asked for. That is the
+        // process's, not a connection's: four more between two readings read as 1,414 B for each of 3,000 connections. A slab with a run that a
+        // connection holds is not given back, so what connections keep stays in the reading.
+        val withIdlePool = oursNow()
+        BufferPool.io.trim()
+        val nativeBytes = oursNow()
         return Reading(
             heapBytes = heap,
-            nativeBytes = MallocInUse.ours(diagnostic("vmNativeMemory", "summary", "scale=b")),
+            nativeBytes = nativeBytes,
+            poolIdleBytes = withIdlePool - nativeBytes,
             rssKb = rssKb(pid),
             descriptors = os.openFileDescriptorCount,
             nativeCommittedKb = nativeCommittedKb(),
@@ -64,12 +74,18 @@ internal object RetainedMeter {
         )
     }
 
+    private fun oursNow(): Long = MallocInUse.ours(diagnostic("vmNativeMemory", "summary", "scale=b"))
+
     /**
      * What stays: five readings, and of them the one with the least native memory. A reading takes the JVM's own C memory off by the JVM's
      * account, which holds no rounding of the allocator: while the compiler works, that rounding is 0.3 to 20 MB on top of what is ours. It comes
      * and goes; what is ours and kept is in every reading. One reading alone is a moment, so nobody outside gets one.
      */
-    fun settledLeast(pid: Long = ProcessHandle.current().pid()): Reading = List(5) { settled(pid) }.minBy { it.nativeBytes }
+    fun settledLeast(pid: Long = ProcessHandle.current().pid()): Reading {
+        val readings = List(5) { settled(pid) }
+        // Only the first one finds what the pool had kept: it gives it back.
+        return readings.minBy { it.nativeBytes }.copy(poolIdleBytes = readings.first().poolIdleBytes)
+    }
 
     fun rssKb(pid: Long): Long =
         try {

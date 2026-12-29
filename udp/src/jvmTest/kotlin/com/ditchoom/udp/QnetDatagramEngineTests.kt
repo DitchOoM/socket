@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.InterfaceKind
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
@@ -11,9 +12,9 @@ import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.ReceiveBatching
 import com.ditchoom.io.datagram.SendBatching
-import com.ditchoom.transport.InterfaceKind
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
 import kotlin.test.Test
@@ -114,20 +115,23 @@ internal class QnetEarlyRefusalTests : EarlyRefusalContract() {
     override val engine = nativeEngine()
 }
 
-/** Which bindings qnet opens a socket on: the default route and an Android network handle; an interface or a kind it cannot pin to. */
+/** Which bindings qnet opens a socket on: the default route, and what names a network to this runtime. */
 internal class QnetPinBindingTests {
     @Test
-    fun theDefaultRouteAndAHandleArePinnableAndOnlyAHandleNamesANetwork() {
+    fun theDefaultRouteIsNoNetwork() {
         assertTrue(pinnableByQnet(NetworkBinding.DefaultRoute))
         assertEquals(0L, networkHandleOf(NetworkBinding.DefaultRoute))
-        assertTrue(pinnableByQnet(NetworkBinding.Handle(HANDLE)))
-        assertEquals(HANDLE, networkHandleOf(NetworkBinding.Handle(HANDLE)))
     }
 
+    /** A handle read as an index, or an index as a handle, would name another network. */
     @Test
-    fun anInterfaceAndAKindAreNotPinnable() {
-        assertEquals(false, pinnableByQnet(NetworkBinding.Interface(1)))
-        assertEquals(false, pinnableByQnet(NetworkBinding.Kind(InterfaceKind.Wifi)))
+    fun aHandleNamesANetworkOnAndroidAloneAndAnInterfaceOnADesktopAlone() {
+        val handle = onNetwork(NetworkPin.Handle(HANDLE))
+        val card = onNetwork(NetworkPin.Interface(7))
+        val kind = onNetwork(NetworkPin.Kind(InterfaceKind.Wifi))
+        assertEquals(listOf(true, false, false), listOf(handle, card, kind).map { pinnableByQnet(it, NetworksAre.Handles) })
+        assertEquals(listOf(false, true, false), listOf(handle, card, kind).map { pinnableByQnet(it, NetworksAre.Interfaces) })
+        assertEquals(listOf(HANDLE, 7L), listOf(handle, card).map { networkHandleOf(it) })
     }
 
     private companion object {

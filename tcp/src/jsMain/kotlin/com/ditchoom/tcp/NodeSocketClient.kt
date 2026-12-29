@@ -28,6 +28,8 @@ import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.ScopedSends
@@ -42,6 +44,7 @@ import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.nodeModule
+import com.ditchoom.transport.notPut
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.Tls
@@ -611,10 +614,11 @@ internal data object NodeDialled : ClaimedSocket
 
 internal class NodeTcpConnection internal constructor(
     config: TcpConfig,
+    private val binding: NetworkBinding,
     private val trust: NodeTrust,
 ) : NodeSocket(config),
     TcpClientConnection {
-    constructor(config: TcpConfig = TcpConfig.Default) : this(config, NodeTrust.Process)
+    constructor(config: TcpConfig, binding: NetworkBinding) : this(config, binding, NodeTrust.Process)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
     internal var handshake: Tls = Tls.None
@@ -623,6 +627,8 @@ internal class NodeTcpConnection internal constructor(
     override val tls: Tls get() = handshake
 
     override suspend fun open(to: Dial) {
+        // `net.connect` has no option for a network: `localAddress` picks an address, not the way out.
+        if (binding is NetworkBinding.To) throw notPut(Dialed.Target(to), NetworkRefusal.CannotChoose)
         claim.dialing(::letGoOfSocket) {
             val won = asThisDeviceSays { dialled(to) }
             // With no wait in between: a socket the dial won is the connection's, or closed here.

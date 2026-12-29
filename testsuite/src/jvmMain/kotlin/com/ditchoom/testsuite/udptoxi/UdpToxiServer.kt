@@ -38,6 +38,7 @@ import com.ditchoom.transport.asWriteException
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -418,7 +419,13 @@ private class Relay private constructor(
         channel: AnyPeerDatagramChannel,
     ) {
         for (out in mailbox) {
-            runCatching { channel.send(out.peer, out.payload) }
+            try {
+                channel.send(out.peer, out.payload)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // A datagram that cannot go is lost, as on the wire.
+            }
         }
     }
 

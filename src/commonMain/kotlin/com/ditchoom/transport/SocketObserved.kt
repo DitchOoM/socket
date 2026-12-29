@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.ByteCount
@@ -100,6 +101,25 @@ class PhaseEnded internal constructor(
         get() = if (phase is ConnectPhase.Attempt && phase.result is AttemptResult.Lost) Level.Warning else Level.Info
 
     override fun write(out: FactWriter) = out.put("phase", phase)
+}
+
+/**
+ * [host] was looked up as the system does it, on a network the system chose, though the connect may use only [networks]: no platform's lookup is
+ * put on a network yet. Whoever runs that network's resolver sees the name. A dial of an address looks nothing up.
+ */
+@Value
+class LookedUpOffChoice internal constructor(
+    val host: String,
+    val networks: AllowedNetworks,
+    override val at: Where,
+) : Fact(),
+    SocketObserved {
+    override val level: Level get() = Level.Warning
+
+    override fun write(out: FactWriter) {
+        out.put("host", Shown(host))
+        out.put("networks", Shown(networks.toString()))
+    }
 }
 
 /** The connect completed after [timing], carrying [tls]. */

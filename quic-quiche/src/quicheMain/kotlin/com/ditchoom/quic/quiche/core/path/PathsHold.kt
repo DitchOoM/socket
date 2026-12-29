@@ -103,6 +103,9 @@ internal enum class Need {
      * left again at the next late answer.
      */
     Prompt,
+
+    /** [Optional], and only opened: the path is there before it is needed, and the connection stays where it is ([Ready]). */
+    Ahead,
 }
 
 /**
@@ -161,6 +164,9 @@ internal fun MoveWanted.elsewhere(home: MoveWanted): Elsewhere {
     return if (there) Elsewhere.No else Elsewhere.Yes
 }
 
+/** Whether a move waits for what only the peer can send, and is final without it. */
+internal enum class Waits { No, ForThePeer }
+
 /** Whether a want that cannot be asked now is kept until it can. */
 private enum class Unasked { Kept, LetPass }
 
@@ -171,7 +177,7 @@ private enum class Unasked { Kept, LetPass }
 private fun MoveWanted.unasked(): Unasked =
     when (need) {
         Need.Required -> Unasked.Kept
-        Need.Optional, Need.Prompt ->
+        Need.Optional, Need.Prompt, Need.Ahead ->
             when (asked) {
                 WantCause.Reopen -> Unasked.Kept
                 WantCause.Route -> Unasked.LetPass
@@ -247,7 +253,7 @@ internal class MoveHold(
         }
         if (facts.spareIds() > 0L) return moveNow(now, wanted)
         when (wanted.need) {
-            Need.Optional, Need.Prompt ->
+            Need.Optional, Need.Prompt, Need.Ahead ->
                 return when (wanted.unasked()) {
                     Unasked.Kept -> Want.Waiting.also { held = HeldMove.Kept(wanted) }
                     Unasked.LetPass -> Want.Skipped
@@ -331,7 +337,7 @@ internal class MoveHold(
             Opening.Asked -> Want.Moving
             Opening.AfterLanding ->
                 when (wanted.need) {
-                    Need.Optional, Need.Prompt ->
+                    Need.Optional, Need.Prompt, Need.Ahead ->
                         when (wanted.unasked()) {
                             Unasked.Kept -> Want.Waiting.also { held = HeldMove.Kept(wanted) }
                             Unasked.LetPass -> Want.Skipped
@@ -399,6 +405,13 @@ internal class MoveHold(
             Want.Moving, Want.Waiting, Want.Unconfirmed, Want.Skipped -> PathStep.Steady
         }
     }
+
+    /** Nobody listened for a while: a move that waits for an id of the peer's waits its whole time again, and the peer is to be asked. */
+    fun unattended(): Waits =
+        when (val h = held) {
+            is HeldMove.Waiting -> Waits.ForThePeer.also { held = HeldMove.Waiting(h.wanted, ears.darkAt()) }
+            is HeldMove.None, is HeldMove.Unconfirmed, is HeldMove.Kept -> Waits.No
+        }
 
     /** Offers the time a waiting move turns final; nothing when none waits, nor for a confirmation, which a datagram brings. */
     fun offerWake(sink: WakeSink) =

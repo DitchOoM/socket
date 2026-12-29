@@ -108,7 +108,7 @@ public class Recorder<K : Kept> private constructor(
      * library's. A recorder with none keeps parts until its budget is spent.
      */
     public fun runsOn(worker: RecorderWorker) {
-        this.worker.compareAndSet(RecorderWorker.None, worker)
+        this.worker.compareAndSet(RecorderWorker.None, worker).let { }
     }
 
     /**

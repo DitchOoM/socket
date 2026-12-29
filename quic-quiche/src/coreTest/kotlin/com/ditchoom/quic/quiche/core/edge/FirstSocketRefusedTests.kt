@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -10,9 +12,6 @@ import com.ditchoom.io.datagram.BatchCall
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.PlatformDomain
-import com.ditchoom.network.NetworkKind
-import com.ditchoom.quic.PinnedRadioUnavailable
-import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
@@ -42,7 +41,10 @@ import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.DeviceNetwork
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.DatagramEngine
@@ -170,7 +172,7 @@ open class FirstSocketRefusedTests {
             }
         }
 
-    /** The device is asked once, only where the peer had no way, and not where the radio asked for is what is missing: another network of the device is not one this connect may use. */
+    /** The device is asked once, only where the peer had no way, and not where no allowed network is here: another network of the device is not one this connect may use. */
     @Test
     fun aDialWithoutAWayAsksTheDeviceForItsNetwork() =
         recordedBlocking<Unit> {
@@ -181,9 +183,9 @@ open class FirstSocketRefusedTests {
             }
             val reset = QuicConnect.Failed(QuicConnectionEnd.Network.Unexplained)
             assertEquals(DeviceNetwork.Unsaid, assertIs<QuicConnect.Failed>(reset.asThisDeviceSays { error("asked") }).network)
-            val radioOff = PinnedRadioUnavailableException(NetworkKind.Wifi, PinnedRadioUnavailable.NotAttached(1.seconds))
-            val pinned = answered { throw radioOff }.asThisDeviceSays { DeviceNetwork.Some }
-            assertEquals(DeviceNetwork.None, assertIs<QuicConnect.Failed>(pinned).network)
+            val none = TransportFailure.Connect.NoAllowedNetwork(Dialed.Target(Dial("192.0.2.1", 443)), NetworkRefusal.NoneIsHere)
+            val refused = answered { throw TransportException(none) }.asThisDeviceSays { error("asked") }
+            assertEquals(none, assertIs<QuicConnect.NoAllowedNetwork>(refused).failure)
         }
 
     /** What else a first socket needs of the platform or of the application's memory, and a loop that stopped under the connect. */
@@ -202,7 +204,15 @@ open class FirstSocketRefusedTests {
 
     private suspend fun dialled(refusal: DatagramRefusal.OpenRefusal): QuicConnectionEnd =
         endOf {
-            openClientLink(refusing(refusal), ANY, SocketPeer.Connected(PEER), SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default)
+            openClientLink(
+                refusing(refusal),
+                ANY,
+                SocketPeer.Connected(PEER),
+                SocketBuffers.Default,
+                UdpBatching.Newest,
+                FirstPin.Default,
+                EVERY_ROUTE,
+            )
             throw AssertionError("$refusal opened a socket")
         }
 

@@ -101,4 +101,27 @@ class FailureToStringTests {
         assertEquals("Text(${"x".repeat(PeerReason.MAX_CHARS)}..., originalLength=${PeerReason.MAX_CHARS + 5})", reason.toString())
         assertEquals("None", PeerReason.of("").toString())
     }
+
+    private object CloseCode : WireCode {
+        override val wire: Long = 1007
+        override val name: String = "InvalidPayload"
+        override val written: CodeBase get() = CodeBase.Decimal
+    }
+
+    @Test
+    fun aCodeIsWrittenInTheBaseItsProtocolWritesIt() {
+        assertEquals("CANCEL(0x8)", Cancel.describe())
+        assertEquals("InvalidPayload(1007)", CloseCode.describe())
+        assertEquals("NONE", EndCode.None.describe())
+    }
+
+    @Test
+    fun aFrameKindOfAProtocolNamesItsPrefix() {
+        assertEquals("FrameKind.None", FrameKind.None.toString())
+        assertEquals("FrameKind(2)", FrameKind(2).toString())
+        // 0x5753 is "WS": the line says which protocol, where the number alone sent a reader to the source.
+        assertEquals("FrameKind(WS:2)", FrameKind(0x5753_0002).toString())
+        assertEquals("FrameKind(0x1234:7)", FrameKind(0x1234_0007).toString())
+        assertEquals("FrameKind(0x1:7)", FrameKind(0x0001_0007).toString())
+    }
 }

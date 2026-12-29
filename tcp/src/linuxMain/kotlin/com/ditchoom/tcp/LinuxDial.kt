@@ -6,10 +6,15 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.PutOn
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.notPut
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocPointerTo
@@ -27,6 +32,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import platform.posix.AF_UNSPEC
+import platform.posix.ENODEV
+import platform.posix.EPERM
 import platform.posix.SOCK_CLOEXEC
 import platform.posix.SOCK_STREAM
 import platform.posix.errno
@@ -73,19 +80,52 @@ internal inline fun <T> withAddressRecord(
 internal fun dialSocket(
     family: Int,
     options: TcpOptions,
-    dialing: WhileDialing,
+    binding: NetworkBinding,
+    dialing: WhileDialing.To,
 ): Int {
     val fd = socket(family, SOCK_STREAM or SOCK_CLOEXEC, 0)
     if (fd < 0) throw mapErrnoToException(errno, "socket", dialing)
     try {
         setNonBlocking(fd)
         applySocketOptions(fd, options)
+        putOn(fd, binding, dialing.dialed)
         return fd
     } catch (e: Throwable) {
         closeSocket(fd)
         throw e
     }
 }
+
+/** [fd] on the network of [binding] before it connects to [dialed], or a throw: it is never left on another. */
+private fun putOn(
+    fd: Int,
+    binding: NetworkBinding,
+    dialed: Dialed,
+) {
+    val pin =
+        when (binding) {
+            NetworkBinding.DefaultRoute -> return
+            is NetworkBinding.To -> binding.pin
+        }
+    val put =
+        when (pin) {
+            is NetworkPin.Interface -> putOnInterface(fd, pin.index)
+            is NetworkPin.Handle, is NetworkPin.Kind -> PutOn.Refused(NetworkRefusal.CannotChoose)
+        }
+    if (put is PutOn.Refused) throw notPut(dialed, put.why)
+}
+
+/** `SO_BINDTOIFINDEX`, which asks for no privilege since Linux 5.7 while the socket is on no interface; an older kernel refuses it (EPERM). */
+internal fun putOnInterface(
+    fd: Int,
+    index: Int,
+): PutOn =
+    when (ditchoom_put_on_interface(fd, index)) {
+        0 -> PutOn.TheNetwork
+        -EPERM -> PutOn.Refused(NetworkRefusal.NotPermitted)
+        -ENODEV -> PutOn.Refused(NetworkRefusal.NoneIsHere)
+        else -> PutOn.Refused(NetworkRefusal.CannotChoose)
+    }
 
 /** Nothing listens at the port: the kernel connected the socket to itself (see [connectedToItself]). That is a refusal. */
 internal fun refuseItself(

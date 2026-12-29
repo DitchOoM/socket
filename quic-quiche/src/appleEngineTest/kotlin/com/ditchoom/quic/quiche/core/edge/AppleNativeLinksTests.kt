@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.nativeLinks
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.DarwinDatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
@@ -32,12 +33,18 @@ class AppleNativeLinksTests {
     fun anAnyPeerSocketIsWatchedByDescriptorAndAConnectedOneCallsBack() {
         val links = assertIs<NativeLinks>(nativeLinks(assertIs<NetStack.Native>(testNetStack)))
         assertIs<DarwinDatagramEngine>(links.engine)
-        val server = assertIs<Opened.Link>(links.engine.open(specOf(loopback, SocketPeer.Unconnected, buffers, links.clients)))
+        val server =
+            assertIs<Opened.Link>(
+                links.engine.open(specOf(loopback, SocketPeer.Unconnected, buffers, links.clients, NetworkBinding.DefaultRoute)),
+            )
         try {
             assertTrue(assertIs<LinkWaits.Readiness>(server.link.waits).fd >= 0)
             assertEquals(SocketProbe.Open, links.probe(server.link))
             val peer = PeerKey.v4(server.local.port, 0x7F000001L)
-            val client = assertIs<Opened.Link>(links.engine.open(specOf(loopback, SocketPeer.Connected(peer), buffers, links.clients)))
+            val client =
+                assertIs<Opened.Link>(
+                    links.engine.open(specOf(loopback, SocketPeer.Connected(peer), buffers, links.clients, NetworkBinding.DefaultRoute)),
+                )
             try {
                 assertIs<LinkWaits.Callbacks>(client.link.waits)
                 assertEquals(SocketProbe.Open, links.probe(client.link))

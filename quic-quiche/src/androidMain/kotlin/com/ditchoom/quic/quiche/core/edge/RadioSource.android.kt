@@ -5,10 +5,10 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.RadioNetworkRequest
 import com.ditchoom.network.RadioNetworkState
-import com.ditchoom.quic.PinnedRadioUnavailable
+import com.ditchoom.network.RadioRequestRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.quic.quiche.unavailableOf
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.NetworkRefusal
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -73,22 +73,29 @@ private suspend fun answerOf(
             },
         ).first()
     return when (answer) {
-        is Answer.TimedOut -> RadioAnswer.Unavailable(PinnedRadioUnavailable.NotAttached(bound))
+        is Answer.TimedOut -> RadioAnswer.Unavailable(NetworkRefusal.NoneIsHere)
         is Answer.Of ->
             when (val now = answer.state) {
                 is RadioNetworkState.Attached ->
                     RadioAnswer.Attached(
                         SocketPin.Network(
                             NetworkId.Link(radio, now.network.networkHandle),
-                            NetworkBinding.Handle(now.network.networkHandle),
+                            NetworkPin.Handle(now.network.networkHandle),
                         ),
                         statesOf(state, now.network),
                     )
-                is RadioNetworkState.Refused -> RadioAnswer.Unavailable(unavailableOf(now.reason))
-                is RadioNetworkState.Closed -> RadioAnswer.Unavailable(PinnedRadioUnavailable.NotAttached(bound))
+                is RadioNetworkState.Refused -> RadioAnswer.Unavailable(refusalOf(now.reason))
+                is RadioNetworkState.Closed -> RadioAnswer.Unavailable(NetworkRefusal.NoneIsHere)
             }
     }
 }
+
+/** What the platform's refusal of a radio's request is to the dial. */
+internal fun refusalOf(reason: RadioRequestRefusal): NetworkRefusal =
+    when (reason) {
+        is RadioRequestRefusal.MissingPermission, is RadioRequestRefusal.TooManyRequests -> NetworkRefusal.NotPermitted
+        is RadioRequestRefusal.NoApplicationContext -> NetworkRefusal.CannotChoose
+    }
 
 /** Whether [state] still has [attached]: any other state, another network included, has lost it. */
 private fun statesOf(

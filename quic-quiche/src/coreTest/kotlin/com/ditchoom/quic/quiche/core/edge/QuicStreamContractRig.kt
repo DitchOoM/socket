@@ -85,7 +85,7 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
 internal class QuicStreamContractRig(
     /** What both ends' connections take their buffers from. */
     private val memory: () -> BufferFactory = ::leakedMemory,
-    private val dialling: () -> TransportConfig = { TransportConfig.Default.leaked() },
+    private val dialing: () -> TransportConfig = { TransportConfig.Default.leaked() },
 ) {
     private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -163,7 +163,7 @@ internal class QuicStreamContractRig(
         clientOptions: QuicOptions,
     ): QuicConnection {
         val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(port))), "localhost")
-        val transport = dialling()
+        val transport = dialing()
         val connect = connectQuicOnCore(peer, clientOptions, transport, WAIT)
         val client = (connect as? QuicConnect.Connected)?.value ?: error("the client did not connect: $connect")
         told(client, transport)
@@ -338,7 +338,7 @@ internal class QuicStreamContractRig(
                             flight.await()
                         },
                     )
-                val transport = dialling()
+                val transport = dialing()
                 val connect = connectQuicOnCore(peer, resumed, transport, WAIT)
                 ((connect as? QuicConnect.Connected)?.value ?: error("the resumed client did not connect: $connect")).also {
                     told(it, transport)

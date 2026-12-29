@@ -21,7 +21,7 @@ import kotlin.time.Duration.Companion.seconds
  * later one.
  */
 class StandbyChangeTests {
-    /** A connection under OnDemand holds nothing until asked; KeepCellularReady then takes the hold, once. */
+    /** A connection under OnDemand holds nothing until asked; KeepReady then takes the hold, once. */
     @Test
     fun onDemandToKeepMidConnectionTakesTheHold() =
         standbyRun(options = STANDBY_OPTIONS.withStandbyLink(StandbyLink.OnDemand)) { run ->
@@ -29,7 +29,7 @@ class StandbyChangeTests {
             assertEquals(0, run.standby.holds, "an OnDemand connection took a hold")
             assertIs<StandbyLinkChange.Asked>(
                 run.pair.client.connection
-                    .changeStandbyLink(StandbyLink.KeepCellularReady),
+                    .changeStandbyLink(StandbyLink.KeepReady),
             )
             run.pair.runFor(1.seconds)
             assertEquals(1, run.standby.holds, "the change did not take the hold")
@@ -96,7 +96,7 @@ class StandbyChangeTests {
             }
             assertIs<StandbyLinkChange.Ended>(
                 run.pair.client.connection
-                    .changeStandbyLink(StandbyLink.KeepCellularReady),
+                    .changeStandbyLink(StandbyLink.KeepReady),
             )
             run.pair.runFor(1.seconds)
             assertEquals(0, run.standby.holds, "a hold was taken after the end")
@@ -137,7 +137,7 @@ class StandbyChangeTests {
     fun anAskReadAgainIsTakenOnce() =
         standbyRun { run ->
             val target = CountingTarget(ClientFeed(run.pair.client.connection, run.pair.client.parts))
-            val watch = StandbyWatch(target, run.pair.feedTimer, this) { }
+            val watch = StandbyWatch(target, run.pair.feedTimer, this, testChoice()) { }
             watch.take(DefaultRoute.Link)
             run.pair.client.connection
                 .changeStandbyLink(StandbyLink.OnDemand)
@@ -149,7 +149,7 @@ class StandbyChangeTests {
     /** Where the runtime holds no standby link, keeping one is refused typed and nothing changes. */
     @Test
     fun keepingAStandbyLinkWhereNoneCanBeHeldIsRefusedTyped() {
-        val change = StandbyDoor.Shut.change(StandbyLink.KeepCellularReady)
+        val change = StandbyDoor.Shut.change(StandbyLink.KeepReady)
         assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<StandbyLinkChange.Refused>(change).refusal)
         assertIs<StandbyLinkChange.Asked>(StandbyDoor.Shut.change(StandbyLink.OnDemand))
     }
@@ -160,7 +160,7 @@ class StandbyChangeTests {
         val refused = QuicRefusal.Platform.StandbyLinkNotHeld
         val source = UntakenStandby(StandbyGrant.NotHeld)
         val door = StandbyDoor.Open(StandbyAsks(FeedWake(), StandbyLink.OnDemand), source)
-        assertEquals<QuicRefusal>(refused, assertIs<StandbyLinkChange.Refused>(door.change(StandbyLink.KeepCellularReady)).refusal)
+        assertEquals<QuicRefusal>(refused, assertIs<StandbyLinkChange.Refused>(door.change(StandbyLink.KeepReady)).refusal)
         assertEquals(1L, door.asks.read().ticket, "a refused change was asked of the feed")
         assertIs<StandbyLinkChange.Asked>(door.change(StandbyLink.OnDemand))
     }

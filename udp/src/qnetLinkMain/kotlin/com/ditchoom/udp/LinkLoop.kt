@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.udp
@@ -31,7 +32,6 @@ import com.ditchoom.io.loop.PollingDriver
 import com.ditchoom.io.loop.PortWork
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.ReusableInboxItem
-import com.ditchoom.io.loop.SkippedSleep
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCounter
 import com.ditchoom.io.loop.WriteInterest
@@ -213,8 +213,6 @@ internal class LinkLoop(
         return after
     }
 
-    override fun skipped(): SkippedSleep = SkippedSleep.Look
-
     /** The wait itself failed: no machine can be served here any more. */
     override fun failed(failure: Throwable) {
         how = LoopEnd.LoopFailed(End.Threw(failure))
@@ -283,9 +281,16 @@ internal class LinkLoop(
             if (watched == Watched.No) socketCame()
         }
 
-        /** The poller cannot watch the link any more: it is closed, and the machine hears it in its next turn. The others go on. */
+        /**
+         * The poller cannot watch the link any more: it is closed, and the machine hears it in its next turn. The others go on.
+         *
+         * Two answers are dropped here. The close's own (a `LinkClosed.Failed`) tells nothing more than the closing link already does, and
+         * nobody needs it. The poller's refusal ([PollerAnswer.Refused.failure]: out of memory, out of watches, a descriptor closed under the
+         * loop) is a different matter: the machine hears only that the link closed, as for any close, not why the poller refused. That cause
+         * does not reach the machine's `onLinkLost` yet: `DatagramRefusal.LinkRefusal` has no leaf for it.
+         */
         private fun lostToThePoller() {
-            link.close()
+            val _ = link.close()
             port.submit(called)
         }
 
@@ -507,7 +512,7 @@ internal class LinkLoop(
                 while (seats.isNotEmpty()) {
                     val link = seats[seats.size - 1].link
                     unseat(this, link)
-                    link.close()
+                    val _ = link.close()
                 }
             }
             deadline.disarm()

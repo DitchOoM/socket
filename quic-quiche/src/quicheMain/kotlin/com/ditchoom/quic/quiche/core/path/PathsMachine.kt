@@ -6,11 +6,13 @@ import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.PathFailure
+import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.transport.network.Spread
 
 /**
  * Every decision about the paths of a client's connection: one [PathEvent] in ([on]), its [PathCommand]s out. It has no socket, no clock
@@ -29,6 +31,7 @@ internal class ClientMachine(
     hands: PathHands,
     val silence: PathSilence,
     val network: NetworkWatch,
+    spread: Spread,
 ) {
     private val state = PathState(Move.Settled(first))
     private val acts = PathActs(hands)
@@ -40,13 +43,13 @@ internal class ClientMachine(
     /** Where the socket is wanted, and whether it waits to move there. */
     private val hold = MoveHold(facts, ears, state, ::open)
     private val rebinds =
-        Rebinds(facts, silence, state, hold) {
+        Rebinds(facts, silence, state, hold, spread) {
             when (val now = state.move) {
                 is Move.Unfinished -> state.stands(Move.Settled(acts.abandon(now)))
                 is Move.Settled, is Move.Landing -> Unit
             }
         }
-    private val validation = MoveValidation(facts, state, acts, ears, silence) { rebinds.another() }
+    private val validation = MoveValidation(facts, state, acts, ears, silence, spread) { rebinds.another() }
     private val sockets = SocketAnswers(facts, state, acts, ears, silence, network, hold, rebinds, validation)
 
     private enum class Tested { Quiet, Fed }
@@ -63,9 +66,12 @@ internal class ClientMachine(
     /** Whether quiche writes on another path than the carrying one too. */
     fun apart(): Boolean =
         when (state.move) {
-            is Move.Settled, is Move.Asked -> false
+            is Move.Settled, is Move.Asked -> state.several.apart()
             is Move.Probing, is Move.Stranded, is Move.Landing -> true
         }
+
+    /** The end of the path kept open beside the one that carries, or the one that carries where none is. */
+    val spare: PathEnd get() = state.several.endOr(carrying)
 
     /** Whether the path that carries is proven ([Move.address]). */
     fun address(): PeerAddress = state.move.address()
@@ -89,12 +95,14 @@ internal class ClientMachine(
     ): PathOutcome =
         when (event) {
             is PathEvent.Served -> served(now, home)
+            is PathEvent.Unattended -> goesOn { unattended(now, home) }
             is PathEvent.TimerRan -> goesOn { silence.sample(now) }
             is PathEvent.Reported -> goesOn { reported(now, event.change, home) }
             is PathEvent.Wanted -> if (closing(home)) PathOutcome.GoesOn else wanted(now, event.wanted, home)
             is PathEvent.WantedAnew -> goesOn { if (!closing(home)) wantedAnew(now, event.wanted, home) }
             is PathEvent.RouteHome -> if (closing(home)) PathOutcome.GoesOn else routeHome(now, event, home)
             is PathEvent.NotAnswering -> goesOn { if (!closing(home)) mark(now, rebinds.asked(now, event.wanted, home.stage.gate()), home) }
+            is PathEvent.Ahead -> goesOn { if (!closing(home)) state.several.ready(now, event.wanted) }
             is PathEvent.StandbyLetGo -> goesOn { standbyLetGo(now, home) }
             is PathEvent.Opened -> sockets.opened(now, event, home)
             is PathEvent.NotOpened -> sockets.notOpened(now, event, home)
@@ -105,6 +113,9 @@ internal class ClientMachine(
             is PathEvent.Established ->
                 goesOn {
                     acts.said(PathCommand.FirstIds)
+                    if (facts.agreed() == Agreed.Several && acts.holdSeveral() is PathAnswer.Done) {
+                        state.holds(SeveralPaths(facts, state, acts, silence))
+                    }
                     silence.baseline()
                 }
         }
@@ -131,9 +142,11 @@ internal class ClientMachine(
 
     /**
      * Quiche read the datagram [arrived] was told of: a packet of the peer's on the path under test shows that it carries, and it is
-     * asked at the first pace again. Quiche's count is asked, as anybody can send a datagram there.
+     * asked at the first pace again. Quiche's count is asked, as anybody can send a datagram there. Whether the peer hears us too on the path
+     * that carries, quiche knows only from here.
      */
     fun read() {
+        silence.read(acks())
         if (tested == Tested.Quiet) return
         tested = Tested.Quiet
         state.stands(
@@ -159,7 +172,15 @@ internal class ClientMachine(
         }
         silence.offerWake(sink, readers)
         rebinds.offerWake(sink)
+        if (stage == PathStage.Confirmed) state.several.offerWake(sink)
     }
+
+    /** Nothing that has to be acknowledged is sent on a path that is only kept. */
+    private fun acks(): Acks =
+        when (state.move) {
+            is Move.Settled, is Move.Asked -> Acks.OfThePath
+            is Move.Probing, is Move.Stranded, is Move.Landing -> Acks.OfAnyPath
+        }
 
     private inline fun goesOn(does: () -> Unit): PathOutcome {
         does()
@@ -179,6 +200,10 @@ internal class ClientMachine(
             PathStage.Unconfirmed, PathStage.Confirmed -> mark(now, rebinds.step(now, home.stage.gate()), home)
             PathStage.Closing -> rebinds.stop()
         }
+        if (home.stage == PathStage.Confirmed) {
+            tendSpare(now)
+            waited(now, home)
+        }
         val step = stepMove(now, home.stage)
         if (step != PathStep.Steady) home.run(now, PathCommand.Write)
         when (step) {
@@ -193,6 +218,7 @@ internal class ClientMachine(
                 home.run(now, PathCommand.TellFailed(PathFailure.Abandoned))
             }
             PathStep.Challenged -> home.marks(now, PathMark.Challenged)
+            PathStep.Kept -> home.marks(now, PathMark.KeptBeside)
             PathStep.Reprobed -> {
                 home.marks(now, PathMark.Reprobed)
                 home.run(now, PathCommand.Probe)
@@ -200,6 +226,49 @@ internal class ClientMachine(
             PathStep.Migrated -> home.migrated(now)
         }
         return PathOutcome.GoesOn
+    }
+
+    /** The path beside the one that carries: gone if the peer abandoned it, carrying from here if the peer abandoned that one, opened if it is due. */
+    private fun tendSpare(now: Nanos) {
+        val move = state.move
+        if (move is Move.Settled) {
+            when (val heir = state.several.heir(move.on)) {
+                is Spare.None -> Unit
+                is Spare.Kept -> return onto(now, move.on, heir, heir.toward)
+            }
+        }
+        when (val ahead = state.several.step(now)) {
+            is Ready.Nothing -> Unit
+            is Ready.Wanted -> if (facts.permission() is PeerMigrationPermission.Permitted && facts.openable() > 0L) open(now, ahead.wanted)
+        }
+    }
+
+    /** The path under test is asked soon if the application waits for it, which [home] knows, by [now]. */
+    private fun waited(
+        now: Nanos,
+        home: PathHome,
+    ) {
+        val toward =
+            when (val move = state.move) {
+                is Move.Probing -> move.toward
+                is Move.Stranded -> move.toward
+                is Move.Settled, is Move.Asked, is Move.Landing -> return
+            }
+        when (state.several.waited(toward, home)) {
+            Waited.No -> Unit
+            Waited.Yes -> state.stands(state.move.paced { it.needed(now) })
+        }
+    }
+
+    /** The connection goes from [from] to the path of [spare], which is proven: the next step of the move finds that, and has it carry. */
+    private fun onto(
+        now: Nanos,
+        from: PathEnd,
+        spare: Spare.Kept,
+        toward: MoveWanted,
+    ) {
+        state.validating()
+        state.stands(Move.Probing(from, spare.end, 0, facts.cadence(now, Pace.begins(now)), toward))
     }
 
     private fun stepMove(
@@ -234,6 +303,17 @@ internal class ClientMachine(
                 }
         }
 
+    /** What was asked before [now] is asked again before the path, or the peer that was to send an id, is judged by it. */
+    private fun unattended(
+        now: Nanos,
+        home: PathHome,
+    ) {
+        silence.unattended()
+        ears.unattended(now)
+        validation.unattended(now)
+        if (hold.unattended() == Waits.ForThePeer) home.probes(now)
+    }
+
     /** What was handed over opens an owed answer, a verdict that fell due is declared, and a quiet path that a read waits on is asked. */
     private fun watchSilence(
         now: Nanos,
@@ -241,6 +321,7 @@ internal class ClientMachine(
     ) {
         silence.handed(now, home.dataHanded, home.pings)
         silence.verdict(now)
+        silence.unreached(now, acks())
         when (silence.probe(now, home.readsWaiting, home.handedUp)) {
             ProbeStep.Rested -> Unit
             ProbeStep.Pinged -> {
@@ -306,7 +387,7 @@ internal class ClientMachine(
         if (state.move.serves(state.held, wanted) == Served.Already) return PathOutcome.GoesOn
         when (wanted.need) {
             Need.Required -> renewed(now, Rebind.To(wanted))
-            Need.Optional, Need.Prompt -> Unit
+            Need.Optional, Need.Prompt, Need.Ahead -> Unit
         }
         return when (want(now, wanted, home)) {
             Want.Moving, Want.Waiting, Want.Unconfirmed, Want.Skipped -> PathOutcome.GoesOn
@@ -413,6 +494,7 @@ internal class ClientMachine(
             is CarryingSocket.Gone -> rebinds.unpinned(now, state.anywhere())
         }
         hold.unpinned()
+        state.several.unpinned()
         when (val open = state.move) {
             is Move.Unfinished ->
                 when (open.heading().pin) {
@@ -454,6 +536,10 @@ internal class ClientMachine(
                 // A path without a socket is dark, so the new one carries at once.
                 is CarryingSocket.Gone -> wanted.seenAs(OldPath.Dark(ears.arrivals()))
             }
+        when (val spare = state.several.take(toward)) {
+            is Spare.None -> Unit
+            is Spare.Kept -> return Opening.Asked.also { onto(now, from, spare, toward) }
+        }
         val ticket = acts.nextTicket()
         // An ask the loop has not answered by a validation's abandonment bound is given up.
         state.stands(Move.Asked(from, ticket, toward, facts.openAbandonAt(now)))

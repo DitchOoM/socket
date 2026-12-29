@@ -1,0 +1,290 @@
+Patch:  multipath-ffi
+For:    The C functions of multipath, for the bindings: thin calls of what the patches before it added. A number and an error come in one int64_t,
+        and all open paths in one call, so that a binding allocates nothing. New for them: how many ids a path has room for, and a path's round
+        trip, largest datagram and status beside its state.
+Proof:  MultipathCallsTestSuite, on every binding; VendoredQuicheHeaderSyncTest; the build of the native libraries
+Kind:   our need: adds C exports
+Order:  Applied after multipath/0211-multipath-hold.patch.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2920,3 +2920,192 @@ pub extern "C" fn quiche_conn_path_state(
+     let peer = std_addr_from_c(peer, peer_len);
+     conn.socket_path_state(local, peer) as c_int
+ }
++
++
++// socket-multipath: RFC 10069. A function that answers an i64 answers a number from 0 up, or a negative quiche error: every
++// number here is far below i64::MAX, and nothing is written through a pointer.
++fn socket_i64(answer: Result<u64>) -> i64 {
++    match answer {
++        Ok(v) => v as i64,
++        Err(e) => e.to_c() as i64,
++    }
++}
++
++fn socket_int(answer: Result<()>) -> c_int {
++    match answer {
++        Ok(()) => 0,
++        Err(e) => e.to_c() as c_int,
++    }
++}
++
++// How many u64 quiche_conn_paths() writes for a path: its id, its flags, its round trip in nanoseconds, its largest datagram.
++const SOCKET_PATH_WORDS: usize = 4;
++
++// socket-multipath: offers the extension, with path ids up to max_path_id.
++#[no_mangle]
++pub extern "C" fn quiche_config_offer_multipath(
++    config: &mut Config, max_path_id: u32,
++) -> c_int {
++    socket_int(config.socket_offer_multipath(max_path_id))
++}
++
++// socket-multipath: the largest path id both ends allow now, or -1 without the extension.
++#[no_mangle]
++pub extern "C" fn quiche_conn_max_path_id(conn: &Connection) -> i64 {
++    conn.socket_max_path_id().map_or(-1, i64::from)
++}
++
++// socket-multipath: allows the peer path ids up to max_path_id.
++#[no_mangle]
++pub extern "C" fn quiche_conn_raise_max_path_id(
++    conn: &mut Connection, max_path_id: u32,
++) -> c_int {
++    socket_int(conn.socket_raise_max_path_id(max_path_id))
++}
++
++// socket-multipath: how many more source connection ids the peer takes for a path.
++#[no_mangle]
++pub extern "C" fn quiche_conn_scids_left_on_path(
++    conn: &Connection, path_id: u32,
++) -> size_t {
++    conn.socket_scids_left_on_path(path_id)
++}
++
++// socket-multipath: gives the peer an id for a path, with a reset token of 16 bytes. The id's number on that path, or an error.
++#[no_mangle]
++pub extern "C" fn quiche_conn_new_scid_on_path(
++    conn: &mut Connection, path_id: u32, scid: *const u8, scid_len: size_t,
++    reset_token: *const u8,
++) -> i64 {
++    let scid = unsafe { slice::from_raw_parts(scid, scid_len) };
++    let scid = ConnectionId::from_ref(scid);
++    let reset_token = unsafe { *(reset_token as *const [u8; 16]) };
++
++    socket_i64(conn.socket_new_scid_on_path(
++        path_id,
++        &scid,
++        u128::from_be_bytes(reset_token),
++    ))
++}
++
++// socket-multipath: a client opens a path. Its id, or an error.
++#[no_mangle]
++pub extern "C" fn quiche_conn_open_path(
++    conn: &mut Connection, local: &sockaddr, local_len: socklen_t,
++    peer: &sockaddr, peer_len: socklen_t, initial_rtt_ns: u64,
++) -> i64 {
++    let local = std_addr_from_c(local, local_len);
++    let peer = std_addr_from_c(peer, peer_len);
++    let rtt = std::time::Duration::from_nanos(initial_rtt_ns);
++
++    socket_i64(conn.socket_open_path(local, peer, rtt).map(u64::from))
++}
++
++// socket-multipath: the path that carries from now on; below 0 quiche's own rule chooses.
++#[no_mangle]
++pub extern "C" fn quiche_conn_carry_on_path(
++    conn: &mut Connection, path_id: i64,
++) -> c_int {
++    let path_id = match u32::try_from(path_id) {
++        Ok(id) => Some(id),
++        Err(_) if path_id < 0 => None,
++        Err(_) => return Error::InvalidState.to_c() as c_int,
++    };
++
++    socket_int(conn.socket_carry_on_path(path_id))
++}
++
++// socket-multipath: a client moves an open path to other addresses. The number of the peer's id used there, or an error.
++#[no_mangle]
++pub extern "C" fn quiche_conn_move_path(
++    conn: &mut Connection, path_id: u32, local: &sockaddr,
++    local_len: socklen_t, peer: &sockaddr, peer_len: socklen_t,
++) -> i64 {
++    let local = std_addr_from_c(local, local_len);
++    let peer = std_addr_from_c(peer, peer_len);
++
++    socket_i64(conn.socket_move_path(path_id, local, peer))
++}
++
++// socket-multipath: abandons a path.
++#[no_mangle]
++pub extern "C" fn quiche_conn_abandon_path(
++    conn: &mut Connection, path_id: u32, error_code: u64,
++) -> c_int {
++    socket_int(conn.socket_abandon_path(path_id, error_code))
++}
++
++// socket-multipath: tells the peer to use a path only without another, or as any other.
++#[no_mangle]
++pub extern "C" fn quiche_conn_set_path_backup(
++    conn: &mut Connection, path_id: u32, backup: bool,
++) -> c_int {
++    let status = if backup {
++        socket_multipath::PathStatus::Backup
++    } else {
++        socket_multipath::PathStatus::Available
++    };
++
++    socket_int(conn.socket_set_path_status(path_id, status))
++}
++
++// socket-multipath: where a stream's data is sent: 0 on the path that carries, 1 on path_id while it answers, 2 on path_id only,
++// 3 on the one that carries and a copy on the next best.
++#[no_mangle]
++pub extern "C" fn quiche_conn_set_stream_path(
++    conn: &mut Connection, stream_id: u64, kind: u32, path_id: u32,
++) -> c_int {
++    let wish = match kind {
++        0 => socket_multipath::StreamPath::Carrying,
++        1 => socket_multipath::StreamPath::Prefer(path_id),
++        2 => socket_multipath::StreamPath::Only(path_id),
++        3 => socket_multipath::StreamPath::Both,
++        _ => return Error::InvalidState.to_c() as c_int,
++    };
++
++    socket_int(conn.socket_set_stream_path(stream_id, wish))
++}
++
++// socket-multipath: writes no packet for a path while it is held, whose socket is full.
++#[no_mangle]
++pub extern "C" fn quiche_conn_hold_path(
++    conn: &mut Connection, path_id: u32, held: bool,
++) -> c_int {
++    socket_int(conn.socket_hold_path(path_id, held))
++}
++
++// socket-multipath: the open paths, SOCKET_PATH_WORDS numbers for each of the first max_paths. The flags are 1 proven, 2 carries,
++// 4 silent, 8 backup. How many paths are open, which may be more than fit.
++#[no_mangle]
++pub extern "C" fn quiche_conn_paths(
++    conn: &Connection, out: *mut u64, max_paths: size_t,
++) -> size_t {
++    let mut open = 0;
++
++    for path in conn.socket_paths() {
++        if open < max_paths {
++            let words: [u64; SOCKET_PATH_WORDS] = [
++                path.path_id.into(),
++                u64::from(path.proven) |
++                    u64::from(path.carries) << 1 |
++                    u64::from(path.silent) << 2 |
++                    u64::from(path.backup) << 3,
++                path.rtt.as_nanos() as u64,
++                path.largest as u64,
++            ];
++
++            // Not through a slice: the memory was never written.
++            unsafe {
++                ptr::copy_nonoverlapping(
++                    words.as_ptr(),
++                    out.add(open * SOCKET_PATH_WORDS),
++                    SOCKET_PATH_WORDS,
++                );
++            }
++        }
++
++        open += 1;
++    }
++
++    open
++}
+diff --git a/quiche/src/socket_multipath.rs b/quiche/src/socket_multipath.rs
+--- a/quiche/src/socket_multipath.rs
++++ b/quiche/src/socket_multipath.rs
+@@ -1835,6 +1835,39 @@ impl<F: BufFactory> Connection<F> {
+         )
+     }
+ 
++    /// How many more ids the peer takes for a path: none for one that ended or that the ends did not allow. Path 0's is
++    /// [`scids_left()`].
++    ///
++    /// [`scids_left()`]: struct.Connection.html#method.scids_left
++    pub fn socket_scids_left_on_path(&self, path_id: u32) -> usize {
++        let path = PathId(path_id);
++
++        if path == PathId::FIRST {
++            return self.scids_left();
++        }
++
++        let Some(agreed) = self.socket_multipath.agreed() else {
++            return 0;
++        };
++
++        if path.to_wire() > agreed.ours.min(agreed.theirs) ||
++            agreed.ended.contains(path.to_wire())
++        {
++            return 0;
++        }
++
++        let most = self
++            .peer_transport_params
++            .active_conn_id_limit
++            .min(self.local_transport_params.active_conn_id_limit)
++            as usize;
++        let given = agreed
++            .other(path)
++            .map_or(0, |other| other.ids.active_source_cids());
++
++        most.saturating_sub(given)
++    }
++
+     /// Allows the peer path ids up to `max_path_id` (section 4.6). A smaller one than now changes nothing.
+     ///
+     /// [`IdLimit`] is returned for one that would allow more paths at a time than an endpoint keeps: only a path that
+diff --git a/quiche/src/socket_multipath_open.rs b/quiche/src/socket_multipath_open.rs
+--- a/quiche/src/socket_multipath_open.rs
++++ b/quiche/src/socket_multipath_open.rs
+@@ -36,6 +36,15 @@ pub struct OpenPath {
+ 
+     /// Whether nothing sent there was acknowledged since a second probe timeout in a row passed.
+     pub silent: bool,
++
++    /// Whether either end wishes it to be used only without another (section 3.3).
++    pub backup: bool,
++
++    /// Its smoothed round trip, or what that is taken for until it is measured.
++    pub rtt: Duration,
++
++    /// The largest datagram sent there.
++    pub largest: usize,
+ }
+ 
+ /// Why a path is asked for a packet, in the order they are asked.
+@@ -222,16 +231,21 @@ impl<F: BufFactory> Connection<F> {
+ 
+     /// The open paths.
+     pub fn socket_paths(&self) -> impl Iterator<Item = OpenPath> + '_ {
++        let agreed = self.socket_multipath.agreed();
++
+         self.paths
+             .iter()
+             .filter(|(_, p)| p.socket_is_place())
+-            .map(|(_, p)| OpenPath {
++            .map(move |(_, p)| OpenPath {
+                 path_id: p.socket_path_id.0,
+                 local: p.local_addr(),
+                 peer: p.peer_addr(),
+                 proven: p.validated(),
+                 carries: p.active(),
+                 silent: p.socket_silent,
++                backup: agreed.is_some_and(|a| a.is_backup(p.socket_path_id)),
++                rtt: p.recovery.rtt(),
++                largest: p.recovery.max_datagram_size(),
+             })
+     }
+ 

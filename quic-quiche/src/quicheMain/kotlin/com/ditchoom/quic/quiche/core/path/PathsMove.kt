@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
+import com.ditchoom.transport.network.Spread
 
 /** What a client asked to move answers. */
 internal enum class MoveAnswer {
@@ -34,6 +36,9 @@ internal enum class PathStep {
     /** A stranded endpoint was probed again. */
     Reprobed,
 
+    /** The path opened ahead answered, and is kept beside the one that carries. */
+    Kept,
+
     /** The path being validated was asked for a fresh PATH_CHALLENGE. */
     Challenged,
 
@@ -60,10 +65,10 @@ internal fun PathFacts.retryAt(
  * after the first, doubled for each further one up to [STANDING_DOUBLINGS] times. Timed by the new path, which has no RTT sample,
  * never by the old path's estimate, which a dead link inflates.
  */
-internal fun standingRetryAt(
+internal fun Spread.standingRetryAt(
     now: Nanos,
     failed: Int,
-): Nanos = now + (CHALLENGE_INTERVAL_NANOS shl minOf(failed - 1, STANDING_DOUBLINGS))
+): Nanos = now + of(Span(CHALLENGE_INTERVAL_NANOS shl minOf(failed - 1, STANDING_DOUBLINGS)), now).nanos
 
 /**
  * When an ask for a second socket the loop has not answered by then is given up, so a socket waiting on a path for ever holds no move:

@@ -3,6 +3,8 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.io.loop.ChannelLoop
+import com.ditchoom.io.loop.LoopStopped
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
@@ -65,6 +67,29 @@ class SeatChannelClosedTests {
         seat.close()
         seat.closeChannelFromCaller()
         assertEquals(2, loop.port.runWork(), "the detach, then the sweep after the channel's close")
+        assertEquals(false, client.isOpen)
+    }
+
+    @Test
+    fun aGoodbyeAskedForOfALoopThatStoppedIsTold() {
+        val loop = ChannelLoop("seat-goodbye-late")
+        val seat = TcpSeat(client, loop, chunks = CountingChunks())
+        loop.port.stop(LoopStopped(IOException("the loop stopped")))
+        var told = 0
+        seat.finish { told++ }
+        assertEquals(1, told, "whoever closed the connection waits for this word")
+        assertEquals(false, client.isOpen)
+    }
+
+    @Test
+    fun aGoodbyeStillQueuedWhenItsLoopStopsIsTold() {
+        val loop = ChannelLoop("seat-goodbye-queued")
+        val seat = TcpSeat(client, loop, chunks = CountingChunks())
+        var told = 0
+        seat.finish { told++ }
+        assertEquals(0, told)
+        loop.port.stop(LoopStopped(IOException("the loop stopped")))
+        assertEquals(1, told, "whoever closed the connection waits for this word")
         assertEquals(false, client.isOpen)
     }
 }

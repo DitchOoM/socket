@@ -24,6 +24,14 @@ internal val ResolveFailure.kind: FailureKind
             ResolveFailure.NotFound, ResolveFailure.Unexplained, ResolveFailure.TimedOut, is ResolveFailure.Os -> FailureKind.noConnection
         }
 
+internal val NetworkRefusal.kind: FailureKind
+    get() =
+        when (this) {
+            NetworkRefusal.NoneIsHere, NetworkRefusal.BesideVpn -> FailureKind.offline
+            NetworkRefusal.KindUntold, NetworkRefusal.NameUntold, NetworkRefusal.CannotChoose, NetworkRefusal.NotPermitted ->
+                FailureKind.wrongCall
+        }
+
 internal val DialRefusal.kind: FailureKind
     get() =
         when (this) {

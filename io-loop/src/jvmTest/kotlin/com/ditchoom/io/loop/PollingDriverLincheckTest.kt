@@ -103,8 +103,6 @@ abstract class PollingDriverSleepModel {
                 ended: Nanos,
             ) = AfterPass.Wait
 
-            override fun skipped() = SkippedSleep.Pass
-
             override fun failed(failure: Throwable) = throw failure
         }
 

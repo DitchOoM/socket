@@ -208,7 +208,7 @@ internal class Http3Race(
         return RaceEnd.Http3
     }
 
-    /** What QUIC came to within its head start; [Came.NotYet] when it is still dialling. */
+    /** What QUIC came to within its head start; [Came.NotYet] when it is still dialing. */
     private suspend fun soon(http3: Deferred<Came>): Came {
         val over = CompletableDeferred<Came>()
         val headStart = clock.wakeAt(clock.now().after(HEAD_START), makings.scope.coroutineContext) { over.complete(Came.NotYet) }

@@ -27,7 +27,9 @@ fun dialEnd(
             // A certificate that is not trusted is its own leaf: it ends the one dial, and a session looks again, slowly.
             is TransportFailure.Tls.ServerCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
             is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Pin(failure.failure))
-            is TransportFailure.Tls.ClientCertificateRejected, is TlsFault.CertificateInvalid ->
+            // The refusal of OUR (the dialing client's) certificate: its typed rejection, as it was said (its words are about the client's chain).
+            is TransportFailure.Tls.ClientCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
+            is TlsFault.CertificateInvalid ->
                 Untrusted(TrustFailure.Chain(PeerCertificateRejection.RejectedByVerifier(e.message.orEmpty())))
             is TransportFailure.Connect -> Unreachable(failure, failure.dialed)
             else -> Unreachable(failure, dialed)
@@ -46,7 +48,9 @@ fun acceptEnd(e: Throwable): Failure =
         when (val failure = e.failure) {
             is TransportFailure.Tls.ServerCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
             is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Pin(failure.failure))
-            is TransportFailure.Tls.ClientCertificateRejected, is TlsFault.CertificateInvalid ->
+            // The refusal of a CLIENT's, by this server, certificate: its typed rejection, as it was said (its words are about the client's chain).
+            is TransportFailure.Tls.ClientCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
+            is TlsFault.CertificateInvalid ->
                 Untrusted(TrustFailure.Chain(PeerCertificateRejection.RejectedByVerifier(e.message.orEmpty())))
             else -> NotAccepted(failure)
         }
@@ -80,6 +84,7 @@ private fun closedEnd(failure: TransportFailure.Closed): End =
     when (failure) {
         is TransportFailure.Closed.ConnectionReset, is TransportFailure.Closed.BrokenPipe -> LinkFailures.peerReset
         is TransportFailure.Closed.LinkLost -> End.Lost(failure.why)
+        is TransportFailure.Closed.NetworkLost -> failure.asEnd()
         TransportFailure.Closed.EndUnconfirmed -> End.Lost(LossKind.EndUnconfirmed)
         // Closed under its reader: to the reader the link is gone, and nothing is wrong with it.
         else -> if (failure.kind is FailureKind.Stopped) End.Lost(LossKind.Other) else End.Lost(LossKind.Other, LossCause.Failed(failure))
@@ -109,3 +114,7 @@ internal fun tlsEnd(failure: TransportFailure.Tls): End =
         is TransportFailure.Tls.IdentityUnusable,
         -> End.Lost(LossKind.Other, LossCause.Failed(failure))
     }
+
+/** What a read or a write of a connection answers that lost the network it was put on. */
+@InternalSocketApi
+fun TransportFailure.Closed.NetworkLost.asEnd(): End.Lost = End.Lost(LossKind.NetworkGone, LossCause.Failed(this))

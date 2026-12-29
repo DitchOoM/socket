@@ -1,6 +1,9 @@
 package com.ditchoom.testsuite.harness
 
 import com.ditchoom.testkit.fault.FaultSchedule
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -76,6 +79,9 @@ suspend fun withNetworkHarness(
     return true
 }
 
+/** How long taking a toxic or a schedule down may take, when the test that put it up was cancelled. */
+private val CLEAN_UP_WITHIN = 10.seconds
+
 /**
  * Scoped accessors over a resolved [HarnessManifest]. Obtained via
  * [withNetworkHarness]; every endpoint comes from the controller's manifest, never
@@ -141,7 +147,9 @@ class NetworkHarnessScope internal constructor(
         try {
             block(HarnessEndpoint(tox.host, tox.echo))
         } finally {
-            runCatching { client.clearToxics(ECHO_PROXY) }
+            // Also when the test was cancelled: a toxic left installed would reach the next test.
+            // cancellation-ok: inside NonCancellable
+            withContext(NonCancellable) { withTimeoutOrNull(CLEAN_UP_WITHIN) { runCatching { client.clearToxics(ECHO_PROXY) } } }
         }
     }
 
@@ -156,7 +164,9 @@ class NetworkHarnessScope internal constructor(
         try {
             block(HarnessEndpoint(tox.host, tox.echo))
         } finally {
-            runCatching { client.clearToxics(ECHO_PROXY) }
+            // Also when the test was cancelled: a toxic left installed would reach the next test.
+            // cancellation-ok: inside NonCancellable
+            withContext(NonCancellable) { withTimeoutOrNull(CLEAN_UP_WITHIN) { runCatching { client.clearToxics(ECHO_PROXY) } } }
         }
     }
 
@@ -183,7 +193,9 @@ class NetworkHarnessScope internal constructor(
         try {
             block(HarnessEndpoint(relay.host, relay.data))
         } finally {
-            runCatching { client.clearSchedules(SUITE_UDP_RELAY) }
+            // Also when the test was cancelled: a toxic left installed would reach the next test.
+            // cancellation-ok: inside NonCancellable
+            withContext(NonCancellable) { withTimeoutOrNull(CLEAN_UP_WITHIN) { runCatching { client.clearSchedules(SUITE_UDP_RELAY) } } }
         }
     }
 
@@ -217,7 +229,9 @@ class NetworkHarnessScope internal constructor(
         try {
             block(quicRelay)
         } finally {
-            runCatching { client.clearSchedules(SUITE_QUIC_RELAY) }
+            // Also when the test was cancelled: a toxic left installed would reach the next test.
+            // cancellation-ok: inside NonCancellable
+            withContext(NonCancellable) { withTimeoutOrNull(CLEAN_UP_WITHIN) { runCatching { client.clearSchedules(SUITE_QUIC_RELAY) } } }
         }
     }
 

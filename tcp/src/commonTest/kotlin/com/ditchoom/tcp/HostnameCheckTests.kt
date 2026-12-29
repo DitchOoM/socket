@@ -86,7 +86,7 @@ class HostnameCheckTests {
                                 UNDERSCORE_NAME,
                             )
                         }
-                    UnderscoreName.RefusedBeforeDialling -> {
+                    UnderscoreName.RefusedBeforeDialing -> {
                         var resolved = 0
                         val config =
                             TcpConfig.client(
@@ -171,7 +171,7 @@ internal enum class UnderscoreName {
     CheckedAsAnyOther,
 
     /** It takes no such name as a server name (the JVM's `SNIHostName` and name check): the connect ends before anything is dialled. */
-    RefusedBeforeDialling,
+    RefusedBeforeDialing,
 }
 
 internal expect fun underscoreNameCheckedBy(): UnderscoreName

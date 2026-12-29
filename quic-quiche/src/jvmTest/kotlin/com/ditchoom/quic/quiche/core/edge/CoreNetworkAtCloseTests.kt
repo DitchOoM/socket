@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AllowedNetworks
+import com.ditchoom.address.AroundVpn
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -14,14 +18,18 @@ import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -167,11 +175,13 @@ class CoreNetworkAtCloseTests {
     @Test
     fun aLostPinnedRadioKeepsTheConnectionUntilItsIdleTimeoutEndsItAsNetworkLost() {
         val states = MutableStateFlow(RadioNow.Attached)
-        val pin = FirstPin.Radio(NetworkKind.Wifi, SocketPin.Network(wifi, NetworkBinding.Handle(1L)), states)
+        val pin = FirstPin.Radio(NetworkKind.Wifi, SocketPin.Network(wifi, NetworkPin.Handle(1L)), states)
         lateinit var sight: NetworkSight
         VirtualPair.with(options, sight = { clock -> sightOf(pin, NetworkMonitor.AlwaysAvailable, clock).also { sight = it } }) { pair ->
             val watching = Job(coroutineContext[Job])
-            CoroutineScope(coroutineContext + watching).watchRadio(pin, sight, coroutineContext + watching, pair.client.connection::network)
+            CoroutineScope(
+                coroutineContext + watching,
+            ).watchRadio(pin, besideTheDefault(cable), sight, coroutineContext + watching, pair.client.connection::network)
             sight.sees(NetworkState.Routable(pin.pin.id, InternetAccess.Unobserved))
             pair.runFor(2.seconds)
             pair.defaultDark = true
@@ -189,6 +199,47 @@ class CoreNetworkAtCloseTests {
             watching.cancel()
         }
     }
+
+    /**
+     * A VPN comes up while a connection is on a radio, and goes again: what may not go around it hears that its network is lost and then usable, each once, whatever
+     * else the default network does; what may hears nothing.
+     */
+    @Test
+    fun aVpnIsToAPinnedRadioItsNetworkLostUntilItIsGone() {
+        val pin = FirstPin.Radio(NetworkKind.Wifi, SocketPin.Network(wifi, NetworkPin.Handle(1L)), MutableStateFlow(RadioNow.Attached))
+        for ((around, told) in listOf(
+            AroundVpn.Never to listOf(NetworkChange.PinnedLost, NetworkChange.Usable),
+            AroundVpn.Allowed to emptyList(),
+        )) {
+            recordedBlocking {
+                val device = SimNetworkMonitor.on(cable)
+                val heard = ArrayList<NetworkChange>()
+                val watching = Job(coroutineContext[Job])
+                CoroutineScope(coroutineContext + watching)
+                    .watchRadio(
+                        pin,
+                        besideTheDefault(device, around),
+                        NetworkSight.Unobserved,
+                        coroutineContext + watching + Dispatchers.Unconfined,
+                    ) { heard += it }
+                device.setNetworkId(NetworkId.Link(NetworkKind.Vpn(setOf(NetworkKind.Ethernet)), 8L))
+                device.setNetworkId(NetworkId.Link(NetworkKind.Vpn(), 9L))
+                device.setNetworkId(cable)
+                assertEquals(told, heard, "$around")
+                watching.cancel()
+            }
+        }
+    }
+
+    private val cable = NetworkId.Link(NetworkKind.Ethernet, 5L)
+
+    /** What bounds a connection on a radio while the default network is the one [device] says. */
+    private fun besideTheDefault(
+        device: NetworkMonitor,
+        around: AroundVpn = QUIC_AROUND_VPN,
+    ) = AllowedRoutes(AllowedNetworks.All, around, Dialed.Target(Dial("192.0.2.1", 443)), device)
+
+    private fun besideTheDefault(network: NetworkId) = besideTheDefault(SimNetworkMonitor.on(network))
 
     private suspend fun assertFrozen(
         pair: VirtualPair,

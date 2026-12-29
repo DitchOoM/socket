@@ -16,7 +16,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.Portion
-import com.ditchoom.io.ReadInProgress
+import com.ditchoom.io.ReadsGiven
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
@@ -60,8 +60,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.net.InetSocketAddress
@@ -84,11 +82,7 @@ internal abstract class SeatTcpConnection(
     /** The seat, made once the channel exists: by the connect that won, or at accept. */
     protected lateinit var seat: TcpSeat
 
-    private val readMutex = Mutex()
-
-    /** True once a receiver took the connection's reads for good: the read mutex stays held, and any read fails. */
-    @Volatile
-    private var receiving = false
+    private val whoReads = WhoReads()
 
     /**
      * Where a TLS seat's reads take a buffer. A seat takes one only when the channel has bytes (an inline read, or the
@@ -150,12 +144,8 @@ internal abstract class SeatTcpConnection(
 
         private inline fun asked(channel: () -> Any): Any {
             if (!isOpen) return TransportException(ClosedFault.Closed)
-            if (tlsHandler != null || onAndroidMainThread() || !readMutex.tryLock()) return NotNow
-            try {
-                return channel()
-            } finally {
-                readMutex.unlock()
-            }
+            if (tlsHandler != null || onAndroidMainThread()) return NotNow
+            return whoReads.readOr(taken = { NotNow }, channel)
         }
 
         override fun owesTurn(): Boolean = ::seat.isInitialized && seat.reader.owesTurn()
@@ -179,13 +169,7 @@ internal abstract class SeatTcpConnection(
 
         override fun late(): ReadBuffer = late.also { late = ReadBuffer.EMPTY_BUFFER }
 
-        private suspend fun lendable(deadline: Duration): ReadBuffer {
-            // A receiver has the connection for good (see [installOnLoop]): the mutex is its, and no read waits behind it.
-            if (receiving) throw ReadInProgress()
-            return readMutex.withLock {
-                awaitBytes(deadline)
-            }
-        }
+        private suspend fun lendable(deadline: Duration): ReadBuffer = whoReads.reading { awaitBytes(deadline) }
 
         override fun giveBack(bytes: ReadBuffer) {
             val tls = tlsHandler
@@ -250,11 +234,14 @@ internal abstract class SeatTcpConnection(
 
     final override val port: FeedPort = SeatFeedPort(this)
 
-    override fun installOnLoop(receiver: FrameFeed<*>): TcpReceiving {
+    override fun installOnLoop(
+        receiver: FrameFeed<*>,
+        given: ReadsGiven,
+    ): TcpReceiving {
         if (!isOpen) return closedBeforeReceiving()
         // TLS decrypts in the reader's own turn: no loop to hand it to. A worker runs the same callback.
         if (tlsHandler != null || !::seat.isInitialized || onAndroidMainThread()) return receiver.runOnWorkers(this)
-        return installOnSeat(receiver, port, readMutex).also { if (it === TcpReceiving.Receiving) receiving = true }
+        return installOnSeat(receiver, given, port, whoReads)
     }
 
     private suspend fun awaitBytes(deadline: Duration): PlatformBuffer = seat.awaitBytes(deadline, endOfStream)
@@ -264,38 +251,35 @@ internal abstract class SeatTcpConnection(
         buffer: BaseJvmBuffer,
         timeout: Duration,
     ): Int =
-        readMutex.withLock {
-            offTheAndroidMainThread {
-                val bytes = seat.reader.takeAheadOr { awaitBytes(timeout) }
-                val n = bytes.moveInto(buffer)
-                if (bytes.hasRemaining()) seat.reader.unread(bytes) else seat.chunks.giveBack(bytes)
-                n
-            }
+        offTheAndroidMainThread {
+            val bytes = seat.reader.takeAheadOr { awaitBytes(timeout) }
+            val n = bytes.moveInto(buffer)
+            if (bytes.hasRemaining()) seat.reader.unread(bytes) else seat.chunks.giveBack(bytes)
+            n
         }
 
     /**
      * TLS's raw read when the seat can wait with no buffer: the room is asked for after the bytes arrive, so a parked read
-     * holds nothing; then as [read], the rest of what the seat read staying the seat's.
+     * holds nothing; then as [read], the rest of what the seat read staying the seat's. One at a time without a word of the seat's
+     * ([WhoReads]): the handshake is over before anybody has the connection, and after it TLS reads in a turn of its own.
      */
     override suspend fun readCiphertext(
         room: CiphertextRoom,
         timeout: Duration,
     ): Int =
-        readMutex.withLock {
-            offTheAndroidMainThread {
-                val bytes = seat.reader.takeAheadOr { awaitBytes(timeout) }
-                val into =
-                    try {
-                        room.room()
-                    } catch (e: Throwable) {
-                        // No room for them: the bytes stay the seat's (read again, or freed when it closes), never dropped.
-                        seat.reader.unread(bytes)
-                        throw e
-                    }
-                val n = bytes.moveInto(into)
-                if (bytes.hasRemaining()) seat.reader.unread(bytes) else seat.chunks.giveBack(bytes)
-                n
-            }
+        offTheAndroidMainThread {
+            val bytes = seat.reader.takeAheadOr { awaitBytes(timeout) }
+            val into =
+                try {
+                    room.room()
+                } catch (e: Throwable) {
+                    // No room for them: the bytes stay the seat's (read again, or freed when it closes), never dropped.
+                    seat.reader.unread(bytes)
+                    throw e
+                }
+            val n = bytes.moveInto(into)
+            if (bytes.hasRemaining()) seat.reader.unread(bytes) else seat.chunks.giveBack(bytes)
+            n
         }
 
     final override fun staged(bytes: Int) = seat.writer.tally.copied(bytes.toLong())

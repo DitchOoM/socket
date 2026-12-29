@@ -1,15 +1,14 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.transport.NetworkRefusal
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 
-/** Where a connection pinned to a radio gets that radio's network on this runtime. */
+/** Where a connection that may not use the default network gets that radio's network on this runtime. */
 internal sealed interface RadioSource {
-    /** No socket can be pinned to a radio here: [MigrationPolicy.Pinned] is refused typed. */
+    /** No socket can be pinned to a radio here: every choice of networks but all of them is refused typed. */
     data object None : RadioSource
 
     /** A socket can be pinned to each of [radios]; [open] asks for one's network, which the request holds until released. */
@@ -37,7 +36,7 @@ internal sealed interface RadioAnswer {
     ) : RadioAnswer
 
     class Unavailable(
-        val reason: PinnedRadioUnavailable,
+        val why: NetworkRefusal,
     ) : RadioAnswer
 }
 

@@ -70,6 +70,15 @@ internal class PlayingQuicheApi(
         call.done()
     }
 
+    override fun configOfferMultipath(config: QuicheConfig, largest: MultipathId): Int {
+        val call = player.next(TapeOp.configOfferMultipath)
+        call.arg(config.handle)
+        call.arg(largest.value.toLong())
+        val r = call.answers.int()
+        call.done()
+        return r
+    }
+
     override fun configSetInitialMaxStreamDataBidiLocal(config: QuicheConfig, v: Long): Unit {
         val call = player.next(TapeOp.configSetInitialMaxStreamDataBidiLocal)
         call.arg(config.handle)
@@ -802,6 +811,14 @@ internal class PlayingQuicheApi(
         return r
     }
 
+    override fun connAckedBytes(conn: QuicheConn): Long {
+        val call = player.next(TapeOp.connAckedBytes)
+        call.arg(conn.handle)
+        val r = call.answers.long()
+        call.done()
+        return r
+    }
+
     override fun connPathStats(conn: QuicheConn, pathIdx: Long): QuicPathStats? {
         val call = player.next(TapeOp.connPathStats)
         call.arg(conn.handle)
@@ -1042,6 +1059,140 @@ internal class PlayingQuicheApi(
         call.arg(peerLenOut)
         val r = call.answers.pathEventOrNull()
         call.out(longArrayOf(0L, localOut, localLenOut, peerOut, peerLenOut))
+        call.done()
+        return r
+    }
+
+    override fun connMaxPathId(conn: QuicheConn): PathIdLimit {
+        val call = player.next(TapeOp.connMaxPathId)
+        call.arg(conn.handle)
+        val r = call.answers.pathIdLimit()
+        call.done()
+        return r
+    }
+
+    override fun connRaiseMaxPathId(conn: QuicheConn, largest: MultipathId): Int {
+        val call = player.next(TapeOp.connRaiseMaxPathId)
+        call.arg(conn.handle)
+        call.arg(largest.value.toLong())
+        val r = call.answers.int()
+        call.done()
+        return r
+    }
+
+    override fun connScidsLeftOnPath(conn: QuicheConn, path: MultipathId): Long {
+        val call = player.next(TapeOp.connScidsLeftOnPath)
+        call.arg(conn.handle)
+        call.arg(path.value.toLong())
+        val r = call.answers.long()
+        call.done()
+        return r
+    }
+
+    override fun connNewScidOnPath(conn: QuicheConn, path: MultipathId, scidAddr: Long, scidLen: Int, resetTokenAddr: Long): QuicheNumber {
+        val call = player.next(TapeOp.connNewScidOnPath)
+        call.arg(conn.handle)
+        call.arg(path.value.toLong())
+        call.arg(scidAddr)
+        call.arg(scidLen.toLong())
+        call.arg(resetTokenAddr)
+        call.segment(SegmentKind.DRAW, 2, scidAddr, scidLen)
+        call.segment(SegmentKind.DRAW, 4, resetTokenAddr, 16)
+        val r = call.answers.quicheNumber()
+        call.done()
+        return r
+    }
+
+    override fun connOpenPath(conn: QuicheConn, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int, initialRttNanos: Long): PathOpening {
+        val call = player.next(TapeOp.connOpenPath)
+        call.arg(conn.handle)
+        call.arg(localAddr)
+        call.arg(localLen.toLong())
+        call.arg(peerAddr)
+        call.arg(peerLen.toLong())
+        call.arg(initialRttNanos)
+        val r = call.answers.pathOpening()
+        call.done()
+        return r
+    }
+
+    override fun connCarryOnPath(conn: QuicheConn, order: CarryOrder): Int {
+        val call = player.next(TapeOp.connCarryOnPath)
+        call.arg(conn.handle)
+        call.arg(order.raw)
+        val r = call.answers.int()
+        call.done()
+        return r
+    }
+
+    override fun connMovePath(conn: QuicheConn, path: MultipathId, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int): QuicheNumber {
+        val call = player.next(TapeOp.connMovePath)
+        call.arg(conn.handle)
+        call.arg(path.value.toLong())
+        call.arg(localAddr)
+        call.arg(localLen.toLong())
+        call.arg(peerAddr)
+        call.arg(peerLen.toLong())
+        val r = call.answers.quicheNumber()
+        call.done()
+        return r
+    }
+
+    override fun connAbandonPath(conn: QuicheConn, path: MultipathId, errorCode: Long): Int {
+        val call = player.next(TapeOp.connAbandonPath)
+        call.arg(conn.handle)
+        call.arg(path.value.toLong())
+        call.arg(errorCode)
+        val r = call.answers.int()
+        call.done()
+        return r
+    }
+
+    override fun connSetPathWish(conn: QuicheConn, path: MultipathId, wish: PathWish): Int {
+        val call = player.next(TapeOp.connSetPathWish)
+        call.arg(conn.handle)
+        call.arg(path.value.toLong())
+        call.arg(wish.ordinal.toLong())
+        val r = call.answers.int()
+        call.done()
+        return r
+    }
+
+    override fun connSetStreamPlace(conn: QuicheConn, streamId: QuicStreamId, place: StreamPlace): Int {
+        val call = player.next(TapeOp.connSetStreamPlace)
+        call.arg(conn.handle)
+        call.arg(streamId.id)
+        call.arg(place.raw)
+        val r = call.answers.int()
+        call.done()
+        return r
+    }
+
+    override fun connHoldPath(conn: QuicheConn, path: MultipathId, writes: PathWrites): Int {
+        val call = player.next(TapeOp.connHoldPath)
+        call.arg(conn.handle)
+        call.arg(path.value.toLong())
+        call.arg(writes.ordinal.toLong())
+        val r = call.answers.int()
+        call.done()
+        return r
+    }
+
+    override fun connAnswerWhereAsked(conn: QuicheConn): Int {
+        val call = player.next(TapeOp.connAnswerWhereAsked)
+        call.arg(conn.handle)
+        val r = call.answers.int()
+        call.done()
+        return r
+    }
+
+    override fun connPaths(conn: QuicheConn, out: Long, maxPaths: Int): Int {
+        val call = player.next(TapeOp.connPaths)
+        call.arg(conn.handle)
+        call.arg(out)
+        call.arg(maxPaths.toLong())
+        val r = call.answers.int()
+        call.out(longArrayOf(0L, out, 0L))
         call.done()
         return r
     }

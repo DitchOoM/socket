@@ -4,6 +4,8 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.OwedMoment
+import com.ditchoom.quic.quiche.CarryOrder
+import com.ditchoom.quic.quiche.MultipathId
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -103,6 +105,25 @@ class RecordingCompletenessTests {
             val ends = made.filter { it.call == DriverCall.Edition.name }
             assertEquals(listOf(0L to 1L), ends.map { it.a to it.b }, "the claim ends once")
             assertEquals(MOST_PATHS, made.indexOf(ends.single()) + 1, "the last address that has a number comes before it")
+        }
+
+    /** What is done with several paths is in no recording: one of a connection whose ends agreed on them says so, once, whether or not one is opened. */
+    @Test
+    fun severalPathsEndTheRecordingsClaim() =
+        recordedBlocking {
+            for (role in listOf(QuicRole.Client, QuicRole.Server)) {
+                traced.clear()
+                val flight = flight(capture)
+                val calls = RecordedCalls(StubQuicheApi(), role, PeerKey.v4(1, 1L), flight.actions, clock)
+                repeat(3) {
+                    when (role) {
+                        is QuicRole.Client -> calls.connCarryOnPath(QuicheConn(1L), CarryOrder.on(MultipathId.First))
+                        is QuicRole.Server -> calls.connAnswerWhereAsked(QuicheConn(1L))
+                    }
+                }
+                flight.toTrace()
+                assertEquals(listOf(0L to 2L), traced.map { it as TraceEvent.DriverCall }.map { it.a to it.b }, "$role")
+            }
         }
 
     private companion object {

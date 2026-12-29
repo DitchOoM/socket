@@ -3,7 +3,9 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.testkit.search.SearchBreadth
+import com.ditchoom.transport.network.Spread
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -19,7 +21,7 @@ class SlowReturnTests {
     /** Wi-Fi answers after 620 ms, where 615 ms is late for mobile's 60 ms: the connection stays on mobile, and goes back once Wi-Fi is quick again. */
     @Test
     fun aDefaultRouteThatAnswersLateIsNotReturnedTo() {
-        for (link in LINKS.of(listOf(StandbyLink.OnDemand, StandbyLink.KeepCellularReady))) {
+        for (link in LINKS.of(listOf(StandbyLink.OnDemand, StandbyLink.KeepReady))) {
             standbyRun(STANDBY_OPTIONS.withStandbyLink(link)) { run ->
                 run.onStandby()
                 run.pair.defaultSlower = 280.milliseconds
@@ -57,6 +59,31 @@ class SlowReturnTests {
             println("[return] ${run.pinned} moves off a route that fails a minute after each return, in ${MINUTES.count} minutes")
             assertTrue(run.pinned <= SWINGS_IN_AN_HOUR, "moved off the route ${run.pinned} times in an hour")
         }
+
+    /**
+     * Clients that left one Wi-Fi in the same instant try it again each at a time of its own, a fifth of the pause apart at the most: when,
+     * its connection's name says, and says it again in a replay.
+     */
+    @Test
+    fun clientsThatLeftOneWifiDoNotTryItAgainTogether() {
+        val tries = listOf("a", "b", "c", "a").map { triesOfTheWayBack(Spread.ofConnection(it)) }
+        assertEquals(tries.first(), tries.last(), "the same name tried at other times")
+        assertEquals(3, tries.map { it.last() }.distinct().size, "tried together: $tries")
+    }
+
+    /** When a client on mobile tried a dark Wi-Fi again, four times, in nanoseconds since the first. */
+    private fun triesOfTheWayBack(spread: Spread): List<Long> {
+        val tries = ArrayList<Long>()
+        standbyRun(STANDBY_OPTIONS.withStandbyLink(StandbyLink.KeepReady), spread = spread) { run ->
+            run.onStandby()
+            repeat(4) {
+                val asked = run.unpinned
+                run.pair.runUntil(within = 30.seconds) { run.unpinned > asked }
+                tries += run.pair.now()
+            }
+        }
+        return tries.map { it - tries.first() }
+    }
 
     private companion object {
         /** The two standby links of the slow route, ten virtual minutes each: the first on a slow host. */

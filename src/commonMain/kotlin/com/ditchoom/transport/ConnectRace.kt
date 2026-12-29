@@ -105,9 +105,19 @@ sealed interface AttemptVerdict {
     data object Fatal : AttemptVerdict
 
     companion object {
-        /** A definitely bad certificate recurs on every address and is [Fatal]; any other failure is [TryOthers]. */
-        fun of(error: Throwable): AttemptVerdict =
-            if (error is TransportException && error.failure.kind is FailureKind.NotSecure) Fatal else TryOthers
+        /**
+         * [Fatal] recurs on every address: a definitely bad certificate, and a choice of networks that cannot be made here. A network that is only not
+         * here may be another one for the next address's family. Any other failure is [TryOthers].
+         */
+        fun of(error: Throwable): AttemptVerdict {
+            if (error !is TransportException) return TryOthers
+            val failure = error.failure
+            return when {
+                failure.kind is FailureKind.NotSecure -> Fatal
+                failure is TransportFailure.Connect.NoAllowedNetwork && failure.why != NetworkRefusal.NoneIsHere -> Fatal
+                else -> TryOthers
+            }
+        }
     }
 }
 
@@ -116,7 +126,7 @@ sealed interface AttemptVerdict {
  * owns its own cleanup on failure or cancellation; [verdict] says whether a failure ends the race;
  * [close] releases a connection that completed after the race was decided, and its own failure
  * never costs the winner. The first success is the answer; the last failure is the error, and an address a [DialCheck] refused
- * is the error only when every one was: a refusal never hides what dialling an allowed address came to.
+ * is the error only when every one was: a refusal never hides what dialing an allowed address came to.
  *
  * Every attempt that has not completed when the race is decided is cancelled, and one that completes
  * anyway is handed to [close] — so an attempt is either the answer, closed, or cancelled, and there
@@ -184,7 +194,7 @@ private enum class Reached { Refused, Unanswered, Dialled }
 private fun Throwable.reached(): Reached =
     when {
         this !is TransportException -> Reached.Dialled
-        failure is TransportFailure.Connect.NotAllowed -> Reached.Refused
+        failure is TransportFailure.Connect.NotAllowed || failure is TransportFailure.Connect.NoAllowedNetwork -> Reached.Refused
         failure is TransportFailure.Timeout.CheckingAddress -> Reached.Unanswered
         else -> Reached.Dialled
     }

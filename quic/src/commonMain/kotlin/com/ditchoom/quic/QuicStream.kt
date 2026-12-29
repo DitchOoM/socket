@@ -1,3 +1,6 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+@file:MustUseReturnValues
+
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
@@ -98,7 +101,7 @@ interface QuicSendStream : ResettableSendStream<QuicAppErrorCode> {
      */
     @InternalQuicApi
     fun finishOwed() {
-        tryFinish()
+        val _ = tryFinish()
     }
 
     /** What the library's own protocols write through. */

@@ -2,7 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -12,7 +15,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.testkit.bufferOrNull
@@ -26,17 +28,11 @@ import com.ditchoom.network.NetworkObservation
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ObservationSequence
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.NetworkAtClose
-import com.ditchoom.quic.PinnedRadioRefusal
-import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicRefusal
-import com.ditchoom.quic.QuicRefusedException
-import com.ditchoom.quic.quiche.LinkSocketRefused
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -52,9 +48,13 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.network.AllowedRoutes
+import com.ditchoom.transport.network.withNetworkMonitor
+import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -69,9 +69,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
 
 private val realClock = RealClock(RealTime.LoopbackSocket)
@@ -88,7 +86,7 @@ class CorePinnedRadioLifeTests {
     @AfterTest
     fun closeLoops() = jdkLoops.close()
 
-    private val pinnedWifi = coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Wifi))
+    private val onlyWifi = only(NetworkKind.Wifi)
 
     private fun quiche(test: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) =
         recordedBlocking { skipOnMissingNativeLib(CorePinnedRadioLifeTests::class) { test() } }
@@ -102,7 +100,7 @@ class CorePinnedRadioLifeTests {
                     waiting.complete(Unit)
                     awaitCancellation()
                 })
-            val connect = launch { pinnedConnect(RIG_PORT_UNUSED, pinnedWifi, radios.source, jdkLoops) }
+            val connect = launch { pinnedConnect(RIG_PORT_UNUSED, coreTestOptions, radios.source, jdkLoops, onlyWifi) }
             withTimeout(RIG_WAIT) { waiting.await() }
             connect.cancel()
             radios.awaitRelease()
@@ -132,12 +130,16 @@ class CorePinnedRadioLifeTests {
                 val won =
                     connectOnTheCore(
                         peer,
-                        pinnedWifi,
-                        TransportConfig.Default.leaked(),
+                        coreTestOptions,
+                        TransportConfig.Default
+                            .leaked()
+                            .withNetworks(onlyWifi)
+                            .withNetworkMonitor { SimNetworkMonitor.on(NetworkId.Link(NetworkKind.Ethernet, 1L)) },
                         ConnectDeadline.after(RIG_WAIT, realClock.clocks),
                         BufferPool.io,
                         radios.source,
                         jdkLoops,
+                        reach = { PeerReach.OverANetwork },
                     )
                 val winner = assertIs<QuicConnect.Connected<CoreQuicConnection>>(won).value
                 radios.awaitRelease()
@@ -153,7 +155,7 @@ class CorePinnedRadioLifeTests {
         quiche {
             withCoreEchoServer(realClock) { server ->
                 val radios = FakeRadios()
-                val client = pinnedConnect(server.port, pinnedWifi, radios.source, jdkLoops)
+                val client = pinnedConnect(server.port, coreTestOptions, radios.source, jdkLoops, onlyWifi)
                 val public = client.connection.public()
                 public.close(Shutdown.Graceful(1.seconds))
                 radios.awaitRelease()
@@ -165,9 +167,10 @@ class CorePinnedRadioLifeTests {
                 val client =
                     pinnedConnect(
                         server.port,
-                        pinnedWifi.withIdleTimeout((IdleTimeout.After.of(1.seconds) as IdleTimeout.After.Made.Ok).timeout),
+                        coreTestOptions.withIdleTimeout((IdleTimeout.After.of(1.seconds) as IdleTimeout.After.Made.Ok).timeout),
                         radios.source,
                         jdkLoops,
+                        onlyWifi,
                     ) { io ->
                         Silent(io).also { silent = it }
                     }
@@ -189,7 +192,7 @@ class CorePinnedRadioLifeTests {
         quiche {
             withCoreEchoServer(realClock) { server ->
                 val radios = FakeRadios()
-                val client = pinnedConnect(server.port, pinnedWifi, radios.source, jdkLoops)
+                val client = pinnedConnect(server.port, coreTestOptions, radios.source, jdkLoops, onlyWifi)
                 val public = client.connection.public()
                 radios.states.value = RadioNow.Lost
                 val stream = client.connection.openStream()
@@ -213,7 +216,8 @@ class CorePinnedRadioLifeTests {
         quiche {
             withCoreEchoServer(realClock) { server ->
                 val defaultRoute = SimNetworkMonitor.on(NetworkId.Link(NetworkKind.Cellular, 99L))
-                val client = pinnedConnect(server.port, pinnedWifi, FakeRadios().source, jdkLoops, network = { defaultRoute })
+                val client =
+                    pinnedConnect(server.port, coreTestOptions, FakeRadios().source, jdkLoops, onlyWifi, network = { defaultRoute })
                 val public = client.connection.public()
                 public.close(Shutdown.Graceful(1.seconds))
                 val atEnd = assertIs<NetworkAtClose.Observed>(assertIs<QuicConnectionLife.Ended>(public.life()).network)
@@ -230,7 +234,8 @@ class CorePinnedRadioLifeTests {
         quiche {
             withCoreEchoServer(realClock) { server ->
                 val monitor = RendezvousMonitor(NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, 1L), InternetAccess.Unobserved))
-                val client = pinnedConnect(server.port, coreTestOptions, FakeRadios().source, jdkLoops, network = { monitor })
+                val client =
+                    pinnedConnect(server.port, coreTestOptions, FakeRadios().source, jdkLoops, AllowedNetworks.All, network = { monitor })
                 withTimeout(RIG_WAIT) { monitor.emitted.subscriptionCount.first { it > 0 } }
                 // Each emit hands its value to the watch; the second returns only once the watch took the first in.
                 monitor.observe(NetworkState.Offline)
@@ -244,46 +249,29 @@ class CorePinnedRadioLifeTests {
         }
 
     @Test
-    fun aPinnedConnectOnALentChannelIsRefusedAsASharedPortBeforeItAsksForTheRadio() =
+    fun aConnectOnALentChannelThatMayUseOnlySomeNetworksIsRefusedAndLeavesTheChannelFree() =
         quiche {
-            val shared =
-                UdpSocket
-                    .bind(
-                        BindTo.at(IpAddress(RIG_LOOPBACK), LocalPort.Ephemeral),
-                        bufferFactory = leakedMemory(),
-                    ).shareQuic(this)
+            val channel = UdpSocket.bind(BindTo.at(IpAddress(RIG_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
             try {
-                val radios = FakeRadios()
                 val refused =
-                    assertFailsWith<QuicRefusedException> {
-                        coreConnect(
-                            host = Host(RIG_LOOPBACK),
-                            port = RIG_PORT_UNUSED,
-                            identity = Host("localhost"),
-                            options = pinnedWifi,
-                            factory = leakedMemory(),
-                            api =
-                                com.ditchoom.quic.quiche
-                                    .loadQuicheApi(),
-                            deadline = ConnectDeadline.after(RIG_WAIT, realClock.clocks),
-                            readPolicy = Deadline.Within(RIG_WAIT),
-                            writePolicy = Deadline.Within(RIG_WAIT),
-                            ride = ClientRide.Lent(lentChannelOf(shared.quic)),
-                            radios = radios.source,
-                            loops = realClock.loops,
-                        )
-                    }
-                assertEquals<QuicRefusal>(
-                    QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.SharedPort),
-                    refused.refusal,
-                )
-                assertEquals(emptyList(), radios.asked.toList())
+                    connectOverLent(
+                        channel,
+                        SocketAddress(IpAddress("192.0.2.1"), Port(RIG_PORT_UNUSED)),
+                        Host("localhost"),
+                        coreTestOptions,
+                        ConnectDeadline.after(RIG_WAIT, realClock.clocks),
+                        leakedMemory(),
+                        realClock.loops,
+                        TransportConfig.Default.leaked().withNetworks(onlyWifi),
+                    )
+                assertEquals(NetworkRefusal.CannotChoose, assertIs<QuicConnect.NoAllowedNetwork>(refused).failure.why)
+                assertIs<Claimed.Lent>(LentChannels.claim(channel)).channel.claim.entryFailed()
             } finally {
-                shared.close()
+                channel.close()
             }
         }
 
-    /** Under a pin, no route to the peer from the radio's network is the radio offering no path, on both stacks. */
+    /** Under a pin, no route to the peer from the radio's network is that network not being here, on both stacks. */
     @Test
     fun noRouteFromThePinnedRadioIsNoPathOnBothStacks() {
         val pinned =
@@ -292,19 +280,23 @@ class CorePinnedRadioLifeTests {
                 SocketPin.Network(NetworkId.KindOnly(NetworkKind.Cellular), anyHandle()),
                 radiosStates(),
             )
-        for (refusal in listOf(
-            DatagramRefusal.LinkRefusal.NetworkGone,
-            DatagramRefusal.Address.FamilyUnsupported,
-            DatagramRefusal.Pin.NetworkGone,
-            DatagramRefusal.Pin.Unpinnable,
+        val peer = Dialed.Target(Dial("192.0.2.1", 443))
+        val routes =
+            AllowedRoutes(only(NetworkKind.Cellular), QUIC_AROUND_VPN, peer, SimNetworkMonitor.on(NetworkId.Link(NetworkKind.Wifi, 1L)))
+
+        fun raisedFor(refusal: DatagramRefusal.OpenRefusal) = pinned.openRefusedAs(refusal, pinned.binding(routes), routes)
+        for ((refusal, why) in listOf(
+            DatagramRefusal.LinkRefusal.NetworkGone to NetworkRefusal.NoneIsHere,
+            DatagramRefusal.Address.FamilyUnsupported to NetworkRefusal.NoneIsHere,
+            DatagramRefusal.Pin.NetworkGone to NetworkRefusal.NoneIsHere,
+            DatagramRefusal.Pin.Unpinnable to NetworkRefusal.CannotChoose,
         )) {
-            val raised = assertIs<Raised.RadioUnavailable>(pinned.openRefusedAs(refusal), "$refusal")
-            assertSame(refusal, assertIs<LinkSocketRefused>(assertIs<PinnedRadioUnavailable.NoPath>(raised.reason).cause).refusal)
+            assertEquals(why, assertIs<Raised.NoAllowedNetwork>(raisedFor(refusal), "$refusal").failure.why)
         }
-        assertIs<Raised.SocketRefused>(pinned.openRefusedAs(DatagramRefusal.Address.InUse))
+        assertIs<Raised.SocketRefused>(raisedFor(DatagramRefusal.Address.InUse))
     }
 
-    private fun anyHandle() = NetworkBinding.Handle(RIG_HANDLE)
+    private fun anyHandle() = NetworkPin.Handle(RIG_HANDLE)
 
     private fun radiosStates(): Flow<RadioNow> = MutableStateFlow(RadioNow.Attached)
 

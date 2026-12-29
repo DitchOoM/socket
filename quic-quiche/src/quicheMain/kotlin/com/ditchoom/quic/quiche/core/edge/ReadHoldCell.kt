@@ -191,7 +191,7 @@ internal abstract class ReadHoldCell {
 
     /** The receiver [passOn] was for never came to be: the buffer is the loop's again, with what it kept. */
     fun unpass() {
-        hold.compareAndSet(ReadHold.Passing, ReadHold.Idle)
+        hold.compareAndSet(ReadHold.Passing, ReadHold.Idle).let { }
     }
 
     /** A read that needs [need] bytes finds the buffer not the loop's: after the end, what it keeps, then what the end held. */
@@ -223,7 +223,7 @@ internal abstract class ReadHoldCell {
         try {
             return showsKept(need).also { shown = true }
         } finally {
-            if (!shown) hold.compareAndSet(ReadHold.EndedLent, ReadHold.EndedKept)
+            if (!shown) hold.compareAndSet(ReadHold.EndedLent, ReadHold.EndedKept).let { }
         }
     }
 

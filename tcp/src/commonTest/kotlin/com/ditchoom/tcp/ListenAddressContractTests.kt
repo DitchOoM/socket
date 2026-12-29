@@ -10,6 +10,7 @@ import com.ditchoom.address.Stack
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.testshared.onAPortNoSystemHandsOut
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -42,21 +43,23 @@ class ListenAddressContractTests {
         assertEquals(exactly, reported.toSet(), "asked $asked, the system reports $reported")
     }
 
-    /** [readBack] of what [asked] makes of [port]'s port, with another one when somebody took it before our bind did. */
+    /**
+     * [readBack] of what [asked] makes of [port]'s port, on a port no system hands out ([onAPortNoSystemHandsOut]); another one when a process
+     * holds it.
+     */
     private suspend fun readBack(
         asked: (LocalPort) -> BindTo,
         port: (Int) -> LocalPort,
         tls: Boolean,
         check: suspend (asked: BindTo, reported: List<String>) -> Unit,
     ) {
-        repeat(PORTS_TRIED - 1) {
+        onAPortNoSystemHandsOut { number ->
             try {
-                return readBack(asked(port(freePort())), tls, check)
+                readBack(asked(port(number)), tls, check)
             } catch (e: TransportException) {
-                if (e.failure !is TransportFailure.Listen.AddressInUse) throw e
+                if (e.failure is TransportFailure.Listen.AddressInUse) null else throw e
             }
         }
-        readBack(asked(port(freePort())), tls, check)
     }
 
     private suspend fun readBack(
@@ -104,17 +107,6 @@ class ListenAddressContractTests {
                     assertListensOn(asked, got, setOf(lan))
                 }
             }
-        }
-    }
-
-    /** A port that was free a moment ago: the system's own pick, released. Another process may take it before we bind it. */
-    private suspend fun freePort(): Int {
-        val probe = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked()))
-        return try {
-            probe.bind(loopbackAt(0))
-            probe.port().number
-        } finally {
-            probe.close()
         }
     }
 
@@ -221,8 +213,4 @@ class ListenAddressContractTests {
                 server.close()
             }
         }
-
-    private companion object {
-        const val PORTS_TRIED = 10
-    }
 }

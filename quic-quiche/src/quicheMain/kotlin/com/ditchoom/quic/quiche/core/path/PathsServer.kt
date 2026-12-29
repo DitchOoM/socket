@@ -127,6 +127,17 @@ internal class IdsRetired {
     fun take(): List<RetiredId> = if (held.load().isEmpty()) emptyList() else held.exchange(emptyList())
 }
 
+/** What a server gives its peer for paths to come. */
+private sealed interface ServerAhead {
+    /** Nothing: the connection has one path at a time. */
+    data object OnePath : ServerAhead
+
+    /** Ids for each path the client may open, as [ids] says. */
+    class Several(
+        val ids: IdsAhead,
+    ) : ServerAhead
+}
+
 /**
  * A server connection's paths: quiche follows a peer that moves (RFC 9000 §9), and this tells it where each datagram
  * came from and sends each reply where quiche addresses it, always from the server's own address. It keeps one address for each
@@ -160,6 +171,7 @@ internal class ServerPaths(
         PeerAddr(peerKey, q.api.decodePeerKey(first.peer.address), first.recvInfo, firstTo, first.peer, Made.ByEdge, PathStanding.Validated)
     private var events: EventMemory = EventMemory.None
     private val retiredIds = RetiredReader(factory)
+    private var ahead: ServerAhead = ServerAhead.OnePath
 
     /** Kept while its datagrams go on without a path, so that they share one receive info. */
     private var stranger: Stranger = Stranger.None
@@ -245,7 +257,7 @@ internal class ServerPaths(
         ask()
         peers.add(peer)
         standings = Standings.MayDiffer
-        wanted.want(q.api.connScidsLeft(q.handle).toInt())
+        wantIds()
     }
 
     /**
@@ -296,12 +308,68 @@ internal class ServerPaths(
         return Outgoing.Dropped
     }
 
-    /** The connection is established: the loop is asked for the ids a peer that moves needs. */
-    fun established() = wanted.want(q.api.connScidsLeft(q.handle).toInt())
+    /** The connection is established: the loop is asked for the ids a peer that moves needs, and for those of the paths to come where both ends hold several. */
+    fun established() {
+        ahead =
+            when (q.agreed()) {
+                Agreed.OnePath -> ServerAhead.OnePath
+                Agreed.Several -> ServerAhead.Several(IdsAhead(q)).also { answerWhereAsked() }
+            }
+        wantIds()
+    }
 
-    /** Hands quiche the ids the loop routed to this connection. */
+    /**
+     * This server answers a request on the path it came from, while that one works. It is said here and nowhere else: without it quiche answers
+     * on the path that carries, which follows the client's word on its paths.
+     */
+    private fun answerWhereAsked() {
+        q.api.connAnswerWhereAsked(q.handle)
+    }
+
+    /** The loop is asked for as many ids as the peer takes now, of path 0 and of each path to come. */
+    private fun wantIds() {
+        var count = q.api.connScidsLeft(q.handle).toInt()
+        when (val now = ahead) {
+            is ServerAhead.OnePath -> Unit
+            is ServerAhead.Several -> now.ids.wanted { count++ }
+        }
+        wanted.want(count)
+    }
+
+    /** Hands quiche the ids the loop routed to this connection: path 0 has its share first. */
     fun issue(spare: List<SpareId>) {
-        for (id in spare) ids.issue(q, id)
+        val given =
+            when (val now = ahead) {
+                is ServerAhead.OnePath -> 0
+                is ServerAhead.Several -> issueAhead(spare, now)
+            }
+        for (i in given until spare.size) ids.issue(q, spare[i])
+    }
+
+    /** Answers how many of [spare] went to the paths to come: those that path 0 has no room for. */
+    private fun issueAhead(
+        spare: List<SpareId>,
+        several: ServerAhead.Several,
+    ): Int {
+        val most = spare.size - q.api.connScidsLeft(q.handle).toInt()
+        var given = 0
+        several.ids.wanted { path -> if (given < most) ids.issueOn(q, path, spare[given++]) }
+        return given
+    }
+
+    /** The peer used an id or ended a path, as far as a datagram can say: it may open as many paths as before, with ids for them. */
+    private fun followAhead() {
+        when (val now = ahead) {
+            is ServerAhead.OnePath -> Unit
+            is ServerAhead.Several -> {
+                // Asked once for each path: ids asked for twice would be routed for nothing.
+                val limit = now.ids.limit()
+                if (limit != now.ids.suppliedTo) {
+                    now.ids.suppliedUpTo(limit)
+                    wantIds()
+                }
+            }
+        }
     }
 
     /**
@@ -309,12 +377,14 @@ internal class ServerPaths(
      * RETIRE_CONNECTION_ID comes in one), and how quiche's paths stand while that may have changed.
      */
     fun step() {
-        val gone = if (arrived == lookedAt) emptyList() else retiredIds.read(q).also { lookedAt = arrived }
+        val news = arrived != lookedAt
+        val gone = if (news) retiredIds.read(q).also { lookedAt = arrived } else emptyList()
         if (gone.isNotEmpty()) {
             retired.add(gone)
             // What the peer let go quiche may issue again: the loop routes new ids before they are handed over.
-            wanted.want(q.api.connScidsLeft(q.handle).toInt())
+            wantIds()
         }
+        if (news) followAhead()
         when (standings) {
             Standings.MayDiffer -> settle()
             Standings.Known -> Unit

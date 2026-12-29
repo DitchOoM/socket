@@ -37,7 +37,7 @@ internal sealed interface Came {
 
     object Http11 : Came
 
-    /** Still dialling when a race stopped waiting for it alone. */
+    /** Still dialing when a race stopped waiting for it alone. */
     object NotYet : Came
 
     /** For one call: it waited as long as [PoolLimits.wait] allows. The dial goes on. */
@@ -63,7 +63,7 @@ internal class SharedSeat(
     private sealed interface Now {
         object Vacant : Now
 
-        class Dialling(
+        class Dialing(
             /** The connection this dial was begun beside, still waited for: its late sign of life ends the dial. */
             val beside: Beside,
         ) : Now {
@@ -151,7 +151,7 @@ internal class SharedSeat(
                         Taken.Gone -> now.compareAndSet(at, Now.Vacant).let { }
                         // Not retired: a sign of life that comes before the new connection is up wins.
                         Taken.Passed -> {
-                            val next = Now.Dialling(Beside.Suspect(at.connection))
+                            val next = Now.Dialing(Beside.Suspect(at.connection))
                             if (now.compareAndSet(at, next)) {
                                 begin(next)
                                 if (next.join()) return awaited(next, told)
@@ -160,9 +160,9 @@ internal class SharedSeat(
                         Taken.NotNow -> Unit
                     }
                 }
-                is Now.Dialling -> if (at.join()) return awaited(at, told) else at.job.await().join()
+                is Now.Dialing -> if (at.join()) return awaited(at, told) else at.job.await().join()
                 Now.Vacant -> {
-                    val next = Now.Dialling(Beside.Nothing)
+                    val next = Now.Dialing(Beside.Nothing)
                     if (now.compareAndSet(at, next)) {
                         begin(next)
                         if (next.join()) return awaited(next, told)
@@ -173,14 +173,14 @@ internal class SharedSeat(
     }
 
     private suspend fun awaited(
-        dialling: Now.Dialling,
+        dialing: Now.Dialing,
         told: CallMeter,
     ): Came {
         told.waits(CallWord.CONNECTING)
         try {
-            return dialling.came.await()
+            return dialing.came.await()
         } finally {
-            dialling.left()
+            dialing.left()
         }
     }
 
@@ -188,18 +188,18 @@ internal class SharedSeat(
     fun giveUp() {
         when (val at = now.load()) {
             Now.Vacant -> Unit
-            is Now.Dialling -> at.giveUp()
+            is Now.Dialing -> at.giveUp()
             is Now.On -> at.connection.retireUnused()
         }
     }
 
-    private fun begin(dialling: Now.Dialling) {
+    private fun begin(dialing: Now.Dialing) {
         site.holdMore()
         var seated: Seated = Seated.Failed(NotProcessed(EndCode.None))
-        dialling.job.complete(makings.scope.startOwed(begins = Begins.WhileActive, work = { seated = dial() }) { took(dialling, seated) })
+        dialing.job.complete(makings.scope.startOwed(begins = Begins.WhileActive, work = { seated = dial() }) { took(dialing, seated) })
         // The client closed between its caller's check and here: it may not have seen this dial.
-        if (makings.state.isClosed) close(dialling)
-        when (val beside = dialling.beside) {
+        if (makings.state.isClosed) close(dialing)
+        when (val beside = dialing.beside) {
             Beside.Nothing -> Unit
             is Beside.Suspect ->
                 makings.scope.startOwed(
@@ -221,7 +221,7 @@ internal class SharedSeat(
             val at = now.load()
             if (at is Now.On && at.connection === suspect) return
             val isWell = suspect.connection.standing === ConnectionStanding.Open
-            if (at !is Now.Dialling || !at.isBeside(suspect) || !isWell) return suspect.retire()
+            if (at !is Now.Dialing || !at.isBeside(suspect) || !isWell) return suspect.retire()
             // The dial may fail this moment and leave the place to the connection itself: looked at again.
             if (!now.compareAndSet(at, Now.On(suspect))) continue
             at.came.complete(Came.Up)
@@ -231,7 +231,7 @@ internal class SharedSeat(
     }
 
     private fun took(
-        dialling: Now.Dialling,
+        dialing: Now.Dialing,
         seated: Seated,
     ) {
         when (seated) {
@@ -243,20 +243,20 @@ internal class SharedSeat(
                     work = { connection.connection.awaitEnd().let { } },
                 ) { over(connection) }
                 // The place is not this dial's any more (the connection it was begun beside answered): nothing was ever asked of this one.
-                if (!now.compareAndSet(dialling, Now.On(connection))) connection.retireUnused()
+                if (!now.compareAndSet(dialing, Now.On(connection))) connection.retireUnused()
                 connection.startReaper()
                 if (makings.state.isClosed) connection.retire()
-                dialling.came.complete(if (makings.state.isClosed) Came.Closed else Came.Up)
+                dialing.came.complete(if (makings.state.isClosed) Came.Closed else Came.Up)
             }
             Seated.Http11 -> {
-                now.compareAndSet(dialling, Now.Vacant).let { }
-                dialling.came.complete(Came.Http11)
+                now.compareAndSet(dialing, Now.Vacant).let { }
+                dialing.came.complete(Came.Http11)
                 site.release()
             }
             is Seated.Failed -> {
                 // A dial beside a suspect connection that found no network leaves the place to it: it may answer a moment later.
-                now.compareAndSet(dialling, placeAfterAFailedDial(dialling.beside)).let { }
-                dialling.came.complete(if (makings.state.isClosed) Came.Closed else Came.Failed(seated.why))
+                now.compareAndSet(dialing, placeAfterAFailedDial(dialing.beside)).let { }
+                dialing.came.complete(if (makings.state.isClosed) Came.Closed else Came.Failed(seated.why))
                 site.release()
             }
         }
@@ -286,26 +286,26 @@ internal class SharedSeat(
     }
 
     // A dial under way when the client ends has no call to carry: its callers are told, and it ends with its coroutine.
-    private fun close(dialling: Now.Dialling) {
-        dialling.came.complete(Came.Closed)
-        if (dialling.job.isCompleted) dialling.job.getCompleted().cancel()
+    private fun close(dialing: Now.Dialing) {
+        dialing.came.complete(Came.Closed)
+        if (dialing.job.isCompleted) dialing.job.getCompleted().cancel()
     }
 
     fun stopLending() {
         val at = now.load()
-        if (at is Now.Dialling) close(at)
+        if (at is Now.Dialing) close(at)
         for (connection in alive.load()) connection.retire()
     }
 
     fun cut() {
         val at = now.load()
-        if (at is Now.Dialling) close(at)
+        if (at is Now.Dialing) close(at)
         for (connection in alive.load()) connection.connection.abort()
     }
 
     suspend fun awaitEnd() {
         val at = now.load()
-        if (at is Now.Dialling && at.job.isCompleted) at.job.getCompleted().join()
+        if (at is Now.Dialing && at.job.isCompleted) at.job.getCompleted().join()
         for (connection in alive.load()) connection.connection.awaitEnd().let { }
     }
 }

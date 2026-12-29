@@ -9,6 +9,7 @@ import com.ditchoom.io.loop.since
 import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.transport.network.Spread
 
 /** Whether a connection's handshake lets it move (RFC 9000 §9): only once it is confirmed. */
 internal enum class MoveGate { Shut, Open }
@@ -101,7 +102,7 @@ internal enum class Another {
  * The rebinds a client's silent path asks for. The edge asks once the path goes silent ([asked]), naming the address the
  * route leaves from; the path's news is read again first, so evidence the connection has since answered is not acted
  * on. While the path stays silent the ask is repeated on a ladder whose rungs wait [FIRST_WAIT] doubling to
- * [LONGEST_WAIT], and after that one [RARE_WAIT] apart; the ladder is kept when the path answers, so the next silence waits out what is left of the last
+ * [LONGEST_WAIT], and after that one [RARE_WAIT] apart, each made longer or shorter by [spread]; the ladder is kept when the path answers, so the next silence waits out what is left of the last
  * rung, and only network news, or a move the monitor asked for, starts it again at the first wait. Nothing more is
  * asked while a move is open ([PathState.moving]), which it is from the ask on. The carrying path answering while a
  * rebind's move is still open gives that move up: it was loss, not a dead path, and migrating would only restart the
@@ -115,6 +116,7 @@ internal class Rebinds(
     private val silence: PathSilence,
     private val state: PathState,
     private val hold: MoveHold,
+    private val spread: Spread,
     private val giveUp: () -> Unit,
 ) {
     private var ladder: Ladder = Ladder.Fresh
@@ -247,7 +249,7 @@ internal class Rebinds(
             is PeerMigrationPermission.NotYetNegotiated -> return Rebound.Deferred
             is PeerMigrationPermission.Forbidden -> return Rebound.Forbidden
         }
-        early = Early.After(now + gap.nanos, Span(minOf(gap.nanos * 2, LONGEST_WAIT.nanos)))
+        early = Early.After(now + spread.of(gap, now).nanos, Span(minOf(gap.nanos * 2, LONGEST_WAIT.nanos)))
         move(now, wanted, Asker.Early(wanted))
         return Rebound.Asked
     }
@@ -446,7 +448,8 @@ internal class Rebinds(
                     }
             }
         }
-        ladder = Ladder.Owed(owed.wanted.afterRung(), now + owed.gap.nanos, longer(owed.gap), owed.gap)
+        val wait = spread.of(owed.gap, now)
+        ladder = Ladder.Owed(owed.wanted.afterRung(), now + wait.nanos, longer(owed.gap), wait)
         move(now, wanted, Asker.Rebind)
         return Rebound.Asked
     }

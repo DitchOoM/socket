@@ -17,17 +17,25 @@
 #define TN_EXPORT
 #endif
 
-#define TN_ABI_VERSION 1
+#define TN_ABI_VERSION 2
 
 #define TN_EBADF 1
 #define TN_EINVAL 2
 #define TN_ENOPROTOOPT 3
+#define TN_EPERM 4
+#define TN_ENODEV 5 /* no interface has that index */
 #define TN_OTHER 99
 
 TN_EXPORT int32_t tn_abi_version(void);
 
 /* Stop writes (Linux) or the writable event (Darwin) at [bytes] unsent: TCP_NOTSENT_LOWAT. 0, or a negated TN_E*. */
 TN_EXPORT int32_t tn_set_unsent_lowat(int32_t fd, int32_t bytes);
+
+/*
+ * Put the unconnected socket on the interface numbered [index]: it sends and receives there and nowhere else, whatever the routes say. Linux:
+ * SO_BINDTOIFINDEX, which asks for no privilege since 5.7 while the socket is on none. Darwin: IP_BOUND_IF or IPV6_BOUND_IF. 0, or a negated TN_E*.
+ */
+TN_EXPORT int32_t tn_put_on_interface(int32_t fd, int32_t index);
 
 /* What TCP_NOTSENT_LOWAT is now: bytes, or a negated TN_E*. */
 TN_EXPORT int64_t tn_unsent_lowat(int32_t fd);

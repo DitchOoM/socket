@@ -5,12 +5,17 @@ http/src/commonMain/kotlin/com/ditchoom/http/client/Http2Shared.kt 1 ours what t
 http/src/commonMain/kotlin/com/ditchoom/http/h2/client/Http2Core.kt 1 ours what the application asks of a connection
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackDecoderStream.kt 1 ours one for a stream given up here, at most a bound of them, and each is followed by a write, which gives a turn
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackEncoderDriver.kt 2 ours at most what this side encoded, and nothing waits between two of them
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/RelaySocket.kt 1 ours sixteen first words at most, and as many a second as the limits let in
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/tunnel/RelayContexts.kt 1 ours a bounded number of capsules, and each waits until the peer makes room for it
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/tunnel/UdpRelayChannel.kt 1 ours a ring of fixed length, which the connection's own demux fills
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/tunnel/UdpTunnel.kt 1 ours a ring of fixed length, which the connection's own demux fills
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportDatagrams.kt 1 ours a ring of fixed length, which the session's own demux fills
 io-loop/src/commonJvmMain/kotlin/com/ditchoom/io/loop/SocketRef.jvm.kt 1 ours no queue: a class of this name
 io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/IoUringTypes.kt 1 ours the loop's own submissions, on its own thread
 io/src/commonMain/kotlin/com/ditchoom/io/AbandonedDials.kt 1 ours a word, one at most
 io/src/commonMain/kotlin/com/ditchoom/io/Unclaimed.kt 3 turn
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramLink.kt 1 ours no queue: a class of this name
+quic-quiche/src/commonMain/kotlin/com/ditchoom/quic/quiche/QuicOverChannel.kt 1 ours no queue of its own: it passes a receive on to the channel it stands for
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/CoreDatagramChannel.kt 1 ours a lent batch at a time, and the next one is asked of the connection's loop
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/IncomingQueues.kt 1 turn
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/LinkedSocket.kt 1 ours a word of the platform while a socket is made
@@ -38,6 +43,7 @@ udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwUdpDatagramChannel.kt 1 turn
 udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt 1 turn
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/NioDatagramChannel.kt 1 turn
 udp/src/commonMain/kotlin/com/ditchoom/udp/ClaimLane.kt 1 turn
+udp/src/commonMain/kotlin/com/ditchoom/udp/UdpOpen.kt 2 ours no queue: it hands on what the engine's own channel took, and that channel gives the turn
 udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt 1 turn
 udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxDatagramChannel.kt 1 turn
 webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/BrowserDatagrams.kt 1 ours every read waits for a promise, which the page answers later

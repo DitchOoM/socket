@@ -39,7 +39,7 @@
 #define QN_ENOSYS 16
 #define QN_EPERM 17
 #define QN_EPIPE 18
-#define QN_EUNPINNABLE 19 /* QN_SPEC_NET names a network, and this platform pins no socket to one */
+#define QN_EUNPINNABLE 19 /* QN_SPEC_NET names a network, and this platform has no call that pins a socket to one */
 #define QN_EPINREFUSED 20 /* the platform refused to pin the socket to QN_SPEC_NET's network */
 #define QN_EMFILE 21 /* this process has no descriptor left (RLIMIT_NOFILE) */
 #define QN_ENFILE 22 /* the system's file table is full */
@@ -133,7 +133,7 @@
 #define QN_TELL_MARK 2    /* its ECN codepoint */
 #define QN_TELL_HOPS 4    /* its TTL or hop limit */
 /* int64 in: the network the socket is pinned to before it binds and connects, 0 = the default route. On Android it is
- * a Network.getNetworkHandle() value, pinned with android_setsocknetwork; elsewhere any other value is QN_EUNPINNABLE. */
+ * a Network.getNetworkHandle() value, pinned with android_setsocknetwork; elsewhere the index of an interface (SO_BINDTOIFINDEX, IP_BOUND_IF). */
 #define QN_SPEC_NET 96
 #define QN_SPEC_RCVBUF 104 /* int32 in */
 #define QN_SPEC_SNDBUF 108 /* int32 in */

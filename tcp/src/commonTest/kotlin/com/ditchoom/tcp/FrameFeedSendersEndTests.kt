@@ -13,7 +13,9 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.decode.DecodePolicy
+import com.ditchoom.io.read
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -24,6 +26,8 @@ import com.ditchoom.testkit.FakeTcpConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeoutOrNull
@@ -251,6 +255,20 @@ class FrameFeedSendersEndTests {
         scheduler.advanceUntilIdle()
         assertEquals(listOf("end, $SMALL bytes sent"), log)
         assertEquals(listOf<End>(End.PeerFinished), ends)
+    }
+
+    /** A read of the app has the link in the receiver's place: the connection ends and says so. Nothing is thrown where nobody can catch it. */
+    @Test
+    fun aReceiverThatCannotReadItsLinkEndsAndSaysWhy() {
+        val source = FakeTcpConnection()
+        val feed = feed { _, _ -> }
+        assertEquals<TcpReceiving>(TcpReceiving.Receiving, feed.runOnWorkers(source))
+        val app = CoroutineScope(StandardTestDispatcher(scheduler))
+        val before = app.launch(start = CoroutineStart.UNDISPATCHED) { source.read { }.let { } }
+        scheduler.advanceUntilIdle()
+        assertIs<ReadInProgress>(assertIs<End.Threw>(ends.single()).cause)
+        assertEquals(true, before.isActive, "the app's read goes on")
+        before.cancel()
     }
 
     private companion object {

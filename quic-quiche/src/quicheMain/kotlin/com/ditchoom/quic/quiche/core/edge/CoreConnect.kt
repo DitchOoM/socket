@@ -6,6 +6,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AllowedNetworks
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -41,6 +43,12 @@ import com.ditchoom.transport.ConnectRecorder
 import kotlinx.coroutines.currentCoroutineContext
 
 /**
+ * QUIC's own word on a VPN: no socket of it goes around one, neither the first one, nor a probe, a standby or a move, unless the app says so
+ * ([com.ditchoom.transport.TransportConfig.withAroundVpn]). HTTP/3 and WebTransport run over it and so have the same.
+ */
+internal val QUIC_AROUND_VPN: AroundVpn = AroundVpn.Never
+
+/**
  * Connects to [host]:[port] (an address, with the zone of a link-local one) on the run-to-completion core and returns once the handshake
  * completed and the server passed [verifyServer]. Setup that opens files, sockets and native libraries runs on the [setupLane], off the caller's thread, so a
  * caller on a main dispatcher is never blocked; the handshake wait parks on the caller's own context. The connection
@@ -72,14 +80,15 @@ internal suspend fun coreConnect(
     mismatch: MismatchResponse = MismatchResponse.Unpaced,
     access: AccessGuard = accessGuardOfThisPlatform,
     radios: RadioSource = radioSourceOfThisRuntime,
+    networks: AllowedNetworks = AllowedNetworks.All,
+    around: AroundVpn = QUIC_AROUND_VPN,
     handlers: HandlerChoice = HandlerChoice.Auto,
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     reach: (PeerKey) -> PeerReach = ::reachOf,
     network: suspend () -> NetworkMonitor = { NetworkMonitor.shared() },
 ): CoreClient {
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.
-    clientVerdictOn(options, radios = radios).orRefuse()
-    ride.pinVerdict(options.migration).orRefuse()
+    clientVerdictOn(options).orRefuse()
     // An observed connect names its connection and says who watches it: its recorder rides this coroutine's context, which the
     // setup lane's thread does not see.
     val recorder = currentCoroutineContext()[ConnectRecorder]
@@ -107,7 +116,7 @@ internal suspend fun coreConnect(
     try {
         // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
         // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
-        val radioWait = RadioWait(deadline.clocks.marks)
+        val radioWait = RadioWait()
         val ask = RouteAsk(network(), routeSource)
         val credentials = ClientIdentityLoan.of(options.clientIdentity, factory)
         val ready =
@@ -124,6 +133,8 @@ internal suspend fun coreConnect(
                                 identity,
                                 sized,
                                 credentials,
+                                networks,
+                                around,
                                 datagramSize,
                                 factory,
                                 api,

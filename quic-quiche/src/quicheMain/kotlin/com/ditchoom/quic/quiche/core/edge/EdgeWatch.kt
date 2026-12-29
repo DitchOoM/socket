@@ -79,7 +79,13 @@ internal class EdgeWatch(
         sent: Long,
     ) {
         val now = state.load()
-        if (now is Watched.On) state.compareAndSet(now, Watched.On(now.watch, now.at, now.since, Totals.Read(received, sent), now.memory))
+        if (now is Watched.On) {
+            state
+                .compareAndSet(
+                    now,
+                    Watched.On(now.watch, now.at, now.since, Totals.Read(received, sent), now.memory),
+                ).let { }
+        }
     }
 
     fun pathChanged(why: PathChange) {

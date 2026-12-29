@@ -338,10 +338,10 @@ class ListenerGivesBuffersBackTests {
             val silent = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             try {
-                val dialling = launch { dialOver(socket, "127.0.0.1", silent.localAddress.port.number, 30.seconds) }
+                val dialing = launch { dialOver(socket, "127.0.0.1", silent.localAddress.port.number, 30.seconds) }
                 delay(300.milliseconds)
-                dialling.cancel()
-                dialling.join()
+                dialing.cancel()
+                dialing.join()
                 step("cancelled")
             } finally {
                 socket.close()
@@ -399,7 +399,7 @@ class ListenerGivesBuffersBackTests {
                 // guards), and the failure must be told as runs out, not as a scope that never ends. It runs under the scenario's
                 // tallies, as a child would, so the scenario awaits the connection's release: its runs come back on its loop, after
                 // its linger, and only then are they counted.
-                val dialling =
+                val dialing =
                     CoroutineScope(Dispatchers.IO + tallies).launch {
                         connectOverLent(
                             socket,
@@ -426,12 +426,12 @@ class ListenerGivesBuffersBackTests {
                 // claim is let go on the held loop: joining here would wait for the hold's own timeout, so both are issued, then
                 // the loop is opened, then the connect is joined. Which of the two the loop sees first is not forced here (no probe of a
                 // loop's inbox exists): the test does not fail with the connection's re-serve removed, see the commit message.
-                dialling.cancel()
+                dialing.cancel()
                 socket.close()
                 step("cancelledAndClosed")
                 placed.running.loop.seatGivenBack()
                 open.countDown()
-                withTimeoutOrNull(HANG_GUARD) { dialling.join() }
+                withTimeoutOrNull(HANG_GUARD) { dialing.join() }
             } finally {
                 open.countDown()
                 silent.close()
@@ -500,16 +500,16 @@ class ListenerGivesBuffersBackTests {
             val held = HeldReceive(socket, gate)
             val ledgers = endpointLedgers()
             try {
-                val dialling = async { dialOver(held, "127.0.0.1", silent.localAddress.port.number, 1.seconds) }
+                val dialing = async { dialOver(held, "127.0.0.1", silent.localAddress.port.number, 1.seconds) }
                 held.cancelled.await()
                 val released = withTimeoutOrNull(HANG_GUARD) { ledgers.conns.unreleased.first { it == 0 } }
                 step("connectionReleased")
                 assertTrue(released != null, "the connection was never released")
-                assertTrue(!dialling.isCompleted, "the connect returned before the pump's receiver ended")
+                assertTrue(!dialing.isCompleted, "the connect returned before the pump's receiver ended")
                 assertTrue(LentChannels.claimed.value.any { it === held }, "the claim let go before the pump's receiver ended")
                 assertTrue(out() > 0, "the io's slots were back before the pump's receiver ended")
                 gate.complete(Unit)
-                dialling.await()
+                dialing.await()
                 assertTrue(LentChannels.claimed.value.none { it === held }, "the connect returned with its claim held")
             } finally {
                 gate.complete(Unit)
@@ -569,10 +569,10 @@ class ListenerGivesBuffersBackTests {
                     gate.complete(Unit)
                 }
             try {
-                val dialling = launch { dialOver(held, "127.0.0.1", silent.localAddress.port.number, 30.seconds) }
+                val dialing = launch { dialOver(held, "127.0.0.1", silent.localAddress.port.number, 30.seconds) }
                 endpointLedgers().conns.unreleased.first { it > 0 }
-                dialling.cancel()
-                dialling.join()
+                dialing.cancel()
+                dialing.join()
                 assertTrue(LentChannels.claimed.value.none { it === held }, "the cancelled connect ended with its claim held")
                 step("cancelled")
             } finally {

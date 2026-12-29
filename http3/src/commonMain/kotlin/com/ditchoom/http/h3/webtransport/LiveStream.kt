@@ -129,14 +129,14 @@ internal class LiveStream(
 
     /** The sending direction, when it is still open, is reset with the HTTP/3 [code]: what was to be written on it did not all leave. */
     internal fun cutSend(code: Long) {
-        if (!isOpen(SEND)) return
+        // Who takes the direction decides its end: a finish that finds it taken is not told that it went ([SessionSendStream]).
+        if (!left(SEND)) return
         val quic = QuicAppErrorCode(code)
         when (raw) {
             is RawStream.Both -> raw.send.reset(quic)
             is RawStream.SendOnly -> raw.send.reset(quic)
             is RawStream.ReceiveOnly -> Unit
         }
-        left(SEND)
     }
 
     /**
@@ -146,7 +146,7 @@ internal class LiveStream(
      */
     fun sessionEnded(code: Long) {
         val quic = QuicAppErrorCode(code)
-        val send = isOpen(SEND)
+        val send = left(SEND)
         // A read out now is woken to look once at what QUIC holds for the stream and answers it; only a stream found empty is stopped
         // (a stop drops what QUIC holds). A stream nobody is reading keeps what QUIC holds: the next read takes it, and stops the
         // stream once it holds no more (or the stream's owner leaves).
@@ -159,7 +159,6 @@ internal class LiveStream(
             is RawStream.ReceiveOnly -> if (readOut) raw.receive.seam.stopAfterLooking(quic)
             is RawStream.SendOnly -> if (send) raw.send.reset(quic)
         }
-        if (send) sendOver()
     }
 
     /**

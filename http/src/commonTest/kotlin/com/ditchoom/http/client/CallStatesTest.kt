@@ -43,7 +43,7 @@ class CallStatesHttp11Test : CallStatesSuite() {
             val last = get(Seen())
             server.pass(10.seconds)
             assertIs<HttpResult.NoResponse>(running.await())
-            assertSame(CallState.InFlight.Connecting.Dialling, seen.now, "on a connection of its own, not on the dead one")
+            assertSame(CallState.InFlight.Connecting.Dialing, seen.now, "on a connection of its own, not on the dead one")
             server.comesUp()
             answer("ok")
             assertIs<HttpResult.Success<*>>(waits.await())

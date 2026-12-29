@@ -26,6 +26,7 @@ import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.testkit.ownerOnTheTest
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -341,5 +342,21 @@ class Http2HangTest {
             rig.peer.finish()
             runCurrent()
             assertTrue(rig.connection.core.leftItsOwner(), "the link ended: the connection left its owner")
+        }
+
+    @Test
+    fun ofTwoClosesTheOneThatStaysHearsWhatWasLeftWhenTheOtherIsCancelled() =
+        runTest {
+            val rig = connected(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
+            waiting(rig)
+            val leaves = async { rig.connection.close(Shutdown.Graceful(30.seconds)) }
+            val stays = async { rig.connection.close(Shutdown.Graceful(30.seconds)) }
+            runCurrent()
+            leaves.cancel()
+            runCurrent()
+            rig.link.lose()
+            runCurrent()
+            // The request that was cut is in the report of the close that waited.
+            assertIs<ShutdownReport.Incomplete>(stays.await())
         }
 }

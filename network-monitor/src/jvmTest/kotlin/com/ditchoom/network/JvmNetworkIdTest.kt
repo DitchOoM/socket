@@ -17,7 +17,7 @@ class JvmNetworkIdTest {
             is NetworkId.Link -> {
                 assertTrue(id.handle != 0L, "a real link must carry a non-zero interface handle")
                 val kind = id.kind
-                assertTrue(kind is NetworkKind.Other && kind.raw.isNotEmpty(), "raw-scan kind is a named Other")
+                assertTrue(kind !is NetworkKind.Other || kind.raw.isNotEmpty(), "the kind is what the system tells, else a named Other")
             }
             NetworkId.Unidentified -> Unit // valid: no qualifying interface on this host
             is NetworkId.KindOnly -> throw AssertionError("desktop-JVM derivation never produces KindOnly")

@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.IpAddress
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.LinkAddresses
@@ -25,6 +26,14 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.sameNetwork
 import com.ditchoom.quic.quiche.hostLiteral
 import com.ditchoom.quic.quiche.peerKeyAt
+import com.ditchoom.transport.network.CarryingEnd
+import com.ditchoom.transport.network.RouteChoice
+import com.ditchoom.transport.network.RouteEvent
+import com.ditchoom.transport.network.RouteOrder
+import com.ditchoom.transport.network.Seat
+import com.ditchoom.transport.network.Spread
+import com.ditchoom.transport.network.StandbyNow
+import com.ditchoom.transport.network.Turn
 import com.ditchoom.transport.network.defaultRouteOf
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -95,6 +104,19 @@ internal interface FeedTarget {
         named: NetworkId,
     )
 
+    /** The caller keeps the network [pin] names attached, and nothing asks for it yet: a path at [bind]'s address there may be opened ahead. */
+    fun ahead(
+        bind: PeerKey,
+        prior: RttPrior,
+        pin: SocketPin.Network,
+    ) = Unit
+
+    /** Whether the connection may go around a VPN. */
+    val around: AroundVpn
+
+    /** How long the pauses between the tries of the way back are. */
+    val spread: Spread
+
     /** Whether the standby link can be held and changed for this connection, and the caller's asks of it. */
     val standby: StandbyDoor get() = StandbyDoor.Shut
 
@@ -126,6 +148,10 @@ internal class ClientFeed(
 ) : FeedTarget {
     override val news: PathNewsCell get() = parts.news
     override val carried: CarriedCell get() = parts.carried
+
+    override val spread: Spread get() = parts.spread
+
+    override val around: AroundVpn get() = parts.around
 
     override fun network(change: NetworkChange) = connection.network(change)
 
@@ -168,6 +194,12 @@ internal class ClientFeed(
         next: NextRung,
     ) = parts.rebind(bind, prior, network, pin, next)
 
+    override fun ahead(
+        bind: PeerKey,
+        prior: RttPrior,
+        pin: SocketPin.Network,
+    ) = parts.ahead(bind, prior, pin)
+
     override val standby: StandbyDoor get() = parts.standby
 
     override fun unpinned() = parts.unpinned()
@@ -186,7 +218,7 @@ internal class ClientFeed(
  * bounded by the idle timeout. Each time the connection declares its path silent it asks for a fresh port on the route's
  * address ([FeedTarget.rebind]), however many declarations came while the feed was busy, and the connection takes it
  * only if the path is still silent when the ask arrives. Whatever else the platform says while the path is silent has the
- * connection probe it once ([NewsProbe]); a path moved to and not heard yet counts as silent there.
+ * connection probe it once ([RouteEvent.Hint]); a path moved to and not heard yet counts as silent there.
  * Where the socket is, the feed reads at each input from what its loop publishes ([FeedTarget.carried]), which wakes it
  * at each change. While the caller asks for a standby link, or once an answer is late, ([FeedTarget.standby]) the feed holds it ([StandbyWatch]):
  * a silence moves onto it through the same rebind, its socket pinned to it, and while it carries the default route is
@@ -219,9 +251,10 @@ internal fun CoroutineScope.feedNetwork(
     @Suppress("LAUNCH_WITHOUT_END")
     return launch(context + CoroutineName("quic-core/network")) {
         val watch = HomeWatch(onMove)
+        val first = CarryingEnd(SocketTicket.FIRST.value.toLong(), opened.reading.state.networkId, Seat.Platform)
+        val choice = RouteChoice(QUIC_PAUSES, Turn.OnMyOwn, target.spread, target.around, first, opened.reading.state)
         val poke: () -> Unit = { target.news.wake.poke() }
-        val standby = StandbyWatch(target, timer, this, poke)
-        val probe = NewsProbe(timer)
+        val standby = StandbyWatch(target, timer, this, choice, poke)
         val route = FeedRoute(monitor, routeSource)
         var judged = opened.reading
         var heard = heardFirst
@@ -232,15 +265,13 @@ internal fun CoroutineScope.feedNetwork(
                     it.state.networkId.sameNetwork(carried.network) &&
                     (monitor.observationCount.value == opened.observations || carried.isHeldIn(it.links))
             }
-        val returnDue = DueWait<StandbyReturn>(this, timer, poke)
-        val probeDue = DueWait<NewsPace>(this, timer, poke)
+        val due = DueWait(this, timer, poke)
         val woken =
             flow {
                 while (true) {
                     val wake = target.news.wake
                     wake.pending.receive()
-                    returnDue.taken { emit(FeedInput.Due(it)) }
-                    probeDue.taken { emit(FeedInput.ProbeDue(it)) }
+                    due.taken { emit(FeedInput.Due(RouteQuestion())) }
                     emit(FeedInput.Woken(RouteQuestion()))
                 }
             }
@@ -256,10 +287,11 @@ internal fun CoroutineScope.feedNetwork(
                 judged =
                     when (input) {
                         is FeedInput.Reading -> input.reading
-                        is FeedInput.Woken, is FeedInput.Said, is FeedInput.Due, is FeedInput.ProbeDue -> judged
+                        is FeedInput.Woken, is FeedInput.Said, is FeedInput.Due -> judged
                     }
                 val default = defaultRouteOf(judged.state)
                 standby.take(default)
+                target.lookFor(choice, judged, timer)
                 when (input) {
                     is FeedInput.Reading -> {
                         heard = monitor.observationCount.value
@@ -273,72 +305,92 @@ internal fun CoroutineScope.feedNetwork(
                                 // On the standby link, addresses that change under an unchanged state are the return
                                 // schedule's to weigh: they flap on their own, and each would ask the way back again.
                                 if (now.carried.pin is SocketPin.Default || state != was) {
-                                    val before = watch.asked.where
                                     step = watch.up(state.id, now.source, now.carried, judged.links)
-                                    if (before == AskedWhere.Elsewhere && watch.asked.where == AskedWhere.Nowhere) target.stays(now)
+                                    val found = watch.found(step, state.id, now.source, now.carried)
+                                    if (found is Found.At) {
+                                        val order =
+                                            choice.on(
+                                                timer.time(),
+                                                RouteEvent.Found(
+                                                    now.carried.end,
+                                                    found.where,
+                                                ),
+                                            )
+                                        if (order is RouteOrder.Stay) target.stays(now)
+                                    }
                                     target.act(step, now, bindKey)
                                     // The reopen answers the silence of the socket it replaces: a fresh port asked
                                     // beside it would race it, and move the connection off the port it keeps.
-                                    if (step == HomeStep.Rehome) standby.reopened(target.news.told().silences)
+                                    if (step == HomeStep.Rehome) choice.on(timer.time(), RouteEvent.Replaced(target.news.told().silences))
                                 }
                             }
                         }
                         // Every other step sends on its own.
-                        if (step == HomeStep.Stay) target.newsProbed(judged.state, probe)
+                        if (step == HomeStep.Stay) target.hinted(choice, judged, judged.state, timer)
                     }
                     is FeedInput.Said ->
                         if (input.count > heard) {
                             heard = input.count
                             // The monitor's own state: its reading may still be on its way here.
-                            target.newsProbed(monitor.state.value, probe)
+                            target.hinted(choice, judged, monitor.state.value, timer)
                         }
-                    is FeedInput.ProbeDue -> target.probeOwed(monitor.state.value, probe, input.armed)
                     is FeedInput.Woken -> {
-                        if (target.news.told().hopes == HopesForNews.No) probe.answered()
                         val state = judged.state
-                        if (state is NetworkState.Up && watch.unjudged(target.carried.read())) {
+                        if (state is NetworkState.Up && watch.judgesLandings() && choice.isUnjudged) {
                             // The socket that landed is news, and the route is not: what the platform said last was asked about.
                             val now = Judged(judged, route.standing(input.question), target.carried.read())
-                            val step = watch.landed(state.id, now.source, now.carried, judged.links)
+                            val home = choice.homeIs
+                            val step = watch.landed(home, state.id, now.source, now.carried, judged.links)
+                            val found = watch.foundLanded(home, step, state.id, now.source, now.carried)
+                            if (found is Found.At) {
+                                choice.on(
+                                    timer.time(),
+                                    RouteEvent.Arrived(now.carried.end, found.where),
+                                )
+                            }
                             target.act(step, now, bindKey)
-                            if (step == HomeStep.Rehome) standby.reopened(target.news.told().silences)
+                            if (step == HomeStep.Rehome) choice.on(timer.time(), RouteEvent.Replaced(target.news.told().silences))
                         }
                     }
                     is FeedInput.Due ->
-                        when (standby.returns.due(input.armed)) {
-                            Due.Stale -> Unit
-                            Due.Ask -> {
-                                watch.returning(target.carried.read())
-                                target.returnAsked(judged, { route.asked(input.question) }, bindKey)
+                        while (true) {
+                            when (choice.on(timer.time(), RouteEvent.Time)) {
+                                is RouteOrder.CarryHome -> target.returnAsked(judged, { route.asked(input.question) }, bindKey)
+                                is RouteOrder.Ask -> target.probed(monitor.state.value)
+                                is RouteOrder.Nothing, is RouteOrder.Stay, is RouteOrder.Drop, is RouteOrder.Tell,
+                                is RouteOrder.CarryBeside, is RouteOrder.Renew,
+                                -> break
                             }
                         }
                 }
-                val look = target.look()
-                val told = look.told
+                val look = target.lookFor(choice, judged, timer)
                 val carried = look.carried
                 val on = networkOf(carried, judged.state.networkId)
-                standby.reach(told, carried, default, on)
-                when (val onto = standby.onto(told, carried, default, on)) {
-                    is Onto.Standby -> {
-                        val then = defaultRung(Judged(judged, route.asked(input.question), carried), bindKey)
-                        target.rebind(standbyBind(carried.local), priorOf(onto.pin.id), onto.pin.id, onto.pin, then)
-                    }
-                    is Onto.DefaultRoute -> {
+                standby.reach(look.told, carried, default, on)
+                val attached = standby.attached(look, default, on)
+                when (val order = choice.next()) {
+                    is RouteOrder.CarryBeside ->
+                        if (attached is StandbyNow.Attached) {
+                            val then = defaultRung(Judged(judged, route.asked(input.question), carried), bindKey)
+                            val pin = SocketPin.Network(attached.network, attached.pin)
+                            target.rebind(standbyBind(carried.local), priorOf(pin.id), pin.id, pin, then)
+                        }
+                    is RouteOrder.Renew -> {
                         // A silence the watch could not act on (no network, no route) is asked about again with each
                         // input, until the network it waits for is back or the path answers: the connection declares a
                         // run silent only once.
                         val now = Judged(judged, route.asked(input.question), carried)
                         val step = watch.silent(now.source)
-                        if (step == HomeStep.Rebind) standby.rebound(told.silences)
+                        if (step == HomeStep.Rebind) choice.on(timer.time(), RouteEvent.Renewed(order.stop))
                         target.act(step, now, bindKey)
                     }
-                    is Onto.Nothing -> Unit
+                    is RouteOrder.Nothing, is RouteOrder.Stay, is RouteOrder.Drop, is RouteOrder.Ask, is RouteOrder.CarryHome -> Unit
+                    is RouteOrder.Tell -> Unit // QUIC goes by itself and never says that anything is untold
                 }
-                val after = target.look()
+                standby.ahead(attached, carried)
+                val after = target.lookFor(choice, judged, timer)
                 standby.settle(after, default, networkOf(after.carried, judged.state.networkId))
-                standby.returns.reconcile(judged.state, after.carried)
-                returnDue.follow(standby.returns.dueAt())
-                probeDue.follow(probe.dueAt())
+                due.follow(choice.wake())
             }
         } finally {
             standby.release()
@@ -370,15 +422,34 @@ private sealed class FeedInput(
         val count: Long,
     ) : FeedInput()
 
-    /** The probe [armed] owes fell due. */
-    class ProbeDue(
-        val armed: NewsPace,
-    ) : FeedInput()
-
-    /** The return schedule's wake that [armed] set fell due. */
+    /** The time came that the choice of routes wanted to hear of. */
     class Due(
-        val armed: StandbyReturn,
-    ) : FeedInput()
+        question: RouteQuestion,
+    ) : FeedInput(question)
+}
+
+/** A look at the connection, which [choice] is told before it is asked anything: [judged] is the last reading. */
+private fun FeedTarget.lookFor(
+    choice: RouteChoice,
+    judged: MonitorReading,
+    timer: FeedTimer,
+): Look {
+    val look = look()
+    val named = judged.state.networkId
+    choice.on(timer.time(), RouteEvent.Look(carrierOf(look.carried, named), answersOf(look.told), judged.state))
+    return look
+}
+
+/** The platform, whose network is [state], said something: a path that does not answer is probed for it, as often as [choice] lets it. */
+private fun FeedTarget.hinted(
+    choice: RouteChoice,
+    judged: MonitorReading,
+    state: NetworkState,
+    timer: FeedTimer,
+) {
+    if (state !is NetworkState.Up) return
+    lookFor(choice, judged, timer)
+    if (choice.on(timer.time(), RouteEvent.Hint) is RouteOrder.Ask) probed(state)
 }
 
 /** One reading of a network monitor: its state and the addresses its links carry. */

@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.InterfaceKind
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Fragmentation
@@ -11,9 +12,9 @@ import com.ditchoom.io.datagram.PeerAddress
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.endpoint
-import com.ditchoom.transport.InterfaceKind
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
 import com.ditchoom.udp.nw.nw_udp_create
 import com.ditchoom.udp.nw.nw_udp_create_dont_fragment
 import com.ditchoom.udp.nw.nw_udp_create_dont_fragment_requiring
@@ -25,11 +26,11 @@ import kotlinx.cinterop.get
  * The engine over Network.framework: one UDP `nw_connection_t` per [open], connected to one peer, as an [NwDatagramLink]. It keeps what
  * the direct Apple client has: the device's path awareness (Network.framework follows Wi-Fi and cellular moves of the interface it is
  * on), and it gives up what a descriptor would add: no chosen local port or address (the connection's path picks both), no packet info,
- * no ECN. [NetworkBinding.Kind] of Wi-Fi or cellular requires the connection to use an interface of that type, whichever the default route is
+ * no ECN. A [NetworkPin.Kind] of Wi-Fi or cellular requires the connection to use an interface of that type, whichever the default route is
  * (the connection fails as not satisfiable when none is up, as [DatagramRefusal.LinkRefusal.NetworkGone]); any other binding is not pinnable.
  *
  * It says what it does not do when asked: an any-peer socket ([DatagramRefusal.LinkRefusal.Broken.Invalid]: that is [PosixDatagramEngine]'s), a
- * [NetworkBinding] other than the default route and a Wi-Fi or cellular kind ([DatagramRefusal.Pin.Unpinnable]), a chosen local port
+ * [NetworkBinding] other than the default route and a kind of interface ([DatagramRefusal.Pin.Unpinnable]), a chosen local port
  * ([DatagramRefusal.LinkRefusal.Broken.Unsupported]).
  *
  * [open] waits for the connection to settle, so it must not run on a loop, nor on a thread Network.framework's callbacks need (it never
@@ -161,7 +162,7 @@ internal fun NwDatagramLink.standingAt(state: NwLinkState): NwStanding =
     }
 
 /** The interface a connection is required to use for a binding. */
-private sealed interface Required {
+internal sealed interface Required {
     /** No requirement: the default route. */
     data object Default : Required
 
@@ -173,16 +174,21 @@ private sealed interface Required {
     data object Unpinnable : Required
 }
 
-private fun requiredOf(binding: NetworkBinding): Required =
+internal fun requiredOf(binding: NetworkBinding): Required =
     when (binding) {
         is NetworkBinding.DefaultRoute -> Required.Default
-        is NetworkBinding.Kind ->
-            when (binding.kind) {
+        is NetworkBinding.To -> requiredOf(binding.pin)
+    }
+
+private fun requiredOf(pin: NetworkPin): Required =
+    when (pin) {
+        is NetworkPin.Kind ->
+            when (pin.kind) {
                 InterfaceKind.Wifi -> Required.Type(NwRequiredInterface.Wifi.nwInterfaceType)
                 InterfaceKind.Cellular -> Required.Type(NwRequiredInterface.Cellular.nwInterfaceType)
-                InterfaceKind.Wired -> Required.Unpinnable
+                InterfaceKind.Wired -> Required.Type(NwRequiredInterface.Wired.nwInterfaceType)
             }
-        is NetworkBinding.Interface, is NetworkBinding.Handle -> Required.Unpinnable
+        is NetworkPin.Interface, is NetworkPin.Handle -> Required.Unpinnable
     }
 
 /** The text of [peer]'s address that Network.framework takes as a host. */

@@ -163,7 +163,7 @@ class OfflinePumpTests {
     }
 
     /** Dials until [made], then runs the real pump. */
-    private class Dialling(
+    private class Dialing(
         override val clock: Clock,
     ) : Transport {
         val made = CompletableDeferred<Unit>()
@@ -176,7 +176,7 @@ class OfflinePumpTests {
         }
     }
 
-    private fun TestScope.dialling() = Dialling(SchedulerClock(testScheduler))
+    private fun TestScope.dialing() = Dialing(SchedulerClock(testScheduler))
 
     private fun session() = Session(Stills, Limits.Default, Reconnect.Never)
 
@@ -200,8 +200,8 @@ class OfflinePumpTests {
     fun aMessageExpiresWhileTheDialHangsAndACancelledScopeEndsTheRest() =
         runTest {
             val session = session()
-            val dialling = dialling()
-            val running = async { session.runOn(dialling) }
+            val dialing = dialing()
+            val running = async { session.runOn(dialing) }
             runCurrent()
             val short = Message(session, expires = 2_000)
             val long = Message(session, expires = 60_000)
@@ -250,10 +250,10 @@ class OfflinePumpTests {
     fun whatIsQueuedRunsOnceTheRealPumpHasTheLane() =
         runTest {
             val session = session()
-            val dialling = dialling()
+            val dialing = dialing()
             // The link is made in the middle of the pass.
-            val message = Message(session, expires = 60_000) { dialling.made.complete(Unit) }
-            val running = async { session.runOn(dialling) }
+            val message = Message(session, expires = 60_000) { dialing.made.complete(Unit) }
+            val running = async { session.runOn(dialing) }
             runCurrent()
             message.send()
             runCurrent()
@@ -267,18 +267,18 @@ class OfflinePumpTests {
     fun aLinkMadeAfterAPassThrewIsClosedAndTheSessionEndsWithWhatWasThrown() =
         runTest {
             val session = session()
-            val dialling = dialling()
+            val dialing = dialing()
             val bug = IllegalStateException("a bug in a protocol")
             val message = Message(session, expires = 60_000) { throw bug }
-            val running = async { runCatching { session.runOn(dialling) } }
+            val running = async { runCatching { session.runOn(dialing) } }
             runCurrent()
             message.send()
             runCurrent()
-            dialling.made.complete(Unit)
+            dialing.made.complete(Unit)
             val thrown = running.await().exceptionOrNull()
             // A coroutine boundary may copy what it rethrows, with the original as its cause.
             assertTrue(thrown === bug || thrown?.cause === bug, "$thrown")
-            assertEquals(1, dialling.link.closes)
+            assertEquals(1, dialing.link.closes)
             assertEquals("asked@0;ended ${End.Threw(bug)};", message.log.toString())
         }
 

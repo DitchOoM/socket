@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport.network
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.network.BlockReason
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
@@ -12,7 +13,8 @@ import com.ditchoom.network.StandbyLink
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.BesideDefault
+import com.ditchoom.transport.NetworkPin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.Test
@@ -152,6 +154,26 @@ class StandbyClaimsTests {
         assertEquals(1, radios.released)
     }
 
+    /** The word that lets a protocol around a VPN: a VPN is a default network like another. A network held back is held back in any case. */
+    @Test
+    fun besideAVpnThatMayBeLeftARadioIsClaimedAndKept() {
+        val claims = Protocol(StandbyLink.OnDemand, around = AroundVpn.Allowed)
+        claims.route = VPN
+        claims.looks(PathAnswers.InTime)
+        assertEquals(0, radios.claimed.size)
+        claims.looks(PathAnswers.Silent(1))
+        assertEquals(listOf<NetworkKind.Radio>(NetworkKind.Cellular), radios.claimed)
+        radios.attach()
+        assertIs<StandbyNow.Attached>(claims.attached())
+        claims.route = HELD_BACK_ROUTE
+        claims.looks(PathAnswers.Silent(1))
+        assertEquals(1, radios.claimed.size)
+        val kept = Protocol(StandbyLink.KeepReady, around = AroundVpn.Allowed)
+        kept.route = VPN
+        kept.looks(PathAnswers.InTime)
+        assertEquals(1, radios.kept)
+    }
+
     @Test
     fun offlineAndHeldBackAskNothing() {
         val claims = Protocol(StandbyLink.OnDemand)
@@ -203,7 +225,7 @@ class StandbyClaimsTests {
     /** Kept from the start, let go beside a VPN and held again after it, released once the application asks for something else. */
     @Test
     fun aLinkKeptReadyIsHeldUntilTheApplicationLetsItGo() {
-        val claims = Protocol(StandbyLink.KeepCellularReady)
+        val claims = Protocol(StandbyLink.KeepReady)
         claims.looks(PathAnswers.InTime)
         assertEquals(listOf<HoldWait>(HoldWait.WhileKept), claims.waits)
         time += 60.minutes
@@ -226,7 +248,7 @@ class StandbyClaimsTests {
         val claimable = object : StandbySource.Claimable by radios {}
         val sources = listOf(StandbySource.None to false, claimable to false, refused to false, radios to true)
         for ((source, granted) in sources) {
-            assertEquals(if (granted) StandbyGrant.Granted else StandbyGrant.NotHeld, source.grants(StandbyLink.KeepCellularReady))
+            assertEquals(if (granted) StandbyGrant.Granted else StandbyGrant.NotHeld, source.grants(StandbyLink.KeepReady))
             for (link in listOf(StandbyLink.OnDemand, StandbyLink.OnDemandNotRoaming, StandbyLink.DefaultLinkOnly)) {
                 assertEquals(StandbyGrant.Granted, source.grants(link))
             }
@@ -249,6 +271,7 @@ class StandbyClaimsTests {
     private inner class Protocol(
         link: StandbyLink,
         source: StandbySource.Claimable = radios,
+        around: AroundVpn = AroundVpn.Never,
     ) {
         var on: NetworkId = WIFI
         var route: DefaultRoute = DefaultRoute.Link
@@ -274,7 +297,7 @@ class StandbyClaimsTests {
                 }
             }
 
-        val claims = StandbyClaims(source, byHand, clock) { ++givenUp }.also { it.wants(link) }
+        val claims = StandbyClaims(source, byHand, around, clock) { ++givenUp }.also { it.wants(link) }
 
         fun looks(path: PathAnswers) {
             this.path = path
@@ -296,6 +319,7 @@ class StandbyClaimsTests {
         val ETHERNET = NetworkId.Link(NetworkKind.Ethernet, 3)
         val VPN = defaultRouteOf(NetworkState.Routable(NetworkId.Link(NetworkKind.Vpn(), 4), InternetAccess.Observed.Confirmed))
         val HELD_BACK = NetworkState.Routable(WIFI, InternetAccess.Observed.Blocked(BlockReason.Suspended))
+        val HELD_BACK_ROUTE = defaultRouteOf(HELD_BACK)
     }
 }
 
@@ -315,20 +339,20 @@ internal class FakeRadios : StandbySource.Holdable {
     override fun standing(): StandbyGrant = standing
 
     override fun <R : NetworkKind.Radio> claim(
-        beside: DefaultRoute.Bare,
+        beside: BesideDefault.May,
         radio: R,
     ): StandbyHold<R> {
         claimed += radio
         return Hold()
     }
 
-    override fun keep(beside: DefaultRoute.Bare): StandbyHold<NetworkKind.Cellular> {
+    override fun keep(beside: BesideDefault.May): StandbyHold<NetworkKind.Cellular> {
         kept++
         return Hold()
     }
 
     fun attach(terms: RadioTerms = RadioTerms.Said(NetworkUse.Home)) {
-        state.value = StandbyNow.Attached(NetworkId.Link(NetworkKind.Cellular, 2), NetworkBinding.Handle(2), terms)
+        state.value = StandbyNow.Attached(NetworkId.Link(NetworkKind.Cellular, 2), NetworkPin.Handle(2), terms)
     }
 
     fun detach() {

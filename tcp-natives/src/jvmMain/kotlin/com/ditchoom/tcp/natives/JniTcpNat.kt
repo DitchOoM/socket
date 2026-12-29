@@ -19,6 +19,11 @@ object JniTcpNat : TcpNat {
         bytes: Int,
     ): Int
 
+    @JvmStatic external fun putOnInterface0(
+        fd: Int,
+        index: Int,
+    ): Int
+
     @JvmStatic external fun unsentLowat0(fd: Int): Long
 
     @JvmStatic external fun unsent0(fd: Int): Long
@@ -39,6 +44,11 @@ object JniTcpNat : TcpNat {
         fd: Int,
         bytes: Int,
     ): Int = setUnsentLowat0(fd, bytes)
+
+    override fun putOnInterface(
+        fd: Int,
+        index: Int,
+    ): Int = putOnInterface0(fd, index)
 
     override fun unsentLowat(fd: Int): Long = unsentLowat0(fd)
 

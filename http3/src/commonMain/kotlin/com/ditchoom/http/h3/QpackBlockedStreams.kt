@@ -32,6 +32,6 @@ internal class QpackBlockedStreams {
 
     /** Gives back a place [tryEnter] took. */
     fun leave() {
-        blocked.addAndFetch(-1)
+        blocked.addAndFetch(-1).let { }
     }
 }

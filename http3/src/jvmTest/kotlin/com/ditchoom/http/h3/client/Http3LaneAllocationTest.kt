@@ -169,7 +169,8 @@ class Http3LaneAllocationTest {
     )
 
     private companion object {
-        const val WARM_UP = 2
+        // As many rounds as C2 needs to be done: with 2 the last measured round of JDK 17 still held what a late compile saved, or did not.
+        const val WARM_UP = 10
         const val ROUNDS = 5
         const val PER_ROUND = 500
 
@@ -180,7 +181,7 @@ class Http3LaneAllocationTest {
         val C2 = Limit(straight = 8344, throughLane = 9024)
         val C2_X64 = Limit(straight = 8368, throughLane = 9048)
         val C2_JDK21 = Limit(straight = 8464, throughLane = 9144)
-        val C2_JDK17 = Limit(straight = 8522, throughLane = 9256)
+        val C2_JDK17 = Limit(straight = 8520, throughLane = 9256)
         val C1 = Limit(straight = 9072, throughLane = 10998)
     }
 }

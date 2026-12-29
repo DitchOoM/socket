@@ -67,7 +67,7 @@ class DeadlineQueue(
     internal fun nextSeq(): Long = armed.fetchAndIncrement()
 
     internal fun noteDisarmed() {
-        disarmed.incrementAndFetch()
+        disarmed.incrementAndFetch().let { }
     }
 
     /** Publishes [node], made on this queue; callable from any thread. */
@@ -129,7 +129,7 @@ class DeadlineQueue(
                 }
             val following = cursor.next
             push(cursor)
-            drained.incrementAndFetch()
+            drained.incrementAndFetch().let { }
             cursor.next = Inbox.End
             draining = following
         }
@@ -143,7 +143,7 @@ class DeadlineQueue(
             val top = heap[0]
             if (top.dueNanos > nowNanos) return
             pop()
-            if (!top.fireIfArmed(lateness, nowNanos)) disarmed.decrementAndFetch()
+            if (!top.fireIfArmed(lateness, nowNanos)) disarmed.decrementAndFetch().let { }
         }
     }
 
@@ -165,7 +165,7 @@ class DeadlineQueue(
             val top = heap[0]
             if (top.isDisarmed() && top.dueNanos - nowNanos < staleHorizonNanos) {
                 pop()
-                disarmed.decrementAndFetch()
+                disarmed.decrementAndFetch().let { }
                 continue
             }
             return NextDue.at(top.dueNanos)
@@ -179,8 +179,8 @@ class DeadlineQueue(
         val before = heap.size
         heap.removeAll { it.isDisarmed() }
         val dropped = before - heap.size
-        disarmed.addAndFetch(-dropped)
-        removed.addAndFetch(dropped.toLong())
+        disarmed.addAndFetch(-dropped).let { }
+        removed.addAndFetch(dropped.toLong()).let { }
         for (i in heap.size / 2 - 1 downTo 0) siftDown(i)
     }
 
@@ -195,7 +195,7 @@ class DeadlineQueue(
     }
 
     private fun pop() {
-        removed.incrementAndFetch()
+        removed.incrementAndFetch().let { }
         val last = heap.removeAt(heap.size - 1)
         if (heap.isNotEmpty()) {
             heap[0] = last

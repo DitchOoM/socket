@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.udp
 
 import com.ditchoom.address.IpAddress
@@ -229,10 +231,10 @@ internal abstract class NodeDatagramChannelCore(
         if (closed) return
         closed = true
         incoming.close() // a parked receive() answers Closed
-        runCatching { socket.removeAllListeners() }
+        val _ = runCatching { socket.removeAllListeners() }
         // Node throws where the socket is closed already, and calls back nobody then.
-        runCatching { socket.close { gone.tell() } }.onFailure { gone.tell() }
-        runCatching { socket.unref() }
+        val _ = runCatching { socket.close { gone.tell() } }.onFailure { gone.tell() }
+        val _ = runCatching { socket.unref() }
     }
 }
 

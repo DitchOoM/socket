@@ -1,5 +1,7 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.AllowedNetworks
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -14,6 +16,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.sleepUntilOrRung
 import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -114,17 +117,26 @@ class TransportConfig private constructor(
     val interceptors: List<Interceptor>,
     /** Whether connects ask [dialCheck], as the engines read it. */
     @property:InternalSocketApi
-    val dialling: Dialling,
+    val dialing: Dialing,
+    /** Which networks this config's connections may use, and who tells them; every one by default, and nobody is asked. */
+    @property:InternalSocketApi
+    val networkChoice: NetworkChoice,
+    /** Whether the app chose [withAroundVpn], and what. */
+    private val aroundVpn: AroundVpnChoice,
     /** What this config's opens give back (see [Releases]): one for the config, or the owner's own when a [ConnectionScope] holds it. */
     @property:InternalSocketApi
     val releases: Releases,
 ) {
+    /** Which networks this config's connections may use (`withNetworks`); all of them by default. */
+    @InternalSocketApi
+    val networks: AllowedNetworks get() = networkChoice.allowed
+
     /** What is asked about every address right before it is dialled ([withDialCheck]); [DialCheck.None] by default. */
     val dialCheck: DialCheck
         get() =
-            when (val how = dialling) {
-                Dialling.Unchecked -> DialCheck.None
-                is Dialling.Checked -> how.check
+            when (val how = dialing) {
+                Dialing.Unchecked -> DialCheck.None
+                is Dialing.Checked -> how.check
             }
 
     /** [interceptors] as the chain every dial, stream open, session open and request runs through; [Interceptors.None] when there are none. */
@@ -152,7 +164,9 @@ class TransportConfig private constructor(
         endWork: CoroutineDispatcher = this.endWork,
         sendBudget: SendBudget = this.sendBudget,
         interceptors: List<Interceptor> = this.interceptors,
-        dialling: Dialling = this.dialling,
+        dialing: Dialing = this.dialing,
+        networkChoice: NetworkChoice = this.networkChoice,
+        aroundVpn: AroundVpnChoice = this.aroundVpn,
         // Bound to a dispatcher and an observer: kept while both are, made again when either changed.
         releases: Releases =
             if (endWork === this.endWork &&
@@ -184,7 +198,9 @@ class TransportConfig private constructor(
             endWork,
             sendBudget,
             interceptors,
-            dialling,
+            dialing,
+            networkChoice,
+            aroundVpn,
             releases,
         )
 
@@ -231,7 +247,7 @@ class TransportConfig private constructor(
     fun withConnectPacing(pacing: ConnectPacing): TransportConfig = with(connectPacing = pacing)
 
     /**
-     * This configuration dialling only the addresses [check] allows, for a program that connects to where a stranger says (a link
+     * This configuration dialing only the addresses [check] allows, for a program that connects to where a stranger says (a link
      * preview, a webhook, a followed redirect). TCP, QUIC and `connectUdp` ask it about each address right before that address is
      * dialled, IP literals included; a refused one is not dialled, and a connect with no address allowed fails with
      * [TransportFailure.Connect.NotAllowed]. It replaces the check set before.
@@ -249,7 +265,37 @@ class TransportConfig private constructor(
      * val config = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
      * ```
      */
-    fun withDialCheck(check: DialCheck): TransportConfig = with(dialling = diallingBy(check))
+    fun withDialCheck(check: DialCheck): TransportConfig = with(dialing = dialingBy(check))
+
+    /** This configuration with [choice] of the networks its connections may use. An app writes `withNetworks`, which is in `:transport-network`, where the device's networks are known. */
+    @InternalSocketApi
+    fun withNetworkChoice(choice: NetworkChoice): TransportConfig = with(networkChoice = choice)
+
+    /**
+     * This configuration going around a VPN as [around] says, whatever the protocol's own default is. Every protocol of this library stays in the
+     * VPN by default ([AroundVpn.Never]).
+     *
+     * ```
+     * val config = TransportConfig.Default.withAroundVpn(AroundVpn.Allowed)
+     * ```
+     *
+     * With [AroundVpn.Allowed] a QUIC connection whose VPN stops answering may go on over mobile data, and one that may use only Wi-Fi dials over
+     * the Wi-Fi below the VPN. It moves nothing by itself: a connection that the system routes, and that works, stays in the VPN.
+     *
+     * With [AroundVpn.Never] a dial whose only allowed network is beside the VPN fails at once, as [NetworkRefusal.BesideVpn]. **A VPN that comes up ends no connection
+     * that already runs**: [AroundVpn.Never] decides where a connection starts and where it may move. A TCP connection or UDP channel finishes where it is,
+     * and an HTTP client gives it no new call: its calls finish, it closes, and the next call dials under the rule, into the VPN where the choice allows it.
+     * A network that is really gone still ends a connection ([TransportFailure.Closed.NetworkLost] with [NetworkEnd.Gone]).
+     */
+    fun withAroundVpn(around: AroundVpn): TransportConfig = with(aroundVpn = AroundVpnChoice.Set(around))
+
+    /** What [withAroundVpn] chose, else [fallback]: the default of the protocol that asks, which has to name one. */
+    @InternalSocketApi
+    fun aroundVpnOr(fallback: AroundVpn): AroundVpn =
+        when (aroundVpn) {
+            AroundVpnChoice.NotSet -> fallback
+            is AroundVpnChoice.Set -> aroundVpn.around
+        }
 
     /**
      * This configuration holding at most [bytes] that came and are not read yet per connection ([heldBytes]).
@@ -447,7 +493,9 @@ class TransportConfig private constructor(
             endWork == other.endWork &&
             sendBudget == other.sendBudget &&
             interceptors == other.interceptors &&
-            dialling == other.dialling
+            dialing == other.dialing &&
+            networkChoice == other.networkChoice &&
+            aroundVpn == other.aroundVpn
 
     /** Whether [other] asks for the same layers of the same destinations, in the same order. */
     private fun sameObserving(other: List<Observation>): Boolean {
@@ -484,13 +532,15 @@ class TransportConfig private constructor(
         h = 31 * h + endWork.hashCode()
         h = 31 * h + sendBudget.hashCode()
         h = 31 * h + interceptors.size
-        return 31 * h + dialling.hashCode()
+        h = 31 * h + dialing.hashCode()
+        h = 31 * h + networkChoice.hashCode()
+        return 31 * h + aroundVpn.hashCode()
     }
 
     override fun toString(): String =
         "TransportConfig(readPolicy=$readPolicy, writePolicy=$writePolicy, connectTimeout=$connectTimeout, " +
             "io=$io, nameResolution=$nameResolution, " +
-            "connectPacing=$connectPacing, dialCheck=$dialCheck, " +
+            "connectPacing=$connectPacing, dialCheck=$dialCheck, networks=$networks, aroundVpn=$aroundVpn, " +
             "heldBytes=$heldBytes, redialHints=$redialHints, maxFrameBytes=$maxFrameBytes, " +
             "observing=$observing, interceptors=$interceptors, slowStep=$slowStep, descriptorLimit=$descriptorLimit)"
 
@@ -520,7 +570,9 @@ class TransportConfig private constructor(
                 endWork = blockingWork,
                 sendBudget = SendBudget.Default,
                 interceptors = emptyList(),
-                dialling = Dialling.Unchecked,
+                dialing = Dialing.Unchecked,
+                networkChoice = NetworkChoice.Any,
+                aroundVpn = AroundVpnChoice.NotSet,
                 releases = Releases(blockingWork, Watch.Off),
             )
     }
@@ -604,6 +656,16 @@ internal sealed interface ConnectChoice {
     data class Set(
         val limit: Duration,
     ) : ConnectChoice
+}
+
+/** Whether the app said if its connections may go around a VPN: without its word the protocol's default holds. */
+internal sealed interface AroundVpnChoice {
+    data object NotSet : AroundVpnChoice
+
+    @Value
+    class Set(
+        val around: AroundVpn,
+    ) : AroundVpnChoice
 }
 
 private val DEFAULT_CONNECT: Duration = 15.seconds

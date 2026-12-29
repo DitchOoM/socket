@@ -9,6 +9,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -50,7 +51,7 @@ internal object Ipv6FirstHostChild {
             listOf(LinkBind.Wildcard.of(WildcardStack.V4), LinkBind.Group.of(GroupStack.V4), LinkBind.Wildcard.of(WildcardStack.Dual))
         for (bind in binds) {
             val answer =
-                when (val opened = JdkDatagramEngine().open(LinkSpec.of(bind))) {
+                when (val opened = JdkDatagramEngine().open(LinkSpec.of(bind, NetworkBinding.DefaultRoute))) {
                     is Opened.Refused -> opened.refusal.toString()
                     is Opened.Link -> "opened".also { opened.link.close() }
                 }

@@ -175,6 +175,11 @@ afterEvaluate {
         classpath = jvmTestTask.classpath
         filter { includeTestsMatching("*Lincheck*") }
     }
+    // TwoCardsNetnsTest puts real sockets on a network, which a JVM does through this host's libraries, as an application adds them.
+    for ((module, stage) in listOf(":tcp-natives" to "stageTcpnatNativeResources", ":udp-natives" to "stageQnetNativeResources")) {
+        tasks.matching { it.name == "jvmTest" || it.name == "lincheckTest" }.configureEach { dependsOn("$module:$stage") }
+        jvmTestTask.classpath += files(project(module).layout.buildDirectory.dir("generated-native-resources/jvmMain"))
+    }
     tasks.named<Test>("jvmTest") {
         filter {
             excludeTestsMatching("*Lincheck*")

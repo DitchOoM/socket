@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ByteCount
@@ -32,6 +34,11 @@ import com.ditchoom.quic.quiche.offersNoWay
 import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.RouteAnswer
+import com.ditchoom.transport.network.AllowedRoutes
+import com.ditchoom.transport.network.BindAnswer
+import com.ditchoom.transport.network.SendRule
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkBind
 import com.ditchoom.udp.LinkInTheMaking
@@ -55,7 +62,50 @@ internal class LinkedSocket(
     val batching: UdpBatching,
     /** The sockets are unconnected, naming [peer] on each send and dropping what arrives from any other address. */
     val clients: ClientSockets,
+    /** What the first socket was opened with. */
+    val binding: NetworkBinding,
+    /** Which networks its sockets may be on: asked as each is opened, and at each send of one that was put on a network. */
+    val routes: SocketRoutes,
 )
+
+/** Which networks the sockets of a connection may be on. */
+internal sealed interface SocketRoutes {
+    /** A server's: it is where it is bound, and the system routes what it answers. */
+    data object OfTheSystem : SocketRoutes
+
+    /** A client's. */
+    class Of(
+        val allowed: AllowedRoutes,
+    ) : SocketRoutes
+}
+
+/** What the next socket on the platform's default route is opened with. */
+private fun SocketRoutes.system(): BindAnswer =
+    when (this) {
+        is SocketRoutes.OfTheSystem -> BindAnswer.By(NetworkBinding.DefaultRoute)
+        is SocketRoutes.Of ->
+            when (val now = allowed.system()) {
+                is RouteAnswer.By -> BindAnswer.By(now.route.binding)
+                is RouteAnswer.Refused -> BindAnswer.Refused(now.failure)
+            }
+    }
+
+private fun SocketRoutes.on(pin: SocketPin): BindAnswer =
+    when (pin) {
+        is SocketPin.Default -> system()
+        is SocketPin.Network ->
+            when (this) {
+                // Only a client is on a network of its choice, and only it moves.
+                is SocketRoutes.OfTheSystem -> BindAnswer.By(NetworkBinding.DefaultRoute)
+                is SocketRoutes.Of -> allowed.on(pin.pin)
+            }
+    }
+
+private fun SocketRoutes.sendsOn(binding: NetworkBinding): SendRule =
+    when (this) {
+        is SocketRoutes.OfTheSystem -> SendRule.Always
+        is SocketRoutes.Of -> allowed.sendsOn(binding)
+    }
 
 /**
  * Opens the first socket of a client, connected to [peer], as a link of the loop's stack engine, pinned to [pin]'s network when it is a
@@ -71,15 +121,19 @@ internal suspend fun openClientLink(
     buffers: SocketBuffers,
     batching: UdpBatching,
     pin: FirstPin,
+    routes: AllowedRoutes,
 ): StackSocket.Linked {
     val links = io.links()
-    val spec = specOf(bind, peer, buffers, links.clients, pin.binding(), batching)
+    val binding = pin.binding(routes)
+    val spec = specOf(bind, peer, buffers, links.clients, binding, batching)
     val opened =
         when (val opening = links.engine.openWithoutWaiting(spec)) {
             is Opening.Settled -> opening.opened
             is Opening.Arriving -> opening.making.made()
         }
-    return linkedSocketOf(opened, links, bind, peer, buffers, batching, pin.binding(), pin::openRefusedAs)
+    return linkedSocketOf(opened, links, bind, peer, buffers, batching, binding, {
+        pin.openRefusedAs(it, binding, routes)
+    }, SocketRoutes.Of(routes))
 }
 
 /** Opens a server's one socket, which hears any peer, at [bind], as [openClientLink] does a client's: no platform takes its time over one. */
@@ -92,8 +146,9 @@ internal fun openServerLink(
 ): StackSocket.Linked {
     val links = io.links()
     val peer = SocketPeer.Unconnected
-    val opened = links.engine.open(specOf(bind, peer, buffers, links.clients, batching = batching))
-    return linkedSocketOf(opened, links, bind, peer, buffers, batching, NetworkBinding.DefaultRoute, ::bindRefusedAs)
+    val opened = links.engine.open(specOf(bind, peer, buffers, links.clients, NetworkBinding.DefaultRoute, batching))
+    val routes = SocketRoutes.OfTheSystem
+    return linkedSocketOf(opened, links, bind, peer, buffers, batching, NetworkBinding.DefaultRoute, ::bindRefusedAs, routes)
 }
 
 /** What became of a socket the platform takes its time making; one its caller gave up meanwhile is let go. */
@@ -134,6 +189,7 @@ private fun linkedSocketOf(
     batching: UdpBatching,
     binding: NetworkBinding,
     refusedAs: (DatagramRefusal.OpenRefusal) -> Raised.NotOpened,
+    routes: SocketRoutes,
 ): StackSocket.Linked =
     when (opened) {
         is Opened.Refused -> raise(refusedAs(opened.refusal), QuicCloseCircumstance.HandshakeFailed)
@@ -145,7 +201,7 @@ private fun linkedSocketOf(
                     is GrantedSocketBuffers.NotReported -> buffers.receiveBytes to buffers.sendBytes
                 }
             StackSocket.Linked(
-                LinkedSocket(opened, links, peer, buffers, batching, links.clients),
+                LinkedSocket(opened, links, peer, buffers, batching, links.clients, binding, routes),
                 SocketBound(
                     opened.closedIfThrown { sourceOf(links, opened, bind, peer, buffers, batching, binding) },
                     GrantedBuffers(buffers, receive, send),
@@ -189,7 +245,7 @@ private fun sourceOf(
         try {
             routed.local
         } finally {
-            routed.link.close()
+            val _ = routed.link.close()
         }
     return source.withPort(local.port)
 }
@@ -204,20 +260,34 @@ private inline fun <T> Opened.Link.closedIfThrown(answer: () -> T): T {
     try {
         return answer().also { held = true }
     } finally {
-        if (!held) link.close()
+        if (!held) {
+            val _ = link.close()
+        }
     }
 }
 
 /**
  * What a client's socket that the engine refused fails the connect as. No way to the peer from here is the connect's end [ConnEnd.NoUsablePath],
- * as it is when the route is asked first; under a pin that, or a pin the platform refused, is the radio offering no path; anything else is a
+ * as it is when the route is asked first; on a chosen network ([binding]) that, or a pin the platform refused, is that network not being here; anything else is a
  * socket that could not be opened.
  */
-internal fun FirstPin.openRefusedAs(refusal: DatagramRefusal.OpenRefusal): Raised.NotOpened =
-    when (this) {
-        is FirstPin.Default -> if (refusal.offersNoWay()) Raised.ConnEnded(ConnEnd.NoUsablePath) else bindRefusedAs(refusal)
-        is FirstPin.Radio ->
-            if (refusal.offersNoWay() || refusal is DatagramRefusal.Pin) noPath(LinkSocketRefused(refusal)) else bindRefusedAs(refusal)
+internal fun FirstPin.openRefusedAs(
+    refusal: DatagramRefusal.OpenRefusal,
+    binding: NetworkBinding,
+    routes: AllowedRoutes,
+): Raised.NotOpened =
+    when {
+        binding == NetworkBinding.DefaultRoute ->
+            if (refusal.offersNoWay()) {
+                Raised.ConnEnded(
+                    ConnEnd.NoUsablePath,
+                )
+            } else {
+                bindRefusedAs(refusal)
+            }
+        refusal is DatagramRefusal.Pin.Unpinnable -> Raised.NoAllowedNetwork(routes.refused(NetworkRefusal.CannotChoose))
+        refusal.offersNoWay() || refusal is DatagramRefusal.Pin -> Raised.NoAllowedNetwork(routes.refused(NetworkRefusal.NoneIsHere))
+        else -> bindRefusedAs(refusal)
     }
 
 /** What a refused bind fails as. */
@@ -227,7 +297,7 @@ private fun ByteCount.toInt(): Int = inWholeBytes.toInt()
 
 /**
  * The spec of a socket at [bind] for [peer]: connected to it, or unconnected where a client names the peer on each send or a server
- * hears every peer. One datagram per call, never fragmented, on the default route.
+ * hears every peer. Never fragmented, on the network of [binding].
  */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun specOf(
@@ -235,11 +305,11 @@ internal fun specOf(
     peer: SocketPeer,
     buffers: SocketBuffers,
     clients: ClientSockets,
-    binding: NetworkBinding = NetworkBinding.DefaultRoute,
+    binding: NetworkBinding,
     batching: UdpBatching = UdpBatching.Newest,
 ): LinkSpec =
     LinkSpec
-        .of(linkBindOf(bindKeyOf(bind, peer)))
+        .of(linkBindOf(bindKeyOf(bind, peer)), binding)
         .withPeering(
             peering =
                 when (peer) {
@@ -247,8 +317,7 @@ internal fun specOf(
                     is SocketPeer.Connected ->
                         if (clients == ClientSockets.UnconnectedNamingPeer) Peering.AnyPeer else Peering.OnePeer(peer.peer)
                 },
-        ).withBinding(binding)
-        .withBuffers(SocketBufferSizes.Sized(send = buffers.sendBytes.bytes, receive = buffers.receiveBytes.bytes))
+        ).withBuffers(SocketBufferSizes.Sized(send = buffers.sendBytes.bytes, receive = buffers.receiveBytes.bytes))
         .withBatching(batching.toEngine())
         .withFragmentation(Fragmentation.Forbidden)
 
@@ -322,7 +391,7 @@ private fun LinkedSocket.besideOf(
             when (val made = opening.opened) {
                 is Opened.Link -> {
                     val source = made.closedIfThrown { sourceOf(links, made, bind, peer, buffers, batching, binding) }
-                    BesideLink.Made(BoundLink(made.link, made.local), source)
+                    BesideLink.Made(BoundLink(made.link, made.local, routes.sendsOn(binding)), source)
                 }
                 is Opened.Refused ->
                     if (made.refusal is DatagramRefusal.Pin.Unpinnable) {
@@ -353,13 +422,13 @@ internal fun LinkedSocket.io(
     wake: () -> Unit,
 ): HeldLinks =
     HeldLinks(
-        BoundLink(opened.link, opened.local),
+        BoundLink(opened.link, opened.local, routes.sendsOn(binding)),
         ledger,
         links.probe,
         { bind, pin ->
-            when (pin) {
-                is SocketPin.Network -> besideOn(bind, pin.binding)
-                is SocketPin.Default -> besideOn(bind, NetworkBinding.DefaultRoute)
+            when (val now = routes.on(pin)) {
+                is BindAnswer.By -> besideOn(bind, now.binding)
+                is BindAnswer.Refused -> BesideLink.Refused(Thrown(notAllowedThere(now.failure)))
             }
         },
         unconnectedTo =

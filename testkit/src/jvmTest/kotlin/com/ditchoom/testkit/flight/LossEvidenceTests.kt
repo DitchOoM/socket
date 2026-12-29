@@ -13,6 +13,8 @@ import com.ditchoom.trace.SocketDropsRead
 import com.ditchoom.trace.SocketRead
 import com.ditchoom.trace.StartedLoop
 import com.ditchoom.trace.TraceEvent
+import jdk.jfr.Recording
+import jdk.jfr.consumer.RecordingFile
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
@@ -167,6 +169,30 @@ class LossEvidenceTests {
         assertIs<CounterSource.None>(counterSource("FreeBSD", { false }, { false }))
     }
 
+    /**
+     * A process the JVM starts while another thread makes a socket can hold that socket, so a read may start none: the JDK's own record of every
+     * process it starts says so, whatever the timing. On Windows each read started two until alpha18.
+     */
+    @Test
+    fun aReadOfTheCountersStartsNoProcess() {
+        KernelBaseline.ask()
+        assertIs<Baseline.Taken>(KernelBaseline.awaitTaken(10.seconds), "the first read, which starts what reads need")
+        val file = File.createTempFile("process-starts", ".jfr")
+        try {
+            Recording().use { recording ->
+                recording.enable(PROCESS_START)
+                recording.start()
+                repeat(3) { assertIs<KernelCounters.Read>(readKernelCounters()) }
+                recording.stop()
+                recording.dump(file.toPath())
+            }
+            val started = RecordingFile.readAllEvents(file.toPath()).filter { it.eventType.name == PROCESS_START }
+            assertEquals(emptyList(), started.map { it.getString("command") }, "processes started by a read of the counters")
+        } finally {
+            file.delete()
+        }
+    }
+
     /** A process the JVM starts holds every JDK socket until it runs its program; a read must start none. */
     @Test
     fun aJdkSocketClosedWhileTheCountersAreReadFreesItsPortAtOnce() {
@@ -298,6 +324,7 @@ class LossEvidenceTests {
 
     private companion object {
         const val ROUNDS = 100
+        const val PROCESS_START = "jdk.ProcessStart"
 
         const val RUNNING = "test-loop-running"
         const val STOPPED = "test-loop-stopped"

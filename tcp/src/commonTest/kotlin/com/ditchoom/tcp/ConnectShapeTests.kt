@@ -15,6 +15,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
@@ -208,7 +209,10 @@ class ConnectShapeTests {
     private class EndsIn(
         private val thrown: () -> Throwable,
     ) : SocketNetwork {
-        override fun allocateClient(config: TcpConfig): TcpClientConnection {
+        override fun allocateClient(
+            config: TcpConfig,
+            route: DialRoute,
+        ): TcpClientConnection {
             val socket = FakeTcpConnection()
             return object : TcpClientConnection, TcpConnection by socket {
                 override suspend fun open(to: Dial) = throw thrown()

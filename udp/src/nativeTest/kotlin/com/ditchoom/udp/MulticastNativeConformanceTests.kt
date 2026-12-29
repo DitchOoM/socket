@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
@@ -122,7 +123,7 @@ class MulticastNativeConformanceTests {
             val ch = bindMc(0)
             val group = resolved(Host("239.60.60.60"), Port(9))
             // A missing named interface is resolved (getifaddrs) before the join syscall → NoSuchInterface.
-            val missing = MulticastInterface.ByName("nonexistent-nic-xyz")
+            val missing = MulticastInterface.ByName("nonexistent-nic-xyz", AroundVpn.Allowed)
             assertIs<MulticastRefused.Interface.NotFound>(
                 ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(missing)).refusal(),
             )
@@ -137,9 +138,9 @@ class MulticastNativeConformanceTests {
             // (proven on Darwin), Linux lo usually is not, so the default routable NIC comes first there.
             val candidates =
                 if (isApple) {
-                    listOf(MulticastInterface.ByName(loopbackName), MulticastInterface.Default)
+                    listOf(MulticastInterface.ByName(loopbackName, AroundVpn.Allowed), MulticastInterface.Default)
                 } else {
-                    listOf(MulticastInterface.Default, MulticastInterface.ByName(loopbackName))
+                    listOf(MulticastInterface.Default, MulticastInterface.ByName(loopbackName, AroundVpn.Allowed))
                 }
             var received: String? = null
             var port = 42_240
@@ -169,9 +170,9 @@ class MulticastNativeConformanceTests {
             // Linux — mirroring the IPv4 candidate order.
             val candidates =
                 if (isApple) {
-                    listOf(MulticastInterface.ByName(loopbackName), MulticastInterface.Default)
+                    listOf(MulticastInterface.ByName(loopbackName, AroundVpn.Allowed), MulticastInterface.Default)
                 } else {
-                    listOf(MulticastInterface.Default, MulticastInterface.ByName(loopbackName))
+                    listOf(MulticastInterface.Default, MulticastInterface.ByName(loopbackName, AroundVpn.Allowed))
                 }
             var received: String? = null
             var port = 42_260

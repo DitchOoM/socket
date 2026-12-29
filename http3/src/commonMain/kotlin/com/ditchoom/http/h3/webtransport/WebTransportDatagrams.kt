@@ -16,18 +16,13 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
-import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.Handle
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.InternalQuicApi
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -63,9 +58,6 @@ private sealed interface Flow {
     data object Closed : Flow
 }
 
-/** What one look at a queued session's ring found. */
-private enum class RingLook { Delivered, Empty, Ended }
-
 /** What became of a datagram routed to a session. */
 internal enum class DatagramHandoff {
     /** Queued for the session's reader (the ring counts what it drops for want of room). */
@@ -97,8 +89,12 @@ internal class SessionDatagrams(
     private val prefixed = SessionPrefixed(core.id.id / 4, Bytes)
     private val flow = AtomicReference<Flow>(Flow.Open)
     private val ring = SessionDatagramRing(bound, factory)
-    private val receiving = AtomicInt(FREE)
-    private val lender = DatagramLender()
+    private val reader = DatagramRingReader(ring)
+
+    private val ends =
+        object : DatagramRingReader.Ends {
+            override suspend fun closed(): DatagramReceipt.Closed = closedReceipt()
+        }
 
     /** Datagrams dropped, oldest first, because the ring was full. */
     val dropped: Long get() = ring.dropped
@@ -145,49 +141,8 @@ internal class SessionDatagrams(
     @InternalIoApi
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         // A datagram already queued is lent without suspending, so without making a continuation.
-        if (pollOne(handler)) return ReceiveStep.Delivered
-        return awaitOne(handler)
-    }
-
-    private fun pollOne(handler: DatagramHandler): Boolean {
-        if (!receiving.compareAndSet(FREE, TAKEN)) return false
-        try {
-            return ring.take({ lend(it, handler) }, { false }, { false })
-        } finally {
-            receiving.store(FREE)
-        }
-    }
-
-    private suspend fun awaitOne(handler: DatagramHandler): ReceiveStep {
-        if (!receiving.compareAndSet(FREE, TAKEN)) return ReceiveStep.Overlapped
-        try {
-            while (true) {
-                val look = ring.take({ lendLook(it, handler) }, { RingLook.Empty }, { RingLook.Ended })
-                when (look) {
-                    RingLook.Delivered -> return ReceiveStep.Delivered
-                    RingLook.Ended -> return closedReceipt()
-                    RingLook.Empty -> ring.awaitArrival()
-                }
-            }
-        } finally {
-            receiving.store(FREE)
-        }
-    }
-
-    private fun lend(
-        datagram: ReadBuffer,
-        handler: DatagramHandler,
-    ): Boolean {
-        lender.lend(datagram, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
-        return true
-    }
-
-    private fun lendLook(
-        datagram: ReadBuffer,
-        handler: DatagramHandler,
-    ): RingLook {
-        lend(datagram, handler)
-        return RingLook.Delivered
+        if (reader.pollOne(handler)) return ReceiveStep.Delivered
+        return reader.awaitOne(ends, handler)
     }
 
     private suspend fun closedReceipt(): DatagramReceipt.Closed =
@@ -196,14 +151,9 @@ internal class SessionDatagrams(
     /** Takes a datagram [lent] (its payload from its position on) for this session. */
     fun deliver(lent: ReadBuffer): DatagramHandoff {
         if (!takes()) return DatagramHandoff.Dropped
-        return when (ring.offer(lent)) {
+        return when (ring.offer(lent, peer)) {
             RingOffer.Queued, RingOffer.DroppedNewest -> DatagramHandoff.Delivered
             RingOffer.Closed -> DatagramHandoff.Dropped
         }
-    }
-
-    private companion object {
-        const val FREE = 0
-        const val TAKEN = 1
     }
 }

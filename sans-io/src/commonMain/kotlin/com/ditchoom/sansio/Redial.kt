@@ -77,7 +77,7 @@ public class Redial internal constructor() {
 
     /** Takes the pending [hint]; what was heard since is kept. */
     internal fun take(hint: Heard.Hint) {
-        heard.compareAndSet(hint, Heard.Nothing)
+        heard.compareAndSet(hint, Heard.Nothing).let { }
     }
 
     /** The app asks for a dial ([Session.dialNow]). Kept apart from what the network says, which does not take it back. Any thread. */

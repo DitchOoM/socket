@@ -2,11 +2,11 @@
 
 package com.ditchoom.transport.network
 
+import com.ditchoom.address.InterfaceKind
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.transport.InterfaceKind
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -16,37 +16,38 @@ class NetworkBindingTests {
     private fun bound(
         id: NetworkId,
         platform: BindingPlatform,
-    ): NetworkBinding = assertIs<Bindable.To>(id.bindingOn(platform)).binding
+    ): NetworkPin = assertIs<Bindable.To>(id.pinOn(platform)).pin
 
     private fun refused(
         id: NetworkId,
         platform: BindingPlatform,
-    ): BindingRefusal = assertIs<Bindable.Not>(id.bindingOn(platform)).reason
+    ): BindingRefusal = assertIs<Bindable.Not>(id.pinOn(platform)).reason
 
     @Test
-    fun aLinkIsAnInterfaceOnPosixAndApple() {
+    fun aLinkIsAnInterfaceOnPosixAndOfItsKindOnApple() {
         val link = NetworkId.Link(NetworkKind.Wifi, 7)
-        assertEquals(NetworkBinding.Interface(7), bound(link, BindingPlatform.Posix))
-        assertEquals(NetworkBinding.Interface(7), bound(link, BindingPlatform.Apple))
+        assertEquals(NetworkPin.Interface(7), bound(link, BindingPlatform.Posix))
+        assertEquals(NetworkPin.Kind(InterfaceKind.Wifi), bound(link, BindingPlatform.Apple))
+        assertEquals(NetworkPin.Interface(7), bound(NetworkId.Link(NetworkKind.Vpn(), 7), BindingPlatform.Apple))
     }
 
     @Test
     fun aLinkIsTheHandleOnAndroid() {
         val handle = 0x7_0000_0001L
-        assertEquals(NetworkBinding.Handle(handle), bound(NetworkId.Link(NetworkKind.Cellular, handle), BindingPlatform.Android))
+        assertEquals(NetworkPin.Handle(handle), bound(NetworkId.Link(NetworkKind.Cellular, handle), BindingPlatform.Android))
     }
 
     @Test
     fun anIndexOutsideIntIsRefusedNotTruncated() {
         assertEquals(BindingRefusal.HandleOutOfRange, refused(NetworkId.Link(NetworkKind.Wifi, 0x1_0000_0001L), BindingPlatform.Posix))
-        assertEquals(BindingRefusal.HandleOutOfRange, refused(NetworkId.Link(NetworkKind.Wifi, 0), BindingPlatform.Apple))
+        assertEquals(BindingRefusal.HandleOutOfRange, refused(NetworkId.Link(NetworkKind.Vpn(), 0), BindingPlatform.Apple))
         assertEquals(BindingRefusal.HandleOutOfRange, refused(NetworkId.Link(NetworkKind.Wifi, -5), BindingPlatform.Posix))
     }
 
     @Test
     fun aKindOnlyIdentityBindsByKindOnApple() {
-        assertEquals(NetworkBinding.Kind(InterfaceKind.Cellular), bound(NetworkId.KindOnly(NetworkKind.Cellular), BindingPlatform.Apple))
-        assertEquals(NetworkBinding.Kind(InterfaceKind.Wired), bound(NetworkId.KindOnly(NetworkKind.Ethernet), BindingPlatform.Apple))
+        assertEquals(NetworkPin.Kind(InterfaceKind.Cellular), bound(NetworkId.KindOnly(NetworkKind.Cellular), BindingPlatform.Apple))
+        assertEquals(NetworkPin.Kind(InterfaceKind.Wired), bound(NetworkId.KindOnly(NetworkKind.Ethernet), BindingPlatform.Apple))
         assertEquals(BindingRefusal.KindNotBindable, refused(NetworkId.KindOnly(NetworkKind.Vpn()), BindingPlatform.Apple))
     }
 
@@ -72,9 +73,9 @@ class NetworkBindingTests {
     }
 
     @Test
-    fun bindingsCompareByValue() {
-        assertEquals(NetworkBinding.Interface(2), NetworkBinding.Interface(2))
-        assertTrue(NetworkBinding.Interface(2) != NetworkBinding.Interface(3))
-        assertEquals(NetworkBinding.Handle(9).hashCode(), NetworkBinding.Handle(9).hashCode())
+    fun pinsCompareByValue() {
+        assertEquals(NetworkPin.Interface(2), NetworkPin.Interface(2))
+        assertTrue(NetworkPin.Interface(2) != NetworkPin.Interface(3))
+        assertEquals(NetworkPin.Handle(9).hashCode(), NetworkPin.Handle(9).hashCode())
     }
 }

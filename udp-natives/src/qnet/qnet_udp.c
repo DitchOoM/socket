@@ -14,7 +14,39 @@ static int64_t qn_spec_long(int64_t spec, int offset) {
     return v;
 }
 
-/* android_setsocknetwork(net_handle_t, int): 0, or -1 with errno set. */
+#if defined(__linux__) && !defined(SO_BINDTOIFINDEX)
+#define SO_BINDTOIFINDEX 62 /* asm-generic/socket.h since 5.1 */
+#endif
+
+/*
+ * The unbound socket on the interface numbered [index]: it sends and receives there and nowhere else, whatever the routes say. 0, or -1 with
+ * errno set. Linux: SO_BINDTOIFINDEX, which asks for no privilege since 5.7 while the socket is on none. Darwin: IP_BOUND_IF, IPV6_BOUND_IF.
+ */
+#if !defined(__ANDROID__)
+static int qn_put_on_interface(int fd, int32_t index) {
+    /* An index nothing has is taken by both kernels, and refused only by the connect. */
+    char name[IF_NAMESIZE];
+    if (index <= 0 || if_indextoname((unsigned int)index, name) == NULL) {
+        errno = ENODEV;
+        return -1;
+    }
+#if defined(__linux__)
+    return setsockopt(fd, SOL_SOCKET, SO_BINDTOIFINDEX, &index, sizeof index);
+#elif defined(__APPLE__)
+    struct sockaddr_storage local;
+    socklen_t l = sizeof local;
+    if (getsockname(fd, (struct sockaddr *)&local, &l) != 0) return -1;
+    int six = local.ss_family == AF_INET6;
+    return setsockopt(fd, six ? IPPROTO_IPV6 : IPPROTO_IP, six ? IPV6_BOUND_IF : IP_BOUND_IF, &index, sizeof index);
+#else
+    (void)fd;
+    errno = ENOPROTOOPT;
+    return -1;
+#endif
+}
+#endif
+
+/* Puts a socket on a network by its number: 0, or -1 with errno set, as android_setsocknetwork(net_handle_t, int) answers. */
 typedef int (*qn_pin_fn)(uint64_t network, int fd);
 
 #if defined(QN_SELFTEST)
@@ -37,8 +69,10 @@ static qn_pin_fn qn_pin_call(void) {
     return at == 1 ? NULL : (qn_pin_fn)at;
 }
 #else
-/* No other platform pins a socket to a network here. */
-static qn_pin_fn qn_pin_call(void) { return NULL; }
+/* A network is an interface here, and [network] its index. */
+static int qn_pin_to_interface(uint64_t network, int fd) { return qn_put_on_interface(fd, (int32_t)network); }
+
+static qn_pin_fn qn_pin_call(void) { return qn_pin_to_interface; }
 #endif
 
 #if QN_KQUEUE

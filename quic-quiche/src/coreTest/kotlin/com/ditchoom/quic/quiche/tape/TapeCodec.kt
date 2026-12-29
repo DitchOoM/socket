@@ -7,6 +7,8 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.NextStream
 import com.ditchoom.quic.quiche.OwnIdFacts
+import com.ditchoom.quic.quiche.PathIdLimit
+import com.ditchoom.quic.quiche.PathOpening
 import com.ditchoom.quic.quiche.PeerTransportParams
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicConnStats
@@ -14,6 +16,7 @@ import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.QuicheAccept
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.QuicheConn
+import com.ditchoom.quic.quiche.QuicheNumber
 import com.ditchoom.quic.quiche.QuichePathEventType
 import com.ditchoom.quic.quiche.QuichePeerClose
 import com.ditchoom.quic.quiche.QuicheRecvInfo
@@ -91,6 +94,12 @@ internal fun Tape.answer(v: QuicStreamId?) = answer(v?.id ?: -1L)
 internal fun Tape.answer(v: Duration?) = answer(v?.inWholeNanoseconds ?: Long.MIN_VALUE)
 
 internal fun Tape.answer(v: OwnIdFacts) = answer(v.bits)
+
+internal fun Tape.answer(v: PathIdLimit) = answer(v.raw)
+
+internal fun Tape.answer(v: PathOpening) = answer(v.raw)
+
+internal fun Tape.answer(v: QuicheNumber) = answer(v.raw)
 
 internal fun Tape.answer(v: QuichePathEventType?) = answer(if (v == null) 0L else v.ordinal + 1L)
 
@@ -299,6 +308,12 @@ internal class Cursor(
     }
 
     fun ownIdFacts() = OwnIdFacts(next())
+
+    fun pathIdLimit() = PathIdLimit(next())
+
+    fun pathOpening() = PathOpening(next())
+
+    fun quicheNumber() = QuicheNumber(next())
 
     fun pathEventOrNull(): QuichePathEventType? {
         val v = next()

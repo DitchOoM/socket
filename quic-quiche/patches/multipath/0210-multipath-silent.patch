@@ -1,0 +1,175 @@
+Patch:  multipath-silent
+For:    A path is silent, and what it owes goes out on another, only when the probes of a timeout are not acknowledged either: at the second
+        probe timeout in a row. One lost last packet leaves it late, and is repaired by its probe, so a backup that costs money sees nothing.
+Proof:  cargo test -p quiche --lib: socket_multipath::carry_tests; multipath/same-packets.sh
+Kind:   feature
+Order:  Applied after multipath/0209-multipath-off-costs-nothing.patch.
+
+Details:
+
+  The price is one more wait, twice as long as the first: a dead path is left three timeouts after its last packet instead of one. An
+  application that knows that the network is gone need not wait: it says which path carries, or abandons the dead one.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -8553,8 +8553,7 @@ impl<F: BufFactory> Connection<F> {
+                     );
+ 
+                     // socket-multipath
+-                    p.socket_silent |=
+-                        p.recovery.loss_probes(packet::Epoch::Application) > 0;
++                    p.socket_silent |= p.socket_probes_unanswered();
+ 
+                     self.lost_count += lost_packets;
+                     self.lost_bytes += lost_bytes as u64;
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -184,7 +184,7 @@ pub struct Path {
+     /// socket-multipath: this is where its path id is, while another path id carries the connection. Never set without the extension.
+     pub(crate) socket_place: bool,
+ 
+-    /// socket-multipath: a probe timeout passed, and nothing sent here was acknowledged since.
++    /// socket-multipath: a second probe timeout in a row passed, and nothing sent here was acknowledged since.
+     pub(crate) socket_silent: bool,
+ 
+     /// socket-multipath: data was sent here that was not sent again elsewhere since the path fell silent.
+@@ -436,6 +436,14 @@ impl Path {
+         self.active || self.socket_place
+     }
+ 
++    // socket-multipath: whether the probes of a timeout were not acknowledged either, so that a second one in a row passed.
++    // After the first the path is only late: its probes go out on it, and repair the loss of a last packet, which is no
++    // reason to use another network.
++    pub(crate) fn socket_probes_unanswered(&self) -> bool {
++        self.recovery.loss_probes(crate::packet::Epoch::Application) > 0 &&
++            self.recovery.pto_count() >= 2
++    }
++
+     // socket-multipath: the place of path id `id` carries from now on. This one goes on waiting if it is of another.
+     pub(crate) fn socket_carries_no_more(&mut self, id: PathId) {
+         self.socket_place = self.socket_is_place() && self.socket_path_id != id;
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -1278,7 +1278,6 @@ impl RecoveryOps for LegacyRecovery {
+         0
+     }
+ 
+-    #[cfg(test)]
+     fn pto_count(&self) -> u32 {
+         self.pto_count
+     }
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -1395,7 +1395,6 @@ impl RecoveryOps for GRecovery {
+             .to_bytes_per_period(Duration::from_secs(1))
+     }
+ 
+-    #[cfg(test)]
+     fn pto_count(&self) -> u32 {
+         self.pto_count
+     }
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -485,7 +485,7 @@ pub trait RecoveryOps {
+     #[cfg(test)]
+     fn pacing_rate(&self) -> u64;
+ 
+-    #[cfg(test)]
++    // socket-multipath: asked for silent paths too
+     fn pto_count(&self) -> u32;
+ 
+     // This value might be `None` when the `enable_relaxed_loss_threshold`
+diff --git a/quiche/src/socket_multipath_carry_tests.rs b/quiche/src/socket_multipath_carry_tests.rs
+--- a/quiche/src/socket_multipath_carry_tests.rs
++++ b/quiche/src/socket_multipath_carry_tests.rs
+@@ -169,7 +169,7 @@ fn s3_3_a_backup_waits_until_no_other_answers() {
+     }
+ }
+ 
+-/// Section 5.7: a network goes in the middle of a transfer, in either direction and either of the two. A probe timeout later
++/// Section 5.7: a network goes in the middle of a transfer, in either direction and either of the two. Two probe timeouts later
+ /// the other one carries, and everything arrives.
+ #[test]
+ fn s5_7_a_path_dies_in_the_middle_of_a_transfer() {
+@@ -197,7 +197,8 @@ fn s5_7_a_path_dies_in_the_middle_of_a_transfer() {
+             let took = net.until("the other path", |net| {
+                 net.carries(server) == Some(1 - carries)
+             });
+-            assert!(took <= 2 * pto + 25 * MS, "{took} for a PTO of {pto}");
++            // The second timer in a row, each with the peer's largest delay of an acknowledgement.
++            assert!(took <= 3 * (pto + 25 * MS), "{took} for a PTO of {pto}");
+             net.until("the rest", |net| {
+                 if written < len {
+                     written = net.write(server, id, written, len, true);
+@@ -574,3 +575,53 @@ fn s7_wishes_and_copies_are_bounded() {
+     assert!(agreed.carrying.wish_count() <= net.client.streams.len() + 1);
+     net.is_well();
+ }
++
++/// Which packet of the client on a network is its next.
++fn next_of_client(net: &Net, link: usize) -> (bool, u64) {
++    (false, net.sent.get(&(false, link)).map_or(0, |sent| sent.0))
++}
++
++/// Section 5.7: one lost packet, the last one, leaves a path late and not silent. Its probe repairs that on the same path, and
++/// the backup, which may cost money, sees nothing.
++#[test]
++fn s5_7_one_lost_packet_moves_nothing_to_the_backup() {
++    let mut net = two(20 * MS, 60);
++    net.client
++        .socket_set_path_status(1, PathStatus::Backup)
++        .unwrap();
++    net.run(500 * MS);
++    for round in 0..5 {
++        let before = net.bytes_over(false, SECOND);
++        let lost = next_of_client(&net, FIRST);
++        net.links[FIRST].drops.push(lost);
++        let id = round * 4;
++        assert_eq!(net.write(false, id, 0, 500, true), 500);
++        net.until("the data", |net| {
++            assert_eq!(net.carries(false), Some(0));
++            assert!(!silent(net, false, 0));
++            all_read(net, true, id, 500)
++        });
++        net.run(500 * MS);
++        assert_eq!(net.bytes_over(false, SECOND), before, "round {round}");
++    }
++    net.is_well();
++}
++
++/// Section 5.7: when the probes are not acknowledged either, so at the second probe timeout in a row, the backup carries.
++#[test]
++fn s5_7_two_timeouts_in_a_row_move_to_the_backup() {
++    let mut net = two(20 * MS, 61);
++    net.client
++        .socket_set_path_status(1, PathStatus::Backup)
++        .unwrap();
++    net.run(500 * MS);
++    net.links[FIRST].dead();
++    // With the peer's largest delay of an acknowledgement; the second timer is twice the first.
++    let timer = net.client.paths.get_active().unwrap().recovery.pto() +
++        Duration::from_millis(25);
++    assert_eq!(net.write(false, 0, 0, 500, true), 500);
++    let took = net.until("the backup", |net| net.carries(false) == Some(1));
++    assert_eq!(Duration::from_nanos(took), 3 * timer);
++    net.until("the data", |net| all_read(net, true, 0, 500));
++    net.is_well();
++}
+diff --git a/quiche/src/socket_multipath_open.rs b/quiche/src/socket_multipath_open.rs
+--- a/quiche/src/socket_multipath_open.rs
++++ b/quiche/src/socket_multipath_open.rs
+@@ -34,7 +34,7 @@ pub struct OpenPath {
+     /// Whether what has no path of its own is sent there.
+     pub carries: bool,
+ 
+-    /// Whether what was sent there last was not acknowledged in time.
++    /// Whether nothing sent there was acknowledged since a second probe timeout in a row passed.
+     pub silent: bool,
+ }
+ 

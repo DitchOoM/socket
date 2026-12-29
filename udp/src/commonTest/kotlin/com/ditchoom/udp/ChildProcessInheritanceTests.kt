@@ -14,6 +14,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
+import com.ditchoom.testshared.onAPortNoSystemHandsOut
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
@@ -52,7 +53,11 @@ class ChildProcessInheritanceTests {
             }
             probe.stop()
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val first = assertNotNull(okOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
+            // On a port no system hands out: the number is bound again below, and the system's own pick, closed, is the next outgoing connection's.
+            val first =
+                onAPortNoSystemHandsOut { number ->
+                    okOf(owner.bindUdp(BindTo.loopback(LocalPort.At(Port(number)))))
+                }
             val port = first.localAddress.port.number
             // The program is started after the socket exists, as an app that starts a helper does.
             val child = assertNotNull(startIdleChild(), "this host started a program a moment ago")

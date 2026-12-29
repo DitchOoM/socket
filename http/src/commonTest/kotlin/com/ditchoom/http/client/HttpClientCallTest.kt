@@ -836,6 +836,74 @@ class HttpClientCallTest {
             }
         }
 
+    @OptIn(ProtocolAuthor::class)
+    private class SourceFailed : Failure {
+        override val kind: FailureKind get() = FailureKind.declined
+    }
+
+    @Test
+    fun aSourceThatFailsHalfWayIsToldAsItsOwnFailureAndNotAsAShortLength() =
+        runTest {
+            for (at in listOf(url, plain)) {
+                val rig = ClientRig()
+                val disk = SourceFailed()
+                // Known to be 10 bytes, 4 written, then the file cannot be read: the block ends the call by saying why.
+                val content =
+                    HttpContent.streamed("text/plain", TransferTotal.Known(10.bytes)) {
+                        write { writeText("four") }.let { }
+                        fail(disk)
+                    }
+                val call = async { rig.http.put(at, content, Bodies.Discard) }
+                runCurrent()
+                if (at == url) peer(rig, A) else rig.link(PLAIN)
+                runCurrent()
+                assertSame(disk, assertIs<HttpResult.NoResponse>(call.await()).why, "$at: not a LengthMismatch(10, 4)")
+                rig.cut()
+            }
+        }
+
+    /** A block that catches everything catches what [RequestBody.fail] throws too: half a content is never sent as a whole one, whatever the block does next. */
+    @Test
+    fun aFailureTheWritersOwnCodeSwallowedStillEndsTheCall() =
+        runTest {
+            val after =
+                mapOf<String, suspend RequestBody.() -> Unit>(
+                    "returns" to { },
+                    "ends the content" to { closeWrite().let { } },
+                    "throws another" to { error("the app's own") },
+                )
+            for ((name, next) in after) {
+                for (at in listOf(url, plain)) {
+                    val rig = ClientRig()
+                    val disk = SourceFailed()
+                    val content =
+                        HttpContent.streamed("text/plain", TransferTotal.Unknown) {
+                            write { writeText("half") }.let { }
+                            try {
+                                fail(disk)
+                                // swallowed-cause-ok: a block that swallows it is what is tested
+                            } catch (_: Throwable) {
+                                next()
+                            }
+                        }
+                    val call = async { rig.http.put(at, content, Bodies.Discard) }
+                    runCurrent()
+                    val h2 = if (at == url) peer(rig, A) else null
+                    val h1 = if (at == url) null else rig.link(PLAIN)
+                    runCurrent()
+                    assertSame(disk, assertIs<HttpResult.NoResponse>(call.await()).why, "$name, $at")
+                    h2?.let { assertTrue(it.wrote(Http2Peer.DATA).none { data -> data.endStream }, "$name: no end of the content") }
+                    h1?.let {
+                        assertTrue(
+                            "0\r\n\r\n" !in it.writtenBytes().run { ByteArray(remaining()) { readByte() }.decodeToString() },
+                            "$name: no last chunk",
+                        )
+                    }
+                    rig.cut()
+                }
+            }
+        }
+
     @Test
     fun streamedContentNobodyAskedForMovesWithItsCall() =
         runTest {

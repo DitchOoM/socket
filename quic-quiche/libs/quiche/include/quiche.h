@@ -1476,6 +1476,42 @@ void quiche_config_set_initial_rtt(quiche_config *config, uint64_t v);
 void quiche_conn_set_handshake_pto_ceiling(quiche_conn *conn, uint64_t first, uint32_t growth, uint64_t max);
 bool quiche_conn_handshake_pto_ceiling_held(const quiche_conn *conn);
 
+// socket-multipath (RFC 10069), added by the source patch quic-quiche/patches/multipath/0212-multipath-ffi.patch. A function that answers
+// an int64_t answers a number from 0 up or a negative quiche error; one that answers an int, 0 or a negative quiche error.
+// Offers the extension, with path ids up to max_path_id.
+int quiche_config_offer_multipath(quiche_config *config, uint32_t max_path_id);
+// The largest path id both ends allow now, or -1 without the extension.
+int64_t quiche_conn_max_path_id(const quiche_conn *conn);
+int quiche_conn_raise_max_path_id(quiche_conn *conn, uint32_t max_path_id);
+// How many more of our connection ids the peer takes for a path.
+size_t quiche_conn_scids_left_on_path(const quiche_conn *conn, uint32_t path_id);
+// The new id's number on that path. The reset token has 16 bytes.
+int64_t quiche_conn_new_scid_on_path(quiche_conn *conn, uint32_t path_id,
+                                     const uint8_t *scid, size_t scid_len,
+                                     const uint8_t *reset_token);
+// The id of the path a client opened.
+int64_t quiche_conn_open_path(quiche_conn *conn,
+                              const struct sockaddr *local, socklen_t local_len,
+                              const struct sockaddr *peer, socklen_t peer_len,
+                              uint64_t initial_rtt_ns);
+// Below 0 quiche's own rule chooses.
+int quiche_conn_carry_on_path(quiche_conn *conn, int64_t path_id);
+// The number of the peer's connection id used at the new addresses.
+int64_t quiche_conn_move_path(quiche_conn *conn, uint32_t path_id,
+                              const struct sockaddr *local, socklen_t local_len,
+                              const struct sockaddr *peer, socklen_t peer_len);
+int quiche_conn_abandon_path(quiche_conn *conn, uint32_t path_id, uint64_t error_code);
+int quiche_conn_set_path_backup(quiche_conn *conn, uint32_t path_id, bool backup);
+// kind: 0 on the path that carries, 1 on path_id while it answers, 2 on path_id only, 3 on the one that carries and a copy on the next.
+int quiche_conn_set_stream_path(quiche_conn *conn, uint64_t stream_id, uint32_t kind, uint32_t path_id);
+// No packet is written for a path while it is held.
+int quiche_conn_hold_path(quiche_conn *conn, uint32_t path_id, bool held);
+// What is sent on a stream of the peer's leaves on the path its last bytes came on, unless quiche_conn_set_stream_path says otherwise.
+int quiche_conn_answer_where_asked(quiche_conn *conn);
+// Four numbers for each of the first max_paths open paths: id, flags (1 proven, 2 carries, 4 silent, 8 backup), round trip in
+// nanoseconds, largest datagram. Returns how many are open.
+size_t quiche_conn_paths(const quiche_conn *conn, uint64_t *out, size_t max_paths);
+
 #if defined(__cplusplus)
 }  // extern C
 #endif

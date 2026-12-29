@@ -73,14 +73,14 @@ internal class CopySlots(
         return when (val entry = entries[token.index]) {
             is CopySlot -> entry
             is CopyPlace.Unmade -> {
-                begun.incrementAndFetch()
+                begun.incrementAndFetch().let { }
                 try {
                     when (val made = make()) {
                         is MadeMemory.Made -> slotAt(token.index, made.bytes, CopyMemory.MadeOnUse).also { entries[token.index] = it }
                         is MadeMemory.Failed -> CopyTake.NoMemory.also { tokens.give(token) }
                     }
                 } finally {
-                    ended.incrementAndFetch()
+                    ended.incrementAndFetch().let { }
                 }
             }
         }
@@ -125,7 +125,7 @@ internal class CopySlots(
     private fun drain() {
         while (true) {
             val token = tokens.take({ it }, { return })
-            begun.incrementAndFetch()
+            begun.incrementAndFetch().let { }
             try {
                 when (val entry = entries[token.index]) {
                     is CopySlot -> if (entry.memory == CopyMemory.MadeOnUse) free(entry.bytes)
@@ -133,7 +133,7 @@ internal class CopySlots(
                 }
                 entries[token.index] = CopyPlace.Unmade
             } finally {
-                ended.incrementAndFetch()
+                ended.incrementAndFetch().let { }
             }
         }
     }

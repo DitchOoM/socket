@@ -17,6 +17,7 @@ import com.ditchoom.buffer.codec.ViewCodec
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Begins
 import com.ditchoom.io.ByteIn
+import com.ditchoom.io.HeldOver
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.DecodePlace
 import com.ditchoom.io.decode.DecodePolicy
@@ -33,6 +34,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SlowStep
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -45,6 +47,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
@@ -114,6 +117,27 @@ class FrameFeed<T>(
                     ) = writeBig(queued, bytes)
                 },
         )
+
+    /** What the connection's reads held when this took their place, until [begin] has handled it: owned as [carry] is. */
+    @Volatile
+    private var heldOver: HeldOver = HeldOver.Nothing
+
+    /** Before the feed has the connection: [held] is the stream's next bytes, before the first chunk ([begin]). */
+    internal fun beginsWith(held: HeldOver) {
+        heldOver = held
+    }
+
+    /** Whether the feed has had all that was there before it: written by the connection's thread, once ([startIsOver]). */
+    internal enum class Start { Owed, Over }
+
+    @Volatile
+    internal var start: Start = Start.Owed
+        private set
+
+    /** The connection's thread: the feed was given what the reads held and what was read ahead. What comes now comes from the socket. */
+    internal fun startIsOver() {
+        start = Start.Over
+    }
 
     /** What the frame logic holds of a frame that has not all arrived: owned by whoever runs the feed. */
     private var carry: PlatformBuffer? = null
@@ -289,24 +313,58 @@ class FrameFeed<T>(
     }
 
     /** The start of the handler for [current]: a reference to a function that tail-calls the handler, made once. */
-    private val start: suspend FrameFeed<T>.() -> Unit = FrameFeed<T>::handleCurrent
+    private val handling: suspend FrameFeed<T>.() -> Unit = FrameFeed<T>::handleCurrent
 
     @Suppress("UNCHECKED_CAST")
     private suspend fun handleCurrent() = handler.onFrame(current as T, reply)
 
     /**
+     * The connection's thread, before every [onChunk]: what the connection's reads held goes first, read where it lies. They counted it as
+     * received. Answers as [onChunk]; what a suspended handler still reads is kept and given back here, so never [ChunkUse.Kept].
+     */
+    internal fun begin(): ChunkUse {
+        if (heldOver === HeldOver.Nothing) return ChunkUse.Read
+        // While this uses the feed nobody else gives back what it holds ([release]).
+        if (!users.enter()) return ChunkUse.Pause
+        try {
+            val held =
+                when (val now = heldOver) {
+                    is HeldOver.Bytes -> now
+                    HeldOver.Nothing -> return ChunkUse.Read
+                }
+            heldOver = HeldOver.Nothing
+            var use = ChunkUse.Pause
+            try {
+                use = runPass(held.bytes, {}) { Parked.InHeldOver(held) }
+            } finally {
+                if (use != ChunkUse.Kept) held.giveBack()
+            }
+            return if (use == ChunkUse.Read) use else ChunkUse.Pause
+        } finally {
+            users.left()
+        }
+    }
+
+    /**
      * The connection's thread: [chunk] has arrived. What the feed keeps of it is copied, unless a handler suspended while reading
      * it ([ChunkUse.Kept]); otherwise [chunk] is the connection's again when this returns.
      */
-    fun onChunk(chunk: PlatformBuffer): ChunkUse {
+    fun onChunk(chunk: PlatformBuffer): ChunkUse = runPass(chunk, received) { Parked.InChunk(chunk) }
+
+    /** A pass over [chunk], which [counts] is told of. [parksIn] is where the bytes are when a handler suspends while it reads them there. */
+    private inline fun runPass(
+        chunk: ReadBuffer,
+        counts: (ReadBuffer) -> Unit,
+        parksIn: () -> Parked,
+    ): ChunkUse {
         if (!users.enter()) return ChunkUse.Pause
         pass.store(Pass.Alone)
         var holding = false
         try {
-            received(chunk)
+            counts(chunk)
             val stopped =
                 try {
-                    if (stage.load() != LOOP && enqueue(chunk)) Stopped.Queued else assemble(chunk)
+                    if (stage.load() != LOOP && enqueue(chunk)) Stopped.Queued else assemble(chunk, parksIn)
                 } catch (thrown: Throwable) {
                     fail(thrown)
                     Stopped.Done
@@ -324,7 +382,7 @@ class FrameFeed<T>(
                     holding = true
                     // The pass's earlier replies leave now; the handler's own go when it is done.
                     flushReplies()
-                    return if (parked is Parked.InChunk) ChunkUse.Kept else ChunkUse.Pause
+                    return if (parked !== Parked.InCarry) ChunkUse.Kept else ChunkUse.Pause
                 }
                 Stopped.Done, Stopped.Partial -> flushReplies()
                 Stopped.Queued -> Unit
@@ -333,7 +391,7 @@ class FrameFeed<T>(
         } catch (thrown: Throwable) {
             // It ends this connection, not the thread, which serves others too. A handler that waits still reads the chunk it has.
             fail(thrown)
-            return if (holding && parked is Parked.InChunk) ChunkUse.Kept else ChunkUse.Pause
+            return if (holding && parked !== Parked.InCarry) ChunkUse.Kept else ChunkUse.Pause
         } finally {
             // A suspended handler's pass is not over: what the feed holds stays until it returned ([afterParked]).
             if (!holding) users.left()
@@ -426,29 +484,36 @@ class FrameFeed<T>(
     fun runOnWorkers(source: ByteIn): TcpReceiving {
         stage.store(OWNED or RUNS)
         scope.launch {
-            var end: End = End.PeerFinished
-            while (!users.isOver) {
-                // The link keeps what a partial frame leaves unread, so a worker needs no carry of its own.
-                val read =
-                    source.read(com.ditchoom.io.Deadline.UntilClosed) {
-                        try {
-                            drainOnWorker(unguarded())
-                        } catch (thrown: Throwable) {
-                            fail(thrown)
-                        }
-                    }
-                var finished = false
-                read.fold({ }, { why ->
-                    end = why.asEnd()
-                    finished = true
-                })
-                if (finished) break
-                flushOnWorker()
-            }
+            // What the link throws ends this connection and is told, as what the handler throws is: nobody waits for this coroutine.
+            val end =
+                try {
+                    readToTheEnd(source)
+                } catch (ended: CancellationException) {
+                    throw ended
+                } catch (thrown: Throwable) {
+                    return@launch fail(thrown)
+                }
             // As on a connection's own thread: the replies go out before the sender's end is told, any other end is at once.
             if (end == End.PeerFinished) finish() else over(end)
         }
         return TcpReceiving.Receiving
+    }
+
+    /** Handles every frame of [source] until its reads end, or the feed does; how they ended. */
+    private suspend fun readToTheEnd(source: ByteIn): End {
+        while (!users.isOver) {
+            // The link keeps what a partial frame leaves unread, so a worker needs no carry of its own.
+            source
+                .read(com.ditchoom.io.Deadline.UntilClosed) {
+                    try {
+                        drainOnWorker(unguarded())
+                    } catch (thrown: Throwable) {
+                        fail(thrown)
+                    }
+                }.fold({ }, { why -> return why.asEnd() })
+            flushOnWorker()
+        }
+        return End.PeerFinished
     }
 
     // ---- the pass, on the connection's thread ----
@@ -459,13 +524,16 @@ class FrameFeed<T>(
      * Decodes and delivers every whole frame of what is held (the carry, then [chunk]); what is left of a frame is kept in
      * the carry. Stops at the first frame that does not belong on the connection's thread, or at a handler that suspended.
      */
-    private fun assemble(chunk: PlatformBuffer): Stopped {
+    private inline fun assemble(
+        chunk: ReadBuffer,
+        parksIn: () -> Parked,
+    ): Stopped {
         val held = carry
         if (held == null) {
             val stopped = drain(chunk)
             if (stopped == Stopped.Suspended) {
                 // The handler reads the chunk itself: kept as it is, the frames after it are read from it later.
-                parked = Parked.InChunk(chunk)
+                parked = parksIn()
             } else if (stopped != Stopped.Done && chunk.remaining() > 0) {
                 carry = keep(chunk)
             }
@@ -523,7 +591,7 @@ class FrameFeed<T>(
             current = value
             val result =
                 try {
-                    start.startOnThisThread(this, finished)
+                    handling.startOnThisThread(this, finished)
                 } finally {
                     current = null
                 }
@@ -572,6 +640,11 @@ class FrameFeed<T>(
             val chunk: PlatformBuffer,
         ) : Parked
 
+        /** What the connection's reads held, kept as they are. */
+        class InHeldOver(
+            val held: HeldOver.Bytes,
+        ) : Parked
+
         data object InCarry : Parked
     }
 
@@ -595,6 +668,7 @@ class FrameFeed<T>(
                 if (!users.isOver) {
                     when (val was = parked) {
                         is Parked.InChunk -> drainOnWorker(was.chunk)
+                        is Parked.InHeldOver -> drainOnWorker(was.held.bytes)
                         Parked.InCarry -> carry?.let { drainOnWorker(it) }
                         Parked.Nothing -> Unit
                     }
@@ -618,17 +692,27 @@ class FrameFeed<T>(
     /** What a suspended handler held goes back: a part of a frame left in the chunk is copied first. */
     private fun unpark() {
         when (val was = parked) {
-            is Parked.InChunk -> {
+            is Parked.InChunk ->
                 try {
-                    if (!users.isOver && was.chunk.remaining() > 0) carry = keep(was.chunk)
+                    keepRest(was.chunk)
                 } finally {
                     port?.giveBack(was.chunk) ?: was.chunk.freeIfNeeded()
                 }
-            }
+            is Parked.InHeldOver ->
+                try {
+                    keepRest(was.held.bytes)
+                } finally {
+                    was.held.giveBack()
+                }
             Parked.InCarry -> dropReadCarry()
             Parked.Nothing -> Unit
         }
         parked = Parked.Nothing
+    }
+
+    /** The part of a frame left in [chunk], which goes back, is the carry. */
+    private fun keepRest(chunk: ReadBuffer) {
+        if (!users.isOver && chunk.remaining() > 0) carry = keep(chunk)
     }
 
     // ---- the carry ----
@@ -870,6 +954,11 @@ class FrameFeed<T>(
 
     /** Once, by the last user of an ended feed. */
     private fun release() {
+        when (val held = heldOver) {
+            is HeldOver.Bytes -> held.giveBack()
+            HeldOver.Nothing -> Unit
+        }
+        heldOver = HeldOver.Nothing
         carry?.freeIfNeeded()
         carry = null
         while (true) queued.tryReceive().getOrNull()?.freeIfNeeded() ?: break

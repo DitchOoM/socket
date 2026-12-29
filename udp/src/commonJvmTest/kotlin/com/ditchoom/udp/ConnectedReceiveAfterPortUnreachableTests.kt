@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
+import com.ditchoom.testshared.onAPortNoSystemHandsOut
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -31,7 +32,7 @@ class ConnectedReceiveAfterPortUnreachableTests {
     @Test
     fun aPeerThatRestartedOnTheSamePortIsHeardAfterTheErrorItsAbsenceDrew() =
         runBlocking(Dispatchers.IO) {
-            val port = freePort()
+            val port = portNobodyHolds()
             val client = UdpSocket.connect(Dial("127.0.0.1", port), bufferFactory = datagramMemory())
             try {
                 withTimeout(15_000) {
@@ -74,7 +75,7 @@ class ConnectedReceiveAfterPortUnreachableTests {
     @Test
     fun theAbsenceOfThePeerIsToldByASendOnEveryHostWhereverTheHostFirstSaidIt() =
         runBlocking(Dispatchers.IO) {
-            val client = UdpSocket.connect(Dial("127.0.0.1", freePort()), bufferFactory = datagramMemory())
+            val client = UdpSocket.connect(Dial("127.0.0.1", portNobodyHolds()), bufferFactory = datagramMemory())
             try {
                 withTimeout(15_000) {
                     var told = false
@@ -97,9 +98,17 @@ class ConnectedReceiveAfterPortUnreachableTests {
             it.resetForRead()
         }
 
-    private fun freePort(): Int =
-        DatagramChannel.open().use {
-            val bound = it.bind(InetSocketAddress("127.0.0.1", 0)).localAddress as InetSocketAddress
-            bound.port
+    /**
+     * A port nobody holds, among those no system hands out ([onAPortNoSystemHandsOut]): the system's own pick, given up, is the next outgoing
+     * connection's. A port another process holds is passed over, so nobody answers a send here with anything but the host's own refusal.
+     */
+    private fun portNobodyHolds(): Int =
+        onAPortNoSystemHandsOut { port ->
+            try {
+                DatagramChannel.open().use { it.bind(InetSocketAddress("127.0.0.1", port)) }
+                port
+            } catch (e: java.net.BindException) {
+                null
+            }
         }
 }

@@ -4,10 +4,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
-import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.StandbyLink
-import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PinnedRadioRefusal
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
@@ -117,13 +114,6 @@ class CoreOptionRefusalTests {
     private val traced get() = coreTestOptions.withTrace(Tracing.Captured(tracing()))
 
     @Test
-    fun aConnectPinnedToARadioIsRefusedOnTheDesktopJvmWhichPinsNoRadio() {
-        val refusal = refusedConnect(traced.withMigration(MigrationPolicy.Pinned(NetworkKind.Cellular)))
-        assertEquals(QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Cellular, PinnedRadioRefusal.EngineCannotPin), refusal)
-        assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
-    }
-
-    @Test
     fun aConnectAdvertisingAPayloadTheCoreCannotReceiveIsRefused() {
         val refusal = refusedConnect(traced.withMaxUdpPayloadSize(OVERSIZED.bytes))
         assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(OVERSIZED.bytes, MAX_DATAGRAM.bytes), refusal)
@@ -159,7 +149,7 @@ class CoreOptionRefusalTests {
 
     @Test
     fun aStandbyLinkIsRefusedBecauseTheCoreHoldsNone() {
-        val refusal = refusedConnect(traced.withStandbyLink(StandbyLink.KeepCellularReady))
+        val refusal = refusedConnect(traced.withStandbyLink(StandbyLink.KeepReady))
         assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
     }
@@ -193,29 +183,13 @@ class CoreOptionRefusalTests {
         }
 
     @Test
-    fun aServePinnedToARadioIsRefusedBeforeItBinds() =
-        recordedBlocking {
-            skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                val e =
-                    assertFailsWith<QuicRefusedException> {
-                        serveWith(traced.withMigration(MigrationPolicy.Pinned(NetworkKind.Wifi)))
-                    }
-                assertEquals<QuicRefusal>(
-                    QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.EngineCannotPin),
-                    e.refusal,
-                )
-                assertTrue(factoryThreads.isEmpty())
-            }
-        }
-
-    @Test
     fun aServeWithAStandbyLinkIsRefusedBecauseTheCoreHoldsNone() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
                 val e =
                     assertFailsWith<QuicRefusedException> {
                         serveWith(
-                            coreTestOptions.withStandbyLink(StandbyLink.KeepCellularReady),
+                            coreTestOptions.withStandbyLink(StandbyLink.KeepReady),
                         )
                     }
                 assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, e.refusal)
@@ -274,6 +248,7 @@ class CoreOptionRefusalTests {
                 "incomingStreams",
                 "abortCodes",
                 "acceptQueue",
+                "multipath",
             )
         val declared =
             QuicOptions::class.java.declaredFields

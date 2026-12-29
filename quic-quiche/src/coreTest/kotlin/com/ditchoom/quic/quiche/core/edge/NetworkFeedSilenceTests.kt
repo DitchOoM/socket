@@ -16,6 +16,7 @@ import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -227,6 +228,8 @@ class NetworkFeedSilenceTests {
     private class Target(
         openedOn: NetworkId,
     ) : FeedTarget {
+        override val spread = AS_MEANT
+        override val around = QUIC_AROUND_VPN
         override val news = PathNewsCell()
         override val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, WIFI_KEY, openedOn))
         val rebinds = ArrayList<PeerKey>()

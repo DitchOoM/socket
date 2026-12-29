@@ -158,9 +158,10 @@ private fun ConnParts.followed(
             }
         }
         is PathEvent.SocketGone -> return PathOutcome.Ends(ConnEnd.SocketFailed(event.fault))
-        is PathEvent.TimerRan, is PathEvent.Wanted, is PathEvent.WantedAnew, is PathEvent.RouteHome, is PathEvent.NotAnswering,
-        is PathEvent.StandbyLetGo, is PathEvent.Opened, is PathEvent.NotOpened, is PathEvent.Promoted, is PathEvent.BesideLost,
-        is PathEvent.LeftClosed,
+        is PathEvent.Unattended, is PathEvent.TimerRan,
+        is PathEvent.Wanted, is PathEvent.WantedAnew, is PathEvent.RouteHome, is PathEvent.NotAnswering,
+        is PathEvent.Ahead, is PathEvent.StandbyLetGo, is PathEvent.Opened, is PathEvent.NotOpened, is PathEvent.Promoted,
+        is PathEvent.BesideLost, is PathEvent.LeftClosed,
         -> Unit
     }
     return PathOutcome.GoesOn

@@ -48,7 +48,7 @@ private fun unlinked(): List<String> {
     val unsafe = Class.forName("jdk.internal.misc.Unsafe")
     val jvm = unsafe.getMethod("getUnsafe").invoke(null)
     val open = unsafe.getMethod("shouldBeInitialized", Class::class.java)
-    return listOf("HotCalls", "ConnCalls", "ConfigCalls", "ServerCalls", "PathCalls", "SimulationCalls", "LibcCalls")
+    return listOf("HotCalls", "ConnCalls", "ConfigCalls", "ServerCalls", "PathCalls", "MultipathCalls", "SimulationCalls", "LibcCalls")
         .filter { open.invoke(jvm, Class.forName("com.ditchoom.quic.quiche.$it", false, QuicheApi::class.java.classLoader)) as Boolean }
 }
 

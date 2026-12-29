@@ -152,6 +152,7 @@ suspend fun <T> guardLoops(body: suspend () -> T): T {
                 beginLoopWatch { _ ->
                     scope.coroutineContext[kotlinx.coroutines.Job]?.cancel(CancellationException("a loop's thread is blocked"))
                 }
+            // cancellation-ok: the test's own answer, which what is cancelled becomes too
             val run = launch { result = runCatching { body() } }
             try {
                 run.join()

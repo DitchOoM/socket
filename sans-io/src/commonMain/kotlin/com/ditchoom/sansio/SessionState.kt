@@ -15,7 +15,7 @@ public sealed interface SessionState {
         override fun toString(): String = "SessionState.Idle"
     }
 
-    /** Dialling link number [attempt] (1 for the first). */
+    /** Dialing link number [attempt] (1 for the first). */
     public class Connecting(
         public val attempt: Int,
     ) : SessionState {

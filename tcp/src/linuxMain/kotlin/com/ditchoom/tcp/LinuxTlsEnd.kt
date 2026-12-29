@@ -53,7 +53,7 @@ internal sealed interface LinuxTlsEnd {
     /** Once, when no call on [ssl] is under way or will be made. */
     fun free()
 
-    /** The dialling side: checks the server as [config] says. */
+    /** The dialing side: checks the server as [config] says. */
     class Client private constructor(
         override val ssl: CPointer<SSL>,
         private val config: TlsConfig,

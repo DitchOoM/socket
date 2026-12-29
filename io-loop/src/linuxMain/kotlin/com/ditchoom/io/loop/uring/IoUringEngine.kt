@@ -108,7 +108,7 @@ internal class IoUringEngine(
 
     /** Called when a socket is opened: counts it, and answers the seat that uncounts it when it closes. */
     fun onSocketOpened(): SocketSeat {
-        activeSocketCount.incrementAndGet()
+        activeSocketCount.incrementAndGet().let { }
         return SocketSeat.Counted(this)
     }
 
@@ -128,7 +128,7 @@ internal class IoUringEngine(
 
     /** A read of a file goes to the ring. Paired with exactly one [onFileReadEnded]. */
     fun onFileReadBegun() {
-        activeFileReadCount.incrementAndGet()
+        activeFileReadCount.incrementAndGet().let { }
     }
 
     /**
@@ -272,7 +272,7 @@ internal class IoUringEngine(
                     val dispatcher = newSingleThreadContext(IO_URING_POLLER_THREAD)
                     val started = PollerWorker.Started(dispatcher, CoroutineScope(dispatcher + SupervisorJob()))
                     if (pollerWorker.compareAndSet(PollerWorker.None, started)) {
-                        pollerDispatchersCreated.incrementAndGet()
+                        pollerDispatchersCreated.incrementAndGet().let { }
                         return started.scope
                     }
                     started.scope.cancel()
@@ -300,7 +300,7 @@ internal class IoUringEngine(
             // arena objects on the submitting thread each time the loop was asleep, which depends on timing).
             is WakeEvent.Open -> {
                 eventfd_write(event.fd, 1u)
-                wakeupsWritten.incrementAndGet()
+                wakeupsWritten.incrementAndGet().let { }
             }
             // No loop has slept yet.
             WakeEvent.None -> Unit
@@ -514,7 +514,7 @@ internal class IoUringEngine(
      */
     fun cancelOperation(target: () -> Long) {
         if (state.value !is PollerState.Running) return
-        cancelSubmitCount.incrementAndGet()
+        cancelSubmitCount.incrementAndGet().let { }
         askToCancel(target)
     }
 
@@ -538,7 +538,7 @@ internal class IoUringEngine(
      */
     internal fun stop(observed: PollerState) {
         if (observed !is PollerState.Running) return
-        state.compareAndSet(observed, PollerState.Idle)
+        state.compareAndSet(observed, PollerState.Idle).let { }
         // The loop checks the state before every sleep; this cuts a sleep already begun short.
         writeWakeup()
         if (isOnPollerThread()) return

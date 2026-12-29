@@ -65,7 +65,7 @@ internal class InFlightTable(
             is Made.Yes -> return now.slots
             Made.Not -> Unit
         }
-        held.compareAndSet(Made.Not, Made.Yes(Slots(size)))
+        held.compareAndSet(Made.Not, Made.Yes(Slots(size))).let { }
         return (held.load() as Made.Yes).slots
     }
 
@@ -92,7 +92,7 @@ internal class InFlightTable(
         i: Int,
         bytes: Long,
     ) {
-        if (bytes != 0L && sizes.load() === Sizes.None) sizes.compareAndSet(Sizes.None, Sizes.Of(LongArray(size)))
+        if (bytes != 0L && sizes.load() === Sizes.None) sizes.compareAndSet(Sizes.None, Sizes.Of(LongArray(size))).let { }
         val now = sizes.load()
         if (now is Sizes.Of) now.slots[i] = bytes
     }
@@ -206,7 +206,7 @@ internal class InFlightTable(
         val i = (seq and mask).toInt()
         val w = words.loadAt(i)
         if (taken.load() >= max || state(w) != FREE) return FULL
-        taken.fetchAndIncrement()
+        taken.fetchAndIncrement().let { }
         ops[i] = op
         words.storeAt(i, word(seq, RESERVED))
         if (ticket.load() <= seq) ticket.store(seq + 1)

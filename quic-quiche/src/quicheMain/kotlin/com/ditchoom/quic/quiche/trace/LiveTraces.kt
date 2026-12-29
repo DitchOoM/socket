@@ -100,12 +100,12 @@ internal object LiveTraces {
 
     /** quiche writes a connection's qlog on its own thread, until [qlogEnded]. */
     fun qlogStarted() {
-        qlogs.addAndFetch(1)
+        qlogs.addAndFetch(1).let { }
         watchTheEnd()
     }
 
     fun qlogEnded() {
-        qlogs.addAndFetch(-1)
+        qlogs.addAndFetch(-1).let { }
     }
 
     /** Begins [handOn] beside the caller; [freed] is completed however it ends. Never throws. */

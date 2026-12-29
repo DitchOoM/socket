@@ -30,20 +30,6 @@ internal class WebTransportEndpoint(
     /** The peer sent GOAWAY: every session is asked to wind down. */
     fun connectionGoingAway() = sessions.live().forEach { it.connectionGoingAway() }
 
-    /** Routes the connection's datagrams until none will arrive; a malformed one is handed to [violated] as HTTP/3's violation. */
-    suspend fun routeDatagrams(violated: suspend (Http3Violation) -> Unit) {
-        when (val end = demux.run()) {
-            is DatagramDemuxEnd.Stopped -> Unit
-            is DatagramDemuxEnd.Violated ->
-                violated(
-                    when (val why = end.violation) {
-                        DatagramViolation.TooShort -> Http3Violation.Datagram.DatagramTooShort
-                        is DatagramViolation.QuarterIdTooLarge -> Http3Violation.Datagram.DatagramQuarterIdTooLarge(why.quarter)
-                    },
-                )
-        }
-    }
-
     /** A session's peer committing a connection error (an unexpected frame on a CONNECT stream) is handed to [violated], once. */
     fun routeEscalations(violated: suspend (Http3Violation) -> Unit) = sessions.onConnectionError(violated)
 

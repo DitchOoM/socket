@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.selects.select
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
@@ -64,6 +65,19 @@ class Releases(
                 clocks.monotonic.within(how.within, { }) {
                     while (true) job.children.firstOrNull()?.join() ?: break
                 }
+        }
+        job.cancel()
+    }
+
+    /** As [end], for an owner whose end may be moved nearer while it waits: the releases have until [cut] is over. */
+    internal suspend fun endBy(cut: Job) {
+        val job = scope.coroutineContext[Job] ?: return
+        while (!cut.isCompleted) {
+            val running = job.children.firstOrNull() ?: break
+            select {
+                running.onJoin { }
+                cut.onJoin { }
+            }
         }
         job.cancel()
     }

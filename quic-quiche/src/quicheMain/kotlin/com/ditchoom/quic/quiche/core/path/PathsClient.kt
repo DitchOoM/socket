@@ -6,11 +6,21 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.quiche.QUICHE_ERR_INVALID_STATE
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.sansio.SystemEntropy
+
+/** Whether a client's paths are asked of quiche by their addresses, one at a time, or by their ids. */
+internal sealed interface PathsHeld {
+    data object One : PathsHeld
+
+    class Several(
+        val paths: PathsById,
+    ) : PathsHeld
+}
 
 /**
  * A client's paths on quiche: [machine] decides, and this does what it says of quiche and of the sockets. It holds what quiche's calls need:
@@ -22,7 +32,7 @@ internal class ClientPaths(
     private val q: QuicheConnRef,
     /** The path the connection was opened on: its send info and statistics. */
     val opened: SinglePath,
-    factory: BufferFactory,
+    private val factory: BufferFactory,
     ids: IdIssuer,
     random: SystemEntropy,
     free: (QuicheRecvInfo, Made) -> Unit,
@@ -35,9 +45,54 @@ internal class ClientPaths(
     private val own = OwnIds(q, ids, random, factory)
     private val ends = PathEnds(peer.first(), free)
     private val facts = QuicheFacts(q, events)
-    val machine = ClientMachine(ends.first.end, facts, this, PathSilence(facts, silence), network)
+    private var held: PathsHeld = PathsHeld.One
+    val machine = ClientMachine(ends.first.end, facts, this, PathSilence(facts, silence), network, silence.spread)
 
-    override fun run(command: PathCommand.OfHands): PathAnswer {
+    override fun run(command: PathCommand.OfHands): PathAnswer =
+        when (val now = held) {
+            is PathsHeld.One -> runOnOne(command)
+            is PathsHeld.Several -> runOnSeveral(command, now.paths)
+        }
+
+    /** The commands that several paths change; every other is the same. */
+    private fun runOnSeveral(
+        command: PathCommand.OfHands,
+        paths: PathsById,
+    ): PathAnswer {
+        when (command) {
+            is PathCommand.Ask -> return paths.ask(ends.of(command.end), command.need)
+            is PathCommand.Carry -> return paths.carry(ends.of(command.end))
+            is PathCommand.Keep -> paths.keep(command.end)
+            is PathCommand.Retire -> paths.abandon(ends.of(command.end))
+            is PathCommand.SupplyIds -> {
+                own.topUp(if (paths.firstCarries()) command.turn else PushTurn.Held)
+                paths.supply()
+            }
+            is PathCommand.ReplaceIds -> {
+                own.replaceRetired(machine.arrivals)
+                paths.follow(machine.arrivals)
+            }
+            // A path's id goes with the path.
+            is PathCommand.IdUnseen, is PathCommand.HoldSeveral -> Unit
+            is SocketAsk, is PathCommand.Resend, is PathCommand.Leave, is PathCommand.FirstIds, is PathCommand.Ping -> return runOnOne(
+                command,
+            )
+        }
+        return PathAnswer.Done
+    }
+
+    private fun holdSeveral(): PathAnswer =
+        when (val made = PathTable.of(q, factory)) {
+            is TableMade.NotNative -> PathAnswer.Refused(QUICHE_ERR_INVALID_STATE)
+            is TableMade.Made -> {
+                val several = PathsHeld.Several(PathsById(q, peer, own, made.table, ends.first.end))
+                held = several
+                facts.holds(several)
+                PathAnswer.Done
+            }
+        }
+
+    private fun runOnOne(command: PathCommand.OfHands): PathAnswer {
         when (command) {
             is PathCommand.Ask -> return peer.probe(ends.of(command.end))
             is PathCommand.Carry -> return peer.migrate(ends.of(command.end))
@@ -49,6 +104,9 @@ internal class ClientPaths(
             is PathCommand.FirstIds -> own.established()
             is PathCommand.ReplaceIds -> own.replaceRetired(machine.arrivals)
             is PathCommand.IdUnseen -> own.abandoned()
+            is PathCommand.HoldSeveral -> return holdSeveral()
+            // A connection of one path keeps none beside it.
+            is PathCommand.Keep -> Unit
             is PathCommand.Ping -> q.api.connSendAckEliciting(q.handle)
         }
         return PathAnswer.Done
@@ -76,7 +134,9 @@ internal class ClientPaths(
         val carrying = machine.carrying
         if (q.addressIs(from, carrying.key)) return ends.of(carrying).out
         val second = machine.second
-        return if (second !== carrying && q.addressIs(from, second.key)) ends.of(second).out else Outgoing.Dropped
+        if (second !== carrying && q.addressIs(from, second.key)) return ends.of(second).out
+        val spare = machine.spare
+        return if (spare !== carrying && q.addressIs(from, spare.key)) ends.of(spare).out else Outgoing.Dropped
     }
 
     /** Where the carrying socket sends, whichever address quiche wrote a datagram for. */
@@ -87,5 +147,9 @@ internal class ClientPaths(
         ends.each(each)
         own.free()
         events.free()
+        when (val now = held) {
+            is PathsHeld.One -> Unit
+            is PathsHeld.Several -> now.paths.free()
+        }
     }
 }

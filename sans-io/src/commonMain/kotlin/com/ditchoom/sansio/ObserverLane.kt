@@ -40,7 +40,7 @@ public class ObserverLane(
     public fun offer(event: Fact) {
         if (observer === Observer.None) return
         val ring = ring()
-        if (!ring.put(event)) ring.dropped.incrementAndFetch()
+        if (!ring.put(event)) ring.dropped.incrementAndFetch().let { }
         wake(ring)
     }
 

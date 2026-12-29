@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
@@ -206,6 +207,12 @@ class ConnectRecorder(
         return since
     }
 
+    /** [host] is looked up as the system does it, though the connect may use only [networks]. */
+    fun lookedUpOffChoice(
+        host: String,
+        networks: AllowedNetworks,
+    ) = tell(LookedUpOffChoice(host, networks, at))
+
     fun resolved(
         host: String,
         addresses: List<IpAddress>,
@@ -296,7 +303,7 @@ internal class LinkEnd(
         watch: Watch,
         at: Where.Link,
     ) {
-        if (watch is Watch.On) state.compareAndSet(State.Unarmed, State.Armed(watch, at, marks.markNow()))
+        if (watch is Watch.On) state.compareAndSet(State.Unarmed, State.Armed(watch, at, marks.markNow())).let { }
     }
 
     /** Tells the fact [make] builds about this link when it is armed and not ended yet: nothing is built otherwise. */

@@ -7,6 +7,8 @@ import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.transport.ChainFault
+import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.IoFault
@@ -15,10 +17,13 @@ import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.PlatformVerifyError
+import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.sentByPeer
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -272,17 +277,23 @@ internal fun wrapNodeError(
         code == "ERR_STREAM_WRITE_AFTER_END" -> TransportException(ClosedFault.WriteFinished)
         // N17 (libuv descriptions: "bad file descriptor", "bad address in system call argument"...): our own call was wrong.
         code in CALL_REJECTED_CODES -> TransportException(context.rejected(raw, detail))
-        // Node.js surfaces TLS cert validation failures with OpenSSL X.509
-        // error codes (DEPTH_ZERO_SELF_SIGNED_CERT etc.) — the error message
-        // string for these doesn't always contain "ERR_TLS" or "SSL", so the
-        // catch-all below misses them and they leak as SocketIOException.
-        // The Tls{Conformance,ValidPath}ConformanceTests cert-rejection cases
-        // (tlsHarness{SelfSigned,Expired,UntrustedRoot,WrongHost}FailsWithDefault)
-        // assert SSLSocketException specifically — map cert codes here so the
-        // cross-platform contract holds on jsNode.
-        code in tlsCertErrorCodes ->
-            TransportException(TlsFault.CertificateInvalid(detail))
-        code == "ERR_TLS_CERT_ALTNAME_INVALID" ->
+        // Node.js surfaces TLS cert validation failures with OpenSSL X.509 error codes (DEPTH_ZERO_SELF_SIGNED_CERT etc.), and its own name check
+        // as ERR_TLS_CERT_ALTNAME_INVALID. At a dial they are the system's verdict on the server's chain, worded as every other platform words it: a
+        // ServerCertificateRejected with the portable ChainFault, never the answer of the app's own verifier. The error message for these doesn't always
+        // contain "ERR_TLS" or "SSL", so the catch-all below would miss them and they would leak as unmapped.
+        (code in tlsCertErrorCodes || code == ERR_TLS_CERT_ALTNAME_INVALID) && context is WhileDialing.To ->
+            TransportException(
+                TransportFailure.Tls.ServerCertificateRejected(
+                    PeerCertificateRejection.ChainNotVerified(
+                        context.dialed.dial.identity.certificateHost,
+                        ChainVerdict(nodeChainFault(code.orEmpty()), nodeVerifyError(code.orEmpty(), errorStr)),
+                        TrustStoreUsed.NotReported,
+                        PresentedChain.NotReported,
+                    ),
+                ),
+            )
+        // On an open connection (a renegotiation), no dial's chain is meant: the TLS stack's word for it.
+        code in tlsCertErrorCodes || code == ERR_TLS_CERT_ALTNAME_INVALID ->
             TransportException(TlsFault.CertificateInvalid(detail))
         // OpenSSL's reason for bytes that are no TLS record: a login page or a proxy that answers in plain HTTP, say. It presented no certificate,
         // so it is not the server.
@@ -357,6 +368,54 @@ private val alertCode = Regex("""ERR_SSL_(?:SSLV3|TLSV1|TLSV13)_ALERT_([A-Z0-9_]
 
 /** Node's code for a TLS server's `no_application_protocol` alert (RFC 7301 §3.2). */
 private const val NO_APPLICATION_PROTOCOL_ALERT = "ERR_SSL_TLSV1_ALERT_NO_APPLICATION_PROTOCOL"
+
+private const val ERR_TLS_CERT_ALTNAME_INVALID = "ERR_TLS_CERT_ALTNAME_INVALID"
+
+/** Node's X509 verification codes (`error.code`: the `X509_V_ERR_*` name without its prefix, or Node's own name check) as the portable fault. */
+private val nodeChainFaults: Map<String, ChainFault> =
+    mapOf(
+        "CERT_HAS_EXPIRED" to ChainFault.Expired,
+        "CRL_HAS_EXPIRED" to ChainFault.Expired,
+        "CERT_NOT_YET_VALID" to ChainFault.NotYetValid,
+        "CRL_NOT_YET_VALID" to ChainFault.NotYetValid,
+        "UNABLE_TO_VERIFY_LEAF_SIGNATURE" to ChainFault.UntrustedIssuer,
+        "DEPTH_ZERO_SELF_SIGNED_CERT" to ChainFault.UntrustedIssuer,
+        "SELF_SIGNED_CERT_IN_CHAIN" to ChainFault.UntrustedIssuer,
+        "UNABLE_TO_GET_ISSUER_CERT" to ChainFault.UntrustedIssuer,
+        "UNABLE_TO_GET_ISSUER_CERT_LOCALLY" to ChainFault.UntrustedIssuer,
+        "CERT_UNTRUSTED" to ChainFault.UntrustedIssuer,
+        ERR_TLS_CERT_ALTNAME_INVALID to ChainFault.NameMismatch,
+        "CERT_SIGNATURE_FAILURE" to ChainFault.Other,
+        "CERT_REVOKED" to ChainFault.Other,
+        "INVALID_CA" to ChainFault.Other,
+        "PATH_LENGTH_EXCEEDED" to ChainFault.Other,
+        "INVALID_PURPOSE" to ChainFault.Other,
+        "CERT_REJECTED" to ChainFault.Other,
+    )
+
+/** Whether [code] is one of Node's verdicts on a certificate chain. The one table of the client's dial and of the server's look at a client's chain. */
+internal fun isNodeChainCode(code: String): Boolean = code in nodeChainFaults
+
+/** The portable fault of a Node chain verdict ([isNodeChainCode]); any other code is [ChainFault.Other]. */
+internal fun nodeChainFault(code: String): ChainFault = nodeChainFaults[code] ?: ChainFault.Other
+
+/** The verifier's own error for a log: openssl/x509_vfy.h's number where the code has one, else 0 (Node's own name check has none), and Node's text. */
+internal fun nodeVerifyError(
+    code: String,
+    text: String,
+): PlatformVerifyError.X509 =
+    PlatformVerifyError.X509(
+        when (code) {
+            "CERT_NOT_YET_VALID" -> 9
+            "CERT_HAS_EXPIRED" -> 10
+            "DEPTH_ZERO_SELF_SIGNED_CERT" -> 18
+            "SELF_SIGNED_CERT_IN_CHAIN" -> 19
+            "UNABLE_TO_GET_ISSUER_CERT_LOCALLY" -> 20
+            "UNABLE_TO_VERIFY_LEAF_SIGNATURE" -> 21
+            else -> 0
+        },
+        text.ifEmpty { code },
+    )
 
 /**
  * OpenSSL X.509 error codes that Node.js surfaces verbatim via `error.code`

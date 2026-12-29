@@ -11,7 +11,10 @@ import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.LoopStopped
 import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.testshared.onAPortNoSystemHandsOut
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -46,11 +49,9 @@ class EpollListenerCloseWithABusyLoopTests {
             )
             try {
                 inside.await()
-                val drawn = listener()
-                drawn.bind(BindTo.loopback(LocalPort.Ephemeral), Backlog.OsDefault)
-                val port = drawn.port()
-                drawn.close()
-                // Twice: a port the system drew and one that was asked for are let go of differently by the kernel.
+                // On a port no system hands out: it is bound again below, and the system's own pick, closed, is the next outgoing connection's.
+                val port = onAPortNoSystemHandsOut { number -> bindOrNull(number) }
+                // Twice: the port of the first listener let go of, and of one that was asked for once before.
                 repeat(2) {
                     val named = listener()
                     named.bind(BindTo.loopback(LocalPort.At(port)), Backlog.OsDefault)
@@ -61,4 +62,17 @@ class EpollListenerCloseWithABusyLoopTests {
                 release.complete(Unit)
             }
         }
+
+    /** The port [number] once a listener held it and was closed with the busy loop, or null when another process holds it. */
+    private suspend fun bindOrNull(number: Int): com.ditchoom.address.Port? {
+        val first = listener()
+        return try {
+            first.bind(BindTo.loopback(LocalPort.At(com.ditchoom.address.Port(number))), Backlog.OsDefault)
+            first.port()
+        } catch (e: TransportException) {
+            if (e.failure is TransportFailure.Listen.AddressInUse) null else throw e
+        } finally {
+            first.close()
+        }
+    }
 }

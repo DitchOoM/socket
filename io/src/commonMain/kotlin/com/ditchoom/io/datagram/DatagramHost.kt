@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.datagram
@@ -645,7 +646,11 @@ class DatagramHost private constructor(
         if (byLocal[entry.local] === entry) byLocal.remove(entry.local)
         entry.outbox.clear()
         seats.unseat(entry.link)
-        entry.link.close()
+        // The answer of this close, a LinkClosed.Failed, is dropped on purpose and nobody needs it: the link is already lost for `why`, the
+        // first and true cause, which the machine hears in onLinkLost and the observer in LinkEnded; a failure of the close that follows is
+        // the same dead socket again, it comes after the link released what it could, and the host has taken the link out of every table and
+        // gives its memory back whatever it says.
+        val _ = entry.link.close()
         if (observing) {
             entry.told.turned(now.raw)
             entry.told.refusalsOver(watch, passes)

@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.http.server
 
 import com.ditchoom.address.Port

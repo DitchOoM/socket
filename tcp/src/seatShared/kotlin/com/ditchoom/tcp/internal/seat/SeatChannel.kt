@@ -12,7 +12,7 @@ import kotlin.time.Duration
  * What a [TcpSeat] asks of its socket, at the level of the operations: try a read, try a gather write, finish a connect,
  * close. One implementation per target (NIO's `SocketChannel` on the JVM and Android); a loop that works by readiness
  * (epoll) or by completion (a ring) seats the same logic over its own. The operations that fail throw a
- * [com.ditchoom.transport.PlatformIOException], never the OS's own exception type.
+ * [com.ditchoom.transport.TransportException], never the OS's own exception type (and no `java.io.IOException`).
  */
 internal interface SeatChannel :
     ChannelRead,

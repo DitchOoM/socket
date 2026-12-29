@@ -6,13 +6,14 @@ import com.ditchoom.network.NetworkUse
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.EngineApi
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.BesideDefault
+import com.ditchoom.transport.NetworkPin
 import kotlinx.coroutines.flow.Flow
 
 /** Where the network of a device's other radio comes from. [StandbyClaims] decides when one is asked for. */
 @EngineApi
 sealed interface StandbySource {
-    /** This device gives no network beside its default one: [StandbyLink.KeepCellularReady] is not held, and nothing is asked for. */
+    /** This device gives no network beside its default one: [StandbyLink.KeepReady] is not held, and nothing is asked for. */
     data object None : StandbySource
 
     /** Another radio's network can be claimed for a late answer or a silence, and given back; it cannot be kept ready. */
@@ -24,22 +25,22 @@ sealed interface StandbySource {
         fun useAhead(radio: NetworkKind.Radio): RadioTerms
 
         /**
-         * Claims the network of [radio] [beside] a default network that is no VPN, until the claim is released, or
+         * Claims the network of [radio] [beside] the default one, where a connection may go, until the claim is released, or
          * [CLAIM_LIMIT] passed without a network: a request of the platform's then ends by itself.
          */
         fun <R : NetworkKind.Radio> claim(
-            beside: DefaultRoute.Bare,
+            beside: BesideDefault.May,
             radio: R,
         ): StandbyHold<R>
     }
 
-    /** Cellular can be kept ready too, for as long as the application asks ([StandbyLink.KeepCellularReady]). */
+    /** Cellular can be kept ready too, for as long as the application asks ([StandbyLink.KeepReady]). */
     interface Holdable : Claimable {
         /** Whether the platform refused it (a missing permission). */
         fun standing(): StandbyGrant
 
-        /** Keeps cellular ready [beside] a default network that is no VPN, until the hold is released. */
-        fun keep(beside: DefaultRoute.Bare): StandbyHold<NetworkKind.Cellular>
+        /** Keeps cellular ready [beside] the default network, where a connection may go, until the hold is released. */
+        fun keep(beside: BesideDefault.May): StandbyHold<NetworkKind.Cellular>
     }
 }
 
@@ -54,12 +55,12 @@ expect val standbySourceOfThisDevice: StandbySource
 @EngineApi
 enum class StandbyGrant { Granted, NotHeld }
 
-/** Whether this device can do what [link] asks: a protocol refuses [StandbyLink.KeepCellularReady] in its own words where it is not held. */
+/** Whether this device can do what [link] asks: a protocol refuses [StandbyLink.KeepReady] in its own words where it is not held. */
 @EngineApi
 fun StandbySource.grants(link: StandbyLink): StandbyGrant =
     when (link) {
         is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> StandbyGrant.Granted
-        is StandbyLink.KeepCellularReady ->
+        is StandbyLink.KeepReady ->
             when (this) {
                 is StandbySource.None -> StandbyGrant.NotHeld
                 is StandbySource.Holdable -> standing()
@@ -98,11 +99,11 @@ interface StandbyHold<out R : NetworkKind.Radio> {
 sealed interface StandbyNow {
     data object Unattached : StandbyNow
 
-    /** [network], which a socket opened with [binding] is on whatever the default route is, on what [terms] the app may use it. */
+    /** [network], which [pin] names to a socket ([AllowedRoutes.on] puts one on it), on what [terms] the app may use it. */
     @Value
     class Attached(
         val network: NetworkId,
-        val binding: NetworkBinding,
+        val pin: NetworkPin,
         val terms: RadioTerms,
     ) : StandbyNow
 }
@@ -123,7 +124,7 @@ internal fun StandbyLink.takes(terms: RadioTerms): MayMove =
 private fun StandbyLink.takes(use: NetworkUse): MayMove =
     when (this) {
         is StandbyLink.DefaultLinkOnly -> MayMove.No
-        is StandbyLink.KeepCellularReady, is StandbyLink.OnDemand ->
+        is StandbyLink.KeepReady, is StandbyLink.OnDemand ->
             when (use) {
                 is NetworkUse.Home, is NetworkUse.Roaming -> MayMove.Yes
                 is NetworkUse.Forbidden -> MayMove.No

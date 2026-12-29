@@ -159,6 +159,7 @@ public final class com/ditchoom/http/h2/H2Code$Cancel : com/ditchoom/http/h2/H2C
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -172,6 +173,7 @@ public final class com/ditchoom/http/h2/H2Code$CompressionError : com/ditchoom/h
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -180,11 +182,13 @@ public final class com/ditchoom/http/h2/H2Code$ConnectError : com/ditchoom/http/
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$DefaultImpls {
 	public static fun getKind (Lcom/ditchoom/http/h2/H2Code;)Lcom/ditchoom/outcome/FailureKind;
+	public static fun getWritten (Lcom/ditchoom/http/h2/H2Code;)Lcom/ditchoom/outcome/CodeBase;
 }
 
 public final class com/ditchoom/http/h2/H2Code$EnhanceYourCalm : com/ditchoom/http/h2/H2Code {
@@ -192,6 +196,7 @@ public final class com/ditchoom/http/h2/H2Code$EnhanceYourCalm : com/ditchoom/ht
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -200,6 +205,7 @@ public final class com/ditchoom/http/h2/H2Code$FlowControlError : com/ditchoom/h
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -208,6 +214,7 @@ public final class com/ditchoom/http/h2/H2Code$FrameSizeError : com/ditchoom/htt
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -216,6 +223,7 @@ public final class com/ditchoom/http/h2/H2Code$Http11Required : com/ditchoom/htt
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -224,6 +232,7 @@ public final class com/ditchoom/http/h2/H2Code$InadequateSecurity : com/ditchoom
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -232,6 +241,7 @@ public final class com/ditchoom/http/h2/H2Code$InternalError : com/ditchoom/http
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -240,6 +250,7 @@ public final class com/ditchoom/http/h2/H2Code$NoError : com/ditchoom/http/h2/H2
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -248,6 +259,7 @@ public final class com/ditchoom/http/h2/H2Code$ProtocolError : com/ditchoom/http
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -256,6 +268,7 @@ public final class com/ditchoom/http/h2/H2Code$RefusedStream : com/ditchoom/http
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -264,6 +277,7 @@ public final class com/ditchoom/http/h2/H2Code$SettingsTimeout : com/ditchoom/ht
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -272,6 +286,7 @@ public final class com/ditchoom/http/h2/H2Code$StreamClosed : com/ditchoom/http/
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -280,6 +295,7 @@ public final class com/ditchoom/http/h2/H2Code$Unknown : com/ditchoom/http/h2/H2
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 

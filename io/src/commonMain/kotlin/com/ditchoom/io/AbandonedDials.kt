@@ -32,10 +32,10 @@ suspend fun <T : Any> Driven.dialUnlessAbandoned(
     val done = ArrayList<T>(1)
     try {
         coroutineScope {
-            val dialling = this
+            val dialing = this
             whenAbandoned {
                 gaveUp.store(true)
-                dialling.cancel()
+                dialing.cancel()
             }
             ensureActive()
             done += dial()

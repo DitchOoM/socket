@@ -88,18 +88,19 @@ private fun Carriage.besidePin(): SocketPin {
     for (one in beside()) {
         when (one) {
             is BesideSocket.Making, is BesideSocket.Probed -> return one.held.pin
-            is BesideSocket.Left -> Unit
+            // One that no move is open for says nothing of where the connection goes.
+            is BesideSocket.Spare, is BesideSocket.Left -> Unit
         }
     }
     return SocketPin.Default
 }
 
-/** Where [held] is bound, if it was a move's open socket here; else [otherwise]. */
+/** Where [held] is bound, if it was an open socket beside the carrying one here; else [otherwise]. */
 private fun Carriage.probedAt(
     held: Held,
     otherwise: PeerKey,
 ): PeerKey {
-    for (one in beside()) if (one is BesideSocket.Probed && one.held === held) return one.at
+    for (one in beside()) if (one is BesideSocket.Open && one.held === held) return one.at
     return otherwise
 }
 

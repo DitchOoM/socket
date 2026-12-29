@@ -50,6 +50,7 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.loadQuicheApi
@@ -636,8 +637,11 @@ class SharedClientLoopTests {
             return real.receive(ticket, into)
         }
 
-        override fun carry(ticket: SocketTicket) {
-            real.carry(ticket)
+        override fun carry(
+            ticket: SocketTicket,
+            left: LeftWrites,
+        ) {
+            real.carry(ticket, left)
             carrying = ticket
             plant = NOT_PLANTED
         }

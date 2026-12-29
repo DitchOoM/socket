@@ -48,7 +48,7 @@ val negotiated = connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 |--------|---------|-------------|
 | `certificateCheck` | `CertificateCheck.Required()` | `Required(hostname)`: the chain must lead to a trusted root and be unexpired, and the name is checked unless `hostname` is `HostnameCheck.Skipped`. `Skipped`: any certificate is accepted (testing only) |
 | `applicationProtocols` | none | ALPN protocols offered, most preferred first |
-| `clientIdentity` | none | A `TlsIdentity` (PEM or PKCS#12) presented to a server that asks for a certificate. JVM, Android and Apple; elsewhere the connect answers `TlsIdentityUnusable(ClientIdentityUnsupported)`. **Apple takes PKCS#12 only** (owner decision 2026-12-12: a PEM identity would need the private `SecIdentityCreate`, an App Store rejection risk): `TlsIdentity.pem(...)` fails the connect with `TlsIdentityUnusable(PemUnsupportedOnPlatform)`, never silently. The PKCS#12 identity is built in process memory (`SecPKCS12Import` with `kSecImportToMemoryOnly`): no keychain is read or written |
+| `clientIdentity` | none | A `TlsIdentity` (PEM or PKCS#12) presented to a server that asks for a certificate. JVM, Android and Apple; elsewhere the connect answers `TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ClientIdentityUnsupported)`. **Apple takes PKCS#12 only** (owner decision 2026-12-12: a PEM identity would need the private `SecIdentityCreate`, an App Store rejection risk): `TlsIdentity.pem(...)` fails the connect with `TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform)`, never silently. The PKCS#12 identity is built in process memory (`SecPKCS12Import` with `kSecImportToMemoryOnly`): no keychain is read or written |
 
 ```kotlin
 // Chain checked, name not

@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
@@ -17,6 +18,7 @@ actual suspend fun UdpSocket.connect(
     receiveBufferSize: ByteCount,
     bufferFactory: BufferFactory,
     requiredInterface: NwRequiredInterface,
+    around: AroundVpn.Allowed,
 ): OnePeerDatagramChannel = connectRequiring(to, receiveBufferSize, bufferFactory, requiredInterface, NwConnectTrace())
 
 /** The required-interface connect with the caller's [trace], so a test can read the timeline of a connect that succeeded slowly. */

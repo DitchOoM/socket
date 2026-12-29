@@ -262,7 +262,7 @@ internal class StreamLane(
     }
 
     private fun askReset(code: H2Code) {
-        reset.compareAndSet(ResetAsk.None, ResetAsk.Asked(code))
+        reset.compareAndSet(ResetAsk.None, ResetAsk.Asked(code)).let { }
         pipe.endWrites(End.WeReset(code))
         pipe.wake()
     }

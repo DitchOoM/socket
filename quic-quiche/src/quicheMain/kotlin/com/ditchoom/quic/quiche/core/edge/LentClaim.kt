@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.resumeOffThisThread
+import com.ditchoom.quic.quiche.ToOnePeer
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
@@ -34,7 +35,7 @@ internal object LentChannels {
     fun claim(channel: AnyPeerDatagramChannel): Claimed {
         while (true) {
             val seen = held.value
-            if (seen.any { it === channel }) return Claimed.InUse
+            if (seen.any { it isSameAs channel }) return Claimed.InUse
             if (held.compareAndSet(seen, seen + channel)) return Claimed.Lent(LentChannel(channel, LentClaim(channel)))
         }
     }
@@ -43,11 +44,15 @@ internal object LentChannels {
     fun release(channel: AnyPeerDatagramChannel) {
         while (true) {
             val seen = held.value
-            if (seen.none { it === channel }) return
-            if (held.compareAndSet(seen, seen.filterNot { it === channel })) return
+            if (seen.none { it isSameAs channel }) return
+            if (held.compareAndSet(seen, seen.filterNot { it isSameAs channel })) return
         }
     }
 }
+
+/** Whether both are one channel: the same object, or two connects' views of the same channel to one peer. */
+private infix fun AnyPeerDatagramChannel.isSameAs(other: AnyPeerDatagramChannel): Boolean =
+    this === other || (this is ToOnePeer && other is ToOnePeer && channel === other.channel)
 
 /** What a claim of a lent channel answered. */
 internal sealed interface Claimed {

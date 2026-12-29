@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
+import com.ditchoom.address.InterfaceKind
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
@@ -19,10 +20,14 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_protocol
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_version
 import com.ditchoom.tcp.nwhelpers.nw_helper_unsatisfied_reason
 import com.ditchoom.transport.AttemptVerdict
+import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.DialTransport
-import com.ditchoom.transport.Dialling
+import com.ditchoom.transport.Dialing
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
@@ -32,12 +37,14 @@ import com.ditchoom.transport.asThisDeviceSays
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.lookedUpAsThisDeviceSays
+import com.ditchoom.transport.notPut
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.currentCoroutineContext
 import platform.Foundation.NSNumber
 import platform.Network.nw_connection_t
 import kotlin.concurrent.AtomicReference
@@ -51,10 +58,11 @@ import kotlin.concurrent.AtomicReference
 @OptIn(ExperimentalForeignApi::class, InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal class NWTcpConnection internal constructor(
     config: TcpConfig,
+    private val binding: NetworkBinding,
     private val anchors: TrustAnchors,
 ) : NWSocketWrapper(config),
     TcpClientConnection {
-    constructor(config: TcpConfig = TcpConfig.Default) : this(config, TrustAnchors.System)
+    constructor(config: TcpConfig, binding: NetworkBinding) : this(config, binding, TrustAnchors.System)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
     internal var handshake: Tls = Tls.None
@@ -107,12 +115,13 @@ internal class NWTcpConnection internal constructor(
             // Network.framework resolves the name and races the families itself (RFC 8305): endpoints given are dialed as they are.
             // It does not say which address it is about to dial, so with a check to ask the name is resolved here.
             NameResolution.Platform ->
-                when (config.transport.dialling) {
-                    is Dialling.Checked -> raceEndpoints(config.transport.endpointsOf(to), to, identity)
-                    Dialling.Unchecked ->
+                when (config.transport.dialing) {
+                    is Dialing.Checked -> raceEndpoints(config.transport.endpointsOf(to), to, identity)
+                    Dialing.Unchecked ->
                         when (to) {
                             is Dial.HostPort ->
                                 lookedUpAsThisDeviceSays {
+                                    tellOffChoice(to.host)
                                     connectTo(to.host.nwText(), to.port.number, to.identity, Dialed.Target(to), identity)
                                 }
                             is Dial.Endpoints -> raceEndpoints(to.all, to, identity)
@@ -121,6 +130,12 @@ internal class NWTcpConnection internal constructor(
             // TLS sends the name, not the literal, and checks the certificate against it.
             is NameResolution.Via -> raceEndpoints(config.transport.endpointsOf(to), to, identity)
         }
+
+    /** Network.framework looks the name up itself, and does not say over which network. */
+    private suspend fun tellOffChoice(host: Host) {
+        if (host !is Host.Name || binding === NetworkBinding.DefaultRoute) return
+        currentCoroutineContext()[ConnectRecorder]?.lookedUpOffChoice(host.ascii, config.transport.networks)
+    }
 
     private suspend fun raceEndpoints(
         candidates: List<SocketAddress>,
@@ -185,6 +200,11 @@ internal class NWTcpConnection internal constructor(
     ): ReadyConnection {
         val tlsConfig = config.tls
         val useTls = tlsConfig != null
+        val requiredType =
+            when (val on = requiredOf(binding)) {
+                is OnInterfaces.OfType -> on.type
+                is OnInterfaces.Refused -> throw notPut(dialed, on.why)
+            }
         val trace = NwStateTrace("NW TCP connect to $endpoint:$port (tls=$useTls)")
         trace.mark("create begun")
         // Written by Security.framework's queue before the handshake goes on, read when it has ended.
@@ -211,6 +231,7 @@ internal class NWTcpConnection internal constructor(
                 alpn = tlsConfig?.applicationProtocols?.map { it.name },
                 identity = identity,
                 min_minor = clientMinimumTlsVersion.minor,
+                required_interface_type = requiredType,
                 judged = { status -> check.value = ChainCheck.of(status) },
             ) ?: throw TransportException(IoFault.ConnectionNotCreated)
         trace.mark("created")
@@ -258,6 +279,38 @@ internal class NWTcpConnection internal constructor(
         return ReadyConnection(conn, release)
     }
 }
+
+/** The interfaces a connection may use, as Network.framework takes them. */
+private sealed interface OnInterfaces {
+    /** Those of `nw_interface_type_t` [type]; [ANY_INTERFACE] for all. */
+    class OfType(
+        val type: Int,
+    ) : OnInterfaces
+
+    class Refused(
+        val why: NetworkRefusal,
+    ) : OnInterfaces
+}
+
+/** `nw_interface_type_other`, which no choice asks for: here it stands for no requirement. */
+private const val ANY_INTERFACE = 0
+
+private fun requiredOf(binding: NetworkBinding): OnInterfaces =
+    when (binding) {
+        NetworkBinding.DefaultRoute -> OnInterfaces.OfType(ANY_INTERFACE)
+        is NetworkBinding.To ->
+            when (val pin = binding.pin) {
+                is NetworkPin.Kind ->
+                    OnInterfaces.OfType(
+                        when (pin.kind) {
+                            InterfaceKind.Wifi -> 1
+                            InterfaceKind.Cellular -> 2
+                            InterfaceKind.Wired -> 3
+                        },
+                    )
+                is NetworkPin.Interface, is NetworkPin.Handle -> OnInterfaces.Refused(NetworkRefusal.CannotChoose)
+            }
+    }
 
 /** Security's errSSLFatalAlert (SecBase.h): the peer sent a fatal alert Security has no code of its own for. */
 private const val ERR_SSL_FATAL_ALERT = -9802

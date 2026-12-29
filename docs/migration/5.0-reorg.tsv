@@ -842,9 +842,9 @@ type	com.ditchoom.socket.quic.PathChanged	com.ditchoom.quic.PathChanged
 type	com.ditchoom.socket.quic.PathFailed	com.ditchoom.quic.PathFailed
 type	com.ditchoom.socket.quic.PathFailure	com.ditchoom.quic.PathFailure
 type	com.ditchoom.socket.quic.PeerVerification	com.ditchoom.transport.tls.CertificateCheck (alpha17)
-type	com.ditchoom.socket.quic.PinnedRadioRefusal	com.ditchoom.quic.PinnedRadioRefusal
-type	com.ditchoom.socket.quic.PinnedRadioUnavailable	com.ditchoom.quic.PinnedRadioUnavailable
-type	com.ditchoom.socket.quic.PinnedRadioUnavailableException	com.ditchoom.quic.PinnedRadioUnavailableException
+type	com.ditchoom.socket.quic.PinnedRadioRefusal	com.ditchoom.transport.TransportFailure.Connect.NoAllowedNetwork with NetworkRefusal.CannotChoose (alpha19: networks are chosen with TransportConfig.withNetworks)
+type	com.ditchoom.socket.quic.PinnedRadioUnavailable	com.ditchoom.transport.TransportFailure.Connect.NoAllowedNetwork with NetworkRefusal.NoneIsHere, NotPermitted or CannotChoose (alpha19)
+type	com.ditchoom.socket.quic.PinnedRadioUnavailableException	com.ditchoom.transport.TransportFailure.Connect.NoAllowedNetwork, answered and not thrown (alpha19)
 type	com.ditchoom.socket.quic.PmtuDiscovery	com.ditchoom.quic.PmtuDiscovery
 type	com.ditchoom.socket.quic.QuicAbortCodes	com.ditchoom.quic.QuicAbortCodes
 type	com.ditchoom.socket.quic.QuicAccept	com.ditchoom.quic.QuicAccept
@@ -1219,7 +1219,7 @@ type	com.ditchoom.socket.udp.DatagramSendError	com.ditchoom.udp.DatagramSendErro
 type	com.ditchoom.socket.udp.DatagramSendException	com.ditchoom.udp.DatagramSendException
 type	com.ditchoom.socket.udp.DatagramSendOptions	com.ditchoom.udp.DatagramSendOptions
 type	com.ditchoom.socket.udp.DatagramSink	com.ditchoom.udp.DatagramSink
-type	com.ditchoom.socket.udp.DatagramSocketPin	com.ditchoom.udp.DatagramSocketPin
+type	com.ditchoom.socket.udp.DatagramSocketPin	(deleted in alpha19: a config chooses the network with TransportConfig.withNetworks; an engine opens with the NetworkBinding that AllowedRoutes.on(pin) answers)
 type	com.ditchoom.socket.udp.DatagramSource	com.ditchoom.udp.DatagramSource
 type	com.ditchoom.socket.udp.DeniedAccess	com.ditchoom.udp.DeniedAccess
 type	com.ditchoom.socket.udp.Ecn	com.ditchoom.udp.Ecn
@@ -2514,3 +2514,10 @@ report	com.ditchoom.io.datagram.InternalLinkLoopApi	com.ditchoom.sansio.EngineAp
 report	com.ditchoom.udp.InternalDatagramLoopApi	com.ditchoom.sansio.EngineApi (alpha17: for using DatagramEngines, DatagramLoops, LinkSpec and what they show; implementing them keeps InternalDatagramLoopApi)
 report	com.ditchoom.transport.InternalSocketApi	com.ditchoom.sansio.EngineApi (alpha17: for NetworkBinding, Owned, OwnedEnd, Placed, LinkNames, ConnectionScope.refusal, admit, refuse and leave(held); the rest keeps InternalSocketApi)
 report	com.ditchoom.sansio.InternalSansIoApi	com.ditchoom.sansio.EngineApi (alpha17: for SystemEntropy; the rest keeps InternalSansIoApi)
+type	com.ditchoom.socket.quic.QuicRefusal.Platform.RadioNotPinnable	com.ditchoom.transport.TransportFailure.Connect.NoAllowedNetwork with NetworkRefusal.CannotChoose (alpha19)
+type	com.ditchoom.socket.quic.StandbyLink.KeepCellularReady	com.ditchoom.network.StandbyLink.KeepReady
+report	MigrationPolicy.Pinned	TransportConfig.withNetworks(AllowedNetworks.only(InterfaceKind.Cellular)) (alpha19); a VPN that is up is not gone around without withAroundVpn(AroundVpn.Allowed)
+type	com.ditchoom.transport.Dialling	com.ditchoom.transport.Dialing (alpha19: American spelling, as Dialed)
+member	com.ditchoom.transport.TransportConfig.dialling	com.ditchoom.transport.TransportConfig.dialing (alpha19)
+type	com.ditchoom.http.client.CallState.InFlight.Connecting.Dialling	com.ditchoom.http.client.CallState.InFlight.Connecting.Dialing (alpha19)
+member	com.ditchoom.http.client.HttpRequest.withVersions	(alpha19: for engines only, @InternalHttpApi; an app sets HttpSettings.withVersions on its client)

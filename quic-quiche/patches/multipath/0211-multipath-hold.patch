@@ -1,0 +1,136 @@
+Patch:  multipath-hold
+For:    An application writes the packets of each path to a socket of its own. One that is full stops its own path and no other
+        (socket_hold_path).
+Proof:  cargo test -p quiche --lib: socket_multipath::carry_tests; multipath/same-packets.sh
+Kind:   feature
+Order:  Applied after multipath/0210-multipath-silent.patch.
+
+---
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -187,6 +187,9 @@ pub struct Path {
+     /// socket-multipath: a second probe timeout in a row passed, and nothing sent here was acknowledged since.
+     pub(crate) socket_silent: bool,
+ 
++    /// socket-multipath: the application's socket for this path takes nothing now, so nothing is written for it.
++    pub(crate) socket_held: bool,
++
+     /// socket-multipath: data was sent here that was not sent again elsewhere since the path fell silent.
+     pub(crate) socket_owes_data: bool,
+ 
+@@ -347,6 +350,7 @@ impl Path {
+             socket_place: false,           // socket-multipath
+             socket_silent: false,          // socket-multipath
+             socket_owes_data: false,       // socket-multipath
++            socket_held: false,            // socket-multipath
+             state,
+             active: false,
+             recovery: recovery::Recovery::new_with_config(recovery_config),
+diff --git a/quiche/src/socket_multipath_carry_tests.rs b/quiche/src/socket_multipath_carry_tests.rs
+--- a/quiche/src/socket_multipath_carry_tests.rs
++++ b/quiche/src/socket_multipath_carry_tests.rs
+@@ -625,3 +625,47 @@ fn s5_7_two_timeouts_in_a_row_move_to_the_backup() {
+     net.until("the data", |net| all_read(net, true, 0, 500));
+     net.is_well();
+ }
++
++/// Section 5: a socket that is full stops its own path and no other, whichever carries, and what waited goes on after it.
++#[test]
++fn s5_a_held_path_holds_no_other_up() {
++    for held in [0, 1] {
++        let mut net = two(20 * MS, 62);
++        let other = 1 - held;
++        net.client.socket_carry_on_path(Some(held)).unwrap();
++        for (id, path) in [(0, held), (4, other)] {
++            stream(&mut net, id);
++            net.client
++                .socket_set_stream_path(id, StreamPath::Only(path))
++                .unwrap();
++        }
++        net.run(200 * MS);
++        net.client.socket_hold_path(held, true).unwrap();
++        let before = net.bytes_over(false, held as usize);
++        assert_eq!(net.write(false, 0, 0, 5_000, true), 5_000);
++        assert_eq!(net.write(false, 4, 0, 5_000, true), 5_000);
++        net.until("the other path", |net| all_read(net, true, 4, 5_000));
++        assert_eq!(net.bytes_over(false, held as usize), before);
++        assert!(!all_read(&net, true, 0, 5_000));
++
++        net.client.socket_hold_path(held, false).unwrap();
++        net.until("the held path", |net| all_read(net, true, 0, 5_000));
++        net.is_well();
++    }
++}
++
++/// A path stays held when it is the last one, and one that is not open is not held.
++#[test]
++fn s5_a_held_path_that_is_alone_stays_held() {
++    let mut net = two(20 * MS, 63);
++    net.client.socket_hold_path(0, true).unwrap();
++    net.client.socket_abandon_path(1, 0).unwrap();
++    let before = net.bytes_over(false, FIRST);
++    net.write(false, 0, 0, 1_000, true);
++    net.run(100 * MS);
++    assert_eq!(net.bytes_over(false, FIRST), before);
++    assert_eq!(net.client.socket_hold_path(1, true), Err(Error::InvalidState));
++    net.client.socket_hold_path(0, false).unwrap();
++    net.until("the data", |net| all_read(net, true, 0, 1_000));
++    net.is_well();
++}
+diff --git a/quiche/src/socket_multipath_open.rs b/quiche/src/socket_multipath_open.rs
+--- a/quiche/src/socket_multipath_open.rs
++++ b/quiche/src/socket_multipath_open.rs
+@@ -235,6 +235,28 @@ impl<F: BufFactory> Connection<F> {
+             })
+     }
+ 
++    /// Holds an open path, or lets it go on: while it is held, [`send()`] writes no packet for it, and every other path goes on.
++    /// For an application whose socket for the path is full. A held path still falls silent, for nothing on it is
++    /// acknowledged, and a new address of it is not held.
++    ///
++    /// [`InvalidState`] is returned for a path that is not open.
++    ///
++    /// [`send()`]: struct.Connection.html#method.send
++    /// [`InvalidState`]: enum.Error.html#InvalidState
++    pub fn socket_hold_path(&mut self, path_id: u32, held: bool) -> Result<()> {
++        if !self.socket_multipath.is_agreed() {
++            return Err(Error::InvalidState);
++        }
++
++        let pid = self
++            .paths
++            .socket_place_of(PathId(path_id))
++            .ok_or(Error::InvalidState)?;
++        self.paths.get_mut(pid)?.socket_held = held;
++
++        Ok(())
++    }
++
+     /// send_on_path() on a connection with the extension: with more than one path open, each in turn that has something to
+     /// send.
+     #[inline(never)]
+@@ -249,6 +271,13 @@ impl<F: BufFactory> Connection<F> {
+             return self.socket_send_over_paths(out, from, to);
+         }
+ 
++        // The only one is held: its socket is as full as before the others ended.
++        if (from.is_none() || to.is_none()) &&
++            self.paths.get_active().is_ok_and(|p| p.socket_held)
++        {
++            return Err(Error::Done);
++        }
++
+         self.socket_send_between(out, from, to)
+     }
+ 
+@@ -281,7 +310,8 @@ impl<F: BufFactory> Connection<F> {
+             let p = self.paths.get(pid)?;
+             let (local, peer) = (p.local_addr(), p.peer_addr());
+ 
+-            if from.is_some_and(|from| from != local) ||
++            if p.socket_held ||
++                from.is_some_and(|from| from != local) ||
+                 to.is_some_and(|to| to != peer)
+             {
+                 continue;

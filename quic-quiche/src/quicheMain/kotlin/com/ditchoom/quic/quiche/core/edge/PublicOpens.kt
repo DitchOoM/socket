@@ -39,6 +39,6 @@ internal fun notOpened(answer: OpenAnswer.Failed): StreamOpen.NotOpened =
         is Raised.NoSuchDirection, is Raised.NotNative, is Raised.FactoryNotNative, is Raised.RouteUnresolved,
         is Raised.OutsideConnection, is Raised.LinkAfterUse,
         is Raised.LoopsClosed, is Raised.StreamsHandled, is Raised.SocketRefused,
-        is Raised.RadioUnavailable, is Raised.AccessDenied, is Raised.ChainRefused,
+        is Raised.NoAllowedNetwork, is Raised.AccessDenied, is Raised.ChainRefused,
         -> raise(failure, answer.during)
     }

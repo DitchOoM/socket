@@ -82,7 +82,7 @@ internal class ReadinessWait<W : Any>(
     /** Any thread: [waiter] gave up. Its interest stays armed for the next wait. */
     fun abandon(waiter: W) {
         val seen = state.load()
-        if (seen is WaitState.Waiting && seen.waiter === waiter) state.compareAndSet(seen, WaitState.Armed)
+        if (seen is WaitState.Waiting && seen.waiter === waiter) state.compareAndSet(seen, WaitState.Armed).let { }
     }
 
     /** Loop: the channel is ready for this side. The side is idle afterwards, and its interest must be dropped. */

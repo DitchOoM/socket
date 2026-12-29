@@ -8,7 +8,8 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.TransferTotal
 
 /**
- * The content of a request. Its type says whether it can be sent again: a redirect that keeps the method (307, 308) and a move to another
+ * The content of a request: its body. (RFC 9110 says content for what a message carries, and field for what most libraries call a header.)
+ * Its type says whether it can be sent again: a redirect that keeps the method (307, 308) and a move to another
  * connection need that. [Whole] can, from its first byte; [Streamed] is written once.
  */
 @ExperimentalHttpApi

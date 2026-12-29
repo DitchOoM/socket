@@ -14,7 +14,7 @@ internal sealed interface MoveRefusal {
     /** The move asked for a socket pinned to a network, and the socket's io pins none. */
     data object Unpinnable : MoveRefusal
 
-    /** The connection is pinned to its radio's network ([com.ditchoom.quic.MigrationPolicy.Pinned]): it never leaves it. */
+    /** The connection was opened on a radio's network beside the default one: it never leaves it. */
     data object Pinned : MoveRefusal
 }
 

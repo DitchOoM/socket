@@ -153,7 +153,7 @@ class ServerTimeoutTest {
         assertEquals("framing", what(v))
         assertEquals(Status.NotImplemented, v.status)
         assertEquals(
-            "Failure/End/Broke/Violated/Http1/Framing/UnsupportedTransferCoding(code=Not Implemented(0x1f5), " +
+            "Failure/End/Broke/Violated/Http1/Framing/UnsupportedTransferCoding(code=Not Implemented(501), " +
                 "spec=RFC 9112 section 6.1, at=${H1Frame.Head}, evidence=Evidence(size=0))",
             v.toString(),
         )

@@ -372,10 +372,11 @@ abstract class StreamsTransportContract<C : StreamCode, S>(
             began.await()
             val waiting = start(rig, Talker(say = "never"))
             letRun()
+            assertFalse(waiting.machine.up.isCompleted, "a second stream opened beside the only one the peer allows")
+            // A carrier may end the streams before the connection, which makes room: the one that waited may open then, and hears the end on it.
             rig.peerCloses()
             assertIs<End.PeerClosed>(first.end())
             assertIs<End.PeerClosed>(waiting.end())
-            assertFalse(waiting.machine.up.isCompleted)
             never.complete(Unit)
         }
 

@@ -15,6 +15,7 @@ import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.edge.FeedTarget
 import com.ditchoom.quic.quiche.core.edge.FeedTimer
 import com.ditchoom.quic.quiche.core.edge.OnMove
+import com.ditchoom.quic.quiche.core.edge.QUIC_AROUND_VPN
 import com.ditchoom.quic.quiche.core.edge.feedNetwork
 import com.ditchoom.quic.quiche.core.edge.heardSoFar
 import com.ditchoom.quic.quiche.core.life.Life
@@ -28,6 +29,7 @@ import com.ditchoom.quic.quiche.core.path.PathNewsCell
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.path.SilenceRule
 import com.ditchoom.quic.quiche.core.path.SocketAsk
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -97,6 +99,8 @@ class RebindFeedTests {
         override val carried: CarriedCell,
         private val rig: () -> ConnRig,
     ) : FeedTarget {
+        override val spread = AS_MEANT
+        override val around = QUIC_AROUND_VPN
         val migrates = ArrayList<PeerKey>()
         var rehomes = 0
         var reopens = 0
@@ -160,7 +164,7 @@ class RebindFeedTests {
         // No loop runs here: the socket the connect opened carries throughout.
         private val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, WIFI_KEY, WIFI))
         val asks = ArrayList<SocketAsk>()
-        val rig = ConnRig(api, silence = SilenceRule(Silence.On, Span(30 * SECOND), news), ask = { asks += it })
+        val rig = ConnRig(api, silence = SilenceRule(Silence.On, Span(30 * SECOND), news, AS_MEANT), ask = { asks += it })
         val target = Target(news, carried) { rig }
         var now = SECOND
         private var probes = 0L

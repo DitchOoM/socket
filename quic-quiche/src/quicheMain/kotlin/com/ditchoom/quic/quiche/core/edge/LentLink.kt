@@ -33,6 +33,7 @@ import com.ditchoom.quic.quiche.link.HeldLinks
 import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.network.SendRule
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -217,7 +218,7 @@ private fun LentRing.offer(
 internal fun StackSocket.Lent.links(wake: () -> Unit): HeldLinks {
     val link = LentLink(channel, peers, factory, drops)
     return HeldLinks(
-        BoundLink(link, local),
+        BoundLink(link, local, SendRule.Always),
         LinkLedger(),
         { link.probe() },
         senders =

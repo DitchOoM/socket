@@ -100,6 +100,9 @@ internal enum class PathMark {
      * socket at once, on a ladder, and at each network news. [Migrated] ends that; else the idle timeout does.
      */
     SocketLost,
+
+    /** The path opened ahead answered, and stays open beside the one that carries ([Several]). */
+    KeptBeside,
 }
 
 /** How the flight names a socket that was not opened, as this says. */

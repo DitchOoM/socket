@@ -1,8 +1,10 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(
     InternalSocketApi::class,
     ExperimentalSansIoApi::class,
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
     com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.address.InternalAddressApi::class,
 )
 
 package com.ditchoom.transport
@@ -16,6 +18,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.asTimeSource
 import com.ditchoom.io.chunk.ChunkReads
@@ -23,6 +26,8 @@ import com.ditchoom.io.chunk.LeaseTable
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossCause
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.CloseWaits
@@ -32,6 +37,12 @@ import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -137,8 +148,8 @@ open class SocketReads(
     fun repliesSent(count: Long) {
         val counted = tally
         if (counted is LinkTally.On) {
-            counted.bytesOut.addAndFetch(count)
-            counted.writes.addAndFetch(1L)
+            counted.bytesOut.addAndFetch(count).let { }
+            counted.writes.addAndFetch(1L).let { }
         }
     }
 
@@ -148,27 +159,56 @@ open class SocketReads(
         if (counted is LinkTally.On) counted.told(End.Threw(cause))
     }
 
-    override fun failureOf(thrown: Throwable): Failure? = (thrown as? TransportException)?.asFailure(ourSide)
-
-    override fun closed(end: End) {
-        val counted = tally
-        if (counted is LinkTally.On) counted.told(end)
-        val seen = ended.compareAndSet(null, end)
-        if (seen) hook.exchange(null)?.invoke(end)
+    override fun failureOf(thrown: Throwable): Failure? {
+        val failure = (thrown as? TransportException)?.asFailure(ourSide) ?: return null
+        val told = hook.load()
+        return if (told is OnNetwork) told.named(failure) else failure
     }
 
+    override fun closed(end: End) {
+        val on = hook.load()
+        val how = if (on is OnNetwork) on.lostOr(end) else end
+        val counted = tally
+        if (counted is LinkTally.On) counted.told(how)
+        if (ended.compareAndSet(null, how)) runHook(how)
+    }
+
+    /** The hook runs once. One of a chosen network stays, as it says how the link ended to whoever reads later. */
+    private fun runHook(end: End) {
+        val then = hook.load()
+        if (then is OnNetwork) {
+            then.over(end)
+            return
+        }
+        val run = hook.exchange(NoHook)
+        // Only [onEnded] fills it otherwise.
+        @Suppress("UNCHECKED_CAST")
+        if (run !== NoHook) (run as (End) -> Unit)(end)
+    }
+
+    override fun ourEnd(): End = hook.load().let { if (it is OnNetwork) it.lostOr(LinkFailures.weClosed) else LinkFailures.weClosed }
+
     private val ended = AtomicReference<End?>(null)
-    private val hook = AtomicReference<((End) -> Unit)?>(null)
+
+    /** [NoHook], what [onEnded] runs, or an [OnNetwork] that runs it: one field, as a connection with neither pays for neither. */
+    private val hook = AtomicReference<Any>(NoHook)
+
+    /** This link's connection was put on [network] by its choice: a loss of it names the network from now on. Before [onEnded]. */
+    fun putOn(network: OnNetwork) {
+        hook.store(network)
+        ended.load()?.let(network::over)
+    }
 
     /**
      * Runs [then] once, when this link is over (its final close ran), with how it ended; at once, on the caller's thread, when it
      * already is. One hook: the connection's owner. Any thread; [then] must not suspend or block.
      */
     fun onEnded(then: (End) -> Unit) {
-        hook.store(then)
+        val first = hook.load()
+        hook.store(if (first is OnNetwork) first.before(then) else then)
         // The end may have come between the two steps: whoever takes the hook runs it, so it runs once.
         val over = ended.load()
-        if (over != null) hook.exchange(null)?.invoke(over)
+        if (over != null) runHook(over)
     }
 
     /** Told once [observe] has set the tally: what a transport's own subclass does when an observer is attached. */
@@ -184,8 +224,8 @@ open class SocketReads(
     override fun counted(bytes: ReadBuffer) {
         val counted = tally
         if (counted is LinkTally.On) {
-            counted.bytesIn.addAndFetch(bytes.remaining().toLong())
-            counted.reads.addAndFetch(1L)
+            counted.bytesIn.addAndFetch(bytes.remaining().toLong()).let { }
+            counted.reads.addAndFetch(1L).let { }
         }
     }
 
@@ -204,6 +244,99 @@ open class SocketReads(
 
     /** Who watches this link, for a transport's own facts of it (TCP's unsent limit): [LinkWatch.Unwatched] unless an observer does. */
     val linkWatch: LinkWatch get() = (tally as? LinkTally.On)?.view ?: LinkWatch.Unwatched
+}
+
+private object NoHook
+
+/**
+ * The network a connection was put on, as its reads and writes tell of it ([SocketReads.putOn]): once the connection [lost] it, that is what they answer.
+ * Only a connection with a choice of networks has one.
+ */
+@InternalSocketApi
+class OnNetwork(
+    val hold: NetworkHold,
+) {
+    private sealed interface Standing {
+        data object On : Standing
+
+        class Lost(
+            val end: End.Lost,
+        ) : Standing
+    }
+
+    private val standing = AtomicReference<Standing>(Standing.On)
+    private val next = AtomicReference<(End) -> Unit>(nobody)
+    private val released = AtomicBoolean(false)
+
+    /** As long as the link: its watch ends with it, also one that starts after the end. */
+    private val life = Job()
+
+    internal fun before(then: (End) -> Unit): OnNetwork = also { it.next.store(then) }
+
+    /**
+     * Watches the network until the link is over. When the device left it, or a VPN came up that the link may not go around, [end] ends the link: it
+     * cannot move, and the system would go on sending there. Its reads and writes then answer [TransportFailure.Closed.NetworkLost].
+     */
+    fun watchOn(
+        dispatcher: CoroutineDispatcher,
+        end: suspend () -> Unit,
+    ) {
+        CoroutineScope(dispatcher + life).launch(CoroutineName("chosen-network"), CoroutineStart.UNDISPATCHED) {
+            val _ = lost(hold.ended())
+            end()
+        }
+    }
+
+    /** The network is over for the connection, for [why]; whoever says so ends the connection next. The first word stands. */
+    fun lost(why: NetworkEnd): End.Lost {
+        val mine =
+            Standing.Lost(
+                TransportFailure.Closed
+                    .NetworkLost(
+                        hold.route.network.traits
+                            .asConnectionNetwork(),
+                        why,
+                    ).asEnd(),
+            )
+        if (standing.compareAndSet(Standing.On, mine)) return mine.end
+        return when (val first = standing.load()) {
+            is Standing.Lost -> first.end
+            Standing.On -> mine.end
+        }
+    }
+
+    /** What the network's loss was told as, or [end] when it was not lost. */
+    fun lostOr(end: End): End =
+        when (val now = standing.load()) {
+            is Standing.Lost -> now.end
+            Standing.On -> end
+        }
+
+    /** [failure], or the loss of the network when that is what it came of: said before, or the system's own word that the device left it. */
+    internal fun named(failure: Failure): Failure {
+        val now = standing.load()
+        if (now is Standing.Lost) return now.end
+        if (failure !is End.Lost || failure.cause !== LossCause.Unnamed) return failure
+        return when (failure.why) {
+            LossKind.NetworkGone, LossKind.DestroyedByOs, LossKind.PeerUnanswered ->
+                when (val stands = hold.now()) {
+                    is NetworkStands.Ended -> lost(stands.why)
+                    NetworkStands.Yet -> failure
+                }
+            else -> failure
+        }
+    }
+
+    /** The link is over, with [end], or was never made. */
+    fun over(end: End) {
+        if (released.compareAndSet(expectedValue = false, newValue = true)) hold.release()
+        life.cancel()
+        next.exchange(nobody)(end)
+    }
+
+    private companion object {
+        val nobody: (End) -> Unit = {}
+    }
 }
 
 /** Whether an observer watches a link: told to by `watch.tell(layer, level) { ... }` with [Watched.at], building nothing otherwise. */

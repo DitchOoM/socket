@@ -6,6 +6,7 @@ import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.testkit.PollSource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
+import com.ditchoom.quic.quiche.core.edge.SocketRoutes
 import com.ditchoom.quic.quiche.core.edge.io
 import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.core.ready.NetStack
@@ -23,6 +24,7 @@ import com.ditchoom.quic.quiche.link.HeldLinks
 import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 
@@ -74,13 +76,23 @@ internal class QnetSource(
     }
 
     private fun open(peer: SocketPeer): Pair<HeldLinks, Opened.Link> {
-        val spec = specOf(peerKeyOf("127.0.0.1", 0), peer, SocketBuffers.Default, links.clients)
+        val spec = specOf(peerKeyOf("127.0.0.1", 0), peer, SocketBuffers.Default, links.clients, NetworkBinding.DefaultRoute)
         val opened =
             when (val made = links.engine.open(spec)) {
                 is Opened.Link -> made
                 is Opened.Refused -> throw AssertionError("qnet refused a loopback socket: ${made.refusal}")
             }
-        return LinkedSocket(opened, links, peer, SocketBuffers.Default, UdpBatching.Newest, links.clients).io(LinkLedger()) {} to
+        return LinkedSocket(
+            opened,
+            links,
+            peer,
+            SocketBuffers.Default,
+            UdpBatching.Newest,
+            links.clients,
+            NetworkBinding.DefaultRoute,
+            SocketRoutes.OfTheSystem,
+        ).io(LinkLedger()) {
+        } to
             opened
     }
 

@@ -75,7 +75,7 @@ internal class WebTransportStreamHolds(
 
     /** Gives back a place [take] took. */
     fun release() {
-        held.addAndFetch(-1)
+        held.addAndFetch(-1).let { }
     }
 
     companion object {

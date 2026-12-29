@@ -84,7 +84,7 @@ internal class DatagramSlots(
     /** Any thread: a free slot, one with memory first; [SlotTake.None] when all [capacity] are taken. */
     fun take(): SlotTake {
         when (val made = pop(withMemory)) {
-            is DatagramSlot -> return made.also { kept.decrementAndFetch() }
+            is DatagramSlot -> return made.also { kept.decrementAndFetch().let { } }
             is SlotTake.None -> Unit
         }
         when (val bare = pop(withoutMemory)) {
@@ -131,7 +131,7 @@ internal class DatagramSlots(
                     is DatagramSlot -> top
                     is SlotTake.None -> return
                 }
-            kept.decrementAndFetch()
+            kept.decrementAndFetch().let { }
             when (val memory = slot.memory) {
                 is SlotMemory.Made -> memory.bytes.free()
                 is SlotMemory.Unmade -> Unit

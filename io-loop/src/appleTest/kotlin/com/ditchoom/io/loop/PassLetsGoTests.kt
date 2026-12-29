@@ -38,8 +38,6 @@ class PassLetsGoTests {
                     ended: Nanos,
                 ) = if (ran == PASSES) AfterPass.End else AfterPass.Wait
 
-                override fun skipped() = SkippedSleep.Look
-
                 override fun failed(failure: Throwable) = throw failure
             }
         var clock = 0L

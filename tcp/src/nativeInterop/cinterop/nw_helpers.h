@@ -86,6 +86,7 @@ typedef void (^nw_helper_chain_judged_t)(int32_t status);
 // identity: the client certificate and key to present when the server asks for one (mutual TLS); nil presents none. A connection
 // given one resumes no session and offers none to others.
 // min_minor: the lowest TLS version offered, as the minor of 1.x: 2 for TLS 1.2, 3 for TLS 1.3; plain connections ignore it.
+// required_interface_type: the nw_interface_type_t the connection must use (1 Wi-Fi, 2 cellular, 3 wired), whatever the default route is; 0 for any.
 // judged: told the verdict of this connection's chain check, on a queue of Security.framework, before the handshake goes on or ends.
 nw_connection_t _Nullable nw_helper_create_tcp_connection(
     const char * _Nonnull host,
@@ -98,6 +99,7 @@ nw_connection_t _Nullable nw_helper_create_tcp_connection(
     NSArray<NSString *> * _Nullable alpn,
     id _Nullable identity,
     int32_t min_minor,
+    int32_t required_interface_type,
     nw_helper_chain_judged_t _Nonnull judged);
 
 // The application protocol a ready TLS connection's handshake settled on (ALPN), or nil for none.

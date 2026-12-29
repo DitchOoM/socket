@@ -152,7 +152,7 @@ class DialCheckTcpTests {
         }
 
     @Test
-    fun aRefusedAddressNeverHidesWhatDiallingAnAllowedOneCameTo() =
+    fun aRefusedAddressNeverHidesWhatDialingAnAllowedOneCameTo() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val config =

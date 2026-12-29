@@ -36,6 +36,7 @@ static jint TN_JNI(fdOf0)(JNIEnv *env, jclass cls, jobject channel) {
 }
 
 static jint TN_JNI(setUnsentLowat0)(JNIEnv *env, jclass cls, jint fd, jint bytes) { return tn_set_unsent_lowat(fd, bytes); }
+static jint TN_JNI(putOnInterface0)(JNIEnv *env, jclass cls, jint fd, jint index) { return tn_put_on_interface(fd, index); }
 static jlong TN_JNI(unsentLowat0)(JNIEnv *env, jclass cls, jint fd) { return tn_unsent_lowat(fd); }
 static jlong TN_JNI(unsent0)(JNIEnv *env, jclass cls, jint fd) { return tn_unsent(fd); }
 /* [into] is a direct java.nio.ByteBuffer: the text lands in its memory, so no byte array is made. */
@@ -53,6 +54,7 @@ static const JNINativeMethod tnj_natives[] = {
     TN_ENTRY(abiVersion, "()I"),
     TN_ENTRY(fdOf0, "(Ljava/lang/Object;)I"),
     TN_ENTRY(setUnsentLowat0, "(II)I"),
+    TN_ENTRY(putOnInterface0, "(II)I"),
     TN_ENTRY(unsentLowat0, "(I)J"),
     TN_ENTRY(unsent0, "(I)J"),
     TN_ENTRY(strerror0, "(ILjava/nio/ByteBuffer;I)I"),

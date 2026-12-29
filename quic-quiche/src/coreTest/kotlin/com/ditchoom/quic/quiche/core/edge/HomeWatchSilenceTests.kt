@@ -9,7 +9,7 @@ import com.ditchoom.network.asLinkAddress
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
-import com.ditchoom.quic.quiche.core.testing.testBinding
+import com.ditchoom.quic.quiche.core.testing.testPin
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlin.test.Test
@@ -164,7 +164,7 @@ class HomeWatchSilenceTests {
     @Test
     fun aSocketPinnedToTheStandbyLinkIsOnItWhateverTheAddressesSay() {
         val watch = HomeWatch(OnMove.Migrate)
-        val pin = SocketPin.Network(cellular, testBinding())
+        val pin = SocketPin.Network(cellular, testPin())
         val onStandby = Carried(SocketTicket(2), carried(cellularAddress, cellular).local, cellular, pin)
         assertEquals(HomeStep.Stay, watch.up(cellular, fromWifi, onStandby), "the standby link named was read as a move")
         assertEquals(HomeStep.Stay, watch.up(ethernet, fromCellular, onStandby), "a pinned socket was reopened")

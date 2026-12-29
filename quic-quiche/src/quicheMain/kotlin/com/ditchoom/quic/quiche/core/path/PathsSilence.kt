@@ -10,6 +10,9 @@ import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.PeerTransportParams
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.migrationPermission
+import com.ditchoom.transport.network.RouteSilence
+import com.ditchoom.transport.network.Spread
+import kotlin.time.Duration.Companion.nanoseconds
 
 /** Whether the awaiting-peer probe is to be sent now ([PathCommand.Ping]). */
 internal enum class ProbeStep { Rested, Pinged }
@@ -29,18 +32,17 @@ private sealed interface Progress {
     }
 }
 
-/** The run of unanswered PTO expiries on the active path. [Building] and [Declared] are the watch's own, filled in place. */
+/** The run of unanswered PTO expiries on the active path. */
 private sealed interface Run {
     data object None : Run
 
-    class Building : Run {
-        var expiries = 0L
-        var since = 0L
-    }
+    /** The expiries are counted by [PathSilence.expiries]. */
+    data object Building : Run
 
-    class Declared : Run {
-        var since = 0L
-    }
+    data object Declared : Run
+
+    /** The path is heard and the peer acknowledges nothing of ours ([PathProof]): silent whatever arrives, until it does or another path carries. */
+    data object Unreached : Run
 
     /** The carrying socket is gone: silent whatever arrives or migrates, until another socket carries ([PathSilence.carried]). */
     data object SocketGone : Run
@@ -50,10 +52,12 @@ private sealed interface Run {
 private sealed interface Owed {
     data object None : Owed
 
-    /** Since [at], with [tries] new sends after it, the last counted at [tried]; the watch wakes for it at [due]. */
+    /** What was owed was asked before a time nobody was here ([PathSilence.unattended]): the path is asked anew in this serve. */
+    data object Unattended : Owed
+
+    /** Since [at], the last new send that counts at [tried] ([PathSilence.sends] counts them); the watch wakes for it at [due]. */
     class Owing : Owed {
         var at = 0L
-        var tries = 0L
         var tried = 0L
         var due = 0L
         var data: DataOwed = DataOwed.PingsOnly
@@ -78,6 +82,14 @@ internal fun peerTermsOf(params: PeerTransportParams): PeerTerms =
     }
 
 private const val NANOS_PER_MILLI = 1_000_000L
+
+internal fun Nanos.sansio() = com.ditchoom.sansio.Nanos(value)
+
+/** The pause to make from [now] where [pause] is meant. */
+internal fun Spread.of(
+    pause: Span,
+    now: Nanos,
+): Span = Span(of(pause.nanos.nanoseconds, now.sansio()).inWholeNanoseconds)
 
 /** Whether an answer that is overdue on the active path was told of. */
 private enum class Overdue { No, Told }
@@ -116,8 +128,11 @@ internal class PathSilence(
     private val cell = rule.news
     private val read = Progress.Baselined()
     private var progress: Progress = Progress.Unread
-    private val building = Run.Building()
-    private val declared = Run.Declared()
+    private val expiries = RouteSilence(threshold.expiriesLimit)
+
+    /** The oldest send without an answer, and what was tried after it: new sends and expiries. */
+    private val sends = RouteSilence(threshold.sendsLimit)
+    private val proof = PathProof(facts, threshold)
     private var run: Run = Run.None
     private val owing = Owed.Owing()
     private var owed: Owed = Owed.None
@@ -128,6 +143,10 @@ internal class PathSilence(
     private var dataSeen = 0L
     private var handedUpSeen = 0L
     private var quietSince = 0L
+    private val spread = rule.spread
+
+    /** The wait for the awaiting-peer probe, and how long the next one is meant to be. */
+    private var pause = threshold.floor.nanos
     private var interval = threshold.floor.nanos
     private var news: PathNews = PathNews.Answering
     private var recorded: PathNews = PathNews.Answering
@@ -136,11 +155,12 @@ internal class PathSilence(
     fun baseline() {
         phase = WatchPhase.Established
         owed = Owed.None
+        proof.begin()
         if (run is Run.SocketGone) return
         when (watch) {
             Silence.Off -> Unit
             Silence.On -> {
-                run = Run.None
+                noRun()
                 peer = facts.peerTerms()
                 facts.activeProbes().fold(none = { progress = Progress.Unread }, read = { index, probes ->
                     rebase(index, probes)
@@ -157,9 +177,10 @@ internal class PathSilence(
     fun newPath(now: Nanos) {
         quietSince = now.value
         owed = Owed.None
-        interval = threshold.floor.nanos
+        proof.newPath(now)
+        firstPause()
         if (watch == Silence.Off || run is Run.SocketGone) return
-        run = Run.None
+        noRun()
         progress = Progress.Unread
         facts.activeProbes().fold(none = { Unit }, read = { index, probes -> rebase(index, probes) })
         if (news !is PathNews.Unheard) tell(PathNews.Unheard)
@@ -178,7 +199,7 @@ internal class PathSilence(
     /** The loop has another socket carry at [now]: a path that was silent for want of one is judged afresh. */
     fun carried(now: Nanos) {
         if (run !is Run.SocketGone) return
-        run = Run.None
+        noRun()
         newPath(now)
         if (news !is PathNews.Unheard) tell(PathNews.Unheard)
     }
@@ -186,13 +207,56 @@ internal class PathSilence(
     /** What the watch says of the active path now. */
     fun now(): PathNews = news
 
-    /** A datagram arrived at [now]: the path answered. */
+    /** A datagram arrived at [now]: the path answered, unless the peer is known to hear nothing of ours ([read]). */
     fun answered(now: Nanos) {
         quietSince = now.value
         owed = Owed.None
-        if (run is Run.SocketGone) return
-        run = Run.None
+        if (run is Run.SocketGone || run is Run.Unreached) return
+        noRun()
         if (news !is PathNews.Answering) tell(PathNews.Answering)
+    }
+
+    /** quiche read the datagram [answered] was told of: what the peer acknowledged by now is counted, for the paths [acks] says. */
+    fun read(acks: Acks) {
+        if (watch == Silence.Off) return
+        val now = Nanos(quietSince)
+        when (run) {
+            is Run.SocketGone, is Run.Declared -> Unit
+            is Run.None, is Run.Building -> proof.heard(now, acks)
+            is Run.Unreached ->
+                if (proof.again(now, acks) == Reached.Yes) {
+                    noRun()
+                    tell(PathNews.Answering)
+                }
+        }
+    }
+
+    /** At [now], a path that is heard and whose peer has acknowledged nothing for as long as [SilenceThreshold.proofTime] is silent too. */
+    fun unreached(
+        now: Nanos,
+        acks: Acks,
+    ) {
+        if (watch == Silence.Off || phase == WatchPhase.Handshaking) return
+        when (run) {
+            is Run.SocketGone, is Run.Declared, is Run.Unreached -> return
+            is Run.None, is Run.Building -> Unit
+        }
+        if (proof.reached(now, acks) == Reached.Yes) return
+        run = Run.Unreached
+        tell(PathNews.Silent)
+    }
+
+    /**
+     * Nobody was here for a while, to ask or to hear: that time counts for nothing. What was asked before it is no reason to call the path
+     * silent; an answer still owed is asked for again at once ([probe]) and has its whole time from there. A path called silent before stays so.
+     */
+    fun unattended() {
+        when (run) {
+            is Run.Declared, is Run.Unreached, is Run.SocketGone -> return
+            is Run.Building, is Run.None -> noRun()
+        }
+        proof.begin()
+        if (owed is Owed.Owing) owed = Owed.Unattended
     }
 
     /** By [now], [data] hand-offs of the application's (stream data, datagrams) and [pings] of the keep-alive's were made in all. */
@@ -207,7 +271,10 @@ internal class PathSilence(
         owe(now)
         if (data == dataSeen) return
         dataSeen = data
-        if (owing.data is DataOwed.Unanswered) return
+        if (owing.data is DataOwed.PingsOnly) dataOwed(now)
+    }
+
+    private fun dataOwed(now: Nanos) {
         dataSince.at = now.value
         dataSince.due = (now + SilenceThreshold.LATE_FLOOR.nanos).value
         owing.data = dataSince
@@ -222,10 +289,9 @@ internal class PathSilence(
     /** At [now], a run past the count is declared at its floor, and an owed answer that is overdue is declared. */
     fun verdict(now: Nanos) {
         if (watch == Silence.Off) return
-        when (val r = run) {
-            is Run.Declared, is Run.SocketGone -> return
-            is Run.Building ->
-                if (r.expiries >= threshold.expiries && threshold.isMetBy(r.expiries, Span(now.value - r.since))) return declare(r.since)
+        when (run) {
+            is Run.Declared, is Run.Unreached, is Run.SocketGone -> return
+            is Run.Building -> if (expiries.silentAt(threshold.floorTime).isBy(now.sansio())) return declare()
             is Run.None -> Unit
         }
         if (progress !is Progress.Baselined) return
@@ -235,8 +301,8 @@ internal class PathSilence(
         if (o !is Owed.Owing || now.value - o.at < threshold.floor.nanos) return
         val age = Span(now.value - o.at)
         val roundTrip = roundTrip()
-        if (threshold.isMetByUnansweredSends(age, o.tries + expired(), roundTrip)) return declare(o.at)
         val overdue = threshold.overdue(roundTrip)
+        if (sends.silentAt(overdue.nanos.nanoseconds).isBy(now.sansio())) return declare()
         o.due = o.at + (if (age < overdue) overdue else threshold.patience).nanos
     }
 
@@ -271,16 +337,10 @@ internal class PathSilence(
         return if (nanos == NO_RTT_NANOS) threshold.patience else Span(nanos)
     }
 
-    /** The expiries of the run standing now. */
-    private fun expired(): Long =
-        when (val r = run) {
-            is Run.Building -> r.expiries
-            is Run.None, is Run.Declared, is Run.SocketGone -> 0L
-        }
-
     /**
      * The awaiting-peer probe at [now], with [readers] reads waiting and [handedUp] arrivals handed up in all: one PING
-     * is to be sent once the wait passed, the next wait doubled.
+     * is to be sent once the wait passed, the next wait doubled. One is sent at once for an answer that is owed since before a time nobody was
+     * here, whoever reads.
      */
     fun probe(
         now: Nanos,
@@ -289,12 +349,15 @@ internal class PathSilence(
     ): ProbeStep {
         if (handedUp != handedUpSeen) {
             handedUpSeen = handedUp
-            interval = threshold.floor.nanos
+            firstPause()
         }
-        val due = probeDue(readers, never = { return ProbeStep.Rested }, at = { it })
-        if (now.value < due) return ProbeStep.Rested
+        if (owed !is Owed.Unattended) {
+            val due = probeDue(readers, never = { return ProbeStep.Rested }, at = { it })
+            if (now.value < due) return ProbeStep.Rested
+            interval = minOf(interval * 2, cap)
+            pause = minOf(spread.of(Span(interval), now).nanos, cap)
+        }
         quietSince = now.value
-        interval = minOf(interval * 2, cap)
         owe(now)
         return ProbeStep.Pinged
     }
@@ -307,8 +370,8 @@ internal class PathSilence(
         probeDue(readers, never = { Unit }, at = { sink.offer(Nanos(it)) })
         if (watch == Silence.Off) return
         val r = run
-        if (r is Run.Declared || r is Run.SocketGone) return
-        if (r is Run.Building && r.expiries >= threshold.expiries) sink.offer(Nanos(r.since) + threshold.floor.nanos)
+        if (r is Run.Declared || r is Run.Unreached || r is Run.SocketGone) return
+        if (r is Run.Building) expiries.silentAt(threshold.floorTime).fold(notYet = {}, at = { sink.offer(Nanos(it.raw)) })
         val o = owed
         if (o !is Owed.Owing || progress !is Progress.Baselined) return
         sink.offer(Nanos(o.due))
@@ -339,22 +402,31 @@ internal class PathSilence(
         at: (Long) -> R,
     ): R =
         if (phase == WatchPhase.Established && readers > 0 && owed is Owed.None) {
-            at((Nanos(quietSince) + interval).value)
+            at((Nanos(quietSince) + pause).value)
         } else {
             never()
         }
 
+    private fun firstPause() {
+        interval = threshold.floor.nanos
+        pause = interval
+    }
+
     private fun owe(now: Nanos) {
         if (phase == WatchPhase.Handshaking) return
+        if (watch == Silence.On) proof.asked(now)
         if (owed is Owed.Owing) {
             if (now.value - owing.tried < threshold.tryApart.nanos) return
-            owing.tries++
+            sends.asked(now.sansio())
             owing.tried = now.value
             return
         }
+        val before = if (owed is Owed.Unattended) owing.data else DataOwed.PingsOnly
         owing.at = now.value
         owing.data = DataOwed.PingsOnly
-        owing.tries = 0L
+        if (before is DataOwed.Unanswered) dataOwed(now)
+        sends.forget()
+        sends.asked(now.sansio(), times = 1L + expiries.unanswered)
         owing.tried = now.value
         owing.due = (now + threshold.floor.nanos).value
         owed = owing
@@ -375,19 +447,20 @@ internal class PathSilence(
             owed = Owed.None
             return rebase(index, probes)
         }
-        val expired = probes - read.probes
+        val more = probes - read.probes
         read.probes = probes
-        if (expired == 0L) return
-        when (val r = run) {
+        if (more == 0L) return
+        when (run) {
             is Run.None -> {
-                building.expiries = expired
-                building.since = now.value
-                run = building
+                run = Run.Building
             }
-            is Run.Building -> r.expiries += expired
-            is Run.Declared, is Run.SocketGone -> return
+            is Run.Building -> Unit
+            is Run.Declared, is Run.Unreached, is Run.SocketGone -> return
         }
-        if (threshold.isMetBy(building.expiries, Span(now.value - building.since))) declare(building.since)
+        proof.asked(now)
+        expiries.asked(now.sansio(), more)
+        if (owed is Owed.Owing) sends.asked(now.sansio(), more)
+        if (expiries.silentAt(threshold.floorTime).isBy(now.sansio())) declare()
     }
 
     /** The path at [index], with [probes] expiries so far, is the one judged from here: no run. */
@@ -399,13 +472,17 @@ internal class PathSilence(
         read.probes = probes
         progress = read
         if (run is Run.SocketGone) return
-        run = Run.None
+        noRun()
         if (overdue() == Overdue.Told) tell(PathNews.Unheard)
     }
 
-    private fun declare(at: Long) {
-        declared.since = at
-        run = declared
+    private fun noRun() {
+        run = Run.None
+        expiries.forget()
+    }
+
+    private fun declare() {
+        run = Run.Declared
         tell(PathNews.Silent)
     }
 

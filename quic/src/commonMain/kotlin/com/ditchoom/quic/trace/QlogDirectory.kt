@@ -1,4 +1,6 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalAtomicApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.quic.trace
 
@@ -120,7 +122,7 @@ class QlogDirectory(
             if (ledger.compareAndSet(before, draft.freeze())) {
                 // The directory is the instrument, not the connection: a reporter that throws cannot
                 // be allowed to take the driver loop down with it.
-                draft.events.forEach { event -> runCatching { report(event) } }
+                draft.events.forEach { event -> val _ = runCatching { report(event) } }
                 return result
             }
         }

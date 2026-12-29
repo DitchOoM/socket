@@ -6,7 +6,10 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h3.Http3ReplaySafety
+import com.ditchoom.http.h3.tunnel.UdpProxyUse
+import com.ditchoom.http.h3.webtransport.WebTransportTransport
 import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.h3.webtransport.transport
 import com.ditchoom.http.positiveWait
 import com.ditchoom.io.Deadline
 import com.ditchoom.transport.TransportConfig
@@ -16,7 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * What an HTTP/3 server's connections are told: how much dynamic QPACK table it grants the peer's encoder ([qpackCapacity], RFC 9204),
  * which requests that arrived as 0-RTT run before the handshake is confirmed ([replaySafety], RFC 8470), whether it serves WebTransport
- * ([webTransport], draft-ietf-webtrans-http3), and how long a client may keep it waiting: [headWait], [contentWait] and [writeWait],
+ * ([webTransport], draft-ietf-webtrans-http3), whether it is a UDP proxy ([udpProxy], RFC 9298), and how long a client may keep it waiting: [headWait], [contentWait] and [writeWait],
  * named and meant as `H1ServerSettings`' are. A plain connection has no read or write limit of its own, so these are what protect a
  * server against a client that opens a stream and says nothing, stops sending a body, or never reads a response. Built from [Default]
  * with one `with…` per field.
@@ -45,6 +48,8 @@ public class Http3ServerOptions private constructor(
      * [Deadline.UntilClosed] never ends. A write policy the app set on the connection's `TransportConfig` replaces it.
      */
     public val writeWait: Deadline,
+    /** Whether the server is a UDP proxy (RFC 9298), and for whom: [UdpProxyUse.Off] by default. */
+    public val udpProxy: UdpProxyUse,
 ) {
     public fun withQpackCapacity(capacity: ByteCount): Http3ServerOptions = copy(qpackCapacity = capacity)
 
@@ -67,6 +72,9 @@ public class Http3ServerOptions private constructor(
     /** [contentWait] as the duration a request's reads count: [Duration.INFINITE] for [Deadline.UntilClosed]. */
     internal val contentDuration: Duration get() = contentWait.toDuration()
 
+    /** This server carrying UDP for its clients as [use] says. On, it offers extended CONNECT and HTTP datagrams, and QUIC datagrams are turned on. */
+    public fun withUdpProxy(use: UdpProxyUse): Http3ServerOptions = copy(udpProxy = use)
+
     /** The connection's config as this server uses it: its writes end after [writeWait] without progress unless the app set a write policy of its own. */
     internal fun served(config: TransportConfig): TransportConfig =
         if (config.writePolicy is Deadline.UntilClosed &&
@@ -77,6 +85,13 @@ public class Http3ServerOptions private constructor(
             config
         }
 
+    /** What the QUIC connections must carry for these options: a UDP proxy needs datagrams, as WebTransport does. */
+    internal fun transport(): WebTransportTransport =
+        when (udpProxy) {
+            UdpProxyUse.Off -> webTransport.transport()
+            is UdpProxyUse.On -> WebTransportTransport.On
+        }
+
     private fun copy(
         qpackCapacity: ByteCount = this.qpackCapacity,
         replaySafety: Http3ReplaySafety = this.replaySafety,
@@ -84,13 +99,15 @@ public class Http3ServerOptions private constructor(
         headWait: Deadline = this.headWait,
         contentWait: Deadline = this.contentWait,
         writeWait: Deadline = this.writeWait,
-    ): Http3ServerOptions = Http3ServerOptions(qpackCapacity, replaySafety, webTransport, headWait, contentWait, writeWait)
+        udpProxy: UdpProxyUse = this.udpProxy,
+    ): Http3ServerOptions = Http3ServerOptions(qpackCapacity, replaySafety, webTransport, headWait, contentWait, writeWait, udpProxy)
 
     override fun toString(): String =
-        "Http3ServerOptions(qpackCapacity=$qpackCapacity, webTransport=$webTransport, headWait=$headWait, contentWait=$contentWait, writeWait=$writeWait)"
+        "Http3ServerOptions(qpackCapacity=$qpackCapacity, webTransport=$webTransport, headWait=$headWait, contentWait=$contentWait, " +
+            "writeWait=$writeWait, udpProxy=$udpProxy)"
 
     public companion object {
-        /** Static QPACK only, [Http3ReplaySafety.SafeMethods], no WebTransport, a head within 30 s, a content gap of 60 s, a write that stalls for 60 s. */
+        /** Static QPACK only, [Http3ReplaySafety.SafeMethods], no WebTransport, no UDP proxy, a head within 30 s, a content gap of 60 s, a write that stalls for 60 s. */
         public val Default: Http3ServerOptions =
             Http3ServerOptions(
                 ByteCount.ZERO,
@@ -99,6 +116,7 @@ public class Http3ServerOptions private constructor(
                 Deadline.Within(30.seconds),
                 Deadline.Within(60.seconds),
                 Deadline.Within(60.seconds),
+                UdpProxyUse.Off,
             )
     }
 }

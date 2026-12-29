@@ -88,8 +88,8 @@ internal object ProcessRing : SocketRing {
     }
 
     private fun leave(count: Int) {
-        reads.addAndFetch(-1)
-        bytes.addAndFetch(-count.toLong())
+        reads.addAndFetch(-1).let { }
+        bytes.addAndFetch(-count.toLong()).let { }
     }
 
     const val MOST_READS = 64

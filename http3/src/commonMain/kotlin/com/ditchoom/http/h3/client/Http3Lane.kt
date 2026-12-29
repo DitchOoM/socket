@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.io.InternalIoApi::class, InternalOutcomeApi::class)
 
 package com.ditchoom.http.h3.client
@@ -169,7 +170,7 @@ internal class Http3Lane(
         if (bound.isInvalid) throw ContentLengthMismatch.Unreadable()
         if (content === MessageContent.None && bound.declaresContent) throw bound.mismatch(0)
         val target = RequestParts.of(request, scheme)
-        active.fetchAndAdd(1)
+        active.fetchAndAdd(1).let { }
         val exchange = Exchange(target, request, content, events, bound, CallNotice.Silent)
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -182,7 +183,7 @@ internal class Http3Lane(
     }
 
     private fun release() {
-        active.fetchAndAdd(-1)
+        active.fetchAndAdd(-1).let { }
         changes.update { it + 1 }
     }
 
@@ -280,7 +281,7 @@ internal class Http3Lane(
     // False when the connection takes no new call (closing, a GOAWAY, over); otherwise the call counts as running.
     private fun takeSlot(): Boolean {
         // Counted first, then looked at: a connection that ends in between sees this call and waits for it.
-        active.fetchAndAdd(1)
+        active.fetchAndAdd(1).let { }
         if (over.isCompleted || connection.goingAway || !connection.acceptsRequests) {
             release()
             return false
@@ -293,7 +294,7 @@ internal class Http3Lane(
 
     override suspend fun drain() {
         closing(Shutdown.Graceful())
-        awaitEnd()
+        val _ = awaitEnd() // drain waits for the end; its caller asked for no answer
     }
 
     override fun abort() {

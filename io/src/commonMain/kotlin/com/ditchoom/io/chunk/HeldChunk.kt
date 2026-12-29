@@ -3,6 +3,9 @@ package com.ditchoom.io.chunk
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.io.HeldOver
+import com.ditchoom.io.JoinedBytes
+import com.ditchoom.io.LinkBytes
 import kotlin.concurrent.Volatile
 
 /**
@@ -108,6 +111,28 @@ internal class HeldChunk(
         was.bytes = ReadBuffer.EMPTY_BUFFER
         held = Held.Nothing
         return kept
+    }
+
+    /** What is held goes to a receiver, in the memory it is in: nothing is held any more. */
+    fun takeOut(): HeldOver {
+        val was = held
+        if (!was.bytes.hasRemaining()) return HeldOver.Nothing.also { drop() }
+        held = Held.Nothing
+        return when (was) {
+            Held.Nothing -> HeldOver.Nothing
+            is Held.Staged -> JoinedBytes(was.bytes, staging)
+            is Held.FromLink -> LinkBytes(was.bytes, source).also { was.bytes = ReadBuffer.EMPTY_BUFFER }
+        }
+    }
+
+    /** Holds [what] it gave with [takeOut] again; nothing was added since. */
+    fun putBack(what: HeldOver) {
+        held =
+            when (what) {
+                HeldOver.Nothing -> return
+                is JoinedBytes -> Held.Staged(what.buffer)
+                is LinkBytes -> fromLink.also { it.bytes = what.bytes }
+            }
     }
 
     /** Holds nothing more; the buffer goes back where it came from. */

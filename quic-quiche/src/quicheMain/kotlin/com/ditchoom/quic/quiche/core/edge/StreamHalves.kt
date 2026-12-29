@@ -109,7 +109,7 @@ internal class ReceiveHalf(
 
     /** The link that had this half never ran: it is its callers' again. */
     fun unlinked() {
-        use.compareAndSet(Receiving.Linked, Receiving.Open)
+        use.compareAndSet(Receiving.Linked, Receiving.Open).let { }
     }
 
     /** Reads no more and tells the peer to stop sending with [code] (STOP_SENDING), unless this half was closed already or is a link's. */

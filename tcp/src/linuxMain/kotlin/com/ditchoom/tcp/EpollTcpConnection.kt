@@ -25,7 +25,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.Portion
-import com.ditchoom.io.ReadInProgress
+import com.ditchoom.io.ReadsGiven
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
@@ -52,6 +52,7 @@ import com.ditchoom.tcp.internal.seat.TcpSeat
 import com.ditchoom.tcp.internal.seat.UnsentLimit
 import com.ditchoom.tcp.internal.seat.UnsentRule
 import com.ditchoom.tcp.internal.seat.UnsentToldTo
+import com.ditchoom.tcp.internal.seat.WhoReads
 import com.ditchoom.tcp.internal.seat.awaitBytes
 import com.ditchoom.tcp.internal.seat.closedBeforeReceiving
 import com.ditchoom.tcp.internal.seat.endWithin
@@ -71,6 +72,7 @@ import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
@@ -94,8 +96,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
 import platform.posix.EINPROGRESS
 import platform.posix.POLLIN
@@ -131,13 +131,7 @@ internal abstract class EpollTcpConnection(
     /** Whether this side ended its own direction ([closeWrite]). */
     protected val ourDirection = OurDirection()
 
-    private val readMutex = Mutex()
-
-    /** Whether a receiver took the connection's reads for good: the read mutex stays held then, and any read fails. */
-    private enum class Reads { Callers, Receivers }
-
-    @Volatile
-    private var reads = Reads.Callers
+    private val whoReads = WhoReads()
 
     /** Where reads and staged writes take their buffers: the injected factory, through a pool that is empty while the connection is quiet. */
     private val ownBuffers = lazy { ReadBufferSource(config, WhenQuiet.GivesBack(config.clocks.monotonic, ioThreads)) }
@@ -258,12 +252,8 @@ internal abstract class EpollTcpConnection(
         override fun look(): Any = asked { seat.reader.look(endOfStream) }
 
         private inline fun asked(channel: () -> Any): Any {
-            if (!isOpen || layer !== Layer.Plain || !readMutex.tryLock()) return NotNow
-            try {
-                return channel()
-            } finally {
-                readMutex.unlock()
-            }
+            if (!isOpen || layer !== Layer.Plain) return NotNow
+            return whoReads.readOr(taken = { NotNow }, channel)
         }
 
         // The loop decodes a frame only out of what it read, which under TLS are records.
@@ -281,12 +271,9 @@ internal abstract class EpollTcpConnection(
 
         private suspend fun lendable(deadline: Duration): ReadBuffer {
             val from = requireOpen()
-            if (reads == Reads.Receivers) throw ReadInProgress()
-            return readMutex.withLock {
-                when (val now = layer) {
-                    Layer.Plain -> from.awaitBytes(deadline, endOfStream)
-                    is Layer.Records -> now.tls.read(deadline)
-                }
+            return when (val now = layer) {
+                Layer.Plain -> whoReads.reading { from.awaitBytes(deadline, endOfStream) }
+                is Layer.Records -> now.tls.read(deadline)
             }
         }
 
@@ -296,11 +283,14 @@ internal abstract class EpollTcpConnection(
             if (bytes is PlatformBuffer) byteSegmentsOfChunk(chunks.owned(bytes)) else null
     }
 
-    final override fun installOnLoop(receiver: FrameFeed<*>): TcpReceiving {
+    final override fun installOnLoop(
+        receiver: FrameFeed<*>,
+        given: ReadsGiven,
+    ): TcpReceiving {
         if (!isOpen) return closedBeforeReceiving()
         // TLS opens its records in the reader's own turn: a worker runs the same callback.
         if (layer !== Layer.Plain) return receiver.runOnWorkers(this)
-        return installOnSeat(receiver, port, readMutex).also { if (it === TcpReceiving.Receiving) reads = Reads.Receivers }
+        return installOnSeat(receiver, given, port, whoReads)
     }
 
     // ---- writes ----
@@ -593,7 +583,7 @@ internal abstract class EpollTcpConnection(
                 )
             layer = Layer.Records(tls)
             try {
-                readMutex.withLock { tls.handshake() }
+                tls.handshake()
             } catch (stopped: CancellationException) {
                 // Its bound passed, as a rule: whether the peer was quiet or a wake-up was lost is told by the descriptor now.
                 val look = withDescriptorOr("closed") { HandshakeWitness.descriptorLook(it, POLLIN.toShort()) }
@@ -622,6 +612,7 @@ internal abstract class EpollTcpConnection(
 /** The client side, dialled through a seat for each attempt. */
 internal class EpollTcpClientConnection(
     config: TcpConfig,
+    private val binding: NetworkBinding,
     private val contexts: LinuxTlsContexts = LinuxTlsContexts.Process,
 ) : EpollTcpConnection(config, TcpSeat.loops),
     TcpClientConnection {
@@ -672,7 +663,7 @@ internal class EpollTcpClientConnection(
     ): Seat {
         val dialing = WhileDialing.To(dialed)
         return withAddressRecord(candidate, dialed) { address ->
-            val fd = dialSocket(address.ai_family, config.options, dialing)
+            val fd = dialSocket(address.ai_family, config.options, binding, dialing)
             val attempt = orClosed(fd) { seatFor(fd, dialing) }
             try {
                 linkClock.within(config.connectTimeout, { throw connectTimedOut(config.connectTimeout, dialed) }) {

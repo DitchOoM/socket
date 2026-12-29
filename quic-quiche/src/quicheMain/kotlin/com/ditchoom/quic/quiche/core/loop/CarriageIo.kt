@@ -16,6 +16,7 @@ import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReadRoom
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -222,23 +223,29 @@ internal class CarriageIo(
     }
 
     /**
-     * [to] carries from now on, polled as [carrying]; the one it leaves, [from], is read only now, and polled in [to]'s
-     * place where [left] says it is read on. One that is not is never polled again: it may be closed.
+     * [to] carries from now on, polled as [carrying]; the one it leaves, [from], is polled in [to]'s
+     * place where [left] says it is read on, and written no more unless its path stays open. One that is not is never polled again: it may be closed.
      */
     fun promote(
         poller: Poller,
         carrying: Int,
-        from: BesideSocket.Left,
-        to: BesideSocket.Probed,
+        from: BesideSocket.Polled,
+        to: BesideSocket.Open,
         left: LeftRead,
     ): TakenOver {
         poller.remove(carrying)
         poller.remove(to.token)
-        io.carry(to.held.ticket)
+        io.carry(
+            to.held.ticket,
+            when (left) {
+                is LeftRead.Spare -> LeftWrites.BestEffort
+                is LeftRead.Kept, is LeftRead.None -> LeftWrites.Never
+            },
+        )
         val carries = poller.add(refs.carrying, carrying)
         val leaves =
             when (left) {
-                is LeftRead.Kept -> watch(poller, from)
+                is LeftRead.Kept, is LeftRead.Spare -> watch(poller, from)
                 is LeftRead.None -> PollerAnswer.Taken
             }
         from.input.follows(carryingInput)

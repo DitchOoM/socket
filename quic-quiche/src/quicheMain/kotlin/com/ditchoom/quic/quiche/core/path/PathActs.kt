@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Confined
+import com.ditchoom.quic.quiche.core.udp.LeftSocket
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
 /**
@@ -16,7 +17,10 @@ internal class PathActs(
 
     fun take(opened: PathEvent.Opened): PathEnd = hands.take(opened.ticket, opened.local, opened.prior)
 
-    fun ask(end: PathEnd): PathAnswer = hands.run(PathCommand.Ask(end))
+    fun ask(
+        end: PathEnd,
+        toward: MoveWanted,
+    ): PathAnswer = hands.run(PathCommand.Ask(end, toward.need))
 
     fun carry(end: PathEnd): PathAnswer = hands.run(PathCommand.Carry(end))
 
@@ -36,7 +40,21 @@ internal class PathActs(
         wanted: MoveWanted,
     ) = said(SocketAsk.OpenBeside(ticket, wanted))
 
-    fun promote(ticket: SocketTicket) = said(SocketAsk.Promote(ticket))
+    fun promote(
+        ticket: SocketTicket,
+        left: LeftSocket = LeftSocket.ReadOnly,
+    ) = said(SocketAsk.Promote(ticket, left))
+
+    fun holdSeveral(): PathAnswer = hands.run(PathCommand.HoldSeveral)
+
+    /** [end]'s path was opened ahead and is kept, with its socket. */
+    fun keepBeside(end: PathEnd) {
+        said(PathCommand.Keep(end))
+        said(SocketAsk.KeepBeside(end.socket))
+    }
+
+    /** [end]'s path, which no move holds, is given up with its socket. */
+    fun letGo(end: PathEnd) = drop(end)
 
     fun close(ticket: SocketTicket) = said(SocketAsk.CloseBeside(ticket))
 

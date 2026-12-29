@@ -47,12 +47,14 @@ const sidebars: SidebarsConfig = {
       items: [
         'http3/intro',
         'http3/webtransport',
+        'http3/udp-relay',
       ],
     },
     {
       type: 'category',
       label: 'Guides',
       items: [
+        'guides/choosing-the-network',
         'guides/connecting-to-untrusted-addresses',
         'guides/building-a-protocol',
         'guides/protocols-and-engines',

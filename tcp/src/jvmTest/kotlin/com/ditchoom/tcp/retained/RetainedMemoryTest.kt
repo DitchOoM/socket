@@ -387,7 +387,8 @@ class RetainedMemoryTest {
         val summary =
             "RETAINED ${case.name}: per idle connection, slope $few->$many: live %.1f B, heap %.0f B, native %.0f B, native(NMT) %.0f B, " +
                 "rss %.0f B, fds %.2f, kernel Slab(both ends, host-wide) %.0f B; first $few from baseline: heap %.0f B " +
-                "(descriptors ${base.descriptors} -> ${atFew.descriptors} -> ${atMany.descriptors})"
+                "(descriptors ${base.descriptors} -> ${atFew.descriptors} -> ${atMany.descriptors}); " +
+                "idle in the buffer pool, the process's and not counted: ${atFew.poolIdleBytes / 1024} -> ${atMany.poolIdleBytes / 1024} KiB"
         println(summary.format(live, heap, native, nativeCommitted, rss, descriptors, kernelTcp, firstHeap))
         if (report != null) {
             File(report, "${case.name}.txt").writeText(
@@ -526,8 +527,8 @@ class RetainedMemoryTest {
         private const val LINE_TIMEOUT_SECONDS = 180L
         private const val DIAL_BATCH = 50
 
-        // Gates, in live bytes per idle connection, 1,000 -> 4,000 connections: the largest value of three runs (two on a Mac, one on x64
-        // Linux, JDK 25, 2026-12-24) plus 60 B, rounded up to ten. A run repeats another on the same machine to 10 B on most rows and to
+        // Gates, in live bytes per idle connection, 1,000 -> 4,000 connections: the larger value of two runs (one on a Mac, one on x64
+        // Linux, JDK 25, 2026-12-28) plus 60 B, rounded up to ten. A run repeats another on the same machine to 10 B on most rows and to
         // 50 B on two, and Linux is no more than 10 B over the Mac, so the gate lets through one or two small objects a connection and no
         // more. It had 13 % of room until then, and 960 B went in under it in two days (docs/perf-log.md, "What an idle connection keeps").
         // A red one is a question: what does the connection hold now, for what, and must it hold it while nothing happens? Raise it only
@@ -535,22 +536,20 @@ class RetainedMemoryTest {
         // The five TLS rows rose 37 to 40 B on 2026-12-25 (the plain rows 8 B): TlsRecords keeps the one bound of a write (asked, began) and of a
         // read (began, its state, the passes made late) in fields, as five fields cost 40 B; they are state of the bound, needed by every write and
         // read, and held in fields so that an operation allocates nothing.
-        private const val GATE_TCP_CLIENT_HEAP = 3_950L // measured 3,890
-        private const val GATE_TCP_CLIENT_PARKED_HEAP = 4_670L // measured 4,607
-        private const val GATE_TCP_SERVER_HEAP = 5_190L // measured 5,123
-        private const val GATE_TCP_SERVER_NO_READ_HEAP = 4_630L // measured 4,566
-        private const val GATE_TCP_SERVER_RECEIVING_HEAP = 6_230L // measured 6,164: the bare connection plus the feed
+        private const val GATE_TCP_CLIENT_HEAP = 3_760L // measured 3,693
+        private const val GATE_TCP_CLIENT_PARKED_HEAP = 4_470L // measured 4,408
+        private const val GATE_TCP_SERVER_HEAP = 4_990L // measured 4,930
+        private const val GATE_TCP_SERVER_NO_READ_HEAP = 4_440L // measured 4,372
+        private const val GATE_TCP_SERVER_RECEIVING_HEAP = 6_000L // measured 5,940: the bare connection plus the feed
         private const val GATE_RECEIVING_NATIVE = 6_144L // measured 5,154: the reply buffer, kept for the next frame
-        private const val GATE_TLS_CLIENT_HEAP = 9_270L // measured 9,208 (9,174 before the write and read bounds)
-        private const val GATE_TLS_CLIENT_PARKED_HEAP = 10_160L // measured 10,092 (10,050 before)
-        private const val GATE_TLS_SERVER_NO_READ_HEAP = 10_410L // measured 10,348 (10,299 before; CI saw 10,362)
-        private const val GATE_TLS_SERVER_PARKED_HEAP = 10_960L // measured 10,896 (10,846 before)
+        private const val GATE_TLS_CLIENT_HEAP = 9_090L // measured 9,028
+        private const val GATE_TLS_CLIENT_PARKED_HEAP = 9_950L // measured 9,880
+        private const val GATE_TLS_SERVER_NO_READ_HEAP = 10_230L // measured 10,163
+        private const val GATE_TLS_SERVER_PARKED_HEAP = 10_780L // measured 10,712
 
-        // The bare connection plus the pump and the session. Measured 9,334, then 9,387 to 9,399 on x64 Linux: the write under way knows whose turn
-        // it is with its memory (16 B in Portion, 16 B for the word of its turns, one object of 16 B less in the driver). The read turn that is one
-        // word lowers it again (alpha19).
-        private const val GATE_SESSION_HEAP = 9_420L
-        private const val GATE_SESSION_TLS_HEAP = 15_990L // measured 15,923 (15,871 before), x64 Linux 15,897 before
+        // The bare connection plus the pump and the session, whose write under way knows whose turn it is with its memory.
+        private const val GATE_SESSION_HEAP = 9_250L // measured 9,187
+        private const val GATE_SESSION_TLS_HEAP = 15_830L // measured 15,766
         private const val GATE_SESSION_NATIVE = 1_024L // measured -3 and -48: a waiting read and an idle write hold no buffer
         private const val GATE_PLAIN_NATIVE = 1_024L // measured -57 to 108: a plain connection holds no read buffer
         private const val GATE_TLS_IDLE_NATIVE = 1_024L // measured -174 and -6

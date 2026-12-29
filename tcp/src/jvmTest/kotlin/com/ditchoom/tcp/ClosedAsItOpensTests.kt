@@ -5,6 +5,7 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.internal.seat.SeatTcpClientConnection
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CancellationException
@@ -102,7 +103,11 @@ class ClosedAsItOpensTests {
             var at = 0
             var ended = 0
             while (true) {
-                val client = SeatTcpClientConnection(TcpConfig.client(TransportConfig.Default.leaked(), TlsConfig.Insecure))
+                val client =
+                    SeatTcpClientConnection(
+                        TcpConfig.client(TransportConfig.Default.leaked(), TlsConfig.Insecure),
+                        NetworkBinding.DefaultRoute,
+                    )
                 val opener = Job()
                 val stepping = Stepping(at) { before(client, opener) }
                 val answer = CompletableDeferred<Opening>()

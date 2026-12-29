@@ -6,6 +6,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkAdded
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
@@ -21,9 +22,9 @@ class EngineOfThisHostTests {
         runTest {
             val ready = assertIs<EngineFound.Ready>(DatagramEngines.ofThisHost(linkTestFactory))
             val loops = ready.loops(TransportConfig.Default.clocks.monotonic, LoopsOptions.Default.withThreads(2))
-            val client = LinkRig(openOn(ready.engine, LinkSpec.of(LinkBind.At(loopback4()))))
+            val client = LinkRig(openOn(ready.engine, LinkSpec.of(LinkBind.At(loopback4()), NetworkBinding.DefaultRoute)))
             try {
-                val opened = openOn(loops.engine, LinkSpec.of(LinkBind.At(loopback4())))
+                val opened = openOn(loops.engine, LinkSpec.of(LinkBind.At(loopback4()), NetworkBinding.DefaultRoute))
                 val added = CompletableDeferred<LinkAdded>()
                 loops.host(NumberedEcho(1)).post { host, _ -> added.complete(host.add(opened.local, opened.link)) }
                 assertSame(LinkAdded.Added, added.await())

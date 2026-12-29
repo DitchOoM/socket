@@ -37,6 +37,18 @@ static inline int socket_getpeername(int sockfd, struct sockaddr *addr, socklen_
     return getpeername(sockfd, addr, addrlen);
 }
 
+#ifndef SO_BINDTOIFINDEX
+#define SO_BINDTOIFINDEX 62 /* asm-generic/socket.h since 5.1 */
+#endif
+
+// The unconnected socket on the interface numbered index and on no other: 0, or -errno.
+static inline int ditchoom_put_on_interface(int fd, int index) {
+    // The kernel takes an index that nothing has, and refuses only the connect.
+    char name[IF_NAMESIZE];
+    if (index <= 0 || if_indextoname((unsigned int)index, name) == NULL) return -ENODEV;
+    return setsockopt(fd, SOL_SOCKET, SO_BINDTOIFINDEX, &index, sizeof index) == 0 ? 0 : -errno;
+}
+
 static inline int socket_bind(int sockfd, const struct sockaddr *addr, socklen_t addrlen) {
     return bind(sockfd, addr, addrlen);
 }

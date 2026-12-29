@@ -42,6 +42,7 @@ import com.ditchoom.tcp.testServerTlsContext
 import com.ditchoom.tcp.translateRead
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.TransportException
@@ -92,7 +93,10 @@ internal class TlsInAWorld(
 
     override fun allocateServer(config: TcpConfig): PlatformTcpListener = throw UnsupportedOperationException()
 
-    override fun allocateClient(config: TcpConfig): TcpClientConnection = Connection(config)
+    override fun allocateClient(
+        config: TcpConfig,
+        route: DialRoute,
+    ): TcpClientConnection = Connection(config)
 
     private inner class Connection(
         private val config: TcpConfig,

@@ -14,6 +14,8 @@ public final class com/ditchoom/tcp/natives/JniTcpNat : com/ditchoom/tcp/natives
 	public static final fun fdOf0 (Ljava/lang/Object;)I
 	public fun getBackend ()Lcom/ditchoom/tcp/natives/TcpNat$Backend;
 	public static final fun loadReport ()Ljava/lang/String;
+	public fun putOnInterface (II)I
+	public static final fun putOnInterface0 (II)I
 	public fun roundTripNanos (I)J
 	public static final fun roundTripNanos0 (I)J
 	public fun setUnsentLowat (II)I
@@ -29,6 +31,7 @@ public final class com/ditchoom/tcp/natives/JniTcpNat : com/ditchoom/tcp/natives
 public abstract interface class com/ditchoom/tcp/natives/TcpNat {
 	public abstract fun fdOf (Ljava/lang/Object;)I
 	public abstract fun getBackend ()Lcom/ditchoom/tcp/natives/TcpNat$Backend;
+	public abstract fun putOnInterface (II)I
 	public abstract fun roundTripNanos (I)J
 	public abstract fun setUnsentLowat (II)I
 	public abstract fun strerror (ILjava/nio/ByteBuffer;)I

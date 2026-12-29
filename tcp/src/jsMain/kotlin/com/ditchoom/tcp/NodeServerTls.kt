@@ -146,7 +146,13 @@ internal object NodeServerTls {
                 TransportFailure.Tls.ClientCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
             )
         }
-        val fault = faultOf(code.uppercase()) ?: if (config == null) ChainFault.Other else return null
+        val upper = code.uppercase()
+        val fault =
+            when {
+                isNodeChainCode(upper) -> nodeChainFault(upper)
+                config == null -> ChainFault.Other
+                else -> return null
+            }
         val rejection =
             PeerCertificateRejection.ChainNotVerified(
                 "the client",
@@ -167,20 +173,6 @@ internal object NodeServerTls {
             }
         return if (trust is ClientTrust.Anchors) TrustStoreUsed.SuppliedAnchors else TrustStoreUsed.NotReported
     }
-
-    /** Node's X509 verification codes (the `X509_V_ERR_*` names) as the portable fault, or null for a code that is not one. */
-    private fun faultOf(code: String): ChainFault? =
-        when (code) {
-            "CERT_HAS_EXPIRED", "CRL_HAS_EXPIRED" -> ChainFault.Expired
-            "CERT_NOT_YET_VALID", "CRL_NOT_YET_VALID" -> ChainFault.NotYetValid
-            "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN",
-            "UNABLE_TO_GET_ISSUER_CERT", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "CERT_UNTRUSTED",
-            -> ChainFault.UntrustedIssuer
-            "CERT_SIGNATURE_FAILURE", "CERT_REVOKED", "INVALID_CA", "PATH_LENGTH_EXCEEDED", "INVALID_PURPOSE",
-            "CERT_REJECTED",
-            -> ChainFault.Other
-            else -> null
-        }
 
     /** What the handshake of [socket] settled, with the client's chain when it was asked for one. */
     fun negotiated(

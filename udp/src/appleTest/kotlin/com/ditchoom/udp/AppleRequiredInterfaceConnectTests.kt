@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
@@ -227,7 +228,7 @@ class AppleRequiredInterfaceConnectTests {
         host: String,
         port: Int,
         requirement: NwRequiredInterface,
-    ) = UdpSocket.connect(Dial.HostPort(Host(host), Port(port)), BindTo.Ephemeral, 1500.bytes, factory, requirement)
+    ) = UdpSocket.connect(Dial.HostPort(Host(host), Port(port)), BindTo.Ephemeral, 1500.bytes, factory, requirement, AroundVpn.Allowed)
 
     private companion object {
         /** Long enough that only NW's own report, never the caller's timeout, ends a correct connect. */

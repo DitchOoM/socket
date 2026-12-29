@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.quiche.CarryOrder
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicRole
@@ -18,6 +19,7 @@ import com.ditchoom.quic.quiche.core.observe.DriverActions
 import com.ditchoom.quic.quiche.core.observe.DriverCall
 import com.ditchoom.quic.quiche.core.observe.MORE_PATHS
 import com.ditchoom.quic.quiche.core.observe.RECORDING_EDITION
+import com.ditchoom.quic.quiche.core.observe.SEVERAL_PATHS
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.decodePeerKey
 import com.ditchoom.quic.quiche.trace.TraceCapture
@@ -50,15 +52,31 @@ internal class RecordedCalls(
         when (val path = paths.of(api.decodePeerKey(address))) {
             is PathNumber.Its -> path.value
             is PathNumber.Shared -> {
-                if (claim == Claim.Holds) endClaim()
+                endClaim(MORE_PATHS)
                 PathNumbers.MOST
             }
         }
 
-    /** From here on the recording does not tell every path from every other: it says so, once. */
-    private fun endClaim() {
+    /** From here on the recording does not hold everything the driver did, for [why]: it says so, once. */
+    private fun endClaim(why: Long) {
+        if (claim == Claim.Ended) return
         claim = Claim.Ended
-        record(DriverCall.Edition, a = CLAIM_ENDED, b = MORE_PATHS)
+        record(DriverCall.Edition, a = CLAIM_ENDED, b = why)
+    }
+
+    /** The first thing a client does once both ends hold several paths: from then on acknowledgements name a path, which no replay knows. */
+    override fun connCarryOnPath(
+        conn: QuicheConn,
+        order: CarryOrder,
+    ): Int {
+        endClaim(SEVERAL_PATHS)
+        return api.connCarryOnPath(conn, order)
+    }
+
+    /** The first thing a server does then. */
+    override fun connAnswerWhereAsked(conn: QuicheConn): Int {
+        endClaim(SEVERAL_PATHS)
+        return api.connAnswerWhereAsked(conn)
     }
 
     private fun changingEnd(

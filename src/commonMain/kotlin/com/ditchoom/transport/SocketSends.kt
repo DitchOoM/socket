@@ -22,8 +22,8 @@ class SocketSends(
     override fun counted(count: Long) {
         val counted = reads.tally
         if (counted is LinkTally.On) {
-            counted.bytesOut.addAndFetch(count)
-            counted.writes.addAndFetch(1L)
+            counted.bytesOut.addAndFetch(count).let { }
+            counted.writes.addAndFetch(1L).let { }
         }
         reads.wrote(count)
     }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
@@ -41,11 +42,16 @@ class AppleUdpRefusalsTests {
                             MulticastMembership
                                 .of(
                                     group,
-                                ).withNetworkInterface(MulticastInterface.ByIndex(InterfaceIndex(NO_INTERFACE.toLong()))),
+                                ).withNetworkInterface(
+                                    MulticastInterface.ByIndex(InterfaceIndex(NO_INTERFACE.toLong()), AroundVpn.Allowed),
+                                ),
                         ).refusal(),
                 )
                 assertIs<MulticastRefused.Interface.NotFound>(
-                    channel.setOutboundInterface(MulticastInterface.ByIndex(InterfaceIndex(NO_INTERFACE.toLong()))).refusal(),
+                    channel
+                        .setOutboundInterface(
+                            MulticastInterface.ByIndex(InterfaceIndex(NO_INTERFACE.toLong()), AroundVpn.Allowed),
+                        ).refusal(),
                 )
             } finally {
                 channel.close()

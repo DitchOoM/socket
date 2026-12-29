@@ -1922,14 +1922,15 @@ jobs:
             netns: "false"
           # What an idle connection retains, gated (heap and direct bytes by the slope between 1,000 and 4,000 connections, 10,000 for QUIC). One per
           # runner: the two tasks share a machine-wide lock file, and the TCP run leaves ten thousand ports in TIME_WAIT. Measured by
-          # hand: 260 s for TCP, 397 s for QUIC. No JFR (it would move the heap the test reads).
+          # hand: 260 s for TCP, 397 s for QUIC. No JFR (it would move the heap the test reads). The report (what the heap and the native memory
+          # are made of, written after the readings) goes up with a red run: one number over its gate names nobody.
           - name: "retained tcp"
             slug: "retained-tcp"
             tasks: ":tcp:retainedMemoryTest"
             compile: ":tcp:compileTestKotlinJvm"
             interop: "false"
             launcher: ""
-            args: "--max-workers=1"
+            args: "--max-workers=1 -Pretained.report=build/jvm-logs/retained"
             wrap: ""
             netns: "false"
           - name: "retained quic"
@@ -1938,7 +1939,7 @@ jobs:
             compile: ":quic-quiche:compileTestKotlinJvm"
             interop: "false"
             launcher: ""
-            args: "--max-workers=1"
+            args: "--max-workers=1 -Pretained.report=build/jvm-logs/retained"
             wrap: ""
             netns: "false"
           # The walk of a device's network readings past the depth a pull request runs (jvmTest walks three readings in under ten seconds): four
@@ -2017,6 +2018,11 @@ jobs:
       - name: Start HTTP/3 interop server (quic-go)
         if: matrix.leg.interop == 'true'
         run: http3/docker-interop/run-quicgo.sh start
+
+      # UDP tunnels (RFC 9298) against masque-go, as proxy and as client, for MasqueGoTests: UDP 4438.
+      - name: Start UDP proxy interop server (masque-go)
+        if: matrix.leg.interop == 'true'
+        run: http3/docker-interop/run-masquego.sh start
 
       - uses: ./.github/actions/jvm-flight-recorder
         with:
@@ -2248,6 +2254,10 @@ jobs:
       # The second foreign stack (quic-go) for the public client's interop tests (QuicGoHttp3Tests, next to AioquicHttp3Tests): UDP 4435 and 4436.
       - name: Start HTTP/3 interop server (quic-go)
         run: http3/docker-interop/run-quicgo.sh start
+
+      # UDP tunnels (RFC 9298) against masque-go, as proxy and as client, for MasqueGoTests: UDP 4438.
+      - name: Start UDP proxy interop server (masque-go)
+        run: http3/docker-interop/run-masquego.sh start
 
       # Start the ls-qpack (pylsqpack) DIFFERENTIAL oracle on 127.0.0.1:4434 so
       # QpackDifferentialInteropTests (bundled in :http3:jvmTest below) RUNS
@@ -2581,7 +2591,7 @@ jobs:
           skip-inventory: "false"
 
   # quiche's own Rust tests on the tree with our patches, and the tests our patches add beside the code they change. No Gradle, no native
-  # of an earlier job: it clones, patches and builds for itself (about a minute). What is red is held to an exact list with a reason for each.
+  # of an earlier job: it clones, patches and builds for itself (a few minutes, with the count of a packet's instructions). What is red is held to an exact list with a reason for each.
   quiche-rust-tests:
     name: "quiche's own tests, patched"
     if: ${{ !inputs.natives-only }}
@@ -2599,9 +2609,12 @@ jobs:
         uses: ./.github/actions/apt-install-cached
         with:
           purpose: "quiche's Rust tests: the boring crate builds BoringSSL"
-          packages: build-essential perl pkg-config cmake nasm libclang-dev
+          packages: build-essential perl pkg-config cmake nasm libclang-dev valgrind
       - name: Patch quiche and run its tests
         run: .github/scripts/quiche-rust-tests.sh "$RUNNER_TEMP/quiche-rust-tests"
+      # Two builds with the shipped profile and callgrind: instructions, so it does not depend on how fast the machine is.
+      - name: A packet costs the same with multipath off as without its patches
+        run: quic-quiche/patches/multipath/same-cost.sh "$RUNNER_TEMP/same-cost"
       - name: Keep the output of a red run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -2611,6 +2624,9 @@ jobs:
             ${{ runner.temp }}/quiche-rust-tests/tests.log
             ${{ runner.temp }}/quiche-rust-tests/errors.log
             ${{ runner.temp }}/quiche-rust-tests/apply.log
+            ${{ runner.temp }}/same-cost/counts
+            ${{ runner.temp }}/same-cost/*.build
+            ${{ runner.temp }}/same-cost/*.callgrind
           if-no-files-found: ignore
 
   # What is opened is closed, on every way out: build-logic/ownership compiled into the compiler, over the main sources of every target a
@@ -3518,18 +3534,21 @@ jobs:
       fail-fast: false
       matrix:
         shard:
+          # :tcp in two halves like :io below: 31 minutes of one runner and more than the step's 45 of a slower one (run 52511237826).
           - name: "root"
-            tasks: ":lincheckTest :tcp:lincheckTest"
+            tasks: ":lincheckTest :tcp:lincheckTest -PlincheckPart=1/2"
+          - name: "tcp-2"
+            tasks: ":tcp:lincheckTest -PlincheckPart=2/2"
           # Two jobs: :io's and :sans-io's checks each run about as long as the other's, side by side on one 4-core runner. In run 51843608963
           # both attempts met the step's 45 minutes in the last check (37 minutes on a faster runner for the same commit).
           # :io in two halves: its checks take 26 minutes of one runner and 51 of another that is half as fast (runs 52115501162 and 52134667993:
-          # every check about twice as long, the last ones cut by the step's 45 minutes). The build deals out the classes (ioLincheckPart).
+          # every check about twice as long, the last ones cut by the step's 45 minutes). The build deals out the classes (lincheckPart).
           - name: "modules-io-1"
-            tasks: ":io:lincheckTest -PioLincheckPart=1/2"
+            tasks: ":io:lincheckTest -PlincheckPart=1/2"
           - name: "modules-io-2"
-            tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest -PioLincheckPart=2/2"
+            tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest -PlincheckPart=2/2"
           - name: "modules-sans-io"
-            tasks: ":sans-io:lincheckTest :sans-io-call:lincheckTest :network-monitor:lincheckTest :transport-network:lincheckTest :file:lincheckTest"
+            tasks: ":outcome:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest :network-monitor:lincheckTest :transport-network:lincheckTest :file:lincheckTest"
           - name: "modules-http"
             tasks: ":http:lincheckTest"
           # On its own: 21 checks, 863 s of them on a Mac beside :http's 14 (660 s), and the longest single check of the two is 297 s. On one 4-core
@@ -3668,6 +3687,10 @@ jobs:
       # The second foreign stack (quic-go) for the public client's interop tests (QuicGoHttp3Tests, next to AioquicHttp3Tests): UDP 4435 and 4436.
       - name: Start HTTP/3 interop server (quic-go)
         run: http3/docker-interop/run-quicgo.sh start
+
+      # UDP tunnels (RFC 9298) against masque-go, as proxy and as client, for MasqueGoTests: UDP 4438.
+      - name: Start UDP proxy interop server (masque-go)
+        run: http3/docker-interop/run-masquego.sh start
 
       - name: Start QPACK differential oracle (ls-qpack)
         run: http3/qpack-diff/run-qpack-diff.sh start

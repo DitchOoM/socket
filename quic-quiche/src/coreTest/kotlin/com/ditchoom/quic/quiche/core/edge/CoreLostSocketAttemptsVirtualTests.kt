@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
@@ -351,7 +350,6 @@ class CoreLostSocketAttemptsVirtualTests {
             MigrationPolicy.Automatic,
             MigrationPolicy.Manual,
             MigrationPolicy.Forbidden,
-            MigrationPolicy.Pinned(NetworkKind.Wifi),
         )) {
             assertEquals(OnSocketLoss.Ends, onSocketLossOf(SocketOwnership.Lent, policy), "lent, $policy")
             val owned = if (policy == MigrationPolicy.Automatic) OnSocketLoss.Replaced else OnSocketLoss.Ends
@@ -362,7 +360,7 @@ class CoreLostSocketAttemptsVirtualTests {
     /** The standby link a rung was owed toward is let go while no socket carries: the default route is asked instead. */
     @Test
     fun aRungOwedTowardAStandbyThatIsLetGoIsAskedOfTheDefaultRoute() =
-        standbyRun(options.withStandbyLink(com.ditchoom.network.StandbyLink.KeepCellularReady)) { run ->
+        standbyRun(options.withStandbyLink(com.ditchoom.network.StandbyLink.KeepReady)) { run ->
             val pair = run.pair
             pair.refuseOpens = true
             pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)

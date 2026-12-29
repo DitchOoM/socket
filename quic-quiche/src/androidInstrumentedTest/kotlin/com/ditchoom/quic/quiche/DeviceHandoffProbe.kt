@@ -20,7 +20,9 @@ import android.os.Build
 import android.os.PowerManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.Dial
+import com.ditchoom.address.InterfaceKind
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
@@ -46,6 +48,7 @@ import com.ditchoom.io.testkit.echo.SessionEnd
 import com.ditchoom.io.testkit.echo.StreamReply
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.CellularStandby
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.network.installAndroidApplicationContext
@@ -54,7 +57,6 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.KeepAlivePolicy
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnect
@@ -103,6 +105,7 @@ import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
@@ -283,12 +286,12 @@ class DeviceHandoffProbe {
             }
 
         // Which standby link the connections ask for: -e probeStandbyLink OnDemand reproduces the walk
-        // before KeepCellularReady existed, for an A/B against the default.
+        // before KeepReady existed, for an A/B against the default.
         val standbyLink =
-            when (val requested = arg("probeStandbyLink", "KeepCellularReady")) {
-                "KeepCellularReady" -> StandbyLink.KeepCellularReady
+            when (val requested = arg("probeStandbyLink", "KeepReady")) {
+                "KeepReady" -> StandbyLink.KeepReady
                 "OnDemand" -> StandbyLink.OnDemand
-                else -> error("-e probeStandbyLink must be KeepCellularReady or OnDemand, was '$requested'")
+                else -> error("-e probeStandbyLink must be KeepReady or OnDemand, was '$requested'")
             }
 
         when (begin) {
@@ -427,7 +430,6 @@ class DeviceHandoffProbe {
                     )
                     // Keepalive keeps an idle connection honest.
                     .withIdleTimeout((IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout)
-                    .withMigration(lane.radio.migration)
                     .withStandbyLink(standbyLink)
                     .withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy)
             val reconnect = ReconnectBackoff(signals, ::now)
@@ -449,7 +451,7 @@ class DeviceHandoffProbe {
                             connectQuicOnCore(
                                 Dial(target.host, target.port),
                                 options,
-                                TransportConfig.Default.leaked(),
+                                TransportConfig.Default.leaked().withNetworks(lane.radio.networks),
                                 IDLE_TIMEOUT,
                             ) { connection ->
                                 laneEmit(
@@ -1122,6 +1124,7 @@ private fun connectFailure(connect: QuicConnect.NotConnected): ConnectFailure =
         is QuicConnect.NameNotResolved -> ConnectFailure.UnresolvedRoute
         is QuicConnect.Refused -> ConnectFailure.Threw("Refused(${connect.refusal})")
         is QuicConnect.NotAllowed -> ConnectFailure.Threw("NotAllowed(${connect.refusal.why})")
+        is QuicConnect.NoAllowedNetwork -> ConnectFailure.Threw("NoAllowedNetwork(${connect.failure.why})")
     }
 
 /** The connection ended under a stream call: the exchange cannot go on, and the connection is gone. */
@@ -1608,10 +1611,14 @@ private sealed interface PreviousRun {
     }
 }
 
-/** A lane's radio as the connection's policy: the default lane migrates with the OS, a pinned lane never leaves its radio. */
-private val LaneRadio.migration: MigrationPolicy
+/** A lane's radio as the connection's choice of networks: the default lane moves with the OS, a pinned lane never leaves its radio. */
+private val LaneRadio.networks: AllowedNetworks
     get() =
         when (this) {
-            LaneRadio.Default -> MigrationPolicy.Automatic
-            is LaneRadio.Pinned -> MigrationPolicy.Pinned(radio)
+            LaneRadio.Default -> AllowedNetworks.All
+            is LaneRadio.Pinned ->
+                when (radio) {
+                    NetworkKind.Wifi -> AllowedNetworks.only(InterfaceKind.Wifi)
+                    NetworkKind.Cellular -> AllowedNetworks.only(InterfaceKind.Cellular)
+                }
         }

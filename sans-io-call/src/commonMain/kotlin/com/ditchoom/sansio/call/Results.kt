@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.sansio.call
 
 import com.ditchoom.outcome.Failure

@@ -3642,6 +3642,8 @@ kotlin {
         // @InternalQuicApi marks what the sibling modules use of this one; here it is used freely.
         all {
             languageSettings.optIn("com.ditchoom.quic.InternalQuicApi")
+            // What a connection does with several paths (RFC 10069) is this module's.
+            languageSettings.optIn("com.ditchoom.quic.ExperimentalMultipathApi")
             // The read and send verbs every link shares, over this module's streams.
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
             // The owned-loop parts this module shares with the other transports (:io-loop).

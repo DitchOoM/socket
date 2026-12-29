@@ -13,8 +13,9 @@ import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.testing.StillClock
-import com.ditchoom.quic.quiche.core.testing.testBinding
+import com.ditchoom.quic.quiche.core.testing.testPin
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -38,8 +39,8 @@ class StandbyReleaseTests {
     fun aLetGoIsNotReleasedBeforeTheLoopTookItNorWhileAPinnedSocketLands() =
         recordedBlocking {
             val standby = ScriptedStandby().apply { attach() }
-            val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.KeepCellularReady), standby.source))
-            val watch = StandbyWatch(target, FeedTimer.OnClock(StillClock), this) {}
+            val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.KeepReady), standby.source))
+            val watch = StandbyWatch(target, FeedTimer.OnClock(StillClock), this, testChoice()) {}
             watch.take(DefaultRoute.Link)
             assertEquals(1, standby.holds, "precondition: the hold was taken")
             (target.standby as StandbyDoor.Open).asks.ask(StandbyLink.OnDemand)
@@ -65,8 +66,8 @@ class StandbyReleaseTests {
     fun aLetGoWithNothingPinnedIsReleasedOnceTheLoopTookIt() =
         recordedBlocking {
             val standby = ScriptedStandby().apply { attach() }
-            val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.KeepCellularReady), standby.source))
-            val watch = StandbyWatch(target, FeedTimer.OnClock(StillClock), this) {}
+            val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.KeepReady), standby.source))
+            val watch = StandbyWatch(target, FeedTimer.OnClock(StillClock), this, testChoice()) {}
             watch.take(DefaultRoute.Link)
             (target.standby as StandbyDoor.Open).asks.ask(StandbyLink.OnDemand)
             watch.take(DefaultRoute.Link)
@@ -152,6 +153,8 @@ class StandbyReleaseTests {
         override val standby: StandbyDoor,
         private val before: (Read) -> Unit = {},
     ) : FeedTarget {
+        override val spread = AS_MEANT
+        override val around = QUIC_AROUND_VPN
         val cell = PathNewsCell()
         override val news: PathNewsCell
             get() {
@@ -225,7 +228,7 @@ class StandbyReleaseTests {
         val PINNED =
             SocketPin.Network(
                 STANDBY_CELLULAR,
-                testBinding(),
+                testPin(),
             )
     }
 }

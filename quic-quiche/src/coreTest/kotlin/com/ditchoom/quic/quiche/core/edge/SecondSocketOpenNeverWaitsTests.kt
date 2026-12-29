@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -16,6 +17,7 @@ import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkSpec
@@ -55,7 +57,7 @@ open class SecondSocketOpenNeverWaitsTests {
                     beside = io.settle(SocketTicket(1))
                 }
                 assertNotEquals(first.port, assertIs<Beside.Opened>(beside).local.port, "the second socket shares the first one's port")
-                io.carry(SocketTicket(1))
+                io.carry(SocketTicket(1), LeftWrites.Never)
                 io.close(SocketTicket.FIRST)
             }
         }
@@ -79,15 +81,27 @@ open class SecondSocketOpenNeverWaitsTests {
 
     private suspend fun moving(body: suspend (com.ditchoom.quic.quiche.link.HeldLinks, Channel<Unit>, PeerKey) -> Unit) {
         val links = stack.platformLinks()
-        val server = assertIs<Opened.Link>(links.engine.open(specOf(loopback, SocketPeer.Unconnected, buffers, links.clients)))
+        val server =
+            assertIs<Opened.Link>(
+                links.engine.open(specOf(loopback, SocketPeer.Unconnected, buffers, links.clients, NetworkBinding.DefaultRoute)),
+            )
         try {
             val peer = SocketPeer.Connected(PeerKey.v4(server.local.port, 0x7F000001L))
-            val first = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peer, buffers, links.clients)))
+            val first =
+                assertIs<Opened.Link>(links.engine.open(specOf(loopback, peer, buffers, links.clients, NetworkBinding.DefaultRoute)))
             val onLoop = NativeLinks(OffTheLoopOnly(links.engine), links.probe, links.watch, links.clients)
             val wakes = Channel<Unit>(Channel.CONFLATED)
             val io =
-                LinkedSocket(first, onLoop, peer, buffers, UdpBatching.Newest, links.clients)
-                    .io(LinkLedger()) { wakes.trySend(Unit) }
+                LinkedSocket(
+                    first,
+                    onLoop,
+                    peer,
+                    buffers,
+                    UdpBatching.Newest,
+                    links.clients,
+                    NetworkBinding.DefaultRoute,
+                    SocketRoutes.OfTheSystem,
+                ).io(LinkLedger()) { wakes.trySend(Unit) }
             try {
                 body(io, wakes, first.local)
             } finally {

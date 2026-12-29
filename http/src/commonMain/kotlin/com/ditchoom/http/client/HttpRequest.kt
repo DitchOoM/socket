@@ -71,7 +71,7 @@ internal class Asked(
 
 /**
  * One request: a value, built once and sent as often as you like (one whose content is [HttpContent.Streamed] writes it again each time).
- * For what the verbs do not cover: other fields, streamed content, its own redirects or versions.
+ * For what the verbs do not cover: other fields, streamed content, its own redirects or silence limit.
  *
  * ```kotlin given="http: HttpClient"
  * val note =
@@ -93,7 +93,7 @@ public class HttpRequest private constructor(
     internal val asked: Asked,
 ) {
     /**
-     * This request with the field [name]: [value] added.
+     * This request with the field [name]: [value] added: a header, in the words most libraries use; RFC 9110 calls it a field.
      *
      * @throws com.ditchoom.http.InvalidSyntax when [name] is not a token or [value] not a field value.
      * @throws FieldReserved when [name] is one the connection writes itself, `Content-Type`, which the content says, or `Upgrade`: a call is
@@ -114,12 +114,17 @@ public class HttpRequest private constructor(
         return HttpRequest(method, url, asked.with(names = asked.names + name, values = asked.values + value))
     }
 
+    /** This request with [content] as its body (RFC 9110 calls the body of a message its content). */
     public fun withContent(content: HttpContent): HttpRequest = HttpRequest(method, url, asked.with(content = content))
 
     /** This request following redirects as [redirects] says, whatever its client's settings. */
     public fun withRedirects(redirects: Redirects): HttpRequest = HttpRequest(method, url, asked.with(redirects = Said.Own(redirects)))
 
-    /** This request on [versions], whatever its client's settings. */
+    /**
+     * This request on [versions], whatever its client's settings. For another client's API put over this one, whose own client names the protocols of
+     * each call: an app sets the versions of its client, [HttpSettings.withVersions].
+     */
+    @InternalHttpApi
     public fun withVersions(versions: Versions): HttpRequest = HttpRequest(method, url, asked.with(versions = Said.Own(versions)))
 
     /** This request ending after [silence] without progress, whatever its client's settings; [Silence.Off] for none. */

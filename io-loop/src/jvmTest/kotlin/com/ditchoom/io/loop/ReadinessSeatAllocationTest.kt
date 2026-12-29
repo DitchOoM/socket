@@ -3,14 +3,13 @@ package com.ditchoom.io.loop
 import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
-import java.net.InetSocketAddress
 import java.nio.ByteBuffer
+import java.nio.channels.Pipe
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import java.nio.channels.DatagramChannel as NioChannel
 
 /**
- * A readiness wait costs the loop nothing: arming interest, the select that finds the datagram, dropping interest and
+ * A readiness wait costs the loop nothing: arming interest, the select that finds the bytes, dropping interest and
  * resuming the caller allocate 0 B on the loop thread, round after round. The caller's own cost (its continuation, one
  * per wait) is reported, not gated. The C1 lane runs this again with C2 off (`:io-loop:jvmAllocationC1Test`), so a pass that
  * only escape analysis earns shows as bytes there.
@@ -19,9 +18,10 @@ class ReadinessSeatAllocationTest {
     @Test
     fun aReadinessWaitAllocatesNothingOnTheLoop() {
         val loop = ChannelLoop(LOOP_NAME).also { it.start() }
-        val channel = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).also { it.configureBlocking(false) }
-        val peer = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
-        val to = channel.localAddress
+        // A pipe, not UDP: the wait has no bound, and macOS loses a datagram on loopback now and then.
+        val pipe = Pipe.open()
+        val channel = pipe.source().also { it.configureBlocking(false) }
+        val peer = pipe.sink()
         val seat = ReadinessSeat(channel, loop) { error("the loop stopped: ${it.cause}") }
         val loopThread =
             Thread
@@ -38,9 +38,9 @@ class ReadinessSeatAllocationTest {
             runBlocking {
                 suspend fun round() {
                     repeat(WAITS_PER_ROUND) {
-                        peer.send(out.clear(), to)
+                        check(peer.write(out.clear()) == into.capacity())
                         check(seat.awaitIncoming() == Readiness.Ready)
-                        check(channel.receive(into.clear()) != null)
+                        check(channel.read(into.clear()) == into.capacity())
                     }
                 }
                 repeat(WARM_UP) { round() }

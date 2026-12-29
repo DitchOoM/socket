@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalSansIoApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.io
 
@@ -155,7 +156,7 @@ fun ScopedSends(
                         while (taken < buffers.size) {
                             val left = if (taken == 0) deadline else bound.left(clock)
                             if (!left.isPositive()) return Outcome.failed(DeadlinePassed(0))
-                            take.invoke(buffers[taken], left).fold({ taken++ }, { return Outcome.failed(it) })
+                            take.invoke(buffers[taken], left).fold({ taken += 1 }, { return Outcome.failed(it) })
                         }
                         return Outcome.Ok
                     } finally {

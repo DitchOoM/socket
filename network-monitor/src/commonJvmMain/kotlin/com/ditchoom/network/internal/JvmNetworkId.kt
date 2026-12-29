@@ -14,7 +14,8 @@ import java.net.NetworkInterface
  *
  * Mirrors the shape Apple's `appleNetworkId` produces (primary interface → [NetworkId.Link]): the OS
  * interface index is the stable per-link [NetworkId.Link.handle] that the capability-cache scope and
- * QUIC auto-migration key on. The name is kept only as a diagnostic [NetworkKind.Other] label — a raw
+ * QUIC auto-migration key on. The kind is what [interfaceKindOf] tells: on Linux the kernel's own
+ * `/sys/class/net` facts (as native Linux reads them), elsewhere only a diagnostic [NetworkKind.Other] label — a raw
  * interface scan cannot reliably tell Wi-Fi from Ethernet (macOS `en0` is Wi-Fi), and the index alone
  * is what drives migration on a link change, so we deliberately do not guess the kind. Apple keeps its
  * semantic kind because `NWPathMonitor` reports the link *type* directly; the raw-scan monitors can't.
@@ -63,7 +64,7 @@ internal fun NetworkInterface.isUpNonLoopback(): Boolean = flagOrGone { isUp } &
 private fun linkFor(nif: NetworkInterface): NetworkId {
     val idx = nif.index
     val handle = if (idx >= 0) idx.toLong() else nif.name.hashCode().toLong()
-    return NetworkId.Link(NetworkKind.Other(nif.name), handle)
+    return NetworkId.Link(interfaceKindOf(nif.name), handle)
 }
 
 /** Reads `/proc/net/route` and returns its default-route interface name, or null if unreadable/absent. */

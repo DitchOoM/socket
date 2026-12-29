@@ -28,6 +28,7 @@ import com.ditchoom.tcp.preparedToOpen
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.DialTransport
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.admitWithin
@@ -42,6 +43,7 @@ import kotlin.time.Duration.Companion.nanoseconds
 /** The client side, connected through a seat on the next shared loop. */
 internal class SeatTcpClientConnection(
     config: TcpConfig,
+    private val binding: NetworkBinding,
 ) : SeatTcpConnection(config),
     TcpClientConnection {
     override suspend fun open(to: Dial) = offTheAndroidMainThread { asThisDeviceSays { connect(to) } }
@@ -67,6 +69,7 @@ internal class SeatTcpClientConnection(
                     val attempt =
                         try {
                             channel.configureBlocking(false)
+                            channel.putOn(binding, dialed)
                             TcpSeat(
                                 channel,
                                 TcpSeat.loops.next { throw wrapJvmException(it, WhileDialing.To(dialed)) },

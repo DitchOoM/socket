@@ -2,6 +2,9 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -30,9 +33,12 @@ internal enum class RingOffer {
     Closed,
 }
 
+/** No one: whose the datagram in a slot is before there was one. */
+private val NOBODY = SocketAddress(IpAddress.V4(0), Port(1))
+
 /**
  * One slot of the ring. [sequence] says whose it is, for the position p it serves next: p, free for the producer; p + 1, a
- * datagram published for the reader. The producer writes [bytes] (made again only for a larger datagram) and [length]
+ * datagram published for the reader. The producer writes [bytes] (made again only for a larger datagram), [length] and [from]
  * before publishing; the reader reads them after it took the position.
  */
 internal class RingSlot(
@@ -41,6 +47,7 @@ internal class RingSlot(
 ) {
     val sequence = AtomicLong(position)
     var length: Int = 0
+    var from: SocketAddress = NOBODY
 }
 
 /** The ring's slots, or [Unmade] before the first datagram. */
@@ -92,15 +99,18 @@ internal class SessionDatagramRing(
     /** Whether the slots' memory has been given back: only after the close, with nobody inside. */
     val isFreed: Boolean get() = freed.load() == FREED
 
-    /** The producer: copies [lent]'s remaining bytes into the next slot, which moves [lent] past them. */
-    fun offer(lent: ReadBuffer): RingOffer {
+    /** The producer: copies the remaining bytes of [lent], a datagram of [from]'s, into the next slot, which moves [lent] past them. */
+    fun offer(
+        lent: ReadBuffer,
+        from: SocketAddress,
+    ): RingOffer {
         if (!enter()) return RingOffer.Closed
         try {
             val slots = made(lent.remaining())
             val at = tail
             val slot = slots[slotIndex(at)]
             if (!claim(slot, at)) {
-                drops.addAndFetch(1L)
+                drops.addAndFetch(1L).let { }
                 return RingOffer.DroppedNewest
             }
             val length = lent.remaining()
@@ -109,6 +119,7 @@ internal class SessionDatagramRing(
             bytes.setLimit(bytes.capacity)
             bytes.write(lent)
             slot.length = length
+            slot.from = from
             slot.sequence.store(at + 1)
             tail = at + 1
         } finally {
@@ -129,7 +140,7 @@ internal class SessionDatagramRing(
         if (slot.sequence.load() == at) return true
         val oldest = at - capacity
         if (head.compareAndSet(oldest, oldest + 1)) {
-            drops.addAndFetch(1L)
+            drops.addAndFetch(1L).let { }
             return true
         }
         // A reader claimed the oldest first: the slot is the producer's once that reader gave it back.
@@ -149,11 +160,11 @@ internal class SessionDatagramRing(
     }
 
     /**
-     * The reader: lends the oldest datagram to [block] and answers what it made, or [empty]'s answer when none is queued,
+     * The reader: lends the oldest datagram, and says whose it is, to [block] and answers what it made, or [empty]'s answer when none is queued,
      * or [closed]'s once the ring is closed. The slot is the reader's until [block] returns.
      */
     inline fun <R> take(
-        block: (ReadBuffer) -> R,
+        block: (ReadBuffer, SocketAddress) -> R,
         empty: () -> R,
         closed: () -> R,
     ): R {
@@ -171,7 +182,7 @@ internal class SessionDatagramRing(
                 if (sequence < at + 1) return empty()
                 if (sequence == at + 1 && claimHead(at)) {
                     try {
-                        return block(lend(slot))
+                        return block(lend(slot), slot.from)
                     } finally {
                         // The slot is the producer's again, for the position a whole ring later.
                         slot.sequence.store(at + capacity)
@@ -191,7 +202,7 @@ internal class SessionDatagramRing(
             waiter.store(parked)
             // Parked before looking again, and the producer publishes before it looks for a parked reader: one sees the other.
             if (ready() && waiter.compareAndSet(parked, Waiter.None)) reader.resume(Unit)
-            reader.invokeOnCancellation { waiter.compareAndSet(parked, Waiter.None) }
+            reader.invokeOnCancellation { waiter.compareAndSet(parked, Waiter.None).let { } }
         }
     }
 

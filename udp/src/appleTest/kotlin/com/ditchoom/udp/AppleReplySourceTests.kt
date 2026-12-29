@@ -37,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
  * A wildcard-bound Apple socket reports the address each datagram was sent to, and a send that names
  * a source leaves from it — judged by the **receiver's** `recvfrom`, never by what the sender says.
  *
- * The pairs are a loopback client dialling one of this host's interface addresses. Darwin answers a
+ * The pairs are a loopback client dialing one of this host's interface addresses. Darwin answers a
  * wildcard socket's reply to a local destination *from that destination*: a client on `127.0.0.1`
  * that dialled the interface address gets its reply from `127.0.0.1` unless the source is pinned. So
  * each positive case here is red against a socket that leaves the choice to the kernel, on a host with

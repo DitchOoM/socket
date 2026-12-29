@@ -22,10 +22,12 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * w3  the stage's value: a park's bound in nanos, a completion's bytes or stream, a wake's [Landed]
  * ```
  *
- * A writer claims a sequence number, writes the slot it maps to, and publishes the slot by storing the number last. A
- * reader reads in claim order and stops at the first record claimed and not yet published, so it never shows a stage
- * without the stages claimed before it, and its next read starts there; a record the ring overwrote is skipped, never
- * misread. The oldest record is overwritten when the ring is full.
+ * A writer claims a sequence number, takes the slot it maps to, writes it and publishes it: the slot's first word holds the
+ * number and how far its record is ([State]). A slot has one writer at a time: one that was held up until the ring came round to
+ * its slot again finds the newer number there and drops its record, and a newer record that finds an older writer still at it is
+ * dropped too and leaves its number. A reader reads in claim order and stops at the first record claimed and not yet
+ * published, so it never shows a stage without the stages claimed before it, and its next read starts there; a record the
+ * ring overwrote or dropped is skipped, never misread. The oldest record is overwritten when the ring is full.
  *
  * The words are made by the first stage recorded, in one piece of [capacity] records: a connection that records nothing
  * holds none, and the ring is never grown (a lock-free array is not resized in place). [capacity] is chosen when the
@@ -50,7 +52,7 @@ internal class OpTrail(
         while (true) {
             when (val seen = made.load()) {
                 is Made.Yes -> return seen.words
-                is Made.Not -> made.compareAndSet(seen, Made.Yes(AtomicLongArray(capacity * WORDS)))
+                is Made.Not -> made.compareAndSet(seen, Made.Yes(AtomicLongArray(capacity * WORDS))).let { }
             }
         }
     }
@@ -80,12 +82,43 @@ internal class OpTrail(
         if (capacity == 0) return
         val words = words()
         val at = (n % capacity).toInt() * WORDS
-        words.storeAt(at, UNPUBLISHED)
+        if (!takes(words, at, n + 1)) return
         words.storeAt(at + 1, nanos)
         words.storeAt(at + 2, pack(stage, mark, detail))
         words.storeAt(at + 3, stream)
         words.storeAt(at + 4, value)
-        words.storeAt(at, n + 1)
+        published(words, at, n + 1)
+    }
+
+    /** Whether the slot at [at] is record [number]'s to write. */
+    private fun takes(
+        words: AtomicLongArray,
+        at: Int,
+        number: Long,
+    ): Boolean {
+        while (true) {
+            val now = words.loadAt(at)
+            if (numberOf(now) >= number) return false
+            if (stateOf(now) and State.WRITING != 0L) {
+                // An older writer is still there.
+                if (words.compareAndSetAt(at, now, slot(number, State.LAPPED))) return false
+            } else if (words.compareAndSetAt(at, now, slot(number, State.WRITING))) {
+                return true
+            }
+        }
+    }
+
+    /** Record [number] is written: published, unless a newer one was dropped for it meanwhile. */
+    private fun published(
+        words: AtomicLongArray,
+        at: Int,
+        number: Long,
+    ) {
+        if (words.compareAndSetAt(at, slot(number, State.WRITING), slot(number, State.PUBLISHED))) return
+        while (true) {
+            val now = words.loadAt(at)
+            if (words.compareAndSetAt(at, now, slot(numberOf(now), State.FREE))) return
+        }
     }
 
     /** Records how far the ring was claimed: records from here on come after every record read before. */
@@ -108,14 +141,14 @@ internal class OpTrail(
         for (n in maxOf(from, until - capacity, 0L) until until) {
             val at = (n % capacity).toInt() * WORDS
             val held = words.loadAt(at)
-            // Below n + 1 the slot still holds an older lap, or is being written: record n is not published yet.
-            if (held < n + 1) return n
-            if (held != n + 1) continue
+            // Below n + 1 the slot still holds an older lap: record n is not published yet, as one that is being written.
+            if (numberOf(held) < n + 1 || held == slot(n + 1, State.WRITING)) return n
+            if (held != slot(n + 1, State.PUBLISHED)) continue
             val nanos = words.loadAt(at + 1)
             val packed = words.loadAt(at + 2)
             val stream = words.loadAt(at + 3)
             val value = words.loadAt(at + 4)
-            if (words.loadAt(at) != n + 1) continue
+            if (words.loadAt(at) != held) continue
             val detail = (packed ushr DETAIL_SHIFT).toInt() and DETAIL_MASK
             val stage =
                 when (FlightKind.entries[(packed ushr STAGE_SHIFT).toInt() and BYTE]) {
@@ -141,6 +174,26 @@ internal class OpTrail(
         return until
     }
 
+    /** How far the record of a slot is, in the two low bits of its first word. */
+    private object State {
+        /** Nothing to read: none was there, or it was dropped. */
+        const val FREE = 0L
+        const val PUBLISHED = 1L
+        const val WRITING = 2L
+
+        /** Dropped, with an older record's writer still at the slot: it has the bit of [WRITING] too. */
+        const val LAPPED = 3L
+    }
+
+    private fun slot(
+        number: Long,
+        state: Long,
+    ): Long = (number shl STATE_BITS) or state
+
+    private fun numberOf(slot: Long): Long = slot ushr STATE_BITS
+
+    private fun stateOf(slot: Long): Long = slot and STATE_MASK
+
     private fun pack(
         stage: FlightKind,
         mark: OpMark,
@@ -150,7 +203,8 @@ internal class OpTrail(
 
     internal companion object {
         private const val WORDS = 5
-        private const val UNPUBLISHED = 0L
+        private const val STATE_BITS = 2
+        private const val STATE_MASK = 3L
         private const val STAGE_SHIFT = 56
         private const val DETAIL_SHIFT = 40
         private const val DETAIL_MASK = 0xFFFF

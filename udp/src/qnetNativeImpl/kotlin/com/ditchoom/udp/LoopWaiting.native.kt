@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalForeignApi::class, InternalIoApi::class, InternalDatagramLoopApi::class, ObsoleteWorkersApi::class)
 
 package com.ditchoom.udp
@@ -86,6 +87,6 @@ internal fun startLoopThread(
     val worker = Worker.start(name = name)
     worker.executeAfter(0L) {
         body()
-        worker.requestTermination(processScheduledJobs = false)
+        val _ = worker.requestTermination(processScheduledJobs = false)
     }
 }

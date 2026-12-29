@@ -40,7 +40,7 @@ internal sealed interface Side {
     data object NotPart : Ended
 }
 
-/** How many of a connection's streams have a read that awaits the peer's [Awaits.Reply]. */
+/** How many of a connection's streams have a read that awaits the peer's [Awaits.Reply], and how many a write that waits for room. */
 @Confined
 internal class ParkedReads {
     var waiting = 0
@@ -52,6 +52,17 @@ internal class ParkedReads {
 
     fun left() {
         waiting--
+    }
+
+    var writesWaiting = 0
+        private set
+
+    fun writeParked() {
+        writesWaiting++
+    }
+
+    fun writeLeft() {
+        writesWaiting--
     }
 }
 
@@ -85,7 +96,12 @@ internal class StreamEntry(
             }
         }
     var writer: Waiter = Nobody
-        private set
+        private set(now) {
+            val was = field
+            field = now
+            if (was !== Nobody) reads.writeLeft()
+            if (now !== Nobody) reads.writeParked()
+        }
 
     /**
      * The send queue of a stream that is not parked as the writer but still holds memory (bytes queued and taken, the

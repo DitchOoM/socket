@@ -123,7 +123,7 @@ class DialEndTellsItsMemoryTests {
                     connectionScope { connectQuic(LeakingEngine { awaitCancellation() }, peer, alpn, QuicOptions.Default, observedConfig) }
                 }
             runCurrent()
-            assertEquals(0, ends().size, "still dialling")
+            assertEquals(0, ends().size, "still dialing")
             dial.cancel()
             dial.join()
             assertToldOnceWithTheLeak()
@@ -137,7 +137,7 @@ class DialEndTellsItsMemoryTests {
                     connectQuic(LeakingEngine { awaitCancellation() }, peer, alpn, QuicOptions.Default, config) { }
                 }
             runCurrent()
-            assertEquals(0, ends().size, "still dialling")
+            assertEquals(0, ends().size, "still dialing")
             dial.cancel()
             dial.join()
             assertToldOnceWithTheLeak()

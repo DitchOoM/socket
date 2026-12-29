@@ -17,6 +17,7 @@ import com.ditchoom.quic.quiche.core.path.SilenceThreshold
 import com.ditchoom.quic.quiche.core.path.ThresholdOf
 import com.ditchoom.quic.quiche.core.path.ThresholdProblem
 import com.ditchoom.quic.quiche.core.sched.LoopWork
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.CoreTestRules
 import com.ditchoom.quic.quiche.core.testing.FakeIo
@@ -78,7 +79,8 @@ class PathSilenceTests {
         repeat(EXPIRIES) { f.read(it + 1L) }
         f.api.connTimeout = 30.seconds
         f.api.pathStats = listOf(stats(active = false, probes = EXPIRIES.toLong()))
-        val next = f.passAt(f.now + 2 * threshold.floor.nanos)
+        var next = f.now
+        repeat((2 * threshold.floor.nanos / TICK).toInt()) { next = f.passAt(f.now + TICK) }
         assertEquals(PathNews.Silent, f.news(), "the floor fell due with no active path and nothing declared")
         assertTrue(next > f.now, "the connection's next wake is ${next - f.now} ns away: a spent deadline would spin")
     }
@@ -288,10 +290,16 @@ class PathSilenceTests {
                     reads++
                     return api.connActivePathProbes(conn)
                 }
+
+                /** Its next expiry is [tick] later: every timer runs on time, as nobody stops the process here. */
+                override fun connOnTimeout(conn: QuicheConn) {
+                    api.connOnTimeout(conn)
+                    api.connTimeout = tick.nanoseconds
+                }
             }
         val io = Arrivals()
         private val cell = PathNewsCell()
-        val rig = ConnRig(counting, rules = rules, io = io, silence = SilenceRule(watch, Span(30 * SECOND), cell))
+        val rig = ConnRig(counting, rules = rules, io = io, silence = SilenceRule(watch, Span(30 * SECOND), cell, AS_MEANT))
         var now = START
 
         init {

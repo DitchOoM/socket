@@ -55,6 +55,8 @@ for name in ("retained tcp", "retained quic"):
     a = legs.get(name, {}).get("args", "")
     if "jfrEvidence" in a or "--max-workers=1" not in a:
         bad.append(f"leg '{name}' must run alone and without JFR (it measures the heap)")
+    if "-Pretained.report=build/jvm-logs/" not in a:
+        bad.append(f"leg '{name}' keeps no report where a red run's upload finds it: its number would name nobody")
 if "jfrEvidence" in legs.get("network walk", {}).get("args", "-PjfrEvidence"):
     bad.append("leg 'network walk' runs beside JFR (the walk is minutes of CPU, and JFR slows it)")
 for name in ("http3", "http-tunnel"):
@@ -110,7 +112,8 @@ plant "the udp leg may touch the network" 't.replace(" --offline\"", "\"")'
 plant "the JDK 17 launcher is asked for and not installed" 't.replace("          test-launcher-jdk: ${{ matrix.leg.launcher }}\n", "")'
 plant "a leg asks for 17 and names no launcher" 't.replace("            launcher: \"17\"\n            args: \"-PjfrEvidence -PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64 --offline\"", "            launcher: \"\"\n            args: \"-PjfrEvidence -PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64 --offline\"")'
 plant "the TCP retained task is renamed away" 't.replace("tasks: \":tcp:retainedMemoryTest\"", "tasks: \":tcp:jvmTest\"")'
-plant "the QUIC retained leg runs beside JFR" 't.replace("            slug: \"retained-quic\"\n            tasks: \":quic-quiche:retainedMemoryTest\"\n            compile: \":quic-quiche:compileTestKotlinJvm\"\n            interop: \"false\"\n            launcher: \"\"\n            args: \"--max-workers=1\"", "            slug: \"retained-quic\"\n            tasks: \":quic-quiche:retainedMemoryTest\"\n            compile: \":quic-quiche:compileTestKotlinJvm\"\n            interop: \"false\"\n            launcher: \"\"\n            args: \"-PjfrEvidence\"")'
+plant "a retained leg keeps no report" 't.replace(" -Pretained.report=build/jvm-logs/retained", "", 1)'
+plant "the QUIC retained leg runs beside JFR" 't.replace("            slug: \"retained-quic\"\n            tasks: \":quic-quiche:retainedMemoryTest\"\n            compile: \":quic-quiche:compileTestKotlinJvm\"\n            interop: \"false\"\n            launcher: \"\"\n            args: \"--max-workers=1 -Pretained.report=build/jvm-logs/retained\"", "            slug: \"retained-quic\"\n            tasks: \":quic-quiche:retainedMemoryTest\"\n            compile: \":quic-quiche:compileTestKotlinJvm\"\n            interop: \"false\"\n            launcher: \"\"\n            args: \"-PjfrEvidence\"")'
 plant "the network walk task is renamed away" 't.replace("tasks: \":quic-quiche:networkWalkTest\"", "tasks: \":quic-quiche:jvmTest\"")'
 plant "the network walk leg runs beside JFR" 't.replace("            slug: \"network-walk\"\n            tasks: \":quic-quiche:networkWalkTest\"\n            compile: \":quic-quiche:compileTestKotlinJvm\"\n            interop: \"false\"\n            launcher: \"\"\n            args: \"--max-workers=1\"", "            slug: \"network-walk\"\n            tasks: \":quic-quiche:networkWalkTest\"\n            compile: \":quic-quiche:compileTestKotlinJvm\"\n            interop: \"false\"\n            launcher: \"\"\n            args: \"-PjfrEvidence\"")'
 plant "the network walk leg is no longer left out of a quick run" 't.replace("\x27network walk\x27 || \x27none\x27", "\x27nothing\x27 || \x27none\x27")'

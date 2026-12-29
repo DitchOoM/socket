@@ -113,3 +113,20 @@ sim/0089-told-skips.patch  sim
 0129-late-answer-counts.patch
 0130-identity-from-memory.patch
 0131-require-client-cert.patch
+multipath/0201-multipath-negotiation.patch
+multipath/0202-multipath-next-number.patch  production,diag
+multipath/sim/0202-multipath-next-number.patch  sim
+multipath/0203-multipath-numbers.patch
+multipath/0204-multipath-ids.patch
+multipath/0205-multipath-open.patch
+multipath/0206-multipath-close.patch
+multipath/0207-multipath-carry.patch
+multipath/0208-multipath-move.patch
+multipath/0209-multipath-off-costs-nothing.patch
+multipath/0210-multipath-silent.patch
+multipath/0211-multipath-hold.patch
+multipath/0212-multipath-ffi.patch
+multipath/0213-multipath-last-id.patch
+multipath/0214-multipath-answers.patch
+multipath/0215-multipath-room-again.patch
+multipath/0216-multipath-own-acknowledgement.patch

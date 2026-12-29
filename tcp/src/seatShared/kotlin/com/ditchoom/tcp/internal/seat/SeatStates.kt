@@ -1,8 +1,13 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.io.loop.SeatKey
 import com.ditchoom.tcp.WhileDialing
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.Runnable
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** A seat's key on its loop. Loop thread only. */
 internal sealed interface SeatPlace {
@@ -50,3 +55,23 @@ internal enum class SeatGoodbye {
 
 /** Whether a graceful close still waits for a write. Loop thread only. */
 internal enum class SeatWrites { Going, Over }
+
+/** Who waits for the end of a graceful close ([TcpSeat.finish]). An idle connection holds nothing for it. */
+internal sealed interface SeatEnd {
+    /** The end came; the first call says so. */
+    fun tell()
+
+    data object NotAsked : SeatEnd {
+        override fun tell() = Unit
+    }
+
+    class Asked(
+        private val ended: Runnable,
+    ) : SeatEnd {
+        private val told = AtomicInt(0)
+
+        override fun tell() {
+            if (told.compareAndSet(0, 1)) ended.run()
+        }
+    }
+}

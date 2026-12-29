@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.datagram.PeerKey
@@ -7,6 +8,7 @@ import com.ditchoom.io.loop.pool.Hold
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnectionIdentity
+import com.ditchoom.quic.QuicMultipath
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.conn.Carried
@@ -32,6 +34,7 @@ import com.ditchoom.quic.quiche.core.loop.SocketDiedNotice
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
 import com.ditchoom.quic.quiche.core.loop.Telling
 import com.ditchoom.quic.quiche.core.loop.closeBeside
+import com.ditchoom.quic.quiche.core.loop.keepBeside
 import com.ditchoom.quic.quiche.core.loop.move
 import com.ditchoom.quic.quiche.core.loop.promote
 import com.ditchoom.quic.quiche.core.loop.rehome
@@ -56,6 +59,7 @@ import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.trace.TraceCapture
+import com.ditchoom.transport.network.Spread
 import com.ditchoom.udp.EncodedSockAddr
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
@@ -118,6 +122,11 @@ internal class ClientParts(
     /** What the connection's silence watch says of its path, and which socket carries it: both wake its network feed. */
     val news = PathNewsCell()
 
+    val spread: Spread = w.spread
+
+    /** Whether the connection may go around a VPN. */
+    val around: AroundVpn = w.around
+
     /** Which socket carries the connection, as the loop publishes it; the connect's socket until the loop says otherwise. */
     val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, w.socket.local(), w.openedOn.networkOrNone(), w.pin))
 
@@ -132,7 +141,8 @@ internal class ClientParts(
         when (asked) {
             is SocketAsk.OpenBeside ->
                 loop.move(endpoint, asked.ticket, asked.wanted.bind, asked.wanted.prior, asked.wanted.network, asked.wanted.pin)
-            is SocketAsk.Promote -> loop.promote(endpoint, asked.ticket)
+            is SocketAsk.Promote -> loop.promote(endpoint, asked.ticket, asked.left)
+            is SocketAsk.KeepBeside -> loop.keepBeside(endpoint, asked.ticket)
             is SocketAsk.CloseBeside -> loop.closeBeside(endpoint, asked.ticket)
         }
     }
@@ -159,7 +169,7 @@ internal class ClientParts(
                     ask,
                     w.access,
                     chainSource,
-                    SilenceRule(w.silence, probeCapOf(w.options), news),
+                    SilenceRule(w.silence, probeCapOf(w.options), news, w.spread),
                     earlyPlanOf(QuicheConnRef(w.api, w.handle), w.offer, w.options.resumption, nativeOf(w.memory.factory())),
                     ticket = if (w.tickets == TicketHome.Disabled) TicketSeen.Taken else TicketSeen.NotYet,
                 ),
@@ -321,6 +331,16 @@ internal class ClientParts(
                     is SocketOwnership.Lent -> LENT_REFUSED
                 }
         }
+
+    /** Any thread, after [start]: the network of [pin] stays attached, so where the options offer several paths one may be opened there ahead. */
+    fun ahead(
+        bind: PeerKey,
+        prior: RttPrior,
+        pin: SocketPin.Network,
+    ) = when (w.options.multipath) {
+        is QuicMultipath.Off -> Unit
+        is QuicMultipath.OneSpare -> conn.submit(PathWork(PathEvent.Ahead(MoveWanted(bind, prior, pin.id, pin = pin, need = Need.Ahead))))
+    }
 
     /** Any thread, after [start]: the standby link was let go, so a move onto it not yet carrying is given up. */
     fun unpinned() = conn.submit(UnpinnedWork(carried))

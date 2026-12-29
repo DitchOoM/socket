@@ -89,9 +89,9 @@ internal class SharedLinkLoops(
         ended: LoopEnded,
     ): DatagramLoop {
         if (place !is Place.Running) return neverHosted(ended)
-        place.machines.incrementAndFetch()
+        place.machines.incrementAndFetch().let { }
         return place.loop.host(machine, factory, options) { how ->
-            place.machines.decrementAndFetch()
+            place.machines.decrementAndFetch().let { }
             ended.ended(how)
         }
     }
@@ -172,7 +172,7 @@ internal class SharedLinkLoops(
     ) = try {
         startThread(name, made.loop::run)
     } catch (thrown: Throwable) {
-        places.compareAndSetAt(at, made, Place.Empty)
+        places.compareAndSetAt(at, made, Place.Empty).let { }
         made.loop.discard(LoopEnd.LoopFailed(End.Threw(thrown)))
         throw thrown
     }

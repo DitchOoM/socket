@@ -26,8 +26,11 @@ public class Limits private constructor(
     /** Caller operations begun and not settled. */
     public val maxInFlightOps: Int,
     /**
-     * What waits to be sent: sealed bodies waiting for room on the link, and, counted by themselves, the operations no link has run yet
-     * ([Op.sendBytes]). One larger than this is taken when nothing else waits.
+     * What waits for the session's lane to run it: the bytes of an operation ([Op.sendBytes]) count from the moment it is placed until the
+     * lane runs it, and not after. With a link up the lane runs it as soon as it is placed, so this bound stops a sender only while no link
+     * is up (a dial that is not finished, a session between two links), or while the lane is held back. What a carrier then holds in front of
+     * a stalled link is the carrier's own buffer, which has its own bound and is not counted here. One operation larger than this is taken
+     * when nothing else waits.
      */
     public val maxQueuedSendBytes: ByteCount,
     /** What happens to what user code has not taken, past a local bound. */

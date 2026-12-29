@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.transport.network.RouteWake
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -25,45 +26,45 @@ class DueWaitTests {
         }
     private val waits = CoroutineScope(Dispatchers.Unconfined + Job())
     private var pokes = 0
-    private val wait = DueWait<String>(waits, timer) { pokes++ }
+    private val wait = DueWait(waits, timer) { pokes++ }
 
     @AfterTest
     fun over() = waits.cancel()
 
     @Test
     fun aScheduleThatWantsNothingHoldsNoCoroutine() {
-        wait.follow(DueAt.Never)
+        wait.follow(RouteWake.Never)
         assertEquals(0, running())
-        wait.follow(DueAt.Time("parked", Nanos(5)))
+        wait.follow(at(5))
         assertEquals(1, running())
-        wait.follow(DueAt.Never)
+        wait.follow(RouteWake.Never)
         assertEquals(0, running())
     }
 
     @Test
     fun whatFellDueIsTakenOnceAndHoldsNothingAfter() {
-        wait.follow(DueAt.Time("parked", Nanos(5)))
-        assertEquals(emptyList(), taken())
+        wait.follow(at(5))
+        assertEquals(0, taken())
         timeOf(5).complete(Unit)
         assertEquals(1, pokes)
         assertEquals(0, running())
-        assertEquals(listOf("parked"), taken())
-        assertEquals(emptyList(), taken())
+        assertEquals(1, taken())
+        assertEquals(0, taken())
     }
 
     /** The same state is waited for once, however often the feed asks; another one replaces it, and the first one's time wakes nobody. */
     @Test
     fun anotherStateReplacesTheOneWaitedFor() {
-        val first = DueAt.Time("first", Nanos(5))
+        val first = at(5)
         wait.follow(first)
-        wait.follow(DueAt.Time(first.armed, first.at))
+        wait.follow(at(5))
         assertEquals(1, running())
-        wait.follow(DueAt.Time("second", Nanos(9)))
+        wait.follow(at(9))
         assertEquals(1, running())
         timeOf(5).complete(Unit)
         assertEquals(0, pokes)
         timeOf(9).complete(Unit)
-        assertEquals(listOf("second"), taken())
+        assertEquals(1, taken())
     }
 
     private fun timeOf(at: Long) = came.getOrPut(at) { CompletableDeferred() }
@@ -73,9 +74,22 @@ class DueWaitTests {
             .children
             .count { it.isActive }
 
-    private fun taken(): List<String> {
-        val all = ArrayList<String>()
-        CoroutineScope(Dispatchers.Unconfined).launch(start = CoroutineStart.UNDISPATCHED) { wait.taken { all += it } }
-        return all
+    /** The time that came and was taken may be wanted once more, by a clock that woke early. */
+    @Test
+    fun aTimeThatWasTakenIsWaitedForAgainIfItIsStillWanted() {
+        wait.follow(at(5))
+        timeOf(5).complete(Unit)
+        assertEquals(1, taken())
+        came.clear()
+        wait.follow(at(5))
+        assertEquals(1, running())
+    }
+
+    private fun at(nanos: Long): RouteWake = RouteWake.At(com.ditchoom.sansio.Nanos(nanos))
+
+    private fun taken(): Int {
+        var times = 0
+        CoroutineScope(Dispatchers.Unconfined).launch(start = CoroutineStart.UNDISPATCHED) { wait.taken { times++ } }
+        return times
     }
 }

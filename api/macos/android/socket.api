@@ -86,6 +86,24 @@ public final class com/ditchoom/transport/AttemptVerdict$TryOthers : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/transport/BesideDefault {
+}
+
+public final class com/ditchoom/transport/BesideDefault$May : com/ditchoom/transport/BesideDefault {
+	public final fun on (Lcom/ditchoom/transport/NetworkPin;)Lcom/ditchoom/transport/NetworkBinding;
+}
+
+public final class com/ditchoom/transport/BesideDefault$No : com/ditchoom/transport/BesideDefault {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/transport/NetworkRefusal;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/BesideDefaultKt {
+	public static final fun beside (Lcom/ditchoom/address/AroundVpn;Lcom/ditchoom/transport/DefaultIs;)Lcom/ditchoom/transport/BesideDefault;
+}
+
 public final class com/ditchoom/transport/BindToJvmKt {
 	public static final fun toInetSocketAddress (Lcom/ditchoom/address/BindTo;)Ljava/net/InetSocketAddress;
 	public static final fun toInetSocketAddress (Lcom/ditchoom/address/SocketAddress;)Ljava/net/InetSocketAddress;
@@ -528,6 +546,7 @@ public final class com/ditchoom/transport/ConnectRecorder : kotlin/coroutines/Ab
 	public final fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun getTold ()Lcom/ditchoom/sansio/Watch$On;
 	public final fun handshook ()V
+	public final fun lookedUpOffChoice (Ljava/lang/String;Lcom/ditchoom/address/AllowedNetworks;)V
 	public final fun resolved-SxA4cEA (Ljava/lang/String;Ljava/util/List;J)V
 	public final fun resolving-5sfh64U (Ljava/lang/String;)J
 	public fun started (Ljava/lang/Object;)V
@@ -564,6 +583,24 @@ public final class com/ditchoom/transport/Connected : com/ditchoom/sansio/Fact, 
 	public final fun getTls ()Lcom/ditchoom/transport/tls/Tls;
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public abstract interface class com/ditchoom/transport/ConnectionNetwork {
+}
+
+public final class com/ditchoom/transport/ConnectionNetwork$Known : com/ditchoom/transport/ConnectionNetwork {
+	public fun <init> (Lcom/ditchoom/address/NetworkMatch;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMatch ()Lcom/ditchoom/address/NetworkMatch;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ConnectionNetwork$Untold : com/ditchoom/transport/ConnectionNetwork {
+	public static final field INSTANCE Lcom/ditchoom/transport/ConnectionNetwork$Untold;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/ConnectionScope {
@@ -612,6 +649,16 @@ public final class com/ditchoom/transport/Counted$NotVisible : com/ditchoom/tran
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/DefaultIs : java/lang/Enum {
+	public static final field NoVpn Lcom/ditchoom/transport/DefaultIs;
+	public static final field ThisNetwork Lcom/ditchoom/transport/DefaultIs;
+	public static final field Untold Lcom/ditchoom/transport/DefaultIs;
+	public static final field Vpn Lcom/ditchoom/transport/DefaultIs;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/DefaultIs;
+	public static fun values ()[Lcom/ditchoom/transport/DefaultIs;
 }
 
 public final class com/ditchoom/transport/Defect : com/ditchoom/sansio/Fact, com/ditchoom/transport/SocketObserved {
@@ -674,6 +721,18 @@ public final class com/ditchoom/transport/DeviceNetwork : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/transport/DeviceNetwork;
 }
 
+public abstract interface class com/ditchoom/transport/DeviceNetworks {
+	public abstract fun take (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/DeviceNetworksKt {
+	public static final fun asConnectionNetwork (Lcom/ditchoom/address/NetworkTraits;)Lcom/ditchoom/transport/ConnectionNetwork;
+	public static final fun networkFor (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun networkInTime (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun notPut (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/NetworkRefusal;)Lcom/ditchoom/transport/TransportException;
+	public static final fun on (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/NetworkHold;)Lcom/ditchoom/transport/TransportConfig;
+}
+
 public abstract interface class com/ditchoom/transport/DialAnswer {
 }
 
@@ -719,6 +778,7 @@ public final class com/ditchoom/transport/DialCheckKt {
 
 public final class com/ditchoom/transport/DialEndsKt {
 	public static final fun acceptEnd (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/Failure;
+	public static final fun asEnd (Lcom/ditchoom/transport/TransportFailure$Closed$NetworkLost;)Lcom/ditchoom/outcome/End$Lost;
 	public static final fun dialEnd (Ljava/lang/Throwable;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/outcome/Failure;
 	public static final fun linkEnd (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/End;
 }
@@ -774,6 +834,35 @@ public final class com/ditchoom/transport/DialRefusal$TranslationUnknown : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/transport/DialRoute {
+	public abstract fun getBinding ()Lcom/ditchoom/transport/NetworkBinding;
+}
+
+public final class com/ditchoom/transport/DialRoute$OfTheSystem : com/ditchoom/transport/DialRoute {
+	public static final field INSTANCE Lcom/ditchoom/transport/DialRoute$OfTheSystem;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getBinding ()Lcom/ditchoom/transport/NetworkBinding;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/DialRoute$Over : com/ditchoom/transport/DialRoute {
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getBinding ()Lcom/ditchoom/transport/NetworkBinding;
+	public final fun getNetwork ()Lcom/ditchoom/transport/NetworkHere;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/DialRouteKt {
+	public static final fun firstOf (Lcom/ditchoom/address/AllowedNetworks;Lcom/ditchoom/transport/NetworksHere;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;)Lcom/ditchoom/transport/RouteAnswer;
+	public static final fun mayBind (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/BindTo;)Ljava/lang/Object;
+	public static final fun refusalOf (Ljava/util/List;)Lcom/ditchoom/transport/NetworkRefusal;
+	public static final fun routeAmong (Lcom/ditchoom/address/AllowedNetworks;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/transport/RouteAnswer;
+	public static final fun toward (Lcom/ditchoom/address/AllowedNetworks;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/address/AllowedNetworks;
+	public static final fun wayOver (Lcom/ditchoom/transport/NetworkHere;Lcom/ditchoom/transport/BesideDefault$May;)Lcom/ditchoom/transport/DialRoute$Over;
+}
+
 public abstract interface class com/ditchoom/transport/DialTarget {
 	public abstract fun getDialAddress ()Lcom/ditchoom/address/IpAddress;
 	public abstract fun getDialPort ()I
@@ -788,10 +877,10 @@ public final class com/ditchoom/transport/DialTransport : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/transport/DialTransport;
 }
 
-public abstract interface class com/ditchoom/transport/Dialling {
+public abstract interface class com/ditchoom/transport/Dialing {
 }
 
-public final class com/ditchoom/transport/Dialling$Checked : com/ditchoom/transport/Dialling {
+public final class com/ditchoom/transport/Dialing$Checked : com/ditchoom/transport/Dialing {
 	public fun <init> (Lcom/ditchoom/transport/DialCheck;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCheck ()Lcom/ditchoom/transport/DialCheck;
@@ -799,8 +888,8 @@ public final class com/ditchoom/transport/Dialling$Checked : com/ditchoom/transp
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/Dialling$Unchecked : com/ditchoom/transport/Dialling {
-	public static final field INSTANCE Lcom/ditchoom/transport/Dialling$Unchecked;
+public final class com/ditchoom/transport/Dialing$Unchecked : com/ditchoom/transport/Dialing {
+	public static final field INSTANCE Lcom/ditchoom/transport/Dialing$Unchecked;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -939,15 +1028,6 @@ public final class com/ditchoom/transport/HostResolverKt {
 	public static synthetic fun endpointsOf$default (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/NameBound;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun happyEyeballsOrder (Ljava/util/List;)Ljava/util/List;
 	public static final fun resolvedInOrder (Ljava/util/List;Lcom/ditchoom/address/Host$Name;)Lcom/ditchoom/transport/Resolution;
-}
-
-public final class com/ditchoom/transport/InterfaceKind : java/lang/Enum {
-	public static final field Cellular Lcom/ditchoom/transport/InterfaceKind;
-	public static final field Wifi Lcom/ditchoom/transport/InterfaceKind;
-	public static final field Wired Lcom/ditchoom/transport/InterfaceKind;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/InterfaceKind;
-	public static fun values ()[Lcom/ditchoom/transport/InterfaceKind;
 }
 
 public abstract interface annotation class com/ditchoom/transport/InternalSocketApi : java/lang/annotation/Annotation {
@@ -1168,6 +1248,16 @@ public final class com/ditchoom/transport/Liveness$Result : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/transport/Liveness$Result;
 }
 
+public final class com/ditchoom/transport/LookedUpOffChoice : com/ditchoom/sansio/Fact, com/ditchoom/transport/SocketObserved {
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getHost ()Ljava/lang/String;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getNetworks ()Lcom/ditchoom/address/AllowedNetworks;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/transport/LoopLate : com/ditchoom/sansio/Fact, com/ditchoom/io/LateLoopFact, com/ditchoom/transport/SocketObserved {
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -1223,7 +1313,78 @@ public final class com/ditchoom/transport/NetworkBinding$DefaultRoute : com/ditc
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/NetworkBinding$Handle : com/ditchoom/transport/NetworkBinding {
+public final class com/ditchoom/transport/NetworkBinding$To : com/ditchoom/transport/NetworkBinding {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPin ()Lcom/ditchoom/transport/NetworkPin;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NetworkChoice {
+	public abstract fun getAllowed ()Lcom/ditchoom/address/AllowedNetworks;
+}
+
+public final class com/ditchoom/transport/NetworkChoice$Any : com/ditchoom/transport/NetworkChoice {
+	public static final field INSTANCE Lcom/ditchoom/transport/NetworkChoice$Any;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAllowed ()Lcom/ditchoom/address/AllowedNetworks;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NetworkChoice$Of : com/ditchoom/transport/NetworkChoice {
+	public fun <init> (Lcom/ditchoom/address/AllowedNetworks;Lcom/ditchoom/transport/DeviceNetworks;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAllowed ()Lcom/ditchoom/address/AllowedNetworks;
+	public final fun getDevice ()Lcom/ditchoom/transport/DeviceNetworks;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NetworkEnd : java/lang/Enum {
+	public static final field Gone Lcom/ditchoom/transport/NetworkEnd;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/NetworkEnd;
+	public static fun values ()[Lcom/ditchoom/transport/NetworkEnd;
+}
+
+public final class com/ditchoom/transport/NetworkHere {
+	public fun <init> (Lcom/ditchoom/address/NetworkTraits;Lcom/ditchoom/transport/NetworkPin;Lcom/ditchoom/transport/DefaultIs;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAsDefault ()Lcom/ditchoom/transport/DefaultIs;
+	public final fun getPin ()Lcom/ditchoom/transport/NetworkPin;
+	public final fun getTraits ()Lcom/ditchoom/address/NetworkTraits;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NetworkHold {
+	public abstract fun ended (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getLookup ()Lcom/ditchoom/transport/NetworkLookup;
+	public abstract fun getRoute ()Lcom/ditchoom/transport/DialRoute$Over;
+	public abstract fun now ()Lcom/ditchoom/transport/NetworkStands;
+	public abstract fun release ()V
+}
+
+public abstract interface class com/ditchoom/transport/NetworkLookup {
+}
+
+public final class com/ditchoom/transport/NetworkLookup$OffChoice : com/ditchoom/transport/NetworkLookup {
+	public static final field INSTANCE Lcom/ditchoom/transport/NetworkLookup$OffChoice;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NetworkLookup$On : com/ditchoom/transport/NetworkLookup {
+	public fun <init> (Lcom/ditchoom/transport/NetworkResolver;)V
+	public final fun getResolver ()Lcom/ditchoom/transport/NetworkResolver;
+}
+
+public abstract interface class com/ditchoom/transport/NetworkPin {
+}
+
+public final class com/ditchoom/transport/NetworkPin$Handle : com/ditchoom/transport/NetworkPin {
 	public fun <init> (J)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()J
@@ -1231,7 +1392,7 @@ public final class com/ditchoom/transport/NetworkBinding$Handle : com/ditchoom/t
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/NetworkBinding$Interface : com/ditchoom/transport/NetworkBinding {
+public final class com/ditchoom/transport/NetworkPin$Interface : com/ditchoom/transport/NetworkPin {
 	public fun <init> (I)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getIndex ()I
@@ -1239,10 +1400,85 @@ public final class com/ditchoom/transport/NetworkBinding$Interface : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/NetworkBinding$Kind : com/ditchoom/transport/NetworkBinding {
-	public fun <init> (Lcom/ditchoom/transport/InterfaceKind;)V
+public final class com/ditchoom/transport/NetworkPin$Kind : com/ditchoom/transport/NetworkPin {
+	public fun <init> (Lcom/ditchoom/address/InterfaceKind;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getKind ()Lcom/ditchoom/transport/InterfaceKind;
+	public final fun getKind ()Lcom/ditchoom/address/InterfaceKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NetworkRefusal : java/lang/Enum {
+	public static final field BesideVpn Lcom/ditchoom/transport/NetworkRefusal;
+	public static final field CannotChoose Lcom/ditchoom/transport/NetworkRefusal;
+	public static final field KindUntold Lcom/ditchoom/transport/NetworkRefusal;
+	public static final field NameUntold Lcom/ditchoom/transport/NetworkRefusal;
+	public static final field NoneIsHere Lcom/ditchoom/transport/NetworkRefusal;
+	public static final field NotPermitted Lcom/ditchoom/transport/NetworkRefusal;
+	public final fun getDescription ()Ljava/lang/String;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/NetworkRefusal;
+	public static fun values ()[Lcom/ditchoom/transport/NetworkRefusal;
+}
+
+public abstract interface class com/ditchoom/transport/NetworkResolver : com/ditchoom/transport/HostResolver {
+}
+
+public abstract interface class com/ditchoom/transport/NetworkStands {
+}
+
+public final class com/ditchoom/transport/NetworkStands$Ended : com/ditchoom/transport/NetworkStands {
+	public fun <init> (Lcom/ditchoom/transport/NetworkEnd;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/transport/NetworkEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NetworkStands$Yet : com/ditchoom/transport/NetworkStands {
+	public static final field INSTANCE Lcom/ditchoom/transport/NetworkStands$Yet;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NetworkTaken {
+}
+
+public final class com/ditchoom/transport/NetworkTaken$OfTheSystem : com/ditchoom/transport/NetworkTaken {
+	public static final field INSTANCE Lcom/ditchoom/transport/NetworkTaken$OfTheSystem;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NetworkTaken$On : com/ditchoom/transport/NetworkTaken {
+	public fun <init> (Lcom/ditchoom/transport/NetworkHold;)V
+	public final fun getHold ()Lcom/ditchoom/transport/NetworkHold;
+}
+
+public final class com/ditchoom/transport/NetworkTaken$Refused : com/ditchoom/transport/NetworkTaken {
+	public fun <init> (Lcom/ditchoom/transport/NetworkRefusal;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/transport/NetworkRefusal;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NetworksHere {
+}
+
+public final class com/ditchoom/transport/NetworksHere$CannotChoose : com/ditchoom/transport/NetworksHere {
+	public static final field INSTANCE Lcom/ditchoom/transport/NetworksHere$CannotChoose;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NetworksHere$Told : com/ditchoom/transport/NetworksHere {
+	public fun <init> (Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNetworks ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1286,6 +1522,15 @@ public final class com/ditchoom/transport/ObserverDrains : com/ditchoom/sansio/D
 
 public final class com/ditchoom/transport/ObserverRuntimeKt {
 	public static final fun attemptLog (Lkotlin/coroutines/CoroutineContext;)Lcom/ditchoom/transport/AttemptLog;
+}
+
+public final class com/ditchoom/transport/OnNetwork {
+	public fun <init> (Lcom/ditchoom/transport/NetworkHold;)V
+	public final fun getHold ()Lcom/ditchoom/transport/NetworkHold;
+	public final fun lost (Lcom/ditchoom/transport/NetworkEnd;)Lcom/ditchoom/outcome/End$Lost;
+	public final fun lostOr (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/outcome/End;
+	public final fun over (Lcom/ditchoom/outcome/End;)V
+	public final fun watchOn (Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;)V
 }
 
 public abstract interface class com/ditchoom/transport/OnThrow : com/ditchoom/transport/StreamOnThrow {
@@ -1618,6 +1863,10 @@ public final class com/ditchoom/transport/PlatformDetail$Text : com/ditchoom/tra
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/PlatformHostResolver_androidKt {
+	public static final fun networkResolver (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/transport/NetworkResolver;
+}
+
 public abstract interface class com/ditchoom/transport/PlatformVerifyError {
 	public abstract fun getDescription ()Ljava/lang/String;
 }
@@ -1685,6 +1934,21 @@ public final class com/ditchoom/transport/PresentedChain$NotReported : com/ditch
 
 public abstract interface class com/ditchoom/transport/Pumped {
 	public abstract fun pumpedOn (Lkotlinx/coroutines/CoroutineDispatcher;)Lkotlinx/coroutines/CoroutineDispatcher;
+}
+
+public abstract interface class com/ditchoom/transport/PutOn {
+}
+
+public final class com/ditchoom/transport/PutOn$Refused : com/ditchoom/transport/PutOn {
+	public fun <init> (Lcom/ditchoom/transport/NetworkRefusal;)V
+	public final fun getWhy ()Lcom/ditchoom/transport/NetworkRefusal;
+}
+
+public final class com/ditchoom/transport/PutOn$TheNetwork : com/ditchoom/transport/PutOn {
+	public static final field INSTANCE Lcom/ditchoom/transport/PutOn$TheNetwork;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/transport/RedialHints {
@@ -1805,6 +2069,19 @@ public final class com/ditchoom/transport/ResolveFailure$Unsupported : com/ditch
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/RouteAnswer {
+}
+
+public final class com/ditchoom/transport/RouteAnswer$By : com/ditchoom/transport/RouteAnswer {
+	public fun <init> (Lcom/ditchoom/transport/DialRoute;)V
+	public final fun getRoute ()Lcom/ditchoom/transport/DialRoute;
+}
+
+public final class com/ditchoom/transport/RouteAnswer$Refused : com/ditchoom/transport/RouteAnswer {
+	public fun <init> (Lcom/ditchoom/transport/TransportFailure$Connect$NoAllowedNetwork;)V
+	public final fun getFailure ()Lcom/ditchoom/transport/TransportFailure$Connect$NoAllowedNetwork;
 }
 
 public final class com/ditchoom/transport/ScopeCounts {
@@ -2106,6 +2383,8 @@ public class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads, 
 	public final fun observe (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/Layer;Lcom/ditchoom/transport/SlowStep;)V
 	public static synthetic fun observe$default (Lcom/ditchoom/transport/SocketReads;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/Layer;Lcom/ditchoom/transport/SlowStep;ILjava/lang/Object;)V
 	public final fun onEnded (Lkotlin/jvm/functions/Function1;)V
+	protected fun ourEnd ()Lcom/ditchoom/outcome/End;
+	public final fun putOn (Lcom/ditchoom/transport/OnNetwork;)V
 	public final fun repliesSent (J)V
 	public final fun threw (Ljava/lang/Throwable;)V
 	public final fun unsentSeen (J)V
@@ -2538,6 +2817,7 @@ public final class com/ditchoom/transport/TlsSetupStep : java/lang/Enum {
 
 public final class com/ditchoom/transport/TransportConfig {
 	public static final field Companion Lcom/ditchoom/transport/TransportConfig$Companion;
+	public final fun aroundVpnOr (Lcom/ditchoom/address/AroundVpn;)Lcom/ditchoom/address/AroundVpn;
 	public final fun connectTimeoutOr-wmV0flA (J)J
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
@@ -2547,7 +2827,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun getConnectTimeout-UwyO8pc ()J
 	public final fun getDescriptorLimit ()Lcom/ditchoom/transport/DescriptorLimitPolicy;
 	public final fun getDialCheck ()Lcom/ditchoom/transport/DialCheck;
-	public final fun getDialling ()Lcom/ditchoom/transport/Dialling;
+	public final fun getDialing ()Lcom/ditchoom/transport/Dialing;
 	public final fun getDisclosure ()Lcom/ditchoom/sansio/Disclosure;
 	public final fun getEndWork ()Lkotlinx/coroutines/CoroutineDispatcher;
 	public final fun getHeldBytes-6dmygjs ()J
@@ -2556,6 +2836,8 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun getIo ()Lcom/ditchoom/transport/IoTuning;
 	public final fun getMaxFrameBytes-6dmygjs ()J
 	public final fun getNameResolution ()Lcom/ditchoom/transport/NameResolution;
+	public final fun getNetworkChoice ()Lcom/ditchoom/transport/NetworkChoice;
+	public final fun getNetworks ()Lcom/ditchoom/address/AllowedNetworks;
 	public final fun getObserving ()Ljava/util/List;
 	public final fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
 	public final fun getRedialHints ()Lcom/ditchoom/transport/RedialHints;
@@ -2568,6 +2850,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun observe (Lcom/ditchoom/sansio/Selection;Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun observe (Lcom/ditchoom/sansio/Selection;Lcom/ditchoom/sansio/Recorder;)Lcom/ditchoom/transport/TransportConfig;
 	public fun toString ()Ljava/lang/String;
+	public final fun withAroundVpn (Lcom/ditchoom/address/AroundVpn;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withBufferFactory (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withClocks (Lcom/ditchoom/io/Clocks;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withConnectPacing (Lcom/ditchoom/transport/ConnectPacing;)Lcom/ditchoom/transport/TransportConfig;
@@ -2581,6 +2864,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun withIo (Lcom/ditchoom/transport/IoTuning;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withMaxFrameBytes-LRkh7Os (J)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withNameResolution (Lcom/ditchoom/transport/NameResolution;)Lcom/ditchoom/transport/TransportConfig;
+	public final fun withNetworkChoice (Lcom/ditchoom/transport/NetworkChoice;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withReadPolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withRedialHints (Lcom/ditchoom/transport/RedialHints;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withSecretsShown ()Lcom/ditchoom/transport/TransportConfig;
@@ -2665,6 +2949,17 @@ public final class com/ditchoom/transport/TransportFailure$Closed$LinkLost : com
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
 	public final fun getWhy-0OPBoro ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TransportFailure$Closed$NetworkLost : com/ditchoom/transport/TransportFailure$Closed {
+	public fun <init> (Lcom/ditchoom/transport/ConnectionNetwork;Lcom/ditchoom/transport/NetworkEnd;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getNetwork ()Lcom/ditchoom/transport/ConnectionNetwork;
+	public final fun getWhy ()Lcom/ditchoom/transport/NetworkEnd;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2761,6 +3056,18 @@ public final class com/ditchoom/transport/TransportFailure$Connect$NetworkUnreac
 	public fun getDialed ()Lcom/ditchoom/address/Dialed;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TransportFailure$Connect$NoAllowedNetwork : com/ditchoom/transport/TransportFailure$Connect {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/NetworkRefusal;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun getWhy ()Lcom/ditchoom/transport/NetworkRefusal;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2876,6 +3183,29 @@ public final class com/ditchoom/transport/TransportFailure$Listen$AddressNotLoca
 	public fun getDescription ()Ljava/lang/String;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TransportFailure$Listen$ChoosesNoNetwork : com/ditchoom/transport/TransportFailure$Listen {
+	public fun <init> (Lcom/ditchoom/address/AllowedNetworks;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getNetworks ()Lcom/ditchoom/address/AllowedNetworks;
+	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TransportFailure$Listen$NoAllowedNetwork : com/ditchoom/transport/TransportFailure$Listen {
+	public fun <init> (Lcom/ditchoom/address/AllowedNetworks;Lcom/ditchoom/transport/NetworkRefusal;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getNetworks ()Lcom/ditchoom/address/AllowedNetworks;
+	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun getWhy ()Lcom/ditchoom/transport/NetworkRefusal;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

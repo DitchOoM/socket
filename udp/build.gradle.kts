@@ -112,6 +112,9 @@ fun KotlinNativeTarget.configureNwUdpCinterop() {
 kotlin {
     jvmToolchain(25)
 
+    // A failure that a caller drops is warned about, where the module marks what answers one (@MustUseReturnValues, MustUseReturnCheck).
+    compilerOptions.freeCompilerArgs.add("-Xreturn-value-checker=check")
+
     androidTarget {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
         publishLibraryVariants("release")
@@ -328,6 +331,16 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }
+        // The shared loop over a scripted system (ScriptedSystem of :io-loop-testkit), in exact numbers: on the JVM, Linux and macOS, the
+        // targets the kit has. No source set of its own: the loop is internal to each target's compilation.
+        targets.names
+            .filter { it == "jvm" || it == "macosArm64" || it.startsWith("linux") }
+            .forEach {
+                named("${it}Test") {
+                    kotlin.srcDir("src/loopScriptTest/kotlin")
+                    dependencies { implementation(project(":io-loop-testkit")) }
+                }
+            }
         // A test that starts a program does it by fork and exec, which Apple's tvOS and watchOS do not have.
         targets.names
             .filter { it.startsWith("macos") || it.startsWith("ios") || it.startsWith("linux") }
@@ -403,6 +416,8 @@ if (org.gradle.internal.os.OperatingSystem
         filter.excludeTestsMatching("com.ditchoom.udp.QnetPayloadLimitTests")
         filter.excludeTestsMatching("com.ditchoom.udp.LinkBatchSizeAllocationTest")
         filter.excludeTestsMatching("com.ditchoom.udp.LinkPeerCountAllocationTest.theQnetEngine*")
+        filter.excludeTestsMatching("com.ditchoom.udp.LinkPeerCountAllocationTest.aRoundTheSystemLosesABatchOfIsLeftOut")
+        filter.excludeTestsMatching("com.ditchoom.udp.LinkPeerCountAllocationTest.aDatagramReadAndNotDeliveredIsTheLinksLoss")
     }
 }
 

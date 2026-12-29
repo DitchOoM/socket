@@ -159,7 +159,7 @@ class CoreEntryTests {
     fun anOptionTheCoreCannotHonourIsRefusedAsAValueBeforeAnythingOpens() =
         recordedBlocking {
             // Refused on every runtime: a standby link is held only by a connection that moves on its own.
-            val held = clientOptions.withStandbyLink(StandbyLink.KeepCellularReady).withMigration(MigrationPolicy.Forbidden)
+            val held = clientOptions.withStandbyLink(StandbyLink.KeepReady).withMigration(MigrationPolicy.Forbidden)
             var ran = 0
             val connect =
                 connectQuicOnCore(

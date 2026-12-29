@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.tls.TlsVersion
 import platform.Foundation.NSData
 import platform.Foundation.create
@@ -15,7 +16,7 @@ internal actual suspend fun startTrustedNameServer(version: TlsVersion): Session
 
 internal actual suspend fun trustingTheTestCertificate(block: suspend (TestClients) -> Unit) {
     val anchors = TrustAnchors.Only(listOf(derOf(CompliantTestCertificate.made.certPem)))
-    block(TestClients { NWTcpConnection(it, anchors) })
+    block(TestClients { NWTcpConnection(it, NetworkBinding.DefaultRoute, anchors) })
 }
 
 /** A certificate and its key, as PEM. */

@@ -478,6 +478,7 @@ public class HttpServerContract(
         val written = Channel<Result<String>>(Channel.UNLIMITED)
         serving({
             val exchange = asked.next()
+            // cancellation-ok: the test's own answer, which what is cancelled becomes too
             respond(head(exchange.status)) { written.send(runCatching { exchange.write(this) }) }
         }) {
             for (exchange in exchanges) {
@@ -495,6 +496,7 @@ public class HttpServerContract(
         val payload = numbered(ECHOED)
         val read = CompletableDeferred<Result<Unit>>()
         serving({
+            // cancellation-ok: the test's own answer, which what is cancelled becomes too
             read.complete(runCatching { ByteInContract(request.body).whatABlockLeavesIsTheNextReads(payload) })
             respond(head())
         }) { call(Method.Post, "/parts", payload) }
@@ -508,6 +510,7 @@ public class HttpServerContract(
         write: suspend ServerResponseBody.() -> String,
     ): Pair<String, Heard.Answer> {
         val written = CompletableDeferred<Result<String>>()
+        // cancellation-ok: the test's own answer, which what is cancelled becomes too
         val heard = serving({ respond(head(status)) { written.complete(runCatching { write() }) } }) { call(method, "/written") }
         // First what the handler found: a cut the client heard is only what came of it.
         return written.await().getOrThrow() to heard.answer()
@@ -673,6 +676,7 @@ public class HttpServerContract(
         val written = CompletableDeferred<Result<String>>()
         serving({
             respond(head()) {
+                // cancellation-ok: the test's own answer, which what is cancelled becomes too
                 written.complete(runCatching { ByteOutContract(this).aBoundThatPassesIsTheCallsOwn(rig.clock) })
                 write { writeText("and on") }.value()
             }
@@ -714,6 +718,7 @@ public class HttpServerContract(
         val responded = CompletableDeferred<Responded>()
         serving({
             respond(head()) {
+                // cancellation-ok: the test's own answer, which what is cancelled becomes too
                 held.complete(runCatching { ByteOutContract(this).aBoundThatPassesIsTheCallsOwn(rig.clock) })
                 repeat(2) { failures.send(write { writeText("nobody reads this") }.failure()) }
             }.also { responded.complete(it) }

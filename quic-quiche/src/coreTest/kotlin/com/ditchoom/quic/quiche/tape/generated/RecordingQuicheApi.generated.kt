@@ -124,6 +124,21 @@ internal class RecordingQuicheApi(
         }
     }
 
+    override fun configOfferMultipath(config: QuicheConfig, largest: MultipathId): Int {
+        tape.open(TapeOp.configOfferMultipath)
+        tape.arg(config.handle)
+        tape.arg(largest.value.toLong())
+        var threw = true
+        try {
+            val r = inner.configOfferMultipath(config, largest)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
     override fun configSetInitialMaxStreamDataBidiLocal(config: QuicheConfig, v: Long): Unit {
         tape.open(TapeOp.configSetInitialMaxStreamDataBidiLocal)
         tape.arg(config.handle)
@@ -1354,6 +1369,20 @@ internal class RecordingQuicheApi(
         }
     }
 
+    override fun connAckedBytes(conn: QuicheConn): Long {
+        tape.open(TapeOp.connAckedBytes)
+        tape.arg(conn.handle)
+        var threw = true
+        try {
+            val r = inner.connAckedBytes(conn)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
     override fun connPathStats(conn: QuicheConn, pathIdx: Long): QuicPathStats? {
         tape.open(TapeOp.connPathStats)
         tape.arg(conn.handle)
@@ -1743,6 +1772,218 @@ internal class RecordingQuicheApi(
             if (r != null) tape.segment(SegmentKind.OUT, 4, peerLenOut, 4)
             if (r != null) tape.segmentOfInt(SegmentKind.OUT, 1, localOut, localLenOut, 128)
             if (r != null) tape.segmentOfInt(SegmentKind.OUT, 3, peerOut, peerLenOut, 128)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connMaxPathId(conn: QuicheConn): PathIdLimit {
+        tape.open(TapeOp.connMaxPathId)
+        tape.arg(conn.handle)
+        var threw = true
+        try {
+            val r = inner.connMaxPathId(conn)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connRaiseMaxPathId(conn: QuicheConn, largest: MultipathId): Int {
+        tape.open(TapeOp.connRaiseMaxPathId)
+        tape.arg(conn.handle)
+        tape.arg(largest.value.toLong())
+        var threw = true
+        try {
+            val r = inner.connRaiseMaxPathId(conn, largest)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connScidsLeftOnPath(conn: QuicheConn, path: MultipathId): Long {
+        tape.open(TapeOp.connScidsLeftOnPath)
+        tape.arg(conn.handle)
+        tape.arg(path.value.toLong())
+        var threw = true
+        try {
+            val r = inner.connScidsLeftOnPath(conn, path)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connNewScidOnPath(conn: QuicheConn, path: MultipathId, scidAddr: Long, scidLen: Int, resetTokenAddr: Long): QuicheNumber {
+        tape.open(TapeOp.connNewScidOnPath)
+        tape.arg(conn.handle)
+        tape.arg(path.value.toLong())
+        tape.arg(scidAddr)
+        tape.arg(scidLen.toLong())
+        tape.arg(resetTokenAddr)
+        tape.segment(SegmentKind.DRAW, 2, scidAddr, scidLen)
+        tape.segment(SegmentKind.DRAW, 4, resetTokenAddr, 16)
+        var threw = true
+        try {
+            val r = inner.connNewScidOnPath(conn, path, scidAddr, scidLen, resetTokenAddr)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connOpenPath(conn: QuicheConn, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int, initialRttNanos: Long): PathOpening {
+        tape.open(TapeOp.connOpenPath)
+        tape.arg(conn.handle)
+        tape.arg(localAddr)
+        tape.arg(localLen.toLong())
+        tape.arg(peerAddr)
+        tape.arg(peerLen.toLong())
+        tape.arg(initialRttNanos)
+        var threw = true
+        try {
+            val r = inner.connOpenPath(conn, localAddr, localLen, peerAddr, peerLen, initialRttNanos)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connCarryOnPath(conn: QuicheConn, order: CarryOrder): Int {
+        tape.open(TapeOp.connCarryOnPath)
+        tape.arg(conn.handle)
+        tape.arg(order.raw)
+        var threw = true
+        try {
+            val r = inner.connCarryOnPath(conn, order)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connMovePath(conn: QuicheConn, path: MultipathId, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int): QuicheNumber {
+        tape.open(TapeOp.connMovePath)
+        tape.arg(conn.handle)
+        tape.arg(path.value.toLong())
+        tape.arg(localAddr)
+        tape.arg(localLen.toLong())
+        tape.arg(peerAddr)
+        tape.arg(peerLen.toLong())
+        var threw = true
+        try {
+            val r = inner.connMovePath(conn, path, localAddr, localLen, peerAddr, peerLen)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connAbandonPath(conn: QuicheConn, path: MultipathId, errorCode: Long): Int {
+        tape.open(TapeOp.connAbandonPath)
+        tape.arg(conn.handle)
+        tape.arg(path.value.toLong())
+        tape.arg(errorCode)
+        var threw = true
+        try {
+            val r = inner.connAbandonPath(conn, path, errorCode)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connSetPathWish(conn: QuicheConn, path: MultipathId, wish: PathWish): Int {
+        tape.open(TapeOp.connSetPathWish)
+        tape.arg(conn.handle)
+        tape.arg(path.value.toLong())
+        tape.arg(wish.ordinal.toLong())
+        var threw = true
+        try {
+            val r = inner.connSetPathWish(conn, path, wish)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connSetStreamPlace(conn: QuicheConn, streamId: QuicStreamId, place: StreamPlace): Int {
+        tape.open(TapeOp.connSetStreamPlace)
+        tape.arg(conn.handle)
+        tape.arg(streamId.id)
+        tape.arg(place.raw)
+        var threw = true
+        try {
+            val r = inner.connSetStreamPlace(conn, streamId, place)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connHoldPath(conn: QuicheConn, path: MultipathId, writes: PathWrites): Int {
+        tape.open(TapeOp.connHoldPath)
+        tape.arg(conn.handle)
+        tape.arg(path.value.toLong())
+        tape.arg(writes.ordinal.toLong())
+        var threw = true
+        try {
+            val r = inner.connHoldPath(conn, path, writes)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connAnswerWhereAsked(conn: QuicheConn): Int {
+        tape.open(TapeOp.connAnswerWhereAsked)
+        tape.arg(conn.handle)
+        var threw = true
+        try {
+            val r = inner.connAnswerWhereAsked(conn)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connPaths(conn: QuicheConn, out: Long, maxPaths: Int): Int {
+        tape.open(TapeOp.connPaths)
+        tape.arg(conn.handle)
+        tape.arg(out)
+        tape.arg(maxPaths.toLong())
+        var threw = true
+        try {
+            val r = inner.connPaths(conn, out, maxPaths)
+            tape.segment(SegmentKind.OUT, 1, out, (minOf(r, maxPaths) * PATH_ROW_BYTES))
             tape.answer(r)
             threw = false
             return r

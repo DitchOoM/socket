@@ -21,6 +21,7 @@ import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
+import com.ditchoom.http.client.OwnerPlace
 import com.ditchoom.http.client.pumpOf
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2ReceivedRequest
@@ -63,7 +64,6 @@ import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
-import com.ditchoom.transport.Placed
 import com.ditchoom.transport.ScopeEnded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -84,15 +84,6 @@ private sealed interface Over {
     class Yes(
         val failure: Failure,
     ) : Over
-}
-
-private sealed interface Placement {
-    object Nowhere : Placement
-
-    class Held(
-        val owner: ConnectionScope,
-        val place: Placed,
-    ) : Placement
 }
 
 /**
@@ -130,14 +121,13 @@ internal class ServedCore(
     private val active = AtomicInt(0)
     private val over = AtomicReference<Over>(Over.No)
     private val ended = CompletableDeferred<Failure>()
-    private val held = AtomicReference<Placement>(Placement.Nowhere)
-    private val finished = AtomicBoolean(false)
+    private val placed = OwnerPlace()
 
     // An end asked for (the owner's) reports what it cut itself; only a link that ended by itself reports from [serve].
-    private val asked = AtomicBoolean(false)
+    private val askers = AtomicInt(0)
 
     /** Whether this connection no longer has a place in its owner: it left when it ended (or was never placed). */
-    fun leftItsOwner(): Boolean = held.load() === Placement.Nowhere
+    fun leftItsOwner(): Boolean = !placed.isHeld()
 
     /**
      * Puts this connection on [owner] and runs it until its link ends: how it ended, or `ScopeEnded` when the owner began to end first, and
@@ -145,7 +135,7 @@ internal class ServedCore(
      */
     suspend fun serveOn(owner: ConnectionScope): Outcome<ServedConnection> {
         val place = owner.admit(this) ?: return Outcome.failed(owner.refusal() ?: ScopeEnded(ScopeEnd.ShutdownCalled))
-        held.store(Placement.Held(owner, place))
+        placed.heldBy(owner, place)
         return Outcome.ok(serve())
     }
 
@@ -166,7 +156,7 @@ internal class ServedCore(
         over.store(Over.Yes(end))
         ended.complete(end)
         val cut = unfinished.load().size
-        if (!asked.load()) finish { UnfinishedWhy.PeerGone(end.asEnd()) }.let { }
+        if (askers.load() == 0) finish { UnfinishedWhy.PeerGone(end.asEnd()) }.let { }
         return ServedConnection(end, cut)
     }
 
@@ -186,8 +176,8 @@ internal class ServedCore(
         val lane = ServerLane(this, stream, request.toHead(memory), request.kind)
         lanes.add(lane)
         work.startOwed(lane)
-        started.fetchAndAdd(1)
-        active.fetchAndAdd(1)
+        started.fetchAndAdd(1).let { }
+        active.fetchAndAdd(1).let { }
         return lane
     }
 
@@ -196,7 +186,7 @@ internal class ServedCore(
 
     /** An exchange ended, on the lane. */
     fun exchangeOver() {
-        active.fetchAndAdd(-1)
+        active.fetchAndAdd(-1).let { }
     }
 
     // A connection that carries no exchange for a whole idleWait says goodbye (a client that opened a connection and sent no request head).
@@ -252,7 +242,7 @@ internal class ServedCore(
 
     /** The two-step GOAWAY and the streams in flight finish; what is still running at [within] is cut. */
     suspend fun graceful(within: Duration): OwnedEnd {
-        asked.store(true)
+        askers.addAndFetch(1).let { }
         closing.store(true)
         session.laneWake.wake()
         session.close(within, EndCode.None)
@@ -266,16 +256,16 @@ internal class ServedCore(
         return finish { gracefulWhy(end) }
     }
 
-    // The asker was cancelled while it waited for the link's end: nobody will report it, so [serve] does, as for a link that ended by
+    // The asker was cancelled while it waited for the link's end: while no other asks, nobody will report it, so [serve] does, as for a link that ended by
     // itself (or now, when it already ended).
     private fun askedNoMore() {
-        asked.store(false)
+        if (askers.addAndFetch(-1) != 0) return
         val now = over.load()
         if (now is Over.Yes) finish { UnfinishedWhy.PeerGone(now.failure.asEnd()) }.let { }
     }
 
     private suspend fun immediate(why: UnfinishedWhy): OwnedEnd {
-        asked.store(true)
+        askers.addAndFetch(1).let { }
         session.close(Duration.ZERO, EndCode.None)
         try {
             ended.await()
@@ -296,15 +286,9 @@ internal class ServedCore(
         }
 
     /** Over: the connection leaves its owner and its coroutines end. [why] says what cut what the connection still owed. */
-    private fun finish(why: (List<RequestUnfinished>) -> UnfinishedWhy): OwnedEnd {
-        val was = held.exchange(Placement.Nowhere)
-        val end = endReport(why)
-        if (was is Placement.Held) was.owner.leave(was.place, end)
-        return end
-    }
+    private fun finish(why: (List<RequestUnfinished>) -> UnfinishedWhy): OwnedEnd = placed.over { endReport(why) }
 
     private fun endReport(why: (List<RequestUnfinished>) -> UnfinishedWhy): OwnedEnd {
-        if (!finished.compareAndSet(expectedValue = false, newValue = true)) return OwnedEnd.Clean
         val owing = unfinished.load()
         work.cancel()
         pipes.ended()

@@ -9,6 +9,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.isNodeJs
@@ -101,7 +102,7 @@ class NodeCancelledByTheEndTests {
         runTest {
             if (!isNodeJs) return@runTest
             val dialled = unconnected()
-            test(Held(NodeTcpConnection(config).on(dialled).apply { hearDialled(dialled) }))
+            test(Held(NodeTcpConnection(config, NetworkBinding.DefaultRoute).on(dialled).apply { hearDialled(dialled) }))
             val accepted = unconnected()
             test(Held(NodeSocket(config).on(accepted).apply { hearAccepted(accepted) }))
         }

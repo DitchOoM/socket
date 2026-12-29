@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.file
@@ -75,7 +76,7 @@ internal class JvmFileEngine private constructor(
     private fun path(p: FilePath): Path = Paths.get(p.text)
 
     override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
-        lane.make({ it.close() }) {
+        lane.make({ val _ = it.close() }) {
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
@@ -89,7 +90,7 @@ internal class JvmFileEngine private constructor(
         path: FilePath,
         create: Create,
     ): Outcome<WriteScope> =
-        lane.make({ it.close() }) {
+        lane.make({ val _ = it.close() }) {
             guard(path) {
                 val p = path(path)
                 if (create != Create.New && Files.isDirectory(p)) {
@@ -105,7 +106,7 @@ internal class JvmFileEngine private constructor(
         path: FilePath,
         of: FilePath,
     ): Outcome<WriteScope> =
-        lane.make({ it.close() }) {
+        lane.make({ val _ = it.close() }) {
             guard(path) {
                 val p = path(path)
                 val old = keptAccess(of).fold({ it }, { return@guard Outcome.failed(it) })
@@ -204,7 +205,7 @@ internal class JvmFileEngine private constructor(
         path: FilePath,
         create: Create,
     ): Outcome<AppendScope> =
-        lane.make({ it.close() }) {
+        lane.make({ val _ = it.close() }) {
             guard(path) {
                 val p = path(path)
                 if (create != Create.New && Files.isDirectory(p)) {

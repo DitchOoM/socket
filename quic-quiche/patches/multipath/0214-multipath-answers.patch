@@ -1,0 +1,295 @@
+Patch:  multipath-answers
+For:    A server may answer a stream on the path its last bytes came on: photos asked for over Wi-Fi do not come over mobile. Without it an answer
+        leaves on the path that carries. The application switches it on; a path chosen for the stream stands above it.
+Proof:  cargo test -p quiche --lib: socket_multipath::carry_tests; MultipathCallsTestSuite; multipath/same-packets.sh
+Kind:   feature: adds a C export
+Order:  Applied after multipath/0213-multipath-last-id.patch.
+
+Details:
+
+  Nothing is kept for a stream that is asked on the path that carries, and at most 64 streams are answered on another at a time: each is
+  looked at for every packet, and a peer opens as many as it may. The others are answered on the path that carries.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -3074,6 +3074,14 @@ pub extern "C" fn quiche_conn_hold_path(
+     socket_int(conn.socket_hold_path(path_id, held))
+ }
+ 
++// socket-multipath: what is sent on a stream of the peer's leaves on the path its last bytes came on.
++#[no_mangle]
++pub extern "C" fn quiche_conn_answer_where_asked(
++    conn: &mut Connection,
++) -> c_int {
++    socket_int(conn.socket_answer_where_asked())
++}
++
+ // socket-multipath: the open paths, SOCKET_PATH_WORDS numbers for each of the first max_paths. The flags are 1 proven, 2 carries,
+ // 4 silent, 8 backup. How many paths are open, which may be more than fit.
+ #[no_mangle]
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -10576,6 +10576,9 @@ impl<F: BufFactory> Connection<F> {
+ 
+                 if state == stream::StreamState::Collectable {
+                     self.streams.collect(stream_id, local);
++                } else if SEVERAL {
++                    // socket-multipath
++                    self.socket_asked_on(stream_id, recv_path_id);
+                 }
+             },
+ 
+diff --git a/quiche/src/socket_multipath_carry.rs b/quiche/src/socket_multipath_carry.rs
+--- a/quiche/src/socket_multipath_carry.rs
++++ b/quiche/src/socket_multipath_carry.rs
+@@ -32,6 +32,30 @@ pub enum StreamPath {
+     Both,
+ }
+ 
++/// Where a stream's data goes that the application chose no path for.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub(super) enum Answers {
++    /// On the path that carries.
++    #[default]
++    Carrying,
++
++    /// Back on the path the peer's last bytes of the stream came on, while it answers.
++    WhereAsked,
++}
++
++/// Whose a stream's wish is.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Whose {
++    Application,
++
++    /// Of [`Answers::WhereAsked`].
++    Rule,
++}
++
++/// The most streams answered on another path than the one that carries: each is looked at for every packet, and a peer may open as many as it
++/// is allowed to. The others are answered on the one that carries.
++pub(super) const MOST_ANSWERS: usize = 64;
++
+ /// The most pieces of stream data whose copy waits for its path.
+ const MOST_COPIES: usize = 64;
+ 
+@@ -58,7 +82,9 @@ pub(super) struct Carrying {
+     second: Option<PathId>,
+ 
+     /// Streams with a wish. Only streams that exist are here.
+-    wishes: Vec<(u64, StreamPath)>,
++    wishes: Vec<(u64, StreamPath, Whose)>,
++
++    answers: Answers,
+ 
+     copies: VecDeque<Copy>,
+ }
+@@ -67,8 +93,8 @@ impl Carrying {
+     fn wish(&self, stream_id: u64) -> StreamPath {
+         self.wishes
+             .iter()
+-            .find(|(id, _)| *id == stream_id)
+-            .map_or(StreamPath::Carrying, |(_, wish)| *wish)
++            .find(|(id, ..)| *id == stream_id)
++            .map_or(StreamPath::Carrying, |(_, wish, _)| *wish)
+     }
+ 
+     /// Whether a stream's data may leave on `path`, which carries or not.
+@@ -96,7 +122,7 @@ impl Carrying {
+ 
+     /// Whether some stream may leave on a path that does not carry.
+     fn binds_to(&self, path: PathId) -> bool {
+-        self.wishes.iter().any(|(_, wish)| {
++        self.wishes.iter().any(|(_, wish, _)| {
+             matches!(wish, StreamPath::Prefer(id) | StreamPath::Only(id) if *id == path.0)
+         })
+     }
+@@ -288,10 +314,10 @@ impl<F: BufFactory> Connection<F> {
+         // Those of streams that are gone go here, so there are never more than streams.
+         let streams = &self.streams;
+         let wishes = &mut agreed.carrying.wishes;
+-        wishes.retain(|(id, _)| *id != stream_id && streams.get(*id).is_some());
++        wishes.retain(|(id, ..)| *id != stream_id && streams.get(*id).is_some());
+ 
+         if wish != StreamPath::Carrying {
+-            wishes.push((stream_id, wish));
++            wishes.push((stream_id, wish, Whose::Application));
+         }
+ 
+         self.update_tx_cap();
+@@ -299,6 +325,76 @@ impl<F: BufFactory> Connection<F> {
+         Ok(())
+     }
+ 
++    /// From now on what is sent on a stream that the peer opened leaves on the path its last bytes came on, unless the application chose another
++    /// ([`socket_set_stream_path()`]); on the one that carries while that one does not answer.
++    ///
++    /// [`InvalidState`] is returned without an agreement.
++    ///
++    /// [`InvalidState`]: enum.Error.html#InvalidState
++    /// [`socket_set_stream_path()`]: struct.Connection.html#method.socket_set_stream_path
++    pub fn socket_answer_where_asked(&mut self) -> Result<()> {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
++            return Err(Error::InvalidState);
++        };
++
++        agreed.carrying.answers = Answers::WhereAsked;
++
++        Ok(())
++    }
++
++    /// Bytes of a stream came on the path `pid`.
++    #[inline(never)]
++    pub(crate) fn socket_asked_on(&mut self, stream_id: u64, pid: usize) {
++        let Ok(p) = self.paths.get(pid) else {
++            return;
++        };
++        let (path, carries) = (p.socket_path_id, p.active());
++
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
++            return;
++        };
++
++        if agreed.carrying.answers == Answers::Carrying ||
++            !crate::stream::is_bidi(stream_id) ||
++            crate::stream::is_local(stream_id, self.is_server)
++        {
++            return;
++        }
++
++        let wishes = &mut agreed.carrying.wishes;
++        let known = wishes.iter().position(|(id, ..)| *id == stream_id);
++        let wish = StreamPath::Prefer(path.0);
++
++        match known {
++            Some(at)
++                if wishes[at].2 == Whose::Application ||
++                    wishes[at].1 == wish && !carries =>
++                return,
++
++            Some(at) if carries => {
++                wishes.swap_remove(at);
++            },
++
++            Some(at) => wishes[at].1 = wish,
++
++            None if carries => return,
++
++            None => {
++                // Those of streams that are gone go here, so there are never more than streams.
++                let streams = &self.streams;
++                wishes.retain(|(id, ..)| streams.get(*id).is_some());
++
++                if wishes.len() >= MOST_ANSWERS {
++                    return;
++                }
++
++                wishes.push((stream_id, wish, Whose::Rule));
++            },
++        }
++
++        self.update_tx_cap();
++    }
++
+     /// Whether a path that does not carry has something to send that is its own.
+     pub(super) fn socket_has_own_work(&self, p: &path::Path) -> bool {
+         let epoch = packet::Epoch::Application;
+diff --git a/quiche/src/socket_multipath_carry_tests.rs b/quiche/src/socket_multipath_carry_tests.rs
+--- a/quiche/src/socket_multipath_carry_tests.rs
++++ b/quiche/src/socket_multipath_carry_tests.rs
+@@ -669,3 +669,92 @@ fn s5_a_held_path_that_is_alone_stays_held() {
+     net.until("the data", |net| all_read(net, true, 0, 1_000));
+     net.is_well();
+ }
++
++/// The server's bytes over the first and the second path for `len` bytes of an answer to a question on `asked`.
++fn answered(net: &mut Net, id: u64, asked: StreamPath, len: usize) -> [u64; 2] {
++    stream(net, id);
++    net.client.socket_set_stream_path(id, asked).unwrap();
++    net.write(false, id, 0, 100, true);
++    net.until("the question", |net| all_read(net, true, id, 100));
++    let before = [FIRST, SECOND].map(|n| net.bytes_over(true, n));
++    let mut written = 0;
++    net.until("the answer", |net| {
++        if written < len {
++            written = net.write(true, id, written, len, true);
++        }
++        all_read(net, false, id, len)
++    });
++    [0, 1].map(|n| net.bytes_over(true, [FIRST, SECOND][n]) - before[n])
++}
++
++/// An answer leaves on the path that carries, and with the rule on the one its question came on.
++#[test]
++fn s5_6_an_answer_leaves_where_it_was_asked() {
++    let mut net = two(10 * MS, 61);
++    let [first, second] =
++        answered(&mut net, 0, StreamPath::Prefer(1), 50_000);
++    assert!(first > 50_000 && second < 5_000, "{first} {second}");
++
++    net.server.socket_answer_where_asked().unwrap();
++    let [first, second] =
++        answered(&mut net, 4, StreamPath::Prefer(1), 50_000);
++    assert!(second > 50_000 && first < 5_000, "{first} {second}");
++    let [first, second] =
++        answered(&mut net, 8, StreamPath::Prefer(0), 50_000);
++    assert!(first > 50_000 && second < 5_000, "{first} {second}");
++    net.is_well();
++}
++
++/// The path of the question dies: the answer goes on where the connection does.
++#[test]
++fn s5_6_an_answer_is_not_lost_with_the_path_it_was_asked_on() {
++    let mut net = two(10 * MS, 62);
++    net.server.socket_answer_where_asked().unwrap();
++    stream(&mut net, 0);
++    net.client
++        .socket_set_stream_path(0, StreamPath::Prefer(1))
++        .unwrap();
++    net.write(false, 0, 0, 100, true);
++    net.until("the question", |net| all_read(net, true, 0, 100));
++    net.links[SECOND].dead();
++    net.transfer(true, 0, 50_000);
++    net.is_well();
++}
++
++/// What the server's application chose stands, and however many streams are asked on a path, few are looked at for each packet.
++#[test]
++fn s5_6_the_rule_of_answers_gives_way_and_is_bounded() {
++    let mut net = two(10 * MS, 63);
++    net.server.socket_answer_where_asked().unwrap();
++    stream(&mut net, 0);
++    net.client
++        .socket_set_stream_path(0, StreamPath::Prefer(1))
++        .unwrap();
++    net.write(false, 0, 0, 100, false);
++    net.until("the question", |net| {
++        net.read.get(&(true, 0)) == Some(&(100, false))
++    });
++    net.server
++        .socket_set_stream_path(0, StreamPath::Only(0))
++        .unwrap();
++    let second = net.bytes_over(true, SECOND);
++    net.write(false, 0, 100, 200, true);
++    net.transfer(true, 0, 50_000);
++    let second = net.bytes_over(true, SECOND) - second;
++    assert!(second < 5_000, "{second}");
++
++    for id in (4..=396).step_by(4) {
++        stream(&mut net, id);
++        net.client
++            .socket_set_stream_path(id, StreamPath::Prefer(1))
++            .unwrap();
++        net.write(false, id, 0, 10, false);
++    }
++    net.run(500 * MS);
++    let Some(agreed) = net.server.socket_multipath.agreed() else {
++        panic!("no agreement");
++    };
++    // One of the application, and as many of the rule as fit.
++    assert_eq!(agreed.carrying.wish_count(), 64);
++    net.is_well();
++}

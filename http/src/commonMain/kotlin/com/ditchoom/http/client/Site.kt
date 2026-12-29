@@ -334,7 +334,7 @@ internal class Site(
 
     private fun mayUse11(versions: Versions): Boolean = versions !is Versions.Only
 
-    // ── dialling ─────────────────────────────────────────────────────────────────────────────────────────────────
+    // ── dialing ─────────────────────────────────────────────────────────────────────────────────────────────────
 
     private suspend fun dialPicked(offer: List<ApplicationProtocol>): Seated =
         when (val by = learns) {

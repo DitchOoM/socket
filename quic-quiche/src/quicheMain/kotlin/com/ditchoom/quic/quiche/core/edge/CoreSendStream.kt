@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalAtomicApi::class, InternalBufferApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
@@ -385,13 +386,15 @@ internal class CoreSendStream(
      */
     fun resetAfterAcked(code: QuicAppErrorCode) {
         if (plainState() != PlainState.Open) return
-        verdict.compareAndSet(Verdict.Writing, Verdict.Reset(End.WeReset(code)))
+        verdict.compareAndSet(Verdict.Writing, Verdict.Reset(End.WeReset(code))).let { }
         half.resetAfterAcked(code, outbox.queuedEver()) { outbox.resetHere() }
     }
 
     /** The block that owned this stream returned: a direction still open is finished. */
     suspend fun complete() {
-        if (plainState() == PlainState.Open) closeWrite()
+        if (plainState() == PlainState.Open) {
+            val _ = closeWrite() // the block returned with nobody to tell: a finish that fails leaves the verdict the stream holds
+        }
     }
 
     /** The direction's state now, read for a failure's report only. */

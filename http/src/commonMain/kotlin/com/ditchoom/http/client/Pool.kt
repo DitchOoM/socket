@@ -37,7 +37,6 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.after
 import com.ditchoom.transport.InternalSocketApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
@@ -48,9 +47,6 @@ import kotlin.coroutines.resume
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
-
-/** The pump of a connection not dialled yet: already over. */
-private val NoPump: Job = Job().also { it.complete() }
 
 /** Where an attempt sits on its connection: what its caller says to the connection's lane goes through it. Any thread. */
 internal interface Placement {
@@ -158,8 +154,8 @@ internal class Conn(
     var idleSince = 0L
     var retireAt = 0L
 
-    /** The coroutine that runs this connection's session: over once the link ended and the pool let it go. Set when it is dialled. */
-    var pump: Job = NoPump
+    /** The coroutine that runs this connection's session: over once the link ended and the pool let it go. It begins when it is dialled. */
+    val pump = Pump()
 
     override fun place(
         reception: Reception,
@@ -231,7 +227,7 @@ internal class Pool(
     private val transport: Transport,
     private val makings: Makings,
     /** A connection is about to be dialled, and one has ended: what holds the origin's [Site]. */
-    private val dialling: () -> Unit = {},
+    private val dialing: () -> Unit = {},
     private val emptied: () -> Unit = {},
 ) {
     private val settings = makings.settings
@@ -303,7 +299,7 @@ internal class Pool(
             val current = slot.load()
             if (current is Conn && current.lease.load() != Conn.RETIRED) continue
             if (!slot.compareAndSet(current, conn)) continue
-            dialled.incrementAndFetch()
+            dialled.incrementAndFetch().let { }
             pumped(conn, link, holds)
             startReaper()
             if (isClosed) stopLending()
@@ -321,12 +317,13 @@ internal class Pool(
         link: Transport,
         holds: Droppable = HoldsNothing,
     ) {
-        dialling()
-        conn.pump =
+        dialing()
+        conn.pump.began(
             scope.startOwed(holds, pumpOf(settings.dispatcher), Begins.Always, work = { conn.session.runOn(link).let { } }) {
                 linkEnded(conn)
                 emptied()
-            }
+            },
+        )
     }
 
     /**
@@ -437,9 +434,14 @@ internal class Pool(
                         else -> Conn(this, settings, transport.memory, makings.replaying, now, makings.watchOf("h1")).also { dial = it }
                     }
                 if (slot.compareAndSet(current, conn)) {
-                    dialled.incrementAndFetch()
+                    dialled.incrementAndFetch().let { }
                     into.tracking.waits(CallWord.CONNECTING)
+                    // Closed since the permit: whoever closed the pool may have looked at this slot before. The connection ends as it
+                    // begins, and its end gives the permit back.
+                    val late = isClosed
+                    if (late) conn.abort()
                     pumped(conn, transport)
+                    if (late) return CLOSED
                     into.lease.given(conn, Conn.FIRST_LEASE, FRESH)
                     conn.watch.tell(Http1, Level.Info) { link -> H1Lent(link, H1Reuse.Dialled) }
                     return GOT
@@ -482,7 +484,7 @@ internal class Pool(
     /**
      * On the lane, an exchange on [conn] under [lease] ended: idle again when [reusable], else retired. [keepAlive] is
      * the server's `Keep-Alive: timeout` in nanoseconds, or [NO_KEEP_ALIVE]. Resumes [caller] last, so a call it makes
-     * next finds the connection idle instead of dialling another.
+     * next finds the connection idle instead of dialing another.
      */
     fun giveBack(
         conn: Conn,

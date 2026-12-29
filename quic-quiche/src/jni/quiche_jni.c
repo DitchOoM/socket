@@ -1034,6 +1034,132 @@ JNIEXPORT jlong JNICALL JNI_FN(nConnProbePath)(
     return (jlong)rc;
 }
 
+/* Multipath (RFC 10069): each a plain forward. The ones that answer a jlong answer a number from 0 up or a negative quiche error. */
+JNIEXPORT jint JNICALL JNI_FN(nConfigOfferMultipath)(
+    JNIEnv *env, jclass cls,
+    jlong config, jint largest) {
+    return (jint)quiche_config_offer_multipath(
+        (quiche_config *)(uintptr_t)config,
+        (uint32_t)largest);
+}
+
+JNIEXPORT jlong JNICALL JNI_FN(nConnMaxPathId)(
+    JNIEnv *env, jclass cls,
+    jlong conn) {
+    return (jlong)quiche_conn_max_path_id(
+        (const quiche_conn *)(uintptr_t)conn);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(nConnRaiseMaxPathId)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jint largest) {
+    return (jint)quiche_conn_raise_max_path_id(
+        (quiche_conn *)(uintptr_t)conn,
+        (uint32_t)largest);
+}
+
+JNIEXPORT jlong JNICALL JNI_FN(nConnScidsLeftOnPath)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jint path) {
+    return (jlong)quiche_conn_scids_left_on_path(
+        (const quiche_conn *)(uintptr_t)conn,
+        (uint32_t)path);
+}
+
+JNIEXPORT jlong JNICALL JNI_FN(nConnNewScidOnPath)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jint path, jlong scid_addr, jint scid_len, jlong reset_token_addr) {
+    return (jlong)quiche_conn_new_scid_on_path(
+        (quiche_conn *)(uintptr_t)conn,
+        (uint32_t)path,
+        (const uint8_t *)(uintptr_t)scid_addr,
+        (size_t)scid_len,
+        (const uint8_t *)(uintptr_t)reset_token_addr);
+}
+
+JNIEXPORT jlong JNICALL JNI_FN(nConnOpenPath)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jlong local_addr, jint local_len, jlong peer_addr, jint peer_len, jlong initial_rtt_nanos) {
+    return (jlong)quiche_conn_open_path(
+        (quiche_conn *)(uintptr_t)conn,
+        (const struct sockaddr *)(uintptr_t)local_addr,
+        (socklen_t)local_len,
+        (const struct sockaddr *)(uintptr_t)peer_addr,
+        (socklen_t)peer_len,
+        (uint64_t)initial_rtt_nanos);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(nConnCarryOnPath)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jlong path) {
+    return (jint)quiche_conn_carry_on_path(
+        (quiche_conn *)(uintptr_t)conn,
+        (int64_t)path);
+}
+
+JNIEXPORT jlong JNICALL JNI_FN(nConnMovePath)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jint path, jlong local_addr, jint local_len, jlong peer_addr, jint peer_len) {
+    return (jlong)quiche_conn_move_path(
+        (quiche_conn *)(uintptr_t)conn,
+        (uint32_t)path,
+        (const struct sockaddr *)(uintptr_t)local_addr,
+        (socklen_t)local_len,
+        (const struct sockaddr *)(uintptr_t)peer_addr,
+        (socklen_t)peer_len);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(nConnAbandonPath)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jint path, jlong error_code) {
+    return (jint)quiche_conn_abandon_path(
+        (quiche_conn *)(uintptr_t)conn,
+        (uint32_t)path,
+        (uint64_t)error_code);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(nConnSetPathWish)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jint path, jboolean backup) {
+    return (jint)quiche_conn_set_path_backup(
+        (quiche_conn *)(uintptr_t)conn,
+        (uint32_t)path,
+        (bool)backup);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(nConnSetStreamPlace)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jlong stream_id, jint kind, jint path) {
+    return (jint)quiche_conn_set_stream_path(
+        (quiche_conn *)(uintptr_t)conn,
+        (uint64_t)stream_id,
+        (uint32_t)kind,
+        (uint32_t)path);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(nConnHoldPath)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jint path, jboolean held) {
+    return (jint)quiche_conn_hold_path(
+        (quiche_conn *)(uintptr_t)conn,
+        (uint32_t)path,
+        (bool)held);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(nConnAnswerWhereAsked)(
+    JNIEnv *env, jclass cls, jlong conn) {
+    return (jint)quiche_conn_answer_where_asked((quiche_conn *)(uintptr_t)conn);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(nConnPaths)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jlong out, jint max_paths) {
+    return (jint)quiche_conn_paths(
+        (const quiche_conn *)(uintptr_t)conn,
+        (uint64_t *)(uintptr_t)out,
+        (size_t)max_paths);
+}
+
 /* quiche_conn_probe_path_with, packed as nConnProbePath: (jlong)seq on success, (jlong)rc on failure. */
 JNIEXPORT jlong JNICALL JNI_FN(nConnProbePathWith)(
     JNIEnv *env, jclass cls,

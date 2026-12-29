@@ -1,6 +1,5 @@
 package com.ditchoom.outcome
 
-import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -243,11 +242,11 @@ private fun releasedMessage(size: Int): String =
 public class EvidenceBudget(
     public val limits: EvidenceLimits = EvidenceLimits.Default,
 ) {
+    // What is left of the owner's total, or [CLOSED]: the end stands in the word that counts, so nothing is taken or given back beside it.
     private val left = AtomicLong(limits.totalBytes)
-    private val closed = AtomicBoolean(false)
 
-    /** Bytes still available to later failures of this owner. */
-    public fun remaining(): Long = left.load()
+    /** Bytes still available to later failures of this owner; its whole total once it is closed. */
+    public fun remaining(): Long = left.load().let { if (it == CLOSED) limits.totalBytes else it }
 
     /**
      * Copies up to `min(originalSize, available, perFailureBytes, remaining)` bytes, reading byte `i` from [byteAt]
@@ -274,45 +273,31 @@ public class EvidenceBudget(
 
     /** The owner ended: returns everything still held, to this budget and to the process; later captures keep nothing. */
     public fun close() {
-        if (!closed.compareAndSet(false, true)) return
-        val back = limits.totalBytes - left.exchange(limits.totalBytes)
-        returnToProcess(back)
+        val was = left.exchange(CLOSED)
+        if (was != CLOSED) returnToProcess(limits.totalBytes - was)
     }
 
-    internal fun isClosed(): Boolean = closed.load()
+    internal fun isClosed(): Boolean = left.load() == CLOSED
 
+    // Closed, the owner gave these bytes back with all the others.
     internal fun giveBack(bytes: Int) {
-        if (closed.load()) return
-        val back = bytes.toLong()
         while (true) {
             val now = left.load()
-            if (left.compareAndSet(now, minOf(limits.totalBytes, now + back))) break
+            if (now == CLOSED) return
+            if (left.compareAndSet(now, now + bytes)) return returnToProcess(bytes.toLong())
         }
-        returnToProcess(back)
     }
 
+    // From the process first: what the owner's word says is taken, the process gave, so a close may give it back.
     @PublishedApi
     internal fun reserve(want: Long): Int {
-        if (closed.load()) return 0
-        val ask = minOf(want, limits.perFailureBytes.toLong())
-        val own = takeFrom(left, ask)
-        if (own <= 0) return 0
-        val granted = takeFrom(process, own)
-        if (granted < own) giveBackOwn(own - granted)
-        if (closed.load()) {
-            returnToProcess(granted)
-            return 0
-        }
+        val lent = takeFrom(process, minOf(want, limits.perFailureBytes.toLong(), left.load()))
+        val granted = takeFrom(left, lent)
+        returnToProcess(lent - granted)
         return granted.toInt()
     }
 
-    private fun giveBackOwn(bytes: Long) {
-        while (true) {
-            val now = left.load()
-            if (left.compareAndSet(now, minOf(limits.totalBytes, now + bytes))) return
-        }
-    }
-
+    // [CLOSED] is less than any count, so a closed budget has nothing to take.
     private fun takeFrom(
         pool: AtomicLong,
         ask: Long,
@@ -328,6 +313,8 @@ public class EvidenceBudget(
     public companion object {
         /** The most evidence every budget in the process may hold together: 64 MiB. */
         public const val PROCESS_CEILING_BYTES: Long = 64L * 1_024 * 1_024
+
+        private const val CLOSED = -1L
 
         private val process = AtomicLong(PROCESS_CEILING_BYTES)
 

@@ -1,4 +1,5 @@
 @file:OptIn(InternalIoApi::class, kotlin.contracts.ExperimentalContracts::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.file
 

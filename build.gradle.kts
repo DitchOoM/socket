@@ -899,6 +899,19 @@ allprojects {
     }
 }
 
+// Ports no system hands out (test-shared/ports): a test that needs a port number twice takes one from there, never one the system chose and a
+// test gave up. Checked by CoreDefaultsCheck rule port.
+allprojects {
+    if (name !in setOf("udp", "tcp", "quic-quiche")) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "commonTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/ports/kotlin"))
+            }
+        }
+    }
+}
+
 // The one way a test starts a JVM of its own (test-shared/child-jvm): it gets the options its test names and nothing of the worker's
 // recordings or agents.
 allprojects {
@@ -1508,12 +1521,27 @@ afterEvaluate {
 // Every module's model checks say when each one starts and ends. One check runs for minutes, and a lane that prints nothing cannot be told
 // from one that hangs: CI's hang watchdog, which goes by silence, ended :http's and :http3's in the middle of their work after 15
 // minutes in which checks had come and gone unseen (run 51101032438, "Lincheck (modules-http)").
+//
+// They run on the serial collector. Between two runs of a scenario Lincheck (4.0, and its main branch of 2026-12) writes every field its snapshot
+// reached back through Unsafe, and a snapshot that reaches a direct buffer reaches its Cleaner, a PhantomReference, and the private links of
+// that: `discovered` is the collector's, which threads its list of found references through it. G1 finds references while the program runs,
+// so a write in that time cuts the list, and the pause that walks it dies at address 0x18 in process_phantom_refs (:http3's EndReadLincheckTest,
+// 2026-12-29). The serial collector finds them only while every thread stands. LincheckCollectorLincheckTest has the proof of both halves.
+val lincheckCollector = "-XX:+UseSerialGC"
 allprojects {
     tasks.withType<Test>().matching { it.name == "lincheckTest" }.configureEach {
+        jvmArgs(lincheckCollector)
         testLogging {
             events("started", "passed", "skipped", "failed")
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
+    }
+}
+gradle.taskGraph.whenReady {
+    val others = allTasks.filterIsInstance<Test>().filter { "lincheck" in it.name.lowercase() && lincheckCollector !in it.allJvmArgs }
+    if (others.isNotEmpty()) {
+        val paths = others.joinToString { it.path }
+        throw GradleException("model checks without $lincheckCollector, on which Lincheck can crash the JVM: $paths")
     }
 }
 
@@ -1531,12 +1559,12 @@ project(":io") {
             testClassesDirs = jvmTestTask.testClassesDirs
             classpath = jvmTestTask.classpath
             filter { includeTestsMatching("*Lincheck*") }
-            // -PioLincheckPart=1/2: one part of the model checks, for a CI job of its own. The checks' classes are dealt out in the order of their
+            // -PlincheckPart=1/2: one part of the model checks, for a CI job of its own. The checks' classes are dealt out in the order of their
             // names, so every class is in exactly one part, and a new one too.
-            providers.gradleProperty("ioLincheckPart").orNull?.let { asked ->
+            providers.gradleProperty("lincheckPart").orNull?.let { asked ->
                 val part = asked.substringBefore('/').toInt()
                 val parts = asked.substringAfter('/').toInt()
-                require(part in 1..parts) { "ioLincheckPart=$asked: a part from 1 to $parts" }
+                require(part in 1..parts) { "lincheckPart=$asked: a part from 1 to $parts" }
                 val dirs = testClassesDirs
 
                 fun outer(file: String) = file.substringBefore('$').removeSuffix(".class")
@@ -2981,6 +3009,41 @@ allprojects {
     }
 }
 
+// ─── A dropped answer does not compile in what we publish ──────────────────────────────────────
+//
+// Kotlin's return-value checker warns where a call's answer is dropped: a write, a close, an end, an Outcome, the old value of an atomic
+// (every function of ours marked @MustUseReturnValues and every one the standard library marks). In the production compilations of a
+// published module that is an ERROR (RETURN_VALUE_NOT_USED): a failure nobody reads must not compile. A drop on purpose says so, with its
+// reason beside it: `val _ = call()` (its file takes the ktlint suppression that the others carry), `.let { }` for the old value of an
+// atomic that nobody needs, `@IgnorableReturnValue` on a function whose answer is optional for every caller. Tests drop answers freely.
+//
+// [answersStillDropped] names a module in which work not yet in still changes files that drop one, with its reason; it is empty now, and
+// a module goes on it only while such work is open (the compiler then names every place that is left).
+val answersStillDropped = mapOf<String, String>()
+val publishedArtifacts =
+    file("socket-bom/published-artifacts.txt")
+        .readLines()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toSet()
+allprojects {
+    val ownsArtifact = this == rootProject || file("gradle.properties").exists()
+    val artifact = (if (ownsArtifact) findProperty("artifactName")?.toString() else null) ?: name
+    // The test kits and the suites of the harness are test code that ships: they drop answers as tests do.
+    val testSupport = artifact == "testsuite" || artifact == "testkit" || artifact.endsWith("-testkit")
+    if (artifact in publishedArtifacts && artifact !in answersStillDropped && !testSupport) {
+        tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
+            if (!name.contains("test", ignoreCase = true)) {
+                // The second is the same drop through a lambda whose type says Unit (`{ it.close() }` for a `suspend (T) -> Unit`).
+                compilerOptions.freeCompilerArgs.addAll(
+                    "-Xwarning-level=RETURN_VALUE_NOT_USED:error",
+                    "-Xwarning-level=RETURN_VALUE_NOT_USED_COERCION:error",
+                )
+            }
+        }
+    }
+}
+
 // ─── -PjvmTestLauncher=<n>: every module's jvmTest runs on a JDK <n> launcher ──────────────────
 //
 // The build, the toolchain and the default test launcher are JDK 25; only the forked test worker moves.
@@ -4101,6 +4164,38 @@ gradle.taskGraph.whenReady {
                 "`task.map { }` or `flatMap { }` carries that task as a dependency; " +
                 "use files(Callable { task.get().classpath }) or provider { }):\n  " + bad.distinct().joinToString("\n  "),
         )
+    }
+}
+
+// nativeFreeGraph: no JVM or Android compile, no KSP run for them and no ktlint task waits for a C interop. The lint job,
+// the consumer projects and h3specServer run on machines without a cross compiler, and :http3's processor once made all three build liburing
+// for arm64 (see `codecLibraries` in http3/build.gradle.kts). Checked on every build that schedules such a task, on a Mac too: the same edge
+// brings the Apple interops there. A native target's own KSP run does need its interops, and a publication compiles every metadata.
+gradle.taskGraph.whenReady {
+    val compiles = "compile(Test)?(Java21)?KotlinJvm|compile(Debug|Release)KotlinAndroid"
+    val processors = "ksp(Test)?KotlinJvm|ksp(Debug|Release)KotlinAndroid"
+    val starts = Regex("$compiles|$processors|.*[kK]tlint.*")
+    val cameFrom = LinkedHashMap<Task, Task?>()
+    val queue = ArrayDeque<Task>()
+    allTasks.filter { starts.matches(it.name) }.forEach {
+        cameFrom[it] = null
+        queue += it
+    }
+    while (queue.isNotEmpty()) {
+        val task = queue.removeFirst()
+        if (task is org.jetbrains.kotlin.gradle.tasks.CInteropProcess) {
+            throw GradleException(
+                "a JVM or Android compile, its KSP run or a lint waits for a C interop, which needs every target's native toolchain:\n  " +
+                    generateSequence<Task>(task) { cameFrom[it] }.toList().asReversed().joinToString("\n  -> ") { it.path },
+            )
+        }
+        // A task of an included build is in that build's graph, which has no answer about it here.
+        for (next in if (hasTask(task)) getDependencies(task) else emptySet()) {
+            if (next !in cameFrom) {
+                cameFrom[next] = task
+                queue += next
+            }
+        }
     }
 }
 

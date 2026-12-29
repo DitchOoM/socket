@@ -41,19 +41,25 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.testkit.view
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.transport
+import com.ditchoom.transport.ChainFault
+import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.PlatformVerifyError
+import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.linkEnd
 import com.ditchoom.transport.readCopyOrNull
@@ -77,6 +83,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -90,6 +97,24 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(ExperimentalAtomicApi::class)
 class SocketTransportTests {
+    /** The server refused the certificate WE presented: the typed rejection stays typed, with the words of the client's chain, whichever side ends it. */
+    @Test
+    fun aRefusedClientCertificateKeepsItsTypedRejectionAtTheDialAndAtTheAccept() {
+        val rejection =
+            PeerCertificateRejection.ChainNotVerified(
+                "the client",
+                ChainVerdict(ChainFault.Expired, PlatformVerifyError.X509(10, "certificate has expired")),
+                TrustStoreUsed.SuppliedAnchors,
+                PresentedChain.NotReported,
+            )
+        val thrown = TransportException(TransportFailure.Tls.ClientCertificateRejected(rejection))
+        val dialed = Dialed.Target(Dial("example.com", 443))
+        assertSame(rejection, assertIs<TrustFailure.Chain>(assertIs<Untrusted>(dialEnd(thrown, dialed)).why).rejection)
+        assertSame(rejection, assertIs<TrustFailure.Chain>(assertIs<Untrusted>(acceptEnd(thrown)).why).rejection)
+        assertFalse("verifier" in rejection.description, "no verifier of the app said this: ${rejection.description}")
+        assertFalse("The server" in rejection.description, "it is not the server's chain: ${rejection.description}")
+    }
+
     @Test
     fun aRefusedCertificateEndsTheDialAsUntrustedAndAnotherHandshakeFailureAsUnreachable() {
         val untrusted =

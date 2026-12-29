@@ -299,7 +299,7 @@ public class HttpSettings private constructor(
         config: TlsConfig,
     ): HttpSettings = with(choices = choices.with(tls = choices.tls.with(origin, config)))
 
-    /** These settings with [connector] dialling the version it makes: HTTP/3 is added to a client by its module's connector. */
+    /** These settings with [connector] dialing the version it makes: HTTP/3 is added to a client by its module's connector. */
     @InternalHttpApi
     public fun withConnector(connector: ClientConnector): HttpSettings = withConnector(ConnectorOf(connector.version) { connector })
 

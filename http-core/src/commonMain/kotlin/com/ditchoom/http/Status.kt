@@ -1,5 +1,6 @@
 package com.ditchoom.http
 
+import com.ditchoom.outcome.CodeBase
 import com.ditchoom.outcome.WireCode
 import kotlin.jvm.JvmInline
 
@@ -35,6 +36,9 @@ public value class Status(
     public val asksLater: Boolean get() = code == 408 || code == 425 || code == 429 || code in 502..504
 
     override val wire: Long get() = code.toLong()
+
+    /** RFC 9110 writes a status as `404`. */
+    override val written: CodeBase get() = CodeBase.Decimal
 
     /** [reasonPhrase]. */
     override val name: String get() = reasonPhrase

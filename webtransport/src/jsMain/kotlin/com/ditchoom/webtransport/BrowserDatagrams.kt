@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalIoApi::class, InternalIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.webtransport
@@ -72,7 +73,7 @@ internal class BrowserDatagrams(
         if ((room as Number).toDouble() <= 0.0) return DatagramSend.Dropped.Full
         // The stream reads the chunk later, after this call: it gets a copy (the JS boundary's one copy), never the caller's memory.
         val chunk = Uint8Array(payload.asUint8Array(payload.position(), length))
-        writer.write(chunk).catch { }
+        val _ = writer.write(chunk).catch { } // a datagram may be lost: Sent says it was handed over
         return DatagramSend.Sent
     }
 
@@ -103,7 +104,7 @@ internal class BrowserDatagrams(
     override fun close() {
         flow.store(Flow.Closed)
         // A read under way ends with `done`; later ones answer Closed above.
-        reader.cancel().catch { }
+        val _ = reader.cancel().catch { }
     }
 
     private companion object {

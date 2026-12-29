@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
 
 package com.ditchoom.udp
@@ -63,7 +64,7 @@ internal class Router(
     fun route(datagram: ReceivedDatagram) {
         val bytes = datagram.unguarded()
         if (bytes.remaining() < 1) {
-            counts.empty.incrementAndFetch()
+            counts.empty.incrementAndFetch().let { }
             return
         }
         val firstByte = bytes[bytes.position()].toInt() and 0xFF
@@ -78,7 +79,7 @@ internal class UnclaimedDestination(
 ) : Destination {
     override fun accept(datagram: ReceivedDatagram) {
         when (policy) {
-            Unclaimed.Drop -> counts.unclaimed.incrementAndFetch()
+            Unclaimed.Drop -> counts.unclaimed.incrementAndFetch().let { }
             is Unclaimed.Deliver -> policy.handler.handle(datagram)
         }
     }
@@ -180,17 +181,19 @@ internal class Lane(
     /** The port's reader: a datagram routed here. */
     override fun accept(datagram: ReceivedDatagram) {
         if (phase.load() != LanePhase.Open) {
-            dropped.incrementAndFetch()
+            dropped.incrementAndFetch().let { }
             return
         }
         val source = datagram.unguarded()
         if (source.remaining() > slotBytes) {
-            core.counts.oversize.incrementAndFetch()
+            core.counts.oversize
+                .incrementAndFetch()
+                .let { }
             return
         }
         val t = tail.load()
         if (t - head.load() >= slotCount) {
-            dropped.incrementAndFetch()
+            dropped.incrementAndFetch().let { }
             return
         }
         val index = (t % slotCount).toInt()
@@ -327,7 +330,7 @@ internal class Outbox(
             if (h == tail.load()) return
             val index = (h % slotCount).toInt()
             try {
-                channel.send(targets[index], slots[index], optionsOf[index])
+                val _ = channel.send(targets[index], slots[index], optionsOf[index])
             } catch (_: DatagramSendException) {
                 // It was answered Sent when it was queued; a refusal that is not a drop is the same as the network losing it.
             } finally {

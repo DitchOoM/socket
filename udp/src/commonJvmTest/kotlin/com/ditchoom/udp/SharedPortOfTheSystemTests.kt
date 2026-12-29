@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -15,7 +16,8 @@ class SharedPortOfTheSystemTests {
         val open = ArrayList<Opened.Link>()
         try {
             repeat(700) {
-                open += openOn(engine, LinkSpec.of(LinkBind.Group.of(GroupStack.V4).withSharing(GroupPort.Shared)))
+                open +=
+                    openOn(engine, LinkSpec.of(LinkBind.Group.of(GroupStack.V4).withSharing(GroupPort.Shared), NetworkBinding.DefaultRoute))
             }
             assertEquals(emptyMap(), open.groupingBy { it.local.port }.eachCount().filterValues { it > 1 })
         } finally {

@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.peerKeyAt
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.network.AllowedRoutes
 
 /** Where a client's first socket goes: the peer, the route to it, and what bounds the open. */
 internal class FirstSocketAsk(
@@ -44,6 +45,7 @@ internal suspend fun openClientSocket(
     batching: UdpBatching,
     access: AccessGuard,
     factory: BufferFactory,
+    routes: AllowedRoutes,
 ): StackSocket =
     when (ride) {
         is ClientRide.OwnSocket -> {
@@ -53,11 +55,11 @@ internal suspend fun openClientSocket(
                     is FirstPin.Default -> routeHost(ask, access)
                 }
             val bind = IpAddress(bindHost).peerKeyAt(0)
-            openClientLink(running.io, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, pin)
+            openClientLink(running.io, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, pin, routes)
         }
         // The connection follows the device's paths itself: it is opened on the wildcard of the peer's family, with no route probed.
         is ClientRide.PathFollowing ->
-            openClientLink(running.io, ask.peerKey.anyOfItsFamily(), SocketPeer.Connected(ask.peerKey), buffers, batching, pin)
+            openClientLink(running.io, ask.peerKey.anyOfItsFamily(), SocketPeer.Connected(ask.peerKey), buffers, batching, pin, routes)
         is ClientRide.Lent -> ride.socketTo(ask.peer, ask.peerKey, factory)
     }
 

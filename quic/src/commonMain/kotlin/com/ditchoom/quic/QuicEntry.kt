@@ -57,6 +57,14 @@ sealed interface QuicConnect<out T> {
         override fun toString(): String = "NotAllowed(${refusal.why} at ${refusal.dialed})"
     }
 
+    /** The connect may use only some networks (`withNetworks`) and got none of them, as [failure] says: nothing was sent. */
+    @Value
+    class NoAllowedNetwork(
+        val failure: TransportFailure.Connect.NoAllowedNetwork,
+    ) : NotConnected {
+        override fun toString(): String = "NoAllowedNetwork(${failure.why} for ${failure.dialed})"
+    }
+
     /**
      * No candidate's handshake completed: [end] is how the last one attempted ended. A server certificate the check
      * refused ends as the CONNECTION_CLOSE sent for it; no route to any address as [QuicConnectionEnd.Network.Gone.NoPathLeft]; a 0-RTT the server rejected and could not be replayed, as

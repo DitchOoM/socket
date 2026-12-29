@@ -115,7 +115,9 @@ class QuicPublicEndpointInteropTests {
                             println("[QuicPublicEndpointInteropTests] public QUIC SKIP $host:$port — $connect")
                         }
                         // Unreachable / no UDP egress / endpoint down — skip, log.
-                        is QuicConnect.Refused, is QuicConnect.NotAllowed, is QuicConnect.NameNotResolved ->
+                        is QuicConnect.Refused, is QuicConnect.NotAllowed,
+                        is QuicConnect.NoAllowedNetwork, is QuicConnect.NameNotResolved,
+                        ->
                             println("[QuicPublicEndpointInteropTests] public QUIC SKIP $host:$port — $connect")
                     }
                 }

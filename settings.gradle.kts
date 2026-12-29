@@ -201,12 +201,11 @@ gradle.afterProject {
     }
 }
 
-// -Psocket.skipNativeMetadata=true: a Kotlin/Native link-and-test invocation never needs the intermediate-source-set
-// metadata of the project graph, but `:http3:kspCommonMainKotlinMetadata` resolves every dependency's metadata
-// variant (allMetadataJar), which drags in compile{Native,Apple,Ios,...}MainKotlinMetadata, commonizeCInterop and
-// commonizeNativeDistribution of every module, and through them the cinterop of ALL Apple targets (run 47971926143:
-// 17 minutes of a 49-minute iOS-simulator link). KSP reads only the commonMain klibs, so those tasks are excluded by
-// name. Opt-in and never set by a release or publishing flow, whose metadata jars need these tasks.
+// -Psocket.skipNativeMetadata=true: a Kotlin/Native link-and-test invocation never needs the intermediate-source-set metadata of the project
+// graph, so those tasks are excluded by name. What used to ask for them, `:http3:kspCommonMainKotlinMetadata` (it resolved every
+// dependency's metadata variant: 17 minutes of a 49-minute iOS-simulator link, run 47971926143), reads the common klibs of the buffer library
+// alone since 2026-12-29; the switch stays for whatever would ask next. Opt-in and never set by a release or publishing flow, whose metadata
+// jars need these tasks.
 if (providers.gradleProperty("socket.skipNativeMetadata").orNull == "true") {
     val skipped =
         listOf(

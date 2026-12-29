@@ -164,7 +164,7 @@ internal class PendingRuns(
 
     /** Under lock: [run] takes no more bytes and is written next. */
     private fun seal(run: PlatformBuffer) {
-        emptyTails.addAndFetch((run.capacity - run.position()).toLong())
+        emptyTails.addAndFetch((run.capacity - run.position()).toLong()).let { }
         run.resetForRead()
         sealed.add(run)
     }
@@ -188,7 +188,7 @@ internal class PendingRuns(
         context: CoroutineContext,
     ): Any {
         stuck.load()?.let { return it }
-        if (closed.load()) return LinkFailures.weClosed
+        if (closed.load()) return failures.afterOurClose()
         if (heldBytes() >= budget.highBytes) return NotNow
         val dispatcher = if (armed.load()) null else dispatcherOf(context) ?: return NotNow
         if (codec.wireSize(value, EncodeContext.Empty).shouldEncodeOffThread()) return NotNow
@@ -258,7 +258,7 @@ internal class PendingRuns(
         deadline: Deadline,
         context: CoroutineContext,
     ): Any {
-        if (closed.load()) return LinkFailures.weClosed
+        if (closed.load()) return failures.afterOurClose()
         awaitRoom(deadline)?.let { return it }
         val dispatcher = dispatcherOf(context)
         val offThread = codec.wireSize(value, EncodeContext.Empty).shouldEncodeOffThread()
@@ -323,7 +323,7 @@ internal class PendingRuns(
                 drained(deadline)?.let { return it }
             }
             val size = encoded.size.inWholeBytes
-            owed.addAndFetch(size)
+            owed.addAndFetch(size).let { }
             encoded.handOff()
             val links = ArrayList<ReadBuffer>(encoded.linkCount())
             encoded.forEachLink { links.add(it) }
@@ -559,7 +559,7 @@ internal class PendingRuns(
             if (released && failed != null) dropQueued()
             if (batch === writing) {
                 writing.clear()
-                emptyTails.addAndFetch(-writingTails)
+                emptyTails.addAndFetch(-writingTails).let { }
             }
             inFlight = false
             more = sealed.isNotEmpty() || (open != null && open!!.position() > 0)
@@ -624,7 +624,7 @@ internal class PendingRuns(
         }
         // What was dropped is owed no more: a writer or a finish waiting for it goes on, and is answered by the link's own end.
         if (dropped > 0) {
-            owed.addAndFetch(-dropped)
+            owed.addAndFetch(-dropped).let { }
             wake(roomWaiters)
             wake(drainWaiters)
         }
@@ -635,7 +635,7 @@ internal class PendingRuns(
         var bytes = 0L
         for (i in 0 until sealed.size) {
             bytes += sealed[i].remaining()
-            emptyTails.addAndFetch(-(sealed[i].capacity - sealed[i].remaining()).toLong())
+            emptyTails.addAndFetch(-(sealed[i].capacity - sealed[i].remaining()).toLong()).let { }
             sealed[i].freeIfNeeded()
         }
         sealed.clear()

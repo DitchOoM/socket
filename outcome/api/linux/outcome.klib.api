@@ -54,6 +54,18 @@ abstract interface com.ditchoom.outcome/WireCode : com.ditchoom.outcome/EndCode 
         abstract fun <get-wire>(): kotlin/Long // com.ditchoom.outcome/WireCode.wire.<get-wire>|<get-wire>(){}[0]
     open val kind // com.ditchoom.outcome/WireCode.kind|{}kind[0]
         open fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.outcome/WireCode.kind.<get-kind>|<get-kind>(){}[0]
+    open val written // com.ditchoom.outcome/WireCode.written|{}written[0]
+        open fun <get-written>(): com.ditchoom.outcome/CodeBase // com.ditchoom.outcome/WireCode.written.<get-written>|<get-written>(){}[0]
+}
+
+sealed interface com.ditchoom.outcome/CodeBase { // com.ditchoom.outcome/CodeBase|null[0]
+    final object Decimal : com.ditchoom.outcome/CodeBase { // com.ditchoom.outcome/CodeBase.Decimal|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.outcome/CodeBase.Decimal.toString|toString(){}[0]
+    }
+
+    final object Hex : com.ditchoom.outcome/CodeBase { // com.ditchoom.outcome/CodeBase.Hex|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.outcome/CodeBase.Hex.toString|toString(){}[0]
+    }
 }
 
 sealed interface com.ditchoom.outcome/Delivery { // com.ditchoom.outcome/Delivery|null[0]

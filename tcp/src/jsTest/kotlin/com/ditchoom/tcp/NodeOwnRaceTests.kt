@@ -14,6 +14,7 @@ import com.ditchoom.transport.ConnectPhase
 import com.ditchoom.transport.ConnectSummary
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
@@ -145,6 +146,7 @@ class NodeOwnRaceTests {
                 val connection =
                     NodeTcpConnection(
                         TcpConfig.client(config, tls = TlsConfig.Default),
+                        NetworkBinding.DefaultRoute,
                         trust,
                     )
                 try {

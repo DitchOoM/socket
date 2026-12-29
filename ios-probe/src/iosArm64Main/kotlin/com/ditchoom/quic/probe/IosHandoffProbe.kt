@@ -2,7 +2,9 @@
 
 package com.ditchoom.quic.probe
 
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.Dial
+import com.ditchoom.address.InterfaceKind
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -29,6 +31,7 @@ import com.ditchoom.io.testkit.echo.RunLiveness
 import com.ditchoom.io.testkit.echo.SessionEnd
 import com.ditchoom.io.testkit.echo.StreamReply
 import com.ditchoom.io.testkit.echo.ago
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
 import com.ditchoom.outcome.Failure
@@ -38,7 +41,6 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.KeepAlivePolicy
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnection
@@ -88,8 +90,20 @@ import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
+import kotlin.concurrent.AtomicArray
+import kotlin.concurrent.AtomicInt
+import kotlin.concurrent.AtomicLong
+import kotlin.concurrent.AtomicReference
+import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
@@ -130,17 +144,6 @@ import platform.darwin.task_info
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fputs
-import kotlin.concurrent.AtomicArray
-import kotlin.concurrent.AtomicInt
-import kotlin.concurrent.AtomicLong
-import kotlin.concurrent.AtomicReference
-import kotlin.concurrent.Volatile
-import kotlin.coroutines.cancellation.CancellationException
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * The iOS half of the real-handoff rig — the Apple counterpart of `DeviceHandoffProbe`.
@@ -605,7 +608,7 @@ object IosHandoffProbe {
                             }, QlogDeclaration.NotBudgeted),
                     ))
 // Keepalive keeps an idle connection honest.
-.withIdleTimeout((IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout).withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy).withMigration(lane.radio.migration)
+.withIdleTimeout((IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout).withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy)
         val reconnect = ReconnectBackoff(signals, ::now)
         while (NSDate().timeIntervalSince1970 < deadline) {
             val attempt = probe.watch.nextAttempt()
@@ -627,7 +630,7 @@ object IosHandoffProbe {
                             Dial(target.host, target.port),
                             Alpn("test"),
                             options,
-                            TransportConfig.Default.withConnectTimeout(IDLE_TIMEOUT),
+                            TransportConfig.Default.withConnectTimeout(IDLE_TIMEOUT).withNetworks(lane.radio.networks),
                         ) {
                             val connection = this
                             emit(
@@ -1355,11 +1358,15 @@ private fun rotatePreviousRun(
 }
 
 /** A lane's radio as the connection's policy: the default lane migrates with the OS, a pinned lane never leaves its radio. */
-private val LaneRadio.migration: MigrationPolicy
+private val LaneRadio.networks: AllowedNetworks
     get() =
         when (this) {
-            LaneRadio.Default -> MigrationPolicy.Automatic
-            is LaneRadio.Pinned -> MigrationPolicy.Pinned(radio)
+            LaneRadio.Default -> AllowedNetworks.All
+            is LaneRadio.Pinned ->
+                when (radio) {
+                    NetworkKind.Wifi -> AllowedNetworks.only(InterfaceKind.Wifi)
+                    NetworkKind.Cellular -> AllowedNetworks.only(InterfaceKind.Cellular)
+                }
         }
 
 /** The screen's name for a [NetworkLabel] kind. */

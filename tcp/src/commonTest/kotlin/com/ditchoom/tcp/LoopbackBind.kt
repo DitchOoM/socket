@@ -8,9 +8,12 @@ import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.testshared.onAPortNoSystemHandsOut
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.flow.Flow
+import kotlin.test.fail
 
 /**
  * The address a test's clients dial, and so the address its server binds.
@@ -38,6 +41,18 @@ internal suspend fun TcpListener.Companion.bindLoopback(
     options: TcpOptions = TcpOptions.Default,
     reach: Reach = Reach.Os,
 ): Outcome<TcpListener> = bind(loopbackAt(port), config, backlogOf(backlog), tls, options, reach)
+
+/**
+ * A listener on [LOOPBACK_V4] at a port no system hands out ([onAPortNoSystemHandsOut]), for a test that gives the port up and uses its number
+ * again: the system's own pick, given up, is the next outgoing connection's. A port another process holds is passed over, any other refusal
+ * ends the test.
+ */
+internal suspend fun TcpListener.Companion.bindLoopbackWhereNoSystemHandsOut(): TcpListener =
+    onAPortNoSystemHandsOut { port ->
+        bindLoopback(
+            port,
+        ).fold({ it }, { failure -> if (failure is TransportFailure.Listen.AddressInUse) null else fail("not bound: $failure") })
+    }
 
 /** [bindLoopback] over a [TcpConfig]. */
 internal suspend fun TcpListener.Companion.bindLoopback(

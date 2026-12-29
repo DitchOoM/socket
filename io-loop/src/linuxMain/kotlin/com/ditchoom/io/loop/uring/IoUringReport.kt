@@ -57,6 +57,6 @@ internal fun IoUringEngine.holdingReport(): String {
         return runBlocking { withTimeoutOrNull(HOLDING_WAIT) { answer.await() } }
             ?: "  holds: the loop did not answer within $HOLDING_WAIT (its thread is not turning)"
     } finally {
-        holdingRequest.compareAndSet(ask, HoldingRequest.None)
+        holdingRequest.compareAndSet(ask, HoldingRequest.None).let { }
     }
 }

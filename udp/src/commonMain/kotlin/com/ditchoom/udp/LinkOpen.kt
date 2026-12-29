@@ -42,12 +42,14 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.mayBind
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
@@ -294,6 +296,7 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
 ): Outcome<DatagramLinkHandle> {
     // Before anything is opened: no socket, no memory.
     refusal()?.let { return Outcome.failed(it) }
+    config.mayBind(at).fold({ }, { return Outcome.failed(it) })
     if (engine == null) return Outcome.failed(NoDatagramEngine())
     val linkName = LinkNames.next("udp")
     val peering =
@@ -308,7 +311,7 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
         }
     val spec =
         LinkSpec
-            .of(bind)
+            .of(bind, NetworkBinding.DefaultRoute)
             .withPeering(peering)
             .withWatch(config.watch)
             .withAt(linkName)

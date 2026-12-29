@@ -13,7 +13,7 @@ internal class Untraced {
     private val untold = AtomicInt(0)
 
     fun add() {
-        untold.addAndFetch(1)
+        untold.addAndFetch(1).let { }
     }
 
     /** Tells [sink], whose own connection has recorded for [at], how many there were since the last trace was told, if any. */

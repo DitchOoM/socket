@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.QUICHE_ERR_OUT_OF_IDENTIFIERS
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.LeftEnd
+import com.ditchoom.quic.quiche.core.udp.LeftSocket
 import com.ditchoom.quic.quiche.core.udp.MoveRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -39,6 +40,11 @@ internal sealed interface PathEvent {
 
     /** The path was read silent, or its answer late, and [wanted] is where another socket could go. */
     class NotAnswering(
+        val wanted: MoveWanted,
+    ) : PathEvent
+
+    /** A path where [wanted] says is to be open before it is needed, where both ends hold several. */
+    class Ahead(
         val wanted: MoveWanted,
     ) : PathEvent
 
@@ -81,6 +87,12 @@ internal sealed interface PathEvent {
     /** The handshake completed. */
     data object Established : PathEvent
 
+    /**
+     * The connection was not served for a while when something of it was due: its process was stopped, or its loop held back. Nobody asked and
+     * nobody listened meanwhile, so that time says nothing of a path.
+     */
+    data object Unattended : PathEvent
+
     /** quiche's own timer ran. */
     data object TimerRan : PathEvent
 
@@ -113,9 +125,10 @@ internal sealed interface PathCommand {
     /** Of quiche. A path is named by the local end it leaves from. */
     sealed interface OfQuiche : OfHands
 
-    /** The path from [end] is asked one question (PATH_CHALLENGE); a path not known yet is made. Answered Done or [PathAnswer.Refused]. */
+    /** The path from [end], asked for as [need] says, is asked one question (PATH_CHALLENGE); a path not known yet is made. Answered Done or [PathAnswer.Refused]. */
     class Ask(
         val end: PathEnd,
+        val need: Need,
     ) : OfQuiche
 
     /** The path from [end] carries the connection from now on. Answered Done or [PathAnswer.Refused]. */
@@ -135,6 +148,14 @@ internal sealed interface PathCommand {
 
     /** The path from [end] is left: only what still arrives there is read. */
     class Leave(
+        val end: PathEnd,
+    ) : OfQuiche
+
+    /** Both ends agreed on several paths: from now on each is opened, taken and abandoned by its id. Refused where the connection's memory has no address. */
+    data object HoldSeveral : OfQuiche
+
+    /** The path from [end] stays open beside the one that carries, and the peer is told to use it only without another (RFC 10069 section 3.3). */
+    class Keep(
         val end: PathEnd,
     ) : OfQuiche
 
@@ -204,11 +225,17 @@ internal sealed interface SocketAsk : PathCommand.OfHands {
     ) : SocketAsk
 
     /**
-     * The socket [ticket] names carries from now on, and the old one is read, never written, until an event ends
-     * it: what the peer had in flight to it still arrives, however long the peer takes to follow the move. A stock quiche
+     * The socket [ticket] names carries from now on, and the old one is as [left] says: read, never written, until an event ends
+     * it, or open with its path. What the peer had in flight to it still arrives, however long the peer takes to follow the move. A stock quiche
      * peer never resends what it sent toward an address that disappeared, so no clock may close it.
      */
     class Promote(
+        val ticket: SocketTicket,
+        val left: LeftSocket = LeftSocket.ReadOnly,
+    ) : SocketAsk
+
+    /** The socket [ticket] names, opened for a move, stays open beside the carrying one without one. */
+    class KeepBeside(
         val ticket: SocketTicket,
     ) : SocketAsk
 
@@ -248,6 +275,15 @@ internal interface PathFacts {
     /** The connection ids of the peer's that no path uses. */
     fun spareIds(): Long
 
+    /** How many paths can be opened beside the one that carries, asked only where several are held. */
+    fun openable(): Long = 0L
+
+    /** Whether both ends hold several paths. The other answers here are the same either way. */
+    fun agreed(): Agreed = Agreed.OnePath
+
+    /** How the path from [end] stands, asked only where several are held. */
+    fun standing(end: PathEnd): EndStanding = EndStanding.Gone
+
     /** Whether the peer allows a move. */
     fun permission(): PeerMigrationPermission
 
@@ -273,6 +309,9 @@ internal interface PathFacts {
     fun activeRttNanos(): Long
 
     fun peerTerms(): PeerTerms
+
+    /** Monotonic: the bytes of our packets the peer acknowledged, on all paths together. */
+    fun ackedBytes(): Long
 }
 
 /** The connection a client's paths belong to: where it stands, what was handed over so far, and what it does for its paths. */
@@ -281,6 +320,9 @@ internal interface PathHome {
 
     /** Monotonic: hand-offs of the application's data that the peer must acknowledge. */
     val dataHanded: Long
+
+    /** Writes that wait for room. */
+    val writesWaiting: Int
 
     /** Monotonic: the keep-alive's pings. */
     val pings: Long

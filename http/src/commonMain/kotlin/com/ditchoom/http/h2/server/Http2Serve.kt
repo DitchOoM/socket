@@ -5,6 +5,7 @@
     com.ditchoom.transport.InternalSocketApi::class,
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
 )
+@file:MustUseReturnValues
 
 package com.ditchoom.http.h2.server
 
@@ -16,6 +17,7 @@ import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.client.Http2Alpn
+import com.ditchoom.http.client.OwnerPlace
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.RequestKind
@@ -57,7 +59,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 
 /**
@@ -208,22 +209,13 @@ internal class ServedServer(
 
     private val sockets = ConnectionScope(CoroutineScope(SupervisorJob()), config, onThrow)
     private val serving = CoroutineScope(SupervisorJob() + ownWork)
-    private val held = AtomicReference<Placement>(Placement.Nowhere)
-
-    private sealed interface Placement {
-        object Nowhere : Placement
-
-        class Held(
-            val owner: ConnectionScope,
-            val place: Placed,
-        ) : Placement
-    }
+    private val standing = OwnerPlace()
 
     fun placed(
         owner: ConnectionScope,
         place: Placed,
     ) {
-        held.store(Placement.Held(owner, place))
+        standing.heldBy(owner, place)
     }
 
     fun start() {
@@ -272,9 +264,7 @@ internal class ServedServer(
 
     private fun finished(): OwnedEnd {
         serving.cancel()
-        val was = held.exchange(Placement.Nowhere)
-        if (was is Placement.Held) was.owner.leave(was.place)
-        return OwnedEnd.Clean
+        return standing.over { OwnedEnd.Clean }
     }
 
     override fun toString(): String = "Http2Server($at, port=$port)"

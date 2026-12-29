@@ -277,13 +277,6 @@ kotlin {
         optIn.add("com.ditchoom.sansio.EngineApi")
     }
 
-    // In what we publish an answer nobody reads is an error: a write that failed there would be lost without a word.
-    targets.configureEach {
-        compilations.matching { !it.name.contains("test", ignoreCase = true) }.configureEach {
-            compileTaskProvider.configure { compilerOptions.freeCompilerArgs.add("-Xwarning-level=RETURN_VALUE_NOT_USED:error") }
-        }
-    }
-
     androidTarget {
         publishLibraryVariants("release")
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
@@ -532,6 +525,8 @@ kotlin {
         jvmTest.get().resources.srcDir("src/commonJvmTest/resources")
         jvmTest.dependencies {
             implementation(libs.kotlinx.coroutines.debug)
+            // The loop over a scripted system (ScriptedSystem): what an operation costs it and whom it lets wait, in exact numbers.
+            implementation(project(":io-loop-testkit"))
             implementation(libs.lincheck)
             // Android's SSLEngine (Conscrypt, BoringSSL) on the JVM: the TLS read path is checked against both engines.
             implementation(libs.conscrypt.openjdk.uber)
@@ -800,6 +795,21 @@ afterEvaluate {
         testClassesDirs = jvmTestTask.testClassesDirs
         classpath = jvmTestTask.classpath
         filter { includeTestsMatching("*Lincheck*") }
+        // -PlincheckPart=1/2: one part of the model checks, for a CI job of its own. The checks' classes are dealt out in the order of their
+        // names, so every class is in exactly one part, and a new one too.
+        providers.gradleProperty("lincheckPart").orNull?.let { asked ->
+            val part = asked.substringBefore('/').toInt()
+            val parts = asked.substringAfter('/').toInt()
+            require(part in 1..parts) { "lincheckPart=$asked: a part from 1 to $parts" }
+            val dirs = testClassesDirs
+
+            fun outer(file: String) = file.substringBefore('$').removeSuffix(".class")
+            val names by lazy {
+                val files = dirs.asFileTree.files
+                files.mapTo(sortedSetOf()) { outer(it.name) }.filter { "Lincheck" in it }
+            }
+            include { it.isDirectory || names.indexOf(outer(it.name)).let { at -> at >= 0 && at % parts == part - 1 } }
+        }
     }
     tasks.named<Test>("jvmTest") {
         filter {

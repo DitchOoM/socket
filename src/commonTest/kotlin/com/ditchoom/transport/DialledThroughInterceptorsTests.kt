@@ -86,7 +86,7 @@ class DialledThroughInterceptorsTests {
     @Test
     fun aCallerCancelledInAnInterceptorAfterTheDialLeavesNothingOpen() =
         runTest {
-            val dialling =
+            val dialing =
                 async {
                     dialled(
                         Around { attempt ->
@@ -97,7 +97,7 @@ class DialledThroughInterceptorsTests {
                 }
             runCurrent()
             assertEquals(0, opened.single().closes)
-            dialling.cancel()
+            dialing.cancel()
             runCurrent()
             assertEquals(1, opened.single().closes)
         }

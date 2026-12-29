@@ -89,7 +89,7 @@ internal class Losses {
 
     /** [lost] of them are told by who calls this, who is the only one to. */
     fun take(lost: Long) {
-        untold.addAndFetch(-lost)
+        untold.addAndFetch(-lost).let { }
     }
 
     /** Calls [sink] with [event], after the word of what is missing before it. An event thrown back is lost. */
@@ -115,7 +115,7 @@ internal class Losses {
                 message = "${lost + unheard} trace event(s) dropped: the sink fell behind, or threw",
             )
         unheard = if (took(sink, word)) 0L else unheard + lost
-        untold.addAndFetch(-lost)
+        untold.addAndFetch(-lost).let { }
     }
 
     /** A throw out of a sink, a cancellation too, is the sink's own: nothing here suspends. */

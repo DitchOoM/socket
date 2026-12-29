@@ -54,12 +54,16 @@ class PathQuestionPaceTests {
             Allowed(tenSeconds = 7, minute = 8, tenMinutes = 8)
         }
 
-    /** The uplink takes a minute and the downlink does not: what is asked before the first answer waits in the same queue. */
+    /**
+     * The uplink takes a minute and the downlink does not: what is asked before the first answer waits in the same queue. Nothing of the
+     * client's is acknowledged, so the path is silent after 9 s though the server is heard, and asked from then on; the first
+     * acknowledgement, after a minute, takes it back, and nothing more is asked. The number is exact: 22 before the rule, silent after 15.5 s.
+     */
     @Test
     fun anUplinkThatHardlyMovesIsNotFilledWithQuestions() =
         silent { run ->
             run.pair.link.oneWay(End.Server, 60.seconds)
-            Allowed(tenSeconds = 0, minute = 22, tenMinutes = 22)
+            Allowed(tenSeconds = 3, minute = 28, tenMinutes = 28, Counted.Exactly)
         }
 
     /** The round trip of the old path has grown to seconds, so one validation lasts long: its questions grow rare within it. */
@@ -188,7 +192,11 @@ class PathQuestionPaceTests {
         val tenSeconds: Int,
         val minute: Int,
         val tenMinutes: Int,
+        val counted: Counted = Counted.AtMost,
     )
+
+    /** Whether fewer questions than those are as good. */
+    private enum class Counted { AtMost, Exactly }
 
     private val options = STANDBY_OPTIONS.withIdleTimeout((IdleTimeout.After.of(2.hours) as IdleTimeout.After.Made.Ok).timeout)
 
@@ -223,6 +231,8 @@ class PathQuestionPaceTests {
                 assertTrue(asked.count { it <= at } <= initialsWithin(since) + 1, "${at / 1_000_000} ms: $said")
             }
         }
+        val numbers = listOf(allowed.tenSeconds, allowed.minute, allowed.tenMinutes)
+        if (allowed.counted == Counted.Exactly) assertEquals(numbers, counts, said)
         assertTrue(counts[0] <= allowed.tenSeconds, said)
         assertTrue(counts[1] <= allowed.minute, said)
         assertTrue(counts[2] <= allowed.tenMinutes, said)

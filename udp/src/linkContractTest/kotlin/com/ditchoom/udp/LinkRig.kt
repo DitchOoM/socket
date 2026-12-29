@@ -7,6 +7,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramInbox
@@ -24,8 +25,14 @@ import com.ditchoom.io.datagram.receive
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.testshared.PORTS_NO_SYSTEM_HANDS_OUT
+import com.ditchoom.testshared.onAPortNoSystemHandsOut
+import com.ditchoom.transport.BesideDefault
+import com.ditchoom.transport.DefaultIs
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.beside
 import kotlin.test.assertEquals
 import kotlin.test.fail
 
@@ -44,6 +51,13 @@ internal fun bindOf(local: PeerKey): LinkBind =
         else -> LinkBind.Wildcard.of(WildcardStack.V6).withPort(local.port)
     }
 
+/** What puts a socket on the network [pin] names: an engine is asked whether it can, whatever a protocol may. */
+internal fun onNetwork(pin: NetworkPin): NetworkBinding =
+    when (val beside = AroundVpn.Allowed.beside(DefaultIs.NoVpn)) {
+        is BesideDefault.May -> beside.on(pin)
+        is BesideDefault.No -> throw AssertionError("not put on $pin: ${beside.why}")
+    }
+
 internal fun specOf(
     local: PeerKey,
     peering: Peering = Peering.AnyPeer,
@@ -54,9 +68,8 @@ internal fun specOf(
     watch: Watch = Watch.Off,
     at: Where.Link = Where.Link("udp"),
 ) = LinkSpec
-    .of(bindOf(local))
+    .of(bindOf(local), binding)
     .withPeering(peering)
-    .withBinding(binding)
     .withBuffers(buffers)
     .withBatching(batching)
     .withFragmentation(fragmentation)
@@ -89,7 +102,7 @@ internal fun openOn(
     }
 
 /**
- * A loopback link on a port that a test may bind again after it closed the link. No system hands out a port of [PORTS_NO_SYSTEM_HANDS_OUT] by itself
+ * A loopback link on a port that a test may bind again after it closed the link. No system hands out a port of [PORTS_NO_SYSTEM_HANDS_OUT] (test-shared/ports) by itself
  * (Linux starts at 32,768, macOS and Windows at 49,152), so no other process is given it in between; one that is held is passed over.
  */
 internal fun openToBindAgain(
@@ -120,19 +133,6 @@ internal fun DatagramEngine.openUnlessHeld(
                 fail("the engine refused port $port for ${spec.bind}: ${opened.refusal}")
             }
     }
-
-/**
- * What [bind] made of a port of [PORTS_NO_SYSTEM_HANDS_OUT], for a test that needs one port more than once, held each time from the bind on. A
- * port that another process holds, in either family, is passed over: [bind] closes what it opened there and answers null, and it answers null
- * for nothing else (a refusal for another reason fails the test: see [openUnlessHeld]).
- */
-internal inline fun <R : Any> onAPortNoSystemHandsOut(bind: (port: Int) -> R?): R {
-    repeat(TRIES) { bind(PORTS_NO_SYSTEM_HANDS_OUT.random())?.let { return it } }
-    fail("every one of $TRIES ports of $PORTS_NO_SYSTEM_HANDS_OUT answered 'held by another' ([bind] returned null each time)")
-}
-
-private val PORTS_NO_SYSTEM_HANDS_OUT = 12_000..32_000
-private const val TRIES = 100
 
 /**
  * How a test waits for a link's socket to have something to read: the loop's own wait, as the platform has it (a selector over

@@ -56,8 +56,19 @@ internal class ApiQuicConfigCalls(
         sendQueueLen: Long,
     ) = api.configEnableDgram(cfg, true, recvQueueLen, sendQueueLen)
 
+    override fun offerMultipath(largest: MultipathId) {
+        val answer = api.configOfferMultipath(cfg, largest)
+        if (answer != 0) throw MultipathOfferRefused(largest, answer)
+    }
+
     override fun logKeys() = api.configLogKeys(cfg)
 }
+
+/** Quiche holds fewer paths than up to [largest], or has none to offer: [quicheError]. [PATHS_OFFERED] is a number it takes. */
+internal class MultipathOfferRefused(
+    val largest: MultipathId,
+    val quicheError: Int,
+) : IllegalStateException("quiche refused to offer path ids up to ${largest.value} (error $quicheError)")
 
 /**
  * Loads the trust anchors the peer is verified against into [config]: the caller's pinned CAs, else, for a client, the

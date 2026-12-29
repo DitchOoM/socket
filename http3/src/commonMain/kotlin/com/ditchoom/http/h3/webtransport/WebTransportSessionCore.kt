@@ -173,7 +173,7 @@ internal class WebTransportSessionCore(
     private fun drainOpen() {
         when (firstDrain.load()) {
             DrainAsk.NotYet -> Unit
-            DrainAsk.Asked -> state.compareAndSet(SessionState.Open, SessionState.Draining)
+            DrainAsk.Asked -> state.compareAndSet(SessionState.Open, SessionState.Draining).let { }
         }
     }
 
@@ -182,7 +182,7 @@ internal class WebTransportSessionCore(
      * never read: [connect] is finished, if not already, and stopped with `H3_NO_ERROR`, which discards them.
      */
     suspend fun notEstablished(connect: H3Stream) {
-        state.compareAndSet(SessionState.Pending, SessionState.NotEstablished)
+        state.compareAndSet(SessionState.Pending, SessionState.NotEstablished).let { }
         table.remove(this, SessionLeft.NeverEstablished)
         refused.complete(Unit)
         connect.close()

@@ -22,6 +22,7 @@ import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.webtransport.ConnectRead
+import com.ditchoom.http.h3.webtransport.ConnectStreamReader
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline

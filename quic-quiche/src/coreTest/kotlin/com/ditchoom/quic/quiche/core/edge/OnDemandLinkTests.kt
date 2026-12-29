@@ -130,6 +130,7 @@ class OnDemandLinkTests {
                 StandbyClaims(
                     standby.source,
                     HoldWatcherOn(this, clock) {},
+                    QUIC_AROUND_VPN,
                     clock,
                 ) { 1L }
             next.wants(StandbyLink.OnDemand)
@@ -281,7 +282,7 @@ class OnDemandLinkTests {
 
     @Test
     fun aNetworkTheUserForbidsIsNeverMovedOnto() {
-        for (link in listOf(StandbyLink.OnDemand, StandbyLink.OnDemandNotRoaming, StandbyLink.KeepCellularReady)) {
+        for (link in listOf(StandbyLink.OnDemand, StandbyLink.OnDemandNotRoaming, StandbyLink.KeepReady)) {
             assertEquals(0, movesUnder(link, NetworkUse.Forbidden), "$link moved onto a forbidden network")
         }
     }
@@ -335,7 +336,7 @@ class OnDemandLinkTests {
             run.pair.runUntil(within = 10.seconds) { run.standby.holds == 1 }
             assertEquals(listOf(ClaimWait.Limited), run.standby.waiting)
             run.pair.client.connection
-                .changeStandbyLink(StandbyLink.KeepCellularReady)
+                .changeStandbyLink(StandbyLink.KeepReady)
             run.pair.runFor(200.milliseconds)
             assertEquals(listOf(ClaimWait.WhileKept), run.standby.waiting)
         }
@@ -349,7 +350,7 @@ class OnDemandLinkTests {
             run.pair.defaultDark = true
             run.pair.runUntil(within = 10.seconds) { run.standby.holds == 1 }
             run.pair.client.connection
-                .changeStandbyLink(StandbyLink.KeepCellularReady)
+                .changeStandbyLink(StandbyLink.KeepReady)
             run.pair.runFor(200.milliseconds)
             assertEquals(listOf<NetworkKind.Radio>(NetworkKind.Wifi, NetworkKind.Cellular), run.standby.asked)
             run.pair.defaultDark = false

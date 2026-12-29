@@ -20,6 +20,19 @@ A photo app shows one line for whatever went wrong. This is all of it, for every
 
 ```kotlin top
 import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.UserAction
+
+// What a person must change, in your words. `UserAction` is an open set (a later release names more), so this `when` has an `else`.
+fun pleaseChange(action: UserAction): String =
+    when (action) {
+        UserAction.AllowLocalNetwork -> "Allow this app to reach devices on your network"
+        UserAction.AllowCellular -> "Allow this app to use mobile data"
+        UserAction.AllowWifi -> "Allow this app to use Wi-Fi"
+        UserAction.SignInToNetwork -> "Sign in to this network"
+        UserAction.FreeSpace -> "Free some space on this device"
+        UserAction.ChangeSystemPolicy -> "A policy of this device or network stands in the way"
+        else -> "Change a setting of this device"
+    }
 
 fun textFor(kind: FailureKind): String =
     when (kind) {
@@ -28,7 +41,7 @@ fun textFor(kind: FailureKind): String =
         is FailureKind.TooSlow -> "This takes too long"
         is FailureKind.Busy -> "Busy. Try again soon"
         is FailureKind.NotSecure -> "This network is not safe, or wants you to sign in"
-        is FailureKind.NeedsUser -> "Change a setting: ${kind.action}"
+        is FailureKind.NeedsUser -> pleaseChange(kind.action)
         is FailureKind.Declined.LoginNeeded -> "Please log in again"
         is FailureKind.Declined -> "Not available"
         is FailureKind.PeerBroken -> "The server has a problem"
@@ -45,6 +58,13 @@ There is no `else`, and none is needed later: the eleven are closed for good. Wh
 
 - `kind == FailureKind.NoConnection` does not compile.
 - If you list finer cases, name the kind they are under too, after them: `is LoginNeeded`, then `is Declined`.
+
+**The order counts.** `is Declined.LoginNeeded` must stand before `is Declined`. The other way round it compiles without a warning, and nobody is
+ever asked to log in.
+
+**An `End` has a kind too, and it can surprise.** `readEach` answers how the link ended. A server that finished in order is `End.PeerFinished`,
+and its kind is `NoConnection`: an app that shows only the kind says "Cannot reach the server" after a perfect download. Ask for `End.PeerFinished`
+before you ask for the kind.
 
 Who makes a failure takes the value in small letters: `FailureKind.noConnection`, `FailureKind.busy(wait)`. Use it to give a kind, never to
 compare with one.
@@ -240,8 +260,9 @@ sealed TransportFailure                        — one tree, coarse to fine; thr
 ├── sealed Connect     — no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting,
 │                        LinkLost (the OS destroyed the socket while connecting: LossKind), AccessDenied (a setting or a policy of this host: NetworkAccess), OutOfMemory, DescriptorsExhausted,
 │                        OsTimedOut (the system's TCP gave up connecting), NoLocalPort (no local port to connect from),
-│                        NotAllowed (the config's DialCheck refused every address: DialRefusal), Unclassified
-├── sealed Listen      — AddressInUse(port), AddressNotLocal, PermissionDenied(port): a bind or listen that failed
+│                        NotAllowed (the config's DialCheck refused every address: DialRefusal),
+│                        NoAllowedNetwork (the config's choice of networks left none: NetworkRefusal), Unclassified
+├── sealed Listen      — AddressInUse(port), AddressNotLocal, PermissionDenied(port), ChoosesNoNetwork: a bind or listen that failed
 ├── sealed UnknownHost — NoAddress, ResolveFailed
 ├── sealed Timeout     — Connect, CheckingAddress (the config's DialCheck did not answer in time), Handshake, Read, Write, StreamOpen
 ├── sealed Resource    — OutOfMemory, DescriptorsExhausted outside a dial
@@ -257,7 +278,7 @@ when (val failure = exception.failure) {
 }
 ```
 
-`exception.failureFacts()` answers `FactsOf.Ours(failure)` for any module's exception (`TransportException`, `TcpException`) and
+`exception.failureFacts()` answers `FactsOf.Ours(failure)` for any module's exception (`TransportException`, and the one of each other module that throws) and
 `FactsOf.NotOurs` for anything else, a `CancellationException` included.
 
 ## Connect failures are values
@@ -290,6 +311,7 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 | `Unreachable(TransportFailure.Timeout.Connect)` | no answer within `TransportConfig.connectTimeout` |
 | `Unreachable(TransportFailure.UnknownHost.ResolveFailed)` with `ResolveFailure.TimedOut` | the resolver gave no address within `TransportConfig.connectTimeout`: TCP, QUIC and `connectUdp` |
 | `Unreachable(TransportFailure.Connect.NotAllowed)` | the config's [dial check](../guides/connecting-to-untrusted-addresses) allowed no address of the target |
+| `Unreachable(TransportFailure.Connect.NoAllowedNetwork)` | the config's [choice of networks](../guides/choosing-the-network) left none to dial over; nothing was sent |
 | `Untrusted(why)` | the server's certificate chain, name or pin was not trusted. It fails the dial; a session with a reconnect plan [dials on](#a-server-that-is-not-trusted) |
 | `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered. It fails the dial; a session with a reconnect plan dials on, more and more slowly, up to every 10 minutes |
 | `NotBound(port, why)` | `TcpListener.bind`: the port could not be had |
@@ -382,7 +404,7 @@ socket.read { readString() }.fold(
 )
 ```
 
-To throw instead, convert the failure: `why.asReadException(deadline)` and `why.asWriteException(deadline)` answer the matching `SocketException`.
+To throw instead, convert the failure: `why.asReadException(deadline)` and `why.asWriteException(deadline)` answer the matching `TransportException`.
 
 ### TLS Ends That Are Not Confirmed
 
@@ -471,4 +493,7 @@ finished, a bad argument to our own call): `Unexpected` too.
 
 ## JVM Interop
 
-On JVM and Android, `SocketException` extends `java.io.IOException` (via `PlatformIOException`), so existing `catch (e: IOException)` blocks will catch socket errors — matching standard Java convention.
+On JVM and Android, the one exception that is thrown for a failure, `TransportException`, extends `java.lang.Exception`, not `java.io.IOException`.
+A `catch (e: IOException)` does **not** catch it: catch `TransportException` and read `e.failure` for the leaf, or `e.failureFacts()` for the facts of any
+module's exception. Every exception of ours carries a `Failure`, so the kind is `e.failure.kind` in all of them.
+The JDK's own `IOException` is caught inside the library and comes back as a `TransportException` or, in a result, as a `Failure`.

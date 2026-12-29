@@ -60,7 +60,7 @@ internal class PipeMemory(
 
     /** A stream's pipe was made. */
     fun streamOpened() {
-        open.fetchAndAdd(1)
+        open.fetchAndAdd(1).let { }
     }
 
     /**

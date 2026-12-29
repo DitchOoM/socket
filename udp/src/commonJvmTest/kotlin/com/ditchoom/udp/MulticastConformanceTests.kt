@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
@@ -89,7 +90,7 @@ class MulticastConformanceTests {
             ch.setLoopback(MulticastLoopback.Delivered).value()
             ch.setLoopback(MulticastLoopback.Suppressed).value()
             val nif = usableMulticastInterface()
-            if (nif != null) ch.setOutboundInterface(MulticastInterface.ByName(nif.name)).value()
+            if (nif != null) ch.setOutboundInterface(MulticastInterface.ByName(nif.name, AroundVpn.Allowed)).value()
         }
 
     @Test
@@ -98,7 +99,7 @@ class MulticastConformanceTests {
             val nif = usableMulticastInterface() ?: return@mcTest logSkip("no multicast interface")
             val ch = bindMc()
             val group = resolved(Host("239.7.7.7"), Port(9))
-            val membership = MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName(nif.name))
+            val membership = MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName(nif.name, AroundVpn.Allowed))
             ch.joinGroup(membership).value()
             ch.leaveGroup(membership).value()
         }
@@ -109,7 +110,7 @@ class MulticastConformanceTests {
             val ch = bindMc()
             val group = resolved(Host("239.7.7.8"), Port(9))
             // A missing named interface is resolved before any join syscall → the precise NoSuchInterface.
-            val missing = MulticastInterface.ByName("nonexistent-nic-xyz")
+            val missing = MulticastInterface.ByName("nonexistent-nic-xyz", AroundVpn.Allowed)
             assertIs<MulticastRefused.Interface.NotFound>(
                 ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(missing)).refusal(),
             )
@@ -122,7 +123,10 @@ class MulticastConformanceTests {
             val ch = bindMc()
             val group = resolved(Host("239.7.7.9"), Port(9))
             assertIs<MulticastRefused.Membership.NotJoined>(
-                ch.leaveGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName(nif.name))).refusal(),
+                ch
+                    .leaveGroup(
+                        MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName(nif.name, AroundVpn.Allowed)),
+                    ).refusal(),
             )
         }
 
@@ -132,7 +136,7 @@ class MulticastConformanceTests {
     fun senderDatagramReachesAJoinedReceiverOnTheSameHost() =
         mcTest {
             val nif = usableMulticastInterface() ?: return@mcTest logSkip("no multicast interface for e2e")
-            val iface = MulticastInterface.ByName(nif.name)
+            val iface = MulticastInterface.ByName(nif.name, AroundVpn.Allowed)
             // An ephemeral port taken by the bind itself, and the group uses the port the receiver was given. SO_REUSEADDR only shares a port
             // among sockets that all asked for it; a fixed port (it was 42_042) is inside Linux's ephemeral
             // range, so a socket that did not ask may already own it and refuse this bind.
@@ -171,7 +175,7 @@ class MulticastConformanceTests {
         mcTest {
             val nif =
                 usableMulticastInterface(wantV6 = true) ?: return@mcTest logSkip("no IPv6 multicast interface for e2e")
-            val iface = MulticastInterface.ByName(nif.name)
+            val iface = MulticastInterface.ByName(nif.name, AroundVpn.Allowed)
             // Ephemeral, for the reason given on the IPv4 test above.
             val receiver =
                 UdpSocket

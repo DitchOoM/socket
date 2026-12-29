@@ -21,6 +21,7 @@ quic-quiche/LinkBreaches.kt:LinkBreach defect the loop's single-reader rule or a
 quic-quiche/RecvInfoLifecycleGuard.kt:RecvInfoGuardFull defect the guard of the receive infos, of test runs
 quic-quiche/RecvInfoLifecycleGuard.kt:RecvInfoLifecycleViolation defect a receive info freed and used again
 quic-quiche/SessionResumption.kt:SessionTicketKeyRefused defect quiche refuses a key of the one length it takes
+quic-quiche/ApiQuicConfigCalls.kt:MultipathOfferRefused defect quiche refuses the one number of paths we ever offer
 quic-quiche/ServerHandshake.kt:NotACipher defect the engine that only presents a handshake is asked to encrypt or be configured
 quic/QuicVarInt.kt:QuicVarIntOutOfRange defect a number no QUIC integer can hold
 
@@ -37,6 +38,7 @@ http3/Http3Lane.kt:NoAuthority defect a pool puts a Host field on every request 
 http2/ClientSlots.kt:NoFreeSlot defect send checked for a free slot before
 http2/RecordedBlocks.kt:NoBlockOffered defect a recorded block keeps bytes outside an offer
 http1/Client.kt:KeptFromNoBytes defect a machine keeps bytes of a delivery that has none
+http/RequestBody.kt:ContentFailed caught RequestBody.kt the call ends as NoResponse with the failure that was said
 http/Sites.kt:HeldByNobody defect a connection opened for an origin nobody held
 http/Pieces.kt:PieceOfManyRuns defect an inlet keeps one run a piece
 http-core/RedirectFollower.kt:NoReplyHeld defect a redirect followed with no reply in hand
@@ -61,6 +63,7 @@ tcp/NwStateTrace.kt:NwStateTimeline carried NWTcpConnection.kt the states of the
 tcp/ReadState.kt:ConcurrentRead defect a second reader on one connection
 tcp/SocketDescriptor.kt:ConcurrentWait defect a second waiter on one side of a descriptor
 tcp/ReadState.kt:ReadOutOfTurn defect the loop reads while no reader waits
+tcp/WhoReads.kt:NobodysReadGivenBack defect the reads given back by one that did not have them
 tcp/ReadState.kt:UnreadOutOfTurn defect the loop gives back what no reader left
 tcp/LoopBuffers.kt:LoopBufferMisuse defect a loop's buffer given back twice or on another thread
 io-loop/ReadinessSeat.kt:ConcurrentWait defect a second waiter on one side of a socket

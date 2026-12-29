@@ -146,10 +146,6 @@ tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exc
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringSocketCountTests.kt|runCatching {
 testkit/src/commonTest/kotlin/com/ditchoom/testkit/app/TcpReplayTests.kt|} catch (e: Throwable) {
-testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/NetworkHarness.kt|runCatching { client.clearSchedules(SUITE_QUIC_RELAY) }
-testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/NetworkHarness.kt|runCatching { client.clearSchedules(SUITE_UDP_RELAY) }
-testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/NetworkHarness.kt|runCatching { client.clearToxics(ECHO_PROXY) }
-testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/NetworkHarness.kt|runCatching { client.clearToxics(ECHO_PROXY) }
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/ToxiproxyClient.kt|} catch (_: Throwable) {
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/ToxiproxyClient.kt|} catch (_: Throwable) {
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/UdpToxiClient.kt|} catch (_: Throwable) {

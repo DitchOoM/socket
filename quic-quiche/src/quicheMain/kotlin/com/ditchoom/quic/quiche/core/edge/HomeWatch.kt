@@ -10,6 +10,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.asLinkAddress
 import com.ditchoom.network.ownerOf
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicOptions
@@ -19,9 +20,10 @@ import com.ditchoom.quic.quiche.core.loop.SocketOwnership
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.sameNetwork
 import com.ditchoom.quic.quiche.hostLiteral
+import com.ditchoom.transport.network.RouteChoice
+import com.ditchoom.transport.network.RouteLeads
 
 /** What the network feed does about one reading of the monitor and the route. */
 internal enum class HomeStep {
@@ -69,7 +71,7 @@ internal enum class OnMove {
 internal fun onMoveOf(policy: MigrationPolicy): OnMove =
     when (policy) {
         is MigrationPolicy.Automatic -> OnMove.Migrate
-        is MigrationPolicy.Forbidden, is MigrationPolicy.Manual, is MigrationPolicy.Pinned -> OnMove.Stay
+        is MigrationPolicy.Forbidden, is MigrationPolicy.Manual -> OnMove.Stay
     }
 
 /** What the loss of its socket is to a client: only one that moves on its own, on a socket of the library's, is given another. */
@@ -109,22 +111,21 @@ internal fun probeCapOf(options: QuicOptions): Span =
 /** The awaiting-peer probe's longest wait on a connection with no idle timeout: 60 s. */
 internal const val PROBE_CAP_UNBOUNDED_IDLE = 60_000_000_000L
 
+/** What a reading says of where the route to the peer leads. */
+internal sealed interface Found {
+    data object Nothing : Found
+
+    @Value
+    class At(
+        val where: RouteLeads,
+    ) : Found
+}
+
+/** Where the route leads, by its address alone. */
+private enum class Leads { Here, Elsewhere, Nowhere }
+
 /** What the connection was last told. */
 private enum class Told { Usable, Gone, Moved }
-
-/** What the last judgement asked of the connection, made while the socket [ticket] names carried. */
-internal class Asked(
-    val ticket: SocketTicket,
-    val where: AskedWhere,
-)
-
-internal enum class AskedWhere {
-    /** Nothing: that socket is where the route leaves from. */
-    Nowhere,
-
-    /** A socket elsewhere, which the connection may be moving to, or waiting to. */
-    Elsewhere,
-}
 
 /**
  * How a client's network feed judges each reading of the monitor and the route, against where the loop says the socket
@@ -140,17 +141,13 @@ internal enum class AskedWhere {
  * that finds it so: the connection lets a move already under way toward it serve it. A path gone silent is
  * [HomeStep.Rebind] ([silent]), however the monitor stands.
  *
- * What was [asked] last says whether a move is still wanted: a route back on the socket that carries takes it back
- * ([FeedTarget.stays]), and a socket that starts to carry after the route came back is judged itself ([landed]).
+ * Whether a move elsewhere is still wanted is [RouteChoice]'s to know: it hears of each reading where the route leads ([found]).
  */
 @CallerSide
 internal class HomeWatch(
     private val onMove: OnMove,
 ) {
     private var told = Told.Usable
-
-    var asked = Asked(SocketTicket.FIRST, AskedWhere.Nowhere)
-        private set
 
     fun offline(): HomeStep = tell(Told.Gone)
 
@@ -160,26 +157,54 @@ internal class HomeWatch(
         source: RouteSource,
         carried: Carried,
         links: LinkAddresses,
-    ): HomeStep {
+    ): HomeStep =
+        when (leads(id, source, carried)) {
+            Leads.Here -> bound(id, carried, links, source)
+            Leads.Elsewhere -> moved()
+            Leads.Nowhere -> tell(Told.Gone)
+        }
+
+    /** Where the route to the peer leads, seen from [carried], as [up] judged it to be [step]; nothing is known without a route, or for a connection that stays. */
+    fun found(
+        step: HomeStep,
+        id: NetworkId,
+        source: RouteSource,
+        carried: Carried,
+    ): Found =
+        when (leads(id, source, carried)) {
+            Leads.Here -> Found.At(if (step == HomeStep.Rehome) RouteLeads.Elsewhere else RouteLeads.Here)
+            Leads.Elsewhere ->
+                when (onMove) {
+                    OnMove.Migrate -> Found.At(RouteLeads.Elsewhere)
+                    OnMove.Stay -> Found.Nothing
+                }
+            Leads.Nowhere -> Found.Nothing
+        }
+
+    private fun leads(
+        id: NetworkId,
+        source: RouteSource,
+        carried: Carried,
+    ): Leads {
         // A socket pinned to the network named is on it, whatever address the route leaves from.
-        if (carried.pin is SocketPin.Network && id == carried.network) return bound(id, carried, links, source)
+        if (carried.pin is SocketPin.Network && id == carried.network) return Leads.Here
         return when (source) {
-            is RouteSource.Resolved ->
-                if (sameAddress(source.host, carried.local.hostLiteral())) bound(id, carried, links, source) else moved(carried)
-            is RouteSource.PlatformAssigned -> bound(id, carried, links, source)
-            is RouteSource.Unresolved -> tell(Told.Gone)
+            is RouteSource.Resolved -> if (sameAddress(source.host, carried.local.hostLiteral())) Leads.Here else Leads.Elsewhere
+            is RouteSource.PlatformAssigned -> Leads.Here
+            is RouteSource.Unresolved -> Leads.Nowhere
         }
     }
 
-    /** Whether [carried] is another socket than the one the last judgement was about, on the default route: [landed] judges it. */
-    fun unjudged(carried: Carried): Boolean = onMove == OnMove.Migrate && carried.pin is SocketPin.Default && carried.ticket != asked.ticket
+    /** Whether a socket that began to carry since the last reading is judged itself ([landed]). */
+    fun judgesLandings(): Boolean = onMove == OnMove.Migrate
 
     /**
-     * The socket [carried] names started to carry after the last reading was judged, which named [id]. Where nothing was asked, the route
-     * had come back to the socket before it: the new one is judged as at any reading. Where a socket elsewhere was, this is it, and it takes
-     * the network's name now if it has none: the next one named would be another's.
+     * The socket [carried] names started to carry after the last reading was judged, which named [id] and found the route leading [home].
+     * Where that was here, the route had come back to the socket before it: the new one is judged as at any reading. Where it was elsewhere,
+     * this is the socket asked for, and it takes the network's name now if it has none: the next one named would be another's.
      */
     fun landed(
+        home: RouteLeads,
         id: NetworkId,
         source: RouteSource,
         carried: Carried,
@@ -187,31 +212,35 @@ internal class HomeWatch(
     ): HomeStep {
         if (source is RouteSource.Unresolved) return HomeStep.Stay
         val was = told
-        val step = judgedLanded(id, source, carried, links)
+        val step =
+            when (home) {
+                RouteLeads.Here -> up(id, source, carried, links)
+                RouteLeads.Elsewhere -> if (isNamedNow(id, source, carried)) bound(id, carried, links, source) else HomeStep.Stay
+            }
         // Told before that the network is usable, the connection hears no news of it: news restarts the ladder of a path that is silent.
         return if (step == HomeStep.Claim && was == Told.Usable) HomeStep.Name else step
     }
 
-    private fun judgedLanded(
+    /** Where the route leads after [landed] judged [carried]: a socket that was asked for stays the one on its way, unless it was only named. */
+    fun foundLanded(
+        home: RouteLeads,
+        step: HomeStep,
         id: NetworkId,
         source: RouteSource,
         carried: Carried,
-        links: LinkAddresses,
-    ): HomeStep =
-        when (asked.where) {
-            AskedWhere.Nowhere -> up(id, source, carried, links)
-            AskedWhere.Elsewhere -> {
-                asked = Asked(carried.ticket, AskedWhere.Elsewhere)
-                val nameless = carried.network == NetworkId.Unidentified
-                val there = source !is RouteSource.Resolved || sameAddress(source.host, carried.local.hostLiteral())
-                if (nameless && there) bound(id, carried, links, source) else HomeStep.Stay
-            }
+    ): Found =
+        when {
+            source is RouteSource.Unresolved -> Found.Nothing
+            home == RouteLeads.Here || isNamedNow(id, source, carried) -> found(step, id, source, carried)
+            else -> Found.At(RouteLeads.Elsewhere)
         }
 
-    /** The way back off the standby link was asked for while [carried] carried. */
-    fun returning(carried: Carried) {
-        asked = Asked(carried.ticket, AskedWhere.Elsewhere)
-    }
+    /** Whether [carried], which has no network's name, is where the route leads: it takes the name of [id]. */
+    private fun isNamedNow(
+        id: NetworkId,
+        source: RouteSource,
+        carried: Carried,
+    ): Boolean = carried.network == NetworkId.Unidentified && leads(id, source, carried) == Leads.Here
 
     /** The connection's path went silent while the route to the peer leaves from [source]: a fresh port there. */
     fun silent(source: RouteSource): HomeStep {
@@ -222,11 +251,10 @@ internal class HomeWatch(
         }
     }
 
-    private fun moved(carried: Carried): HomeStep =
+    private fun moved(): HomeStep =
         when (onMove) {
             OnMove.Stay -> tell(Told.Moved)
             OnMove.Migrate -> {
-                asked = Asked(carried.ticket, AskedWhere.Elsewhere)
                 told = Told.Usable
                 HomeStep.Migrate
             }
@@ -238,7 +266,6 @@ internal class HomeWatch(
         links: LinkAddresses,
         source: RouteSource,
     ): HomeStep {
-        asked = Asked(carried.ticket, AskedWhere.Nowhere)
         // A pinned socket is never reopened: it stays on its network until a move takes the connection off it.
         if (id.sameNetwork(carried.network) ||
             carried.pin is SocketPin.Network ||
@@ -249,7 +276,6 @@ internal class HomeWatch(
         // The loop tells the connection it can send, reopened or not.
         told = Told.Usable
         if (carried.network == NetworkId.Unidentified) return HomeStep.Claim
-        asked = Asked(carried.ticket, AskedWhere.Elsewhere)
         return HomeStep.Rehome
     }
 

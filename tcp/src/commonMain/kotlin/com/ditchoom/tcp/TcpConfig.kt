@@ -43,6 +43,9 @@ class TcpConfig private constructor(
     fun withBufferFactory(factory: BufferFactory): TcpConfig =
         TcpConfig(transport.withBufferFactory(factory), tlsMode, serverTlsMode, options)
 
+    /** This configuration over [transport]. */
+    internal fun withTransport(transport: TransportConfig): TcpConfig = TcpConfig(transport, tlsMode, serverTlsMode, options)
+
     val bufferFactory: BufferFactory get() = transport.bufferFactory
     val readPolicy: Deadline get() = transport.readPolicy
     val writePolicy: Deadline get() = transport.writePolicy

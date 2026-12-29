@@ -538,7 +538,7 @@ internal object JniQuicheApi : QuicheApi {
         )
     }
 
-    /** [connLossEvidence]'s out-array, one per thread: refilled by every call and read back before anything else runs. */
+    /** [connLossEvidence]'s and [connAckedBytes]'s out-array, one per thread: refilled by every call and read back before anything else runs. */
     private val connStatsScratch: ThreadLocal<LongArray> =
         object : ThreadLocal<LongArray>() {
             override fun initialValue(): LongArray = LongArray(CONN_STATS_SLOTS)
@@ -548,6 +548,12 @@ internal object JniQuicheApi : QuicheApi {
         val out = connStatsScratch.get()
         nConnStats(conn.handle, out)
         return out[CONN_STATS_LOST_SLOT] + out[CONN_STATS_RETRANS_SLOT]
+    }
+
+    override fun connAckedBytes(conn: QuicheConn): Long {
+        val out = connStatsScratch.get()
+        nConnStats(conn.handle, out)
+        return out[CONN_STATS_ACKED_BYTES_SLOT]
     }
 
     /**
@@ -716,6 +722,87 @@ internal object JniQuicheApi : QuicheApi {
         conn: QuicheConn,
         path: String,
     ): Boolean = nConnSetKeylogPath(conn.handle, path)
+
+    // --- Multipath ---
+    override fun configOfferMultipath(
+        config: QuicheConfig,
+        largest: MultipathId,
+    ): Int = nConfigOfferMultipath(config.handle, largest.value)
+
+    override fun connMaxPathId(conn: QuicheConn): PathIdLimit = PathIdLimit(nConnMaxPathId(conn.handle))
+
+    override fun connRaiseMaxPathId(
+        conn: QuicheConn,
+        largest: MultipathId,
+    ): Int = nConnRaiseMaxPathId(conn.handle, largest.value)
+
+    override fun connScidsLeftOnPath(
+        conn: QuicheConn,
+        path: MultipathId,
+    ): Long = nConnScidsLeftOnPath(conn.handle, path.value)
+
+    override fun connNewScidOnPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        scidAddr: Long,
+        scidLen: Int,
+        resetTokenAddr: Long,
+    ): QuicheNumber = QuicheNumber(nConnNewScidOnPath(conn.handle, path.value, scidAddr, scidLen, resetTokenAddr))
+
+    override fun connOpenPath(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+        initialRttNanos: Long,
+    ): PathOpening = PathOpening(nConnOpenPath(conn.handle, localAddr, localLen, peerAddr, peerLen, initialRttNanos))
+
+    override fun connCarryOnPath(
+        conn: QuicheConn,
+        order: CarryOrder,
+    ): Int = nConnCarryOnPath(conn.handle, order.raw)
+
+    override fun connMovePath(
+        conn: QuicheConn,
+        path: MultipathId,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): QuicheNumber = QuicheNumber(nConnMovePath(conn.handle, path.value, localAddr, localLen, peerAddr, peerLen))
+
+    override fun connAbandonPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        errorCode: Long,
+    ): Int = nConnAbandonPath(conn.handle, path.value, errorCode)
+
+    override fun connSetPathWish(
+        conn: QuicheConn,
+        path: MultipathId,
+        wish: PathWish,
+    ): Int = nConnSetPathWish(conn.handle, path.value, wish == PathWish.Backup)
+
+    override fun connSetStreamPlace(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        place: StreamPlace,
+    ): Int = nConnSetStreamPlace(conn.handle, streamId.id, place.kind, place.path.value)
+
+    override fun connHoldPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        writes: PathWrites,
+    ): Int = nConnHoldPath(conn.handle, path.value, writes == PathWrites.Held)
+
+    override fun connAnswerWhereAsked(conn: QuicheConn): Int = nConnAnswerWhereAsked(conn.handle)
+
+    override fun connPaths(
+        conn: QuicheConn,
+        out: Long,
+        maxPaths: Int,
+    ): Int = nConnPaths(conn.handle, out, maxPaths)
 
     // --- Path migration ---
     override fun connProbePath(
@@ -1008,6 +1095,7 @@ internal object JniQuicheApi : QuicheApi {
     private const val CONN_STATS_SLOTS = 13 // quiche_jni.c nConnStats slot count
     private const val CONN_STATS_LOST_SLOT = 2
     private const val CONN_STATS_RETRANS_SLOT = 4
+    private const val CONN_STATS_ACKED_BYTES_SLOT = 7
     private const val PATH_STATS_SLOTS = 18 // quiche_jni.c nConnPathStats slot count
     private const val PATH_STATS_ACTIVE_SLOT = 1
     private const val PATH_STATS_RTT_SLOT = 7
@@ -1510,6 +1598,88 @@ internal object JniQuicheApi : QuicheApi {
         conn: Long,
         path: String,
     ): Boolean
+
+    // --- Multipath JNI externals ---
+    @JvmStatic private external fun nConfigOfferMultipath(
+        config: Long,
+        largest: Int,
+    ): Int
+
+    @JvmStatic private external fun nConnMaxPathId(conn: Long): Long
+
+    @JvmStatic private external fun nConnRaiseMaxPathId(
+        conn: Long,
+        largest: Int,
+    ): Int
+
+    @JvmStatic private external fun nConnScidsLeftOnPath(
+        conn: Long,
+        path: Int,
+    ): Long
+
+    @JvmStatic private external fun nConnNewScidOnPath(
+        conn: Long,
+        path: Int,
+        scidAddr: Long,
+        scidLen: Int,
+        resetTokenAddr: Long,
+    ): Long
+
+    @JvmStatic private external fun nConnOpenPath(
+        conn: Long,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+        initialRttNanos: Long,
+    ): Long
+
+    @JvmStatic private external fun nConnCarryOnPath(
+        conn: Long,
+        path: Long,
+    ): Int
+
+    @JvmStatic private external fun nConnMovePath(
+        conn: Long,
+        path: Int,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): Long
+
+    @JvmStatic private external fun nConnAbandonPath(
+        conn: Long,
+        path: Int,
+        errorCode: Long,
+    ): Int
+
+    @JvmStatic private external fun nConnSetPathWish(
+        conn: Long,
+        path: Int,
+        backup: Boolean,
+    ): Int
+
+    @JvmStatic private external fun nConnSetStreamPlace(
+        conn: Long,
+        streamId: Long,
+        kind: Int,
+        path: Int,
+    ): Int
+
+    @JvmStatic private external fun nConnHoldPath(
+        conn: Long,
+        path: Int,
+        held: Boolean,
+    ): Int
+
+    @JvmStatic private external fun nConnAnswerWhereAsked(conn: Long): Int
+
+    @JvmStatic private external fun nConnPaths(
+        conn: Long,
+        out: Long,
+        maxPaths: Int,
+    ): Int
 
     // --- Path migration JNI externals ---
     @JvmStatic private external fun nConnProbePath(

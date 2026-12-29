@@ -8,7 +8,6 @@ import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PinnedRadioRefusal
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.Tracing
@@ -95,28 +94,9 @@ class OptionVerdictTests {
     }
 
     @Test
-    fun everyMigrationPolicyIsDecided() {
-        for (policy in listOf(
-            MigrationPolicy.Forbidden,
-            MigrationPolicy.Manual,
-            MigrationPolicy.Automatic,
-            MigrationPolicy.Pinned(NetworkKind.Cellular),
-        )) {
-            val unpinnable = verdictOn(base.withMigration(policy), StandbySource.None, RadioSource.None)
-            val pinnable = verdictOn(base.withMigration(policy), StandbySource.None, PINS_EVERY_RADIO)
-            when (policy) {
-                MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic -> {
-                    assertHonoured(unpinnable)
-                    assertHonoured(pinnable)
-                }
-                is MigrationPolicy.Pinned -> {
-                    assertEquals(
-                        QuicRefusal.Platform.RadioNotPinnable(policy.radio, PinnedRadioRefusal.EngineCannotPin),
-                        refusalOf(unpinnable),
-                    )
-                    assertHonoured(pinnable)
-                }
-            }
+    fun everyMigrationPolicyIsHonoured() {
+        for (policy in listOf(MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic)) {
+            assertHonoured(verdictOn(base.withMigration(policy), StandbySource.None))
         }
     }
 
@@ -168,7 +148,7 @@ class OptionVerdictTests {
         val holdable = UntakenStandby()
         val refusedHere = UntakenStandby(StandbyGrant.NotHeld)
         for (migration in listOf(MigrationPolicy.Automatic, MigrationPolicy.Manual, MigrationPolicy.Forbidden)) {
-            for (link in listOf(StandbyLink.OnDemand, StandbyLink.KeepCellularReady)) {
+            for (link in listOf(StandbyLink.OnDemand, StandbyLink.KeepReady)) {
                 val options = base.withStandbyLink(link).withMigration(migration)
                 for (source in listOf(StandbySource.None, holdable, refusedHere, holdable.claimable)) {
                     val verdict = verdictOn(options, source)

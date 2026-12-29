@@ -20,6 +20,7 @@ import com.ditchoom.io.datagram.SendWait
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Put
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetCalls
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
@@ -93,7 +94,7 @@ class FullInterfaceQueueTests {
             local = loopback4(1),
         )
 
-    private fun groupSpec() = LinkSpec.of(LinkBind.Group.of(GroupStack.V4))
+    private fun groupSpec() = LinkSpec.of(LinkBind.Group.of(GroupStack.V4), NetworkBinding.DefaultRoute)
 
     /** A pass of one datagram to [first] and one to a peer: how many it took, and the first's outcome. */
     private fun DatagramLink.pass(

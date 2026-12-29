@@ -79,7 +79,7 @@ internal class LaneHand<T>(
         } finally {
             when (ended) {
                 BlockEnd.Returned -> Unit
-                BlockEnd.Threw -> state.compareAndSet(HandState.Waiting, HandState.Failed)
+                BlockEnd.Threw -> state.compareAndSet(HandState.Waiting, HandState.Failed).let { }
             }
         }
     }

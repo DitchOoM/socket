@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.LocalPort
@@ -30,8 +31,8 @@ import kotlin.time.Duration
  * ├── Closed    the connection is gone: ConnectionReset, BrokenPipe, EndOfStream, EndUnconfirmed, LinkLost, ClosedFault.*
  * ├── Connect   no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting, AccessDenied,
  *               HandshakeClosedByPeer, HandshakeClosedByPeerApplication, OutOfMemory, DescriptorsExhausted, OsTimedOut,
- *             NoLocalPort, LinkLost, NotAllowed, Unclassified
- * ├── Listen    AddressInUse, AddressNotLocal, PermissionDenied
+ *             NoLocalPort, LinkLost, NotAllowed, NoAllowedNetwork, Unclassified
+ * ├── Listen    AddressInUse, AddressNotLocal, PermissionDenied, NoAllowedNetwork, ChoosesNoNetwork
  * ├── UnknownHost  NoAddress, ResolveFailed
  * ├── Timeout   Connect, CheckingAddress, Handshake, Read, Write, StreamOpen
  * ├── Resource  OutOfMemory, DescriptorsExhausted (outside a dial)
@@ -109,6 +110,20 @@ sealed interface TransportFailure : Failure {
             val platform: PlatformDetail = PlatformDetail.None,
         ) : Closed {
             override val description: String get() = "The link was lost: $why" + platform.suffix()
+            override val kind: FailureKind get() = FailureKind.noConnection
+        }
+
+        /**
+         * The connection was put on [network] by its config's choice of networks (`withNetworks`), and that is over, for [why]. It went to no other
+         * network: a TCP connection cannot move. Dial again; the dial asks for an allowed network anew. A read or a write says
+         * `End.Lost(NetworkGone)` with this as its cause.
+         */
+        @Value
+        class NetworkLost(
+            val network: ConnectionNetwork,
+            val why: NetworkEnd,
+        ) : Closed {
+            override val description: String get() = "The network of the connection is lost ($network): ${why.description}"
             override val kind: FailureKind get() = FailureKind.noConnection
         }
     }
@@ -288,7 +303,7 @@ sealed interface TransportFailure : Failure {
 
         /**
          * The config's [DialCheck] refused the address of [dialed], for [why], so it was not dialled: no address of the target was
-         * allowed. When some were, the connect fails with what dialling those came to. The same dial is refused again, so it is
+         * allowed. When some were, the connect fails with what dialing those came to. The same dial is refused again, so it is
          * not retried as it is; only [DialRefusal.TranslationUnknown] is this network's answer and not the check's, and another try may
          * get another one.
          */
@@ -300,6 +315,21 @@ sealed interface TransportFailure : Failure {
             /** The platform was never asked. */
             override val platform: PlatformDetail get() = PlatformDetail.None
             override val description: String get() = "Not allowed to connect ($why): $dialed"
+            override val kind: FailureKind get() = why.kind
+        }
+
+        /**
+         * The connection may use only some networks (`withNetworks`) and got none of them, for [why]. Nothing was sent, by any
+         * network.
+         */
+        @Value
+        class NoAllowedNetwork(
+            override val dialed: Dialed,
+            val why: NetworkRefusal,
+        ) : Connect {
+            /** The platform was never asked to dial. */
+            override val platform: PlatformDetail get() = PlatformDetail.None
+            override val description: String get() = "No allowed network (${why.description}): $dialed"
             override val kind: FailureKind get() = why.kind
         }
 
@@ -356,6 +386,34 @@ sealed interface TransportFailure : Failure {
         ) : Listen {
             override val description: String get() = "Permission denied to bind port $port${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.declined
+        }
+
+        /**
+         * None of the [networks] this config may use (`withNetworks`) can carry the datagram channel, for [why]. Nothing was bound.
+         */
+        @Value
+        class NoAllowedNetwork(
+            val networks: AllowedNetworks,
+            val why: NetworkRefusal,
+        ) : Listen {
+            /** The platform was never asked to bind. */
+            override val platform: PlatformDetail get() = PlatformDetail.None
+            override val description: String get() = "Not bound on $networks: ${why.description}"
+            override val kind: FailureKind get() = why.kind
+        }
+
+        /**
+         * The bind's config names the [networks] a connection may use (`withNetworks`), and a bind is reached where it is bound:
+         * bind the address of the interface you want, with a config that allows every network. Nothing was bound.
+         */
+        @Value
+        class ChoosesNoNetwork(
+            val networks: AllowedNetworks,
+        ) : Listen {
+            /** The platform was never asked to bind. */
+            override val platform: PlatformDetail get() = PlatformDetail.None
+            override val description: String get() = "A bind chooses its network by its address, not by $networks"
+            override val kind: FailureKind get() = FailureKind.wrongCall
         }
     }
 

@@ -43,7 +43,7 @@ class TransferSubscribeTests {
         val installed = m.install(change)
         m.over(End.WeFinished)
         board.endPass()
-        assertEquals(Subscribed.Live, m.confirm(change, installed))
+        assertEquals(Subscribed.Live, m.confirm(installed))
         assertEquals(1, calls.size)
     }
 
@@ -53,7 +53,7 @@ class TransferSubscribeTests {
         val installed = m.install(change)
         m.over(End.WeFinished)
         // The subscriber takes the callback back before the pass ends: it learns it is too late, and the pass finds nothing to call.
-        assertIs<Subscribed.TooLate>(m.confirm(change, installed))
+        assertIs<Subscribed.TooLate>(m.confirm(installed))
         board.endPass()
         assertEquals(0, calls.size)
     }

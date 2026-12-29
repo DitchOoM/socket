@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.tcp
 
@@ -174,10 +175,7 @@ private suspend fun dialSocket(
     to: Dial,
     config: TcpConfig,
     reach: Reach,
-): Outcome<TcpConnection> {
-    val socket = config.allocateClient(reach)
-    return socket.opened(to) { dialEnd(it, Dialed.Target(to)) }
-}
+): Outcome<TcpConnection> = config.dialed(reach, to) { dialEnd(it, Dialed.Target(to)) }
 
 /**
  * What [dialAhead] made: the open connection's [tls] (what ALPN agreed), and the [transport] whose first run pumps a session over it.

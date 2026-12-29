@@ -417,10 +417,10 @@ sealed interface com.ditchoom.network/StandbyLink { // com.ditchoom.network/Stan
         final fun toString(): kotlin/String // com.ditchoom.network/StandbyLink.DefaultLinkOnly.toString|toString(){}[0]
     }
 
-    final object KeepCellularReady : com.ditchoom.network/StandbyLink { // com.ditchoom.network/StandbyLink.KeepCellularReady|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/StandbyLink.KeepCellularReady.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.network/StandbyLink.KeepCellularReady.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.network/StandbyLink.KeepCellularReady.toString|toString(){}[0]
+    final object KeepReady : com.ditchoom.network/StandbyLink { // com.ditchoom.network/StandbyLink.KeepReady|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/StandbyLink.KeepReady.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.network/StandbyLink.KeepReady.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.network/StandbyLink.KeepReady.toString|toString(){}[0]
     }
 
     final object OnDemand : com.ditchoom.network/StandbyLink { // com.ditchoom.network/StandbyLink.OnDemand|null[0]

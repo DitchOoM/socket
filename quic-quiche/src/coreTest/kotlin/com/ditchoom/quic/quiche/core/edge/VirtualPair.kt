@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.datagram.DatagramRefusal
@@ -24,6 +25,7 @@ import com.ditchoom.quic.quiche.clearThreadVirtualTime
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.LoopLife
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.peerKeyOf
@@ -38,6 +40,7 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -58,6 +61,9 @@ import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.network.SendRule
+import com.ditchoom.transport.network.Sends
+import com.ditchoom.transport.network.Spread
 import com.ditchoom.transport.network.StandbySource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -353,6 +359,12 @@ internal class VirtualPair private constructor(
     /** The socket a landed move left, while the client's loop drains it. */
     private var left: Second? = null
 
+    /** Whether the socket the last promotion left is still written: its path stays open. */
+    private var leftWrites = LeftWrites.Never
+
+    /** The datagrams the client sent from the socket of a path kept beside the one that carries, by their sizes. */
+    val sentBeside = ArrayList<Int>()
+
     /** Datagrams the client read on the socket a landed move left. */
     var leftReads = 0
 
@@ -452,8 +464,18 @@ internal class VirtualPair private constructor(
     /** Whether the client's sockets on the default route carry nothing, as a dark Wi-Fi link: pinned ones still carry. */
     var defaultDark = false
 
+    /** Whether what the client sends on the default route is lost while what comes there arrives: a network that works one way. */
+    var defaultMute = false
+
     /** Client addresses, their ports 0, whose sockets carry nothing: the interface of a network that is up and dead. */
     val darkHosts = HashSet<PeerKey>()
+
+    /** Networks, each by the client's address on it with port 0, that carry nothing either way, or lose only what the client sends. */
+    val darkNetworks = HashSet<PeerKey>()
+    val muteNetworks = HashSet<PeerKey>()
+
+    /** The network each client port the server sees is on. */
+    private val networkOfPort = HashMap<Int, PeerKey>()
 
     /** The size of each datagram the client sent from a socket on the default route that carried nothing. */
     val lostOnDefault = ArrayList<Int>()
@@ -485,6 +507,12 @@ internal class VirtualPair private constructor(
 
     /** The pin of each second socket the client's loop asked for, in order. */
     val pins = ArrayList<SocketPin>()
+
+    /** Whether the client's sockets on a network of its choice may send now: as the real links ask at each send. */
+    var pinnedSends: SendRule = SendRule.Always
+
+    /** How many datagrams a pinned socket was kept from sending. */
+    var heldBack = 0
 
     /** The client ports opened pinned to a network: they carry while the default route is dark. */
     private val pinnedPorts = HashSet<Int>()
@@ -787,6 +815,10 @@ internal class VirtualPair private constructor(
                         when {
                             ticket == carrying -> natSees(clientKey)
                             ticket == second?.ticket -> natSees(second!!.key)
+                            ticket == left?.ticket && leftWrites == LeftWrites.BestEffort -> {
+                                sentBeside += bytes.size
+                                natSees(left!!.key)
+                            }
                             ticket == left?.ticket -> {
                                 leftTagged++
                                 continue
@@ -813,7 +845,24 @@ internal class VirtualPair private constructor(
                         }
                     }
                 val pinned = port in pinnedPorts
+                if (pinned && end == End.Client && pinnedSends.now() == Sends.Held) {
+                    heldBack++
+                    continue
+                }
                 val host = source.withPort(0)
+                // Its own address, whatever a NAT shows the server.
+                if (end ==
+                    End.Client
+                ) {
+                    networkOfPort[port] =
+                        when (batch.socketOf(n)) {
+                            carrying -> clientKey
+                            left?.ticket -> left?.key ?: clientKey
+                            else -> second?.key ?: clientKey
+                        }.withPort(0)
+                }
+                if (networkOfPort[port] in darkNetworks || (end == End.Client && networkOfPort[port] in muteNetworks)) continue
+                if (defaultMute && end == End.Client && !pinned) continue
                 if (port in deadClientPorts || (defaultDark && !pinned) || (pinnedDark && pinned) || host in darkHosts) {
                     if (end == End.Client && !pinned) lostOnDefault += bytes.size
                     continue
@@ -830,6 +879,7 @@ internal class VirtualPair private constructor(
         ): ReceiveResult =
             when {
                 end == End.Server -> receiveOn(into, ANY_PORT)
+                ticket == left?.ticket -> receiveLeft(into)
                 ticket != carrying -> receiveBeside(into)
                 throwing?.ticket == carrying -> thrownRead(into)
                 else -> dead[carrying]?.let { refusedRead(it) } ?: receiveOn(into, clientKey.port)
@@ -966,21 +1016,26 @@ internal class VirtualPair private constructor(
             return Beside.Opened(key)
         }
 
-        override fun carry(ticket: SocketTicket) {
-            val now = second ?: return
-            left = Second(clientKey, carrying)
+        override fun carry(
+            ticket: SocketTicket,
+            left: LeftWrites,
+        ) {
+            val beside = this@VirtualPair.left
+            val now = (if (beside?.ticket == ticket) beside else second) ?: return
+            if (now === second) second = null
+            this@VirtualPair.left = Second(clientKey, carrying)
+            leftWrites = left
             promotedAt = now()
             promotions++
             idleRecvAtPromotion = clientIdlePathsRecv()
             clientKey = now.key
             carrying = now.ticket
-            second = null
             clientSockets = 2
         }
 
         override fun close(ticket: SocketTicket) {
             making = null
-            if (second == null && left != null) {
+            if (left != null && (second == null || left?.ticket == ticket)) {
                 left = null
                 clientSockets = 1
                 leftsClosed++
@@ -1071,6 +1126,10 @@ internal class VirtualPair private constructor(
             openedOn: OpenedOn = OpenedOn.Unknown,
             /** [ClockBase.Libquiche] obeys the send times quiche's pacer asks for, as a real connection does; the pair's default sends at once. */
             base: ClockBase = ClockBase.Own,
+            /** How long the client's pauses are. */
+            spread: Spread = AS_MEANT,
+            /** Whether the client may go around a VPN. */
+            around: AroundVpn = QUIC_AROUND_VPN,
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
         ) = recordedBlocking {
             val taped = platformQuicheApi()
@@ -1116,6 +1175,8 @@ internal class VirtualPair private constructor(
                                     is PathCeiling.Unknown -> ReceiveCeiling.OfOptions
                                 },
                             onLink = pair::freshAddress,
+                            spread = spread,
+                            around = around,
                         )
                     pair.clientKey = pair.client.local
                     pair.client.parts.start()

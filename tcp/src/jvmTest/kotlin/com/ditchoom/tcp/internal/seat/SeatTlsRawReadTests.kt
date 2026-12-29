@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -39,7 +40,7 @@ class SeatTlsRawReadTests {
                         release.await()
                     }
                 }
-                val client = SeatTcpClientConnection(TcpConfig.client(TransportConfig.Default.leaked()))
+                val client = SeatTcpClientConnection(TcpConfig.client(TransportConfig.Default.leaked()), NetworkBinding.DefaultRoute)
                 try {
                     client.open(Dial(InetAddress.getLoopbackAddress().hostAddress, server.localPort))
                     val record = BufferFactory.Default.allocate(RECORD.bytes).unwrapFully() as BaseJvmBuffer

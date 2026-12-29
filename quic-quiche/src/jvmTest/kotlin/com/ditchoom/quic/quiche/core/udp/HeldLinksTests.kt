@@ -2,14 +2,17 @@ package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
+import com.ditchoom.quic.quiche.core.edge.SocketRoutes
 import com.ditchoom.quic.quiche.core.edge.io
 import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.link.HeldLinks
 import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.channelOf
 import com.ditchoom.quic.quiche.link.jdkLinks
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import java.net.InetSocketAddress
@@ -40,9 +43,19 @@ class HeldLinksTests {
     /** A client's io over a link of the JDK engine connected to [peer]; its carrying channel is read off its waits. */
     private fun client(peer: InetSocketAddress): HeldLinks {
         val path = SocketPeer.Connected(peer.toPeerKey())
-        val spec = specOf(LOOPBACK_ANY, path, SocketBuffers.Default, links.clients)
+        val spec = specOf(LOOPBACK_ANY, path, SocketBuffers.Default, links.clients, NetworkBinding.DefaultRoute)
         val made = assertIs<Opened.Link>(links.engine.open(spec))
-        return LinkedSocket(made, links, path, SocketBuffers.Default, UdpBatching.Newest, links.clients).io(LinkLedger()) {}
+        return LinkedSocket(
+            made,
+            links,
+            path,
+            SocketBuffers.Default,
+            UdpBatching.Newest,
+            links.clients,
+            NetworkBinding.DefaultRoute,
+            SocketRoutes.OfTheSystem,
+        ).io(LinkLedger()) {
+        }
     }
 
     @Test
@@ -55,7 +68,7 @@ class HeldLinksTests {
         val second = channelOf(io.waitsOf(SocketTicket(1)))
         assertTrue(second.isOpen && first.isOpen)
         assertEquals(first, channelOf(io.carryingWaits()), "the carrying socket changed before the promotion")
-        io.carry(SocketTicket(1))
+        io.carry(SocketTicket(1), LeftWrites.Never)
         assertEquals(second, channelOf(io.carryingWaits()), "the second socket does not carry after the promotion")
         assertTrue(first.isOpen, "the old socket was closed at the promotion, not by the drain")
         io.close(SocketTicket.FIRST)

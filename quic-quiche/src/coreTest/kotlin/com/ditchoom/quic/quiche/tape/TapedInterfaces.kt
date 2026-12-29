@@ -5,6 +5,7 @@ import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReadRoom
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -186,9 +187,12 @@ internal class TapedDatagramIo(
         }
     }
 
-    override fun carry(ticket: SocketTicket) {
+    override fun carry(
+        ticket: SocketTicket,
+        left: LeftWrites,
+    ) {
         told(TapeIoOp.CARRY, ticket)
-        io.carry(ticket)
+        io.carry(ticket, left)
     }
 
     override fun close(ticket: SocketTicket) {

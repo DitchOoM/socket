@@ -10,9 +10,12 @@ Public classes without a generated copy (NoDataCopyCheck) | source-checks.yaml |
 One public top-level name in one module (OnePublicNameCheck) | source-checks.yaml | source-checks | OnePublicNameCheck
 Shared state has a model (SharedStateCheck) | source-checks.yaml | source-checks | SharedStateCheck
 No String names a file in a public API (PathTypesCheck) | source-checks.yaml | source-checks | PathTypesCheck
+Every public answer of a result type is must-use (MustUseReturnCheck) | source-checks.yaml | source-checks | MustUseReturnCheck
+Names in the guide's prose exist (DocNamesCheck) | source-checks.yaml | source-checks | DocNamesCheck
 Nothing under @EngineApi shows an internal type (EngineApiCheck) | source-checks.yaml | source-checks | EngineApiCheck
 Only one place names the threads of the library's own work (OwnWorkCheck) | source-checks.yaml | source-checks | OwnWorkCheck
 A loop that takes from a queue gives the others their turn (QueueTurnCheck) | source-checks.yaml | source-checks | QueueTurnCheck
+A wait is not given a duration made from a look at the clock (ClockLookCheck) | source-checks.yaml | source-checks | ClockLookCheck
 Every byte sink runs its contract (ByteOutContractCheck) | source-checks.yaml | source-checks | ByteOutContractCheck
 Seven defaults (CoreDefaultsCheck, all rules) | source-checks.yaml | source-checks | scripts/CoreDefaultsCheck.java --rules=all
 Self-tests of the Java checks (--selftest) | source-checks.yaml | source-checks | --selftest
@@ -20,6 +23,7 @@ Seven defaults again, beside the build | build-linux.yaml | checks-tests | scrip
 No foreign handle built inside a call (checkFfmFirstUse) | build-linux.yaml | checks-tests | checkFfmFirstUse
 Every jar a module-path citizen (checkJarModules) | build-linux.yaml | checks-tests | checkJarModules
 quiche's own tests on the patched tree | build-linux.yaml | quiche-rust-tests | .github/scripts/quiche-rust-tests.sh
+Instructions of a packet with multipath off | build-linux.yaml | quiche-rust-tests | quic-quiche/patches/multipath/same-cost.sh
 Ownership checks, Linux, JVM, JS, Android sources | build-linux.yaml | ownership | scripts/ownership-checks.sh
 Ownership checks, Apple sources | build-apple.yaml | kn-tests | scripts/ownership-checks.sh compileKotlinMacosArm64 compileKotlinIosArm64
 Ownership checks, Apple: the shard that carries them | build-apple.yaml | kn-tests | matrix.shard.ownershipApple == '1'

@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.CallerSide
-import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.StandbyLink
@@ -14,53 +13,20 @@ import com.ditchoom.quic.quiche.core.path.Told
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.transport.network.CarryingEnd
 import com.ditchoom.transport.network.DefaultRoute
 import com.ditchoom.transport.network.HoldWatcherOn
 import com.ditchoom.transport.network.PathAnswers
 import com.ditchoom.transport.network.RadioUse
+import com.ditchoom.transport.network.RouteChoice
+import com.ditchoom.transport.network.RouteEvent
+import com.ditchoom.transport.network.RouteOrder
+import com.ditchoom.transport.network.Seat
 import com.ditchoom.transport.network.Settled
 import com.ditchoom.transport.network.StandbyClaims
 import com.ditchoom.transport.network.StandbyFacts
 import com.ditchoom.transport.network.StandbyNow
 import kotlinx.coroutines.CoroutineScope
-
-/**
- * Which of a silence's moves was asked already: none, the default route's, or the standby link [id]'s; or none is owed,
- * as the carrying socket was reopened since ([Reopened]).
- */
-@SingleOwner(owner = "edge/StandbyWatch.kt")
-private sealed interface Latch {
-    data object None : Latch
-
-    class Default(
-        val silence: Long,
-    ) : Latch
-
-    /** Asked when the path was [news]: one asked while its answer was only late is asked again once it is silent. */
-    class Standby(
-        val silence: Long,
-        val id: NetworkId,
-        val news: PathNews,
-    ) : Latch
-
-    /** Silence [silence] was of a socket a reopen replaced: the reopened one is judged afresh, so no move is asked for it. */
-    class Reopened(
-        val silence: Long,
-    ) : Latch
-}
-
-/** What a silence asks of the feed: a move onto the standby link, the default route's rebind, or nothing. */
-internal sealed interface Onto {
-    data object DefaultRoute : Onto
-
-    data object Nothing : Onto
-
-    /** Onto the standby link with [pin], [beside] a default network that is no VPN. */
-    class Standby(
-        val pin: SocketPin.Network,
-        val beside: DefaultRoute.Bare,
-    ) : Onto
-}
 
 /** Whether a standby link can be held for a client, and what is held for it. */
 private sealed interface Standby {
@@ -74,16 +40,17 @@ private sealed interface Standby {
 }
 
 /**
- * A client's standby link as its network feed holds it. When another network is asked for and given back is [StandbyClaims]'s to say, as for every
- * other protocol of the process; what is QUIC's is here: how the path answers ([factsOf]), which move each silence asked, by silence and standby link
- * ([Latch]), and the way back ([returns]). Each ask of [target]'s door is taken once, by its ticket; what changes about a claimed network wakes the
- * feed through [wake], from a coroutine of [scope]. The feed's coroutine only.
+ * A client's standby link as its network feed holds it. When another network is asked for and given back is [StandbyClaims]'s to say, and
+ * when the connection goes there and comes back is [choice]'s, as for every other protocol of the process; what is QUIC's is here: how the
+ * path answers ([factsOf]) and the door the caller asks at. Each ask of [target]'s door is taken once, by its ticket; what changes about a
+ * claimed network wakes the feed through [wake], from a coroutine of [scope]. The feed's coroutine only.
  */
 @CallerSide
 internal class StandbyWatch(
     private val target: FeedTarget,
     private val timer: FeedTimer,
     scope: CoroutineScope,
+    private val choice: RouteChoice,
     wake: () -> Unit,
 ) {
     private val standby: Standby =
@@ -95,6 +62,7 @@ internal class StandbyWatch(
                     StandbyClaims(
                         door.source,
                         HoldWatcherOn(scope, SleeplessOf(timer), wake),
+                        target.around,
                         SleeplessOf(timer),
                         ::unpin,
                     ),
@@ -103,15 +71,16 @@ internal class StandbyWatch(
 
     /** The ticket of the last ask taken; asks are numbered from 1, so none was taken at 0. */
     private var applied = 0L
-    private var latch: Latch = Latch.None
+
+    /** The network a path may be opened on ahead, as the connection was last told. */
+    private var told: NetworkId = NetworkId.Unidentified
 
     /** How many let-gos were handed to the connection ([unpin]). */
     private var unpins = 0L
-    val returns = ReturnSchedule(timer)
 
     /**
      * Takes the caller's last ask, each once, beside the default network [route]: a hold is claimed for
-     * [StandbyLink.KeepCellularReady] on a connection still open; any other ask, and a [route] that is or may be a VPN, has the connection give up a
+     * [StandbyLink.KeepReady] on a connection still open; any other ask, and a [route] nothing may go beside, has the connection give up a
      * move onto the standby link not yet carrying, and lets the hold go once [settle] finds that taken.
      */
     fun take(route: DefaultRoute) {
@@ -125,13 +94,13 @@ internal class StandbyWatch(
             applied = ask.ticket
             held.claims.wants(ask.link)
             when (ask.link) {
-                is StandbyLink.KeepCellularReady -> Unit
-                is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> latch = Latch.None
+                is StandbyLink.KeepReady -> Unit
+                is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> givenBack()
             }
         }
         when (target.end()) {
             is EdgeEnd.Ended -> Unit
-            is EdgeEnd.Open -> if (held.claims.over(route) == Settled.GivenBack) latch = Latch.None
+            is EdgeEnd.Open -> if (held.claims.over(route) == Settled.GivenBack) givenBack()
         }
     }
 
@@ -159,28 +128,15 @@ internal class StandbyWatch(
         route: DefaultRoute,
         on: NetworkId,
     ): StandbyFacts {
+        val answers = answersOf(told)
         val path =
-            when (told.news) {
-                is PathNews.Answering -> PathAnswers.InTime
-                is PathNews.Unheard -> PathAnswers.Unsettled(told.silences)
-                is PathNews.Late, is PathNews.Silent ->
-                    when {
-                        told.leave == Leave.Impossible || waits(told.news, on) -> PathAnswers.Unsettled(told.silences)
-                        told.news is PathNews.Late -> PathAnswers.Late(told.silences)
-                        else -> PathAnswers.Silent(told.silences)
-                    }
+            when (answers) {
+                is PathAnswers.InTime, is PathAnswers.Unsettled -> answers
+                is PathAnswers.Late, is PathAnswers.Silent ->
+                    if (told.leave == Leave.Impossible) PathAnswers.Unsettled(told.silences) else choice.answersFor(answers)
             }
         return StandbyFacts(path, route, on, carried.useOf(NetworkKind.Cellular), carried.useOf(NetworkKind.Wifi), carried.unpins)
     }
-
-    /**
-     * Whether an answer over [on] that is only late asks nothing yet: the network was back after a [Stop.Short] since it was last left, so
-     * its next stop is likely one too, and is waited out until the path is silent.
-     */
-    private fun waits(
-        news: PathNews,
-        on: NetworkId,
-    ): Boolean = news is PathNews.Late && returns.lastStop(on) == Stop.Short
 
     /** The platform names something else than before: a claim given back may be made again. */
     fun renewed() {
@@ -190,81 +146,58 @@ internal class StandbyWatch(
         }
     }
 
-    /**
-     * What the silence [told] asks while [carried] carries on the network [on] and the default network is [route], or an
-     * answer that is late, which asks the standby link alone. Never the standby link while [route] is, or may be, a VPN.
-     * Onto the standby link while it is held and attached and the default route carries, once per silence and standby
-     * link; else the default route's rebind, once per silence. A standby link that detached, or attached as another
-     * network, since this silence asked for it is let go, and the silence is asked about again. A silence of
-     * a socket since reopened asks nothing.
-     */
-    fun onto(
-        told: Told,
-        carried: Carried,
+    /** The standby link a socket may be opened on now, as [look] finds the connection beside [route]. One the connection was sent to that is gone, or another, is let go. */
+    fun attached(
+        look: Look,
         route: DefaultRoute,
         on: NetworkId,
-    ): Onto {
-        val attached =
+    ): StandbyNow {
+        val now =
             when (standby) {
                 is Standby.None -> StandbyNow.Unattached
-                is Standby.Held -> standby.claims.attached(factsOf(told, carried, route, on))
+                is Standby.Held -> standby.claims.attached(factsOf(look.told, look.carried, route, on))
             }
-        when (val l = latch) {
-            is Latch.None, is Latch.Default, is Latch.Reopened -> Unit
-            is Latch.Standby ->
-                if (attached !is StandbyNow.Attached || attached.network != l.id) {
-                    latch = Latch.None
-                    unpin()
-                }
-        }
-        when (told.news) {
-            is PathNews.Answering, is PathNews.Unheard -> return Onto.Nothing
-            is PathNews.Late, is PathNews.Silent -> if (waits(told.news, on)) return Onto.Nothing
-        }
-        val reopened = latch
-        if (reopened is Latch.Reopened && reopened.silence == told.silences) return Onto.Nothing
-        val onStandby =
-            when (carried.pin) {
-                is SocketPin.Network -> true
-                is SocketPin.Default -> false
+        val networks =
+            when (now) {
+                is StandbyNow.Unattached -> emptyList()
+                is StandbyNow.Attached -> listOf(now.network)
             }
-        if (route is DefaultRoute.Bare && attached is StandbyNow.Attached && !onStandby) {
-            return when (val l = latch) {
-                is Latch.Standby -> if (l.silence == told.silences && l.news === told.news) Onto.Nothing else asked(told, attached, route)
-                is Latch.None, is Latch.Default, is Latch.Reopened -> asked(told, attached, route)
-            }
-        }
-        // Another network is asked early, never a fresh port on the same one: that waits for the silence.
-        if (told.news is PathNews.Late) return Onto.Nothing
-        return when (val l = latch) {
-            is Latch.Default -> if (l.silence == told.silences) Onto.Nothing else Onto.DefaultRoute
-            is Latch.Standby -> if (l.silence == told.silences) Onto.Nothing else Onto.DefaultRoute
-            is Latch.None, is Latch.Reopened -> Onto.DefaultRoute
-        }
+        if (choice.on(timer.time(), RouteEvent.Beside(networks)) is RouteOrder.Drop) unpin()
+        return now
     }
 
-    /** The default route's rebind was asked for silence [silence]. */
-    fun rebound(silence: Long) {
-        latch = Latch.Default(silence)
+    /** Where the caller keeps the standby link ready, the connection hears once of each network it is [now], and may open a path there ahead. */
+    fun ahead(
+        now: StandbyNow,
+        carried: Carried,
+    ) {
+        val held =
+            when (standby) {
+                is Standby.None -> return
+                is Standby.Held -> standby
+            }
+        val attached =
+            when (now) {
+                is StandbyNow.Unattached -> return
+                is StandbyNow.Attached -> now
+            }
+        when (held.asks.read().link) {
+            is StandbyLink.KeepReady -> Unit
+            is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> return
+        }
+        if (told == attached.network) return
+        told = attached.network
+        target.ahead(standbyBind(carried.local), priorOf(attached.network), SocketPin.Network(attached.network, attached.pin))
     }
 
-    /** The carrying socket was asked to reopen while silence [silence] was the last declared: no move is owed for it. */
-    fun reopened(silence: Long) {
-        latch = Latch.Reopened(silence)
-    }
-
-    private fun asked(
-        told: Told,
-        attached: StandbyNow.Attached,
-        beside: DefaultRoute.Bare,
-    ): Onto {
-        latch = Latch.Standby(told.silences, attached.network, told.news)
-        return Onto.Standby(SocketPin.Network(attached.network, attached.binding), beside)
+    private fun givenBack() {
+        choice.on(timer.time(), RouteEvent.BesideGivenBack)
     }
 
     /** Has the connection give up every move onto the standby link not yet carrying, counted so [settle] knows it was taken. */
     private fun unpin(): Long {
         unpins++
+        told = NetworkId.Unidentified
         target.unpinned()
         return unpins
     }
@@ -281,7 +214,7 @@ internal class StandbyWatch(
                 is Standby.Held -> standby.claims.settle(factsOf(look.told, look.carried, route, on))
             }
         // The default route answers: the move that was asked for its silence is no longer wanted.
-        if (settled == Settled.GivenBack && look.told.news is PathNews.Answering) latch = Latch.None
+        if (settled == Settled.GivenBack && look.told.news is PathNews.Answering) givenBack()
     }
 
     /** Releases what is held: at the feed's end. */
@@ -292,6 +225,29 @@ internal class StandbyWatch(
         }
     }
 }
+
+/** How the path answers, in the words every protocol shares. */
+internal fun answersOf(told: Told): PathAnswers =
+    when (told.news) {
+        is PathNews.Answering -> PathAnswers.InTime
+        is PathNews.Unheard -> PathAnswers.Unsettled(told.silences)
+        is PathNews.Late -> PathAnswers.Late(told.silences)
+        is PathNews.Silent -> PathAnswers.Silent(told.silences)
+    }
+
+/** What carries, as the choice of routes names it, the platform's network being [named]. */
+internal fun carrierOf(
+    carried: Carried,
+    named: NetworkId,
+): CarryingEnd =
+    CarryingEnd(
+        carried.end,
+        networkOf(carried, named),
+        when (carried.pin) {
+            is SocketPin.Default -> Seat.Platform
+            is SocketPin.Network -> Seat.Beside
+        },
+    )
 
 /** The time [timer] reads that runs on while the device sleeps, as the claims read it. */
 private class SleeplessOf(
@@ -336,3 +292,6 @@ internal fun networkOf(
     carried: Carried,
     named: NetworkId,
 ): NetworkId = if (carried.network is NetworkId.Unidentified) named else carried.network
+
+/** Which end of ours carries, as a route's end is counted: one more for each socket. */
+internal val Carried.end: Long get() = ticket.value.toLong()

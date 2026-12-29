@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.udp
 

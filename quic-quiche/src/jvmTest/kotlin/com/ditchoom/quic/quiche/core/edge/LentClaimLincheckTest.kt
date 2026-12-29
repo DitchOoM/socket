@@ -2,9 +2,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferWrapper
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.udp.AnyPeerDatagramChannel
@@ -22,7 +22,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 
-private val MEMORY: PlatformBuffer = BufferFactory.Default.allocate(8.bytes)
+private val MEMORY: PlatformBuffer = BufferFactory.managed().allocate(8.bytes)
 
 private val CHANNEL =
     Proxy.newProxyInstance(AnyPeerDatagramChannel::class.java.classLoader, arrayOf(AnyPeerDatagramChannel::class.java)) { _, method, _ ->

@@ -120,17 +120,17 @@ internal class Ingress(
 
     /** Inside: a copy was read by quiche. */
     fun copyRead() {
-        queued.decrementAndFetch()
+        queued.decrementAndFetch().let { }
     }
 
     /** Inside, as the connection ends: a queued copy is let go unread. */
     fun copyGone() {
-        queued.decrementAndFetch()
+        queued.decrementAndFetch().let { }
     }
 
     /** Loop thread: a copy the work queue refused, the connection having ended, is dropped unread and counted. */
     fun copyRefused() {
-        queued.decrementAndFetch()
+        queued.decrementAndFetch().let { }
         counts.datagramDropped()
     }
 
@@ -165,7 +165,7 @@ internal class Ingress(
                 slot.bytes.copyFrom(bytes, 0, 0, length)
                 slot.fill.filled(length, from, on)
                 counts.datagramCopied()
-                queued.incrementAndFetch()
+                queued.incrementAndFetch().let { }
                 return slot.work
             }
             is CopyTake.Empty, is CopyTake.NoMemory -> return fresh(bytes, length, from, on)
@@ -188,7 +188,7 @@ internal class Ingress(
             is Addressed.Native -> {
                 fresh.bytes.copyFrom(bytes, 0, 0, length)
                 counts.datagramCopied()
-                queued.incrementAndFetch()
+                queued.incrementAndFetch().let { }
                 FreshRecv(fresh.bytes, length, from, on)
             }
             is Addressed.NotAddressable -> {

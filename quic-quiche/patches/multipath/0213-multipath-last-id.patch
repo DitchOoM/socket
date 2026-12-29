@@ -1,0 +1,122 @@
+Patch:  multipath-last-id
+For:    A path whose proof failed is given up only once another path answers. With none that answers it keeps its id and can be asked again: the
+        peer hears nothing, so it allows no other id, and an outage of a minute used all of them up. The connection then never came back.
+Proof:  cargo test -p quiche --lib: socket_multipath::open_tests; CoreMultipathVirtualTests; multipath/same-packets.sh
+Kind:   feature
+Order:  Applied after multipath/0212-multipath-ffi.patch.
+
+Details:
+
+  A path that is overdue has no timer of its own: it goes at the next timeout after another path answers.
+
+---
+diff --git a/quiche/src/socket_multipath_close.rs b/quiche/src/socket_multipath_close.rs
+--- a/quiche/src/socket_multipath_close.rs
++++ b/quiche/src/socket_multipath_close.rs
+@@ -92,13 +92,27 @@ impl Statuses {
+     }
+ }
+ 
++/// When a path is given up of which no address is known to work.
++#[derive(Default)]
++enum GivenUp {
++    /// One works, or is still asked.
++    #[default]
++    No,
++
++    /// Then, as its proof failed. A late answer still counts.
++    At(Instant),
++
++    /// As soon as another path answers. Before that, none is better than this one, and its id would be used up for nothing: a peer that
++    /// hears nothing allows no other.
++    Overdue,
++}
++
+ /// What is known of a path whatever its numbers and ids are.
+ #[derive(Default)]
+ pub(super) struct Life {
+     pub(super) end: End,
+ 
+-    /// Since its proof failed, no address of it is known to work. A late answer still counts until then.
+-    given_up_at: Option<Instant>,
++    given_up: GivenUp,
+ 
+     pub(super) status: Statuses,
+ 
+@@ -225,7 +239,11 @@ impl Agreed {
+                     End::Until(at) => Some(at),
+                     _ => None,
+                 };
+-                [end, life.given_up_at]
++                let given_up = match life.given_up {
++                    GivenUp::At(at) => Some(at),
++                    GivenUp::No | GivenUp::Overdue => None,
++                };
++                [end, given_up]
+             })
+             .flatten()
+             .chain(self.leaving.last.as_ref().map(|last| last.until))
+@@ -590,7 +608,10 @@ impl<F: BufFactory> Connection<F> {
+ 
+     fn socket_path_timeout(&mut self, path: PathId, now: Instant) {
+         let works = self.paths.socket_place_of(path).is_some();
+-        let others = self.socket_heir(path).is_some();
++        let answers = self
++            .socket_heir(path)
++            .and_then(|pid| self.paths.get(pid).ok())
++            .is_some_and(|p| p.validated() && !p.socket_silent);
+         let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return;
+         };
+@@ -603,14 +624,17 @@ impl<F: BufFactory> Connection<F> {
+         match life.end {
+             End::Until(at) if at <= now => self.socket_forget_path(path),
+ 
+-            End::None if open && works => life.given_up_at = None,
++            End::None if open && works => life.given_up = GivenUp::No,
+ 
+             End::None if open => {
+-                let at = *life
+-                    .given_up_at
+-                    .get_or_insert(now + path::SOCKET_NEW_PATH_PTO);
++                life.given_up = match life.given_up {
++                    GivenUp::No =>
++                        GivenUp::At(now + path::SOCKET_NEW_PATH_PTO),
++                    GivenUp::At(at) if now < at => GivenUp::At(at),
++                    GivenUp::At(_) | GivenUp::Overdue => GivenUp::Overdue,
++                };
+ 
+-                if at <= now && others {
++                if matches!(life.given_up, GivenUp::Overdue) && answers {
+                     let _ = self.socket_end_path(
+                         path,
+                         abandon::PATH_UNSTABLE_OR_POOR,
+diff --git a/quiche/src/socket_multipath_open_tests.rs b/quiche/src/socket_multipath_open_tests.rs
+--- a/quiche/src/socket_multipath_open_tests.rs
++++ b/quiche/src/socket_multipath_open_tests.rs
+@@ -206,6 +206,25 @@ fn s3_1_a_path_that_does_not_answer_is_not_used() {
+     net.is_well();
+ }
+ 
++/// Section 3.1: with no path that answers, one whose proof failed is as good as any. It keeps its id, as the peer hears nothing and so allows
++/// no other path, and it is used once it answers; until then it wakes nobody.
++#[test]
++fn s3_1_a_path_is_not_given_up_while_no_other_answers() {
++    let mut net = Net::new(2, 8);
++    net.links[FIRST].dead();
++    net.links[SECOND].dead();
++    net.open(SECOND).unwrap();
++    net.write(false, 0, 0, 100, false);
++    net.run(20_000 * MS);
++    assert!(agreed(&net.client).is_open(PathId(1)));
++    assert!(!net.proven(false, 1));
++    net.links[SECOND].back();
++    net.client
++        .probe_path(client_addr(SECOND), server_addr())
++        .unwrap();
++    net.until("a proof", |net| net.proven(false, 1));
++}
++
+ /// Section 3.1: any two of the first packets of either end may be lost, and all may come in another order.
+ #[test]
+ fn s3_1_a_path_opens_through_loss_and_reordering() {

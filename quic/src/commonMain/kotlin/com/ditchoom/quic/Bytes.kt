@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ReadBuffer

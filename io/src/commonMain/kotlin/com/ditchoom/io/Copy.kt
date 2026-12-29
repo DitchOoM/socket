@@ -1,4 +1,5 @@
 @file:OptIn(InternalIoApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.io
 

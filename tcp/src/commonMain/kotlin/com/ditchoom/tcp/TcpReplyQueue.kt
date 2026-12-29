@@ -1,4 +1,5 @@
 @file:OptIn(InternalBufferApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.tcp
 

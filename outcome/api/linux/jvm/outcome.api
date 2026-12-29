@@ -28,6 +28,19 @@ public final class com/ditchoom/outcome/BusyKind$Companion {
 	public final fun getStreams-B1HowhM ()I
 }
 
+public abstract interface class com/ditchoom/outcome/CodeBase {
+}
+
+public final class com/ditchoom/outcome/CodeBase$Decimal : com/ditchoom/outcome/CodeBase {
+	public static final field INSTANCE Lcom/ditchoom/outcome/CodeBase$Decimal;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/CodeBase$Hex : com/ditchoom/outcome/CodeBase {
+	public static final field INSTANCE Lcom/ditchoom/outcome/CodeBase$Hex;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/outcome/CodeDecoder {
 	public abstract fun decode (J)Lcom/ditchoom/outcome/WireCode;
 }
@@ -606,6 +619,7 @@ public final class com/ditchoom/outcome/RawCode : com/ditchoom/outcome/WireCode 
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -717,9 +731,11 @@ public abstract interface class com/ditchoom/outcome/WireCode : com/ditchoom/out
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public abstract fun getName ()Ljava/lang/String;
 	public abstract fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 }
 
 public final class com/ditchoom/outcome/WireCode$DefaultImpls {
 	public static fun getKind (Lcom/ditchoom/outcome/WireCode;)Lcom/ditchoom/outcome/FailureKind;
+	public static fun getWritten (Lcom/ditchoom/outcome/WireCode;)Lcom/ditchoom/outcome/CodeBase;
 }
 

@@ -10,6 +10,7 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.datagram.OutOfRange
 import com.ditchoom.io.datagram.RangedValue
+import com.ditchoom.transport.NetworkBinding
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -28,6 +29,7 @@ class LinkOptionsTests {
                         .withPort(5353)
                         .withSharing(GroupPort.Shared)
                         .withLoop(GroupLoop.Silent),
+                    NetworkBinding.DefaultRoute,
                 ).withHopLimit(HopLimit.of(255))
                 .withFragmentation(Fragmentation.Forbidden)
                 .withBatching(UdpBatching.PublicCallsOnly)

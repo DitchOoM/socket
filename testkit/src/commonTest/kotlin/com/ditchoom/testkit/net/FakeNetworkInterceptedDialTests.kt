@@ -62,10 +62,10 @@ class FakeNetworkInterceptedDialTests {
     fun aCallerCancelledInTheInterceptorLeavesNoSocketUp() =
         runTest {
             val net = serving()
-            val dialling = launch { net.connectTcp(to, net.through(Waits)) { }.fold({ }, { }) }
+            val dialing = launch { net.connectTcp(to, net.through(Waits)) { }.fold({ }, { }) }
             runCurrent()
             assertEquals(1, net.liveLinks)
-            dialling.cancel()
+            dialing.cancel()
             runCurrent()
             assertEquals(0, net.liveLinks)
         }

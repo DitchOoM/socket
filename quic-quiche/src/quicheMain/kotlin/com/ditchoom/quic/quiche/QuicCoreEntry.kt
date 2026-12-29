@@ -12,7 +12,6 @@ import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.NoTrustAnchorsException
-import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
@@ -25,7 +24,6 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.hadNoWay
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quicBufferFactory
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
 import com.ditchoom.quic.quiche.core.edge.CoreLoopsClosed
@@ -145,7 +143,9 @@ private suspend fun servedOnBothHalves(
                 is Ipv4Half.NotProbed -> half.port
                 is Ipv4Half.Held -> return QuicServe.Failed(QuicSocketFault.OpenRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse)))
             }
-        val served = served(BindTo(at.address, LocalPort.At(Port(bindPort))), tls, options, transport, memory)
+        // A port nobody drew (0, on a kernel that does not probe) is the system's own pick at the bind.
+        val on = if (bindPort == 0) LocalPort.Ephemeral else LocalPort.At(Port(bindPort))
+        val served = served(BindTo(at.address, on), tls, options, transport, memory)
         draws--
         if (draws == 0 || !inUse(served)) return served
     }
@@ -289,14 +289,13 @@ internal suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnect
         when (val failure = unknown.failure) {
             is TransportFailure.UnknownHost -> QuicConnect.NameNotResolved(failure)
             is TransportFailure.Connect.NotAllowed -> QuicConnect.NotAllowed(failure)
+            is TransportFailure.Connect.NoAllowedNetwork -> QuicConnect.NoAllowedNetwork(failure)
             else -> throw unknown
         }
     } catch (unrouted: UnresolvedRouteSourceException) {
         QuicConnect.Failed(unroutedEnd(unrouted.reason))
     } catch (stopped: CoreLoopsClosed) {
         QuicConnect.Failed(stopped.publicEnd())
-    } catch (unpinned: PinnedRadioUnavailableException) {
-        QuicConnect.Failed(QuicConnectionEnd.Network.Gone.NoPathLeft, unpinned.reason.network)
     } catch (thrown: Exception) {
         when (val refusal = socketOpenRefusalOf(thrown)) {
             is SocketOpenRefusal.Refused -> QuicConnect.Failed(QuicConnectionEnd.Network.SocketFailed(refusal.fault))

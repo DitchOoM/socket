@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h3.server
 
@@ -9,13 +9,9 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamReader
-import com.ditchoom.http.h3.PROTOCOL_WAIT
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.SectionToSend
-import com.ditchoom.http.h3.Waiting
-import com.ditchoom.http.h3.WaitingFor
-import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.http.h3.client.webTransport
 import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.resetQuietly
@@ -33,30 +29,16 @@ import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
 import com.ditchoom.http.h3.webtransport.WebTransportServerRefusal
 import com.ditchoom.http.h3.webtransport.WebTransportSubprotocols
 import com.ditchoom.http.tell
-import com.ditchoom.io.within
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.webtransport.WebTransportOffer
 import com.ditchoom.webtransport.WebTransportOrigin
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 
 /** Whether a CONNECT was WebTransport's, served here, or the caller's to answer as any other CONNECT. */
 internal enum class ConnectServed { Served, NotWebTransport }
-
-/** What waiting for the client's SETTINGS came to. */
-private sealed interface ClientSettingsSeen {
-    class Got(
-        val settings: Http3Settings,
-    ) : ClientSettingsSeen
-
-    data object NotInTime : ClientSettingsSeen
-}
 
 /**
  * A server's WebTransport CONNECTs (draft-ietf-webtrans-http3-17 §3.2): judged against the client's SETTINGS once they
@@ -65,7 +47,7 @@ private sealed interface ClientSettingsSeen {
 internal class WebTransportServing(
     private val endpoint: WebTransportEndpoint,
     private val config: TransportConfig,
-    private val clientSettings: Deferred<Http3Settings>,
+    private val clientSettings: ClientSettings,
     private val onWebTransport: suspend (WebTransportOffer) -> Unit,
 ) {
     /**
@@ -82,7 +64,7 @@ internal class WebTransportServing(
     ): ConnectServed {
         if (protocol != LEGACY_TOKEN && protocol != DRAFT17_TOKEN) return ConnectServed.NotWebTransport
         val settings =
-            when (val seen = awaitClientSettings()) {
+            when (val seen = clientSettings.await()) {
                 is ClientSettingsSeen.Got -> seen.settings
                 ClientSettingsSeen.NotInTime -> {
                     refused(stream, WebTransportServerRefusal.SettingsNotInTime)
@@ -153,27 +135,6 @@ internal class WebTransportServing(
         stream: H3Stream,
         why: WebTransportServerRefusal,
     ) = endpoint.link.watch.tell { SessionRefusedByUs(Where.Stream(it, stream.streamId.id), why) }
-
-    // The client's SETTINGS, within the read deadline, unless the connection ends first.
-    private suspend fun awaitClientSettings(): ClientSettingsSeen {
-        if (!clientSettings.isCompleted) endpoint.link.watch.tell { Waiting(it, WaitingFor.PeerSettings, PROTOCOL_WAIT) }
-        return clientSettingsSeen()
-    }
-
-    private suspend fun clientSettingsSeen(): ClientSettingsSeen =
-        coroutineScope {
-            val ended = async { endpoint.link.awaitEnd() }
-            try {
-                config.clock.within(PROTOCOL_WAIT, { ClientSettingsSeen.NotInTime }) {
-                    select<ClientSettingsSeen> {
-                        clientSettings.onAwait { ClientSettingsSeen.Got(it) }
-                        ended.onAwait { ClientSettingsSeen.NotInTime }
-                    }
-                }
-            } finally {
-                ended.cancel()
-            }
-        }
 
     private companion object {
         val LEGACY_TOKEN = WebTransportAdvertisement.protocolToken(com.ditchoom.http.h3.webtransport.WebTransportVersion.Legacy)

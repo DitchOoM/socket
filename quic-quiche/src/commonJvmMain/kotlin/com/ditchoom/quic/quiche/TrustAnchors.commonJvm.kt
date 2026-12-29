@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
@@ -40,7 +42,7 @@ internal actual fun loadTrustAnchors(
             }
         } finally {
             // The JVM keeps every path registered with deleteOnExit until it exits, even one already deleted.
-            if (!bundle.delete()) bundle.deleteOnExit()
+            val _ = runCatching { if (!bundle.delete()) bundle.deleteOnExit() }
         }
     }
 }

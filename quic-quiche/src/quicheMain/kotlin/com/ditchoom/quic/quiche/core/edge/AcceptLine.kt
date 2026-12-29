@@ -133,7 +133,7 @@ internal class AcceptLine<E : Any>(
     }
 
     private fun released() {
-        count.decrementAndFetch()
+        count.decrementAndFetch().let { }
     }
 
     private fun place(held: Held.One<E>): Given<E> {

@@ -8,6 +8,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.outcome.FailureKind
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.orThrow
@@ -32,7 +33,7 @@ class LinuxIpLiteralNameTests {
         host: String,
         tls: TlsConfig,
     ): String {
-        val socket = EpollTcpClientConnection(anyNameIsLoopback(tls), trust.contexts)
+        val socket = EpollTcpClientConnection(anyNameIsLoopback(tls), NetworkBinding.DefaultRoute, trust.contexts)
         try {
             socket.open(Dial(host, port))
             socket.write { writeText("hi") }.orThrow()

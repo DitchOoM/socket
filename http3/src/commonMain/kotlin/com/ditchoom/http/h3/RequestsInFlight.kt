@@ -60,7 +60,7 @@ internal class RequestsInFlight {
             streams[slot] = stream
             sent[slot] = false
             updated[slot] = NO_UPDATE
-            live.addAndFetch(1)
+            live.addAndFetch(1).let { }
             return slot
         } finally {
             unlock()

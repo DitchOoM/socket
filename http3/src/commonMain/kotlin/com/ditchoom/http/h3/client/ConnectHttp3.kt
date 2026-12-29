@@ -3,6 +3,7 @@
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.transport.InternalSocketApi::class,
 )
+@file:MustUseReturnValues
 
 package com.ditchoom.http.h3.client
 

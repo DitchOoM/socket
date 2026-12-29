@@ -48,6 +48,8 @@ internal class ConnParts(
 
     override val dataHanded: Long get() = streams.io.output + slots.datagrams.sent()
 
+    override val writesWaiting: Int get() = streams.reads.writesWaiting
+
     override val pings: Long get() = slots.keepAlive.pinged()
 
     override val readsWaiting: Int get() = streams.reads.waiting

@@ -88,7 +88,7 @@ open class BufferSeat private constructor(
 
     /** The connection is called [at] from now on: what is told from here carries it. Once; a seat named already keeps its name. */
     fun named(at: Where.Link) {
-        naming.compareAndSet(Naming.Unnamed, Naming.Named(at))
+        naming.compareAndSet(Naming.Unnamed, Naming.Named(at)).let { }
     }
 
     private val tookPerClass = Array(SizeClass.COUNT) { AtomicLong(0L) }
@@ -133,8 +133,8 @@ open class BufferSeat private constructor(
     ) = told(Level.Info) { BufferGrew(it, from, to) }
 
     private fun took(bytes: Long) {
-        tookPerClass[SizeClass.of(bytes).index].addAndFetch(1L)
-        tookBytes.addAndFetch(bytes)
+        tookPerClass[SizeClass.of(bytes).index].addAndFetch(1L).let { }
+        tookBytes.addAndFetch(bytes).let { }
         val out = outBytes.addAndFetch(bytes)
         val buffers = outBuffers.addAndFetch(1L)
         while (true) {
@@ -153,10 +153,10 @@ open class BufferSeat private constructor(
     }
 
     internal fun gaveBack(bytes: Long) {
-        backPerClass[SizeClass.of(bytes).index].addAndFetch(1L)
-        backBytes.addAndFetch(bytes)
-        outBytes.addAndFetch(-bytes)
-        outBuffers.addAndFetch(-1L)
+        backPerClass[SizeClass.of(bytes).index].addAndFetch(1L).let { }
+        backBytes.addAndFetch(bytes).let { }
+        outBytes.addAndFetch(-bytes).let { }
+        outBuffers.addAndFetch(-1L).let { }
         told(Level.Debug) { BufferGivenBack(it, bytes.bytes) }
     }
 

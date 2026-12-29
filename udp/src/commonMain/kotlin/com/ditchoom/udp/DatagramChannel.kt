@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.udp
 
 import com.ditchoom.address.SocketAddress

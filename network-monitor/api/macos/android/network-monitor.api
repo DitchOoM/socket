@@ -814,8 +814,8 @@ public final class com/ditchoom/network/StandbyLink$DefaultLinkOnly : com/ditcho
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/network/StandbyLink$KeepCellularReady : com/ditchoom/network/StandbyLink {
-	public static final field INSTANCE Lcom/ditchoom/network/StandbyLink$KeepCellularReady;
+public final class com/ditchoom/network/StandbyLink$KeepReady : com/ditchoom/network/StandbyLink {
+	public static final field INSTANCE Lcom/ditchoom/network/StandbyLink$KeepReady;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

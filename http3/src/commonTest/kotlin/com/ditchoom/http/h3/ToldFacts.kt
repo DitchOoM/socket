@@ -44,7 +44,8 @@ internal class ToldFacts(
                 while (!matches(next)) next = channel.receive().also { seen += it }
                 next
             } ?: throw AssertionError(
-                "the fact did not come within $NEVER_COMES; told ${seen.size}, and the observer's lane lost ${lost()} it had no room for",
+                "the fact did not come within $NEVER_COMES; the observer's lane lost ${lost()} it had no room for, " +
+                    "and told ${seen.size}, the last: ${seen.takeLast(20)}",
             )
         }
 

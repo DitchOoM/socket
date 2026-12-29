@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.Host
+import com.ditchoom.address.InterfaceKind
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
@@ -8,7 +10,6 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
-import com.ditchoom.network.shared
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
@@ -21,7 +22,12 @@ import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.loadQuicheApi
+import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.LinkSpec
 import com.ditchoom.udp.Opened
@@ -31,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 private val realClock = RealClock(RealTime.LoopbackSocket)
@@ -62,7 +69,7 @@ internal class FakeRadios(
             val pin =
                 SocketPin.Network(
                     NetworkId.Link(radio, RIG_HANDLE),
-                    NetworkBinding.Handle(RIG_HANDLE),
+                    NetworkPin.Handle(RIG_HANDLE),
                 )
             RadioRequest(
                 answer = { answer(radio, pin, this) },
@@ -74,13 +81,22 @@ internal class FakeRadios(
         }
 }
 
-/** A core connect to [port] on loopback with [radios] for its radio source, on [loops]. */
+/** Only [radio], which no default network of the rig's is. */
+internal fun only(radio: NetworkKind.Radio): AllowedNetworks =
+    AllowedNetworks.only(if (radio == NetworkKind.Wifi) InterfaceKind.Wifi else InterfaceKind.Cellular)
+
+/** What a connect that throws [failure] says of its networks. */
+internal fun refusalOf(failure: TransportException): NetworkRefusal =
+    assertIs<TransportFailure.Connect.NoAllowedNetwork>(failure.failure).why
+
+/** A core connect to [port] with [radios] for its radio source that may use [networks], on [loops], beside the default network [network] names, a cable. */
 internal suspend fun pinnedConnect(
     port: Int,
     options: QuicOptions,
     radios: RadioSource,
     loops: LoopSet,
-    network: suspend () -> NetworkMonitor = { NetworkMonitor.shared() },
+    networks: AllowedNetworks,
+    network: suspend () -> NetworkMonitor = { SimNetworkMonitor.on(NetworkId.Link(NetworkKind.Ethernet, 1L)) },
     wrapIo: (EndpointLinks) -> EndpointLinks = { it },
 ): CoreClient =
     onIo {
@@ -99,6 +115,9 @@ internal suspend fun pinnedConnect(
             flight = TEST_FLIGHT,
             access = AccessGuard.Unguarded,
             radios = radios,
+            networks = networks,
+            // The rig's server is on loopback, which stands for a peer over a network.
+            reach = { PeerReach.OverANetwork },
             wrapIo = wrapIo,
             network = network,
         )
@@ -122,11 +141,11 @@ internal class RigLinks(
 
                 override fun open(spec: LinkSpec): Opened {
                     bindings += spec.binding
-                    if (spec.binding !is NetworkBinding.Handle) return real.engine.open(spec)
+                    if (spec.binding == NetworkBinding.DefaultRoute) return real.engine.open(spec)
                     if (refusal != null) return Opened.Refused(refusal)
                     return real.engine.open(
                         LinkSpec
-                            .of(spec.bind)
+                            .of(spec.bind, NetworkBinding.DefaultRoute)
                             .withPeering(spec.peering)
                             .withBuffers(spec.buffers)
                             .withBatching(spec.batching)

@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport.network
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.StandbyLink
@@ -10,6 +11,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.after
+import com.ditchoom.transport.BesideDefault
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -91,7 +93,7 @@ enum class Settled { Unchanged, GivenBack }
 /**
  * When a connection asks for the network of the device's other radio, and when it gives it back: under [StandbyLink.OnDemand] once an
  * answer is late or the path is silent, until the default network answers again, or [CLAIM_LIMIT] if the other one does not carry by then;
- * under [StandbyLink.KeepCellularReady] for as long as the application says so. It holds no socket and moves nothing: the protocol opens its
+ * under [StandbyLink.KeepReady] for as long as the application says so. It holds no socket and moves nothing: the protocol opens its
  * socket on what is [attached], judges by its own probes which way is better, and says so with the next [StandbyFacts].
  *
  * It keeps no time, coroutine or thread of its own. One owner calls it, one call at a time; it calls [source], [watcher], [clock] and [giveUp]
@@ -103,13 +105,15 @@ enum class Settled { Unchanged, GivenBack }
  * [giveUp] has the protocol give up every move onto a claimed network that does not carry yet, and answers which give-up of the protocol's
  * that was, counted up from 1. Once [StandbyFacts.gaveUp] says it is finished, and no socket is left on the network, that is released.
  *
- * Beside a VPN, or a network that may be one, nothing is held: what the connection sends stays in the tunnel.
+ * Beside a VPN, or a network that may be one, nothing is held unless the protocol, or its app, said [AroundVpn.Allowed]: what the connection
+ * sends stays in the tunnel.
  */
 @EngineApi
 @ExperimentalSansIoApi
 class StandbyClaims(
     private val source: StandbySource.Claimable,
     private val watcher: HoldWatcher,
+    private val around: AroundVpn,
     private val clock: Clock = SleeplessClock,
     private val giveUp: () -> Long,
 ) {
@@ -131,36 +135,36 @@ class StandbyClaims(
     private var link: StandbyLink = StandbyLink.DefaultLinkOnly
 
     /**
-     * The application asks for [link] from now on: at the connection's start, and at each change. Any but [StandbyLink.KeepCellularReady] lets
+     * The application asks for [link] from now on: at the connection's start, and at each change. Any but [StandbyLink.KeepReady] lets
      * go what is held; one that carries is released once the protocol is back on the default network.
      */
     fun wants(link: StandbyLink) {
         this.link = link
         when (link) {
-            is StandbyLink.KeepCellularReady -> Unit
+            is StandbyLink.KeepReady -> Unit
             is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> letGo()
         }
     }
 
     /**
-     * The default network is [route]: beside a VPN, or one that may be, everything held is let go; beside any other a cellular link the application
+     * The default network is [route]: where nothing may be held beside it (a VPN), everything held is let go; beside any other a cellular link the application
      * keeps is held, again once the VPN is gone. [ask] does this too: call it alone where there is no path to judge yet, or one to leave first.
      */
     fun over(route: DefaultRoute): Settled =
-        when (route) {
-            is DefaultRoute.Bare ->
+        when (val beside = around.beside(route)) {
+            is BesideDefault.May ->
                 Settled.Unchanged.also {
                     when (link) {
-                        is StandbyLink.KeepCellularReady ->
+                        is StandbyLink.KeepReady ->
                             when (source) {
-                                is StandbySource.Holdable -> keep(source, route)
+                                is StandbySource.Holdable -> keep(source, beside)
                                 // Refused where it was asked for ([grants]).
                                 is StandbySource.Claimable -> Unit
                             }
                         is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> Unit
                     }
                 }
-            is DefaultRoute.Tunnel, is DefaultRoute.Unnamed ->
+            is BesideDefault.No ->
                 if (cellular.usable() || wifi.usable()) {
                     letGo()
                     Settled.GivenBack
@@ -176,11 +180,11 @@ class StandbyClaims(
      */
     private fun keep(
         source: StandbySource.Holdable,
-        route: DefaultRoute.Bare,
+        beside: BesideDefault.May,
     ) {
         when (cellular.holding) {
             is Holding.Held -> Unit
-            is Holding.Leaving, is Holding.Brief, is Holding.NotHeld -> cellular.keeps(source.keep(route))
+            is Holding.Leaving, is Holding.Brief, is Holding.NotHeld -> cellular.keeps(source.keep(beside))
         }
     }
 
@@ -197,7 +201,7 @@ class StandbyClaims(
 
     /**
      * The network of another radio than the one that carries is claimed for a path that does not answer in time, for as long as that lasts,
-     * unless the application asks for none. None is beside a VPN, nor offline, as in airplane mode, when the platform names a network once it
+     * unless the application asks for none. None is where nothing may go beside the VPN, nor offline, as in airplane mode, when the platform names a network once it
      * has one, nor while it holds the app back, nor when the user is known to forbid that radio's network ([StandbySource.Claimable.useAhead]).
      * An answer that is only late claims no more often than [StandbyPace] allows; a silent path always may.
      */
@@ -211,15 +215,19 @@ class StandbyClaims(
             }
         val beside =
             when (val route = facts.route) {
-                is DefaultRoute.Tunnel, is DefaultRoute.Unnamed, is DefaultRoute.Offline, is DefaultRoute.HeldBack -> return
-                is DefaultRoute.Link -> route
+                is DefaultRoute.Offline, is DefaultRoute.HeldBack -> return
+                is DefaultRoute.Link, is DefaultRoute.Tunnel, is DefaultRoute.Unnamed ->
+                    when (val answer = around.beside(route)) {
+                        is BesideDefault.May -> answer
+                        is BesideDefault.No -> return
+                    }
             }
         when (val c = claims) {
             is Claims.Open -> Unit
             is Claims.GivenBack -> if (c.stop == stopped.stop) return
         }
         when (link) {
-            is StandbyLink.KeepCellularReady, is StandbyLink.DefaultLinkOnly -> return
+            is StandbyLink.KeepReady, is StandbyLink.DefaultLinkOnly -> return
             is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming -> Unit
         }
         if (stopped is PathAnswers.Late && source.pace.lateClaim(clock.now()) == LateClaim.Paused) return
@@ -234,7 +242,7 @@ class StandbyClaims(
 
     private fun <R : NetworkKind.Radio> claim(
         slot: RadioSlot<R>,
-        beside: DefaultRoute.Bare,
+        beside: BesideDefault.May,
     ) {
         val hold =
             when (val h = slot.holding) {

@@ -1,5 +1,8 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.udp
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.outcome.Outcome
@@ -108,6 +111,13 @@ class MulticastMembership private constructor(
  * - [ByName] — an OS interface name, e.g. `"en0"` (Apple) / `"eth0"` (Linux). Resolved to an index /
  *   address per platform.
  * - [ByIndex] — an OS interface index (1-based; `if_nametoindex` / `NetworkInterface.getIndex`).
+ *
+ * What goes out on an interface that is named goes around a VPN, if the device has one, so whoever names one says so with
+ * [AroundVpn.Allowed]; without that word the interface is [Default]'s, the system's to pick:
+ *
+ * ```
+ * MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName("en0", AroundVpn.Allowed))
+ * ```
  */
 sealed interface MulticastInterface {
     /** The kernel's default multicast interface (`INADDR_ANY` / ifindex 0). */
@@ -117,12 +127,14 @@ sealed interface MulticastInterface {
     @Value
     class ByName(
         val name: String,
+        val around: AroundVpn.Allowed,
     ) : MulticastInterface
 
     /** By OS interface index (1-based). */
     @Value
     class ByIndex(
         val index: InterfaceIndex,
+        val around: AroundVpn.Allowed,
     ) : MulticastInterface
 }
 

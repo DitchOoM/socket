@@ -1,5 +1,8 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.DatagramQueueBound
@@ -22,6 +25,8 @@ class WebTransportDatagramRingTests {
     /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
     @AfterTest
     fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
+    private fun SessionDatagramRing.offered(datagram: ReadBuffer): RingOffer = offer(datagram, SENDER)
 
     private fun ring(bound: Int): SessionDatagramRing =
         SessionDatagramRing((DatagramQueueBound.of(bound) as DatagramQueueBoundOf.Made).bound, FixtureBuffers)
@@ -48,14 +53,15 @@ class WebTransportDatagramRingTests {
         data object Closed : Took
     }
 
-    private fun SessionDatagramRing.takeOne(): Took = take({ Took.Datagram(bytes(it)) }, { Took.Empty }, { Took.Closed })
+    private fun SessionDatagramRing.takeOne(): Took =
+        take({ datagram, _ -> Took.Datagram(bytes(datagram)) }, { Took.Empty }, { Took.Closed })
 
     private fun Took.value(): Byte = (this as Took.Datagram).bytes.first()
 
     @Test
     fun aFullRingOverwritesItsOldestAndCountsIt() {
         val ring = ring(2)
-        for (n in 1..3) assertEquals(RingOffer.Queued, ring.offer(datagram(n)))
+        for (n in 1..3) assertEquals(RingOffer.Queued, ring.offered(datagram(n)))
         assertEquals(1, ring.dropped)
         assertEquals(listOf<Byte>(2, 3), listOf(ring.takeOne().value(), ring.takeOne().value()))
         assertEquals(Took.Empty, ring.takeOne())
@@ -64,29 +70,29 @@ class WebTransportDatagramRingTests {
     @Test
     fun aReaderStillInItsBlockKeepsItsSlotAndTheNewestIsDroppedInstead() {
         val ring = ring(2)
-        ring.offer(datagram(1))
-        ring.offer(datagram(2))
+        ring.offered(datagram(1))
+        ring.offered(datagram(2))
         val seen =
-            ring.take({ lent ->
+            ring.take({ lent, _ ->
                 // A whole ring of arrivals while the block runs: position 2 needs the slot this block reads.
-                assertEquals(RingOffer.DroppedNewest, ring.offer(datagram(3)))
+                assertEquals(RingOffer.DroppedNewest, ring.offered(datagram(3)))
                 bytes(lent)
             }, { fail() }, { fail() })
         assertEquals(listOf<Byte>(1, 1, 1), seen, "the reader's bytes were not overwritten")
         assertEquals(1, ring.dropped)
         assertEquals(2.toByte(), ring.takeOne().value())
-        assertEquals(RingOffer.Queued, ring.offer(datagram(4)), "the slot is the producer's once the block returned")
+        assertEquals(RingOffer.Queued, ring.offered(datagram(4)), "the slot is the producer's once the block returned")
         assertEquals(4.toByte(), ring.takeOne().value())
     }
 
     @Test
     fun aRingWithRoomQueuesBesideAReaderInItsBlock() {
         val ring = ring(3)
-        ring.offer(datagram(1))
-        ring.take({ _ ->
-            assertEquals(RingOffer.Queued, ring.offer(datagram(2)))
-            assertEquals(RingOffer.Queued, ring.offer(datagram(3)))
-            assertEquals(RingOffer.DroppedNewest, ring.offer(datagram(4)))
+        ring.offered(datagram(1))
+        ring.take({ _, _ ->
+            assertEquals(RingOffer.Queued, ring.offered(datagram(2)))
+            assertEquals(RingOffer.Queued, ring.offered(datagram(3)))
+            assertEquals(RingOffer.DroppedNewest, ring.offered(datagram(4)))
         }, { fail() }, { fail() })
         assertEquals(listOf<Byte>(2, 3), listOf(ring.takeOne().value(), ring.takeOne().value()))
         assertEquals(1, ring.dropped)
@@ -95,23 +101,23 @@ class WebTransportDatagramRingTests {
     @Test
     fun aCloseDuringAReadersBlockFreesTheMemoryOnlyAfterTheBlock() {
         val ring = ring(2)
-        ring.offer(datagram(7))
+        ring.offered(datagram(7))
         val seen =
-            ring.take({ lent ->
+            ring.take({ lent, _ ->
                 ring.close()
                 assertFalse(ring.isFreed, "freed under the reader")
                 bytes(lent)
             }, { fail() }, { fail() })
         assertEquals(listOf<Byte>(7, 7, 7), seen)
         assertTrue(ring.isFreed)
-        assertEquals(RingOffer.Closed, ring.offer(datagram(8)))
+        assertEquals(RingOffer.Closed, ring.offered(datagram(8)))
         assertEquals(Took.Closed, ring.takeOne())
     }
 
     @Test
     fun aCloseOfAnIdleOrNeverUsedRingFreesAtOnceAndOnlyOnce() {
         val used = ring(2)
-        used.offer(datagram(1))
+        used.offered(datagram(1))
         used.close()
         assertTrue(used.isFreed)
         used.close()
@@ -124,12 +130,12 @@ class WebTransportDatagramRingTests {
     @Test
     fun aSlotIsMadeLargerForALargerDatagramAndKeepsEveryByte() {
         val ring = ring(1)
-        ring.offer(datagram(1, length = 10))
+        ring.offered(datagram(1, length = 10))
         assertEquals(10, (ring.takeOne() as Took.Datagram).bytes.size)
-        ring.offer(datagram(2, length = 1_500))
+        ring.offered(datagram(2, length = 1_500))
         val large = ring.takeOne() as Took.Datagram
         assertEquals(List(1_500) { 2.toByte() }, large.bytes)
-        ring.offer(datagram(3, length = 0))
+        ring.offered(datagram(3, length = 0))
         assertEquals(emptyList(), (ring.takeOne() as Took.Datagram).bytes)
     }
 
@@ -140,7 +146,7 @@ class WebTransportDatagramRingTests {
             val arrival = async { ring.awaitArrival() }
             advanceUntilIdle()
             assertFalse(arrival.isCompleted)
-            ring.offer(datagram(1))
+            ring.offered(datagram(1))
             arrival.await()
             assertEquals(1.toByte(), ring.takeOne().value())
 
@@ -154,3 +160,6 @@ class WebTransportDatagramRingTests {
 
     private fun fail(): Nothing = throw AssertionError("not the answer expected")
 }
+
+/** Whose the datagrams of these tests are. */
+internal val SENDER = SocketAddress(IpAddress("192.0.2.6"), Port(443))

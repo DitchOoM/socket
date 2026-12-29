@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.udp
 
 import com.ditchoom.address.BindTo
@@ -14,6 +16,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.dialEnd
 
@@ -71,19 +74,23 @@ expect object UdpSocket {
      * a `BufferPool` — which *is* a `BufferFactory`) so the kernel lands each datagram straight in a pooled
      * buffer with no downstream copy. Ownership of the allocated payload transfers out on `receive()`; the
      * consumer frees it (a pooled factory's `freeNativeMemory()` returns it to the pool).
+     *
+     * [binding] puts the socket on a network before it binds; where that cannot be, it throws a [com.ditchoom.transport.TransportFailure.Connect.NoAllowedNetwork]
+     * and there is no socket: it is never left on another network.
      */
     @InternalSocketApi
     suspend fun bind(
         at: BindTo = BindTo.Ephemeral,
         receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
+        binding: NetworkBinding = NetworkBinding.DefaultRoute,
     ): AnyPeerDatagramChannel
 
     /**
      * Open a **connected** UDP channel to [to] (resolved via [resolve]), bound at [from] ([BindTo.Ephemeral] leaves the local end to the kernel). `send(payload)` then targets the fixed peer — the connected refinement
      * has no destination parameter at all — and only datagrams from that peer are received. The
      * channel's `localAddress` is the typed maybe-known [com.ditchoom.io.datagram.LocalAddress].
-     * [receiveBufferSize] and [bufferFactory] behave as in [bind].
+     * [receiveBufferSize], [bufferFactory] and [binding] behave as in [bind].
      */
     @InternalSocketApi
     suspend fun connect(
@@ -91,6 +98,7 @@ expect object UdpSocket {
         from: BindTo = BindTo.Ephemeral,
         receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
+        binding: NetworkBinding = NetworkBinding.DefaultRoute,
     ): OnePeerDatagramChannel
 
     /**

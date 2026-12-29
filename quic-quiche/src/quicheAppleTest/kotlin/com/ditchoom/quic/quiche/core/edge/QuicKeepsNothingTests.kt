@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.writeFully
+import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -35,8 +36,8 @@ class QuicKeepsNothingTests {
     fun anEchoKeepsNothing() =
         recordedBlocking {
             val loops = LoopSet(1, clock = realClock, stack = testNetStack)
-            withCoreEchoServer(realClock) { server ->
-                val client = connectCore(realClock, server.port, loops = loops)
+            withCoreEchoServer(realClock, options = neverIdle) { server ->
+                val client = connectCore(realClock, server.port, loops = loops, options = neverIdle)
                 val stream = client.connection.openStream()
                 val out = BufferPool.io.allocate(PAYLOAD.bytes)
                 val growth =
@@ -73,6 +74,9 @@ class QuicKeepsNothingTests {
         }
 
     private companion object {
+        /** Between two windows the connection is quiet for as long as the memory takes to settle, up to 200 readings with two collections each. */
+        val neverIdle = coreTestOptions.withIdleTimeout(IdleTimeout.Never)
+
         const val PAYLOAD = 1_024
         const val ECHOES = 4_000
     }

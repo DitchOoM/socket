@@ -3,7 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.asTheAppThrewIt
-import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -71,6 +70,9 @@ internal fun OptionVerdict.orRefuse() {
 
 /** Raises [refusal] on the caller's thread, before any socket is opened. */
 internal fun refuse(refusal: QuicRefusal): Nothing = throw QuicRefusedException(refusal)
+
+/** Why a second socket on the platform's default network was not opened: that is one the connection may not use. */
+internal fun notAllowedThere(failure: TransportFailure.Connect.NoAllowedNetwork): Exception = TransportException(failure)
 
 /** A caller's own failure a release ran for leaves as it came. */
 internal fun rethrownUnchanged(failure: Throwable): Nothing = throw failure
@@ -150,7 +152,7 @@ private fun exceptionOf(
             }
         is Raised.StreamsHandled -> QuicStreamsAlreadyHandledException()
         is Raised.SocketRefused -> failure.refusal
-        is Raised.RadioUnavailable -> PinnedRadioUnavailableException(failure.radio, failure.reason)
+        is Raised.NoAllowedNetwork -> TransportException(failure.failure)
         is Raised.AccessDenied ->
             QuicCloseException(
                 end = QuicConnectionEnd.Refused.BySystem.NoPermission(failure.denial),

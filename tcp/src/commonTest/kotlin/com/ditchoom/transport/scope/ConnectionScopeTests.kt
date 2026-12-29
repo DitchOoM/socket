@@ -489,6 +489,41 @@ class ConnectionScopeTests {
             assertSame(UnfinishedWhy.LimitReached, report.unfinished.single().why)
         }
 
+    @Test
+    fun anImmediateShutdownOvertakesADrainThatHasNotReachedEveryoneYet() =
+        runTest(endWork) {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val first = fake("first")
+            val last = fake("last")
+            scope.hold(first)
+            scope.hold(last)
+            val drained =
+                async(start = CoroutineStart.UNDISPATCHED) { scope.drain(over = 600.seconds, each = Shutdown.Graceful(5.seconds)) }
+            first.gracefulStarted.await()
+            first.release.complete(Unit)
+            // The clock stands still: the last one's turn, 300 s into the drain, never comes.
+            val now = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Immediate) }
+            testScheduler.advanceUntilIdle()
+            assertTrue(last.immediateStarted.isCompleted, "the one whose turn had not come is cut now")
+            assertTrue(drained.isCompleted && now.isCompleted, "both callers have the report")
+        }
+
+    @Test
+    fun whatTheOpensGaveBackIsCutWithEverythingElseWhenANearerEndOvertakesTheFirst() =
+        runTest(endWork) {
+            for (nearer in listOf(Shutdown.Immediate, Shutdown.Graceful(1.seconds))) {
+                val scope = ConnectionScope(CoroutineScope(Job()), config)
+                scope.config.releases.give { awaitCancellation() }
+                val first = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(600.seconds)) }
+                testScheduler.advanceUntilIdle()
+                assertFalse(first.isCompleted, "a release still runs, within the limit")
+                val second = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(nearer) }
+                clock.advance(1.seconds)
+                testScheduler.advanceUntilIdle()
+                assertTrue(first.isCompleted && second.isCompleted, "ended as $nearer says")
+            }
+        }
+
     // ---- a stored owner, its config, its facts -------------------------------------------------------------------------
 
     @Test

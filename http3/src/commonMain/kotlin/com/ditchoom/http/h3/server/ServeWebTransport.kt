@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h3.server
@@ -49,6 +50,6 @@ public suspend fun QuicListener.serveWebTransport(
 ) {
     val options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On(limits))
     serve {
-        serveHttp3(config, options, onOffer) { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) }
+        val _ = serveHttp3(config, options, onOffer) { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) }
     }
 }

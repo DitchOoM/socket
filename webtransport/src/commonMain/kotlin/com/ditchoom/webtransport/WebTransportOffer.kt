@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.webtransport
 
 import com.ditchoom.http.Authority

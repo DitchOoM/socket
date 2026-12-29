@@ -31,6 +31,12 @@ public interface WireCode : EndCode {
     public val name: String
 
     /**
+     * The base in which the protocol's own documents write its numbers, which is the base a log line shows: [CodeBase.Hex] unless the protocol
+     * says otherwise (HTTP/2 and QUIC write `0x8`; an HTTP status and a WebSocket close code are written `404` and `1007`).
+     */
+    public val written: CodeBase get() = CodeBase.Hex
+
+    /**
      * [FailureKind.NoConnection] unless the protocol says otherwise: its "too busy" is [FailureKind.Busy], its "you may not" is
      * [FailureKind.Declined], and without that a client that was sent away for good dials for ever.
      */
@@ -82,11 +88,28 @@ public class CodeOutOfRange(
     public val wire: Long,
 ) : IllegalArgumentException()
 
-/** The code as logs print it: `NONE`, or `NAME(0x1f)` with the number in hex. */
+/** The base a protocol's documents write the numbers of its codes in. */
+public sealed interface CodeBase {
+    /** `1007`, `404`. */
+    public object Decimal : CodeBase {
+        override fun toString(): String = "CodeBase.Decimal"
+    }
+
+    /** `0x8`, `0x105`. */
+    public object Hex : CodeBase {
+        override fun toString(): String = "CodeBase.Hex"
+    }
+}
+
+/** The code as logs print it: `NONE`, or `NAME(0x1f)` with the number in the base its protocol writes it in ([WireCode.written]). */
 public fun EndCode.describe(): String =
     when (this) {
         EndCode.None -> "NONE"
-        is WireCode -> "$name(0x${wire.toString(16)})"
+        is WireCode ->
+            when (written) {
+                CodeBase.Decimal -> "$name($wire)"
+                CodeBase.Hex -> "$name(0x${wire.toString(16)})"
+            }
     }
 
 /**

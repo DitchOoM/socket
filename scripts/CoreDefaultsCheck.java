@@ -50,7 +50,7 @@ import java.util.stream.Stream;
  * unpaired surrogate into a string, directly or through a foldable concatenation, because the JS output can turn it into "?"; and
  * JDK17: no JVM source (main or test) the 17 base compiles names a JDK 18+ API, because tests are not compiled with `-Xjdk-release`
  * and a call that is not in 17 fails only at run time, on the launcher consumers use (a test's `Thread.threadId()` crashed every
- * allocation gate under a JDK 17 launcher); the jvm21Main tier and its tests are exempt); the
+ * allocation gate under a JDK 17 launcher); the jvm21Main tier and its tests are exempt; and LC: a Lincheck model holds heap buffers); the
  * default `--rules=legacy` is the seven defaults only, because the old core tree is deleted in a later step.
  * `--selftest` exercises every rule of both sets.
  *
@@ -228,6 +228,12 @@ public class CoreDefaultsCheck {
                 System.exit(1);
             }
             findings.addAll(ruleTwin(homes));
+            List<Source> models = homes.stream().filter(f -> inModelScope(f.path())).toList();
+            if (models.isEmpty()) {
+                System.err.println("CoreDefaultsCheck: rule LC found no Lincheck model under " + root + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            for (Source model : models) findings.addAll(ruleModelMemory(model.path(), model.text()));
             List<Source> facts = factScope(Path.of(root));
             if (facts.stream().noneMatch(f -> f.text().contains("abstract class Fact"))) {
                 System.err.println("CoreDefaultsCheck: rule fact found no Fact under " + root + "; refusing to pass an empty scan");
@@ -240,6 +246,7 @@ public class CoreDefaultsCheck {
             findings.addAll(portFindings(Path.of(root)));
             findings.addAll(idleFindings(Path.of(root)));
             findings.addAll(surrogateFindings(Path.of(root)));
+            findings.addAll(testResultFindings(Path.of(root)));
             findings.addAll(jdk17Findings(Path.of(root)));
             findings.addAll(causeFindings(Path.of(root), writeCauseBaseline));
             findings.addAll(deadlineFindings(Path.of(root), writeDeadlineBaseline));
@@ -428,6 +435,7 @@ public class CoreDefaultsCheck {
         names.add("Reflect");
         names.add("B");
         names.add("CE");
+        names.add("RC");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         names.add("Z:bare-exception");
         names.add("Z:buffer-hides-memory");
@@ -435,6 +443,7 @@ public class CoreDefaultsCheck {
         names.add("Z:inherited-descriptor");
         names.add("Z:nw-context-per-call");
         names.add("Z:nw-data-unchecked");
+        names.add("Z:beside-network");
         names.add("Z:sigpipe-socket");
         names.add("Z:ring-cancel");
         names.add("Z:undrained-thread");
@@ -1317,6 +1326,55 @@ public class CoreDefaultsCheck {
         return out;
     }
 
+    // ── Z:beside-network ──
+
+    /** The platform calls that put a socket, or a whole process, on one network: what could go around a VPN. */
+    static final Pattern PUTS_ON_A_NETWORK = Pattern.compile(
+        "\\b(SO_BINDTODEVICE|SO_BINDTOIFINDEX|IP_BOUND_IF|IPV6_BOUND_IF|IP_UNICAST_IF|IPV6_UNICAST_IF|IP_MULTICAST_IF|IPV6_MULTICAST_IF)\\b"
+            + "|\\bandroid_setsocknetwork\\b|\\bandroid_setprocnetwork\\b|\\bnw_parameters_(set_required|prohibit)_interface\\w*\\b|\\bnw_udp_create_requiring\\b"
+            + "|\\.\\s*bindSocket\\s*\\(|\\b(bindProcessToNetwork|setProcessDefaultNetwork)\\b|\\bsetMulticastInterface\\s*\\("
+            + "|\\b\\w*[nN]etwork\\w*\\s*(\\?\\.|\\.)\\s*(openConnection|socketFactory|getSocketFactory|getAllByName)\\b");
+
+    /**
+     * The files that may make such a call. A datagram engine is given a `NetworkBinding`, which only `BesideDefault.May` makes; the public connect to a kind
+     * of interface and multicast take an `AroundVpn.Allowed` from their caller. A file listed here without a call is a finding, so the list cannot rot.
+     */
+    static final Set<String> PUTS_ON_A_NETWORK_HOMES = Set.of(
+        "udp-natives/src/qnet/qnet_udp.c",
+        "udp/src/nativeInterop/cinterop/NwUdp.def",
+        "udp/src/nativeInterop/cinterop/nw_udp_helpers.h",
+        "udp/src/nativeInterop/cinterop/UdpSockets.def",
+        "udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwDatagramEngine.kt",
+        "udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwRequiredInterface.apple.kt",
+        "udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkMulticast.kt",
+        "udp/src/commonJvmMain/kotlin/com/ditchoom/udp/MulticastNioDatagramChannel.kt",
+        "udp/src/jsMain/kotlin/com/ditchoom/udp/Dgram.kt",
+        "udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt",
+        "udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/UdpSocket.apple.kt",
+        "udp/src/androidMain/kotlin/com/ditchoom/udp/PutOnNetwork.android.kt",
+        "tcp/src/androidMain/kotlin/com/ditchoom/tcp/internal/seat/PutOnNetwork.android.kt",
+        "tcp/src/nativeInterop/cinterop/LinuxSockets.def",
+        "tcp/src/nativeInterop/cinterop/NWHelpers.def",
+        "tcp-natives/src/tcpnat/tcpnat.c");
+
+    static List<Finding> ruleBesideNetwork(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        boolean home = PUTS_ON_A_NETWORK_HOMES.contains(path);
+        String[] code = strip(source).split("\n", -1);
+        String[] raw = source.split("\n", -1);
+        boolean seen = false;
+        for (int i = 0; i < code.length; i++) {
+            // A name in a string is looked up at run time (dlsym), which is a call too.
+            boolean comment = raw[i].strip().startsWith("//") || raw[i].strip().startsWith("*") || raw[i].strip().startsWith("/*");
+            boolean lookedUp = !comment && raw[i].contains("\"android_set");
+            if (!lookedUp && !PUTS_ON_A_NETWORK.matcher(code[i]).find()) continue;
+            seen = true;
+            if (!home) out.add(new Finding(path, i + 1, "Z:beside-network", "a socket put on one network outside the datagram engines, which may go around a VPN: ask AllowedRoutes.on(pin) and open with its NetworkBinding: " + raw[i].strip()));
+        }
+        if (home && !seen) out.add(new Finding(path, 1, "Z:beside-network", "puts no socket on a network any more: take it out of PUTS_ON_A_NETWORK_HOMES"));
+        return out;
+    }
+
     static Finding findingAt(String path, String code, String[] raw, int at, String rule) {
         int line = (int) code.substring(0, at).chars().filter(c -> c == '\n').count();
         return new Finding(path, line + 1, rule, raw[line].strip());
@@ -1477,10 +1535,12 @@ public class CoreDefaultsCheck {
                 hits.addAll(ruleKindCompared(path, text));
                 hits.addAll(ruleMainDelivery(path, text));
                 hits.addAll(ruleCauseDropped(path, text));
+                hits.addAll(ruleRunCatchingSuspend(path, text));
                 // Everywhere, the engines and the test kits too: a kit that hides memory tests another machine than the real lane runs.
                 hits.addAll(ruleBufferHidesMemory(path, text));
                 hits.addAll(ruleInterruptedCaller(path, text));
                 hits.addAll(ruleInheritedDescriptor(path, text));
+                hits.addAll(ruleBesideNetwork(path, text));
                 hits.addAll(ruleSigpipeSocket(path, text));
                 hits.addAll(ruleRingCancel(path, text));
                 hits.addAll(ruleUndrainedThread(path, text));
@@ -1496,6 +1556,7 @@ public class CoreDefaultsCheck {
         for (Path file : ownNativeSources(root)) {
             hits.addAll(ruleInheritedDescriptorInC(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
             hits.addAll(ruleNetworkFrameworkInC(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+            hits.addAll(ruleBesideNetwork(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
         }
         for (Path file : sigpipeNativeSources(root)) {
             hits.addAll(ruleSigpipeSocket(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
@@ -1797,6 +1858,24 @@ public class CoreDefaultsCheck {
                 failures++;
             }
         }
+        String[][] besideNetwork = {
+            {"quic/src/androidMain/kotlin/A.kt", "network.bindSocket(fd)\n", "1"},
+            {"quic/src/androidMain/kotlin/A.kt", "val c = network.openConnection(url)\nval f = wifiNetwork?.socketFactory\n", "2"},
+            {"quic/src/androidMain/kotlin/A.kt", "manager.bindProcessToNetwork(network)\n", "1"},
+            {"tcp/src/linuxMain/kotlin/A.kt", "setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, name, len)\n", "1"},
+            {"tcp/src/nativeInterop/cinterop/a.def", "nw_parameters_set_required_interface(p, i);\nsetsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &i, sizeof i);\n", "2"},
+            {"tcp-natives/src/a.c", "void *f = dlsym(lib, \"android_setsocknetwork\");\n", "1"},
+            {"quic/src/commonMain/kotlin/A.kt", "// Network.bindSocket and SO_BINDTODEVICE\n/** nw_parameters_set_required_interface_type */\n", "0"},
+            {"http-okhttp/src/commonJvmMain/kotlin/A.kt", "val s = client.socketFactory\nval b = bindSocket(at)\nval c = url.openConnection()\n", "0"},
+            {"udp/src/nativeInterop/cinterop/NwUdp.def", "nw_parameters_set_required_interface_type(p, t);\n", "0"},
+            {"udp/src/nativeInterop/cinterop/NwUdp.def", "int nothing;\n", "1"},
+        };
+        for (String[] one : besideNetwork) {
+            if (ruleBesideNetwork(one[0], one[1]).size() != Integer.parseInt(one[2])) {
+                System.err.println("SELFTEST: Z:beside-network must answer " + one[2] + " for " + one[0] + ": " + one[1]);
+                failures++;
+            }
+        }
         String applePosix = "import platform.posix.socket\n";
         String[][] sockets = {
             {"udp/src/appleNativeImpl/kotlin/A.kt", applePosix + "val fd = socket(AF_INET, SOCK_DGRAM, 0)\n", "1"},
@@ -1905,6 +1984,25 @@ public class CoreDefaultsCheck {
                 failures++;
             }
         }
+        for (String caught : List.of(
+                "suspend fun a() {\n    val _ = runCatching { response.close() }\n}\n",
+                "private suspend inline fun <T> b(work: suspend () -> T): T {\n    val ran = runCatching { work() }\n    return ran.getOrThrow()\n}\n",
+                "suspend fun c() {\n    for (x in xs) {\n        runCatching { channel.send(x) }\n    }\n}\n")) {
+            if (ruleRunCatchingSuspend(prod, caught).size() != 1) {
+                System.err.println("SELFTEST: rule RC misses a runCatching in a suspend function: " + caught.strip());
+                failures++;
+            }
+        }
+        for (String fine : List.of(
+                "fun a() {\n    val _ = runCatching { file.delete() }\n}\n",
+                "suspend fun b() {\n    // cancellation-ok: inside NonCancellable\n    withContext(NonCancellable) { runCatching { close() } }\n}\n",
+                "suspend fun c() {\n    withContext(NonCancellable) { runCatching { close() } } // cancellation-ok: it cannot be cancelled\n}\n",
+                "suspend fun d() = Unit\nfun e() {\n    runCatching { f() }\n}\n")) {
+            if (!ruleRunCatchingSuspend(prod, fine).isEmpty()) {
+                System.err.println("SELFTEST: rule RC flags a right form: " + fine.strip());
+                failures++;
+            }
+        }
         if (ruleBlockingWait(prod, "fun close() {\n    if (runBlocking { answer.await() } == Released) { kotlinx.coroutines.runBlocking(ctx) { ended.await() } }\n}\n").size() != 2) {
             System.err.println("SELFTEST: rule BW misses a blocking wait");
             failures++;
@@ -1993,6 +2091,21 @@ public class CoreDefaultsCheck {
         }
         if (!ruleFoldReturn(prod, "suspend fun f(): Outcome<R> {\n    val h = open().fold({ it }, { return Outcome.failed(it) })\n    return Outcome.ok(h)\n}\nfun g() {\n    // val h = open().fold({ it }, { return x })\n    try { } finally { }\n}\n").isEmpty()) {
             System.err.println("SELFTEST: X flagged a fold with no try or loop after it, or read a comment, or took the next function's try");
+            failures++;
+        }
+        String model = "tcp/src/jvmTest/kotlin/ALincheckTest.kt";
+        if (!inModelScope(model) || !inModelScope("src/jvmTest/kotlin/ALincheckTest.kt") || inModelScope("tcp/src/jvmTest/kotlin/ATest.kt")) {
+            System.err.println("SELFTEST: LC looks at the wrong files");
+            failures++;
+        }
+        for (String bad : List.of("BufferFactory.Default.allocate(8.bytes)", "FixtureBuffers.allocate(1.bytes)", "BufferPool(ThreadingMode.MultiThreaded,\n    maxPoolSize = 1)")) {
+            if (ruleModelMemory(model, "val a = " + bad + "\n").size() != 1) {
+                System.err.println("SELFTEST: LC missed a direct buffer in a model: " + bad);
+                failures++;
+            }
+        }
+        if (!ruleModelMemory(model, "import com.ditchoom.testshared.FixtureBuffers\n// BufferFactory.Default\nval a = BufferFactory.managed().allocate(8.bytes)\nval p = BufferPool(ThreadingMode.MultiThreaded, factory = BufferFactory.managed())\n").isEmpty()) {
+            System.err.println("SELFTEST: LC flagged heap buffers, an import or a comment");
             failures++;
         }
         String t = "tcp/src/commonTest/kotlin/B.kt";
@@ -2506,7 +2619,7 @@ public class CoreDefaultsCheck {
             + "|configSetMaxConnectionWindow|configSetMaxStreamWindow", List.of("stream/FlowWindows"));
         QUICHE_OWNERS.put("connStreamSend|connStreamRecvStep|connStreamShutdown|connStreamPriority|connStreamCapacity|connStreamSendCount", List.of("stream/StreamIo"));
         QUICHE_OWNERS.put("connProbePath|connMigrate|connMigrateSource|connNewScid|connRetireDcid|connRequeuePath|connPathEventNext|connPathStats"
-            + "|connActivePathProbes|recvInfoNew|sendInfoNew", List.of("path/Paths"));
+            + "|connActivePathProbes|connAckedBytes|recvInfoNew|sendInfoNew", List.of("path/Paths"));
         QUICHE_OWNERS.put("connSetSession|connSession|connIsResumed|connIsInEarlyData|connEarlyDataReason", List.of("conn/Resumption"));
         QUICHE_OWNERS.put("connSetToken|connTakeNewToken", List.of("conn/Resumption", "conn/TokenKeeping"));
         QUICHE_OWNERS.put("connSendNewToken|connSetPeerAddressValidated", List.of("demux/Stateless"));
@@ -3354,6 +3467,32 @@ public class CoreDefaultsCheck {
      * compiled apart, so no compiler sees it; on the JVM both make one class file, and the code that meets the other's fails
      * at run time only (`NoSuchFieldError`).
      */
+    // ── LC ──
+    //
+    // LC: a Lincheck model holds heap buffers (`BufferFactory.managed()`). Lincheck writes back every object its snapshot reaches, and from a
+    //     direct buffer it reaches the Cleaner, from there every Cleaner of the process: the JVM died in the collector (0x18 in
+    //     process_phantom_refs), or the model failed with a ConcurrentModificationException or for want of heap. A text rule: it sees the
+    //     factories a model names, not one that a class under test takes by itself.
+    static final Pattern MODEL_NATIVE_MEMORY =
+        Pattern.compile("\\bBufferFactory\\.Default\\b|\\bFixtureBuffers\\b|\\ballocateDirect\\b|\\bBufferPool\\((?![^)]*\\bfactory\\b)");
+
+    static boolean inModelScope(String path) {
+        return path.matches(".*/?src/[A-Za-z0-9]*Test/.*Lincheck[^/]*\\.kt");
+    }
+
+    static List<Finding> ruleModelMemory(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher m = MODEL_NATIVE_MEMORY.matcher(code);
+        while (m.find()) {
+            int line = (int) code.substring(0, m.start()).chars().filter(c -> c == '\n').count();
+            if (raw[line].startsWith("import ")) continue;
+            out.add(new Finding(path, line + 1, "LC", "a model with a direct buffer, whose Cleaner Lincheck writes over; take BufferFactory.managed(): " + raw[line].strip()));
+        }
+        return out;
+    }
+
     static List<Finding> ruleTwin(List<Source> sources) {
         Map<String, List<String>> production = new HashMap<>();
         for (Source source : sources) {
@@ -5511,6 +5650,7 @@ public class CoreDefaultsCheck {
         failures += selfTestPort();
         failures += selfTestIdle();
         failures += selfTestSurrogate();
+        failures += selfTestTestResult();
         failures += selfTestJdk17();
         failures += selfTestCause();
         failures += selfTestDeadline();
@@ -6184,6 +6324,47 @@ public class CoreDefaultsCheck {
     /** A name that says the port was given up: the number is then free for any other process's outgoing connection to take. */
     static final Pattern GIVEN_UP_PORT = Pattern.compile("\\b(?:val|var)\\s+(?:closedPort|freePort|unusedPort|deadPort|probePort|vacatedPort)\\b");
 
+    /** A helper that returns a port number it gave up: `fun freePort()`, `suspend fun closedLoopbackPort()`, `fun unusedPort()`. */
+    static final Pattern GIVEN_UP_PORT_HELPER = Pattern.compile(
+        "\\bfun\\s+(?:[\\w.]+\\.)?\\w*(?:closed|free|unused|dead|probe|vacated|available|spare)(?:Loopback|Udp|Tcp|Local|Ephemeral|Dgram|Quic)*Ports?\\s*\\(", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * scripts/port-allowlist.txt: `file|count|reason`, one line per test source that may keep a finding of rule port. A file holds at most
+     * `count` of them, and fewer fails too, so the list only shrinks. Every line needs a written reason.
+     */
+    static Map<String, Integer> portAllowList(Path root) throws IOException {
+        Map<String, Integer> allowed = new LinkedHashMap<>();
+        Path list = root.resolve("scripts/port-allowlist.txt");
+        if (!Files.exists(list)) return allowed;
+        for (String line : Files.readAllLines(list)) {
+            if (line.isBlank() || line.startsWith("#")) continue;
+            String[] parts = line.split("\\|", 3);
+            if (parts.length < 3 || parts[2].isBlank()) {
+                System.err.println("CoreDefaultsCheck: scripts/port-allowlist.txt line without a reason: " + line);
+                System.exit(1);
+            }
+            allowed.put(parts[0].strip(), Integer.parseInt(parts[1].strip()));
+        }
+        return allowed;
+    }
+
+    /** The findings of [all] that no allow-list line covers, and a finding for each line that allows more than the file has. */
+    static List<Finding> portUnlisted(List<Finding> all, Map<String, Integer> allowed) {
+        Map<String, Integer> seen = new LinkedHashMap<>();
+        List<Finding> out = new ArrayList<>();
+        for (Finding f : all) {
+            int n = seen.merge(f.file(), 1, Integer::sum);
+            if (n > allowed.getOrDefault(f.file(), 0)) out.add(f);
+        }
+        for (Map.Entry<String, Integer> e : allowed.entrySet()) {
+            if (seen.getOrDefault(e.getKey(), 0) < e.getValue()) {
+                out.add(new Finding(e.getKey(), 1, "port", "scripts/port-allowlist.txt allows " + e.getValue() + " here and the file has "
+                    + seen.getOrDefault(e.getKey(), 0) + ": lower the count or remove the line (the list only shrinks)"));
+            }
+        }
+        return out;
+    }
+
     /**
      * port: no test source gives up a bound socket's port and then dials or binds its number. Any other process's outgoing connection
      * can take a port the moment it is free, so the test races the machine. Hold the first socket open for the whole test (a second
@@ -6198,7 +6379,8 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             if (code[i].stripLeading().startsWith("import ")) continue;
             String window = code[i] + (i + 1 < code.length ? " " + code[i + 1] : "");
-            if (PORT_THEN_CLOSE.matcher(window).find() || GIVEN_UP_PORT.matcher(code[i]).find()) {
+            if (PORT_THEN_CLOSE.matcher(window).find() || GIVEN_UP_PORT.matcher(code[i]).find()
+                || GIVEN_UP_PORT_HELPER.matcher(code[i]).find()) {
                 out.add(new Finding(path, i + 1, "port", raw[i].strip() + "  (a closed socket's port is free for anyone: hold the socket, or use a port nothing can hold)"));
             }
         }
@@ -6228,8 +6410,10 @@ public class CoreDefaultsCheck {
             System.err.println("CoreDefaultsCheck: rule port found no test source under " + root + "; refusing to pass an empty scan");
             System.exit(1);
         }
-        System.out.println("  rule port: " + scanned + " test sources, " + out.size() + " findings (no baseline: it is zero)");
-        return out;
+        List<Finding> unlisted = portUnlisted(out, portAllowList(root));
+        System.out.println("  rule port: " + scanned + " test sources, " + out.size() + " findings, " + (out.size() - unlisted.size())
+            + " allow-listed with a reason (scripts/port-allowlist.txt, the list only shrinks), " + unlisted.size() + " new or stale");
+        return unlisted;
     }
 
     static int selfTestPort() {
@@ -6238,7 +6422,10 @@ public class CoreDefaultsCheck {
         List<String> planted = List.of(
             "val p = server.let { it.port.also { _ -> it.close() } }",
             "val closedPort = UdpSocket.bind(\"127.0.0.1\", 0).let { probe -> probe.localAddress.port.also { probe.close() } }",
-            "val freePort = 5");
+            "val freePort = 5",
+            "    private suspend fun freePort(): Int {",
+            "private fun closedLoopbackPort(): Int =",
+            "private fun DatagramChannel.unusedPort(): Int = 0");
         for (String line : planted) {
             if (rulePort(test, line + "\n").isEmpty()) {
                 System.err.println("SELFTEST: a planted port case was not caught: " + line);
@@ -6248,7 +6435,10 @@ public class CoreDefaultsCheck {
         List<String> clean = List.of(
             "val p = server.port",
             "assertEquals(first.port, bound.port)",
-            "server.close() // port is not read");
+            "server.close() // port is not read",
+            "private fun portNobodyHolds(): Int =",
+            "fun refusingPort(): Refusing =",
+            "inline fun <R : Any> onAPortNoSystemHandsOut(bind: (port: Int) -> R?): R {");
         for (String line : clean) {
             if (!rulePort(test, line + "\n").isEmpty()) {
                 System.err.println("SELFTEST: a clean port case was flagged: " + line);
@@ -6257,6 +6447,14 @@ public class CoreDefaultsCheck {
         }
         if (!rulePort("tcp/src/commonMain/kotlin/A.kt", planted.get(0) + "\n").isEmpty()) {
             System.err.println("SELFTEST: rule port flagged a production source");
+            failures++;
+        }
+        Finding one = new Finding("tcp/src/commonTest/kotlin/A.kt", 3, "port", "x");
+        if (!portUnlisted(List.of(one), Map.of()).equals(List.of(one))
+            || !portUnlisted(List.of(one), Map.of("tcp/src/commonTest/kotlin/A.kt", 1)).isEmpty()
+            || portUnlisted(List.of(one), Map.of("tcp/src/commonTest/kotlin/A.kt", 2)).size() != 1
+            || portUnlisted(List.of(), Map.of("tcp/src/commonTest/kotlin/B.kt", 1)).size() != 1) {
+            System.err.println("SELFTEST: the port allow-list does not let one listed finding pass and stale or extra ones fail");
             failures++;
         }
         if (failures == 0) System.out.println("  rule port: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
@@ -6733,6 +6931,63 @@ public class CoreDefaultsCheck {
         return hits;
     }
 
+    // ─── Rule RC: no runCatching in a suspend function of production code ─────────────────────────────────────────────────────────
+    //
+    // `runCatching { }` catches Throwable, a CancellationException too: a suspend function that wraps a suspending call in it swallows its own
+    // coroutine's cancellation and goes on as if nothing had been asked (http3's server closed a response that way and skipped the reset that tells
+    // the client the request was abandoned). A text rule: a `runCatching {` inside a function whose head says `suspend` is a finding. Fine where the
+    // block cannot be cancelled (inside `withContext(NonCancellable)`) or the cancellation is rethrown after: say so, `// cancellation-ok: <reason>`
+    // on that line or the one above. The right forms: `try { .. } catch (e: CancellationException) { throw e } catch (_: Throwable) { .. }`, or
+    // a block with nothing that suspends, in a function that does not.
+
+    static final Pattern RUN_CATCHING_CALL = Pattern.compile("\\brunCatching\\s*\\{");
+
+    static boolean inMainSources(String path) {
+        String[] parts = path.split("/");
+        if (!path.endsWith(".kt") || parts[0].startsWith(".") || parts[0].equals("tools") || parts[0].equals("benchmarks") || parts[0].equals("ios-probe")) return false;
+        int src = parts[0].equals("src") ? 0 : 1;
+        return parts.length >= src + 3 && parts[src].equals("src") && parts[src + 1].endsWith("Main");
+    }
+
+    static boolean cancellationOk(String[] raw, int line) {
+        for (int l = Math.max(0, line - 2); l <= Math.min(raw.length - 1, line - 1); l++) {
+            if (raw[l].contains("cancellation-ok:")) return true;
+        }
+        return false;
+    }
+
+    static List<Finding> ruleRunCatchingSuspend(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inMainSources(path)) return out;
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        String[] lines = code.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            Matcher m = RUN_CATCHING_CALL.matcher(lines[i]);
+            if (!m.find()) continue;
+            int indent = lines[i].length() - lines[i].stripLeading().length();
+            boolean suspending = false;
+            String before = lines[i].substring(0, m.start());
+            if (FUNCTION_HEAD.matcher(before + "fun").find() && before.contains("fun ")) {
+                suspending = before.contains("suspend");
+            } else {
+                // The nearest function head above this line that is declared at a shallower indent: the function this block is in.
+                for (int j = i - 1; j >= 0; j--) {
+                    String head = lines[j];
+                    if (head.isBlank()) continue;
+                    int at = head.length() - head.stripLeading().length();
+                    if (at < indent && FUNCTION_HEAD.matcher(head).find()) {
+                        suspending = head.contains("suspend");
+                        break;
+                    }
+                    if (at == 0 && !head.stripLeading().startsWith("@")) break;
+                }
+            }
+            if (suspending && !cancellationOk(raw, i + 1)) out.add(new Finding(path, i + 1, "RC", raw[i].strip()));
+        }
+        return out;
+    }
+
     // ─── Rule Y: a test does not drop the cause of a failure ─────────────────────────────────────────────────────────────
     //
     // A test that catches Throwable/Exception and neither uses nor rethrows it hides the real reason a later assertion fails (a bind
@@ -7049,5 +7304,258 @@ public class CoreDefaultsCheck {
         }
         if (failures == 0) System.out.println("  rule Y: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
         return failures;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // TR: a call that returns a TestResult is returned, not dropped.
+    // ------------------------------------------------------------------------------------------------------------------
+    //
+    // On Kotlin/JS and wasmJs `runTest` returns a promise (TestResult) that the test framework waits for only when the test function
+    // returns it. A `runTest { }` that is a statement of a loop, of a function body or before the end of a block is started and
+    // dropped: the test passes whatever the body does, and its failure surfaces later in another test or never. On the JVM and native
+    // the call blocks, so only a JS run shows the fault. The rule reads every source set that feeds a JS or wasmJs compilation
+    // (inSurrogateScope) and flags a call of a function that returns TestResult (runTest, recordedTest, runTestNoTimeSkipping, and
+    // every function of the scope declared `: TestResult` or `= runTest ...`) when it stands as a statement whose value is dropped:
+    // not last in its block, or last in a function body, a loop or a repeat/forEach lambda. One test that awaits all of them
+    // (`= runTest { for (..) { body() } }` with the body a suspend function) or one test each cures it.
+
+    static final Set<String> TEST_RESULT_BASE = Set.of("runTest", "runTestNoTimeSkipping", "recordedTest", "runTestWithTimeout");
+    static final Set<String> TEST_RESULT_NOT_NAMES = Set.of("run", "runBlocking", "with", "apply", "also", "let");
+    static final Set<String> UNIT_LAMBDAS = Set.of("repeat", "forEach", "forEachIndexed", "also", "apply", "onEach", "launch", "async");
+    static final Pattern TR_FUN = Pattern.compile("\\bfun\\s+(?:<[^>]*>\\s*)?(?:[\\w.<>?, ]+\\.)?(\\w+)\\s*\\(");
+
+    static int matchClose(String s, int open) {
+        char o = s.charAt(open);
+        char c = o == '(' ? ')' : o == '{' ? '}' : o == '[' ? ']' : '>';
+        int depth = 0;
+        for (int i = open; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == o) depth++;
+            else if (ch == c && --depth == 0) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * Names the scope declares as returning a TestResult: `: TestResult`, or an expression body that is such a call. A name that
+     * is also declared with another result anywhere in the scope is left out: a call of it cannot be told from the other by text.
+     */
+    static Set<String> testResultNames(java.util.Collection<String> strippedSources) {
+        Set<String> names = new HashSet<>(TEST_RESULT_BASE);
+        Pattern afterSignature = Pattern.compile("\\G\\s*(?::\\s*([\\w.]+)|=\\s*(\\w+)\\s*[({<])");
+        for (int round = 0; round < 4; round++) {
+            Map<String, Integer> declared = new HashMap<>();
+            Map<String, Integer> returning = new HashMap<>();
+            for (String s : strippedSources) {
+                Matcher m = TR_FUN.matcher(s);
+                while (m.find()) {
+                    String name = m.group(1);
+                    if (TEST_RESULT_NOT_NAMES.contains(name) || TEST_RESULT_BASE.contains(name)) continue;
+                    declared.merge(name, 1, Integer::sum);
+                    int close = matchClose(s, m.end() - 1);
+                    if (close < 0) continue;
+                    Matcher after = afterSignature.matcher(s);
+                    after.region(close + 1, s.length());
+                    if (!after.lookingAt()) continue;
+                    if ("TestResult".equals(after.group(1)) || (after.group(2) != null && names.contains(after.group(2)))) returning.merge(name, 1, Integer::sum);
+                }
+            }
+            for (var e : returning.entrySet()) if (e.getValue().equals(declared.get(e.getKey()))) names.add(e.getKey());
+        }
+        return names;
+    }
+
+    /** Index of the first character of the statement or head that [open] (a `{`) belongs to; parentheses are skipped as a unit. */
+    static int headStart(String s, int open) {
+        int depth = 0;
+        for (int i = open - 1; i >= 0; i--) {
+            char ch = s.charAt(i);
+            if (ch == ')' || ch == ']') depth++;
+            else if (ch == '(' || ch == '[') depth--;
+            else if (depth <= 0 && (ch == '{' || ch == '}' || ch == ';')) return i + 1;
+        }
+        return 0;
+    }
+
+    /** The `{` that encloses [pos], or -1 at the top level. */
+    static int enclosingOpen(String s, int pos) {
+        int depth = 0;
+        for (int i = pos - 1; i >= 0; i--) {
+            char ch = s.charAt(i);
+            if (ch == '}') depth++;
+            else if (ch == '{' && depth-- == 0) return i;
+        }
+        return -1;
+    }
+
+    /** True when the expression that starts at [at] is a statement whose value is dropped. */
+    static boolean droppedStatement(String s, int at, int depthGuard) {
+        if (depthGuard > 8) return false;
+        int p = at - 1;
+        while (p >= 0 && Character.isWhitespace(s.charAt(p))) p--;
+        if (p >= 0) {
+            char prev = s.charAt(p);
+            boolean opener = prev == '{' || prev == '}' || prev == ';';
+            boolean newLine = s.substring(p + 1, at).indexOf('\n') >= 0;
+            if (!opener && !(newLine && (prev == ')' || prev == ']' || prev == '"' || Character.isJavaIdentifierPart(prev)))) return false;
+            if (!opener) {
+                int ws = p;
+                while (ws >= 0 && Character.isJavaIdentifierPart(s.charAt(ws))) ws--;
+                String word = s.substring(ws + 1, p + 1);
+                if (word.equals("return") || word.equals("else") || word.equals("yield") || word.equals("throw")) return false;
+            }
+        }
+        int end = callEnd(s, at);
+        if (end < 0) return false;
+        int q = end;
+        while (q < s.length() && Character.isWhitespace(s.charAt(q))) q++;
+        if (q < s.length() && (s.charAt(q) == '.' || s.charAt(q) == '?' || s.charAt(q) == '=' || s.charAt(q) == ',' || s.charAt(q) == ')')) return false;
+        boolean last = q >= s.length() || s.charAt(q) == '}';
+        int open = enclosingOpen(s, at);
+        if (open < 0) return false;
+        if (!last) return true;
+        int hs = headStart(s, open);
+        String head = s.substring(hs, open).strip();
+        // a function body (a block body returns with `return`); `= foo {` is a lambda of an expression body
+        Matcher fun = TR_FUN.matcher(head);
+        if (fun.find()) {
+            int close = matchClose(head, fun.end() - 1);
+            String rest = close < 0 ? "" : head.substring(close + 1);
+            return !rest.contains("=");
+        }
+        if (head.matches("(?s)(?:\\w+@\\s*)?(for|while)\\s*\\(.*\\)")) return true;
+        if (head.equals("do")) return true;
+        String calleeHead = head;
+        if (calleeHead.endsWith(")")) {
+            int depth = 0;
+            for (int k = calleeHead.length() - 1; k >= 0; k--) {
+                char ch = calleeHead.charAt(k);
+                if (ch == ')') depth++;
+                else if (ch == '(' && --depth == 0) { calleeHead = calleeHead.substring(0, k).strip(); break; }
+            }
+        }
+        Matcher callee = Pattern.compile("(\\w+)$").matcher(calleeHead);
+        if (callee.find() && UNIT_LAMBDAS.contains(callee.group(1))) return true;
+        // a block of if/else/try/catch/finally gives its value to the statement it belongs to
+        if (head.matches("(?s)(else|try|finally)") || head.matches("(?s)(if|catch)\\s*\\(.*\\)") || head.matches("(?s)else\\s+if\\s*\\(.*\\)")) {
+            int start = hs;
+            while (start < open && Character.isWhitespace(s.charAt(start))) start++;
+            return droppedStatement(s, start, depthGuard + 1);
+        }
+        return false;
+    }
+
+    /** End of the call that starts at [at]: the name, type arguments, arguments and trailing lambdas on the same line. */
+    static int callEnd(String s, int at) {
+        int i = at;
+        while (i < s.length() && Character.isJavaIdentifierPart(s.charAt(i))) i++;
+        while (true) {
+            int j = i;
+            while (j < s.length() && (s.charAt(j) == ' ' || s.charAt(j) == '\t')) j++;
+            if (j < s.length() && (s.charAt(j) == '(' || s.charAt(j) == '{' || (s.charAt(j) == '<' && i == j))) {
+                int c = matchClose(s, j);
+                if (c < 0) return -1;
+                i = c + 1;
+            } else return i;
+        }
+    }
+
+    /** TR over one source; [names] are the functions of the scope that return a TestResult. */
+    static List<Finding> ruleTestResult(String path, String source, Set<String> names) {
+        List<Finding> out = new ArrayList<>();
+        if (!inSurrogateScope(path)) return out;
+        String s = strip(source);
+        Matcher m = Pattern.compile("(?<![\\w.])(" + String.join("|", names) + ")\\b").matcher(s);
+        while (m.find()) {
+            int at = m.start();
+            int after = m.end();
+            while (after < s.length() && (s.charAt(after) == ' ' || s.charAt(after) == '\t')) after++;
+            if (after >= s.length() || (s.charAt(after) != '(' && s.charAt(after) != '{' && s.charAt(after) != '<')) continue;
+            int back = at - 1;
+            while (back >= 0 && Character.isWhitespace(s.charAt(back))) back--;
+            if (back >= 2 && s.startsWith("fun", back - 2)) continue;
+            if (droppedStatement(s, at, 0)) {
+                out.add(new Finding(path, lineOf(s, at), "TR", m.group(1) + " returns a TestResult that nobody waits for here: on Node and wasm the test"
+                    + " ends before its body does. Return it (`= runTest { for (..) { body() } }` over a suspend body), or make one test each."));
+            }
+        }
+        return out;
+    }
+
+    static List<Finding> testResultFindings(Path root) throws IOException {
+        List<Path> files = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) {
+                if (!module.getFileName().toString().startsWith(".")) tops.add(module.resolve("src"));
+            }
+        }
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    if (inSurrogateScope(root.relativize(file).toString().replace('\\', '/'))) files.add(file);
+                }
+            }
+        }
+        if (files.isEmpty()) {
+            System.err.println("rule TR found no JS-side source under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        Map<Path, String> sources = new LinkedHashMap<>();
+        for (Path f : files) sources.put(f, Files.readString(f));
+        Set<String> names = testResultNames(sources.values().stream().map(CoreDefaultsCheck::strip).toList());
+        List<Finding> hits = new ArrayList<>();
+        for (var e : sources.entrySet()) {
+            hits.addAll(ruleTestResult(root.relativize(e.getKey()).toString().replace('\\', '/'), e.getValue(), names));
+        }
+        System.out.println("  rule TR: " + files.size() + " sources that compile to Kotlin/JS or wasmJs, " + names.size() + " functions that return a TestResult, " + hits.size() + " violations");
+        return hits;
+    }
+
+    static int selfTestTestResult() {
+        int failures = 0;
+        String t = "tcp/src/commonTest/kotlin/com/ditchoom/tcp/A.kt";
+        Map<String, String> planted = new LinkedHashMap<>();
+        planted.put("@Test\nfun a() {\n    for (i in 0..2) {\n        runTest { check(i) }\n    }\n}", t);
+        planted.put("@Test\nfun a() {\n    repeat(3) { runTest { check(it) } }\n}", t);
+        planted.put("@Test\nfun a() {\n    runTest { one() }\n    runTest { two() }\n}", t);
+        planted.put("@Test\nfun a() {\n    runTest { one() }\n}", t);
+        planted.put("@Test\nfun a() {\n    setUp()\n    recordedTest { one() }\n}", t);
+        planted.put("fun helper(): TestResult = runTest { one() }\n@Test\nfun a() {\n    helper()\n}", t);
+        planted.put("@Test\nfun a() {\n    if (x) {\n        runTest { one() }\n    }\n}", t);
+        planted.put("@Test\nfun a() {\n    listOf(1, 2).forEach { runTest { check(it) } }\n}", t);
+        planted.put("@Test\nfun a() {\n    runTestNoTimeSkipping { one() }\n    done()\n}", "x/src/jsTest/kotlin/A.kt");
+        Map<String, String> clean = new LinkedHashMap<>();
+        clean.put("@Test\nfun a() = runTest {\n    for (i in 0..2) check(i)\n}", t);
+        clean.put("@Test\nfun a(): TestResult {\n    setUp()\n    return runTest { one() }\n}", t);
+        clean.put("@Test\nfun a() = recordedTest {\n    one()\n}", t);
+        clean.put("@Test\nfun a(): TestResult = runTest {\n    runBlocking { one() }\n}", t);
+        clean.put("@Test\nfun a() = if (x) runTest { one() } else runTest { two() }", t);
+        clean.put("@Test\nfun a() {\n    for (i in 0..2) {\n        runTest { check(i) }\n    }\n}", "tcp/src/jvmTest/kotlin/A.kt");
+        clean.put("fun helper(): TestResult = runTest { one() }\n@Test\nfun a() = helper()", t);
+        clean.put("@Test\nfun a() = onEventLoop {\n    one()\n}", t);
+        clean.put("@Test\nfun a() {\n    val r = runTest { one() }\n    r.hashCode()\n}", t);
+        for (var e : planted.entrySet()) {
+            if (trFindings(e.getKey(), e.getValue()).isEmpty()) {
+                System.err.println("SELFTEST: a planted rule TR case was not caught: " + e.getValue() + "\n" + e.getKey());
+                failures++;
+            }
+        }
+        for (var e : clean.entrySet()) {
+            List<Finding> found = trFindings(e.getKey(), e.getValue());
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean rule TR case was flagged: " + found + "\n" + e.getKey());
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule TR: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
+    static List<Finding> trFindings(String text, String path) {
+        String source = text + "\n";
+        return ruleTestResult(path, source, testResultNames(List.of(strip(source))));
     }
 }

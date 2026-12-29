@@ -3,9 +3,9 @@
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.io.InternalIoApi
@@ -31,7 +31,7 @@ class ReadTurnMarkModel {
 
                     override suspend fun next(deadline: kotlin.time.Duration): Any = NotNow
                 },
-                Staging(BufferFactory.Default),
+                Staging(BufferFactory.managed()),
             ),
         )
 
@@ -103,8 +103,8 @@ class ReadTurnMarkLincheckTest {
         }
 
     // Made before the runs: the loops that build a pool are no part of what is checked.
-    private val memory = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 1)
-    private val bytes = BufferFactory.Default.allocate(1.bytes)
+    private val memory = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 1, factory = BufferFactory.managed())
+    private val bytes = BufferFactory.managed().allocate(1.bytes)
 
     private fun leavingRun(
         stopsInside: Boolean,

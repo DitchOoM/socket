@@ -15,6 +15,7 @@ import com.ditchoom.io.datagram.ReceiveBatching
 import com.ditchoom.io.datagram.RoomWake
 import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -93,8 +94,8 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
     @Test
     fun aConnectionAskedForWithoutWaitingIsArrivingAndWakesItsOwnerOnceItIsReady() =
         runBlocking {
-            val peer = assertIs<Opened.Link>(engine.open(LinkSpec.of(loopback())))
-            val spec = LinkSpec.of(loopback()).withPeering(Peering.OnePeer(peer.local))
+            val peer = assertIs<Opened.Link>(engine.open(LinkSpec.of(loopback(), NetworkBinding.DefaultRoute)))
+            val spec = LinkSpec.of(loopback(), NetworkBinding.DefaultRoute).withPeering(Peering.OnePeer(peer.local))
             val making = assertIs<Opening.Arriving>(engine.openWithoutWaiting(spec)).making
             val news = Channel<Unit>(Channel.CONFLATED)
             assertIs<LinkWaits.Callbacks>(making.waits).wake.install { news.trySend(Unit) }
@@ -113,7 +114,7 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
     /** One given up before it was ready is refused afterwards, never a link. */
     @Test
     fun aConnectionGivenUpWhileItIsMadeIsNoLink() {
-        val spec = LinkSpec.of(loopback()).withPeering(Peering.OnePeer(PeerKey.v4(9, 0x7F000001L)))
+        val spec = LinkSpec.of(loopback(), NetworkBinding.DefaultRoute).withPeering(Peering.OnePeer(PeerKey.v4(9, 0x7F000001L)))
         val making = assertIs<Opening.Arriving>(engine.openWithoutWaiting(spec)).making
         making.abandon()
         assertIs<Opened.Refused>(assertIs<Opening.Settled>(making.settle()).opened)

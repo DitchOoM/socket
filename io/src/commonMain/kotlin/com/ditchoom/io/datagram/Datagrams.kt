@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.io.datagram
 
 import com.ditchoom.address.SocketAddress

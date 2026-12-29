@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, ExperimentalIoApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.quic
 
@@ -230,13 +231,13 @@ interface QuicConnection :
     /**
      * Changes the connection's [StandbyLink] while it runs: never suspends or blocks, and is safe from a main thread.
      * The connection takes the change up on its own thread; of several, the last asked wins. Any link but
-     * [StandbyLink.KeepCellularReady] releases the standby link and gives up a move onto it that is not carrying yet; a connection the standby link
+     * [StandbyLink.KeepReady] releases the standby link and gives up a move onto it that is not carrying yet; a connection the standby link
      * carries stays on it until its way back to the default link validates. Answers at once, as [StandbyLinkChange] says.
      */
     fun changeStandbyLink(link: StandbyLink): StandbyLinkChange =
         when (link) {
             is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> StandbyLinkChange.Asked
-            is StandbyLink.KeepCellularReady -> StandbyLinkChange.Refused(QuicRefusal.Platform.StandbyLinkNotHeld)
+            is StandbyLink.KeepReady -> StandbyLinkChange.Refused(QuicRefusal.Platform.StandbyLinkNotHeld)
         }
 
     companion object

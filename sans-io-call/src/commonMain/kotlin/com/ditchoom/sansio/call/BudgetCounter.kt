@@ -76,7 +76,7 @@ internal class BudgetCounter(
         pause.at(Pause.SEALED)
         // Every helper builds the same window from the same sealed word and claim; the first installed is the one.
         val next = successor(w, v and SEALED.inv(), w.rollTo.load())
-        head.compareAndSet(w, next)
+        head.compareAndSet(w, next).let { }
         return next
     }
 

@@ -72,7 +72,7 @@ internal class SlotTable(
         val chunk = chunk(slot ushr chunkShift)
         val placed = Placed(owned, sequence.fetchAndAdd(1L), slot)
         chunk.slots.storeAt(slot and chunkMask, placed)
-        live.fetchAndAdd(1)
+        live.fetchAndAdd(1).let { }
         if (!sealed.load()) return placed
         // The end began. Whoever gets the slot decides: taken back here, [owned] is refused; taken by the scan, it is the end's, as one that
         // came a moment earlier is.
@@ -83,7 +83,7 @@ internal class SlotTable(
     fun leave(held: Placed): Boolean {
         val chunk = chunk(held.slot ushr chunkShift)
         if (!chunk.slots.compareAndSetAt(held.slot and chunkMask, held, Free)) return false
-        live.fetchAndAdd(-1)
+        live.fetchAndAdd(-1).let { }
         pushFree(held.slot)
         return true
     }
@@ -112,7 +112,7 @@ internal class SlotTable(
     fun finish(held: Placed) {
         val chunk = chunk(held.slot ushr chunkShift)
         chunk.slots.storeAt(held.slot and chunkMask, Free)
-        live.fetchAndAdd(-1)
+        live.fetchAndAdd(-1).let { }
         pushFree(held.slot)
     }
 

@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalForeignApi::class, InternalIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.file
@@ -99,7 +100,7 @@ internal class PosixFileEngine(
     }
 
     override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
-        lane.make({ it.close() }) {
+        lane.make({ val _ = it.close() }) {
             openFd(
                 path,
                 O_RDONLY,
@@ -110,7 +111,7 @@ internal class PosixFileEngine(
         path: FilePath,
         create: Create,
     ): Outcome<WriteScope> =
-        lane.make({ it.close() }) {
+        lane.make({ val _ = it.close() }) {
             openFd(
                 path,
                 O_RDWR or create.flags(),
@@ -121,7 +122,7 @@ internal class PosixFileEngine(
         path: FilePath,
         of: FilePath,
     ): Outcome<WriteScope> =
-        lane.make({ it.close() }) {
+        lane.make({ val _ = it.close() }) {
             // The new file of a replace has the old file's access from its creation (see FileSystem.replace): made with its
             // owner's and others' bits, then given its owner and group, then the group's bits, so it is never wider.
             val old = keptAccess(of).fold({ it }, { return@make Outcome.failed(it) })
@@ -205,7 +206,7 @@ internal class PosixFileEngine(
         path: FilePath,
         create: Create,
     ): Outcome<AppendScope> =
-        lane.make({ it.close() }) {
+        lane.make({ val _ = it.close() }) {
             openFd(path, O_WRONLY or O_APPEND or create.flags()).fold({
                 Outcome.ok(PosixAppendScope(path, it, lane) as AppendScope)
             }, { Outcome.failed(it) })

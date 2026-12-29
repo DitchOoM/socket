@@ -72,6 +72,7 @@ internal class QuichePairByHand private constructor(
     options: QuicOptions,
     serverOptions: QuicOptions,
     configureClient: (QuicheConfig) -> Unit,
+    configureServerToo: (QuicheConfig) -> Unit,
     ceilings: Map<QuicRole, ReceiveCeiling>,
     private val opening: PairOpening,
 ) {
@@ -176,6 +177,7 @@ internal class QuichePairByHand private constructor(
         applyOptions(clientCfg, QuicRole.Client, options, ceilings)
         configureClient(clientCfg)
         configureServer(serverCfg, env, serverOptions, ceilings)
+        configureServerToo(serverCfg)
         when (val pto = opening.pto) {
             is PtoRule.Rfc9002 -> Unit
             is PtoRule.Adaptive -> api.configSetInitialRtt(clientCfg, pto.priorNanos)
@@ -415,7 +417,7 @@ internal class QuichePairByHand private constructor(
     }
 
     /** Run [block] on [conn]'s clock: quiche calls a driver makes outside this class read the pair's time. */
-    fun <T> onClock(
+    inline fun <T> onClock(
         conn: QuicheConn,
         block: () -> T,
     ): T = at(lead(conn), block)
@@ -711,6 +713,15 @@ internal class QuichePairByHand private constructor(
             )
         }
 
+    /** Calls [block] on the client's clock with the sockaddrs between its [endpoint] and the server. */
+    fun <T> between(
+        endpoint: Int,
+        block: (localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int) -> T,
+    ): T =
+        at(lead(client)) {
+            block(clientAddrs[endpoint].address, clientAddrs[endpoint].length, serverAddr.address, serverAddr.length)
+        }
+
     /** The client moves onto the path from its [endpoint]. */
     fun migrate(endpoint: Int): MigrateOutcome =
         at(lead(client)) {
@@ -964,6 +975,8 @@ internal class QuichePairByHand private constructor(
             opening: PairOpening = PairOpening.Plain,
             /** The address of each client endpoint: one for all, so that they differ in the port alone, unless a scenario says otherwise. */
             clientHost: (Int) -> String = { "127.0.0.1" },
+            /** As [configureClient], for the server's config. */
+            configureServer: (QuicheConfig) -> Unit = {},
         ): QuichePairByHand =
             QuichePairByHand(
                 env,
@@ -978,6 +991,7 @@ internal class QuichePairByHand private constructor(
                 options,
                 serverOptions,
                 configureClient,
+                configureServer,
                 ceilings,
                 opening,
             )

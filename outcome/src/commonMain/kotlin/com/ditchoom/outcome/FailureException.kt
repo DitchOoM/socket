@@ -4,7 +4,7 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Whether a throwable is one of ours: a module's final exception that carries a [Failure]. Implemented by every
- * module's exception (`TransportException`, `TcpException`...).
+ * module's exception (`TransportException`...).
  */
 public interface FailureException {
     /** The failure this exception carries. */

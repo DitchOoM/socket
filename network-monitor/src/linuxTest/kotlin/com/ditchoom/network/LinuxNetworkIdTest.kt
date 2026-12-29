@@ -306,7 +306,7 @@ class LinuxNetworkIdTest {
         // A tun device: tun_flags present ⇒ VPN (before the name-based checks).
         assertEquals(
             NetworkKind.Vpn(),
-            LinuxNetworkMonitor.classifyLinkKind("tun0", hasWireless = false, hasTunFlags = true, arphrdType = null),
+            LinuxNetworkMonitor.classifyLinkKind("tun0", hasWireless = false, hasTunFlags = true, arphrdType = ARPHRD_UNTOLD),
         )
         // Cellular is name-based (wwan/rmnet/ppp) when there is no wireless/tun fact.
         assertEquals(
@@ -321,7 +321,7 @@ class LinuxNetworkIdTest {
         // Unknown ARPHRD / unreadable type ⇒ diagnostic Other keyed on the interface name.
         assertEquals(
             NetworkKind.Other("weird0"),
-            LinuxNetworkMonitor.classifyLinkKind("weird0", hasWireless = false, hasTunFlags = false, arphrdType = null),
+            LinuxNetworkMonitor.classifyLinkKind("weird0", hasWireless = false, hasTunFlags = false, arphrdType = ARPHRD_UNTOLD),
         )
     }
 

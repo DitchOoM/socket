@@ -33,12 +33,12 @@ class ClosedPortHintReachesTheRaceTests {
             val hurried = CompletableDeferred<Unit>()
             val heard =
                 withContext(AttemptHint(hurried)) {
-                    val dialling =
+                    val dialing =
                         launch { Quiche.connect(Dial("127.0.0.1", closed), coreTestOptions, TransportConfig.Default, 60.seconds) }
                     try {
                         withTimeoutOrNull(HANG_GUARD) { hurried.await() }
                     } finally {
-                        dialling.cancel()
+                        dialing.cancel()
                     }
                 }
             assertNotNull(heard, "the closed port's ICMP answer never reached the attempt's hint")

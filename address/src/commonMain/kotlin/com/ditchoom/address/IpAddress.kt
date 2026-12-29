@@ -173,7 +173,7 @@ public value class InterfaceIndex(
 @JvmInline
 public value class InterfaceName(
     public val value: String,
-) {
+) : NetworkMatch {
     init {
         if (value.isEmpty() || value.any { it == '%' || it == '/' || it == '[' || it == ']' || it.isWhitespace() }) {
             throw InvalidInterfaceName(value)

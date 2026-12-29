@@ -65,6 +65,11 @@ internal class PeerHearing(
         return Observed.Renewed
     }
 
+    /** Nobody listened for a while until [now]: the peer is observed from here. */
+    fun unattended(now: Nanos) {
+        heard = Heard(arrived, now)
+    }
+
     /** When the peer is [Hearing.Dark] if nothing arrives after the last observation. */
     fun darkAt(): Nanos = Nanos(heard.at.value + ABANDON_PTOS * facts.basePto())
 }

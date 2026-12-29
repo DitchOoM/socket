@@ -76,7 +76,7 @@ internal class SocketAnswers(
         val at = acts.take(opened)
         val from = asked.from
         state.validating()
-        return when (val answer = acts.ask(at)) {
+        return when (val answer = acts.ask(at, asked.toward)) {
             is PathAnswer.Done ->
                 if (state.socket is CarryingSocket.Gone || asked.toward.old.deadAt(ears.arrivals())) {
                     // The old path is dark: nothing waits for the new one's validation; it carries from this pass on (RFC 9000 §9.2).
@@ -166,9 +166,15 @@ internal class SocketAnswers(
                 is Holding.Landing -> holding.landing
                 is Holding.Unfinished, is Holding.Stale -> return
             }
-        acts.resend(landing.from)
-        acts.retire(landing.from)
-        acts.leave(landing.from)
+        when (state.several.landed(landing)) {
+            // What is on its way there still arrives, and quiche resends what does not.
+            Stays.Open -> Unit
+            Stays.No -> {
+                acts.resend(landing.from)
+                acts.retire(landing.from)
+                acts.leave(landing.from)
+            }
+        }
         acts.supplyIds(PathCommand.SupplyIds.AndPushOut)
         state.stands(Move.Settled(landing.to))
         state.carriedBy(CarryingSocket.Open)
@@ -189,6 +195,13 @@ internal class SocketAnswers(
         ticket: SocketTicket,
         home: PathHome,
     ): PathOutcome {
+        when (state.several.lost(ticket)) {
+            Lost.TheSpare -> {
+                home.marks(now, PathMark.SecondLost)
+                return PathOutcome.GoesOn
+            }
+            Lost.OfAMove -> Unit
+        }
         when (val holding = state.move.holding(ticket)) {
             is Holding.Stale -> return PathOutcome.GoesOn
             is Holding.Unfinished -> state.stands(Move.Settled(acts.abandon(holding.move)))
@@ -267,7 +280,7 @@ internal class SocketAnswers(
             when (val open = state.move) {
                 is Move.Probing ->
                     when (open.toward.need) {
-                        Need.Required, Need.Optional -> open
+                        Need.Required, Need.Optional, Need.Ahead -> open
                         // Its cadence ends when an answer would be late, which no longer matters.
                         Need.Prompt -> {
                             val cadence = validation.cadenceToward(now, open.toward, open.cadence.pace)
@@ -279,7 +292,7 @@ internal class SocketAnswers(
                         state.stands(Move.Settled(acts.abandon(open)))
                         return SocketLoss.Replacing
                     }
-                    when (acts.ask(open.at)) {
+                    when (acts.ask(open.at, open.toward)) {
                         is PathAnswer.Done ->
                             Move.Probing(open.from, open.at, open.retry.failed, facts.cadence(now, open.retry.pace), open.toward)
                         is PathAnswer.Refused -> {
@@ -288,7 +301,15 @@ internal class SocketAnswers(
                         }
                     }
                 }
-                is Move.Settled, is Move.Asked, is Move.Landing -> return SocketLoss.Replacing
+                is Move.Settled, is Move.Asked ->
+                    when (val spare = state.several.takeAny()) {
+                        is Spare.None -> return SocketLoss.Replacing
+                        is Spare.Kept -> {
+                            val from = if (open is Move.Unfinished) acts.abandon(open) else open.carrying()
+                            Move.Probing(from, spare.end, 0, facts.cadence(now, Pace.begins(now)), spare.toward)
+                        }
+                    }
+                is Move.Landing -> return SocketLoss.Replacing
             }
         state.stands(probing)
         return when (acts.carry(probing.to)) {

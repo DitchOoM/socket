@@ -129,10 +129,10 @@ done
 # Every test class in the quiche module's instrumented APK (androidInstrumentedTest, coreTest, coreDeviceTest) lands in one slice:
 # the edge slices are halves of one package by hash, so the two are the one package's whole.
 unassigned=""
-edge_quarters=$(for s in $ANDROID_QUIC_SHARDS; do case "$s" in quic-edge-*) shard_runner_args "$s" ;; esac; done)
-check "the edge package is run by four quarters" "4" "$(grep -c 'numShards=4' <<<"$edge_quarters")"
-check "each quarter has an index of its own, 0 to 3" "0 1 2 3" "$(grep -o 'shardIndex=[0-9]*' <<<"$edge_quarters" | cut -d= -f2 | sort | tr '\n' ' ' | sed 's/ $//')"
-check "a fifth quarter is refused" "2" "$(shard_runner_args quic-edge-4 2>/dev/null; echo $?)"
+edge_parts=$(for s in $ANDROID_QUIC_SHARDS; do case "$s" in quic-edge-*) shard_runner_args "$s" ;; esac; done)
+check "the edge package is run by six parts" "6" "$(grep -c 'numShards=6' <<<"$edge_parts")"
+check "each part has an index of its own, 0 to 5" "0 1 2 3 4 5" "$(grep -o 'shardIndex=[0-9]*' <<<"$edge_parts" | cut -d= -f2 | sort | tr '\n' ' ' | sed 's/ $//')"
+check "a seventh part is refused" "2" "$(shard_runner_args quic-edge-6 2>/dev/null; echo $?)"
 while IFS= read -r f; do
   pkg=$(sed -nE 's/^package +([A-Za-z0-9_.]+).*/\1/p' "$root/$f" | head -1)
   [ -n "$pkg" ] || continue

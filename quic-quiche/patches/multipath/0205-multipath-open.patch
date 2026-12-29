@@ -1,0 +1,1963 @@
+Patch:  multipath-open
+For:    RFC 10069 sections 3.1, 3.1.1 and 5.2: a client opens a path (socket_open_path) and a server follows it.
+Proof:  cargo test -p quiche --lib: socket_multipath::open_tests; multipath/same-packets.sh
+Kind:   feature
+Order:  Applied after multipath/0204-multipath-ids.patch.
+
+Details:
+
+  The client asks with PATH_CHALLENGE on the lowest path id that was not used, with a connection id the server gave for it. The server
+  follows with a path of the same id and asks too. Each path is held to three times what came from its address until that is proven, and
+  no more than two that are not proven are held at a time: a packet that would open another is dropped, and comes again.
+
+  The first path goes on carrying everything. What does not carry sends only what is about itself: questions, answers, probes.
+
+  A path has an address pair of its own. Section 5.2 allows two paths on one pair; that is refused.
+
+  The tests run two ends over simulated networks on a virtual clock (socket_multipath_net.rs).
+
+  The ECN counts of a PATH_ACK are boxed now, which brings the size of a Frame back to what it is without the extension.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3620,6 +3620,7 @@ impl<F: BufFactory> Connection<F> {
+         let largest_rx_pkt_num = self
+             .socket_multipath
+             .largest_received(path_id, &self.pkt_num_spaces[epoch])
++            .or_else(|| self.socket_may_follow(path_id, info).then_some(0))
+             .ok_or(Error::Done)?;
+ 
+         let pn = packet::decode_pkt_num(
+@@ -3709,6 +3710,9 @@ impl<F: BufFactory> Connection<F> {
+             return Err(Error::InvalidPacket);
+         }
+ 
++        // socket-multipath
++        self.socket_follow(path_id, &hdr, info, buf_len)?;
++
+         if self.socket_space(epoch, path_id)?.recv_pkt_num.contains(pn) {
+             trace!("{} ignored duplicate packet {}", self.trace_id, pn);
+             return Err(Error::Done);
+@@ -3722,11 +3726,14 @@ impl<F: BufFactory> Connection<F> {
+         // Now that we decrypted the packet, let's see if we can map it to an
+         // existing path.
+         let recv_pid = if path_id != PathId::FIRST {
+-            // socket-multipath: an open path is where it was opened. Following it elsewhere comes with opening it.
+-            recv_pid
+-                .filter(|pid| self.paths.get(*pid).is_ok_and(|p| p.socket_path_id == path_id))
+-                .ok_or(Error::Done)?
++            // socket-multipath
++            self.socket_received_on(path_id, &hdr, info)?
+         } else if hdr.ty == Type::Short && self.got_peer_conn_id {
++            // socket-multipath: these addresses are another path's.
++            if recv_pid.is_some_and(|pid| self.paths.get(pid).is_ok_and(|p| !p.socket_on_first())) {
++                return Err(Error::Done);
++            }
++
+             let pkt_dcid = ConnectionId::from_ref(&hdr.dcid);
+             self.get_or_create_recv_path_id(recv_pid, &pkt_dcid, buf_len, info)?
+         } else {
+@@ -4193,7 +4200,7 @@ impl<F: BufFactory> Connection<F> {
+                     // socket-server-releases-abandoned-paths
+                     !(self.is_server && p.socket_abandoned_by_peer()) &&
+                     !p.socket_left_by_client() && // socket-client-releases-left-paths
+-                    (p.socket_designated_active() ||
++                    (p.socket_is_place() || // socket-multipath
+                         p.probing_required() ||
+                         // socket-shared-id-leaves-left-paths
+                         (self.is_server && migrating_back && *pid == recv_pid))
+@@ -4451,6 +4458,13 @@ impl<F: BufFactory> Connection<F> {
+             return Err(Error::BufferTooShort);
+         }
+ 
++        // socket-multipath: with more than one path open, each in turn that has something to send.
++        if (from.is_none() || to.is_none()) &&
++            self.socket_multipath.has_open_others()
++        {
++            return self.socket_send_over_paths(out, from, to);
++        }
++
+         // socket-close-before-confirmation: the datagram carrying the 1-RTT copy.
+         if self.is_closed() || (self.is_draining() && !self.socket_close_short_due()) {
+             return Err(Error::Done);
+@@ -5049,7 +5063,9 @@ impl<F: BufFactory> Connection<F> {
+                     frame::Frame::PathChallenge { data } =>
+                         p.socket_challenge_lost(data),
+ 
+-                    frame::Frame::PathResponse { .. } => (),
++                    // socket-multipath
++                    frame::Frame::PathResponse { .. } =>
++                        p.socket_response_lost(self.is_server),
+ 
+                     // From RFC 9000 Section 13.3: CONNECTION_CLOSE
+                     // frames, are not sent again when packet loss is
+@@ -5475,7 +5491,7 @@ impl<F: BufFactory> Connection<F> {
+             }
+ 
+             // socket-multipath: the frames about the other paths.
+-            if self.socket_multipath.write_frames(
++            if path.active() && self.socket_multipath.write_frames(
+                 self.handshake_completed,
+                 (path_id, dcid_seq),
+                 |frame| Ok(push_frame_to_pkt!(b, frames, frame, left)),
+@@ -6181,7 +6197,10 @@ impl<F: BufFactory> Connection<F> {
+         // as Initial always requires padding.
+         //
+         // 2) this is a probing packet towards an unvalidated peer address.
+-        if (has_initial || !path.validated()) &&
++        // socket-multipath: or a question on another path (RFC 9000 section 8.2.1).
++        if (has_initial ||
++            !path.validated() ||
++            (path_id != PathId::FIRST && challenge_data.is_some())) &&
+             pkt_type == Type::Short &&
+             left >= 1
+         {
+@@ -8366,6 +8385,11 @@ impl<F: BufFactory> Connection<F> {
+         // socket-server-releases-abandoned-paths
+         self.socket_release_abandoned_paths();
+ 
++        // socket-multipath
++        if self.socket_multipath.has_open_others() {
++            self.paths.socket_find_places();
++        }
++
+         // If the active path failed, try to find a new candidate.
+         if self.paths.get_active_path_id().is_err() {
+             match self.paths.find_candidate_path() {
+@@ -8662,7 +8686,8 @@ impl<F: BufFactory> Connection<F> {
+             // only evict a path whose active_dcid_seq is None, so after enough migrations
+             // probe_path fails with Done. Clearing the seq instead is what makes the RFC 9000
+             // §9.5 post-migration retirement actually release the old path's slot (#395).
+-            if path.socket_designated_active() {
++            // socket-multipath: or that of a path that waits.
++            if path.socket_is_place() {
+                 let dcid_seq = self.ids.lowest_available_dcid_seq();
+ 
+                 if let Some(dcid_seq) = dcid_seq {
+@@ -8686,7 +8711,7 @@ impl<F: BufFactory> Connection<F> {
+         let Some((pid, scid, dcid)) = self
+             .paths
+             .iter()
+-            .find(|(_, p)| p.socket_designated_active() && p.socket_on_first())
++            .find(|(_, p)| p.socket_is_place() && p.socket_on_first())
+             .map(|(pid, p)| (pid, p.active_scid_seq, p.active_dcid_seq))
+         else {
+             return;
+@@ -8711,7 +8736,7 @@ impl<F: BufFactory> Connection<F> {
+     // socket-active-path-takes-the-id-first: an active path whose id was retired takes a spare one, if there is one.
+     fn socket_replace_active_dcid(&mut self) -> Result<()> {
+         let retired = self.paths.iter().find(|(_, p)| {
+-            p.socket_designated_active() &&
++            p.socket_is_place() &&
+                 p.socket_on_first() && // socket-multipath
+                 p.active_dcid_seq.is_some_and(|seq| self.ids.get_dcid(seq).is_err())
+         });
+@@ -8748,7 +8773,7 @@ impl<F: BufFactory> Connection<F> {
+             if self.ids.get_dcid(seq).is_ok() {
+                 continue;
+             }
+-            if !p.socket_designated_active() {
++            if !p.socket_is_place() {
+                 p.active_dcid_seq = None;
+                 continue;
+             }
+@@ -8797,12 +8822,12 @@ impl<F: BufFactory> Connection<F> {
+         let lent = self
+             .paths
+             .iter()
+-            .find(|(_, p)| p.socket_designated_active() && p.socket_on_first())
++            .find(|(_, p)| p.socket_is_place() && p.socket_on_first())
+             .and_then(|(_, p)| p.active_dcid_seq);
+         if let Some(lent) = lent {
+             abandoned.retain(|seq| *seq != lent);
+             for (_, p) in self.paths.iter_mut() {
+-                if !p.socket_designated_active() &&
++                if !p.socket_is_place() &&
+                     p.socket_on_first() &&
+                     p.active_dcid_seq == Some(lent) &&
+                     p.socket_abandoned_by_peer()
+@@ -8817,7 +8842,7 @@ impl<F: BufFactory> Connection<F> {
+         let active = self
+             .paths
+             .iter()
+-            .find(|(_, p)| p.socket_designated_active() && p.socket_on_first())
++            .find(|(_, p)| p.socket_is_place() && p.socket_on_first())
+             .filter(|(_, p)| p.validated())
+             .map(|(_, p)| (p.active_scid_seq, p.active_dcid_seq));
+         if let Some((active_scid, active_dcid)) = active {
+@@ -10439,7 +10464,7 @@ impl<F: BufFactory> Connection<F> {
+                     }
+ 
+                     // socket-active-path-takes-the-id-first: with no spare id it shares another path's, below.
+-                    if path.socket_designated_active() {
++                    if path.socket_is_place() {
+                         continue;
+                     }
+ 
+@@ -10942,6 +10967,14 @@ impl<F: BufFactory> Connection<F> {
+ 
+     /// Sets the path with identifier 'path_id' to be active.
+     fn set_active_path(&mut self, path_id: usize, now: Instant) -> Result<()> {
++        // socket-multipath: to another path is no move of either.
++        let id = self.paths.get(path_id)?.socket_path_id;
++        if self.socket_multipath.has_open_others() &&
++            self.paths.socket_place_of(id) == Some(path_id)
++        {
++            return self.paths.socket_carry(path_id);
++        }
++
+         if let Ok(old_active_path) = self.paths.get_active_mut() {
+             for &e in packet::Epoch::epochs(
+                 packet::Epoch::Initial..=packet::Epoch::Application,
+@@ -11347,6 +11380,7 @@ pub use crate::packet::Type;
+ pub use crate::path::PathEvent;
+ pub use crate::path::PathStats;
+ pub use crate::path::SocketAddrIter;
++pub use crate::socket_multipath::OpenPath; // socket-multipath
+ 
+ pub use crate::recovery::BbrBwLoReductionStrategy;
+ pub use crate::recovery::BbrParams;
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -181,6 +181,9 @@ pub struct Path {
+     /// may, one after the other: a path id stays while its addresses change.
+     pub(crate) socket_path_id: PathId,
+ 
++    /// socket-multipath: this is where its path id is, while another path id carries the connection. Never set without the extension.
++    pub(crate) socket_place: bool,
++
+     /// The current validation state of the path.
+     state: PathState,
+ 
+@@ -335,6 +338,7 @@ impl Path {
+             active_scid_seq,
+             active_dcid_seq,
+             socket_path_id: PathId::FIRST, // socket-multipath
++            socket_place: false,           // socket-multipath
+             state,
+             active: false,
+             recovery: recovery::Recovery::new_with_config(recovery_config),
+@@ -417,6 +421,36 @@ impl Path {
+                 self.active_dcid_seq.is_some())
+     }
+ 
++    // socket-multipath: whether this, of all the addresses its path id had, is the one it has now. Without the extension
++    // that is the active path.
++    #[inline]
++    pub fn socket_is_place(&self) -> bool {
++        self.active || self.socket_place
++    }
++
++    // socket-multipath: the place of path id `id` carries from now on. This one goes on waiting if it is of another.
++    pub(crate) fn socket_carries_no_more(&mut self, id: PathId) {
++        self.socket_place = self.socket_is_place() && self.socket_path_id != id;
++        if self.active {
++            self.socket_no_longer_active();
++        }
++    }
++
++    // socket-multipath: an answer to the server's question was lost, and it is not given twice (RFC 9000 section 8.2.2). The
++    // server may have no allowance to ask again (section 8.1), so the client asks, which gives it some.
++    pub(crate) fn socket_response_lost(&mut self, is_server: bool) {
++        if !is_server && !self.socket_on_first() && self.active_dcid_seq.is_some() {
++            self.request_validation();
++        }
++    }
++
++    // socket-multipath
++    pub(crate) fn socket_carries_now(&mut self) {
++        self.active = true;
++        self.socket_let_go = false;
++        self.socket_left_size = None;
++    }
++
+     // socket-multipath: whether the path's ids are those of `Connection::ids`, the first path's. Another path's ids have
+     // the same numbers, and mean others.
+     #[inline]
+@@ -428,7 +462,7 @@ impl Path {
+     // path, never validated, no challenge left to answer, and either the
+     // peer retired the ID it reached us with or our validation failed.
+     pub fn socket_abandoned_by_peer(&self) -> bool {
+-        !self.active &&
++        !self.socket_is_place() && // socket-multipath
+             !self.validated() &&
+             self.received_challenges.is_empty() &&
+             (self.active_scid_seq.is_none() || self.validation_failed())
+@@ -438,14 +472,14 @@ impl Path {
+     // destination ID, though one may have been linked to it to answer with.
+     pub fn socket_left_by_client(&self) -> bool {
+         self.socket_let_go &&
+-            !self.active &&
++            !self.socket_is_place() && // socket-multipath
+             self.received_challenges.is_empty()
+     }
+ 
+     // socket-active-path-takes-the-id-first: the lowest is served first when there are fewer spare destination ids than
+     // paths without one: the path that carries the connection, one that is being validated, one that was left.
+     pub fn socket_dcid_turn(&self) -> u8 {
+-        if self.active {
++        if self.socket_is_place() {
+             0
+         } else if !self.socket_let_go && (self.under_validation() || self.probing_required()) {
+             1
+@@ -458,7 +492,7 @@ impl Path {
+     // path, no challenge left to answer, and the peer either retired the ID
+     // it reached us with here or now reaches the active path with it.
+     pub fn socket_left_by_peer(&self, active_scid_seq: Option<u64>) -> bool {
+-        !self.active &&
++        !self.socket_is_place() && // socket-multipath
+             self.validated() &&
+             self.received_challenges.is_empty() &&
+             (self.active_scid_seq.is_none() ||
+@@ -506,7 +540,7 @@ impl Path {
+     #[inline]
+     fn unused(&self) -> bool {
+         // FIXME: we should check that there is nothing in the sent queue.
+-        !self.active() && self.active_dcid_seq.is_none()
++        !self.active() && self.active_dcid_seq.is_none() && !self.socket_place // socket-multipath
+     }
+ 
+     /// Returns whether the path requires sending a probing packet.
+@@ -822,6 +856,7 @@ impl Path {
+ 
+     fn on_failed_validation(&mut self) {
+         self.state = PathState::Failed;
++        self.socket_place = false; // socket-multipath
+         self.probing_lost = 0; // socket-unanswered-challenge-asked-again
+         self.last_probe_lost_time = None;
+         self.socket_validation_over();
+@@ -1193,8 +1228,10 @@ impl PathMap {
+     // socket-path-state
+     pub fn socket_path_state(&self, addrs: &(SocketAddr, SocketAddr)) -> i32 {
+         let Some(pid) = self.path_id_from_addrs(addrs) else {
+-            let room = self.paths.len() < self.max_concurrent_paths ||
+-                self.paths.iter().any(|(_, p)| p.unused());
++            // socket-multipath: for another address of the first path.
++            let first = || self.paths.iter().filter(|(_, p)| p.socket_on_first());
++            let room = first().count() < self.max_concurrent_paths ||
++                first().any(|(_, p)| p.unused());
+             return if room { 0 } else { 1 };
+         };
+         match self.paths[pid].state {
+@@ -1204,14 +1241,15 @@ impl PathMap {
+         }
+     }
+ 
+-    fn make_room_for_new_path(&mut self) -> Result<Option<Path>> {
+-        if self.paths.len() < self.max_concurrent_paths {
++    // socket-multipath: each path id has as many addresses as the only one had.
++    fn make_room_for_new_path(&mut self, id: PathId) -> Result<Option<Path>> {
++        let of_id = || self.paths.iter().filter(|(_, p)| p.socket_path_id == id);
++
++        if of_id().count() < self.max_concurrent_paths {
+             return Ok(None);
+         }
+ 
+-        let (pid_to_remove, _) = self
+-            .paths
+-            .iter()
++        let (pid_to_remove, _) = of_id()
+             .find(|(_, p)| p.unused())
+             .ok_or(Error::Done)?;
+ 
+@@ -1230,7 +1268,7 @@ impl PathMap {
+     pub(crate) fn socket_left_at(&self, addrs: &(SocketAddr, SocketAddr)) -> bool {
+         self.path_id_from_addrs(addrs).is_some_and(|pid| {
+             let path = &self.paths[pid];
+-            path.unused() || (path.validated() && !path.socket_designated_active())
++            path.unused() || (path.validated() && !path.socket_is_place()) // socket-multipath
+         })
+     }
+ 
+@@ -1252,7 +1290,7 @@ impl PathMap {
+     ///
+     /// [`Done`]: enum.Error.html#variant.Done
+     pub fn insert_path(&mut self, path: Path, is_server: bool) -> Result<usize> {
+-        let evicted = self.make_room_for_new_path()?;
++        let evicted = self.make_room_for_new_path(path.socket_path_id)?;
+ 
+         let local_addr = path.local_addr;
+         let peer_addr = path.peer_addr;
+@@ -1373,6 +1411,8 @@ impl PathMap {
+     pub fn on_response_received(&mut self, data: [u8; 8]) -> Result<()> {
+         let active_pid = self.get_active_path_id()?;
+ 
++        self.socket_take_late_answer(data); // socket-multipath
++
+         let challenge_pending =
+             self.iter_mut().find(|(_, p)| p.has_pending_challenge(data));
+ 
+@@ -1424,6 +1464,12 @@ impl PathMap {
+     pub fn set_active_path(&mut self, path_id: usize) -> Result<()> {
+         let is_server = self.is_server;
+ 
++        // socket-multipath: this is a move of one path id, and its place is where it moves to.
++        let id = self.get(path_id)?.socket_path_id;
++        for (_, p) in self.paths.iter_mut() {
++            p.socket_place = p.socket_path_id != id && p.socket_is_place();
++        }
++
+         let mut left_size = None; // socket-size-search-for-datagrams
+         if let Ok(old_active_path) = self.get_active_mut() {
+             old_active_path.socket_no_longer_active();
+diff --git a/quiche/src/socket_multipath.rs b/quiche/src/socket_multipath.rs
+--- a/quiche/src/socket_multipath.rs
++++ b/quiche/src/socket_multipath.rs
+@@ -186,6 +186,10 @@ impl Numbers {
+     }
+ }
+ 
++#[path = "socket_multipath_open.rs"]
++mod open;
++pub use open::OpenPath;
++
+ /// A path beside the first, from the first id either end gave for it.
+ pub(crate) struct OtherPath {
+     id: PathId,
+@@ -198,8 +202,11 @@ pub(crate) struct OtherPath {
+ }
+ 
+ impl Agreed {
+-    fn new(ours: u64, theirs: u64) -> Agreed {
++    fn new(
++        ours: u64, theirs: u64, handshake_peer: std::net::SocketAddr,
++    ) -> Agreed {
+         Agreed {
++            handshake_peer,
+             ours,
+             theirs_at_first: theirs,
+             theirs,
+@@ -208,14 +215,6 @@ impl Agreed {
+             due: Due::default(),
+         }
+     }
+-
+-    /// Opens a path beside the first. What decides to is not here yet.
+-    #[allow(dead_code)]
+-    fn open(&mut self, path: PathId, first: &cid::ConnectionIdentifiers) {
+-        self.other_or_new(path, first)
+-            .numbers
+-            .get_or_insert_with(|| Box::new(Numbers::new()));
+-    }
+ }
+ 
+ /// One path's numbers, wherever they are kept.
+@@ -245,6 +244,9 @@ pub(crate) enum Multipath {
+ 
+ /// What the two ends told each other, and the paths beside the first.
+ pub(crate) struct Agreed {
++    /// The peer's address in the handshake.
++    handshake_peer: std::net::SocketAddr,
++
+     /// The largest path id this endpoint allows.
+     ours: u64,
+ 
+@@ -387,6 +389,11 @@ impl Multipath {
+         }
+     }
+ 
++    /// Whether a path beside the first is open.
++    pub(crate) fn has_open_others(&self) -> bool {
++        self.others().iter().any(|other| other.numbers.is_some())
++    }
++
+     fn numbers(&self, path: PathId) -> Option<&Numbers> {
+         self.others()
+             .iter()
+@@ -790,8 +797,6 @@ impl Multipath {
+         &self, epoch: packet::Epoch, handshake_completed: bool, ack_delay: u64,
+         ranges: ranges::RangeSet,
+     ) -> Frame {
+-        let ecn_counts = None; // sending ECN is not supported at this time
+-
+         match self {
+             Multipath::On(_)
+                 if handshake_completed &&
+@@ -800,13 +805,13 @@ impl Multipath {
+                     path_id: PathId::FIRST.to_wire(),
+                     ack_delay,
+                     ranges,
+-                    ecn_counts,
++                    ecn_counts: None, // sending ECN is not supported at this time
+                 }),
+ 
+             _ => Frame::ACK {
+                 ack_delay,
+                 ranges,
+-                ecn_counts,
++                ecn_counts: None, // sending ECN is not supported at this time
+             },
+         }
+     }
+@@ -874,7 +879,8 @@ pub enum PathFrame {
+         path_id: u64,
+         ack_delay: u64,
+         ranges: ranges::RangeSet,
+-        ecn_counts: Option<EcnCounts>,
++        /// Boxed, so that a [`Frame`] is no larger than without the extension: every packet that was sent keeps its frames.
++        ecn_counts: Option<Box<EcnCounts>>,
+     },
+ 
+     /// PATH_ABANDON, section 4.2.
+@@ -946,7 +952,7 @@ impl PathFrame {
+                         path_id,
+                         ack_delay,
+                         ranges,
+-                        ecn_counts,
++                        ecn_counts: ecn_counts.map(Box::new),
+                     },
+ 
+                     _ => return Err(Error::InvalidFrame),
+@@ -1075,7 +1081,9 @@ impl PathFrame {
+                     b.put_varint(field)?;
+                 }
+ 
+-                for count in ecn_counts.iter().flat_map(EcnCounts::in_order) {
++                for count in
++                    ecn_counts.iter().flat_map(|counts| counts.in_order())
++                {
+                     b.put_varint(count)?;
+                 }
+             },
+@@ -1113,7 +1121,9 @@ impl PathFrame {
+                     ecn_counts,
+                     ..
+                 } => ack_fields(*ack_delay, ranges)
+-                    .chain(ecn_counts.iter().flat_map(EcnCounts::in_order))
++                    .chain(
++                        ecn_counts.iter().flat_map(|counts| counts.in_order()),
++                    )
+                     .map(octets::varint_len)
+                     .sum(),
+ 
+@@ -1242,10 +1252,11 @@ impl<F: BufFactory> Connection<F> {
+         }
+ 
+         let ours = self.local_transport_params.initial_max_path_id;
++        let peer = self.paths.get_active()?.peer_addr();
+ 
+         self.socket_multipath = match ours.zip(theirs) {
+             Some((ours, theirs)) =>
+-                Multipath::On(Box::new(Agreed::new(ours, theirs))),
++                Multipath::On(Box::new(Agreed::new(ours, theirs, peer))),
+ 
+             None => Multipath::Off,
+         };
+@@ -1330,7 +1341,7 @@ impl<F: BufFactory> Connection<F> {
+         let frame = Frame::ACK {
+             ack_delay,
+             ranges,
+-            ecn_counts,
++            ecn_counts: ecn_counts.map(|counts| *counts),
+         };
+ 
+         Ok((frame, path))
+@@ -1693,3 +1704,11 @@ impl<F: BufFactory> Connection<F> {
+ #[cfg(test)]
+ #[path = "socket_multipath_tests.rs"]
+ mod tests;
++
++#[cfg(test)]
++#[path = "socket_multipath_net.rs"]
++mod net;
++
++#[cfg(test)]
++#[path = "socket_multipath_open_tests.rs"]
++mod open_tests;
+diff --git a/quiche/src/socket_multipath_net.rs b/quiche/src/socket_multipath_net.rs
+new file mode 100644
+--- /dev/null
++++ b/quiche/src/socket_multipath_net.rs
+@@ -0,0 +1,431 @@
++//! Two ends with several networks between them, on a clock of their own: every run with the same seed is the same run,
++//! and none waits. Each network has a delay, a loss, a jitter that reorders, and can be taken away.
++
++use super::*;
++use crate::test_utils::Pipe;
++use crate::Config;
++use crate::PathEvent;
++use crate::RecvInfo;
++
++use std::cmp::Reverse;
++use std::collections::BTreeMap;
++use std::collections::BinaryHeap;
++use std::net::SocketAddr;
++
++pub(super) const MS: u64 = 1_000_000;
++
++pub(super) fn server_addr() -> SocketAddr {
++    Pipe::server_addr()
++}
++
++/// The client's address on network `n`; that on network 0 is where the handshake runs.
++pub(super) fn client_addr(n: usize) -> SocketAddr {
++    SocketAddr::from(([127, 0, 0, 1], 1234 + n as u16))
++}
++
++/// A network between the client and the server.
++#[derive(Clone, Debug)]
++pub(super) struct Link {
++    /// One way, in ns.
++    pub(super) delay: u64,
++
++    /// The most a packet waits on top of it.
++    pub(super) jitter: u64,
++
++    /// Of 1000 packets.
++    pub(super) loss: u64,
++
++    /// Which packets are lost whatever `loss` is: by the server or not, and the how manieth on this network.
++    pub(super) drops: Vec<(bool, u64)>,
++
++    /// Whether what the client sends arrives, and whether what the server sends does.
++    pub(super) up: bool,
++    pub(super) down: bool,
++
++    /// The address the client's packets come from, as a router sets it.
++    pub(super) seen_as: SocketAddr,
++}
++
++impl Link {
++    fn new(n: usize) -> Link {
++        Link {
++            delay: 10 * MS,
++            jitter: 0,
++            loss: 0,
++            drops: vec![],
++            up: true,
++            down: true,
++            seen_as: client_addr(n),
++        }
++    }
++
++    pub(super) fn dead(&mut self) {
++        self.up = false;
++        self.down = false;
++    }
++
++    pub(super) fn back(&mut self) {
++        self.up = true;
++        self.down = true;
++    }
++}
++
++/// A packet on its way: when it arrives, the how manieth it is, whether the server gets it, addresses and bytes.
++type Packet = (u64, u64, bool, SocketAddr, SocketAddr, Vec<u8>);
++
++pub(super) struct Net {
++    pub(super) client: Connection,
++    pub(super) server: Connection,
++    pub(super) links: Vec<Link>,
++    pub(super) now: u64,
++    /// Packets and bytes each end sent over each network.
++    pub(super) sent: BTreeMap<(bool, usize), (u64, u64)>,
++    pub(super) events: Vec<(bool, PathEvent)>,
++    /// An error of `recv()`, which closes a connection.
++    pub(super) errors: Vec<(bool, Error)>,
++    /// What each end read, by stream: how many bytes, and whether that is all.
++    pub(super) read: BTreeMap<(bool, u64), (usize, bool)>,
++    on_the_way: BinaryHeap<Reverse<Packet>>,
++    count: u64,
++    seed: u64,
++    first_seed: u64,
++}
++
++impl Drop for Net {
++    fn drop(&mut self) {
++        crate::clear_virtual_time();
++    }
++}
++
++/// What both ends of these tests are configured with.
++pub(super) fn net_config(max_path_id: u32) -> Config {
++    let mut config = Pipe::default_config("cubic").unwrap();
++    config.set_initial_max_data(10_000_000);
++    config.set_initial_max_stream_data_bidi_local(2_000_000);
++    config.set_initial_max_stream_data_bidi_remote(2_000_000);
++    config.set_initial_max_streams_bidi(100);
++    config.set_active_connection_id_limit(4);
++    config.set_max_idle_timeout(60_000);
++    config.set_ack_delay_exponent(3);
++    config.enable_dgram(true, 100, 100);
++    config.socket_offer_multipath(max_path_id).unwrap();
++    config
++}
++
++impl Net {
++    /// A connection over network 0 of `links`, each end with two ids of the other for each path up to 3.
++    pub(super) fn new(links: usize, seed: u64) -> Net {
++        Net::with(&mut net_config(3), links, seed)
++    }
++
++    pub(super) fn with(config: &mut Config, links: usize, seed: u64) -> Net {
++        let mut net = Net::before_the_handshake(config, links, seed);
++        net.until("the handshake", |net| {
++            net.client.is_established() &&
++                net.server.is_established() &&
++                net.client.handshake_confirmed
++        });
++        net.give_ids();
++        net.run(100 * MS);
++        net
++    }
++
++    pub(super) fn before_the_handshake(
++        config: &mut Config, links: usize, seed: u64,
++    ) -> Net {
++        crate::set_virtual_time_nanos(1_000 * MS);
++        let Pipe { client, server } = Pipe::with_config(config).unwrap();
++
++        Net {
++            client,
++            server,
++            links: (0..links).map(Link::new).collect(),
++            now: 1_000 * MS,
++            sent: BTreeMap::new(),
++            events: vec![],
++            errors: vec![],
++            read: BTreeMap::new(),
++            on_the_way: BinaryHeap::new(),
++            count: 0,
++            seed: seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1,
++            first_seed: seed,
++        }
++    }
++
++    /// Both ends give what ids they may, two for each path.
++    pub(super) fn give_ids(&mut self) {
++        for conn in [&mut self.client, &mut self.server] {
++            for path in 1..=conn.socket_max_path_id().unwrap_or(0) {
++                for _ in 0..2 {
++                    let (cid, token) =
++                        crate::test_utils::create_cid_and_reset_token(16);
++                    let _ = conn.socket_new_scid_on_path(path, &cid, token);
++                }
++            }
++            for _ in 0..2 {
++                let (cid, token) =
++                    crate::test_utils::create_cid_and_reset_token(16);
++                let _ = conn.new_scid(&cid, token, false);
++            }
++        }
++    }
++
++    /// The next number below `below` (xorshift).
++    pub(super) fn random(&mut self, below: u64) -> u64 {
++        self.seed ^= self.seed << 13;
++        self.seed ^= self.seed >> 7;
++        self.seed ^= self.seed << 17;
++        (self.seed >> 11) % below.max(1)
++    }
++
++    pub(super) fn end(&mut self, server: bool) -> &mut Connection {
++        if server {
++            &mut self.server
++        } else {
++            &mut self.client
++        }
++    }
++
++    pub(super) fn open(&mut self, link: usize) -> Result<u32> {
++        self.client.socket_open_path(
++            client_addr(link),
++            server_addr(),
++            Duration::ZERO,
++        )
++    }
++
++    /// Opens a path over a network and waits until both ends have proven it.
++    pub(super) fn open_and_wait(&mut self, link: usize) -> u32 {
++        let path_id = self.open(link).unwrap();
++        self.until("a second path", |net| {
++            net.proven(false, path_id) && net.proven(true, path_id)
++        });
++        path_id
++    }
++
++    /// Whether an end takes a path for proven.
++    pub(super) fn proven(&mut self, server: bool, path_id: u32) -> bool {
++        self.end(server)
++            .socket_paths()
++            .any(|p| p.path_id == path_id && p.proven)
++    }
++
++    /// The path that carries what has none of its own.
++    pub(super) fn carries(&mut self, server: bool) -> Option<u32> {
++        self.end(server)
++            .socket_paths()
++            .find(|p| p.carries)
++            .map(|p| p.path_id)
++    }
++
++    fn pump(&mut self, server: bool) {
++        let mut out = [0; 1500];
++        loop {
++            let (len, info) = match self.end(server).send(&mut out) {
++                Ok(sent) => sent,
++                Err(Error::Done) => break,
++                Err(e) => {
++                    self.errors.push((server, e));
++                    break;
++                },
++            };
++            let at = crate::socket_caller_nanos(&info.at)
++                .unwrap()
++                .max(self.now);
++            self.post(server, at, info.from, info.to, out[..len].to_vec());
++        }
++        while let Some(event) = self.end(server).path_event_next() {
++            self.events.push((server, event));
++        }
++    }
++
++    pub(super) fn pump_client(&mut self) {
++        self.pump(false);
++    }
++
++    fn post(
++        &mut self, by_server: bool, at: u64, from: SocketAddr, to: SocketAddr,
++        bytes: Vec<u8>,
++    ) {
++        let link = self.links.iter().enumerate().position(|(n, link)| {
++            if by_server {
++                link.seen_as == to
++            } else {
++                client_addr(n) == from
++            }
++        });
++        let Some(n) = link else {
++            return;
++        };
++        let counted = self.sent.entry((by_server, n)).or_default();
++        let nth = counted.0;
++        counted.0 += 1;
++        counted.1 += bytes.len() as u64;
++
++        let link = self.links[n].clone();
++        let lost = self.random(1000) < link.loss ||
++            link.drops.contains(&(by_server, nth));
++        let late = self.random(link.jitter + 1);
++        if lost || !(if by_server { link.down } else { link.up }) {
++            return;
++        }
++        let (from, to) = if by_server {
++            (from, client_addr(n))
++        } else {
++            (link.seen_as, to)
++        };
++        self.count += 1;
++        self.on_the_way.push(Reverse((
++            at + link.delay + late,
++            self.count,
++            !by_server,
++            from,
++            to,
++            bytes,
++        )));
++    }
++
++    fn read_streams(&mut self, server: bool) {
++        let mut buf = [0; 65535];
++        let ids: Vec<u64> = self.end(server).readable().collect();
++        for id in ids {
++            while let Ok((len, fin)) = self.end(server).stream_recv(id, &mut buf)
++            {
++                let read = self.read.entry((server, id)).or_default();
++                for (at, byte) in buf[..len].iter().enumerate() {
++                    assert_eq!(*byte, content(id, read.0 + at), "stream {id}");
++                }
++                assert!(!read.1, "more after the end of stream {id}");
++                read.0 += len;
++                read.1 = fin;
++            }
++        }
++    }
++
++    /// Goes on to the next thing that happens, but not past `end`. False when that is reached.
++    pub(super) fn step(&mut self, end: u64) -> bool {
++        self.pump(false);
++        self.pump(true);
++
++        let timer = |conn: &Connection| {
++            conn.timeout_instant()
++                .and_then(|at| crate::socket_caller_nanos(&at))
++        };
++        let next = [
++            self.on_the_way.peek().map(|Reverse(p)| p.0),
++            timer(&self.client),
++            timer(&self.server),
++        ]
++        .into_iter()
++        .flatten()
++        .min()
++        .map_or(end, |at| at.max(self.now));
++
++        if next >= end {
++            self.now = end;
++            crate::set_virtual_time_nanos(end);
++            return false;
++        }
++
++        // A timer that is due again at once would hold the clock.
++        self.now = next;
++        crate::set_virtual_time_nanos(next);
++
++        while self
++            .on_the_way
++            .peek()
++            .is_some_and(|Reverse(p)| p.0 <= self.now)
++        {
++            let Some(Reverse((_, _, to_server, from, to, mut bytes))) =
++                self.on_the_way.pop()
++            else {
++                break;
++            };
++            let info = RecvInfo { from, to };
++            if let Err(e) = self.end(to_server).recv(&mut bytes, info) {
++                self.errors.push((to_server, e));
++            }
++            self.read_streams(to_server);
++        }
++
++        for server in [false, true] {
++            if timer(self.end(server)).is_some_and(|at| at <= self.now) {
++                self.end(server).on_timeout();
++            }
++        }
++
++        true
++    }
++
++    /// Lets `ns` pass.
++    pub(super) fn run(&mut self, ns: u64) {
++        let end = self.now + ns;
++        let mut steps = 0;
++        while self.step(end) {
++            steps += 1;
++            assert!(steps < 2_000_000, "the clock stands at {}", self.now);
++        }
++    }
++
++    /// Runs until something holds, and tells how many ns that took. A minute is too long for anything here.
++    pub(super) fn until<P>(&mut self, what: &str, mut holds: P) -> u64
++    where
++        P: FnMut(&mut Net) -> bool,
++    {
++        let start = self.now;
++        let end = start + 60_000 * MS;
++        while !holds(self) {
++            assert!(
++                self.step(end),
++                "{what} did not come (seed {}); errors {:?}, client {:?} {:?}, server {:?} {:?}",
++                self.first_seed,
++                self.errors,
++                self.client.socket_paths().collect::<Vec<_>>(),
++                self.client.local_error,
++                self.server.socket_paths().collect::<Vec<_>>(),
++                self.server.local_error,
++            );
++        }
++        self.now - start
++    }
++
++    /// Writes bytes `from..to` of a stream, with its end or not, as far as they go. Returns how far.
++    pub(super) fn write(
++        &mut self, server: bool, id: u64, from: usize, to: usize, fin: bool,
++    ) -> usize {
++        let data: Vec<u8> = (from..to).map(|at| content(id, at)).collect();
++        from + self.end(server).stream_send(id, &data, fin).unwrap_or(0)
++    }
++
++    /// Sends a whole stream and returns how many ns it took until all of it was read.
++    pub(super) fn transfer(&mut self, server: bool, id: u64, len: usize) -> u64 {
++        let mut written = 0;
++        self.until("the end of a transfer", |net| {
++            if written < len {
++                written = net.write(server, id, written, len, true);
++            }
++            net.read.get(&(!server, id)) == Some(&(len, true))
++        })
++    }
++
++    pub(super) fn bytes_over(&self, server: bool, link: usize) -> u64 {
++        self.sent.get(&(server, link)).map_or(0, |sent| sent.1)
++    }
++
++    pub(super) fn is_well(&self) {
++        assert_eq!(self.errors, []);
++        for conn in [&self.client, &self.server] {
++            assert!(conn.local_error.is_none(), "{:?}", conn.local_error);
++            assert!(conn.peer_error.is_none(), "{:?}", conn.peer_error);
++            assert!(!conn.is_closed());
++        }
++    }
++}
++
++/// The byte at an offset of a stream: one that came twice, late or from elsewhere is another.
++fn content(id: u64, at: usize) -> u8 {
++    (at as u64)
++        .wrapping_mul(31)
++        .wrapping_add((at as u64) >> 8)
++        .wrapping_add(id * 7) as u8
++}
+diff --git a/quiche/src/socket_multipath_open.rs b/quiche/src/socket_multipath_open.rs
+new file mode 100644
+--- /dev/null
++++ b/quiche/src/socket_multipath_open.rs
+@@ -0,0 +1,420 @@
++//! socket-multipath: opening a path (RFC 10069 section 3.1). The client opens one, the server follows.
++//!
++//! A path id has one place at a time, a [`path::Path`] with its two addresses, and the connection has one place that
++//! carries. That one is quiche's active path; the places of the other open ids have `socket_place` set.
++
++use super::*;
++
++use crate::path::Path;
++use crate::path::PathMap;
++use crate::path::PathState;
++
++use std::net::SocketAddr;
++
++/// The most paths whose client did not prove its address yet that a server holds at a time (sections 7.1 and 7.2).
++/// Section 7.1 would have nothing held before that, but the question and the answer need numbers and a key. A packet
++/// for one more is dropped, and the client asks again.
++pub(super) const MOST_UNPROVEN: usize = 2;
++
++/// An open path, as [`Connection::socket_paths()`] tells it.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++#[non_exhaustive]
++pub struct OpenPath {
++    /// Its id, the same at both ends.
++    pub path_id: u32,
++
++    /// Our address.
++    pub local: SocketAddr,
++
++    /// The peer's address.
++    pub peer: SocketAddr,
++
++    /// Whether the peer answered there (RFC 9000 section 8.2).
++    pub proven: bool,
++
++    /// Whether what has no path of its own is sent there.
++    pub carries: bool,
++}
++
++/// Why a path is asked for a packet, in the order they are asked.
++#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
++enum Turn {
++    /// It has a question or an answer about itself, which leave nowhere else.
++    Proof,
++
++    /// It does not carry, and has something to send that is its own.
++    OwnWork,
++
++    /// It carries the connection.
++    Carrying,
++}
++
++impl PathMap {
++    /// The place of a path id.
++    pub(crate) fn socket_place_of(&self, id: PathId) -> Option<usize> {
++        self.iter()
++            .find(|(_, p)| p.socket_path_id == id && p.socket_is_place())
++            .map(|(pid, _)| pid)
++    }
++
++    /// Lets the place `pid` of an open path id carry the connection. The one that did stays the place of its own id.
++    pub(crate) fn socket_carry(&mut self, pid: usize) -> Result<()> {
++        let id = self.get(pid)?.socket_path_id;
++
++        for (other, p) in self.iter_mut() {
++            if other != pid {
++                p.socket_carries_no_more(id);
++            }
++        }
++
++        self.get_mut(pid)?.socket_carries_now();
++
++        Ok(())
++    }
++
++    /// An answer that comes after its path was given up still proves it (RFC 9000 section 8.2.3): the path is there again.
++    pub(crate) fn socket_take_late_answer(&mut self, data: [u8; 8]) {
++        let late = self.iter().find(|(_, p)| {
++            !p.socket_on_first() &&
++                p.stats().validation_state == PathState::Failed &&
++                p.has_pending_challenge(data)
++        });
++
++        if let Some((pid, id)) = late.map(|(pid, p)| (pid, p.socket_path_id)) {
++            if self.socket_place_of(id).is_none() {
++                if let Ok(p) = self.get_mut(pid) {
++                    p.socket_place = true;
++                }
++            }
++        }
++    }
++
++    /// An open path id whose newest address failed goes back to one that is proven (RFC 9000 section 9.3.2).
++    pub(crate) fn socket_find_places(&mut self) {
++        let without: SmallVec<[(usize, PathId); 2]> = self
++            .iter()
++            .filter(|(_, p)| p.usable())
++            .map(|(pid, p)| (pid, p.socket_path_id))
++            .filter(|(_, id)| self.socket_place_of(*id).is_none())
++            .collect();
++
++        for (pid, id) in without {
++            if self.socket_place_of(id).is_none() {
++                if let Ok(p) = self.get_mut(pid) {
++                    p.socket_place = true;
++                }
++            }
++        }
++    }
++}
++
++impl Agreed {
++    /// How many paths are open or may be opened now, `allowed` being the largest id both ends allow.
++    fn unopened(&self, allowed: u64) -> u64 {
++        let open = self
++            .others
++            .iter()
++            .filter(|other| other.numbers.is_some())
++            .filter(|other| !self.ended.contains(other.id.to_wire()))
++            .count() as u64;
++        let first = u64::from(!self.ended.contains(0));
++
++        (allowed + 1).saturating_sub(self.ended_count() + open + first)
++    }
++
++    /// The lowest path id that both ends gave an id for and nobody used.
++    fn openable(&self, allowed: u64) -> Option<PathId> {
++        self.others
++            .iter()
++            .filter(|other| other.numbers.is_none())
++            .filter(|other| other.id.to_wire() <= allowed)
++            .filter(|other| other.ids.scids_iter().next().is_some())
++            .filter(|other| other.ids.lowest_available_dcid_seq().is_some())
++            .map(|other| other.id)
++            .min()
++    }
++
++    /// The lowest path id that waits for an id of the peer.
++    fn without_dcid(&self, allowed: u64) -> Option<PathId> {
++        (0..=allowed)
++            .filter(|id| !self.ended.contains(*id))
++            .filter_map(PathId::from_wire)
++            .find(|id| {
++                *id != PathId::FIRST &&
++                    self.other(*id).is_none_or(|other| {
++                        other.numbers.is_none() &&
++                            other.ids.lowest_available_dcid_seq().is_none()
++                    })
++            })
++    }
++}
++
++impl<F: BufFactory> Connection<F> {
++    /// Opens a path from `local` to `peer`, and returns its id. Only a client opens paths (section 3).
++    ///
++    /// The packets that prove it are sent by the next calls of [`send()`], from `local`. Until the peer answered there,
++    /// which [`PathEvent::Validated`] tells, no data is sent on it, and no path that is open is changed by it.
++    /// `initial_rtt` is what the round trip there is taken for until it is measured; zero takes the configured one.
++    ///
++    /// [`InvalidState`] is returned to a server, before the handshake is confirmed, without an agreement, for a pair of
++    /// addresses that another path has, and for the server's own address if it forbade that (section 2.2). RFC 10069 allows
++    /// two paths between the same addresses (section 5.2); here each has a pair of its own.
++    ///
++    /// [`IdLimit`] is returned when no path id is left, and [`OutOfIdentifiers`] while one end did not give an id for
++    /// any that is. If it is the peer's to change that, it is told (section 4.7).
++    ///
++    /// [`send()`]: struct.Connection.html#method.send
++    /// [`PathEvent::Validated`]: enum.PathEvent.html#variant.Validated
++    /// [`IdLimit`]: enum.Error.html#IdLimit
++    /// [`InvalidState`]: enum.Error.html#InvalidState
++    /// [`OutOfIdentifiers`]: enum.Error.html#OutOfIdentifiers
++    pub fn socket_open_path(
++        &mut self, local: SocketAddr, peer: SocketAddr, initial_rtt: Duration,
++    ) -> Result<u32> {
++        if self.is_server ||
++            !self.handshake_confirmed ||
++            self.local_error.is_some() ||
++            self.is_draining() ||
++            self.is_closed() ||
++            self.paths.path_id_from_addrs(&(local, peer)).is_some()
++        {
++            return Err(Error::InvalidState);
++        }
++
++        let forbids = self.peer_transport_params.disable_active_migration;
++
++        let Multipath::On(agreed) = &mut self.socket_multipath else {
++            return Err(Error::InvalidState);
++        };
++
++        if forbids && agreed.handshake_peer == peer {
++            return Err(Error::InvalidState);
++        }
++
++        let allowed = agreed.ours.min(agreed.theirs);
++
++        if agreed.unopened(allowed) == 0 {
++            agreed.due.paths_blocked |= allowed == agreed.theirs;
++            return Err(Error::IdLimit);
++        }
++
++        let Some(path) = agreed.openable(allowed) else {
++            if let Some(waits) = agreed.without_dcid(allowed) {
++                if !agreed.due.cids_blocked.contains(&waits) {
++                    agreed.due.cids_blocked.push(waits);
++                }
++            }
++
++            return Err(Error::OutOfIdentifiers);
++        };
++
++        let pid = self.socket_put_path(path, local, peer)?;
++        let at = self.paths.get_mut(pid)?;
++        at.request_validation();
++
++        if !initial_rtt.is_zero() {
++            at.recovery.socket_reseed_rtt(initial_rtt);
++        }
++
++        Ok(path.0)
++    }
++
++    /// The open paths.
++    pub fn socket_paths(&self) -> impl Iterator<Item = OpenPath> + '_ {
++        self.paths
++            .iter()
++            .filter(|(_, p)| p.socket_is_place())
++            .map(|(_, p)| OpenPath {
++                path_id: p.socket_path_id.0,
++                local: p.local_addr(),
++                peer: p.peer_addr(),
++                proven: p.validated(),
++                carries: p.active(),
++            })
++    }
++
++    /// `send_on_path()` where several paths are open: the first of them, in the order of [`Self::socket_send_order()`], that
++    /// has a packet. One whose congestion window is full holds no other up.
++    pub(crate) fn socket_send_over_paths(
++        &mut self, out: &mut [u8], from: Option<SocketAddr>,
++        to: Option<SocketAddr>,
++    ) -> Result<(usize, crate::SendInfo)> {
++        let mut asked: SmallVec<[usize; 4]> = SmallVec::new();
++
++        // Looking for a packet takes in what was lost, and that may give a path something to say that had nothing. So the
++        // order is asked for again, until it holds no path that was not looked at.
++        while let Some((_, pid)) = self
++            .socket_send_order()?
++            .into_iter()
++            .find(|(_, pid)| !asked.contains(pid))
++        {
++            asked.push(pid);
++
++            let p = self.paths.get(pid)?;
++            let (local, peer) = (p.local_addr(), p.peer_addr());
++
++            if from.is_some_and(|from| from != local) ||
++                to.is_some_and(|to| to != peer)
++            {
++                continue;
++            }
++
++            match self.send_on_path(out, Some(local), Some(peer)) {
++                Err(Error::Done) => (),
++                sent => return sent,
++            }
++        }
++
++        Err(Error::Done)
++    }
++
++    /// The paths to look for a packet on. A connection that closes says so on the one that carries.
++    fn socket_send_order(&self) -> Result<SmallVec<[(Turn, usize); 4]>> {
++        let carrying = self.paths.get_active_path_id()?;
++        let closing = self.local_error.is_some();
++        let mut order: SmallVec<[(Turn, usize); 4]> = SmallVec::new();
++
++        for (pid, p) in self.paths.iter() {
++            if pid == carrying {
++                order.push((Turn::Carrying, pid));
++            }
++
++            if closing || p.active_dcid_seq.is_none() {
++                continue;
++            }
++
++            if p.probing_required() && p.socket_may_probe(self.is_server) {
++                order.push((Turn::Proof, pid));
++            } else if pid != carrying &&
++                p.socket_is_place() &&
++                self.socket_has_own_work(p)
++            {
++                order.push((Turn::OwnWork, pid));
++            }
++        }
++
++        order.sort_unstable();
++
++        Ok(order)
++    }
++
++    /// Whether a path that does not carry has something to send that is its own.
++    fn socket_has_own_work(&self, p: &Path) -> bool {
++        p.needs_ack_eliciting ||
++            p.recovery.loss_probes(packet::Epoch::Application) > 0
++    }
++
++    /// Opens `path` between two addresses no other one has, with the next of the peer's ids for it.
++    fn socket_put_path(
++        &mut self, path: PathId, local: SocketAddr, peer: SocketAddr,
++    ) -> Result<usize> {
++        let Multipath::On(agreed) = &mut self.socket_multipath else {
++            return Err(Error::InvalidState);
++        };
++        let other = agreed.other_mut(path).ok_or(Error::InvalidState)?;
++        let seq = other
++            .ids
++            .lowest_available_dcid_seq()
++            .ok_or(Error::OutOfIdentifiers)?;
++
++        let mut at = Path::new(
++            local,
++            peer,
++            &self.recovery_config,
++            self.path_challenge_recv_max_queue_len,
++            false,
++            None,
++        );
++        at.socket_path_id = path;
++        at.socket_place = true;
++        at.active_dcid_seq = Some(seq);
++        at.pmtud = self.paths.socket_pmtud_for_new_path(local, peer);
++
++        let pid = self.paths.insert_path(at, self.is_server)?;
++        other.ids.link_dcid_to_path_id(seq, pid)?;
++        other.numbers = Some(Box::new(Numbers::new()));
++
++        Ok(pid)
++    }
++
++    /// Whether this server would follow the client onto a path that is not open: both ends gave an id for it, no other path
++    /// has these addresses, and few enough wait for a proof.
++    pub(crate) fn socket_may_follow(
++        &self, path: PathId, info: &crate::RecvInfo,
++    ) -> bool {
++        let Multipath::On(agreed) = &self.socket_multipath else {
++            return false;
++        };
++
++        let ready = agreed.other(path).is_some_and(|other| {
++            other.numbers.is_none() &&
++                other.ids.lowest_available_dcid_seq().is_some()
++        });
++
++        ready &&
++            self.is_server &&
++            self.is_established() &&
++            self.paths
++                .path_id_from_addrs(&(info.to, info.from))
++                .is_none() &&
++            self.paths
++                .iter()
++                .filter(|(_, p)| p.socket_is_place())
++                .filter(|(_, p)| !p.socket_on_first() && !p.validated())
++                .count() <
++                MOST_UNPROVEN
++    }
++
++    /// The first packet of a path that is not open was the client's: the server follows. It may send there three times what
++    /// came until the client answered (section 3.1).
++    pub(crate) fn socket_follow(
++        &mut self, path: PathId, hdr: &Header, info: &crate::RecvInfo,
++        len: usize,
++    ) -> Result<()> {
++        if path == PathId::FIRST || self.socket_multipath.numbers(path).is_some()
++        {
++            return Ok(());
++        }
++
++        let pid = self.socket_put_path(path, info.to, info.from)?;
++        let at = self.paths.get_mut(pid)?;
++        at.max_send_bytes = len * self.max_amplification_factor;
++        at.request_validation();
++
++        self.socket_note_scid(path, hdr, pid)
++    }
++
++    /// The place a packet of a path came to. None where its addresses are not the path's.
++    pub(crate) fn socket_received_on(
++        &mut self, path: PathId, hdr: &Header, info: &crate::RecvInfo,
++    ) -> Result<usize> {
++        let pid = self
++            .paths
++            .path_id_from_addrs(&(info.to, info.from))
++            .filter(|pid| {
++                self.paths.get(*pid).is_ok_and(|p| p.socket_path_id == path)
++            })
++            .ok_or(Error::Done)?;
++
++        self.socket_note_scid(path, hdr, pid)?;
++
++        Ok(pid)
++    }
++
++    /// Notes with which of our ids the peer reaches a place.
++    fn socket_note_scid(
++        &mut self, path: PathId, hdr: &Header, pid: usize,
++    ) -> Result<()> {
++        let Some(ids) = self.socket_multipath.ids_mut(path, &mut self.ids) else {
++            return Err(Error::InvalidState);
++        };
++
++        // One the peer retired since says nothing.
++        if let Some((seq, _)) = ids.find_scid_seq(&hdr.dcid) {
++            ids.link_scid_to_path_id(seq, pid)?;
++            self.paths.get_mut(pid)?.active_scid_seq = Some(seq);
++        }
++
++        Ok(())
++    }
++}
+diff --git a/quiche/src/socket_multipath_open_tests.rs b/quiche/src/socket_multipath_open_tests.rs
+new file mode 100644
+--- /dev/null
++++ b/quiche/src/socket_multipath_open_tests.rs
+@@ -0,0 +1,362 @@
++//! Tests of opening a path. A name starts with the section of RFC 10069 whose rule it holds the code to.
++
++use super::net::*;
++use super::*;
++use crate::PathEvent;
++
++const FIRST: usize = 0;
++const SECOND: usize = 1;
++
++/// Whether an end has a path, and has it proven.
++fn state(net: &mut Net, server: bool, path_id: u32) -> Option<bool> {
++    net.end(server)
++        .socket_paths()
++        .find(|p| p.path_id == path_id)
++        .map(|p| p.proven)
++}
++
++/// How many paths an end holds numbers for beside the first.
++fn opened(conn: &Connection) -> usize {
++    conn.socket_multipath
++        .others()
++        .iter()
++        .filter(|other| other.numbers.is_some())
++        .count()
++}
++
++/// Section 3.1.1: the client asks on the new path, the server follows, answers and asks there, and both have it proven. The
++/// first path goes on carrying as if nothing was.
++#[test]
++fn s3_1_a_client_opens_a_path_and_the_server_follows() {
++    let mut net = Net::new(2, 1);
++    assert_eq!(net.open(SECOND), Ok(1));
++    assert_eq!(state(&mut net, false, 1), Some(false));
++    let took = net.until("a proof at the client", |net| net.proven(false, 1));
++    assert_eq!(took, 20 * MS);
++    net.until("a proof at the server", |net| net.proven(true, 1));
++    net.run(MS);
++
++    for (server, from, to) in [
++        (false, client_addr(SECOND), server_addr()),
++        (true, server_addr(), client_addr(SECOND)),
++    ] {
++        assert!(net
++            .events
++            .contains(&(server, PathEvent::Validated(from, to))));
++        assert_eq!(net.carries(server), Some(0));
++        assert_eq!(net.end(server).socket_paths().count(), 2);
++    }
++    assert!(net
++        .events
++        .contains(&(true, PathEvent::New(server_addr(), client_addr(SECOND)))));
++
++    // Nothing more goes there while the first carries.
++    let before = net.bytes_over(false, SECOND);
++    net.run(500 * MS);
++    let settled = net.bytes_over(false, SECOND);
++    net.transfer(false, 0, 200_000);
++    net.transfer(true, 1, 200_000);
++    assert_eq!(net.bytes_over(false, SECOND), settled);
++    assert!(settled - before < 200, "{before} {settled}");
++    net.is_well();
++}
++
++/// Section 3.1: with the ids of the path, and path ids are used in turn (section 3.2.1).
++#[test]
++fn s3_1_each_path_is_opened_with_the_next_id() {
++    let mut net = Net::new(4, 2);
++    for n in 1..4 {
++        assert_eq!(net.open_and_wait(n), n as u32);
++    }
++    for server in [false, true] {
++        let ids: Vec<u32> =
++            net.end(server).socket_paths().map(|p| p.path_id).collect();
++        assert_eq!(ids, [0, 1, 2, 3]);
++    }
++    for path_id in 1..4 {
++        let client = net.client.socket_multipath.numbers(PathId(path_id));
++        assert!(client.unwrap().next > 0);
++    }
++    net.is_well();
++}
++
++/// Section 3: a server opens none, nor does a client before the handshake is confirmed or without the agreement.
++#[test]
++fn s3_who_may_open_a_path() {
++    let mut net = Net::new(2, 3);
++    assert_eq!(
++        net.server.socket_open_path(
++            server_addr(),
++            client_addr(SECOND),
++            Duration::ZERO
++        ),
++        Err(Error::InvalidState)
++    );
++
++    let mut net = Net::before_the_handshake(&mut net_config(3), 2, 3);
++    assert_eq!(net.open(SECOND), Err(Error::InvalidState));
++    drop(net);
++
++    let mut config = crate::test_utils::Pipe::default_config("cubic").unwrap();
++    config.set_active_connection_id_limit(4);
++    let mut net = Net::with(&mut config, 2, 3);
++    assert!(!net.client.socket_multipath_agreed());
++    assert_eq!(net.open(SECOND), Err(Error::InvalidState));
++    net.is_well();
++}
++
++/// Sections 3.2.1 and 4.7: without a path id left, and without an id of the peer for one that is, the peer is told.
++#[test]
++fn s3_2_1_what_is_missing_for_a_path_is_told() {
++    let mut net = Net::with(&mut net_config(1), 3, 4);
++    net.open_and_wait(1);
++    assert_eq!(net.open(2), Err(Error::IdLimit));
++    assert!(agreed(&net.client).due.paths_blocked);
++    net.run(100 * MS);
++    assert!(!agreed(&net.client).due.paths_blocked);
++    net.is_well();
++    drop(net);
++
++    // The server gave no id for path 1.
++    let mut net = Net::before_the_handshake(&mut net_config(1), 2, 4);
++    net.until("the handshake", |net| net.client.handshake_confirmed);
++    let (cid, token) = crate::test_utils::create_cid_and_reset_token(16);
++    net.client.socket_new_scid_on_path(1, &cid, token).unwrap();
++    net.run(100 * MS);
++    assert_eq!(net.open(SECOND), Err(Error::OutOfIdentifiers));
++    assert_eq!(net.open(SECOND), Err(Error::OutOfIdentifiers));
++    assert_eq!(agreed(&net.client).due.cids_blocked, [PathId(1)]);
++    net.run(100 * MS);
++    net.give_ids();
++    net.run(100 * MS);
++    assert_eq!(net.open_and_wait(SECOND), 1);
++    net.is_well();
++}
++
++fn agreed(conn: &Connection) -> &Agreed {
++    match &conn.socket_multipath {
++        Multipath::On(agreed) => agreed,
++        _ => panic!("no agreement"),
++    }
++}
++
++/// Section 2.2: a server that forbids moves has no second path to the address of the handshake, and may to another.
++#[test]
++fn s2_2_no_path_to_an_address_that_forbids_it() {
++    let mut config = net_config(3);
++    config.set_disable_active_migration(true);
++    let mut net = Net::with(&mut config, 2, 5);
++    assert_eq!(net.open(SECOND), Err(Error::InvalidState));
++    let other = "127.0.0.9:4321".parse().unwrap();
++    assert_eq!(
++        net.client
++            .socket_open_path(client_addr(SECOND), other, Duration::ZERO),
++        Ok(1)
++    );
++}
++
++/// Section 5.2 allows two paths between the same addresses. Here each has a pair of its own, and is refused before
++/// anything is sent or used up.
++#[test]
++fn s5_2_no_two_paths_between_the_same_addresses() {
++    let mut net = Net::new(2, 6);
++    assert_eq!(net.open(FIRST), Err(Error::InvalidState));
++    assert_eq!(net.open(SECOND), Ok(1));
++    assert_eq!(net.open(SECOND), Err(Error::InvalidState));
++    net.until("a proof", |net| net.proven(true, 1));
++    assert_eq!(net.open(SECOND), Err(Error::InvalidState));
++    net.is_well();
++}
++
++/// Section 3.1: until the client's address is proven the server sends three times what came from there, whatever it has to
++/// say, and it carries nothing there.
++#[test]
++fn s3_1_the_limit_of_three_times_holds_for_each_path() {
++    let mut net = Net::new(3, 7);
++    // The server's answers do not arrive, so it stays unproven.
++    net.links[1].down = false;
++    net.links[2].down = false;
++    net.open(1).unwrap();
++    net.open(2).unwrap();
++    net.write(true, 1, 0, 100, false);
++    for _ in 0..200 {
++        net.run(20 * MS);
++        for n in 1..3 {
++            let (came, sent) =
++                (net.bytes_over(false, n), net.bytes_over(true, n));
++            assert!(sent <= 3 * came, "{sent} for {came} on {n}");
++            assert!(!net.proven(true, n as u32));
++        }
++        assert_eq!(net.carries(true), Some(0));
++    }
++    assert!(net.bytes_over(true, 1) > 0);
++}
++
++/// Section 3.1: a path whose proof fails is not used, and the one that carries goes on.
++#[test]
++fn s3_1_a_path_that_does_not_answer_is_not_used() {
++    let mut net = Net::new(2, 8);
++    net.links[SECOND].dead();
++    net.open(SECOND).unwrap();
++    net.until("the failure", |net| {
++        net.events.contains(&(
++            false,
++            PathEvent::FailedValidation(client_addr(SECOND), server_addr()),
++        ))
++    });
++    assert_eq!(net.carries(false), Some(0));
++    net.transfer(false, 0, 100_000);
++    net.is_well();
++}
++
++/// Section 3.1: any two of the first packets of either end may be lost, and all may come in another order.
++#[test]
++fn s3_1_a_path_opens_through_loss_and_reordering() {
++    let first: Vec<(bool, u64)> = [false, true]
++        .into_iter()
++        .flat_map(|server| (0..4).map(move |n| (server, n)))
++        .collect();
++    for one in 0..first.len() {
++        for other in one..first.len() {
++            let mut net = Net::new(2, (one * 10 + other) as u64);
++            net.links[SECOND].drops = vec![first[one], first[other]];
++            net.links[SECOND].jitter = 40 * MS;
++            net.links[FIRST].jitter = 40 * MS;
++            net.open_and_wait(SECOND);
++            net.transfer(false, 0, 30_000);
++            net.is_well();
++        }
++    }
++}
++
++/// RFC 9000 section 8.1: the client's answer is lost, and the server's allowance is spent before it can ask again often enough. The
++/// client asks again, which lets the server do so too.
++#[test]
++fn s3_1_a_lost_answer_does_not_leave_the_server_without_allowance() {
++    for lost in [(true, 2), (false, 4)] {
++        let mut net = Net::new(2, 13);
++        net.links[FIRST].delay = 60 * MS;
++        net.links[SECOND].drops = vec![(false, 1), (true, 1), lost];
++        net.open_and_wait(SECOND);
++        net.is_well();
++    }
++}
++
++/// Section 3.1: any packet opens a path, one without a question too, if its id is one the server gave for a path that both
++/// may open.
++#[test]
++fn s3_1_a_packet_without_a_question_opens_a_path() {
++    let mut net = Net::new(2, 9);
++    let dcid = agreed(&net.client)
++        .other(PathId(1))
++        .unwrap()
++        .ids
++        .get_dcid(0)
++        .unwrap()
++        .cid
++        .to_vec();
++    let number = PathPacketNumber::new(PathId(1), 0).unwrap();
++    let ping = [Frame::Ping { mtu_probe: None }];
++    let mut packet =
++        super::tests::one_rtt(&mut net.client, &dcid, number, &ping);
++    let info = crate::RecvInfo {
++        from: client_addr(SECOND),
++        to: server_addr(),
++    };
++    let len = packet.len();
++    net.server.recv(&mut packet, info).unwrap();
++    assert_eq!(state(&mut net, true, 1), Some(false));
++    let place = net.server.paths.socket_place_of(PathId(1)).unwrap();
++    assert_eq!(net.server.paths.get(place).unwrap().max_send_bytes, 3 * len);
++    assert_eq!(opened(&net.server), 1);
++}
++
++/// Sections 7.1 and 7.2: paths to addresses that nobody proved cost what two of them do, however many are tried.
++#[test]
++fn s7_2_few_paths_wait_for_a_proof_at_a_time() {
++    let mut net = Net::with(&mut net_config(LARGEST_OFFER as u32), 8, 10);
++    for link in &mut net.links[1..] {
++        link.down = false;
++    }
++    for n in 1..8 {
++        assert_eq!(net.open(n), Ok(n as u32));
++    }
++    for _ in 0..50 {
++        net.run(20 * MS);
++        let held = net
++            .server
++            .paths
++            .iter()
++            .filter(|(_, p)| !p.validated())
++            .count();
++        assert!(held <= open::MOST_UNPROVEN, "{held}");
++    }
++    // Those that wait come in turn once the first are proven.
++    for link in &mut net.links[1..] {
++        link.back();
++    }
++    net.run(100 * MS);
++    net.transfer(false, 0, 50_000);
++    net.is_well();
++}
++
++/// Section 3: a client takes no path from a server, and an endpoint reads nothing for one without ids of both ends.
++#[test]
++fn s3_no_path_is_opened_by_a_server() {
++    let mut net = Net::new(2, 11);
++    let dcid = agreed(&net.server)
++        .other(PathId(1))
++        .unwrap()
++        .ids
++        .get_dcid(0)
++        .unwrap()
++        .cid
++        .to_vec();
++    let number = PathPacketNumber::new(PathId(1), 0).unwrap();
++    let ping = [Frame::Ping { mtu_probe: None }];
++    let mut packet =
++        super::tests::one_rtt(&mut net.server, &dcid, number, &ping);
++    let received = net.client.recv_count;
++    let info = crate::RecvInfo {
++        from: server_addr(),
++        to: client_addr(FIRST),
++    };
++    let _ = net.client.recv(&mut packet, info);
++    assert_eq!(net.client.recv_count, received);
++    assert_eq!(opened(&net.client), 0);
++    net.is_well();
++}
++
++/// A path is opened after 0-RTT as after any handshake (section 2.1: nothing of the last connection's agreement holds).
++#[test]
++fn s2_1_a_path_after_early_data() {
++    let mut config = net_config(3);
++    config
++        .set_ticket_key(&[0xa; 48])
++        .unwrap();
++    config.enable_early_data();
++    let mut first = Net::with(&mut config, 1, 12);
++    first.run(100 * MS);
++    let session = first.client.session().unwrap().to_vec();
++    drop(first);
++
++    let mut net = Net::before_the_handshake(&mut config, 2, 12);
++    net.client.set_session(&session).unwrap();
++    net.pump_client();
++    assert!(net.client.is_in_early_data());
++    assert_eq!(net.write(false, 0, 0, 1000, false), 1000);
++    net.until("the handshake", |net| net.client.handshake_confirmed);
++    assert!(net.client.is_resumed());
++    net.give_ids();
++    net.run(100 * MS);
++    assert_eq!(net.open_and_wait(SECOND), 1);
++    let len = 50_000;
++    let mut written = 1000;
++    net.until("the rest", |net| {
++        if written < len {
++            written = net.write(false, 0, written, len, true);
++        }
++        net.read.get(&(true, 0)) == Some(&(len, true))
++    });
++    net.is_well();
++}
+diff --git a/quiche/src/socket_multipath_tests.rs b/quiche/src/socket_multipath_tests.rs
+--- a/quiche/src/socket_multipath_tests.rs
++++ b/quiche/src/socket_multipath_tests.rs
+@@ -97,7 +97,7 @@ fn every_frame() -> Vec<PathFrame> {
+         let bytes = [0x03, 9, 0, 0, 0, 1, 2, 3];
+         let mut b = octets::Octets::with_slice(&bytes);
+         match Frame::from_bytes(&mut b, Type::Short).unwrap() {
+-            Frame::ACK { ecn_counts, .. } => ecn_counts,
++            Frame::ACK { ecn_counts, .. } => ecn_counts.map(Box::new),
+             _ => unreachable!(),
+         }
+     };
+@@ -450,7 +450,7 @@ fn s2_3_one_rtt_packets_are_acknowledged_with_path_ack() {
+ 
+ #[test]
+ fn s2_3_no_path_ack_before_the_handshake_is_complete() {
+-    let multipath = Multipath::On(Box::new(Agreed::new(0, 0)));
++    let multipath = Multipath::On(Box::new(Agreed::new(0, 0, Pipe::server_addr())));
+     let frame = |epoch, completed| {
+         multipath.ack_frame(epoch, completed, 1, ranges(&[0..1]))
+     };
+@@ -646,6 +646,17 @@ fn s3_4_the_only_path_abandoned_closes_the_connection() {
+     assert!(pipe.client.is_draining());
+ }
+ 
++/// The frames of every packet in flight are kept: the extension makes none of them larger for a connection without it.
++#[test]
++fn s4_a_frame_is_no_larger_than_quiches_own() {
++    let ack = std::mem::size_of::<(
++        u64,
++        ranges::RangeSet,
++        Option<EcnCounts>,
++    )>();
++    assert_eq!(std::mem::size_of::<Frame>(), ack);
++}
++
+ #[test]
+ fn s4_every_frame_there_and_back() {
+     for frame in every_frame() {
+@@ -758,7 +769,7 @@ fn s4_4_an_id_is_1_to_20_bytes_long() {
+ /// Section 4: a frame of the extension in any packet but a 1-RTT one is a PROTOCOL_VIOLATION.
+ #[test]
+ fn s4_only_one_rtt_packets_bring_them() {
+-    let on = Multipath::On(Box::new(Agreed::new(0, 0)));
++    let on = Multipath::On(Box::new(Agreed::new(0, 0, Pipe::server_addr())));
+     for multipath in [on, Multipath::Offered, Multipath::Withheld] {
+         for ty in [Type::Initial, Type::Handshake, Type::ZeroRTT] {
+             assert_eq!(multipath.admits(ty), Err(Error::InvalidPacket));
+@@ -1108,9 +1119,10 @@ fn with_open_paths(ids: &[u32]) -> Multipath {
+         0,
+         None,
+     );
+-    let mut agreed = Agreed::new(7, 7);
++    let mut agreed = Agreed::new(7, 7, Pipe::server_addr());
+     for id in ids {
+-        agreed.open(path(*id), &first);
++        agreed.other_or_new(path(*id), &first).numbers =
++            Some(Box::new(Numbers::new()));
+     }
+     Multipath::On(Box::new(agreed))
+ }
+@@ -1273,9 +1285,22 @@ fn new_id(
+     })
+ }
+ 
++/// The server takes these frames from where the client sends, and tells how much it answers.
+ fn to_server(pipe: &mut Pipe, frames: &[Frame]) -> Result<usize> {
+     let mut buf = [0; 65535];
+-    pipe.send_pkt_to_server(Type::Short, frames, &mut buf)
++    let len = test_utils::encode_pkt(
++        &mut pipe.client,
++        Type::Short,
++        frames,
++        &mut buf,
++    )?;
++    pipe.server_recv(&mut buf[..len])?;
++
++    match pipe.server.send(&mut buf) {
++        Ok((len, _)) => Ok(len),
++        Err(Error::Done) => Ok(0),
++        Err(e) => Err(e),
++    }
+ }
+ 
+ /// The client takes these frames in a packet the server knows it sent.
+@@ -1856,13 +1881,12 @@ fn s7_1_ids_that_wait_to_be_given_back_have_a_limit() {
+     assert_eq!(last, Err(Error::IdLimit));
+ }
+ 
+-/// Section 7.1: packets to the ids of a path that is not open make no state: no path, no numbers, no context, from
+-/// however many addresses they come.
++/// Section 7.1: packets to the ids of a path that cannot be opened yet make no state: no path, no numbers, no context,
++/// from however many addresses they come. The client did not give an id the server could answer with.
+ #[test]
+ fn s7_1_packets_for_an_unopened_path_leave_nothing_behind() {
+     let mut pipe = pipe_with_paths(2);
+     let (_, cid) = give(&mut pipe.server, 1).unwrap();
+-    give(&mut pipe.client, 1).unwrap();
+     assert_eq!(pipe.advance(), Ok(()));
+ 
+     let paths = pipe.server.paths.len();
+@@ -1889,7 +1913,7 @@ fn s7_1_packets_for_an_unopened_path_leave_nothing_behind() {
+ }
+ 
+ /// A 1-RTT packet of `conn` to the id `dcid`, whatever paths are open.
+-fn one_rtt(
++pub(super) fn one_rtt(
+     conn: &mut Connection, dcid: &[u8], pn: PathPacketNumber, frames: &[Frame],
+ ) -> Vec<u8> {
+     let mut out = vec![0; 1500];
+@@ -1937,7 +1961,7 @@ fn second_client_addr() -> std::net::SocketAddr {
+     "127.0.0.1:1235".parse().unwrap()
+ }
+ 
+-/// Two open paths, and path 1 is the one either end sends on. What will open one is not here yet, so it is done by hand.
++/// Two open paths, and path 1 is the one either end sends on. It is made by hand, so that nothing was sent on it.
+ fn two_paths() -> Pipe {
+     two_paths_with(None)
+ }
+@@ -1964,6 +1988,7 @@ fn two_paths_with(rtt: Option<Duration>) -> Pipe {
+         let mut at =
+             path::Path::new(local, peer, &conn.recovery_config, 8, true, None);
+         at.socket_path_id = path(1);
++        at.socket_place = true;
+         at.verified_peer_address = true;
+         at.peer_verified_local_address = true;
+         let pid = conn.paths.insert_path(at, conn.is_server).unwrap();
+@@ -1971,8 +1996,9 @@ fn two_paths_with(rtt: Option<Duration>) -> Pipe {
+         let Multipath::On(agreed) = &mut conn.socket_multipath else {
+             panic!("no agreement");
+         };
+-        agreed.open(path(1), &conn.ids);
+-        let ids = &mut agreed.other_mut(path(1)).unwrap().ids;
++        let other = agreed.other_mut(path(1)).unwrap();
++        other.numbers = Some(Box::new(Numbers::new()));
++        let ids = &mut other.ids;
+         ids.link_dcid_to_path_id(0, pid).unwrap();
+         ids.link_scid_to_path_id(0, pid).unwrap();
+     }
+@@ -1983,16 +2009,8 @@ fn two_paths_with(rtt: Option<Duration>) -> Pipe {
+ 
+ /// Makes a path the one `conn` sends on.
+ fn send_on(conn: &mut Connection, path_id: u32) {
+-    let pid = conn
+-        .paths
+-        .iter()
+-        .find(|(_, p)| p.socket_path_id == path(path_id))
+-        .map(|(pid, _)| pid)
+-        .unwrap();
+-    for (_, p) in conn.paths.iter_mut() {
+-        p.active = false;
+-    }
+-    conn.paths.get_mut(pid).unwrap().active = true;
++    let pid = conn.paths.socket_place_of(path(path_id)).unwrap();
++    conn.paths.socket_carry(pid).unwrap();
+ }
+ 
+ fn space(conn: &mut Connection, path_id: u32) -> &mut packet::PktNumSpace {
+@@ -2364,6 +2382,7 @@ fn s3_2_ids_of_path_0_that_go_leave_path_1_its_own() {
+ 
+     // Path 0 has one id, and path 1 sends: it may not give its last one back.
+     assert_eq!(pipe.server.retire_dcid(0), Err(Error::OutOfIdentifiers));
++    send_on(&mut pipe.client, 0);
+     assert!(to_server(&mut pipe, &[new_id(0, 1, 1, 55)]).is_ok());
+     assert_eq!((used(&pipe, 0), used(&pipe, 1)), (Some(1), Some(0)));
+ 

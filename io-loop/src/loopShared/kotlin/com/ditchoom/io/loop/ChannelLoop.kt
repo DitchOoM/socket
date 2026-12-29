@@ -91,7 +91,7 @@ class ChannelLoop internal constructor(
 
     /** Any thread: work, deadlines, pokes. */
     val port: LoopPort<LoopTask, LoopStopped> =
-        LoopPort(poller, { wakeCount.incrementAndFetch() }, Tasks(this), name, LateLoopSink { tellSeatsLate(it) }, lateBoundNanos)
+        LoopPort(poller, { wakeCount.incrementAndFetch().let { } }, Tasks(this), name, LateLoopSink { tellSeatsLate(it) }, lateBoundNanos)
 
     private val ready = ReadyTokens(READY_TOKENS)
     private var seats = Array<Slot>(INITIAL_SEATS) { Slot.Vacant }

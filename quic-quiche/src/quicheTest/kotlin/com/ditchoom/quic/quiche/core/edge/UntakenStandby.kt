@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkUse
-import com.ditchoom.transport.network.DefaultRoute
+import com.ditchoom.transport.BesideDefault
 import com.ditchoom.transport.network.RadioTerms
 import com.ditchoom.transport.network.StandbyGrant
 import com.ditchoom.transport.network.StandbyHold
@@ -23,9 +23,9 @@ internal class UntakenStandby(
     val claimable: StandbySource.Claimable = object : StandbySource.Claimable by this {}
 
     override fun <R : NetworkKind.Radio> claim(
-        beside: DefaultRoute.Bare,
+        beside: BesideDefault.May,
         radio: R,
     ): StandbyHold<R> = throw AssertionError("a claim on $radio was made")
 
-    override fun keep(beside: DefaultRoute.Bare): StandbyHold<NetworkKind.Cellular> = throw AssertionError("cellular was kept")
+    override fun keep(beside: BesideDefault.May): StandbyHold<NetworkKind.Cellular> = throw AssertionError("cellular was kept")
 }
