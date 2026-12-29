@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.tcp
 
@@ -175,7 +176,7 @@ private suspend fun dialSocket(
     config: TcpConfig,
     reach: Reach,
 ): Outcome<TcpConnection> {
-    val socket = config.allocateClient(reach)
+    val socket = config.allocateClient(reach, to).getOrElse { return Outcome.failed(it) }
     return socket.opened(to) { dialEnd(it, Dialed.Target(to)) }
 }
 

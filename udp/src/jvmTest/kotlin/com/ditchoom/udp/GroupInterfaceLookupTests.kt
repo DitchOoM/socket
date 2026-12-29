@@ -6,6 +6,7 @@ import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.SendOptions
 import com.ditchoom.io.datagram.Via
+import com.ditchoom.transport.NetworkBinding
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.SocketException
@@ -48,7 +49,7 @@ class GroupInterfaceLookupTests {
     private var lookups = 0
     private var here = true
     private val joins =
-        JdkMulticast.Joins(channel, LinkSpec.of(LinkBind.Group.of(GroupStack.V4)), limits) {
+        JdkMulticast.Joins(channel, LinkSpec.of(LinkBind.Group.of(GroupStack.V4), NetworkBinding.DefaultRoute), limits) {
             lookups++
             if (here) loopback else null
         }

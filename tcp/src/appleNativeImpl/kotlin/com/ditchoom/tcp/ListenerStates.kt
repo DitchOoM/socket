@@ -92,9 +92,7 @@ internal enum class ListenerSays {
  * wait for ever. Once it listened, a wait is Network.framework's to end.
  */
 internal class ListenerStates {
-    private enum class Start { UnderWay, Listening, Refused }
-
-    private val start = AtomicReference(Start.UnderWay)
+    private val phase = ListenerPhase()
 
     fun on(
         state: NwListenerState,
@@ -105,22 +103,23 @@ internal class ListenerStates {
             NwListenerState.Waiting ->
                 when (said.wait) {
                     NwSaid.Wait.MayPass -> ListenerSays.Nothing
-                    NwSaid.Wait.ForGood -> if (startsAs(Start.Refused)) ListenerSays.Refused else ListenerSays.Nothing
+                    NwSaid.Wait.ForGood -> if (phase.refused()) ListenerSays.Refused else ListenerSays.Nothing
                 }
-            NwListenerState.Ready -> if (startsAs(Start.Listening)) ListenerSays.Started else ListenerSays.Nothing
+            NwListenerState.Ready -> if (phase.listens()) ListenerSays.Started else ListenerSays.Nothing
             NwListenerState.Failed, NwListenerState.Cancelled ->
-                when {
-                    startsAs(Start.Refused) -> ListenerSays.Refused
-                    start.value == Start.Listening -> ListenerSays.Ended
-                    // Cancelled because it was refused: that was told.
-                    else -> ListenerSays.Nothing
+                when (phase.ends()) {
+                    ListenerPhase.Ending.Refusal -> ListenerSays.Refused
+                    ListenerPhase.Ending.News -> ListenerSays.Ended
+                    // Cancelled because it was refused, which was told, or [startWasTold] says it.
+                    ListenerPhase.Ending.Known -> ListenerSays.Nothing
                 }
         }
 
     /** The time for the start is up: [ListenerSays.Refused] when that ends it, [ListenerSays.Nothing] when a state had ended it. */
-    fun atTheLimit(): ListenerSays = if (startsAs(Start.Refused)) ListenerSays.Refused else ListenerSays.Nothing
+    fun atTheLimit(): ListenerSays = if (phase.refused()) ListenerSays.Refused else ListenerSays.Nothing
 
-    private fun startsAs(outcome: Start): Boolean = start.compareAndSet(Start.UnderWay, outcome)
+    /** [ListenerSays.Started] was told: [ListenerSays.Ended] when it ended while that was told, which is the caller's to tell. */
+    fun startWasTold(): ListenerSays = if (phase.endedInTelling()) ListenerSays.Ended else ListenerSays.Nothing
 }
 
 /** How the start of a listener ended. */
@@ -158,6 +157,7 @@ internal class ListenerStart(
             ListenerSays.Nothing -> if (state == NwListenerState.Waiting) spoke.complete(Unit).let { }
             ListenerSays.Started -> {
                 told(says)
+                if (states.startWasTold() == ListenerSays.Ended) told(ListenerSays.Ended)
                 end(ListenerStarted.Listening)
             }
             ListenerSays.Refused -> end(ListenerStarted.Refused(said))

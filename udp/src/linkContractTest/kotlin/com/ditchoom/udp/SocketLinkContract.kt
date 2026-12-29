@@ -51,8 +51,10 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
+import com.ditchoom.testshared.onAPortNoSystemHandsOut
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -588,7 +590,7 @@ internal abstract class SocketLinkContract {
         tidy {
             val held = rig()
             assertSame(DatagramRefusal.Address.InUse, (engine.open(spec(held.local)) as Opened.Refused).refusal)
-            val pinned = engine.open(spec(loopback4(), binding = NetworkBinding.Interface(1)))
+            val pinned = engine.open(spec(loopback4(), binding = onNetwork(NetworkPin.Interface(1))))
             assertSame(DatagramRefusal.Pin.Unpinnable, (pinned as Opened.Refused).refusal)
         }
 

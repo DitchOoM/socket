@@ -1,7 +1,6 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicResumption
@@ -184,14 +183,7 @@ sealed interface QuicRefusal {
             val searched: List<String>,
         ) : Platform
 
-        /** A [MigrationPolicy.Pinned] connection cannot be pinned to [radio], for [reason]. */
-        @Value
-        class RadioNotPinnable(
-            val radio: NetworkKind.Radio,
-            val reason: PinnedRadioRefusal,
-        ) : Platform
-
-        /** [StandbyLink.KeepCellularReady]: no standby link can be held here; use [StandbyLink.OnDemand]. */
+        /** [StandbyLink.KeepReady]: no standby link can be held here; use [StandbyLink.OnDemand]. */
         data object StandbyLinkNotHeld : Platform
     }
 
@@ -251,9 +243,3 @@ class QuicRefusedException(
             is QuicRefusal.Option, is QuicRefusal.Platform, is QuicRefusal.Identity, is QuicRefusal.InUse -> null
         },
     )
-
-/** The refusal of a connect that cannot be pinned to [radio], for [reason]; the same at every candidate endpoint. */
-@InternalQuicApi fun notPinnable(
-    radio: NetworkKind.Radio,
-    reason: PinnedRadioRefusal,
-): QuicRefusedException = QuicRefusedException(QuicRefusal.Platform.RadioNotPinnable(radio, reason))

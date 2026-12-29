@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
 
 package com.ditchoom.quic.quiche.trace
@@ -89,7 +90,7 @@ internal class CloseCallers(
                     place.leave()
                 }
             CloserPlace.NoneFree -> {
-                beside.launch { close(CloserPlace.ItsOwn) }
+                beside.launch { val _ = close(CloserPlace.ItsOwn) }
                 shutdownReportOf(emptyList(), unseen = 1)
             }
         }

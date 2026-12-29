@@ -39,6 +39,23 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-28 Whose a connection's reads are is one word: 208 B less for each idle connection (c05dfae39d -> 4e88e6dd0a)
+
+Perf (live bytes an idle connection keeps, JVM, `:tcp:retainedMemoryTest`, slope from 1,000 to 4,000 connections, arm64 Mac | x64 Linux): TCP client 3,901 -> 3,693 | 3,893 -> 3,685,
+with a read parked 4,616 -> 4,408 | 4,609 -> 4,401; TCP server's 4,573 -> 4,372 | 4,562 -> 4,354, parked 5,138 -> 4,930 | 5,130 -> 4,922, receiving frames 6,148 -> 5,940 |
+6,116 -> 5,931; TLS client 9,228 -> 9,020 | 9,234 -> 9,028, parked 10,098 -> 9,880 | 10,093 -> 9,878; TLS server's 10,363 -> 10,163 | 10,370 -> 10,162, parked 10,919 -> 10,694 |
+10,927 -> 10,712; a session 9,394 -> 9,187 | 9,386 -> 9,179, over TLS 15,941 -> 15,732 | 15,971 -> 15,766 (all clear). A second run on the Mac repeats every row to 9 B.
+
+- **What went**: a coroutine `Mutex` of 224 B (itself 56, its segment 40, the segment's array 80 and 16, two lambdas of 16) for a word of 16 B. A parked TLS read saves 8 B
+  more, two fields less in its suspended frame.
+- **What is left of the same kind**: a TLS connection has two more, the turn of its writes (`MessageTurn`) and the order of its record reads (`TurnsUntilRelease`), 448 B.
+- Speed: no difference seen (within noise). 28 interleaved pairs of a 64 B round trip, p50 new/old 0.99, half of the pairs between 0.88 and 1.21, new lower in 15; the old code
+  against itself 1.02 (0.62 to 1.82) in 20 of the rounds: the machine ran other builds, so under about 10 % is not seen. The turn alone, taken and given back with nobody beside it:
+  6.0 ns the lock, 7.4 ns the word, once or twice a read.
+- Allocation an operation: the gates of `:tcp` hold unchanged; the round trip's bytes are within noise.
+
+Rig: a 36-core arm64 Mac beside other builds and an x64 Linux box, JDK 25, loopback. Not measured: native memory of a Linux binary, Android, speed on Linux.
+
 ## 2026-12-28: one owner of a TCP connection's queued replies (`receiveFrames`)
 
 `ReplyTurns` decides with one word who may touch the replies: one compare-and-set for the first reply of a pass, one look at the word for each further one. The buffer a frame in
@@ -4070,6 +4087,23 @@ The spread is about 15 %: a difference of a few percent would not be seen here. 
 | native per further move, 1,600 moves on 8 clients, B | 180 and 449 | 179 and 475 |
 
 About 100 B more heap a client are ends of paths (`PathEnd`). A further move leaves no object of ours behind on either side.
+
+## 2026-12-28: a QUIC loop that looks at its sockets before every pass, quiet and on a busy machine
+
+Asked: does the pass that was made without a look at the sockets, when other threads had handed over work, explain why QUIC loses speed on a busy machine? Not in this set-up.
+
+One connection over loopback on a Mac with 36 cores, JDK 25, `QuicMultiConnectionLoad` (2 s warm-up, 4 s measured), 6 rounds, old and new in turn and the order changed each round. Busy: 36 threads that
+compute, of the same priority as the benchmark. Other work ran on the machine as well. Median (lowest to highest):
+
+| | old | new |
+|---|---:|---:|
+| bulk, quiet, MiB/s | 792 (708 to 939) | 773 (691 to 873) |
+| bulk, busy, MiB/s | 748 (661 to 796) | 737 (680 to 821) |
+| 64-byte round trips, quiet, a second | 12,157 (10,462 to 14,805) | 13,345 (11,796 to 15,587) |
+| 64-byte round trips, busy, a second | 9,708 (7,753 to 11,074) | 9,849 (8,993 to 10,884) |
+
+Old and new are within each other's spread, which is about 30 %: a smaller difference would not be seen. Bulk lost about 5 % on the busy machine and not the half that was measured over a cable on
+2026-12-23, so that loss was not reproduced here and stays unexplained.
 
 ## 2026-12-28: `receiveFrames`, every reply within the write policy, a handler's coroutines in turns
 

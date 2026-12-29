@@ -22,7 +22,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
-import com.ditchoom.transport.Placed
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.shutdownReportOf
@@ -36,7 +35,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicBoolean
-import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
@@ -51,17 +49,7 @@ internal class OwnedHttp(
     override val at: Where.Link,
     override val onThrow: OnThrow,
 ) : Owned {
-    private val held = AtomicReference<Placement>(Placement.Nowhere)
-    private val finished = AtomicBoolean(false)
-
-    private sealed interface Placement {
-        object Nowhere : Placement
-
-        class Held(
-            val owner: ConnectionScope,
-            val place: Placed,
-        ) : Placement
-    }
+    private val placed = OwnerPlace()
 
     /**
      * Puts this pool on [owner]. An owner that began ending meanwhile takes none: the pool is closed at once, and every call on it
@@ -73,7 +61,7 @@ internal class OwnedHttp(
             core.stopLending()
             finish { UnfinishedWhy.Immediate }
         } else {
-            held.store(Placement.Held(owner, place))
+            placed.heldBy(owner, place)
         }
     }
 
@@ -101,15 +89,9 @@ internal class OwnedHttp(
     }
 
     /** Over: the pool leaves its owner, its coroutines end, its error bodies are released. [why] says what cut what the pool still owed. */
-    private fun finish(why: (Owing) -> UnfinishedWhy): OwnedEnd {
-        val was = held.exchange(Placement.Nowhere)
-        val end = endOf(why)
-        if (was is Placement.Held) was.owner.leave(was.place, end)
-        return end
-    }
+    private fun finish(why: (Owing) -> UnfinishedWhy): OwnedEnd = placed.over { endOf(why) }
 
     private fun endOf(why: (Owing) -> UnfinishedWhy): OwnedEnd {
-        if (!finished.compareAndSet(expectedValue = false, newValue = true)) return OwnedEnd.Clean
         val owing = core.owing()
         core.scope.cancel()
         core.evidence.close()

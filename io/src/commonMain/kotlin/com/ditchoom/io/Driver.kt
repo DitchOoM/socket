@@ -231,7 +231,7 @@ private class Driver(
         try {
             loop()
         } catch (e: Throwable) {
-            if (e !is CancellationException) childThrew.compareAndSet(null, e)
+            if (e !is CancellationException) childThrew.compareAndSet(null, e).let { }
             throw e
         }
 

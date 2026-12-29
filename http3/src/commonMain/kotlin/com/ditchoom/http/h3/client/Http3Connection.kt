@@ -5,6 +5,7 @@
     InternalSocketApi::class,
     com.ditchoom.quic.InternalQuicApi::class,
 )
+@file:MustUseReturnValues
 
 package com.ditchoom.http.h3.client
 
@@ -275,6 +276,7 @@ public class Http3Connection private constructor(
     public suspend fun awaitConnectionError(): Http3StreamException = connectionErrorDeferred.await()
 
     /** Suspends until the connection ends, as a protocol error this endpoint detected or as the transport's own end. */
+    @IgnorableReturnValue
     public suspend fun awaitEnd(): Http3ConnectionEnd =
         coroutineScope {
             val transportEnd = async { link.awaitEnd() }
@@ -675,32 +677,24 @@ public class Http3Connection private constructor(
     private inner class GoAwayWatch(
         private val streamId: Long,
         private val refused: () -> Unit,
-    ) : DisposableHandle {
-        private val armed = AtomicReference<DisposableHandle>(Unarmed)
-
+    ) : Rearmed() {
         fun arm() {
             val next = goAwayNext.load()
-            if (refusesRequestOn(streamId)) {
-                refused()
-                return
-            }
             // A GOAWAY that left this request alone completes [next] too: arm again on the one after.
-            val handle = next.invokeOnCompletion { arm() }
-            if (armed.exchange(handle) === Disposed) {
-                handle.dispose()
-                armed.store(Disposed)
-            }
+            if (isNotRefusedYet()) armedFirst(next.invokeOnCompletion { armAgain(2) })
         }
 
-        override fun dispose() = armed.exchange(Disposed).dispose()
-    }
+        /** Arms the [turn]th time, on whichever thread the GOAWAY before was read. */
+        private fun armAgain(turn: Int) {
+            val next = goAwayNext.load()
+            if (isNotRefusedYet()) armedAgain(turn, next.invokeOnCompletion { armAgain(turn + 1) })
+        }
 
-    private object Unarmed : DisposableHandle {
-        override fun dispose() = Unit
-    }
-
-    private object Disposed : DisposableHandle {
-        override fun dispose() = Unit
+        private fun isNotRefusedYet(): Boolean {
+            if (!refusesRequestOn(streamId)) return true
+            refused()
+            return false
+        }
     }
 
     /** Whether the server's GOAWAY says it does not process a request on stream [streamId] (RFC 9114 section 5.2). */
@@ -1085,10 +1079,10 @@ public class Http3Connection private constructor(
             } catch (e: Http3TransportException) {
                 val why = e.failure
                 if (why is Http3TransportFailure.Gone.WriteCut) {
-                    content.compareAndSet(Content.Going, Content.Ended(End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED))))
+                    content.compareAndSet(Content.Going, Content.Ended(End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED)))).let { }
                 }
                 if (why is Http3TransportFailure.Gone.PeerStopped) {
-                    content.compareAndSet(Content.Going, Content.Ended(End.PeerReset(H3Code.decode(why.code.value))))
+                    content.compareAndSet(Content.Going, Content.Ended(End.PeerReset(H3Code.decode(why.code.value)))).let { }
                 }
                 endedOrThrow(e)
             } catch (e: QuicStreamClosedException) {

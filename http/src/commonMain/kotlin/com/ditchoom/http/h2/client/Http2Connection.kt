@@ -4,6 +4,7 @@
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.transport.InternalSocketApi::class,
 )
+@file:MustUseReturnValues
 
 package com.ditchoom.http.h2.client
 
@@ -57,10 +58,11 @@ public suspend fun ConnectionScope.connectHttp2(
 ): Outcome<Http2Connection> {
     val core = Http2Core(transport, origin, options, onThrow)
     if (!core.takenOnto(this)) return Outcome.failed(refuse(core))
+    // At once, with nothing between that could leave: from here an end of the owner waits for the pump.
+    core.start()
     // Its caller's until it is answered: one that leaves during the dial, or as it is answered, ends it.
     return heldUntilReturned<Http2Core, Outcome<Http2Connection>>({ it.closeAlone(Shutdown.Immediate).let { } }) { hold ->
         hold(core)
-        core.start()
         when (val answer = core.dialed.await()) {
             Dialed.Up -> Outcome.ok(Http2Connection(core))
             is Dialed.Failed -> Outcome.failed(answer.failure)

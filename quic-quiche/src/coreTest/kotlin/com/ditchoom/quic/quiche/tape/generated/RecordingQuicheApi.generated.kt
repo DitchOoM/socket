@@ -1354,6 +1354,20 @@ internal class RecordingQuicheApi(
         }
     }
 
+    override fun connAckedBytes(conn: QuicheConn): Long {
+        tape.open(TapeOp.connAckedBytes)
+        tape.arg(conn.handle)
+        var threw = true
+        try {
+            val r = inner.connAckedBytes(conn)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
     override fun connPathStats(conn: QuicheConn, pathIdx: Long): QuicPathStats? {
         tape.open(TapeOp.connPathStats)
         tape.arg(conn.handle)

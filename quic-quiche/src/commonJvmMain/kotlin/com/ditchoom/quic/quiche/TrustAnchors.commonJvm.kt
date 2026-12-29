@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
@@ -52,7 +54,7 @@ internal actual fun loadTrustAnchors(
                 check(rc == 0) { "Failed to load trusted CA certificates: $rc" }
             }
         } finally {
-            runCatching { java.io.File(caBundlePath).delete() }
+            val _ = runCatching { java.io.File(caBundlePath).delete() }
         }
     }
 }

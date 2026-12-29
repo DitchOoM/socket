@@ -100,7 +100,7 @@ internal class SessionDatagramRing(
             val at = tail
             val slot = slots[slotIndex(at)]
             if (!claim(slot, at)) {
-                drops.addAndFetch(1L)
+                drops.addAndFetch(1L).let { }
                 return RingOffer.DroppedNewest
             }
             val length = lent.remaining()
@@ -129,7 +129,7 @@ internal class SessionDatagramRing(
         if (slot.sequence.load() == at) return true
         val oldest = at - capacity
         if (head.compareAndSet(oldest, oldest + 1)) {
-            drops.addAndFetch(1L)
+            drops.addAndFetch(1L).let { }
             return true
         }
         // A reader claimed the oldest first: the slot is the producer's once that reader gave it back.
@@ -191,7 +191,7 @@ internal class SessionDatagramRing(
             waiter.store(parked)
             // Parked before looking again, and the producer publishes before it looks for a parked reader: one sees the other.
             if (ready() && waiter.compareAndSet(parked, Waiter.None)) reader.resume(Unit)
-            reader.invokeOnCancellation { waiter.compareAndSet(parked, Waiter.None) }
+            reader.invokeOnCancellation { waiter.compareAndSet(parked, Waiter.None).let { } }
         }
     }
 

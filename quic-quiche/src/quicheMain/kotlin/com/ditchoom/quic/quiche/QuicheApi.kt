@@ -722,6 +722,13 @@ internal interface QuicheApi {
     fun connLossEvidence(conn: QuicheConn): Long
 
     /**
+     * The bytes of this endpoint's packets that the peer acknowledged, over all paths (`quiche_conn_stats`' `acked_bytes`): it only grows
+     * by an acknowledgement quiche decrypted, so it says that what we send arrives. Answered without building a [QuicConnStats], like
+     * [connLossEvidence]. **No default**, like that one. Same threading contract as [connStats].
+     */
+    fun connAckedBytes(conn: QuicheConn): Long
+
+    /**
      * Per-path statistics (`quiche_conn_path_stats`) for the path at [pathIdx]
      * (`0 until` [QuicConnStats.pathsCount]) as a typed [QuicPathStats], or `null` when the backend
      * has not bound the stats FFI **or** quiche reports no path at [pathIdx] (negative return —

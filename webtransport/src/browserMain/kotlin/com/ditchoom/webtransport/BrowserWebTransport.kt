@@ -1,7 +1,10 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(InternalSocketApi::class, EngineApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.webtransport
 
+import com.ditchoom.address.AroundVpn
+import com.ditchoom.address.Dialed
 import com.ditchoom.http.Url
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.Outcome
@@ -15,10 +18,14 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Dialling
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.NetworksHere
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
+import com.ditchoom.transport.RouteAnswer
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.routeAmong
 import kotlin.time.Duration
 
 /** Whether a browser may put a session on an HTTP/3 connection it has already (the constructor's `allowPooling`). */
@@ -34,7 +41,7 @@ enum class BrowserPooling {
 /**
  * The page's own `WebTransport`, for [connectWebTransport]: the browser does HTTP/3 and decides by itself when its connect gives up, so
  * [TransportConfig.connectTimeout] bounds nothing here. It never says which address it is about to dial, so a config with a
- * [com.ditchoom.transport.DialCheck] dials nothing and answers [WebTransportFailure.DialCheckNotPossible].
+ * [com.ditchoom.transport.DialCheck] dials nothing and answers [WebTransportFailure.DialCheckNotPossible], and one that may use only some networks answers that none can be chosen.
  */
 @ExperimentalIoApi
 @Value
@@ -51,12 +58,17 @@ class BrowserWebTransport(
         onThrow: OnThrow,
     ): Outcome<DialedWebTransport> {
         if (config.dialling is Dialling.Checked) return Outcome.failed(WebTransportRejected(WebTransportFailure.DialCheckNotPossible))
+        val around = config.aroundVpnOr(AroundVpn.Never)
+        when (val route = config.networks.routeAmong(Dialed.Target(url.origin.dial), around) { NetworksHere.CannotChoose }) {
+            is RouteAnswer.By -> Unit
+            is RouteAnswer.Refused -> return Outcome.failed(Unreachable(route.failure, route.failure.dialed))
+        }
         owner.refusal()?.let { return Outcome.failed(it) }
         val pooled = if (options.serverCertificateHashes.isEmpty()) pooling else BrowserPooling.Dedicated
         return openBrowserSession(url.toString(), options, pooled, config).fold(
             { session ->
                 // A page can end a session with a close only.
-                owner.holds(session, OwnedBrowserSession(session, LinkNames.next("webtransport"), onThrow)) { session.close() }
+                owner.holds(session, OwnedBrowserSession(session, LinkNames.next("webtransport"), onThrow)) { val _ = session.close() }
             },
             { Outcome.failed(it) },
         )
@@ -81,7 +93,7 @@ private class OwnedBrowserSession(
         by: ScopeEnd,
         within: Duration,
     ): OwnedEnd {
-        session.close()
+        val _ = session.close()
         return OwnedEnd.Clean
     }
 
@@ -89,7 +101,7 @@ private class OwnedBrowserSession(
         by: ScopeEnd,
         why: UnfinishedWhy,
     ): OwnedEnd {
-        session.close()
+        val _ = session.close()
         return OwnedEnd.Clean
     }
 }

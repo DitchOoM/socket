@@ -12,6 +12,7 @@ import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetBinding
 import com.ditchoom.udp.natives.QnetCalls
@@ -30,7 +31,7 @@ import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
  * `sendmsg_x` and `recvmsg_x` on macOS (not for a connected socket's sends, which the library sends one `sendmsg` at a time:
  * the kernel's `sendmsg_x` sleeps for network memory on a connected socket).
  *
- * [NetworkBinding.Handle] pins the socket to that Android network before it binds (a pin the platform refuses is
+ * A [NetworkPin.Handle] pins the socket to that Android network before it binds (a pin the platform refuses is
  * [DatagramRefusal.Pin.Refused]).
  *
  * What it does not do, and says so when asked: any other [NetworkBinding] than the default route and a handle ([DatagramRefusal.Pin.Unpinnable]).
@@ -101,7 +102,11 @@ class QnetDatagramEngine(
         )
 
     private fun probed(port: Int): LinkSpec =
-        LinkSpec.of(LinkBind.Wildcard.of(WildcardStack.V4).withPort(port)).withBatching(UdpBatching.OneDatagramPerCall)
+        LinkSpec
+            .of(
+                LinkBind.Wildcard.of(WildcardStack.V4).withPort(port),
+                NetworkBinding.DefaultRoute,
+            ).withBatching(UdpBatching.OneDatagramPerCall)
 
     companion object {
         /**
@@ -135,8 +140,12 @@ sealed interface QnetEngineLoad {
 /** Whether qnet can open a socket on [binding]: on the default route, or pinned to an Android network handle. */
 internal fun pinnableByQnet(binding: NetworkBinding): Boolean =
     when (binding) {
-        is NetworkBinding.DefaultRoute, is NetworkBinding.Handle -> true
-        is NetworkBinding.Interface, is NetworkBinding.Kind -> false
+        is NetworkBinding.DefaultRoute -> true
+        is NetworkBinding.To ->
+            when (binding.pin) {
+                is NetworkPin.Handle -> true
+                is NetworkPin.Interface, is NetworkPin.Kind -> false
+            }
     }
 
 /** [QnetSocketCalls] over the library's binding of this process, JNI or FFM. */

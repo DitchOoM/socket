@@ -82,7 +82,7 @@ internal class HeldStream(
     fun take(): HeldTake {
         val taken =
             claimed { piece, now ->
-                HeldTake.Bytes(piece.lend(piece.remaining, factory)).also { turn.compareAndSet(now or OUT, now + PIECE) }
+                HeldTake.Bytes(piece.lend(piece.remaining, factory)).also { turn.compareAndSet(now or OUT, now + PIECE).let { } }
             }
         return when (taken) {
             is HeldTake -> taken
@@ -98,7 +98,7 @@ internal class HeldStream(
             if (now and OUT != 0) return HeldTake.Busy
             val index = now / PIECE
             if (index >= pieces.size) {
-                if (index == pieces.size) turn.compareAndSet(now, now + PIECE)
+                if (index == pieces.size) turn.compareAndSet(now, now + PIECE).let { }
                 return terminal()
             }
             if (!turn.compareAndSet(now, now or OUT)) continue
@@ -107,7 +107,7 @@ internal class HeldStream(
                 used = use(pieces[index], now)
                 return used
             } finally {
-                if (used === HeldLend.Short) turn.compareAndSet(now or OUT, now)
+                if (used === HeldLend.Short) turn.compareAndSet(now or OUT, now).let { }
             }
         }
     }
@@ -121,7 +121,7 @@ internal class HeldStream(
         piece.back(left)
         if (piece.remaining == 0 && index + 1 < pieces.size) pieces[index + 1].follows(piece)
         val free = now and OUT.inv()
-        turn.compareAndSet(now, if (piece.remaining == 0) free + PIECE else free)
+        turn.compareAndSet(now, if (piece.remaining == 0) free + PIECE else free).let { }
     }
 
     private fun terminal(): HeldTake =

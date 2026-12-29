@@ -100,7 +100,10 @@ public inline fun readAuthority(
  *  - an IPv4 octet has no leading zero (RFC 3986 dec-octet);
  *  - one trailing dot is the root of an absolute name, more are refused ([HostProblem.TrailingDots]); only dots is no host
  *    ([HostProblem.Empty]).
+ *
+ * The length it scanned is for who needs it; a caller that only wants the refusals (through [refused]) drops it.
  */
+@IgnorableReturnValue
 @PublishedApi
 internal inline fun scanHost(
     length: Int,

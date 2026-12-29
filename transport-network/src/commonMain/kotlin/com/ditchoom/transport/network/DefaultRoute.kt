@@ -1,19 +1,22 @@
 package com.ditchoom.transport.network
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.network.BlockReason
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.sansio.EngineApi
+import com.ditchoom.transport.BesideDefault
+import com.ditchoom.transport.DefaultIs
+import com.ditchoom.transport.beside
 
 /**
- * The platform's default network, as far as it lets a client use another one beside it. Only a [Bare] one does, so a claim
- * ([StandbySource.Claimable.claim]) is made with one in hand, and a move onto a radio should be.
+ * The platform's default network, as far as it matters to a client that may want another one beside it. Whether it may is [beside]'s to say.
  */
 @EngineApi
 sealed interface DefaultRoute {
-    /** A VPN: whatever the device sends belongs in its tunnel, and a socket pinned to a radio is outside it. */
+    /** A VPN: a socket put on a radio is outside its tunnel. */
     data object Tunnel : DefaultRoute
 
     /** A network of no known kind, which may be a VPN: treated as one. */
@@ -31,6 +34,18 @@ sealed interface DefaultRoute {
     /** A link of a known kind. */
     data object Link : Bare
 }
+
+/** Whether a connection may use another network beside this default one. */
+@EngineApi
+fun AroundVpn.beside(route: DefaultRoute): BesideDefault = beside(route.toOthers())
+
+/** What this default network is to a socket on another one. */
+internal fun DefaultRoute.toOthers(): DefaultIs =
+    when (this) {
+        is DefaultRoute.Bare -> DefaultIs.NoVpn
+        is DefaultRoute.Tunnel -> DefaultIs.Vpn
+        is DefaultRoute.Unnamed -> DefaultIs.Untold
+    }
 
 /** What [state]'s network is to a client that may want another. */
 @EngineApi

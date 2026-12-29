@@ -1,4 +1,6 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.quic
 
@@ -189,7 +191,9 @@ internal class OwnedQuicListener(
                     throw e
                 } catch (t: Throwable) {
                     // A throw out of a handler cuts its connection as the owner says: the default, a close with an error, is the library's.
-                    if (throws == OnThrow.Finish) connection.close(Shutdown.Graceful())
+                    if (throws == OnThrow.Finish) {
+                        val _ = connection.close(Shutdown.Graceful()) // the throw that follows is the answer
+                    }
                     throw t
                 }
             }
@@ -204,7 +208,7 @@ internal class OwnedQuicListener(
         onDrain: suspend QuicConnection.() -> Unit,
         at: Where.Link = connection.linkName(),
     ): Boolean {
-        live.addAndFetch(1)
+        live.addAndFetch(1).let { }
         val owned = OwnedQuic(connection, owner, at, throws, onDrain)
         val place = owner.admit(owned)
         if (place == null) {

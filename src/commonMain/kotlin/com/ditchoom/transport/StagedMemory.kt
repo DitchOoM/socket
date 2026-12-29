@@ -44,7 +44,7 @@ class StagedMemory(
     val copiedBytes: Long get() = total.load()
 
     override fun copied(bytes: Int) {
-        total.addAndFetch(bytes.toLong())
+        total.addAndFetch(bytes.toLong()).let { }
         (injected as? BoundaryCopies)?.copied(bytes)
     }
 

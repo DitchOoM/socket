@@ -1,9 +1,12 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.quic.quiche.link.NativeLinks
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkBind
 import com.ditchoom.udp.LinkSpec
@@ -46,7 +49,7 @@ internal fun ipv4HalfOf(
             try {
                 Ipv4Half.Free(probe.local.port)
             } finally {
-                probe.link.close()
+                val _ = probe.link.close()
             }
         is Opened.Refused -> if (probe.refusal is DatagramRefusal.Address.InUse) Ipv4Half.Held else Ipv4Half.NotProbed(port)
     }
@@ -55,6 +58,6 @@ internal fun ipv4HalfOf(
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun ipv4WildcardAt(port: Int): LinkSpec =
     LinkSpec
-        .of(LinkBind.Wildcard.of(WildcardStack.V4).withPort(port))
+        .of(LinkBind.Wildcard.of(WildcardStack.V4).withPort(port), NetworkBinding.DefaultRoute)
         .withBatching(UdpBatching.OneDatagramPerCall)
         .withFragmentation(Fragmentation.Forbidden)

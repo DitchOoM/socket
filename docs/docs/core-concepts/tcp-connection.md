@@ -5,7 +5,7 @@ title: TCP Connection
 
 # TCP Connection
 
-The `TcpConnection` interface is the primary API for connecting to remote servers. It extends `Reader` and `Writer`.
+The `TcpConnection` interface is the primary API for connecting to remote servers. It is a `BidiStream`: a `SendStream` and a `ReceiveStream` in one, so it reads with `read { }` and writes with `write { }`.
 
 ## Connecting
 
@@ -88,7 +88,7 @@ socket.receiveFrames(PingCodec) { ping, reply ->
   behind what is queued; `send` then returns once the socket took it, so leave it unchanged until then.
 - **`send` waits only when the other side is behind**, and then the connection stops reading until it caught up. `trySend`
   never suspends: it answers `Busy` instead.
-- **Reply from any dispatcher** until the handler returns: `withContext(Dispatchers.IO) { reply.send(load(ping), PongCodec) }` is fine, and so are replies from child
+- **Reply from any dispatcher** until the handler returns: `withContext(Dispatchers.IO) { reply.send(load(ping), codec) }` is fine, and so are replies from child
   coroutines. A `send` waits for its turn; a `trySend` that comes while another thread has the queue is `Busy`.
 - **The reply buffer follows the connection**: it starts at 1 KiB, grows to what the replies need and shrinks when they no longer
   do, from the buffer factory you gave the connection, up to `maxReplyBytes` (64 KiB by default). A reply bigger than that
@@ -112,6 +112,8 @@ socket.receiveFrames(PingCodec) { ping, reply ->
   allocates nothing on a JVM server and in an R8 release build (in a debug Android build ART's JIT allocates 40 bytes a frame
   for Kotlin 2.5's tail-call wrapper). `trySend` never costs. A handler that does more after a suspend call costs one
   continuation object per frame.
+- **You can read first and receive then**: read a greeting with `read(codec)`, and `receiveFrames` goes on right behind it. What earlier reads had
+  taken from the socket and left is handled first. Call it after the `read`, not inside its block, which is still a read (`AlreadyReading`).
 - A connection has one reader: after `receiveFrames`, `read` and a second `receiveFrames` are refused. On Apple, Node.js and
   under TLS the same handler runs on a worker for now.
 

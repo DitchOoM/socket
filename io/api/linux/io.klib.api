@@ -2020,6 +2020,21 @@ sealed interface com.ditchoom.io/Extent { // com.ditchoom.io/Extent|null[0]
     }
 }
 
+sealed interface com.ditchoom.io/HeldOver { // com.ditchoom.io/HeldOver|null[0]
+    sealed class Bytes : com.ditchoom.io/HeldOver { // com.ditchoom.io/HeldOver.Bytes|null[0]
+        final val bytes // com.ditchoom.io/HeldOver.Bytes.bytes|{}bytes[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io/HeldOver.Bytes.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+        abstract fun giveBack() // com.ditchoom.io/HeldOver.Bytes.giveBack|giveBack(){}[0]
+    }
+
+    final object Nothing : com.ditchoom.io/HeldOver { // com.ditchoom.io/HeldOver.Nothing|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/HeldOver.Nothing.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/HeldOver.Nothing.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/HeldOver.Nothing.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.io/LinkLoss { // com.ditchoom.io/LinkLoss|null[0]
     final class Seen : com.ditchoom.io/LinkLoss { // com.ditchoom.io/LinkLoss.Seen|null[0]
         constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.io/LinkLoss.Seen.<init>|<init>(com.ditchoom.outcome.End){}[0]
@@ -3460,6 +3475,11 @@ final class com.ditchoom.io/ReadRoomOf : com.ditchoom.io/ReadRoom { // com.ditch
     final fun take(): com.ditchoom.buffer/WriteBuffer // com.ditchoom.io/ReadRoomOf.take|take(){}[0]
 }
 
+final class com.ditchoom.io/ReadsGiven { // com.ditchoom.io/ReadsGiven|null[0]
+    final fun putBack(com.ditchoom.io/HeldOver) // com.ditchoom.io/ReadsGiven.putBack|putBack(com.ditchoom.io.HeldOver){}[0]
+    final fun take(): com.ditchoom.io/HeldOver // com.ditchoom.io/ReadsGiven.take|take(){}[0]
+}
+
 final class com.ditchoom.io/ReofferSpin : com.ditchoom.io/Spin { // com.ditchoom.io/ReofferSpin|null[0]
     constructor <init>(kotlin/Int) // com.ditchoom.io/ReofferSpin.<init>|<init>(kotlin.Int){}[0]
 
@@ -3702,6 +3722,7 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
         final fun <set-mostUnused>(com.ditchoom.buffer/ByteCount) // com.ditchoom.io/ChunkedReads.mostUnused.<set-mostUnused>|<set-mostUnused>(com.ditchoom.buffer.ByteCount){}[0]
 
     final fun <#A1: com.ditchoom.buffer.codec/Decoder<*> & com.ditchoom.buffer.codec/FrameDetector> frameNow(#A1, com.ditchoom.buffer/ByteCount): kotlin/Any // com.ditchoom.io/ChunkedReads.frameNow|frameNow(0:0;com.ditchoom.buffer.ByteCount){0§<com.ditchoom.buffer.codec.Decoder<*>&com.ditchoom.buffer.codec.FrameDetector>}[0]
+    final fun <#A1: kotlin/Any?> handOver(kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.outcome/End, #A1>, kotlin/Function1<com.ditchoom.io/ReadsGiven, #A1>): #A1 // com.ditchoom.io/ChunkedReads.handOver|handOver(kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.outcome.End,0:0>;kotlin.Function1<com.ditchoom.io.ReadsGiven,0:0>){0§<kotlin.Any?>}[0]
     final fun blockThrew() // com.ditchoom.io/ChunkedReads.blockThrew|blockThrew(){}[0]
     final fun close() // com.ditchoom.io/ChunkedReads.close|close(){}[0]
     final fun closing() // com.ditchoom.io/ChunkedReads.closing|closing(){}[0]

@@ -257,8 +257,12 @@ internal class EdgeState(
         val before = standing.exchange(Standing.Over(ended))
         reads.close()
         val inHand = handed.atEnd()
-        val owing = held.owing() + inHand.streams()
+        val unmet = held.owing()
+        val handedOut = inHand.streams()
+        val owing = unmet + handedOut
         unread.value = if (owing.isEmpty()) QuicUnreadAtClose.AllRead else QuicUnreadAtClose.Unread(owing)
+        // A read that met a stream's end between the count and the line above found nothing to leave yet: the stream leaves here.
+        for (stream in unmet) if (stream !in handedOut) returned(stream)
         // A caller that took its bytes before the line above found nothing to leave yet: it leaves here.
         inHand.forEachTaken(::returned)
         publish(ConnectionPhase.Closed(told), crashSiteOf(end))
@@ -274,7 +278,7 @@ internal class EdgeState(
      */
     fun giveUp() {
         // Either this lands first and the end sees it and frees, or the end is already over and the free below finds it.
-        standing.compareAndSet(Standing.Open, Standing.GivenUp)
+        standing.compareAndSet(Standing.Open, Standing.GivenUp).let { }
         letGoAll()
     }
 

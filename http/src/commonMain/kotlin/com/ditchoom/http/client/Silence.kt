@@ -247,7 +247,7 @@ internal class SilenceWatch(
 
     private fun grow(all: Array<AtomicReference<Any>>) {
         val bigger = Array(all.size * 2) { if (it < all.size) all[it] else AtomicReference<Any>(Free) }
-        slots.compareAndSet(all, bigger)
+        slots.compareAndSet(all, bigger).let { }
     }
 
     fun remove(
@@ -255,7 +255,7 @@ internal class SilenceWatch(
         at: Int,
     ) {
         val all = slots.load()
-        if (at in all.indices) all[at].compareAndSet(r, Free)
+        if (at in all.indices) all[at].compareAndSet(r, Free).let { }
     }
 
     /**

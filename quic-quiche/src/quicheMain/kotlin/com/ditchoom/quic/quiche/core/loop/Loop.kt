@@ -12,7 +12,6 @@ import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.PollingDriver
 import com.ditchoom.io.loop.PortGauge
 import com.ditchoom.io.loop.ReadyTokens
-import com.ditchoom.io.loop.SkippedSleep
 import com.ditchoom.io.loop.Slept
 import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.quic.quiche.core.life.Tier
@@ -100,9 +99,6 @@ internal class Loop(
     /** The system trace's section for the wait in progress, closed when it ends. */
     private var waitMark = TraceMark.Skipped
 
-    /** Whether the last pass ran a step of application code on this thread. */
-    private var steps = Turned.NoWork
-
     /** Any thread: [endpoint] joins this loop; its connection may start once this returns. */
     fun place(endpoint: Endpoint) = port.submit(PlaceWork(this, endpoint))
 
@@ -145,9 +141,6 @@ internal class Loop(
         }
     }
 
-    /** A loop whose own steps keep handing it work never sleeps: its sockets are looked at all the same. */
-    override fun skipped(): SkippedSleep = if (steps === Turned.Ran) SkippedSleep.Look else SkippedSleep.Pass
-
     override fun sleeping() {
         counts.waited()
         waitMark = traceBegin(TraceSection.PollWait)
@@ -165,7 +158,6 @@ internal class Loop(
                 flight.ring.wake(woke.value, sleep.wake.ordinal, from.value)
             }
             is Slept.Looked -> counts.woke(sleep.wake)
-            Slept.Skipped -> Unit
         }
         counts.timedWait(woke.value - from.value, woke.value)
     }
@@ -242,7 +234,7 @@ internal class Loop(
         }
         counts.ran(port.runWork())
         val served = slots.serve(this, now)
-        steps = handlers.outbox.end()
+        val steps = handlers.outbox.end()
         val backlog = if (steps === Turned.Ran) serveSteps(served) else served
         port.endPass()
         val due = port.nextDue(now)

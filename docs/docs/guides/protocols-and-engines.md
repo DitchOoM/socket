@@ -112,6 +112,7 @@ import com.ditchoom.udp.DatagramEngines
 import com.ditchoom.udp.DatagramLoops
 import com.ditchoom.udp.EngineFound
 import com.ditchoom.udp.LinkBind
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.LinkSpec
 import com.ditchoom.udp.LoopCommand
 import com.ditchoom.udp.LoopEnd
@@ -127,7 +128,7 @@ suspend fun serveEcho(port: Int, memory: BufferFactory = BufferPool.io): Datagra
             is EngineFound.Unavailable -> error("no UDP on this platform: ${found.why}")
         }
     val session = loops.host(Echo(memory))
-    val spec = LinkSpec.of(LinkBind.Wildcard.of(WildcardStack.Dual).withPort(port))
+    val spec = LinkSpec.of(LinkBind.Wildcard.of(WildcardStack.Dual).withPort(port), NetworkBinding.DefaultRoute)
     // An open may wait for the system: never on the loop's thread, nor on the main thread.
     when (val opened = withContext(Dispatchers.Default) { loops.engine.open(spec) }) {
         is Opened.Link ->
@@ -164,16 +165,22 @@ You tell it facts, and nothing of how you know them: how the path that carries a
 sockets do on each radio. You call it at each wake, in this order:
 
 ```kotlin top
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.BesideDefault
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.network.HoldWatcherOn
 import com.ditchoom.transport.network.StandbyClaims
 import com.ditchoom.transport.network.StandbyFacts
 import com.ditchoom.transport.network.StandbyNow
 import com.ditchoom.transport.network.StandbySource
+import com.ditchoom.transport.network.beside
 import com.ditchoom.transport.network.standbySourceOfThisDevice
+
+/** Your protocol's own default: what it sends stays in a VPN. */
+val MY_AROUND_VPN = AroundVpn.Never
 
 /** What your protocol does itself: a machine, a call, a session. */
 @OptIn(EngineApi::class)
@@ -189,7 +196,7 @@ interface MyPaths {
 
 @OptIn(EngineApi::class, ExperimentalSansIoApi::class)
 class MyStandby(source: StandbySource.Claimable, private val paths: MyPaths, scope: CoroutineScope, wake: () -> Unit) {
-    private val claims = StandbyClaims(source, HoldWatcherOn(scope, wake = wake)) { paths.giveUp() }
+    private val claims = StandbyClaims(source, HoldWatcherOn(scope, wake = wake), MY_AROUND_VPN) { paths.giveUp() }
 
     fun wants(link: StandbyLink) = claims.wants(link)
 
@@ -197,7 +204,11 @@ class MyStandby(source: StandbySource.Claimable, private val paths: MyPaths, sco
     fun look() {
         claims.ask(paths.facts())
         when (val now = claims.attached(paths.facts())) {
-            is StandbyNow.Attached -> paths.openBeside(now.binding)
+            is StandbyNow.Attached ->
+                when (val beside = MY_AROUND_VPN.beside(paths.facts().route)) {
+                    is BesideDefault.May -> paths.openBeside(beside.on(now.pin))
+                    is BesideDefault.No -> Unit
+                }
             is StandbyNow.Unattached -> Unit
         }
         claims.settle(paths.facts())
@@ -217,8 +228,10 @@ fun standbyOf(paths: MyPaths, scope: CoroutineScope, wake: () -> Unit): Result<M
 
 - **Call it from one place at a time**: your loop's thread, or one coroutine. `wake` comes from a coroutine of `scope` and only hands over to that place.
 - **`PathAnswers.Unsettled` claims nothing**: say it for a path that was never heard on, or while you could not leave for another network anyway.
-- **An application that asks for `KeepCellularReady` where no radio can be held** is refused where it asks: `standbySourceOfThisDevice.grants(link)` says so.
-- **Beside a VPN nothing is claimed**: what you send stays in the tunnel.
+- **An application that asks for `KeepReady` where no radio can be held** is refused where it asks: `standbySourceOfThisDevice.grants(link)` says so.
+- **Your protocol says whether it goes around a VPN**, and there is no default that says it for you. With `AroundVpn.Never` nothing is claimed beside a VPN: what you send stays in the
+  tunnel. A socket is put on a network by a `NetworkBinding`, and only `BesideDefault.May` makes one, so a protocol that did not ask does not compile. Ask as you open, and not
+  before: a VPN may have come up since. An app overrides your default with `TransportConfig.withAroundVpn`.
 - **A test gives its own `StandbySource.Claimable` and its own clock**, and then an hour of bad Wi-Fi takes milliseconds.
 
 ## A link of your own

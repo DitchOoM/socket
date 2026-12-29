@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class)
 
 package com.ditchoom.tcp
 
@@ -6,6 +6,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.ReadsGiven
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -45,8 +47,11 @@ sealed interface TcpReceiving {
  */
 @InternalSocketApi
 interface LoopReceivable {
-    /** Installs [receiver]: what [receiveFrames] answers. Never suspends; any thread. */
-    fun installOnLoop(receiver: FrameFeed<*>): TcpReceiving
+    /** Installs [receiver] in the place of the reads, which gave [given]: what [receiveFrames] answers. Never suspends; any thread. */
+    fun installOnLoop(
+        receiver: FrameFeed<*>,
+        given: ReadsGiven,
+    ): TcpReceiving
 
     /** The connection's side of a feed: what the feed asks of the connection's thread. */
     val port: FeedPort
@@ -57,6 +62,7 @@ interface LoopReceivable {
  * and from the threads a suspended handler resumed on.
  */
 @InternalSocketApi
+@MustUseReturnValues
 interface FeedPort : ReplyNow {
     /** Any thread: the connection reads again for a feed that stopped reading (it had a backlog, or a handler suspended). */
     fun resumeReading()

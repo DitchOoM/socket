@@ -681,6 +681,14 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
             out.lost.toLong() + out.retrans.toLong()
         }
 
+    /** As [connLossEvidence]: one field of the struct, nothing on the Kotlin heap. */
+    override fun connAckedBytes(conn: QuicheConn): Long =
+        memScoped {
+            val out = alloc<quiche_stats>()
+            quiche_conn_stats(conn.handle.toCPointer()!!, out.ptr)
+            out.acked_bytes.toLong()
+        }
+
     override fun connStats(conn: QuicheConn): QuicConnStats? =
         memScoped {
             val out = alloc<quiche_stats>()

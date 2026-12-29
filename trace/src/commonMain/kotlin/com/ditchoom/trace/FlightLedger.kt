@@ -41,7 +41,7 @@ internal class FlightLedger(
 
     /** A recording that was not accepted because the writer's queue was full. */
     fun refused() {
-        full.fetchAndAdd(1)
+        full.fetchAndAdd(1).let { }
     }
 
     /** Keeps one ended connection's recording ([memory] or [file]) of [bytes], dropping what the limit does not leave room for. */

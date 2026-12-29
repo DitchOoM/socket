@@ -47,8 +47,8 @@ class PollingDriverTests {
 
     private inner class ScriptedPass(
         private val passes: Int,
-        private val skips: SkippedSleep = SkippedSleep.Look,
         private val due: NextDue = NextDue.None,
+        private val work: () -> Unit = {},
     ) : LoopPass {
         private var ran = 0
         val slept = ArrayList<Slept>()
@@ -61,6 +61,7 @@ class PollingDriverTests {
         override fun pass(now: Nanos): NextDue {
             log += "pass"
             ran++
+            work()
             return due
         }
 
@@ -68,8 +69,6 @@ class PollingDriverTests {
             began: Nanos,
             ended: Nanos,
         ): AfterPass = if (ran == passes) AfterPass.End else AfterPass.Wait
-
-        override fun skipped(): SkippedSleep = skips
 
         override fun sleeping() {
             log += "sleeping"
@@ -106,26 +105,27 @@ class PollingDriverTests {
     }
 
     @Test
-    fun workHandedOverBeforeTheSleepSkipsItAndALookingLoopLooksWithoutWaiting() {
+    fun workHandedOverBeforeTheSleepSkipsItAndTheLoopLooksWithoutWaiting() {
         val poller = ScriptedPoller(listOf(WakeCause.Readable))
         val port = testPort(poller)
         port.submit(TestWork())
-        val loop = ScriptedPass(passes = 2, skips = SkippedSleep.Look)
+        val loop = ScriptedPass(passes = 2)
         PollingDriver(poller, port, time, ReadyTokens(4)).drive(loop)
         // The look's deadline is the time the pass ended: a wait that does not block.
         assertEquals(listOf("started", "pass", "await 1", "slept", "pass"), log)
         assertSame(Slept.Looked.of(WakeCause.Readable), loop.slept.single())
     }
 
+    /** Work that is there again at every pass keeps no socket waiting: each wait it skips is a look at the sockets instead. */
     @Test
-    fun aSkippedSleepOfALoopThatDoesNotLookCallsNoPoller() {
-        val poller = ScriptedPoller(emptyList())
+    fun aLoopThatAlwaysHasWorkLooksAtItsSocketsBeforeEveryPass() {
+        val poller = ScriptedPoller(List(PASSES - 1) { WakeCause.Deadline })
         val port = testPort(poller)
-        port.poke()
-        val loop = ScriptedPass(passes = 2, skips = SkippedSleep.Pass)
+        val loop = ScriptedPass(passes = PASSES) { port.poke() }
         PollingDriver(poller, port, time, ReadyTokens(4)).drive(loop)
-        assertEquals(listOf("started", "pass", "slept", "pass"), log)
-        assertSame(Slept.Skipped, loop.slept.single())
+        assertEquals(List(PASSES - 1) { Slept.Looked.of(WakeCause.Deadline) }, loop.slept.toList())
+        assertEquals(List(PASSES) { "pass" }, log.filter { it == "pass" })
+        for (i in log.indices) if (log[i] == "pass" && i > 1) assertEquals("slept", log[i - 1], "a pass with no look before it")
     }
 
     @Test
@@ -134,7 +134,7 @@ class PollingDriverTests {
         val port = testPort(poller)
         port.poke()
         poller.onWait = { port.submit(TestWork()) }
-        PollingDriver(poller, port, time, ReadyTokens(4)).drive(ScriptedPass(passes = 2, skips = SkippedSleep.Look))
+        PollingDriver(poller, port, time, ReadyTokens(4)).drive(ScriptedPass(passes = 2))
         assertEquals(0, poller.wakes, "the loop was awake again before it looked, so the hand-over had nothing to wake")
     }
 
@@ -173,8 +173,6 @@ class PollingDriverTests {
                     ended: Nanos,
                 ) = AfterPass.Wait
 
-                override fun skipped() = SkippedSleep.Pass
-
                 override fun failed(failure: Throwable) {
                     failures++
                     seen = failure
@@ -191,5 +189,9 @@ class PollingDriverTests {
         PollingDriver(poller, testPort(poller), time, ReadyTokens(4)).drive(ScriptedPass(passes = 3))
         // started, then per pass: after the pass; per wait: after the wait.
         assertEquals(1L + 3 + 2, clock)
+    }
+
+    private companion object {
+        const val PASSES = 5
     }
 }

@@ -82,10 +82,9 @@ internal class WebTransportSessions(
     /** The connection the sessions' streams are opened on. */
     val link: QuicLink,
 ) {
-    private val slots = AtomicReference<Map<Long, Slot>>(emptyMap())
+    private val table = AtomicReference(Table(Taking.Sessions, emptyMap()))
     private val changed = AtomicReference(CompletableDeferred<Unit>())
     private val finishing = AtomicInt(0)
-    private val closing = AtomicInt(0)
     private val cut = AtomicReference<List<CutSession>>(emptyList())
 
     /** A running session the connection's end cut short, with the ids of the streams it had open then. */
@@ -110,6 +109,19 @@ internal class WebTransportSessions(
         if (escalated.complete(violation)) connectionError.load()?.invoke(violation)
     }
 
+    /** The sessions, and whether one may still be added: one word, so nobody gets in beside a goodbye that has asked everybody. */
+    private class Table(
+        val taking: Taking,
+        val slots: Map<Long, Slot>,
+    )
+
+    private enum class Taking {
+        Sessions,
+
+        /** The connection said goodbye. */
+        NoMore,
+    }
+
     private sealed interface Slot {
         class Live(
             val session: WebTransportSessionCore,
@@ -121,16 +133,16 @@ internal class WebTransportSessions(
     }
 
     /** How many sessions are in the table now. */
-    val size: Int get() = live(slots.load())
+    val size: Int get() = live(table.load().slots)
 
     /** Adds a [SessionState.Pending] session for the CONNECT stream [id], unless the table is at its limit. */
     fun admit(id: QuicStreamId): SessionAdmit {
         while (true) {
-            if (closing.load() != 0) return SessionAdmit.GoingAway
-            val now = slots.load()
-            if (live(now).toUInt() >= limit.sessions) return SessionAdmit.OverLimit
+            val now = table.load()
+            if (now.taking == Taking.NoMore) return SessionAdmit.GoingAway
+            if (live(now.slots).toUInt() >= limit.sessions) return SessionAdmit.OverLimit
             val session = WebTransportSessionCore(id, this)
-            if (slots.compareAndSet(now, now + (id.id to Slot.Live(session)))) {
+            if (table.compareAndSet(now, Table(now.taking, now.slots + (id.id to Slot.Live(session))))) {
                 signal()
                 return SessionAdmit.Admitted(session)
             }
@@ -178,12 +190,12 @@ internal class WebTransportSessions(
 
     /** A running session ended and its wire end is owed. */
     internal fun finishingBegan() {
-        finishing.addAndFetch(1)
+        finishing.addAndFetch(1).let { }
     }
 
     /** A session's wire end is done, or abandoned. */
     internal fun finishingEnded() {
-        finishing.addAndFetch(-1)
+        finishing.addAndFetch(-1).let { }
         signal()
     }
 
@@ -197,7 +209,10 @@ internal class WebTransportSessions(
      * (WT_DRAIN_SESSION, once each). A session goes on until its app ends it, or the connection's close reaches its limit.
      */
     fun drainAll() {
-        closing.store(1)
+        while (true) {
+            val now = table.load()
+            if (table.compareAndSet(now, Table(Taking.NoMore, now.slots))) break
+        }
         askAll()
     }
 
@@ -205,7 +220,7 @@ internal class WebTransportSessions(
     suspend fun awaitNoneLive() {
         while (true) {
             val next = watch()
-            if (live(slots.load()) == 0) return
+            if (live(table.load().slots) == 0) return
             next.await()
         }
     }
@@ -242,11 +257,15 @@ internal class WebTransportSessions(
     }
 
     /** The sessions in the table now. */
-    fun live(): List<WebTransportSessionCore> = slots.load().values.mapNotNull { (it as? Slot.Live)?.session }
+    fun live(): List<WebTransportSessionCore> =
+        table
+            .load()
+            .slots.values
+            .mapNotNull { (it as? Slot.Live)?.session }
 
     /** The session whose CONNECT stream is [id], or whether one was and left. */
     fun find(id: QuicStreamId): SessionLookup =
-        when (val slot = slots.load()[id.id]) {
+        when (val slot = table.load().slots[id.id]) {
             null -> SessionLookup.NotFound
             is Slot.Live -> SessionLookup.Found(slot.session)
             is Slot.Gone -> SessionLookup.Gone(slot.left)
@@ -269,10 +288,10 @@ internal class WebTransportSessions(
         left: SessionLeft,
     ) {
         while (true) {
-            val now = slots.load()
-            val slot = now[session.id.id]
+            val now = table.load()
+            val slot = now.slots[session.id.id]
             if (slot !is Slot.Live || slot.session !== session) return
-            if (slots.compareAndSet(now, forgetOldest(now + (session.id.id to Slot.Gone(left))))) {
+            if (table.compareAndSet(now, Table(now.taking, forgetOldest(now.slots + (session.id.id to Slot.Gone(left)))))) {
                 signal()
                 return
             }

@@ -53,6 +53,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Guides',
       items: [
+        'guides/choosing-the-network',
         'guides/connecting-to-untrusted-addresses',
         'guides/building-a-protocol',
         'guides/protocols-and-engines',

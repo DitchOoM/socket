@@ -40,12 +40,12 @@ internal class ServerCloseCell {
 
     /** Loop thread. */
     fun ask() {
-        stage.compareAndSet(OPEN, ASKED)
+        stage.compareAndSet(OPEN, ASKED).let { }
     }
 
     /** Inside. */
     fun ran() {
-        stage.compareAndSet(ASKED, RAN)
+        stage.compareAndSet(ASKED, RAN).let { }
     }
 
     /** Inside, after a serve that collected the connection's output: once the connection is over, its close ran. */
@@ -58,7 +58,7 @@ internal class ServerCloseCell {
 
     /** The connection had ended before the close could run: there is nothing of it to send. */
     fun gone() {
-        stage.compareAndSet(ASKED, OUT)
+        stage.compareAndSet(ASKED, OUT).let { }
     }
 }
 

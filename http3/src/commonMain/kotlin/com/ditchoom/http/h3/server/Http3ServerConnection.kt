@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
     com.ditchoom.quic.InternalQuicApi::class,
@@ -115,7 +116,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.AtomicLong
 
 /**
  * The **server** side of an HTTP/3 connection (RFC 9114 §3.2) — the production counterpart to the
@@ -220,10 +220,7 @@ public class Http3ServerConnection internal constructor(
     // The server's control stream, once it is open: where GOAWAY goes.
     private val controlOut = CompletableDeferred<ControlOut>()
 
-    // The largest client-initiated bidirectional stream id that arrived, and the first id this server's last GOAWAY names
-    // unprocessed (RFC 9114 §5.2): requests below it run, at or above it are refused. Max until that GOAWAY.
-    private val lastRequestId = AtomicLong(NO_REQUEST_YET)
-    private val goAwayId = AtomicLong(Long.MAX_VALUE)
+    private val requests = RequestIds()
     private val goodbyeStarted = AtomicInt(0)
     private val goodbyeSettled = CompletableDeferred<Unit>()
 
@@ -294,9 +291,7 @@ public class Http3ServerConnection internal constructor(
                 is ControlOut.Open -> {
                     Http3StreamWriter.writeFrame(control.stream, Http3Frame.GoAway(LARGEST_REQUEST_ID))
                     roundTrip()
-                    val first = lastRequestId.load() + STREAM_ID_STEP
-                    goAwayId.store(first)
-                    Http3StreamWriter.writeFrame(control.stream, Http3Frame.GoAway(first))
+                    Http3StreamWriter.writeFrame(control.stream, Http3Frame.GoAway(requests.refuseTheRest()))
                 }
             }
         } catch (_: Http3TransportException) {
@@ -336,8 +331,7 @@ public class Http3ServerConnection internal constructor(
             if (stream.streamId.isUnidirectional) {
                 handleUniStream(stream)
             } else {
-                noteArrival(stream.streamId.id)
-                if (stream.streamId.id >= goAwayId.load()) {
+                if (!requests.takes(stream.streamId.id)) {
                     // Past the last GOAWAY: refused before any processing, so the client may send it again elsewhere (RFC 9114 §5.2).
                     return stream.resetQuietly(Http3ErrorCode.REQUEST_REJECTED, ResetWhy.RejectedAfterGoAway)
                 }
@@ -352,14 +346,6 @@ public class Http3ServerConnection internal constructor(
             // The client stopped this one stream (a request cancelled mid-response), or the connection
             // ended under its handler: the stream's or the connection's own end, never the connection's
             // failure. [serve] observes the end when every handler has returned.
-        }
-    }
-
-    /** The largest client-initiated bidirectional stream id seen, which the second GOAWAY names the next of. */
-    private fun noteArrival(id: Long) {
-        while (true) {
-            val seen = lastRequestId.load()
-            if (id <= seen || lastRequestId.compareAndSet(seen, id)) return
         }
     }
 
@@ -844,7 +830,9 @@ public class Http3ServerConnection internal constructor(
                     // The stream or the connection ended, or its read deadline passed, under a body nobody reads.
                 }
                 // A response the handler streamed is ended by its return; one it answered or reset has ended itself.
-                if (responded !is Responded.Reset) runCatching { response.close() }
+                if (responded !is Responded.Reset) {
+                    val _ = runCatching { response.close() } // a close that fails leaves the stream reset, which the peer reads
+                }
             } finally {
                 request.release()
             }
@@ -1139,12 +1127,6 @@ public class Http3ServerConnection internal constructor(
     public companion object {
         /** The largest client-initiated bidirectional stream id: the first GOAWAY names it, so it refuses nothing (RFC 9114 §5.2). */
         private const val LARGEST_REQUEST_ID: Long = (1L shl 62) - 4
-
-        /** Client-initiated bidirectional stream ids are four apart. */
-        private const val STREAM_ID_STEP: Long = 4
-
-        /** [lastRequestId] before any request: the first GOAWAY of a server that saw none names 0. */
-        private const val NO_REQUEST_YET: Long = -4
 
         /** Blocked-streams we permit the client's encoder to create when dynamic QPACK is on. */
         private const val BLOCKED_STREAMS: Long = 100

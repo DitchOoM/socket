@@ -184,6 +184,7 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	public final fun getLent-Qf91F-g ()J
 	public final fun getMostUnused-6dmygjs ()J
 	protected final fun getOurSide ()Lcom/ditchoom/io/OurSide;
+	public final fun handOver (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun landed (Ljava/lang/Object;I)Ljava/lang/Object;
 	public final fun leave ()V
 	protected final fun linkOwesTurn ()Z
@@ -500,6 +501,22 @@ public final class com/ditchoom/io/Gone : java/lang/Enum {
 
 public final class com/ditchoom/io/HeldASecondThing : java/lang/IllegalStateException {
 	public fun <init> ()V
+}
+
+public abstract interface class com/ditchoom/io/HeldOver {
+}
+
+public abstract class com/ditchoom/io/HeldOver$Bytes : com/ditchoom/io/HeldOver {
+	public synthetic fun <init> (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
+	public abstract fun giveBack ()V
+}
+
+public final class com/ditchoom/io/HeldOver$Nothing : com/ditchoom/io/HeldOver {
+	public static final field INSTANCE Lcom/ditchoom/io/HeldOver$Nothing;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/HeldUntilReturnedKt {
@@ -1003,6 +1020,11 @@ public abstract interface class com/ditchoom/io/ReadRoom {
 public final class com/ditchoom/io/ReadRoomOf : com/ditchoom/io/ReadRoom {
 	public fun <init> (Lcom/ditchoom/buffer/WriteBuffer;)V
 	public fun take ()Lcom/ditchoom/buffer/WriteBuffer;
+}
+
+public final class com/ditchoom/io/ReadsGiven {
+	public final fun putBack (Lcom/ditchoom/io/HeldOver;)V
+	public final fun take ()Lcom/ditchoom/io/HeldOver;
 }
 
 public abstract interface class com/ditchoom/io/ReceiveStream : com/ditchoom/io/ByteIn {

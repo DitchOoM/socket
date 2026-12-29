@@ -26,6 +26,7 @@ import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.path.SilenceRule
 import com.ditchoom.quic.quiche.core.path.SocketAsk
 import com.ditchoom.quic.quiche.core.sched.LoopWork
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.put
@@ -39,7 +40,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.walk.WalkPath
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -457,7 +458,7 @@ class RebindLadderTests {
     fun aMigrationRebaselinesTheWatchAndAnswersOnceThePeerIsHeard() {
         val api = StubQuicheApi().apply { pathStats = listOf(stats(probes = 0L)) }
         val cell = PathNewsCell()
-        val watch = PathSilence(silenceFactsOf(api), SilenceRule(Silence.On, Span(30 * SECOND), cell))
+        val watch = PathSilence(silenceFactsOf(api), SilenceRule(Silence.On, Span(30 * SECOND), cell, AS_MEANT))
         watch.baseline()
         var at = START
         var probes = 0L
@@ -563,7 +564,7 @@ class RebindLadderTests {
             cellular,
             SocketPin.Network(
                 cellular,
-                NetworkBinding.Handle(2L),
+                NetworkPin.Handle(2L),
             ),
             next = then,
         )
@@ -600,7 +601,7 @@ class RebindLadderTests {
             ConnRig(
                 paths,
                 io = io,
-                silence = SilenceRule(Silence.On, Span(30 * SECOND), cell),
+                silence = SilenceRule(Silence.On, Span(30 * SECOND), cell, AS_MEANT),
                 ask = { asked ->
                     asks += asked
                     askedAt += now

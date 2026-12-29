@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.link.ClientSockets
 import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import java.net.InetSocketAddress
@@ -55,6 +56,7 @@ class CoreSocketGroTests {
                 SocketPeer.Unconnected,
                 SocketBuffers.Default,
                 ClientSockets.ConnectedToPeer,
+                NetworkBinding.DefaultRoute,
                 batching = batching,
             )
         return assertIs<Opened.Link>(links.engine.open(spec))

@@ -11,6 +11,7 @@ import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.Via
+import com.ditchoom.transport.NetworkBinding
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.get
 import kotlinx.cinterop.toKString
@@ -43,7 +44,7 @@ internal class PosixSharedPortTests {
     fun aSharingLinkThatAsksForAnyPortIsNeverHandedAPortAnotherHolds() {
         val engine = PosixDatagramEngine(linkTestFactory)
         val bind = LinkBind.Group.of(GroupStack.V4).withSharing(GroupPort.Shared)
-        val spec = LinkSpec.of(bind).withBatching(UdpBatching.OneDatagramPerCall)
+        val spec = LinkSpec.of(bind, NetworkBinding.DefaultRoute).withBatching(UdpBatching.OneDatagramPerCall)
         val rigs = ArrayList<LinkRig>()
         try {
             val seen = HashSet<Int>()

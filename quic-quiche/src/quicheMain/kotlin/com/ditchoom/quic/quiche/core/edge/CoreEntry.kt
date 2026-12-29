@@ -1,14 +1,18 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(com.ditchoom.transport.ExperimentalDatagramApi::class, InternalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -27,11 +31,17 @@ import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.raceEndpoints
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.Dialling
+import com.ditchoom.transport.NetworksHere
+import com.ditchoom.transport.RouteAnswer
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.admit
 import com.ditchoom.transport.endpointsOf
+import com.ditchoom.transport.network.AllowedRoutes
+import com.ditchoom.transport.network.FirstRoute
 import com.ditchoom.transport.network.networkMonitor
+import com.ditchoom.transport.routeAmong
+import com.ditchoom.transport.toward
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -53,10 +63,27 @@ internal suspend fun connectOnTheCore(
     factory: BufferFactory,
     radios: RadioSource = radioSourceOfThisRuntime,
     loops: Loops,
+    reach: (PeerKey) -> PeerReach = ::reachOf,
 ): QuicConnect<CoreQuicConnection> {
-    when (val verdict = clientVerdictOn(options, radios = radios)) {
+    when (val verdict = clientVerdictOn(options)) {
         is OptionVerdict.Refused -> return QuicConnect.Refused(verdict.refusal)
         is OptionVerdict.Honoured -> Unit
+    }
+    // Before a name is looked up: a connect that has no network it may use sends nothing, no question for a name either.
+    val networks = transport.networks.toward(Dialed.Target(to))
+    if (networks != AllowedNetworks.All) {
+        val routes = AllowedRoutes(networks, transport.aroundVpnOr(QUIC_AROUND_VPN), Dialed.Target(to), transport.networkMonitor())
+        when (radios) {
+            // A device that says nothing for the whole connect is answered below as one that does not tell its networks.
+            is RadioSource.Pinnable -> {
+                val _ = boundedOn(deadline.until) { routes.heard() }
+            }
+            is RadioSource.None -> Unit
+        }
+        when (val first = routes.firstOn(radios)) {
+            is FirstRoute.None -> return QuicConnect.NoAllowedNetwork(first.failure)
+            is FirstRoute.System, is FirstRoute.Of -> Unit
+        }
     }
     val candidates =
         transport.endpointsOf(to) { late, lookup ->
@@ -74,16 +101,16 @@ internal suspend fun connectOnTheCore(
     // One endpoint for the whole race: its candidates' sockets and connections are counted in the same tallies, the caller's when it made them.
     val ledgers = endpointLedgers()
     val raced =
-        heldUntilReturned<CoreQuicConnection, QuicRacedConnect<CoreQuicConnection>>({ it.close(Shutdown.Immediate) }) { hold ->
+        heldUntilReturned<CoreQuicConnection, QuicRacedConnect<CoreQuicConnection>>({ val _ = it.close(Shutdown.Immediate) }) { hold ->
             withContext(ledgers) {
                 raceEndpoints(
                     to,
                     candidates,
                     transport,
-                    close = { late: CoreQuicConnection -> late.close(Shutdown.Immediate) },
+                    close = { late: CoreQuicConnection -> val _ = late.close(Shutdown.Immediate) },
                     attempt = { endpoint ->
                         admitted(endpoint, to, transport, deadline)
-                        connectOne(endpoint, to.identity, options, api, deadline, factory, radios, loops, transport)
+                        connectOne(endpoint, to.identity, options, api, deadline, factory, radios, loops, transport, reach)
                     },
                 ).also { hold(it.connection) }
             }
@@ -120,11 +147,14 @@ private suspend fun connectOne(
     radios: RadioSource,
     loops: Loops,
     transport: TransportConfig,
+    reach: (PeerKey) -> PeerReach,
 ): CoreQuicConnection {
     val client =
         coreConnect(
             loops = loops,
             radios = radios,
+            networks = transport.networks,
+            around = transport.aroundVpnOr(QUIC_AROUND_VPN),
             host = Host.Literal(endpoint.ip),
             port = endpoint.port.number,
             identity = identity,
@@ -135,6 +165,7 @@ private suspend fun connectOne(
             readPolicy = transport.readPolicy,
             writePolicy = transport.writePolicy,
             maxFrameBytes = transport.maxFrameBytes,
+            reach = reach,
             network = { transport.networkMonitor() },
         )
     var handed = Handed.No
@@ -165,9 +196,15 @@ internal suspend fun connectOverLent(
     transport: TransportConfig = TransportConfig.Default,
 ): QuicConnect<CoreQuicConnection> {
     // Before the claim and the lane: a connect whose options cannot be honoured touches neither.
-    when (val verdict = clientVerdictOn(options, radios = radioSourceOfThisRuntime)) {
+    when (val verdict = clientVerdictOn(options)) {
         is OptionVerdict.Refused -> return QuicConnect.Refused(verdict.refusal)
         is OptionVerdict.Honoured -> Unit
+    }
+    // The channel is where its owner bound it, which no choice of this connect changes.
+    val dialed = Dialed.Endpoint(peer, Dial(identity, peer.port))
+    when (val answer = transport.networks.routeAmong(dialed, transport.aroundVpnOr(QUIC_AROUND_VPN)) { NetworksHere.CannotChoose }) {
+        is RouteAnswer.Refused -> return QuicConnect.NoAllowedNetwork(answer.failure)
+        is RouteAnswer.By -> Unit
     }
     val lent =
         when (val claimed = LentChannels.claim(channel)) {
@@ -177,10 +214,6 @@ internal suspend fun connectOverLent(
     var handed = Handed.No
     try {
         val ride = ClientRide.Lent(lent)
-        when (val pinned = ride.pinVerdict(options.migration)) {
-            is OptionVerdict.Refused -> return QuicConnect.Refused(pinned.refusal)
-            is OptionVerdict.Honoured -> Unit
-        }
         val api =
             when (val loaded = quicheApiWithin(deadline)) {
                 is LaneAnswer.Done -> loaded.value

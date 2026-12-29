@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.http.api
 
 import com.ditchoom.buffer.ByteCount

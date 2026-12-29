@@ -12,7 +12,6 @@ import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.PollingDriver
 import com.ditchoom.io.loop.PortWork
 import com.ditchoom.io.loop.ReadyTokens
-import com.ditchoom.io.loop.SkippedSleep
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -76,8 +75,6 @@ class ReferenceLoop(
                 AfterPass.End
             }
         }
-
-    override fun skipped(): SkippedSleep = SkippedSleep.Pass
 
     /**
      * A pass of this loop runs only the suite's work: what that throws is the suite's failure. It is kept and thrown by [stop], where

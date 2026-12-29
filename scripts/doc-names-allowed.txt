@@ -1,0 +1,9 @@
+# What DocNamesCheck finds in the guide's prose and is no name of this repository: Name|reason
+AggregateError|the JavaScript error class that Node raises for several failed addresses
+FormatMessage|the Windows call that words a system error
+MaxDirectMemorySize|the JVM option -XX:MaxDirectMemorySize
+SecIdentityCreate|a private function of Apple's Security framework, named to say why a PEM identity is not used there
+OkHttpNetworkFetcherFactory|a class of the Coil library
+WebTransportError|the browser's own error type (its streamErrorCode)
+TestSuite|the glob `Quic*TestSuite` in the apple platform page, which names a family of test classes
+PolymorphicSignature|the JDK's annotation on method handles

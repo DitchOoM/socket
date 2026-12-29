@@ -14,6 +14,7 @@ import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
 
 /** The library this process loaded lays its blocks out otherwise than [Qn] says: an engine built from other sources than its library. */
 internal class QnetLayoutMismatch(
@@ -254,7 +255,17 @@ private fun familiesOf(bind: LinkBind): LinkFamilies =
 private fun ByteCount.capped(): Int = inWholeBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
 /** The network handle qnet pins a socket to for [binding]: the Android handle, or 0 for the default route (and for a binding qnet cannot pin). */
-internal fun networkHandleOf(binding: NetworkBinding): Long = if (binding is NetworkBinding.Handle) binding.value else 0L
+internal fun networkHandleOf(binding: NetworkBinding): Long =
+    when (binding) {
+        is NetworkBinding.DefaultRoute -> 0L
+        is NetworkBinding.To -> handleOf(binding.pin)
+    }
+
+private fun handleOf(pin: NetworkPin): Long =
+    when (pin) {
+        is NetworkPin.Handle -> pin.value
+        is NetworkPin.Interface, is NetworkPin.Kind -> 0L
+    }
 
 /**
  * This engine's one socket, opened again on the same address. [reopen] is the loop's:

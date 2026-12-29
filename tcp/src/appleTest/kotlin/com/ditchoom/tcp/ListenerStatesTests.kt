@@ -51,7 +51,18 @@ class ListenerStatesTests {
     private fun said(
         vararg states: NwListenerState,
         with: NwSaid = portHeld,
-    ): List<ListenerSays> = ListenerStates().let { listener -> states.map { listener.on(it, with) } }
+    ): List<ListenerSays> =
+        ListenerStates().let { listener ->
+            states.map { state ->
+                listener.on(state, with).also {
+                    if (it ==
+                        ListenerSays.Started
+                    ) {
+                        listener.startWasTold()
+                    }
+                }
+            }
+        }
 
     @Test
     fun aWaitThatCannotPassRefusesTheBindInsteadOfHoldingIt() {

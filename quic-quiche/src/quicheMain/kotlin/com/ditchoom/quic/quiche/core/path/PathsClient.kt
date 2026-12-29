@@ -35,7 +35,7 @@ internal class ClientPaths(
     private val own = OwnIds(q, ids, random, factory)
     private val ends = PathEnds(peer.first(), free)
     private val facts = QuicheFacts(q, events)
-    val machine = ClientMachine(ends.first.end, facts, this, PathSilence(facts, silence), network)
+    val machine = ClientMachine(ends.first.end, facts, this, PathSilence(facts, silence), network, silence.spread)
 
     override fun run(command: PathCommand.OfHands): PathAnswer {
         when (command) {

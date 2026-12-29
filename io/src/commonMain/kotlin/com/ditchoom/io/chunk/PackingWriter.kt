@@ -336,7 +336,7 @@ class PackingWriter(
             settledByOwner(members[members.size - 1]!!, expired)
             return
         }
-        if (expired) leftBytes.incrementAndFetch()
+        if (expired) leftBytes.incrementAndFetch().let { }
         for (member in members) member!!.goOnFromCopy(sink.copies)
         for (member in members) readNoMore(member!!)
     }
@@ -714,7 +714,7 @@ class PackingWriter(
 
     /** [write] no longer waits to be settled: counted out once, by whoever gets there first (the gather's owner, or its caller leaving). */
     private fun settled(write: PendingWrite) {
-        if (write.settleGaveUp()) abandoned.decrementAndFetch()
+        if (write.settleGaveUp()) abandoned.decrementAndFetch().let { }
     }
 
     /**
@@ -1020,7 +1020,7 @@ class PackingWriter(
         if (sink.cancelledCaller == CancelledCaller.Leaves) {
             // The gather goes on from its copy: a write already taken goes out whole.
             readNoMore(write)
-            if (expired) leftBytes.incrementAndFetch()
+            if (expired) leftBytes.incrementAndFetch().let { }
             return expired
         }
         return settledByOwner(write, expired)
@@ -1049,7 +1049,7 @@ class PackingWriter(
     ): Boolean {
         settledByOwner(write, if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
         if (expired && !write.isWithdrawn) {
-            leftBytes.incrementAndFetch()
+            leftBytes.incrementAndFetch().let { }
             return true
         }
         return false
@@ -1062,7 +1062,7 @@ class PackingWriter(
         // The watch stands before the flag: the owner settles a flagged write at once, on its own thread, and wakes only who watches by then.
         val over = write.watchOver()
         write.markGaveUp(how)
-        abandoned.incrementAndFetch()
+        abandoned.incrementAndFetch().let { }
         try {
             if (!over.isCompleted) {
                 sink.abandoned(how == GaveUp.EXPIRED)
@@ -1082,7 +1082,7 @@ class PackingWriter(
         expired: Boolean,
     ) {
         write.markGaveUp(if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
-        abandoned.incrementAndFetch()
+        abandoned.incrementAndFetch().let { }
         sink.abandoned(expired)
     }
 
@@ -1092,12 +1092,12 @@ class PackingWriter(
         expired: Boolean,
     ) {
         settled(write)
-        if (expired && !write.isWithdrawn) leftBytes.incrementAndFetch()
+        if (expired && !write.isWithdrawn) leftBytes.incrementAndFetch().let { }
     }
 
     /** A deadline passed on a write the gather holds as copies, whole: it may have left bytes out. */
     internal fun countLeftWithBytes() {
-        leftBytes.incrementAndFetch()
+        leftBytes.incrementAndFetch().let { }
     }
 
     internal companion object {

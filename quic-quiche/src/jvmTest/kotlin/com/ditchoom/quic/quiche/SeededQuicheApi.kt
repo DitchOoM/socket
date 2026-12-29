@@ -212,6 +212,8 @@ internal class SeededQuicheApi(
 
     override fun connLossEvidence(conn: QuicheConn): Long = seeded { delegate.connLossEvidence(conn) }
 
+    override fun connAckedBytes(conn: QuicheConn): Long = seeded { delegate.connAckedBytes(conn) }
+
     override fun connRecvGaps(conn: QuicheConn): Long = seeded { delegate.connRecvGaps(conn) }
 
     override fun connSkippedNumbers(conn: QuicheConn): Long = seeded { delegate.connSkippedNumbers(conn) }

@@ -57,10 +57,8 @@ class PollingDriver(
             SleepPlan.Skip -> {
                 // Awake again before the look: news handed over during it wakes nothing, since the next pass runs anyway.
                 port.endSleep()
-                when (loop.skipped()) {
-                    SkippedSleep.Look -> woke(loop, Slept.Looked.of(poller.await(NextDue.at(now.value), ready, now)), now)
-                    SkippedSleep.Pass -> woke(loop, Slept.Skipped, now)
-                }
+                // Never straight to the next pass: a loop that always has work would not read its sockets.
+                woke(loop, Slept.Looked.of(poller.await(NextDue.at(now.value), ready, now)), now)
             }
         }
 

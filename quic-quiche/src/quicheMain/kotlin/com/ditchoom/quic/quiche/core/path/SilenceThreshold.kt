@@ -4,7 +4,11 @@ import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.ACTIVE_PATH_INDEX_SHIFT
 import com.ditchoom.quic.quiche.ACTIVE_PATH_PROBES_MASK
 import com.ditchoom.quic.quiche.NO_ACTIVE_PATH
+import com.ditchoom.transport.network.Patience
+import com.ditchoom.transport.network.SilenceLimit
 import kotlin.jvm.JvmInline
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * When the active path has stopped answering: [expiries] consecutive PTO expiries unanswered over at least [floor]
@@ -21,6 +25,22 @@ internal class SilenceThreshold private constructor(
     val floor: Span,
     val patience: Span,
 ) {
+    val floorTime: Duration = floor.nanos.nanoseconds
+
+    /** Of PTO expiries. The patience waits for one more: a client that stopped asking is not told that nobody answers. */
+    val expiriesLimit = SilenceLimit(expiries, Duration.ZERO, Patience.WithAnAsk(patience.nanos.nanoseconds))
+
+    /** Of the oldest send without an answer, and [expiries] tries after it. */
+    val sendsLimit = SilenceLimit(1L + expiries, Duration.ZERO, Patience.Alone(patience.nanos.nanoseconds))
+
+    /**
+     * Of what the peer was sent and has not acknowledged while it is heard: [proofTime] after the first of it. One direction may be only very
+     * bad, so this takes twice as long as a path nobody hears.
+     */
+    val proofLimit = SilenceLimit(1L, Duration.ZERO, Patience.None)
+
+    val proofTime: Duration = (2 * patience.nanos).nanoseconds
+
     /** Whether a run of [unanswered] expiries, the first [silentFor] ago, means the path stopped answering. */
     fun isMetBy(
         unanswered: Long,

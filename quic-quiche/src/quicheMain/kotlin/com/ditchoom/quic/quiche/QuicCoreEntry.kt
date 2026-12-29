@@ -12,7 +12,6 @@ import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.NoTrustAnchorsException
-import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
@@ -25,7 +24,6 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.hadNoWay
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quicBufferFactory
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
 import com.ditchoom.quic.quiche.core.edge.CoreLoopsClosed
@@ -289,14 +287,13 @@ internal suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnect
         when (val failure = unknown.failure) {
             is TransportFailure.UnknownHost -> QuicConnect.NameNotResolved(failure)
             is TransportFailure.Connect.NotAllowed -> QuicConnect.NotAllowed(failure)
+            is TransportFailure.Connect.NoAllowedNetwork -> QuicConnect.NoAllowedNetwork(failure)
             else -> throw unknown
         }
     } catch (unrouted: UnresolvedRouteSourceException) {
         QuicConnect.Failed(unroutedEnd(unrouted.reason))
     } catch (stopped: CoreLoopsClosed) {
         QuicConnect.Failed(stopped.publicEnd())
-    } catch (unpinned: PinnedRadioUnavailableException) {
-        QuicConnect.Failed(QuicConnectionEnd.Network.Gone.NoPathLeft, unpinned.reason.network)
     } catch (thrown: Exception) {
         when (val refusal = socketOpenRefusalOf(thrown)) {
             is SocketOpenRefusal.Refused -> QuicConnect.Failed(QuicConnectionEnd.Network.SocketFailed(refusal.fault))

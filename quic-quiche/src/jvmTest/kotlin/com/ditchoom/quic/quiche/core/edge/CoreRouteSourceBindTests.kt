@@ -171,11 +171,14 @@ class CoreRouteSourceBindTests {
             val peer = SocketPeer.Connected(InetSocketAddress(LOOPBACK, UNUSED_PORT).toPeerKey())
             val held = ArrayList<StackSocket>(HELD)
             try {
-                repeat(HELD) { held += openClientLink(io, bind, peer, SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default) }
+                repeat(HELD) {
+                    held +=
+                        openClientLink(io, bind, peer, SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default, EVERY_ROUTE)
+                }
                 val lost = ArrayList<String>()
                 repeat(DRAWS) {
                     try {
-                        openClientLink(io, bind, peer, SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default).close()
+                        openClientLink(io, bind, peer, SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default, EVERY_ROUTE).close()
                     } catch (refused: Exception) {
                         lost += refused.toString()
                     }

@@ -27,14 +27,18 @@ private sealed interface Scanner {
 class SelectorPoller internal constructor(
     scan: SelectedKeys,
     private val readyOps: ReadyOps,
+    /** The poller's own from now on: it closes it. */
+    private val selector: Selector,
 ) : Poller {
-    constructor(scan: SelectedKeys) : this(scan, ReadyOps.OfKey)
+    constructor(scan: SelectedKeys) : this(scan, ReadyOps.OfKey, Selector.open())
 
-    private val selector: Selector = Selector.open()
     private val keys = ArrayList<SelectionKey>()
     private var tokens = IntArray(INITIAL_SOCKETS)
     private var readySeen = 0
-    private var current = ReadyTokens(0)
+
+    /** Where a select that is no wait of the loop's puts what it finds: that is ready in the next wait too. */
+    private val passedOver = ReadyTokens(INITIAL_SOCKETS)
+    private var current = passedOver
     private val onReady = Consumer<SelectionKey> { key -> found(key) }
     private val scanner: Scanner =
         when (scan) {
@@ -100,6 +104,8 @@ class SelectorPoller internal constructor(
             for (j in i until keys.size) tokens[j] = tokens[j + 1]
             // The JDK closes a registered channel's descriptor only once its key is deregistered, in a select: do it
             // now, so a channel closed after this frees its port at once and a socket reopened on it can bind it.
+            passedOver.clear()
+            current = passedOver
             select(Wait.Now, 0L)
             return
         }

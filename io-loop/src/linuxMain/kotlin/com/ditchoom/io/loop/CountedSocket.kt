@@ -6,14 +6,14 @@ import com.ditchoom.io.InternalIoApi
 @InternalIoApi
 class CountedSocket {
     init {
-        Census.held.addAndFetch(1)
+        Census.held.addAndFetch(1).let { }
     }
 
     fun closeBegins() = Census.closes.begun()
 
     /** The descriptor is closed. */
     fun closed() {
-        Census.held.addAndFetch(-1)
+        Census.held.addAndFetch(-1).let { }
         Census.closes.ended()
     }
 }

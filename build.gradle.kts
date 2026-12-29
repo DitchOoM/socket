@@ -899,6 +899,19 @@ allprojects {
     }
 }
 
+// Ports no system hands out (test-shared/ports): a test that needs a port number twice takes one from there, never one the system chose and a
+// test gave up. Checked by CoreDefaultsCheck rule port.
+allprojects {
+    if (name !in setOf("udp", "tcp", "quic-quiche")) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "commonTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/ports/kotlin"))
+            }
+        }
+    }
+}
+
 // The one way a test starts a JVM of its own (test-shared/child-jvm): it gets the options its test names and nothing of the worker's
 // recordings or agents.
 allprojects {
@@ -2978,6 +2991,41 @@ allprojects {
 allprojects {
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEach {
         compilerOptions.freeCompilerArgs.add("-XXLanguage:-WrapContinuationForTailCallFunctions")
+    }
+}
+
+// ─── A dropped answer does not compile in what we publish ──────────────────────────────────────
+//
+// Kotlin's return-value checker warns where a call's answer is dropped: a write, a close, an end, an Outcome, the old value of an atomic
+// (every function of ours marked @MustUseReturnValues and every one the standard library marks). In the production compilations of a
+// published module that is an ERROR (RETURN_VALUE_NOT_USED): a failure nobody reads must not compile. A drop on purpose says so, with its
+// reason beside it: `val _ = call()` (its file takes the ktlint suppression that the others carry), `.let { }` for the old value of an
+// atomic that nobody needs, `@IgnorableReturnValue` on a function whose answer is optional for every caller. Tests drop answers freely.
+//
+// [answersStillDropped] names a module in which work not yet in still changes files that drop one, with its reason; it is empty now, and
+// a module goes on it only while such work is open (the compiler then names every place that is left).
+val answersStillDropped = mapOf<String, String>()
+val publishedArtifacts =
+    file("socket-bom/published-artifacts.txt")
+        .readLines()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toSet()
+allprojects {
+    val ownsArtifact = this == rootProject || file("gradle.properties").exists()
+    val artifact = (if (ownsArtifact) findProperty("artifactName")?.toString() else null) ?: name
+    // The test kits and the suites of the harness are test code that ships: they drop answers as tests do.
+    val testSupport = artifact == "testsuite" || artifact == "testkit" || artifact.endsWith("-testkit")
+    if (artifact in publishedArtifacts && artifact !in answersStillDropped && !testSupport) {
+        tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
+            if (!name.contains("test", ignoreCase = true)) {
+                // The second is the same drop through a lambda whose type says Unit (`{ it.close() }` for a `suspend (T) -> Unit`).
+                compilerOptions.freeCompilerArgs.addAll(
+                    "-Xwarning-level=RETURN_VALUE_NOT_USED:error",
+                    "-Xwarning-level=RETURN_VALUE_NOT_USED_COERCION:error",
+                )
+            }
+        }
     }
 }
 

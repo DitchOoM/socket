@@ -155,12 +155,20 @@ class LeaseTable
 
         @PublishedApi
         internal fun pin(lease: Long) {
-            slots.load()[indexOf(lease)].pins.fetchAndAdd(1)
+            slots
+                .load()[indexOf(lease)]
+                .pins
+                .fetchAndAdd(1)
+                .let { }
         }
 
         @PublishedApi
         internal fun unpin(lease: Long) {
-            slots.load()[indexOf(lease)].pins.fetchAndAdd(-1)
+            slots
+                .load()[indexOf(lease)]
+                .pins
+                .fetchAndAdd(-1)
+                .let { }
         }
 
         @InternalIoApi

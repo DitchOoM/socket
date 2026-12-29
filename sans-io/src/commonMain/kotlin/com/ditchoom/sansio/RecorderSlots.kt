@@ -55,7 +55,7 @@ internal class LatestSlots(
 
     override fun drop() {
         dropped.store(true)
-        for (i in 0 until size) slots.exchangeAt(i, NothingRecorded)
+        for (i in 0 until size) slots.exchangeAt(i, NothingRecorded).let { }
     }
 
     override fun <K : Kept> recording(lacks: Lacks): Recording<K> {
@@ -129,7 +129,7 @@ internal class Ordered(
         }
         val cost = costOf(fact)
         if (!spend(cost)) {
-            closed.compareAndSet(Closed.Open, Closed.Cut(at, fullWhy))
+            closed.compareAndSet(Closed.Open, Closed.Cut(at, fullWhy)).let { }
             lose(fact)
             return
         }
@@ -148,8 +148,8 @@ internal class Ordered(
                         return
                     }
                 sequence < ticket -> {
-                    spent.addAndFetch(-cost)
-                    closed.compareAndSet(Closed.Open, Closed.Cut(at, fullWhy))
+                    spent.addAndFetch(-cost).let { }
+                    closed.compareAndSet(Closed.Open, Closed.Cut(at, fullWhy)).let { }
                     lose(fact)
                     return
                 }
@@ -173,7 +173,7 @@ internal class Ordered(
     private fun giveBackStored(slot: Int) {
         val fact = slots.exchangeAt(slot, NothingRecorded)
         if (fact !== NothingRecorded) {
-            spent.addAndFetch(-costOf(fact.fact))
+            spent.addAndFetch(-costOf(fact.fact)).let { }
             giveBack(fact.fact)
         }
     }
@@ -188,7 +188,7 @@ internal class Ordered(
     }
 
     override fun cut(at: Nanos) {
-        closed.compareAndSet(Closed.Open, Closed.Cut(at, fullWhy))
+        closed.compareAndSet(Closed.Open, Closed.Cut(at, fullWhy)).let { }
     }
 
     /** [fact] came after the cut (or is it): it is counted, and gives its bytes back. */
@@ -199,14 +199,14 @@ internal class Ordered(
 
     private fun lose(bytes: Long) {
         if (closed.load() !is Closed.Cut) return
-        lostFacts.fetchAndAdd(1L)
-        if (bytes > 0) lostBytes.fetchAndAdd(bytes)
+        lostFacts.fetchAndAdd(1L).let { }
+        if (bytes > 0) lostBytes.fetchAndAdd(bytes).let { }
     }
 
     override fun charge(bytes: Long): Boolean = spend(bytes)
 
     override fun refund(bytes: Long) {
-        spent.fetchAndAdd(-bytes)
+        spent.fetchAndAdd(-bytes).let { }
     }
 
     override fun admits(bytes: Int): Boolean = closed.load() === Closed.Open && spent.load() + Recorder.ENTRY_BYTES + bytes <= budget
@@ -234,7 +234,7 @@ internal class Ordered(
     }
 
     override fun end(): Handed {
-        closed.compareAndSet(Closed.Open, Closed.Finished)
+        closed.compareAndSet(Closed.Open, Closed.Finished).let { }
         if (hands) wake()
         return handed()
     }
@@ -265,12 +265,12 @@ internal class Ordered(
                     sink.take(part)
                 } catch (e: Throwable) {
                     failed.store(true)
-                    closed.compareAndSet(Closed.Open, Closed.Cut(part.first().at, CutWhy.SinkFailed(e)))
+                    closed.compareAndSet(Closed.Open, Closed.Cut(part.first().at, CutWhy.SinkFailed(e))).let { }
                     break
                 } finally {
                     // The sink has returned (or thrown): what it did not copy is gone, and the memory is the budget's again.
                     for (kept in part) {
-                        spent.addAndFetch(-costOf(kept.fact))
+                        spent.addAndFetch(-costOf(kept.fact)).let { }
                         giveBack(kept.fact)
                     }
                 }

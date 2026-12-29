@@ -5,8 +5,8 @@ import com.ditchoom.io.InternalIoApi
 /**
  * What runs on a loop: one pass at a time, on the loop's one thread. A [PassDriver] decides when a pass runs and what the
  * thread does between passes; everything here is called by the driver, on that thread, in the order the contract states:
- * [started] once, then [pass] and [passed] for every pass, with [skipped] or [sleeping] and [slept] between two passes,
- * and [failed] once if anything the driver called threw.
+ * [started] once, then [pass] and [passed] for every pass, with [slept] between two passes, after a [sleeping]
+ * where the thread blocked, and [failed] once if anything the driver called threw.
  */
 @InternalIoApi
 interface LoopPass {
@@ -21,9 +21,6 @@ interface LoopPass {
         began: Nanos,
         ended: Nanos,
     ): AfterPass
-
-    /** News arrived before the loop could sleep: whether the driver looks at the sockets, without waiting, before the next pass. */
-    fun skipped(): SkippedSleep
 
     /** The driver is about to block in its poller. */
     fun sleeping() = Unit
@@ -49,17 +46,7 @@ enum class AfterPass {
     End,
 }
 
-/** What the driver does when news arrived before the loop could sleep. */
-@InternalIoApi
-enum class SkippedSleep {
-    /** Looks at the sockets without waiting, so a loop that always has work still reads them. */
-    Look,
-
-    /** Runs the next pass at once. */
-    Pass,
-}
-
-/** How the time between two passes went. Every value is made once: a pass allocates nothing to report it. */
+/** How the time between two passes went: the sockets were looked at either way. Every value is made once: a pass allocates nothing to report it. */
 @InternalIoApi
 sealed interface Slept {
     /** The driver blocked in its poller, and [wake] ended the wait. */
@@ -83,9 +70,6 @@ sealed interface Slept {
             fun of(cause: WakeCause): Looked = all[cause.ordinal]
         }
     }
-
-    /** News arrived before the sleep, and the next pass runs at once. */
-    data object Skipped : Slept
 }
 
 /** Runs a [LoopPass]'s passes on the calling thread until the loop ends: the body of the loop's thread. */

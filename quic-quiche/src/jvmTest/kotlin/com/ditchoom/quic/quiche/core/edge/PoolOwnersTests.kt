@@ -62,10 +62,12 @@ class PoolOwnersTests {
         val factory = OwnedFactory.of("sum")
         val buffers = List(40) { factory.allocate(((it % 4) * 3000 + 100).bytes) }
         try {
-            val now = PoolOwners.snapshot()
+            // The loops of the process give their idle buffers back in their own time: both are read while nothing changed.
+            val changes = { PoolRuns.changesOfEverything() + PoolRuns.rawOut() }
+            val (out, now) = PoolRuns.consistently(changes) { PoolRuns.rawOut() to PoolOwners.snapshot() }
             assertEquals(now.total, now.held.size)
             assertEquals(now.total, now.byClass().values.sum(), "by class they add up")
-            assertEquals(PoolRuns.rawOut(), now.total, "the owners' runs are the pool's own count of runs out: ${now.describe()}")
+            assertEquals(out, now.total, "the owners' runs are the pool's own count of runs out: ${now.describe()}")
             assertEquals(40, now.takers.count { (it.owner as PoolOwner.Taker).name == factory.name })
         } finally {
             buffers.forEach { it.freeIfNeeded() }

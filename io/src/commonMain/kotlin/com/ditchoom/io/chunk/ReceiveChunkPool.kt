@@ -140,7 +140,7 @@ internal class ReceiveChunkPool(
     private fun rare(): Rare {
         val seen = rareOnes.load()
         if (seen !== NO_RARE) return seen
-        rareOnes.compareAndSet(seen, Rare((slots + SEGMENT - 1) / SEGMENT - segments.size))
+        rareOnes.compareAndSet(seen, Rare((slots + SEGMENT - 1) / SEGMENT - segments.size)).let { }
         return rareOnes.load()
     }
 
@@ -156,7 +156,7 @@ internal class ReceiveChunkPool(
         val seen = segments.loadAt(number)
         if (seen != null) return seen
         // Expects what was read, not a literal null: Kotlin/JS's fresh array slots are not `null` to a compare-and-set.
-        segments.compareAndSetAt(number, seen, Segment())
+        segments.compareAndSetAt(number, seen, Segment()).let { }
         return segments.loadAt(number)!!
     }
 
@@ -165,7 +165,7 @@ internal class ReceiveChunkPool(
         val table = rare().segments
         val seen = table.loadAt(at)
         if (seen !== NO_SEGMENT) return seen
-        table.compareAndSetAt(at, seen, Segment())
+        table.compareAndSetAt(at, seen, Segment()).let { }
         return table.loadAt(at)
     }
 
@@ -208,10 +208,10 @@ internal class ReceiveChunkPool(
         }
         // The place first and then the chunk: one that says it is taken over has its place, whoever else keeps a piece of it.
         if (!chunk.takeOver()) {
-            rare().taken.decrementAndFetch()
+            rare().taken.decrementAndFetch().let { }
             return true
         }
-        lent.decrementAndFetch()
+        lent.decrementAndFetch().let { }
         recycled()
         return true
     }
@@ -222,7 +222,7 @@ internal class ReceiveChunkPool(
     /** [chunk], just lent and held by nobody else yet, is for [Packing], not for a read. */
     fun packs(chunk: ReceiveChunk) {
         chunk.use = ReceiveChunk.Use.Packed
-        rare().packed.incrementAndFetch()
+        rare().packed.incrementAndFetch().let { }
     }
 
     /** The most pieces nobody has read while reads go on ([KeptMemory.PIECE]); one read's more when they came in that. */
@@ -235,7 +235,7 @@ internal class ReceiveChunkPool(
     fun takesPieces(): Boolean = unreadNow < mostUnread
 
     internal fun pieceKept() {
-        rare().unread.incrementAndFetch()
+        rare().unread.incrementAndFetch().let { }
     }
 
     /** The one that makes room for the next tells a lane that waits for it: the count passes the bound once, as the lane keeps none meanwhile. */
@@ -280,7 +280,7 @@ internal class ReceiveChunkPool(
             val index = top - 1
             val next = (h and TAG) + TAG_ONE or belowOf(index).toLong()
             if (head.compareAndSet(h, next)) {
-                lent.incrementAndFetch()
+                lent.incrementAndFetch().let { }
                 chunkOf(index).lend()
                 return index
             }
@@ -294,7 +294,7 @@ internal class ReceiveChunkPool(
         val chunk = ReceiveChunk(this, n, allocateMemory())
         segment(n).chunks[n % SEGMENT] = chunk
         created.store(n + 1)
-        lent.incrementAndFetch()
+        lent.incrementAndFetch().let { }
         chunk.lend()
         return n
     }
@@ -305,20 +305,20 @@ internal class ReceiveChunkPool(
     /** The last holder of [chunk] let go: back on the stack, or freed if the pool closed. */
     internal fun recycle(chunk: ReceiveChunk) {
         val index = chunk.index
-        if (chunk.use == ReceiveChunk.Use.Packed) rare().packed.decrementAndFetch()
+        if (chunk.use == ReceiveChunk.Use.Packed) rare().packed.decrementAndFetch().let { }
         // Asked before the chunk is back, when it is lent to somebody else.
         val from = if (chunk.isTakenOver) rare().taken else lent
         while (true) {
             val h = head.load()
             if (h == CLOSED) {
                 free(chunk)
-                from.decrementAndFetch()
+                from.decrementAndFetch().let { }
                 return
             }
             segment(index).below.storeAt(index % SEGMENT, (h and LOW).toInt())
             if (head.compareAndSet(h, (h and TAG) + TAG_ONE or (index + 1).toLong())) break
         }
-        from.decrementAndFetch()
+        from.decrementAndFetch().let { }
         recycled()
     }
 
@@ -338,7 +338,7 @@ internal class ReceiveChunkPool(
         chunk.markFreed()
         chunk.freeSpareViews()
         chunk.freeMemoryWithChunk()
-        freed.incrementAndFetch()
+        freed.incrementAndFetch().let { }
     }
 
     /**
@@ -360,13 +360,13 @@ internal class ReceiveChunkPool(
     private val residentCount = AtomicInt(0)
 
     internal fun freeMemory(buffer: PlatformBuffer) {
-        residentCount.decrementAndFetch()
+        residentCount.decrementAndFetch().let { }
         memory.free(buffer)
     }
 
     internal fun allocateMemory(): PlatformBuffer {
         val made = memory.allocate(chunkSize)
-        residentCount.incrementAndFetch()
+        residentCount.incrementAndFetch().let { }
         return made
     }
 

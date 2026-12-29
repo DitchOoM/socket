@@ -1,10 +1,11 @@
 package com.ditchoom.transport.network
 
+import com.ditchoom.address.InterfaceKind
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkUse
-import com.ditchoom.transport.InterfaceKind
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.BesideDefault
+import com.ditchoom.transport.NetworkPin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import platform.Network.nw_interface_get_index
@@ -38,7 +39,7 @@ internal object AppleStandby : StandbySource.Claimable {
     override fun useAhead(radio: NetworkKind.Radio): RadioTerms = termsOf(radio, LowDataMode.Off)
 
     override fun <R : NetworkKind.Radio> claim(
-        beside: DefaultRoute.Bare,
+        beside: BesideDefault.May,
         radio: R,
     ): StandbyHold<R> = PathHold(radio)
 }
@@ -89,10 +90,10 @@ internal fun StandbyNow.then(
     if (status != nw_path_status_satisfied && status != nw_path_status_satisfiable) return StandbyNow.Unattached
     val terms = termsOf(radio, lowData)
     return when (this) {
-        is StandbyNow.Attached -> StandbyNow.Attached(network, binding, terms)
+        is StandbyNow.Attached -> StandbyNow.Attached(network, pin, terms)
         is StandbyNow.Unattached -> {
             val id = if (index == 0u) NetworkId.KindOnly(radio) else NetworkId.Link(radio, index.toLong())
-            StandbyNow.Attached(id, NetworkBinding.Kind(interfaceKindOf(radio)), terms)
+            StandbyNow.Attached(id, NetworkPin.Kind(interfaceKindOf(radio)), terms)
         }
     }
 }

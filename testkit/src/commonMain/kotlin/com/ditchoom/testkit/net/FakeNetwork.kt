@@ -40,10 +40,13 @@ import com.ditchoom.testkit.flight.FailureReplays
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ConnectPacing
+import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.Dialling
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.NetworkHere
+import com.ditchoom.transport.NetworksHere
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TlsFault
@@ -207,6 +210,8 @@ class FakeNetwork private constructor(
     private val ports = AtomicReference<Map<Address, Listener>>(emptyMap())
     private val nextEphemeral = AtomicInt(FIRST_EPHEMERAL)
     private val held = MutableStateFlow(false)
+    private val attached = AtomicReference<List<NetworkHere>>(emptyList())
+    private val dialledOver = AtomicReference<List<NetworkHere>>(emptyList())
     private var generation = 1L
     internal val datagrams = DatagramFabric(this)
 
@@ -281,6 +286,21 @@ class FakeNetwork private constructor(
      */
     fun announce(state: NetworkState) = scripted.set(state)
 
+    /** The device is on [first], its default network, and on [others] at once: what a dial with a choice of networks picks from. */
+    fun networks(
+        first: NetworkHere,
+        vararg others: NetworkHere,
+    ) = attached.store(listOf(first, *others))
+
+    /** The device leaves [network], one of [networks]: the streams that go over it end `Lost(NetworkGone)`, the others stay. */
+    fun leaves(network: NetworkHere) {
+        update(attached) { it - network }
+        for (link in linksUp.load()) if (link.goesOver(network)) link.sever(LossKind.NetworkGone)
+    }
+
+    /** How many dials went out over [network]. */
+    fun dialsOver(network: NetworkHere): Int = dialledOver.load().count { it == network }
+
     /** Nothing crosses until [heal]: bytes held on a stream wait (a real stream retransmits), datagrams are lost, connects wait out their timeout. The monitor still says online. */
     fun partition() {
         held.value = true
@@ -343,7 +363,12 @@ class FakeNetwork private constructor(
     /** The sockets of this network as they are, before any recording of a failed test's replay. */
     private val core: SocketNetwork =
         object : SocketNetwork {
-            override fun allocateClient(config: TcpConfig): TcpClientConnection = NetSocket(config.transport, this@FakeNetwork)
+            override fun allocateClient(
+                config: TcpConfig,
+                route: DialRoute,
+            ): TcpClientConnection = NetSocket(config.transport, this@FakeNetwork, route)
+
+            override fun networksHere(): NetworksHere = this@FakeNetwork.networksHere()
 
             override fun allocateServer(config: TcpConfig): PlatformTcpListener = NetServer(config.transport, this@FakeNetwork)
 
@@ -358,7 +383,13 @@ class FakeNetwork private constructor(
      */
     private val sockets: SocketNetwork = runsOn.sockets(core)
 
-    override fun allocateClient(config: TcpConfig): TcpClientConnection = sockets.allocateClient(config)
+    override fun allocateClient(
+        config: TcpConfig,
+        route: DialRoute,
+    ): TcpClientConnection = sockets.allocateClient(config, route)
+
+    override fun networksHere(): NetworksHere =
+        if (monitor.state.value is NetworkState.Up) NetworksHere.Told(attached.load()) else NetworksHere.Told(emptyList())
 
     override fun disclosure(chosen: Disclosure): Disclosure = Disclosure.Everything
 
@@ -420,6 +451,10 @@ class FakeNetwork private constructor(
         val port = to.primaryPort.number
         val dialed = Dialed.Target(to)
         update(attempts) { it + (host to ((it[host] ?: 0) + 1)) }
+        when (val route = client.route) {
+            DialRoute.OfTheSystem -> Unit
+            is DialRoute.Over -> update(dialledOver) { it + route.network }
+        }
         val dialing = faults.load()
         // A null of its own, not withTimeout's cancellation: a connect that outlasts its limit is a failure by its type, as the engines' is.
         withTimeoutOrNull(config.connectTimeout) {
@@ -454,7 +489,7 @@ class FakeNetwork private constructor(
                 Place.Resets -> throw TransportException(TransportFailure.Closed.ConnectionReset())
                 Place.Refuses -> throw TransportException(TransportFailure.Connect.Refused(dialed))
             }
-            val server = NetSocket(TcpConfig.server(listener.serving).forAccepted().transport, this@FakeNetwork)
+            val server = NetSocket(TcpConfig.server(listener.serving).forAccepted().transport, this@FakeNetwork, DialRoute.OfTheSystem)
             val link = Link(this@FakeNetwork, client, server, from, host)
             update(linksUp) { it + link }
             client.local = nextEphemeral.fetchAndIncrement()

@@ -11,7 +11,6 @@ import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.PollingDriver
 import com.ditchoom.io.loop.PortWork
 import com.ditchoom.io.loop.ReadyTokens
-import com.ditchoom.io.loop.SkippedSleep
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -63,8 +62,6 @@ class EarlyWakeTests {
             began: Nanos,
             ended: Nanos,
         ): AfterPass = if (done()) AfterPass.End else AfterPass.Wait
-
-        override fun skipped(): SkippedSleep = SkippedSleep.Pass
 
         override fun failed(failure: Throwable) = throw failure
     }

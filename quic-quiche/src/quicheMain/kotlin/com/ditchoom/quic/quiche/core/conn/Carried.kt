@@ -29,10 +29,11 @@ internal class Carried(
 )
 
 /**
- * Which socket carries a client's connection, as its loop publishes it: written on the loop each time a socket starts
- * carrying (the connect, a promotion, a reopen on another network), a second socket beside it changes its pin, or the
- * connection takes a let-go of its standby link; a reading replaced whole, and read by the network feed, which each
- * write wakes. The feed holds no copy of where the socket is.
+ * Which socket carries a client's connection: written on the loop each time a socket starts carrying (the connect, a
+ * promotion, a reopen on another network) or a second socket beside it changes its pin, and by the thread inside the
+ * connection, which may be a caller's, when it takes a let-go of its standby link. A reading is replaced whole, each
+ * writer keeping what the other one says, and read by the network feed, which each write wakes. The feed holds no copy
+ * of where the socket is.
  */
 @Published
 internal class CarriedCell(
@@ -51,14 +52,17 @@ internal class CarriedCell(
         pin: SocketPin,
         beside: SocketPin,
     ) {
-        now.store(Carried(ticket, local, network, pin, beside, now.load().unpins))
-        wake.poke()
+        change { Carried(ticket, local, network, pin, beside, it.unpins) }
     }
 
     /** The connection took one more let-go of its standby link: every move onto it not yet carrying is given up. */
-    fun unpinned() {
-        val was = now.load()
-        now.store(Carried(was.ticket, was.local, was.network, was.pin, was.beside, was.unpins + 1))
+    fun unpinned() = change { Carried(it.ticket, it.local, it.network, it.pin, it.beside, it.unpins + 1) }
+
+    private inline fun change(next: (Carried) -> Carried) {
+        while (true) {
+            val was = now.load()
+            if (now.compareAndSet(was, next(was))) break
+        }
         wake.poke()
     }
 }

@@ -381,7 +381,7 @@ internal class RingLoop(
             if (waiting.take(overdue.userData) { it.deferred.complete(RingCompletion.DeadlineExpired) }) continue
             overdue.cancel = CancelState.Requested
             cancels.ask(cancelOf(overdue.userData, manager.nextUserData()))
-            manager.timeoutCancelSubmitCount.incrementAndGet()
+            manager.timeoutCancelSubmitCount.incrementAndGet().let { }
         }
         placeCancels()
         handOver()

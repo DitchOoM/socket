@@ -1,0 +1,2 @@
+# What MustUseReturnCheck finds and may stay unmarked: source file|Type.name|reason (`*` stands for any text).
+# Nothing needs it today: a function whose answer may be dropped in good conscience says so with @IgnorableReturnValue, where it is declared.

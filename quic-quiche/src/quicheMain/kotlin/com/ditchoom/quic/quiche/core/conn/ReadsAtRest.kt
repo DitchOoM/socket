@@ -139,7 +139,7 @@ internal class ReadsAtRest {
 
     /** Any thread: gives a place back. */
     fun leave() {
-        seats.decrementAndFetch()
+        seats.decrementAndFetch().let { }
     }
 
     private sealed interface Tick {

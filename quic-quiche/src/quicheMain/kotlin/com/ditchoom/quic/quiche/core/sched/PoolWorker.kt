@@ -31,7 +31,7 @@ private sealed interface WorkerThread {
     ) : WorkerThread
 }
 
-/** Which of a worker's steps was last reported stalled. */
+/** The latest of a worker's steps that was reported stalled. */
 private sealed interface Reported {
     data object None : Reported
 
@@ -78,7 +78,10 @@ internal class PoolWorker(
     private val stepContext = AtomicReference<CoroutineContext>(HandlerSite.NoStep)
     private val stepBegan = AtomicLong(0L)
 
-    /** The step last reported stalled, so each step is reported once, by its watch or by its return. */
+    /**
+     * The latest step reported stalled, so each step is reported once, by a watch or by its return. A watch may still hold the
+     * reading of a step that was over long ago: the worker is past it.
+     */
     private val reported = AtomicReference<Reported>(Reported.None)
     private val adopt: (ReadyLink) -> Unit = { ring.push(it.lane) }
     private val run: (Runnable, CoroutineContext) -> Unit = { block, context -> pool.reports.runStep(this, block, context) }
@@ -179,10 +182,10 @@ internal class PoolWorker(
         stepContext.store(HandlerSite.NoStep)
     }
 
-    /** Whether the step that began at [began] is reported now: true for the first caller only. */
+    /** Whether the step that began at [began] is reported now: true for the first caller only, and never once a later step was. */
     private fun firstReportOf(began: Long): Boolean {
         val seen = reported.load()
-        if (seen is Reported.Began && seen.began == began) return false
+        if (seen is Reported.Began && seen.began >= began) return false
         return reported.compareAndSet(seen, Reported.Began(began))
     }
 

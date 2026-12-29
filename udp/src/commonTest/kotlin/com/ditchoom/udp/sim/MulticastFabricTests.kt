@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp.sim
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -52,8 +53,8 @@ class MulticastFabricTests {
     private val otherGroup = SocketAddress(IpAddress("239.9.9.9"), Port(5000))
     private val v6Group = SocketAddress(IpAddress("ff02::1234"), Port(5000))
 
-    private val eth0 = MulticastInterface.ByName("eth0")
-    private val eth1 = MulticastInterface.ByName("eth1")
+    private val eth0 = MulticastInterface.ByName("eth0", AroundVpn.Allowed)
+    private val eth1 = MulticastInterface.ByName("eth1", AroundVpn.Allowed)
 
     private fun addr(port: Int): SocketAddress = SocketAddress(IpAddress("127.0.0.1"), Port(port))
 
@@ -389,7 +390,7 @@ class MulticastFabricTests {
             val e = fabric.open(addr(1))
             assertTrue((e.capabilities[DatagramCapability.Multicast] == Support.Present))
             e.setTimeToLive((HopLimitPreference.Hops.of(4) as HopLimitPreference.Hops.Made.Ok).hops).value()
-            e.setOutboundInterface(MulticastInterface.ByName("lo")).value()
+            e.setOutboundInterface(MulticastInterface.ByName("lo", AroundVpn.Allowed)).value()
             assertIs<HopLimitPreference.Hops.Made.OutOfRange>(HopLimitPreference.Hops.of(999))
             fabric.close()
         }

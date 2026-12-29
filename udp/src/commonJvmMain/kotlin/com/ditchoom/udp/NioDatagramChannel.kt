@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 
 package com.ditchoom.udp
@@ -91,7 +92,7 @@ internal abstract class NioDatagramChannelCore(
     /** Every `receive`, `send` and `write` on [channel] runs inside this, and its close goes through it. */
     private val socketCalls =
         SocketCalls {
-            runCatching { channel.close() }
+            val _ = runCatching { channel.close() }
             // The channel is closed now, on whichever thread ran this: the loop is told to drop its key (see ReadinessSeat.channelClosed),
             // and the JDK gives the descriptor back as it does.
             seat.channelClosed(gone::tell)

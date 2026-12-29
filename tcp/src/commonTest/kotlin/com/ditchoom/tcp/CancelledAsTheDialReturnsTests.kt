@@ -6,6 +6,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.FakeTcpConnection
+import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Job
@@ -34,7 +35,10 @@ class CancelledAsTheDialReturnsTests {
             lateinit var caller: Job
             val network =
                 object : SocketNetwork {
-                    override fun allocateClient(config: TcpConfig): TcpClientConnection = OpensThenCancels(socket) { caller }
+                    override fun allocateClient(
+                        config: TcpConfig,
+                        route: DialRoute,
+                    ): TcpClientConnection = OpensThenCancels(socket) { caller }
 
                     override fun allocateServer(config: TcpConfig): PlatformTcpListener = error("no server here")
                 }

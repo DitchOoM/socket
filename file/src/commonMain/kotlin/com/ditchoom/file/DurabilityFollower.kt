@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.file
 

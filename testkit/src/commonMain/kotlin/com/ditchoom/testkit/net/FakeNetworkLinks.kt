@@ -29,7 +29,9 @@ import com.ditchoom.tcp.asked
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
+import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkHere
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
@@ -207,6 +209,13 @@ internal class Link(
     /** Neither the path nor one of its two ends has ended it. */
     val isLive: Boolean get() = live.load() && !closed.load()
 
+    /** Whether the client was put on [network]. */
+    fun goesOver(network: NetworkHere): Boolean =
+        when (val route = client.route) {
+            DialRoute.OfTheSystem -> false
+            is DialRoute.Over -> route.network == network
+        }
+
     /** One end was closed by its owner; what it still sent arrives, and the other end reads on to the end. */
     fun closed() {
         closed.store(true)
@@ -239,6 +248,8 @@ internal class Link(
 internal class NetSocket private constructor(
     private val config: TransportConfig,
     private val net: FakeNetwork,
+    /** The network a dial put this end on; the system's own for an accepted one. */
+    internal val route: DialRoute,
     internal val wire: Wire,
 ) : FakeTcpConnection(
         config.readPolicy,
@@ -252,7 +263,7 @@ internal class NetSocket private constructor(
     ),
     TcpClientConnection,
     RecordableClient {
-    constructor(config: TransportConfig, net: FakeNetwork) : this(config, net, Wire())
+    constructor(config: TransportConfig, net: FakeNetwork, route: DialRoute) : this(config, net, route, Wire())
 
     init {
         net.made(this)

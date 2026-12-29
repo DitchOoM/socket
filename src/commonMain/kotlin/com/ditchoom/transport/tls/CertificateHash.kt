@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.transport.tls
 
 import com.ditchoom.buffer.ByteCount

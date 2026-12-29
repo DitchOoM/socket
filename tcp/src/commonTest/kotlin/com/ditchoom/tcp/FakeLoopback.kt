@@ -5,6 +5,7 @@ package com.ditchoom.tcp
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.flow.Flow
@@ -41,7 +42,7 @@ internal fun FakeNetwork.server(config: TransportConfig = TransportConfig.Defaul
 
 /** [TcpConnection.Companion.allocate] on this network, over [config] as a connect through it would run it (its clocks, its facts). */
 internal fun FakeNetwork.client(config: TransportConfig = TransportConfig.Default): TcpClientConnection =
-    allocateClient(TcpConfig.client(disclosedThrough(Reach.Through(this), config)))
+    allocateClient(TcpConfig.client(disclosedThrough(Reach.Through(this), config)), DialRoute.OfTheSystem)
 
 /**
  * [PlatformTcpListener.bindLoopback] of [listener] on this network, as the machine [FAKE_SERVER]; the bind has finished when

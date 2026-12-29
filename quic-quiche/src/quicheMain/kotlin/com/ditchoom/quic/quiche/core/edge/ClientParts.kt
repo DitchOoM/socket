@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.datagram.PeerKey
@@ -55,6 +56,7 @@ import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.trace.TraceCapture
+import com.ditchoom.transport.network.Spread
 import com.ditchoom.udp.EncodedSockAddr
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
@@ -117,6 +119,11 @@ internal class ClientParts(
     /** What the connection's silence watch says of its path, and which socket carries it: both wake its network feed. */
     val news = PathNewsCell()
 
+    val spread: Spread = w.spread
+
+    /** Whether the connection may go around a VPN. */
+    val around: AroundVpn = w.around
+
     /** Which socket carries the connection, as the loop publishes it; the connect's socket until the loop says otherwise. */
     val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, w.socket.local(), w.openedOn.networkOrNone(), w.pin))
 
@@ -158,7 +165,7 @@ internal class ClientParts(
                     ask,
                     w.access,
                     chainSource,
-                    SilenceRule(w.silence, probeCapOf(w.options), news),
+                    SilenceRule(w.silence, probeCapOf(w.options), news, w.spread),
                     earlyPlanOf(QuicheConnRef(w.api, w.handle), w.offer, w.options.resumption, nativeOf(w.memory.factory())),
                 ),
             address =

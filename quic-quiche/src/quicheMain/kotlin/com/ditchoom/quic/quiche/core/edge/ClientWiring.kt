@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.io.Clocks
@@ -29,6 +30,7 @@ import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.network.Spread
 import com.ditchoom.transport.network.StandbySource
 import kotlinx.coroutines.CoroutineScope
 
@@ -76,10 +78,14 @@ internal class ClientWiring(
     val capture: TraceCapture = TraceCapture.Off,
     /** Whether the connection judges its path's silence ([silenceOf]). */
     val silence: Silence,
+    /** How long the connection's pauses between its tries are: by its own name, so that clients that lost one server together drift apart. */
+    val spread: Spread = Spread.ofConnection(session.hex),
     /** What the connect knows of the network it opened its socket on. */
     val openedOn: OpenedOn = OpenedOn.Unknown,
     /** Where the connection's standby link comes from, while it is asked to keep one. */
     val standby: StandbySource = StandbySource.None,
+    /** Whether its sockets may go around a VPN. */
+    val around: AroundVpn,
     /** How the connect's socket is pinned: to a radio's network under a pinned policy, else to none. */
     val pin: SocketPin = SocketPin.Default,
     /** What the connection sees of its network, frozen as it ends. */

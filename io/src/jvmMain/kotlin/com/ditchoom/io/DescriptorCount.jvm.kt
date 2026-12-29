@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.io
 
 import com.sun.management.UnixOperatingSystemMXBean
@@ -17,7 +19,7 @@ internal actual fun managementDescriptorCount(): ManagementCount =
 /** The class is looked at by its literal, which loads it without running it; a runtime image without `java.management` lacks it. */
 internal actual fun managementIsLinked(): Boolean =
     try {
-        ManagementFactory::class.java
+        val _ = ManagementFactory::class.java
         true
     } catch (_: LinkageError) {
         false

@@ -40,7 +40,7 @@ internal class LateTraceSink(
     }
 
     override fun refuse() {
-        binding.compareAndSet(Binding.Pending, Binding.Refused)
+        binding.compareAndSet(Binding.Pending, Binding.Refused).let { }
         drain()
     }
 

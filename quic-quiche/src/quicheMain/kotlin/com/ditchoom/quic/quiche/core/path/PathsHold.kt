@@ -161,6 +161,9 @@ internal fun MoveWanted.elsewhere(home: MoveWanted): Elsewhere {
     return if (there) Elsewhere.No else Elsewhere.Yes
 }
 
+/** Whether a move waits for what only the peer can send, and is final without it. */
+internal enum class Waits { No, ForThePeer }
+
 /** Whether a want that cannot be asked now is kept until it can. */
 private enum class Unasked { Kept, LetPass }
 
@@ -399,6 +402,13 @@ internal class MoveHold(
             Want.Moving, Want.Waiting, Want.Unconfirmed, Want.Skipped -> PathStep.Steady
         }
     }
+
+    /** Nobody listened for a while: a move that waits for an id of the peer's waits its whole time again, and the peer is to be asked. */
+    fun unattended(): Waits =
+        when (val h = held) {
+            is HeldMove.Waiting -> Waits.ForThePeer.also { held = HeldMove.Waiting(h.wanted, ears.darkAt()) }
+            is HeldMove.None, is HeldMove.Unconfirmed, is HeldMove.Kept -> Waits.No
+        }
 
     /** Offers the time a waiting move turns final; nothing when none waits, nor for a confirmation, which a datagram brings. */
     fun offerWake(sink: WakeSink) =

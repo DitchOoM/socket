@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -121,6 +122,27 @@ class PoolTest {
             assertTrue(link.writtenHex().endsWith("|Finished|"), "the connection said its goodbye: ${link.writtenHex()}")
             link.finish()
             assertSame(ShutdownReport.Clean, closing.await())
+        }
+
+    @Test
+    fun aClientCutBetweenACallsPermitAndItsConnectionDialsNothing() =
+        runTest {
+            // Forced interleaving: the whole end runs after the call found the client open, before its connection has a slot.
+            lateinit var o: Origin
+            var armed = true
+            o =
+                Origin(pause = { at ->
+                    if (at == Pool.AFTER_PERMIT && armed) {
+                        armed = false
+                        o.pool.cutAll()
+                    }
+                })
+            val call = async { o.get("/a") }
+            runCurrent()
+            assertEquals(0, o.net.dials, "a client that was cut dials nothing")
+            assertIs<End.WeClosed>(call.await().failure())
+            o.pool.awaitPumps()
+            assertFalse(o.pool.hasConnections(), "the connection is over")
         }
 
     @Test

@@ -1,11 +1,13 @@
 package com.ditchoom.transport.network
 
+import com.ditchoom.address.AroundVpn
+import com.ditchoom.address.InterfaceKind
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkUse
 import com.ditchoom.network.StandbyLink
-import com.ditchoom.transport.InterfaceKind
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.BesideDefault
+import com.ditchoom.transport.NetworkPin
 import platform.Network.nw_path_status_satisfiable
 import platform.Network.nw_path_status_satisfied
 import platform.Network.nw_path_status_unsatisfied
@@ -33,10 +35,10 @@ class AppleStandbyTests {
             val first = assertIs<StandbyNow.Attached>(StandbyNow.Unattached.then(radio, nw_path_status_satisfiable, 0u, LowDataMode.Off))
             assertEquals<NetworkId>(NetworkId.KindOnly(radio), first.network)
             val kind = if (radio == NetworkKind.Wifi) InterfaceKind.Wifi else InterfaceKind.Cellular
-            assertEquals<NetworkBinding>(NetworkBinding.Kind(kind), first.binding)
+            assertEquals<NetworkPin>(NetworkPin.Kind(kind), first.pin)
             val later = assertIs<StandbyNow.Attached>(first.then(radio, nw_path_status_satisfied, 5u, LowDataMode.Off))
             assertEquals(first.network, later.network)
-            assertEquals(first.binding, later.binding)
+            assertEquals(first.pin, later.pin)
         }
     }
 
@@ -60,7 +62,7 @@ class AppleStandbyTests {
     /** A claim is a path monitor of the system's: made, asked and let go without a wait. */
     @Test
     fun aClaimIsMadeAndLetGo() {
-        val hold = AppleStandby.claim(DefaultRoute.Link, NetworkKind.Cellular)
+        val hold = AppleStandby.claim(assertIs<BesideDefault.May>(AroundVpn.Never.beside(DefaultRoute.Link)), NetworkKind.Cellular)
         assertSame(StandbyNow.Unattached, hold.now())
         hold.release()
     }

@@ -498,7 +498,6 @@ QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.MacosArm64)	NotAsIs	Nev
 QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.MacosX64)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.WindowsX64)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NoQuic)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-QuicRejected(refusal=QuicRefusal.Platform.RadioNotPinnable(radio=NetworkKind.Cellular))	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.StandbyLinkNotHeld)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicStreamRefused(why=StreamOpen.NotOpened.ConnectionEnded(end=reset))	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 QuicStreamRefused(why=StreamOpen.NotOpened.DeadlinePassed)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning

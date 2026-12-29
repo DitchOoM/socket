@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.http.client
 
 import com.ditchoom.http.ExperimentalHttpApi

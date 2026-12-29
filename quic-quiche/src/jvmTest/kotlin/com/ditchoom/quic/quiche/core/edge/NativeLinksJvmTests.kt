@@ -16,6 +16,7 @@ import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import com.ditchoom.udp.QnetDatagramEngine
@@ -47,7 +48,7 @@ class NativeLinksJvmTests {
         assertIs<QnetDatagramEngine>(links.engine)
         val server = peer()
         try {
-            val spec = specOf(loopback, SocketPeer.Connected(pathOf(server)), buffers, links.clients)
+            val spec = specOf(loopback, SocketPeer.Connected(pathOf(server)), buffers, links.clients, NetworkBinding.DefaultRoute)
             val opened = assertIs<Opened.Link>(links.engine.open(spec))
             try {
                 val waits = assertIs<LinkWaits.Readiness>(opened.link.waits)
@@ -68,7 +69,8 @@ class NativeLinksJvmTests {
         val server = peer()
         try {
             val peerPath = SocketPeer.Connected(pathOf(server))
-            val opened = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
+            val opened =
+                assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients, NetworkBinding.DefaultRoute)))
             val io =
                 LinkedSocket(
                     opened,
@@ -77,6 +79,8 @@ class NativeLinksJvmTests {
                     buffers,
                     UdpBatching.Newest,
                     links.clients,
+                    NetworkBinding.DefaultRoute,
+                    SocketRoutes.OfTheSystem,
                 ).io(LinkLedger()) {}
             val firstPort = opened.local.port
             val beside = assertIs<Beside.Opened>(io.open(SocketTicket(1), loopback, SocketPin.Default))
@@ -111,9 +115,11 @@ class NativeLinksJvmTests {
         val server = peer()
         try {
             val peerPath = SocketPeer.Connected(pathOf(server))
-            val first = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
+            val first =
+                assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients, NetworkBinding.DefaultRoute)))
             val firstFd = assertIs<LinkWaits.Readiness>(first.link.waits).fd
-            val ours = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
+            val ours =
+                assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients, NetworkBinding.DefaultRoute)))
             try {
                 val oursFd = assertIs<LinkWaits.Readiness>(ours.link.waits).fd
                 first.link.close()

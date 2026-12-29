@@ -1,8 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.network.NetworkKind
-import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.QuicAccessDenial
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
@@ -11,6 +9,7 @@ import com.ditchoom.quic.quiche.SocketNotOpened
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.TransportFailure
 import kotlin.time.Duration
 
 /** Every failure a caller of the edge can receive. */
@@ -99,10 +98,9 @@ internal sealed interface Raised : OpFailure {
         val refusal: SocketNotOpened,
     ) : NotOpened
 
-    /** The radio a pinned client asked for had no network to open its socket on, for [reason]. */
-    class RadioUnavailable(
-        val radio: NetworkKind.Radio,
-        val reason: PinnedRadioUnavailable,
+    /** No network the client may use has a socket for it, as [failure] says. */
+    class NoAllowedNetwork(
+        val failure: TransportFailure.Connect.NoAllowedNetwork,
     ) : NotOpened
 
     /** The system refused the client's socket the network access it needs, before its connection was built. */

@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.http.ClientConnection
@@ -42,7 +44,7 @@ public class Http3Connector(
                         val lane = Http3Lane(connection, scope, Scheme.Https, options.flowControl.initialMaxStreamDataBidiLocal).watching()
                         // The calls' own scope ends with the connection, once every call heard its last event.
                         scope.launch {
-                            lane.awaitEnd()
+                            val _ = lane.awaitEnd() // only the end matters here: how it ended is told to the calls and the observer
                             scope.cancel()
                         }
                         Outcome.ok<ClientConnection>(lane)

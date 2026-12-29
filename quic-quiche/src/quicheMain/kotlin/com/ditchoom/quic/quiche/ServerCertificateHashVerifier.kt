@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(kotlin.time.ExperimentalTime::class)
 
 package com.ditchoom.quic.quiche
@@ -112,7 +113,7 @@ internal suspend fun verifyServerCertificateHashes(
         }
     } catch (t: Throwable) {
         // Verification failed (or the read errored) — never return an unverified connection.
-        runCatching { closeConnection() }
+        val _ = runCatching { closeConnection() } // the refusal that follows is the answer
         throw t
     }
 }

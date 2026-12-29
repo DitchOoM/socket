@@ -1,6 +1,10 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.io.HeldOver
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.chunk.NotNow
@@ -21,7 +25,7 @@ import kotlin.time.Duration
 /**
  * A seat's read side. A read takes bytes read ahead, else reads the channel inline (no loop, no hand-off) and only
  * when nothing is there waits for the loop, which reads into a pooled buffer, parks it as read ahead and wakes the
- * reader to take it. One reader at a time (the socket's read mutex); the loop's side runs only on the loop.
+ * reader to take it. One reader at a time ([WhoReads]); the loop's side runs only on the loop.
  *
  * A chunk that did not fill its buffer emptied the channel, so the read after it finds nothing and would be a system call for that
  * answer: while the loop still watches the channel and has not seen it readable again, a read waits without looking. Nothing is lost
@@ -195,7 +199,7 @@ internal class SeatReader(
         try {
             suspendCancellableCoroutine<Unit> { cont -> park(cont) }
         } catch (cancelled: CancellationException) {
-            // Only this caller waits (the read mutex), so a cancelled waiter still waiting is this one.
+            // Only this caller waits ([WhoReads]), so a cancelled waiter still waiting is this one.
             val now = state.load()
             if (now is ReadState.Waiting && now.reader.isCancelled) state.compareAndSet(now, ReadState.Abandoned).let { }
             throw cancelled
@@ -322,7 +326,10 @@ internal class SeatReader(
         }
     }
 
-    /** Any thread: the stream ended or failed. A waiting reader is woken to learn it; bytes read ahead go back to their source. */
+    /**
+     * Any thread: the stream ended or failed. A waiting reader is woken to learn it; bytes read ahead go back to their source. A receiver
+     * that has not had yet what came before it is told of the sender's end behind that ([startPush]), and at once that the stream broke.
+     */
     private fun end(end: ReadState) {
         while (true) {
             val now = state.load()
@@ -339,7 +346,7 @@ internal class SeatReader(
             when (now) {
                 is ReadState.Waiting -> wake.wake(now.reader)
                 is ReadState.Ahead -> buffers.giveBack(slot.buffer)
-                ReadState.Pushing -> pushEnds?.ended(end)
+                ReadState.Pushing -> if (end is ReadState.Failed || pushed?.start == FrameFeed.Start.Over) pushEnds?.ended(end)
                 else -> Unit
             }
             return
@@ -391,9 +398,19 @@ internal class SeatReader(
 
     /**
      * Any thread, once: [feed] has the connection from now on (what the loop reads goes to it, on the loop's thread) and
-     * [ends] is told how the stream ended. Refused while a reader waits.
+     * [ends] is told how the stream ended. What the connection's reads [held] is its first, before anything read here. Refused while a
+     * reader waits; then [held] stays its owner's.
      */
     fun push(
+        feed: FrameFeed<*>,
+        held: HeldOver,
+        ends: PushEnds,
+    ): PushInstall {
+        feed.beginsWith(held)
+        return pushed(feed, ends).also { if (it !== PushInstall.Installed) feed.beginsWith(HeldOver.Nothing) }
+    }
+
+    private fun pushed(
         feed: FrameFeed<*>,
         ends: PushEnds,
     ): PushInstall {
@@ -417,12 +434,24 @@ internal class SeatReader(
         }
     }
 
-    /** Loop thread, once after [push]: what was read ahead goes to the receiver. Answers whether to read on. */
+    /**
+     * Loop thread, once after [push]: the receiver begins with what the connection's reads held, and then with what was read ahead, which it
+     * takes also when a handler of the first waits. The sender's end that another thread learnt meanwhile is told after them ([end]).
+     * Answers whether to read on.
+     */
     fun startPush(): Boolean {
-        val bytes = pending ?: return true
-        pending = null
-        val feed = pushed ?: return true.also { buffers.giveBack(bytes) }
-        return handOver(feed, bytes)
+        val feed = pushed ?: return true
+        if (feed.start == FrameFeed.Start.Over) return true
+        var readOn = feed.begin() == ChunkUse.Read
+        val ahead = pending
+        if (ahead != null) {
+            pending = null
+            if (!handOver(feed, ahead)) readOn = false
+        }
+        feed.startIsOver()
+        // After it said so: [end] looks the other way round, so one of the two tells it, or both, which the feed takes as one.
+        if (state.load() === ReadState.Finished) pushEnds?.ended(ReadState.Finished)
+        return readOn
     }
 
     /** Loop thread: [buffer] to the receiver; it goes back to the pool unless the receiver keeps it. Answers whether to read on. */

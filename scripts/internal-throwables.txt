@@ -61,6 +61,7 @@ tcp/NwStateTrace.kt:NwStateTimeline carried NWTcpConnection.kt the states of the
 tcp/ReadState.kt:ConcurrentRead defect a second reader on one connection
 tcp/SocketDescriptor.kt:ConcurrentWait defect a second waiter on one side of a descriptor
 tcp/ReadState.kt:ReadOutOfTurn defect the loop reads while no reader waits
+tcp/WhoReads.kt:NobodysReadGivenBack defect the reads given back by one that did not have them
 tcp/ReadState.kt:UnreadOutOfTurn defect the loop gives back what no reader left
 tcp/LoopBuffers.kt:LoopBufferMisuse defect a loop's buffer given back twice or on another thread
 io-loop/ReadinessSeat.kt:ConcurrentWait defect a second waiter on one side of a socket

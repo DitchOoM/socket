@@ -9,6 +9,7 @@ import com.ditchoom.tcp.SocketNetwork
 import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -28,8 +29,11 @@ class CancelledDialTest {
         var opened = 0
         var closed = 0
 
-        override fun allocateClient(config: TcpConfig): TcpClientConnection {
-            val socket = inner.allocateClient(config)
+        override fun allocateClient(
+            config: TcpConfig,
+            route: DialRoute,
+        ): TcpClientConnection {
+            val socket = inner.allocateClient(config, route)
             return object : TcpClientConnection by socket {
                 override suspend fun open(to: Dial) {
                     opened++

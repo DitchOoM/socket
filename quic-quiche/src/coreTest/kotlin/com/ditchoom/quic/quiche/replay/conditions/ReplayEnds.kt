@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
@@ -41,13 +42,14 @@ import com.ditchoom.quic.quiche.core.edge.ClientWiring
 import com.ditchoom.quic.quiche.core.edge.CoreConnection
 import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.DatagramSize
+import com.ditchoom.quic.quiche.core.edge.EVERY_ROUTE
 import com.ditchoom.quic.quiche.core.edge.EdgeMemory
 import com.ditchoom.quic.quiche.core.edge.FirstPin
 import com.ditchoom.quic.quiche.core.edge.LoopDriver
 import com.ditchoom.quic.quiche.core.edge.NetworkSight
 import com.ditchoom.quic.quiche.core.edge.OpenedOn
 import com.ditchoom.quic.quiche.core.edge.PathCeiling
-import com.ditchoom.quic.quiche.core.edge.RadioSource
+import com.ditchoom.quic.quiche.core.edge.QUIC_AROUND_VPN
 import com.ditchoom.quic.quiche.core.edge.ServerPort
 import com.ditchoom.quic.quiche.core.edge.ServerSetup
 import com.ditchoom.quic.quiche.core.edge.SocketBound
@@ -85,6 +87,7 @@ import com.ditchoom.quic.quiche.core.sched.HandlerPool
 import com.ditchoom.quic.quiche.core.sched.HandlerThreads
 import com.ditchoom.quic.quiche.core.sched.PoolSlot
 import com.ditchoom.quic.quiche.core.sched.SendRule
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.peerKeyOf
@@ -110,6 +113,7 @@ import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.SystemEntropy
+import com.ditchoom.transport.network.Spread
 import com.ditchoom.transport.network.StandbySource
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
@@ -193,7 +197,7 @@ internal suspend fun replayServer(
     /** The ceiling of the server's interface; one it knows makes the server probe for it, as a served address does. */
     ceiling: PathCeiling = PathCeiling.Unknown,
 ): CoreServer {
-    verdictOn(options, radios = RadioSource.None).orRefuse()
+    verdictOn(options).orRefuse()
     // Like the replay's client, no discovery: its probe on a moved path delays the first echo past the walks' bounds.
     // A server given its interface's ceiling probes, as every served address does.
     val size = if (ceiling is PathCeiling.Known) DatagramSize.Probed else DatagramSize.Configured
@@ -247,6 +251,9 @@ internal suspend fun replayClient(
     ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
     /** The address the client has on the replay's link, from the one the host's stack gave its socket. */
     onLink: (PeerKey) -> PeerKey = { it },
+    /** How long the client's pauses are: as meant, so that a recording's times can be counted, or as a connection's name says. */
+    spread: Spread = AS_MEANT,
+    around: AroundVpn = QUIC_AROUND_VPN,
 ): ReplayClient {
     val memory = EdgeMemory(factory)
     val datagram =
@@ -276,6 +283,7 @@ internal suspend fun replayClient(
             SocketBuffers.Default,
             UdpBatching.PublicCallsOnly,
             FirstPin.Default,
+            EVERY_ROUTE,
         )
     val local = onLink(opened.local())
     val socket = StackSocket.Linked(opened.socket, SocketBound(local, opened.bound.granted))
@@ -370,6 +378,8 @@ internal suspend fun replayClient(
             capture = replayCapture(options, memory),
             // The scripted monitor's network changes, and the replay migrates: the path's silence is judged.
             silence = Silence.On,
+            spread = spread,
+            around = around,
             openedOn = openedOn,
             standby = standby,
             sight = sight(clock),

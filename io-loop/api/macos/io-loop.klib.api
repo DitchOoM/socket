@@ -85,17 +85,6 @@ final enum class com.ditchoom.io.loop/SelectedKeys : kotlin/Enum<com.ditchoom.io
     final fun values(): kotlin/Array<com.ditchoom.io.loop/SelectedKeys> // com.ditchoom.io.loop/SelectedKeys.values|values#static(){}[0]
 }
 
-final enum class com.ditchoom.io.loop/SkippedSleep : kotlin/Enum<com.ditchoom.io.loop/SkippedSleep> { // com.ditchoom.io.loop/SkippedSleep|null[0]
-    enum entry Look // com.ditchoom.io.loop/SkippedSleep.Look|null[0]
-    enum entry Pass // com.ditchoom.io.loop/SkippedSleep.Pass|null[0]
-
-    final val entries // com.ditchoom.io.loop/SkippedSleep.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.loop/SkippedSleep> // com.ditchoom.io.loop/SkippedSleep.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): com.ditchoom.io.loop/SkippedSleep // com.ditchoom.io.loop/SkippedSleep.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<com.ditchoom.io.loop/SkippedSleep> // com.ditchoom.io.loop/SkippedSleep.values|values#static(){}[0]
-}
-
 final enum class com.ditchoom.io.loop/SleepPlan : kotlin/Enum<com.ditchoom.io.loop/SleepPlan> { // com.ditchoom.io.loop/SleepPlan|null[0]
     enum entry Await // com.ditchoom.io.loop/SleepPlan.Await|null[0]
     enum entry Skip // com.ditchoom.io.loop/SleepPlan.Skip|null[0]
@@ -161,7 +150,6 @@ abstract interface com.ditchoom.io.loop/LoopPass { // com.ditchoom.io.loop/LoopP
     abstract fun failed(kotlin/Throwable) // com.ditchoom.io.loop/LoopPass.failed|failed(kotlin.Throwable){}[0]
     abstract fun pass(com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/NextDue // com.ditchoom.io.loop/LoopPass.pass|pass(com.ditchoom.io.loop.Nanos){}[0]
     abstract fun passed(com.ditchoom.io.loop/Nanos, com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/AfterPass // com.ditchoom.io.loop/LoopPass.passed|passed(com.ditchoom.io.loop.Nanos;com.ditchoom.io.loop.Nanos){}[0]
-    abstract fun skipped(): com.ditchoom.io.loop/SkippedSleep // com.ditchoom.io.loop/LoopPass.skipped|skipped(){}[0]
     open fun sleeping() // com.ditchoom.io.loop/LoopPass.sleeping|sleeping(){}[0]
     open fun slept(com.ditchoom.io.loop/Slept, com.ditchoom.io.loop/Nanos, com.ditchoom.io.loop/Nanos) // com.ditchoom.io.loop/LoopPass.slept|slept(com.ditchoom.io.loop.Slept;com.ditchoom.io.loop.Nanos;com.ditchoom.io.loop.Nanos){}[0]
     open fun started(com.ditchoom.io.loop/Nanos) // com.ditchoom.io.loop/LoopPass.started|started(com.ditchoom.io.loop.Nanos){}[0]
@@ -263,12 +251,6 @@ sealed interface com.ditchoom.io.loop/Slept { // com.ditchoom.io.loop/Slept|null
         final object Companion { // com.ditchoom.io.loop/Slept.Waited.Companion|null[0]
             final fun of(com.ditchoom.io.loop/WakeCause): com.ditchoom.io.loop/Slept.Waited // com.ditchoom.io.loop/Slept.Waited.Companion.of|of(com.ditchoom.io.loop.WakeCause){}[0]
         }
-    }
-
-    final object Skipped : com.ditchoom.io.loop/Slept { // com.ditchoom.io.loop/Slept.Skipped|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/Slept.Skipped.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/Slept.Skipped.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.io.loop/Slept.Skipped.toString|toString(){}[0]
     }
 }
 

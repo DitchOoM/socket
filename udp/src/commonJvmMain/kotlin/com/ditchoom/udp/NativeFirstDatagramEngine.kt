@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(
     InternalIoApi::class,
     InternalSocketApi::class,
@@ -118,7 +119,7 @@ internal class NativeFirstDatagramEngine(
                     opened
                 } else {
                     // Another thread settled on the other engine meanwhile: nobody would wait for this link.
-                    opened.link.close()
+                    val _ = opened.link.close()
                     openOn(kept, spec)
                 }
             }

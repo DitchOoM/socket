@@ -46,6 +46,7 @@ import com.ditchoom.quic.quiche.core.path.SocketAsk
 import com.ditchoom.quic.quiche.core.path.WantCause
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.SendPort
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.testing.CoreTestRules
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.testing.RecordingSink
@@ -231,6 +232,8 @@ internal class NetworkOrdersRig(
 
         /** The feed's asks as a client's parts hand them on. */
         private inner class Target : FeedTarget {
+            override val spread = AS_MEANT
+            override val around = QUIC_AROUND_VPN
             override val news get() = this@Run.news
             override val carried get() = cell
 

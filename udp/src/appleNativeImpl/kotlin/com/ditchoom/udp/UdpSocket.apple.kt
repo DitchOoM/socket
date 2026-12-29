@@ -1,4 +1,5 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.udp
 

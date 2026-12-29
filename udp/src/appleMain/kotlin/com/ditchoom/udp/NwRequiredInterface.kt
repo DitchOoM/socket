@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
@@ -26,6 +27,9 @@ enum class NwRequiredInterface(
  * route is. With no such interface up, or none that reaches [to], NW reports the path
  * unsatisfied and the connect fails at once with [UdpConnectError.Unreachable]. [localHost] and
  * [localPort] are advisory, as for every Apple connect.
+ *
+ * Such a connection goes around a VPN if the device has one, and nothing here knows whether it has: so the caller says [AroundVpn.Allowed], or takes
+ * the [UdpSocket.connect] without an interface. A QUIC connection is told ([com.ditchoom.transport.TransportConfig.withNetworks]).
  */
 @ExperimentalDatagramApi
 expect suspend fun UdpSocket.connect(
@@ -34,4 +38,5 @@ expect suspend fun UdpSocket.connect(
     receiveBufferSize: ByteCount,
     bufferFactory: BufferFactory,
     requiredInterface: NwRequiredInterface,
+    around: AroundVpn.Allowed,
 ): OnePeerDatagramChannel

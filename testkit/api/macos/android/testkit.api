@@ -1197,6 +1197,15 @@ public final class com/ditchoom/testkit/migration/WalkVerdictKt {
 	public static final fun forRun (Lcom/ditchoom/testkit/migration/PoolRecoveryVerdict;ILcom/ditchoom/io/testkit/echo/RunLiveness;)Lcom/ditchoom/testkit/migration/RunVerdict;
 }
 
+public final class com/ditchoom/testkit/net/Carriage : java/lang/Enum {
+	public static final field Both Lcom/ditchoom/testkit/net/Carriage;
+	public static final field Nothing Lcom/ditchoom/testkit/net/Carriage;
+	public static final field OnlyInward Lcom/ditchoom/testkit/net/Carriage;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/testkit/net/Carriage;
+	public static fun values ()[Lcom/ditchoom/testkit/net/Carriage;
+}
+
 public final class com/ditchoom/testkit/net/FakeDatagram {
 	public final fun getFromHost ()Ljava/lang/String;
 	public final fun getFromPort ()I
@@ -1217,7 +1226,7 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/Socke
 	public fun <init> (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/io/testkit/edge/HostSystem;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/io/testkit/edge/HostSystem;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun addressOf (Ljava/lang/String;)Ljava/lang/String;
-	public fun allocateClient (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/TcpClientConnection;
+	public fun allocateClient (Lcom/ditchoom/tcp/TcpConfig;Lcom/ditchoom/transport/DialRoute;)Lcom/ditchoom/tcp/TcpClientConnection;
 	public fun allocateServer (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/PlatformTcpListener;
 	public final fun announce (Lcom/ditchoom/network/NetworkState;)V
 	public final fun changeNetwork ()V
@@ -1225,6 +1234,7 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/Socke
 	public final fun config (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TransportConfig;
 	public static synthetic fun config$default (Lcom/ditchoom/testkit/net/FakeNetwork;Lcom/ditchoom/transport/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun dials (Ljava/lang/String;)I
+	public final fun dialsOver (Lcom/ditchoom/transport/NetworkHere;)I
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
 	public final fun getClosedTwice ()I
 	public final fun getDatagramsLost ()I
@@ -1234,6 +1244,9 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/Socke
 	public final fun getSystem ()Lcom/ditchoom/io/testkit/edge/HostSystem;
 	public final fun heal ()V
 	public final fun host (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public final fun leaves (Lcom/ditchoom/transport/NetworkHere;)V
+	public final fun networks (Lcom/ditchoom/transport/NetworkHere;[Lcom/ditchoom/transport/NetworkHere;)V
+	public fun networksHere ()Lcom/ditchoom/transport/NetworksHere;
 	public final fun noAnswer (Ljava/lang/String;)V
 	public final fun offline ()V
 	public final fun online ()V
@@ -1308,6 +1321,84 @@ public final class com/ditchoom/testkit/net/NetworkEdge$ClientsPastTheAcceptQueu
 	public fun getLargestQueue ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/net/PhoneNetwork : java/lang/Enum {
+	public static final field Mobile Lcom/ditchoom/testkit/net/PhoneNetwork;
+	public static final field Wifi Lcom/ditchoom/testkit/net/PhoneNetwork;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/testkit/net/PhoneNetwork;
+	public static fun values ()[Lcom/ditchoom/testkit/net/PhoneNetwork;
+}
+
+public final class com/ditchoom/testkit/net/RouteBounds {
+	public synthetic fun <init> (JJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAnswersAgain-UwyO8pc ()J
+	public final fun getLeaves-UwyO8pc ()J
+	public final fun getLeavesOneWay-UwyO8pc ()J
+	public final fun getReturns-UwyO8pc ()J
+	public final fun getTriesInFiftyFlaps ()I
+}
+
+public abstract class com/ditchoom/testkit/net/RouteScenario : java/lang/Enum {
+	public static final field BothGoneForFiveSeconds Lcom/ditchoom/testkit/net/RouteScenario;
+	public static final field BothGoneForTwentyFiveSeconds Lcom/ditchoom/testkit/net/RouteScenario;
+	public static final field MobileWentBadAndWifiIsBack Lcom/ditchoom/testkit/net/RouteScenario;
+	public static final field ThePeerMovesInTheSameMoment Lcom/ditchoom/testkit/net/RouteScenario;
+	public static final field TheProcessStopsForTenSeconds Lcom/ditchoom/testkit/net/RouteScenario;
+	public static final field WifiCarriesOnlyInward Lcom/ditchoom/testkit/net/RouteScenario;
+	public static final field WifiFlapsFiftyTimes Lcom/ditchoom/testkit/net/RouteScenario;
+	public static final field WifiGoneAndTheSystemSaysSo Lcom/ditchoom/testkit/net/RouteScenario;
+	public static final field WifiSilentWhileTheSystemCallsItGood Lcom/ditchoom/testkit/net/RouteScenario;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun run (Lcom/ditchoom/testkit/net/TwoNetworks;Lcom/ditchoom/testkit/net/RouteBounds;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/testkit/net/RouteScenario;
+	public static fun values ()[Lcom/ditchoom/testkit/net/RouteScenario;
+}
+
+public abstract interface class com/ditchoom/testkit/net/ScenarioEnd {
+}
+
+public final class com/ditchoom/testkit/net/ScenarioEnd$Open : com/ditchoom/testkit/net/ScenarioEnd {
+	public static final field INSTANCE Lcom/ditchoom/testkit/net/ScenarioEnd$Open;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/net/ScenarioEnd$Over : com/ditchoom/testkit/net/ScenarioEnd {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getWhy ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/testkit/net/SystemSays {
+}
+
+public final class com/ditchoom/testkit/net/SystemSays$NoNetwork : com/ditchoom/testkit/net/SystemSays {
+	public static final field INSTANCE Lcom/ditchoom/testkit/net/SystemSays$NoNetwork;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/net/SystemSays$Uses : com/ditchoom/testkit/net/SystemSays {
+	public fun <init> (Lcom/ditchoom/testkit/net/PhoneNetwork;)V
+	public final fun getNetwork ()Lcom/ditchoom/testkit/net/PhoneNetwork;
+}
+
+public abstract interface class com/ditchoom/testkit/net/TwoNetworks {
+	public abstract fun becomes (Lcom/ditchoom/testkit/net/PhoneNetwork;Lcom/ditchoom/testkit/net/Carriage;)V
+	public abstract fun getAnswers ()I
+	public abstract fun getCarries ()Lcom/ditchoom/testkit/net/PhoneNetwork;
+	public abstract fun getEnd ()Lcom/ditchoom/testkit/net/ScenarioEnd;
+	public abstract fun getMobileAsked ()I
+	public abstract fun getMobileGivenBack ()I
+	public abstract fun getTries ()I
+	public abstract fun peerMoves ()V
+	public abstract fun peerSendsOnItsOwn ()V
+	public abstract fun processStops-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun runFor-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun says (Lcom/ditchoom/testkit/net/SystemSays;)V
 }
 
 public final class com/ditchoom/testkit/net/ViolatingPeerKt {

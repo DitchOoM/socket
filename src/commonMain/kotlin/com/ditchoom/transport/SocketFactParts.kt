@@ -130,6 +130,7 @@ fun FactWriter.put(
                 if (failure.platform is PlatformDetail.Text) put("raw", Foreign(failure.platform.text))
             }
         is TransportFailure.Connect.NotAllowed -> group(name, Shown("NotAllowed")) { put("why", failure.why) }
+        is TransportFailure.Connect.NoAllowedNetwork -> group(name, Shown("NoAllowedNetwork")) { put("why", Shown(failure.why.name)) }
         else -> put(name, Shown(failure.leafName()))
     }
 }
@@ -163,6 +164,10 @@ internal fun TransportFailure.describeTo(out: FactWriter) {
         is TransportFailure.Connect.NotAllowed -> {
             out.put("dialed", Shown(dialed.toString()))
             out.put("why", why)
+        }
+        is TransportFailure.Connect.NoAllowedNetwork -> {
+            out.put("dialed", Shown(dialed.toString()))
+            out.put("why", Shown(why.name))
         }
         is TransportFailure.Connect -> out.put("dialed", Shown(dialed.toString()))
         is TransportFailure.UnknownHost -> out.put("host", Shown(name.ascii))

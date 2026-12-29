@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalWasmJsInterop::class)
 
 package com.ditchoom.webtransport
@@ -43,16 +44,17 @@ private class WebTransportJsRejection(
  */
 private suspend fun <T : JsAny?> Promise<T>.awaitOrThrowRejection(): T =
     suspendCancellableCoroutine { cont ->
-        then(
-            { value ->
-                cont.resumeWith(Result.success(value))
-                null
-            },
-            { reason ->
-                cont.resumeWith(Result.failure(WebTransportJsRejection(reason)))
-                null
-            },
-        )
+        val _ =
+            then(
+                { value ->
+                    cont.resumeWith(Result.success(value))
+                    null
+                },
+                { reason ->
+                    cont.resumeWith(Result.failure(WebTransportJsRejection(reason)))
+                    null
+                },
+            )
     }
 
 /**
@@ -100,7 +102,7 @@ internal class WasmWriter(
     }
 
     override fun abort(code: UInt) {
-        writer.abort(webTransportResetReason(code.toDouble())).catch { null }
+        val _ = writer.abort(webTransportResetReason(code.toDouble())).catch { null }
     }
 }
 
@@ -116,7 +118,7 @@ internal class WasmReader(
     }
 
     override fun cancel(code: UInt) {
-        reader.cancel(webTransportResetReason(code.toDouble())).catch { null }
+        val _ = reader.cancel(webTransportResetReason(code.toDouble())).catch { null }
     }
 }
 

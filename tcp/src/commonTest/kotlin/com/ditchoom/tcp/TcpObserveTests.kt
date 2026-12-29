@@ -45,6 +45,7 @@ import com.ditchoom.transport.Ended
 import com.ditchoom.transport.Goodbye
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.LookedUpOffChoice
 import com.ditchoom.transport.LoopLate
 import com.ditchoom.transport.PhaseEnded
 import com.ditchoom.transport.PhaseStarted
@@ -193,7 +194,7 @@ class TcpObserveTests {
                     when (val f = r.fact) {
                         is PhaseStarted, is PhaseEnded -> "phase"
                         is Connected -> "connected"
-                        is ConnectFailed -> "connect failed"
+                        is ConnectFailed, is LookedUpOffChoice -> "connect failed"
                         is Accepted, is AcceptFailed, is HandshakeRefused -> "server"
                         is Ended -> "ended"
                         is Goodbye -> "goodbye"

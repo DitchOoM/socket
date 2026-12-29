@@ -81,6 +81,12 @@ internal sealed interface PathEvent {
     /** The handshake completed. */
     data object Established : PathEvent
 
+    /**
+     * The connection was not served for a while when something of it was due: its process was stopped, or its loop held back. Nobody asked and
+     * nobody listened meanwhile, so that time says nothing of a path.
+     */
+    data object Unattended : PathEvent
+
     /** quiche's own timer ran. */
     data object TimerRan : PathEvent
 
@@ -273,6 +279,9 @@ internal interface PathFacts {
     fun activeRttNanos(): Long
 
     fun peerTerms(): PeerTerms
+
+    /** Monotonic: the bytes of our packets the peer acknowledged, on all paths together. */
+    fun ackedBytes(): Long
 }
 
 /** The connection a client's paths belong to: where it stands, what was handed over so far, and what it does for its paths. */

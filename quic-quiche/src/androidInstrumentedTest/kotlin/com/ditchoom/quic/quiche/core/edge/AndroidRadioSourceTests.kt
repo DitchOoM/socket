@@ -10,9 +10,9 @@ import com.ditchoom.network.RadioNetworkRequest
 import com.ditchoom.network.RadioNetworkState
 import com.ditchoom.network.RadioRequestRefusal
 import com.ditchoom.network.installAndroidApplicationContext
-import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.NetworkRefusal
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -42,7 +42,7 @@ class AndroidRadioSourceTests {
                     NetworkKind.Cellular,
                 )
             val answer = assertIs<RadioAnswer.Unavailable>(request.answer(50.milliseconds))
-            assertEquals(PinnedRadioUnavailable.NotAttached(50.milliseconds), answer.reason)
+            assertEquals(NetworkRefusal.NoneIsHere, answer.why)
             request.release()
             assertNotSame(Thread.currentThread(), withTimeout(WAIT) { closedOn.await() }, "unregistering never runs on the caller")
         }
@@ -58,12 +58,15 @@ class AndroidRadioSourceTests {
                 )
             for (refusal in refusals) {
                 val request = requestOf(MutableStateFlow(RadioNetworkState.Refused(refusal)), {}, NetworkKind.Wifi)
-                val reason = assertIs<RadioAnswer.Unavailable>(request.answer(WAIT)).reason
-                when (refusal) {
-                    is RadioRequestRefusal.MissingPermission, is RadioRequestRefusal.TooManyRequests ->
-                        assertIs<PinnedRadioUnavailable.NotPermitted>(reason, "$refusal")
-                    is RadioRequestRefusal.NoApplicationContext -> assertSame(PinnedRadioUnavailable.NoPlatformContext, reason)
-                }
+                val reason = assertIs<RadioAnswer.Unavailable>(request.answer(WAIT)).why
+                assertEquals(
+                    when (refusal) {
+                        is RadioRequestRefusal.MissingPermission, is RadioRequestRefusal.TooManyRequests -> NetworkRefusal.NotPermitted
+                        is RadioRequestRefusal.NoApplicationContext -> NetworkRefusal.CannotChoose
+                    },
+                    reason,
+                    "$refusal",
+                )
             }
         }
 
@@ -83,7 +86,7 @@ class AndroidRadioSourceTests {
             val attached = assertIs<RadioAnswer.Attached>(request.answer(WAIT), "an emulator's Wi-Fi attaches")
             val network = assertIs<RadioNetworkState.Attached>(platform.state.value).network
             assertEquals(NetworkId.Link(NetworkKind.Wifi, network.networkHandle), attached.pin.id)
-            assertEquals<NetworkBinding>(NetworkBinding.Handle(network.networkHandle), attached.pin.binding)
+            assertEquals<NetworkPin>(NetworkPin.Handle(network.networkHandle), attached.pin.pin)
             assertSame(RadioNow.Attached, attached.states.first())
             request.release()
             withTimeout(WAIT) { attached.states.first { it == RadioNow.Lost } }

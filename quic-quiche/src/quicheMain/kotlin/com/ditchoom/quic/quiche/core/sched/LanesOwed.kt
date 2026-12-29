@@ -40,12 +40,12 @@ internal class LanesOwed {
 
     /** Any thread, the caller handing its lane over, before it leaves its connection. */
     fun handedOver() {
-        owed.incrementAndFetch()
+        owed.incrementAndFetch().let { }
     }
 
     /** Loop thread: a handed-over lane's datagrams were all sent or dropped. */
     fun finished() {
-        owed.decrementAndFetch()
+        owed.decrementAndFetch().let { }
     }
 
     fun ahead(): LanesAhead = if (owed.load() == 0) LanesAhead.None else LanesAhead.Waiting

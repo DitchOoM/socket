@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.transport.network.Spread
 
 /**
  * The validation of a client's move, read from quiche's path events each serve: an ask the loop never answers given up
@@ -25,6 +26,7 @@ internal class MoveValidation(
     private val acts: PathActs,
     private val ears: PeerHearing,
     private val silence: PathSilence,
+    private val spread: Spread,
     /** While no socket carries, whether another attempt can take a failed one's place. */
     private val another: () -> Another,
 ) {
@@ -61,7 +63,7 @@ internal class MoveValidation(
         val pace = if (cadence.pace.askedByQuiche(questions)) cadence.pace.asked(now, questions) else cadence.pace
         return when (state.socket) {
             is CarryingSocket.Open -> Retry(later(now, pace.next), failed, pace, now)
-            is CarryingSocket.Gone -> Retry(standingRetryAt(now, failed), failed, pace, now)
+            is CarryingSocket.Gone -> Retry(spread.standingRetryAt(now, failed), failed, pace, now)
         }
     }
 
@@ -77,7 +79,7 @@ internal class MoveValidation(
     ): Retry =
         when (state.socket) {
             is CarryingSocket.Open -> carried()
-            is CarryingSocket.Gone -> Retry(standingRetryAt(now, failed), failed, pace, now)
+            is CarryingSocket.Gone -> Retry(spread.standingRetryAt(now, failed), failed, pace, now)
         }
 
     fun step(now: Nanos): PathStep =
@@ -92,6 +94,29 @@ internal class MoveValidation(
                 }
             is Move.Settled -> PathStep.Steady
         }
+
+    /**
+     * Nobody was here to ask, to open a socket or to hear an answer until [now]: no try has failed for it. What was under way has its whole
+     * time from here, and a path under test is asked at once, as its question is long due.
+     */
+    fun unattended(now: Nanos) {
+        when (val moving = state.move) {
+            is Move.Probing -> {
+                val cadence = cadenceToward(now, moving.toward, moving.cadence.pace).at(moving.cadence.pace)
+                state.stands(Move.Probing(moving.from, moving.to, moving.failed, cadence, moving.toward))
+            }
+            is Move.Landing ->
+                when (val promotion = moving.promotion) {
+                    is Promotion.Validating -> {
+                        val cadence = facts.cadence(now, promotion.cadence.pace).at(promotion.cadence.pace)
+                        state.stands(Move.Landing(moving.from, moving.to, moving.toward, Promotion.Validating(promotion.failed, cadence)))
+                    }
+                    is Promotion.Asked -> Unit
+                }
+            is Move.Asked -> state.stands(Move.Asked(moving.from, moving.ticket, moving.toward, facts.openAbandonAt(now)))
+            is Move.Stranded, is Move.Settled -> Unit
+        }
+    }
 
     /**
      * A move made before its path was validated (the old path was dark): once the path validates the loop is asked to

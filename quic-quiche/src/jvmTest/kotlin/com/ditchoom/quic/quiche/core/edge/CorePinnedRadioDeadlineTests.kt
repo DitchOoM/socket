@@ -3,10 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.address.Host
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.PinnedRadioUnavailable
-import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -14,7 +12,10 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -24,7 +25,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -52,14 +52,13 @@ class CorePinnedRadioDeadlineTests {
                             answer = { bound ->
                                 bounds += bound
                                 delay(bound)
-                                RadioAnswer.Unavailable(PinnedRadioUnavailable.NotAttached(bound))
+                                RadioAnswer.Unavailable(NetworkRefusal.NoneIsHere)
                             },
                             release = {},
                         )
                     }
-                val ended = assertFailsWith<PinnedRadioUnavailableException>("round $round") { withTimeout(HANG_GUARD) { connect(silent) } }
-                assertEquals(NetworkKind.Cellular, ended.radio, "round $round")
-                assertIs<PinnedRadioUnavailable.NotAttached>(ended.reason, "round $round")
+                val ended = assertFailsWith<TransportException>("round $round") { withTimeout(HANG_GUARD) { connect(silent) } }
+                assertEquals(NetworkRefusal.NoneIsHere, refusalOf(ended), "round $round")
                 assertEquals(listOf(Duration.INFINITE), bounds.toList(), "round $round: the radio's wait has no bound of its own")
             }
         }
@@ -71,7 +70,7 @@ class CorePinnedRadioDeadlineTests {
                 host = Host(RIG_LOOPBACK),
                 port = UNUSED_PORT,
                 identity = Host("localhost"),
-                options = coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Cellular)),
+                options = coreTestOptions,
                 factory = leakedMemory(),
                 api = platformQuicheApi(),
                 deadline = ConnectDeadline.after(TIMEOUT, realClock.clocks),
@@ -81,6 +80,9 @@ class CorePinnedRadioDeadlineTests {
                 flight = TEST_FLIGHT,
                 access = AccessGuard.Unguarded,
                 radios = radios,
+                networks = only(NetworkKind.Cellular),
+                reach = { PeerReach.OverANetwork },
+                network = { SimNetworkMonitor.on(NetworkId.Link(NetworkKind.Wifi, 1L)) },
             )
         }
 

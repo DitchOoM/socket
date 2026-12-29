@@ -568,6 +568,12 @@ internal class FfmQuicheApi private constructor(
         return out.get(JAVA_LONG, 16) + out.get(JAVA_LONG, 32) // lost + retrans, offsets as in connStats
     }
 
+    override fun connAckedBytes(conn: QuicheConn): Long {
+        val out = outParams.get().connStats
+        HotCalls.hConnStats.invokeExact(conn.handle, out.address())
+        return out.get(JAVA_LONG, 56) // acked_bytes, offset as in connStats
+    }
+
     /**
      * `quiche_conn_peer_transport_params` returns false until the handshake has processed the peer's
      * parameters — [PeerTransportParams.NotYetNegotiated], a timing state that resolves on its own.

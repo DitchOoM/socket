@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
+import com.ditchoom.quic.quiche.core.edge.SocketRoutes
 import com.ditchoom.quic.quiche.core.edge.io
 import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.core.loop.Endpoint
@@ -40,6 +41,7 @@ import com.ditchoom.quic.quiche.toInetSocketAddress
 import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import kotlinx.coroutines.Runnable
@@ -85,6 +87,7 @@ internal class LinkEcho(
                     SocketPeer.Unconnected,
                     SocketBuffers.Default,
                     ClientSockets.ConnectedToPeer,
+                    NetworkBinding.DefaultRoute,
                 ),
             ),
         )
@@ -93,8 +96,16 @@ internal class LinkEcho(
     val address: InetSocketAddress = opened.local.toInetSocketAddress() ?: throw AssertionError("no local address")
     val sink = RecordingSink()
     private val io =
-        LinkedSocket(opened, links, SocketPeer.Unconnected, SocketBuffers.Default, UdpBatching.Newest, links.clients)
-            .io(LinkLedger()) { }
+        LinkedSocket(
+            opened,
+            links,
+            SocketPeer.Unconnected,
+            SocketBuffers.Default,
+            UdpBatching.Newest,
+            links.clients,
+            NetworkBinding.DefaultRoute,
+            SocketRoutes.OfTheSystem,
+        ).io(LinkLedger()) { }
     val loop =
         Loop(
             id = 3,

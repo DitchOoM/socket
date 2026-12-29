@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.transport.network.Spread
 
 /**
  * Every decision about the paths of a client's connection: one [PathEvent] in ([on]), its [PathCommand]s out. It has no socket, no clock
@@ -29,6 +30,7 @@ internal class ClientMachine(
     hands: PathHands,
     val silence: PathSilence,
     val network: NetworkWatch,
+    spread: Spread,
 ) {
     private val state = PathState(Move.Settled(first))
     private val acts = PathActs(hands)
@@ -40,13 +42,13 @@ internal class ClientMachine(
     /** Where the socket is wanted, and whether it waits to move there. */
     private val hold = MoveHold(facts, ears, state, ::open)
     private val rebinds =
-        Rebinds(facts, silence, state, hold) {
+        Rebinds(facts, silence, state, hold, spread) {
             when (val now = state.move) {
                 is Move.Unfinished -> state.stands(Move.Settled(acts.abandon(now)))
                 is Move.Settled, is Move.Landing -> Unit
             }
         }
-    private val validation = MoveValidation(facts, state, acts, ears, silence) { rebinds.another() }
+    private val validation = MoveValidation(facts, state, acts, ears, silence, spread) { rebinds.another() }
     private val sockets = SocketAnswers(facts, state, acts, ears, silence, network, hold, rebinds, validation)
 
     private enum class Tested { Quiet, Fed }
@@ -89,6 +91,7 @@ internal class ClientMachine(
     ): PathOutcome =
         when (event) {
             is PathEvent.Served -> served(now, home)
+            is PathEvent.Unattended -> goesOn { unattended(now, home) }
             is PathEvent.TimerRan -> goesOn { silence.sample(now) }
             is PathEvent.Reported -> goesOn { reported(now, event.change, home) }
             is PathEvent.Wanted -> if (closing(home)) PathOutcome.GoesOn else wanted(now, event.wanted, home)
@@ -131,9 +134,11 @@ internal class ClientMachine(
 
     /**
      * Quiche read the datagram [arrived] was told of: a packet of the peer's on the path under test shows that it carries, and it is
-     * asked at the first pace again. Quiche's count is asked, as anybody can send a datagram there.
+     * asked at the first pace again. Quiche's count is asked, as anybody can send a datagram there. Whether the peer hears us too on the path
+     * that carries, quiche knows only from here.
      */
     fun read() {
+        silence.read(acks())
         if (tested == Tested.Quiet) return
         tested = Tested.Quiet
         state.stands(
@@ -160,6 +165,8 @@ internal class ClientMachine(
         silence.offerWake(sink, readers)
         rebinds.offerWake(sink)
     }
+
+    private fun acks(): Acks = if (apart()) Acks.OfAnyPath else Acks.OfThePath
 
     private inline fun goesOn(does: () -> Unit): PathOutcome {
         does()
@@ -234,6 +241,17 @@ internal class ClientMachine(
                 }
         }
 
+    /** What was asked before [now] is asked again before the path, or the peer that was to send an id, is judged by it. */
+    private fun unattended(
+        now: Nanos,
+        home: PathHome,
+    ) {
+        silence.unattended()
+        ears.unattended(now)
+        validation.unattended(now)
+        if (hold.unattended() == Waits.ForThePeer) home.probes(now)
+    }
+
     /** What was handed over opens an owed answer, a verdict that fell due is declared, and a quiet path that a read waits on is asked. */
     private fun watchSilence(
         now: Nanos,
@@ -241,6 +259,7 @@ internal class ClientMachine(
     ) {
         silence.handed(now, home.dataHanded, home.pings)
         silence.verdict(now)
+        silence.unreached(now, acks())
         when (silence.probe(now, home.readsWaiting, home.handedUp)) {
             ProbeStep.Rested -> Unit
             ProbeStep.Pinged -> {

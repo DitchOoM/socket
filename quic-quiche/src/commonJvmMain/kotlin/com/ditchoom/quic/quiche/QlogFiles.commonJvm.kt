@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.bytes
@@ -14,7 +16,7 @@ internal actual fun appendQlogNote(
     path: FilePath,
     line: String,
 ) {
-    runCatching { File(path.text).appendText(line + "\n") }
+    val _ = runCatching { File(path.text).appendText(line + "\n") } // a note that cannot be written is lost, as the file is a diagnostic
 }
 
 internal actual fun listQlogFiles(dir: FilePath): List<QlogFile> =

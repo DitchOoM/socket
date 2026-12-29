@@ -653,8 +653,10 @@ sealed interface com.ditchoom.udp/LoopEnd { // com.ditchoom.udp/LoopEnd|null[0]
 
 sealed interface com.ditchoom.udp/MulticastInterface { // com.ditchoom.udp/MulticastInterface|null[0]
     final class ByIndex : com.ditchoom.udp/MulticastInterface { // com.ditchoom.udp/MulticastInterface.ByIndex|null[0]
-        constructor <init>(com.ditchoom.address/InterfaceIndex) // com.ditchoom.udp/MulticastInterface.ByIndex.<init>|<init>(com.ditchoom.address.InterfaceIndex){}[0]
+        constructor <init>(com.ditchoom.address/InterfaceIndex, com.ditchoom.address/AroundVpn.Allowed) // com.ditchoom.udp/MulticastInterface.ByIndex.<init>|<init>(com.ditchoom.address.InterfaceIndex;com.ditchoom.address.AroundVpn.Allowed){}[0]
 
+        final val around // com.ditchoom.udp/MulticastInterface.ByIndex.around|{}around[0]
+            final fun <get-around>(): com.ditchoom.address/AroundVpn.Allowed // com.ditchoom.udp/MulticastInterface.ByIndex.around.<get-around>|<get-around>(){}[0]
         final val index // com.ditchoom.udp/MulticastInterface.ByIndex.index|{}index[0]
             final fun <get-index>(): com.ditchoom.address/InterfaceIndex // com.ditchoom.udp/MulticastInterface.ByIndex.index.<get-index>|<get-index>(){}[0]
 
@@ -664,8 +666,10 @@ sealed interface com.ditchoom.udp/MulticastInterface { // com.ditchoom.udp/Multi
     }
 
     final class ByName : com.ditchoom.udp/MulticastInterface { // com.ditchoom.udp/MulticastInterface.ByName|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.udp/MulticastInterface.ByName.<init>|<init>(kotlin.String){}[0]
+        constructor <init>(kotlin/String, com.ditchoom.address/AroundVpn.Allowed) // com.ditchoom.udp/MulticastInterface.ByName.<init>|<init>(kotlin.String;com.ditchoom.address.AroundVpn.Allowed){}[0]
 
+        final val around // com.ditchoom.udp/MulticastInterface.ByName.around|{}around[0]
+            final fun <get-around>(): com.ditchoom.address/AroundVpn.Allowed // com.ditchoom.udp/MulticastInterface.ByName.around.<get-around>|<get-around>(){}[0]
         final val name // com.ditchoom.udp/MulticastInterface.ByName.name|{}name[0]
             final fun <get-name>(): kotlin/String // com.ditchoom.udp/MulticastInterface.ByName.name.<get-name>|<get-name>(){}[0]
 
@@ -1436,7 +1440,7 @@ final class com.ditchoom.udp/LinkSpec { // com.ditchoom.udp/LinkSpec|null[0]
     final fun withWatch(com.ditchoom.sansio/Watch): com.ditchoom.udp/LinkSpec // com.ditchoom.udp/LinkSpec.withWatch|withWatch(com.ditchoom.sansio.Watch){}[0]
 
     final object Companion { // com.ditchoom.udp/LinkSpec.Companion|null[0]
-        final fun of(com.ditchoom.udp/LinkBind): com.ditchoom.udp/LinkSpec // com.ditchoom.udp/LinkSpec.Companion.of|of(com.ditchoom.udp.LinkBind){}[0]
+        final fun of(com.ditchoom.udp/LinkBind, com.ditchoom.transport/NetworkBinding): com.ditchoom.udp/LinkSpec // com.ditchoom.udp/LinkSpec.Companion.of|of(com.ditchoom.udp.LinkBind;com.ditchoom.transport.NetworkBinding){}[0]
     }
 }
 
@@ -1831,4 +1835,4 @@ final val com.ditchoom.udp/appleSockAddrLayout // com.ditchoom.udp/appleSockAddr
     final fun <get-appleSockAddrLayout>(): com.ditchoom.udp/SockAddrLayout // com.ditchoom.udp/appleSockAddrLayout.<get-appleSockAddrLayout>|<get-appleSockAddrLayout>(){}[0]
 
 // Targets: [apple]
-final suspend fun (com.ditchoom.udp/UdpSocket).com.ditchoom.udp/connect(com.ditchoom.address/Dial.HostPort, com.ditchoom.address/BindTo, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/BufferFactory, com.ditchoom.udp/NwRequiredInterface): com.ditchoom.udp/OnePeerDatagramChannel // com.ditchoom.udp/connect|connect@com.ditchoom.udp.UdpSocket(com.ditchoom.address.Dial.HostPort;com.ditchoom.address.BindTo;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory;com.ditchoom.udp.NwRequiredInterface){}[0]
+final suspend fun (com.ditchoom.udp/UdpSocket).com.ditchoom.udp/connect(com.ditchoom.address/Dial.HostPort, com.ditchoom.address/BindTo, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/BufferFactory, com.ditchoom.udp/NwRequiredInterface, com.ditchoom.address/AroundVpn.Allowed): com.ditchoom.udp/OnePeerDatagramChannel // com.ditchoom.udp/connect|connect@com.ditchoom.udp.UdpSocket(com.ditchoom.address.Dial.HostPort;com.ditchoom.address.BindTo;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory;com.ditchoom.udp.NwRequiredInterface;com.ditchoom.address.AroundVpn.Allowed){}[0]

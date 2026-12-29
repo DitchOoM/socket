@@ -14,7 +14,7 @@ import kotlin.time.Duration
  *     is FailureKind.TooSlow -> "This takes too long"
  *     is FailureKind.Busy -> "Busy. Try again soon"
  *     is FailureKind.NotSecure -> "This network is not safe, or wants you to sign in"
- *     is FailureKind.NeedsUser -> "Change a setting: ${kind.action}"
+ *     is FailureKind.NeedsUser -> pleaseChange(kind.action)
  *     is FailureKind.Declined.LoginNeeded -> "Please log in again"
  *     is FailureKind.Declined -> "Not available"
  *     is FailureKind.PeerBroken -> "The server has a problem"
@@ -23,9 +23,15 @@ import kotlin.time.Duration
  * }
  * ```
  *
+ * `pleaseChange` is the app's own: a `when` over `kind.action`, with an `else`, because [UserAction] is an open set. Do not print the action as it is.
+ *
  * **Every kind is a type: ask with `is`.** What is new in a later release is a finer case under one of the eleven, as [Declined.LoginNeeded]
  * is one now, or a value ([UserAction], [Wait.AtLeast]). An `is NoConnection` of today stays true for every finer case of it, and who lists
  * finer cases only must write the kind they are under as well: without it the `when` does not compile.
+ *
+ * **The order counts.** `is Declined.LoginNeeded` must stand before `is Declined`: the other way round it compiles without a warning, and nobody is
+ * ever asked to log in. **An end has a kind too.** A link that the server finished in order is `End.PeerFinished`, and its kind is [NoConnection]: ask for
+ * `End.PeerFinished` before you ask for the kind, or a perfect download is shown as "Cannot reach the server".
  *
  * [retry] is computed from it. What it never says is whether something may have happened already: two failures of one kind can be a request
  * that never left and one that the server carried out. The result says that (`NotSent` or `NoResponse`, `SentNoAck`, `AppendFailed`), so ask the

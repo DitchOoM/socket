@@ -217,7 +217,7 @@ internal class HandlerPool(
         val from = wakeFrom.fetchAndIncrement()
         for (k in workers.indices) {
             if (workers[(from + k).mod(workers.size)].wake()) {
-                parkedCount.decrementAndFetch()
+                parkedCount.decrementAndFetch().let { }
                 return
             }
         }
@@ -225,7 +225,7 @@ internal class HandlerPool(
 
     private fun ended(now: PoolEnding) {
         if (now == PoolEnding.NotByThis) return
-        for (i in workers.indices) if (workers[i].wake()) parkedCount.decrementAndFetch()
+        for (i in workers.indices) if (workers[i].wake()) parkedCount.decrementAndFetch().let { }
         rescueReady()
     }
 
@@ -247,11 +247,11 @@ internal class HandlerPool(
     private fun startThreads() {
         var refused: PoolThreads = PoolThreads.NotStarted
         for (i in workers.indices) {
-            liveThreads.incrementAndFetch()
+            liveThreads.incrementAndFetch().let { }
             when (val caught = contain(Runnable { startPoolThread("$name-$i") { workers[i].runOn(it) } })) {
                 is Caught.Clean -> Unit
                 is Caught.Threw -> {
-                    liveThreads.decrementAndFetch()
+                    liveThreads.decrementAndFetch().let { }
                     report(HandlerObservation.ThreadNotStarted(i, caught.thrown))
                     if (refused is PoolThreads.NotStarted) refused = PoolThreads.NoneStarted(caught.thrown)
                 }

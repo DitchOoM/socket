@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, kotlin.time.ExperimentalTime::class)
 
 package com.ditchoom.quic.quiche
@@ -132,7 +133,7 @@ internal suspend fun verifyServerCertificateChain(
             OnClock.Passed -> throw ServerCheckOutlastedHandshake(budget.total)
         }
     } catch (t: Throwable) {
-        runCatching { closeConnection() }
+        val _ = runCatching { closeConnection() } // the refusal that follows is the answer
         throw t
     } finally {
         chain.forEach { it.freeNativeMemory() }

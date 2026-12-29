@@ -103,7 +103,14 @@ class JdkDatagramEngine internal constructor(
         drawnFromIpv4Table(
             spec.bind.address().port,
             probe = { port ->
-                when (val probe = open(LinkSpec.of(spec.bind), LinkBind.Wildcard.of(WildcardStack.V4).withPort(port), peer = null)) {
+                when (
+                    val probe =
+                        open(
+                            LinkSpec.of(spec.bind, spec.binding),
+                            LinkBind.Wildcard.of(WildcardStack.V4).withPort(port),
+                            peer = null,
+                        )
+                ) {
                     is MadeChannel.Failed -> Ipv4Table.Refused(probe.refusal)
                     is MadeChannel.Ready -> Ipv4Table.Free(localOf(probe.channel).port.also { probe.channel.close() })
                 }
@@ -144,7 +151,7 @@ class JdkDatagramEngine internal constructor(
         adopt(channel) { throw IOException("this link is never re-opened in place: its owner moves to a new socket") }
 
     /** What is known of a channel its owner opened: where it is bound. */
-    private fun adoptedSpec(channel: DatagramChannel): LinkSpec = LinkSpec.of(LinkBind.At(localOf(channel)))
+    private fun adoptedSpec(channel: DatagramChannel): LinkSpec = LinkSpec.of(LinkBind.At(localOf(channel)), NetworkBinding.DefaultRoute)
 
     private fun linkOver(
         first: DatagramChannel,

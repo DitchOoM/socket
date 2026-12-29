@@ -91,7 +91,7 @@ internal class DatagramQueue(
 
     /** [open] with the queue's parts while the queue is open, counted inside, so its memory stays until the offer leaves. */
     private inline fun entered(open: (QueueParts.Made) -> Offered): Offered {
-        inside.incrementAndFetch()
+        inside.incrementAndFetch().let { }
         try {
             return when (val now = life.load()) {
                 is QueueLife.Closed -> now
@@ -144,7 +144,7 @@ internal class DatagramQueue(
                 Put.Placed -> Unit
                 Put.Blocked -> {
                     made.slots.give(slot)
-                    if (admission == Admission.In) held.decrementAndFetch()
+                    if (admission == Admission.In) held.decrementAndFetch().let { }
                 }
             }
         }
@@ -186,7 +186,7 @@ internal class DatagramQueue(
 
     /** The connection: [count] datagrams it took left the send path, sent or dropped; their places are free again. */
     fun left(count: Int) {
-        held.addAndFetch(-count)
+        held.addAndFetch(-count).let { }
     }
 
     /** The connection is done with [slot]'s memory: quiche copied its datagram, or it was dropped; its slot is free again. */
@@ -267,7 +267,7 @@ internal class DatagramQueue(
                 while (true) {
                     when (now.ring.take()) {
                         is DatagramSlot -> {
-                            held.decrementAndFetch()
+                            held.decrementAndFetch().let { }
                             counts.datagramDroppedAtClose()
                         }
                         is Head.Empty -> break

@@ -44,7 +44,7 @@ class SeatedDescriptor(
     private val state = AtomicInt(0)
 
     init {
-        Census.held.addAndFetch(1)
+        Census.held.addAndFetch(1).let { }
     }
 
     /** Any thread. */
@@ -125,7 +125,7 @@ class SeatedDescriptor(
     private fun closeIfLast(reached: Int) {
         if (reached != SHUT or OFF or CLOSING) return
         close(fd)
-        Census.held.addAndFetch(-1)
+        Census.held.addAndFetch(-1).let { }
         Census.closes.ended()
     }
 

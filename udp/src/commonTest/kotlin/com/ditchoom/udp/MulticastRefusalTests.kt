@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
@@ -50,7 +51,7 @@ class MulticastRefusalTests {
     @Test
     fun anInterfaceThisHostHasNotIsSaidToBeMissing() =
         onAChannel { channel ->
-            val none = ByName("no-such-nic")
+            val none = ByName("no-such-nic", AroundVpn.Allowed)
             assertEquals(MulticastRefused.Interface.NotFound(none), channel.joinGroup(group.withNetworkInterface(none)).refusal())
             assertEquals(MulticastRefused.Interface.NotFound(none), channel.setOutboundInterface(none).refusal())
         }

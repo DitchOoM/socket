@@ -1,3 +1,6 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+@file:MustUseReturnValues
+
 package com.ditchoom.udp
 
 import com.ditchoom.address.BindAddress
@@ -273,7 +276,7 @@ private suspend fun awaitBind(
 internal fun DgramSocket.widenSendBuffer() {
     val wanted = MAX_UDP_DATAGRAM_SIZE.inWholeBytes.toInt()
     // Best effort, as on the other engines: the smaller buffer stays, and an oversized send says so.
-    runCatching { if (getSendBufferSize() < wanted) setSendBufferSize(wanted) }
+    val _ = runCatching { if (getSendBufferSize() < wanted) setSendBufferSize(wanted) }
 }
 
 /** Await a `dgram` connect to the (already-resolved, numeric) peer. */

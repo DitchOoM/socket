@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.udp
 
 import com.ditchoom.address.BindAddress
@@ -118,30 +120,6 @@ actual object UdpSocket {
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): OnePeerDatagramChannel = connectPrepared(to, from, receiveBufferSize, bufferFactory) {}
-
-    /**
-     * [connect], with [pin] applied to the socket before it binds. On Android that is
-     * `Network.bindSocket`, which routes the socket over one network whatever the default network is;
-     * a pin that throws `IOException` fails the connect with a typed [UdpConnectException], like any
-     * other refused step. JVM/Android only.
-     */
-    @InternalDatagramLoopApi
-    @InternalSocketApi
-    suspend fun connect(
-        to: Dial.HostPort,
-        from: BindTo,
-        receiveBufferSize: ByteCount,
-        bufferFactory: BufferFactory,
-        pin: DatagramSocketPin,
-    ): OnePeerDatagramChannel = connectPrepared(to, from, receiveBufferSize, bufferFactory) { pin.pin(socket()) }
-
-    private suspend fun connectPrepared(
-        to: Dial.HostPort,
-        from: BindTo,
-        receiveBufferSize: ByteCount,
-        bufferFactory: BufferFactory,
-        beforeBind: NioChannel.() -> Unit,
     ): OnePeerDatagramChannel {
         // Resolve the peer out of band (numeric literal → no DNS), then pin it as the channel's fixed
         // peer. A `connect()`ed UDP socket only receives from — and `write()`s to — this address.
@@ -151,7 +129,7 @@ actual object UdpSocket {
         // UdpConnectError and kept as the cause, so a caller can branch on the reason on every backend.
         return offTheAndroidMainThread(onAbandoned = {
             it.close()
-        }) { openConnected(peer, from, receiveBufferSize, bufferFactory, beforeBind) }
+        }) { openConnected(peer, from, receiveBufferSize, bufferFactory) }
     }
 
     private fun openConnected(
@@ -159,12 +137,10 @@ actual object UdpSocket {
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-        beforeBind: NioChannel.() -> Unit,
     ): OnePeerDatagramChannel =
         try {
             NioChannel.open().closedIfSetupFails {
                 configureBlocking(false)
-                beforeBind()
                 familyRefusalsAsIo {
                     bind(from.toInetSocketAddress())
                     connect(peer.toInetSocketAddress())

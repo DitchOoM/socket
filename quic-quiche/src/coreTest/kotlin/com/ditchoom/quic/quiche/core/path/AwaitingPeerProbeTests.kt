@@ -4,6 +4,7 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.silenceFactsOf
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.time.WakeState
 import kotlin.test.Test
@@ -16,7 +17,7 @@ import kotlin.test.assertEquals
  */
 class AwaitingPeerProbeTests {
     private val api = StubQuicheApi()
-    private val silence = PathSilence(silenceFactsOf(api), SilenceRule(Silence.Off, Span(CAP), PathNewsCell()))
+    private val silence = PathSilence(silenceFactsOf(api), SilenceRule(Silence.Off, Span(CAP), PathNewsCell(), AS_MEANT))
 
     @Test
     fun aWaitingReadOnAQuietPathPingsOnceAtTheFloor() {

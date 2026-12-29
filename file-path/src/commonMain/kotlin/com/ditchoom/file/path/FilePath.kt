@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.file.path
 
 import com.ditchoom.outcome.Failure

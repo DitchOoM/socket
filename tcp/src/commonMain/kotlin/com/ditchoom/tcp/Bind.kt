@@ -20,6 +20,7 @@ import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.mayBind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -77,6 +78,7 @@ internal suspend fun ConnectionScope.bindOn(
     onThrow: OnThrow,
 ): Outcome<TcpListener> {
     refusal()?.let { return Outcome.failed(it) }
+    config.transport.mayBind(at).fold({ }, { return Outcome.failed(it) })
     val server = config.allocateServer(reach)
     if (config.serverTls != null && server !is TlsTerminatingServer) {
         withContext(NonCancellable) { server.close() }

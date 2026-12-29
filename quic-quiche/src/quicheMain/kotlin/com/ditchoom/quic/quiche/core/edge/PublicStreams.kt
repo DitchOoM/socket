@@ -128,7 +128,7 @@ internal class CoreReceiveStream(
 
     /** The app vouched for a replay of an early stream ([com.ditchoom.io.Arrival.Early.acceptReplay]): its reads need not wait for the handshake. */
     fun replaySafe() {
-        reading.compareAndSet(Reading.Gated, Reading.Open)
+        reading.compareAndSet(Reading.Gated, Reading.Open).let { }
     }
 
     /** [asked], once its caller took it: a read that parked records its stage. */
@@ -370,7 +370,7 @@ internal class CoreReceiveStream(
     /** A read met the stream's [end]: every read after answers it too. A receiver that took the stream keeps it. */
     fun ended(end: ScopedRead.End): ScopedRead.End {
         when (val now = reading.load()) {
-            is Reading.Gated, is Reading.Open, is ReadInbox -> reading.compareAndSet(now, atEnd(end))
+            is Reading.Gated, is Reading.Open, is ReadInbox -> reading.compareAndSet(now, atEnd(end)).let { }
             is Reading.AtEnd, is Reading.Given, is Reading.Received -> Unit
         }
         return end

@@ -2,6 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AllowedNetworks
+import com.ditchoom.address.AroundVpn
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
@@ -55,6 +59,7 @@ import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.network.standbySourceOfThisDevice
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
@@ -74,7 +79,11 @@ internal suspend fun OnSetupLane.connectOnLane(
     peerIp: IpAddress,
     port: Int,
     identity: Host,
-    options: QuicOptions,
+    asked: QuicOptions,
+    /** Which networks the connection may use. */
+    networks: AllowedNetworks,
+    /** Whether it may go around a VPN. */
+    around: AroundVpn,
     datagramSize: DatagramSize,
     factory: BufferFactory,
     api: QuicheApi,
@@ -119,7 +128,7 @@ internal suspend fun OnSetupLane.connectOnLane(
         val route = UdpSocketChannelFactory(peer, codec, factory, factory, MAX_DATAGRAM, LocalEndpointSupport.Bindable)
         // The loops' buffers hold what the path to the peer may carry, read before the socket is open: a loopback peer's
         // interface, or the largest that leaves the host. The socket's own interface then bounds the connection.
-        val set = loopsFor(loops, options.datagramsOn(datagramSize, mtus.estimateFor(peerKey)))
+        val set = loopsFor(loops, asked.datagramsOn(datagramSize, mtus.estimateFor(peerKey)))
         val running =
             when (val placed = set.place(factory, api)) {
                 is Placement.Placed -> placed.running
@@ -139,11 +148,16 @@ internal suspend fun OnSetupLane.connectOnLane(
             }
         val seated = ClientSetup.Seated(memory, running.loop)
         setup = seated
-        val pin = firstPinOf(options.migration, radios, memory, radioWait)
-        val monitor = ask.monitor
+        // No network carries what stays on this host, and a lent channel is where its owner bound it: its connect was refused if it may use only some.
+        val may = if (ride is ClientRide.Lent || reach(peerKey) == PeerReach.ThisHost) AllowedNetworks.All else networks
+        val allowed = AllowedRoutes(may, around, Dialed.Endpoint(peer, Dial(identity, Port(port))), ask.monitor)
+        val pin = firstPinOf(allowed, radios, memory, radioWait)
+        val options = pin.optionsFor(asked)
+        // The device as this connection may use it: what a network it may not use does is no news to it.
+        val monitor = allowed.monitor
         val first = FirstSocketAsk(peer, peerKey, route, { routes.routeFor(peerKey, it, ask) }, deadline)
         val before = monitor.heardSoFar()
-        val socket = openClientSocket(ride, first, pin, running, memory, buffers, batching, access, factory)
+        val socket = openClientSocket(ride, first, pin, running, memory, buffers, batching, access, factory, allowed)
         val opened = ClientSetup.Opened(seated, socket)
         setup = opened
         val local = socket.local()
@@ -215,8 +229,9 @@ internal suspend fun OnSetupLane.connectOnLane(
                         capture = capture,
                         silence = ride.silenceOn(options.migration, monitor),
                         openedOn = on,
-                        standby = standbySourceOfThisDevice,
+                        standby = allowed.standby(standbySourceOfThisDevice),
                         pin = pin.socketPin(),
+                        around = around,
                         sight = sight,
                         handlers = handlers,
                         maxFrameBytes = maxFrameBytes,
@@ -232,7 +247,7 @@ internal suspend fun OnSetupLane.connectOnLane(
         setup = ClientSetup.Built(built)
         val identity = QuicConnectionIdentity(QuicSessionId(scidHex), QuicWireConnectionId.Known(scidHex))
         val connection = built.connection(factory, peer, identity)
-        wireClientConnectivityTap(options, built.capture, connection, monitor)
+        wireClientConnectivityTap(options, built.capture, connection, ask.monitor)
         api.nameTrafficSecretsLog(handle, built.capture, QuicRole.Client, keyLogDirectory) { QuicSessionId(scidHex) }
         val started =
             StartedClient(
@@ -255,7 +270,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                             ClientFeed(connection, built),
                             // The feed runs on the lane, so it is there already: it waits for no setup it did not wait for.
                             { question ->
-                                OnSetupLane.run { routes.routeFor(peerKey, route, RouteAsk(monitor, ask.probe, question.asked)) }
+                                OnSetupLane.run { routes.routeFor(peerKey, route, RouteAsk(ask.monitor, ask.probe, question.asked)) }
                             },
                             onMoveOf(options.migration),
                             opened = before,
@@ -263,7 +278,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         )
                     }
                 }
-                is FirstPin.Radio -> scope.watchRadio(pin, sight, tell = connection::network)
+                is FirstPin.Radio -> scope.watchRadio(pin, allowed, sight, tell = connection::network)
             }
         }
     } finally {

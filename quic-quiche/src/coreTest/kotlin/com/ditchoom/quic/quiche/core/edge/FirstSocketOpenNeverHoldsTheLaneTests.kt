@@ -72,7 +72,15 @@ open class FirstSocketOpenNeverHoldsTheLaneTests {
 
     private suspend fun open(): StackSocket =
         withContext(setupLane) {
-            openClientLink(io, LOOPBACK, SocketPeer.Connected(PEER), SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default)
+            openClientLink(
+                io,
+                LOOPBACK,
+                SocketPeer.Connected(PEER),
+                SocketBuffers.Default,
+                UdpBatching.Newest,
+                FirstPin.Default,
+                EVERY_ROUTE,
+            )
         }
 
     @Test

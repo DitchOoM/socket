@@ -39,11 +39,12 @@ internal class FileLane private constructor(
     /** Takes a place in the lane, or the failure that says it has none. */
     @PublishedApi
     internal fun admit(): Boolean {
-        if (inFlight.addAndFetch(1) > capacity) {
-            inFlight.addAndFetch(-1)
-            return false
+        while (true) {
+            val now = inFlight.load()
+            // A call that is refused was never counted: it takes no place from another, not for a moment.
+            if (now >= capacity) return false
+            if (inFlight.compareAndSet(now, now + 1)) return true
         }
-        return true
     }
 
     /**
@@ -59,12 +60,12 @@ internal class FileLane private constructor(
                     try {
                         op()
                     } finally {
-                        inFlight.addAndFetch(-1)
+                        inFlight.addAndFetch(-1).let { }
                     }
                 },
             )
         } catch (e: Exception) {
-            inFlight.addAndFetch(-1)
+            inFlight.addAndFetch(-1).let { }
             return false
         }
         return true
@@ -76,7 +77,7 @@ internal class FileLane private constructor(
         try {
             return op()
         } finally {
-            inFlight.addAndFetch(-1)
+            inFlight.addAndFetch(-1).let { }
         }
     }
 
@@ -86,7 +87,7 @@ internal class FileLane private constructor(
         try {
             return withContext(dispatcher) { op() }
         } finally {
-            inFlight.addAndFetch(-1)
+            inFlight.addAndFetch(-1).let { }
         }
     }
 
@@ -99,7 +100,8 @@ internal class FileLane private constructor(
 
     /**
      * As [run], for an [op] that makes something its caller has to let go of (an open file, a lock, a buffer). A caller cancelled while [op]
-     * runs is resumed with its cancellation and never sees what was made, so that goes to [giveBack] here.
+     * runs is resumed with its cancellation and never sees what was made, so that goes to [giveBack] here. What [giveBack] answers is dropped by the
+     * lambdas that close: the caller left and nothing was written through what was made, so no one is left to tell.
      */
     suspend inline fun <T> make(
         crossinline giveBack: suspend (T) -> Unit,

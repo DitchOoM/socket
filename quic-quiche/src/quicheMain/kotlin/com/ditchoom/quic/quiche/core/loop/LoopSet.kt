@@ -109,7 +109,7 @@ internal class LoopSet(
                         Placement.Placed(slot.running)
                     }
                     is LoopLife.Stopped -> {
-                        slots.compareAndSetAt(best, slot, Slot.Unstarted)
+                        slots.compareAndSetAt(best, slot, Slot.Unstarted).let { }
                         place(factory, api)
                     }
                 }
@@ -240,7 +240,7 @@ internal class LoopSet(
         return when (val started = begin(loop, name)) {
             is LoopStart.Started -> Placement.Placed(running)
             is LoopStart.Refused -> {
-                slots.compareAndSetAt(index, taken, Slot.Unstarted)
+                slots.compareAndSetAt(index, taken, Slot.Unstarted).let { }
                 Placement.ThreadRefused(started.thrown)
             }
         }

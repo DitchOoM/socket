@@ -68,7 +68,8 @@ internal class ConnTimer(
         val made = made(fire)
         if (made.wanted().fold(none = { false }, at = { it <= due.value })) return
         counts.moved()
-        port.arm(made, due)
+        // One that fell due while nobody was to be woken for it is late from here, not from then ([lateBy]).
+        port.arm(made, if (due < now) now else due)
     }
 
     /** Arms for the earliest time offered into [sink] alone, or not at all: an ended connection drives no quiche timer. */

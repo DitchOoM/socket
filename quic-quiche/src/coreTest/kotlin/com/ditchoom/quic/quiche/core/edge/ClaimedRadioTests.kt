@@ -84,7 +84,7 @@ class ClaimedRadioTests {
         claimed(StandbyLink.OnDemand) { run ->
             val change =
                 run.pair.client.connection
-                    .changeStandbyLink(StandbyLink.KeepCellularReady)
+                    .changeStandbyLink(StandbyLink.KeepReady)
             assertEquals(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<StandbyLinkChange.Refused>(change).refusal)
             run.pair.runFor(3.seconds)
             assertEquals(0, run.standby.holds)

@@ -1,4 +1,6 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(InternalSocketApi::class, EngineApi::class, InternalIoApi::class, ExperimentalHttpApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.webtransport
 
@@ -133,7 +135,7 @@ private suspend fun DialedWebTransport.over(
         cut(how.thrown)
         closeConnection(Shutdown.Immediate)
     } else {
-        session.close()
+        val _ = session.close()
         closeConnection(Shutdown.Graceful())
     }
 }
@@ -150,7 +152,7 @@ suspend fun ConnectionScope.holds(
 ): Outcome<DialedWebTransport> {
     val place = admit(owned) ?: return Outcome.failed(refuse(owned))
     CoroutineScope(SupervisorJob() + ownWork).launch {
-        session.awaitEnd()
+        val _ = session.awaitEnd()
         leave(place)
     }
     return Outcome.ok(DialedWebTransport(session, cut) { })

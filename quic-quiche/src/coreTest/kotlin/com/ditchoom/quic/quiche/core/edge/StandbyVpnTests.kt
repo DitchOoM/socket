@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -10,6 +11,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -59,6 +61,47 @@ class StandbyVpnTests {
         }
     }
 
+    /** The app's word lets a silent VPN be left for mobile, and the connection is back in the VPN once that answers. */
+    @Test
+    fun aSilentVpnIsLeftForMobileWithTheAppsWord() =
+        standbyRun(STANDBY_OPTIONS.withStandbyLink(StandbyLink.OnDemand), around = AroundVpn.Allowed) { run ->
+            run.monitor.names(VPNS.first())
+            run.pair.runFor(3.seconds)
+            assertEquals(0, run.standby.holds, "a VPN that answers was left")
+            run.onStandby()
+            assertEquals(0, run.pair.heldBack)
+            run.returned()
+            assertIs<SocketPin.Default>(run.carried.pin)
+        }
+
+    /** The VPN comes up and nothing answers in it yet: the radio's socket sends nothing meanwhile, and nothing is lost for the app. */
+    @Test
+    fun aRadiosSocketSendsNothingFromTheMomentAVpnIsUp() =
+        standbyRun(STANDBY_OPTIONS.withStandbyLink(StandbyLink.OnDemand)) { run ->
+            run.onStandby()
+            assertEquals(0, run.pair.heldBack)
+            run.route = RouteSource.Resolved("127.0.0.2")
+            run.monitor.names(VPNS.first())
+            run.pair.runFor(3.seconds)
+            assertTrue(run.pair.heldBack > 0, "it went on around the VPN")
+            val before = run.answers
+            run.pair.defaultDark = false
+            run.pair.runUntil(within = 20.seconds) { run.answers > before }
+            assertIs<SocketPin.Default>(run.carried.pin)
+        }
+
+    /** The VPN goes again before the path is given up: the radio carries on. */
+    @Test
+    fun aRadioCarriesAgainOnceTheVpnIsGone() =
+        standbyRun(STANDBY_OPTIONS.withStandbyLink(StandbyLink.OnDemand)) { run ->
+            run.onStandby()
+            run.monitor.names(VPNS.first())
+            run.pair.runFor(2.seconds)
+            val before = run.answers
+            run.monitor.names(STANDBY_WIFI)
+            run.pair.runUntil(within = 20.seconds) { run.answers > before }
+        }
+
     /** The VPN ends: the link the caller asked to keep is held again, with no new ask. */
     @Test
     fun aKeptLinkIsHeldAgainOnceTheVpnEnds() =
@@ -96,6 +139,6 @@ class StandbyVpnTests {
                 VPN_OVER_CELLULAR,
                 NetworkId.KindOnly(NetworkKind.Vpn()),
             )
-        val ASKING = listOf(StandbyLink.KeepCellularReady, StandbyLink.OnDemand, StandbyLink.OnDemandNotRoaming)
+        val ASKING = listOf(StandbyLink.KeepReady, StandbyLink.OnDemand, StandbyLink.OnDemandNotRoaming)
     }
 }

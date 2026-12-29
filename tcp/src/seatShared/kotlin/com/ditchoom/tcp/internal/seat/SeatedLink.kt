@@ -7,8 +7,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.Begins
 import com.ditchoom.io.ChunkedReads
+import com.ditchoom.io.HeldOver
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Portion
+import com.ditchoom.io.ReadsGiven
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.write
@@ -42,7 +44,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlin.time.Duration
 
 /** A TCP connection whose bytes move on a [TcpSeat], as far as the parts below need it: the same for a NIO channel and a descriptor. */
@@ -213,34 +214,37 @@ private fun TcpConnection.failureOf(thrown: Throwable): Failure =
     }
 
 /**
- * [receiver] takes the seat's reads for good and runs on its loop. [reads] is the turn of the connection's reads: it stays taken once this
+ * [receiver] takes the seat's reads for good and runs on its loop, with what the connection's reads hold ([given]) before anything the seat
+ * has. On a connection that has ended and whose reads still hold bytes it runs on a worker, which reads those and then the end. [whoReads] is whose the connection's reads are: the receiver's once this
  * answers [TcpReceiving.Receiving], so no other read begins.
  */
 internal fun <L> L.installOnSeat(
     receiver: FrameFeed<*>,
+    given: ReadsGiven,
     port: FeedPort,
-    reads: Mutex,
+    whoReads: WhoReads,
 ): TcpReceiving where L : TcpConnection, L : SeatedLink {
-    if (!reads.tryLock()) return TcpReceiving.NotReceiving.AlreadyReading
-    receiver.attach(port)
-    return when (
-        val installed =
+    val held = given.take()
+    val installed =
+        whoReads.receiverTakes {
+            receiver.attach(port)
             linkSeat.push(
                 receiver,
+                held,
                 PushEnds { state ->
                     if (state.isCut) receiver.onCut(endOf(state)) else receiver.onEnd(endOf(state))
                 },
             )
-    ) {
+        }
+    if (installed !== PushInstall.Installed) given.putBack(held)
+    return when (installed) {
         PushInstall.Installed -> TcpReceiving.Receiving
-        PushInstall.Busy -> {
-            reads.unlock()
-            TcpReceiving.NotReceiving.AlreadyReading
-        }
-        is PushInstall.Over -> {
-            reads.unlock()
-            TcpReceiving.NotReceiving.Ended(endOf(installed.state))
-        }
+        PushInstall.Busy -> TcpReceiving.NotReceiving.AlreadyReading
+        is PushInstall.Over ->
+            when (held) {
+                is HeldOver.Bytes -> receiver.runOnWorkers(this)
+                HeldOver.Nothing -> TcpReceiving.NotReceiving.Ended(endOf(installed.state))
+            }
     }
 }
 

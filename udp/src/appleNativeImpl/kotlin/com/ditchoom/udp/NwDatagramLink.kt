@@ -354,7 +354,7 @@ internal class NwDatagramLink(
         // A ready connection whose path had no address yet is open from the update that names one.
         locate()
         if (route.heard(signature) && state.load() is NwLinkState.Ready) {
-            pathChanges.incrementAndFetch()
+            pathChanges.incrementAndFetch().let { }
             wake.fire()
         }
     }
@@ -501,7 +501,7 @@ internal class NwDatagramLink(
     ) {
         // The connection's own end (a failure, or our cancel) is told by its state handler; an error only a receive saw ends it here.
         val seen = state.load()
-        if (seen is NwLinkState.Ready) state.compareAndSet(seen, NwLinkState.Ended(nwRefusal(domain, code)))
+        if (seen is NwLinkState.Ready) state.compareAndSet(seen, NwLinkState.Ended(nwRefusal(domain, code))).let { }
         arrivals.addEnded()
         wake.fire()
     }

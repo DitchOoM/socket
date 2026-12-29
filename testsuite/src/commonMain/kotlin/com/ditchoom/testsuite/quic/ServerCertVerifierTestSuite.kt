@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalEncodingApi::class, InternalSocketApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.testsuite.quic
 

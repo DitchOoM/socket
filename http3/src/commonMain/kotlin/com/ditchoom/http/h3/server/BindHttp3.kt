@@ -1,4 +1,5 @@
 @file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.http.h3.server
 
@@ -325,6 +326,7 @@ public suspend fun QuicConnection.serveHttp3(
     )
 
 /** The server role over [link]. */
+@IgnorableReturnValue
 internal suspend fun serveHttp3(
     link: QuicLink,
     connectionOptions: TransportConfig,

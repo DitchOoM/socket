@@ -919,6 +919,16 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
+    override fun connAckedBytes(conn: QuicheConn): Long {
+        val key = conn.handle
+        val owned = guard.enter(key, "connAckedBytes")
+        try {
+            return inner.connAckedBytes(conn)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
     override fun connPathStats(conn: QuicheConn, pathIdx: Long): QuicPathStats? {
         val key = conn.handle
         val owned = guard.enter(key, "connPathStats")

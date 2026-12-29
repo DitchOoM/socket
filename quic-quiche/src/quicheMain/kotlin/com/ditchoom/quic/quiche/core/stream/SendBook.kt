@@ -120,17 +120,17 @@ internal class SendBook {
 
     /** A sending call starts, before it looks whether the connection still takes bytes. */
     fun begins() {
-        open.fetchAndAdd(AT_WORK)
+        open.fetchAndAdd(AT_WORK).let { }
     }
 
     /** The call that [begins] queued [bytes], or none. */
     fun accepted(bytes: Long) {
-        open.fetchAndAdd(bytes - AT_WORK)
+        open.fetchAndAdd(bytes - AT_WORK).let { }
     }
 
     /** A call under way asked for our FIN. */
     fun finAsked() {
-        open.incrementAndFetch()
+        open.incrementAndFetch().let { }
     }
 
     fun untaken(): Untaken = if (open.load() == 0L) Untaken.None else Untaken.Some
@@ -139,12 +139,12 @@ internal class SendBook {
 
     /** quiche took [bytes] of a queue. */
     fun taken(bytes: Int) {
-        open.fetchAndAdd(-bytes.toLong())
+        open.fetchAndAdd(-bytes.toLong()).let { }
     }
 
     /** quiche took our FIN, or a reset of ours took its place. */
     fun finOver() {
-        open.decrementAndFetch()
+        open.decrementAndFetch().let { }
     }
 
     /** Any thread: [stream]'s queue is over, and quiche had [taken] of its bytes and never gets the [left] after them. */
@@ -154,12 +154,12 @@ internal class SendBook {
         left: Long,
     ) {
         keep(stream, taken, left, DroppedFrom.Queue)
-        open.fetchAndAdd(-left)
+        open.fetchAndAdd(-left).let { }
     }
 
     /** Any thread: a call queued [left] bytes in a queue that closed meanwhile, and is told so: they are nobody's to report. */
     fun refused(left: Long) {
-        open.fetchAndAdd(-left)
+        open.fetchAndAdd(-left).let { }
     }
 
     /** Any thread: [end] ends a queue and puts what it held into the book. It runs no code of the application but the memory's own free. */
@@ -173,7 +173,7 @@ internal class SendBook {
     }
 
     fun endingBegins() {
-        endings.incrementAndFetch()
+        endings.incrementAndFetch().let { }
     }
 
     fun endingDone() {

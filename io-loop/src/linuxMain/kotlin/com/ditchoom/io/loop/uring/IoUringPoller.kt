@@ -49,7 +49,7 @@ internal fun IoUringEngine.initRing(): CPointer<io_uring> {
                         "that stays armed (features=0x${features.toString(16)}).\n" + ioUringHostReport(),
                 )
             }
-            ringsCreated.incrementAndGet()
+            ringsCreated.incrementAndGet().let { }
             ringRef.value = RingHandle.Held(ptr)
             ptr
         }
@@ -131,7 +131,7 @@ internal inline fun IoUringEngine.endLife(
 }
 
 internal fun IoUringEngine.closeLife(life: PollerState.Running) {
-    state.compareAndSet(life, PollerState.Idle)
+    state.compareAndSet(life, PollerState.Idle).let { }
     when (val asked = life.idleRelease.getAndSet(IdleReleaseSlot.Ended)) {
         is IdleReleaseSlot.Asked -> asked.answer.complete(IdleRelease.Released)
         IdleReleaseSlot.None, IdleReleaseSlot.Ended -> Unit
@@ -210,7 +210,7 @@ internal fun IoUringEngine.releaseRing() {
         is RingHandle.Held -> {
             io_uring_queue_exit(held.ring)
             nativeHeap.free(held.ring)
-            ringsReleased.incrementAndGet()
+            ringsReleased.incrementAndGet().let { }
         }
         is RingHandle.None -> Unit
     }

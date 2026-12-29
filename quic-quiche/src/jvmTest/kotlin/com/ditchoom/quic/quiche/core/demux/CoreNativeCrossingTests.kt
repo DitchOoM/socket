@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.receiveEach
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.network.InternetAccess
@@ -177,9 +178,11 @@ class CoreNativeCrossingTests {
                     val from = delivered.get()
                     val sentFrom = packetsSent()
                     val refilledFrom = refills()
+                    val began = realClock.now()
                     count.start()
                     bursts(DATAGRAMS)
                     count.stop()
+                    val clientSeconds = secondsSince(began)
                     val written = packetsSent() - sentFrom
                     val refilled = refills() - refilledFrom
                     val read = delivered.get() - from
@@ -201,6 +204,7 @@ class CoreNativeCrossingTests {
                             slack = read / SLACK_ECHOES_DIVISOR + SLACK_PER_CONNECTION * 2,
                             datagramsDelivered = read,
                             written = PacketsWritten.Fed(written, refilled),
+                            clientSeconds = clientSeconds,
                         )
                     assertTrue(broken.isEmpty(), "crossings out of line with the work done: %s\n%s".format(broken, report))
                 }
@@ -242,9 +246,11 @@ class CoreNativeCrossingTests {
                 val streams = clients.map { it.connection.openStream() }
                 val payloads = List(connections) { payload() }
                 echoes(streams, payloads, WARM_UP)
+                val from = realClock.now()
                 count.start()
                 echoes(streams, payloads, measured)
                 count.stop()
+                val clientSeconds = connections * secondsSince(from)
                 val echoes = connections * measured
                 val report = count.report(echoes)
                 println("[core native crossings] %d connection(s), per 1 KiB echo:\n%s".format(connections, report))
@@ -256,11 +262,15 @@ class CoreNativeCrossingTests {
                         echoes,
                         slack =
                             echoes / SLACK_ECHOES_DIVISOR + SLACK_PER_CONNECTION * connections,
+                        clientSeconds = clientSeconds,
                     )
                 assertTrue(broken.isEmpty(), "crossings out of line with the work done: %s\n%s".format(broken, report))
             }
         }
     }
+
+    /** The seconds that began since [from]. */
+    private fun secondsSince(from: Nanos): Long = (realClock.now() - from) / 1_000_000_000L + 1L
 
     private suspend fun echoes(
         streams: List<QuicByteStream>,
@@ -342,6 +352,7 @@ class CoreNativeCrossingTests {
             slack: Long,
             datagramsDelivered: Long = 0L,
             written: PacketsWritten = PacketsWritten.AsReceived,
+            clientSeconds: Long = 0L,
         ): List<String> {
             fun n(name: String) = c[name] ?: 0L
             val turns = n("connReadable")
@@ -370,6 +381,8 @@ class CoreNativeCrossingTests {
                     CountLaws.atMost("connOnTimeout", n("connOnTimeout"), turns, slack),
                     // One per quiche timer firing on a client that judges its path's silence; a server reads none.
                     CountLaws.atMost("connActivePathProbes", n("connActivePathProbes"), n("connOnTimeout"), slack),
+                    // What the peer acknowledged: a client asks once a second at most, however many datagrams come; a server never does.
+                    CountLaws.atMost("connAckedBytes", n("connAckedBytes"), clientSeconds, slack),
                     // Whether a client still sends 0-RTT: asked by its pacer until quiche says not, then never again; once
                     // per connection, at its first held datagram.
                     CountLaws.atMost("connIsInEarlyData", n("connIsInEarlyData"), CONNECTIONS, slack),

@@ -11,6 +11,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
@@ -42,7 +43,9 @@ import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.NetworksHere
 import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.RouteAnswer
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
@@ -55,6 +58,8 @@ import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.endpointsOf
+import com.ditchoom.transport.mayBind
+import com.ditchoom.transport.routeAmong
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
@@ -196,6 +201,7 @@ suspend fun ConnectionScope.bindUdp(
     onThrow: OnThrow = this.onThrow,
 ): Outcome<AnyPeerDatagramChannel> {
     refusal()?.let { return Outcome.failed(it) }
+    config.mayBind(at).fold({ }, { return Outcome.failed(it) })
     val channel =
         try {
             UdpSocket.bind(at, receiveBufferSize, config.bufferFactory)
@@ -232,6 +238,9 @@ suspend fun <R> bindUdp(
     return connectionScope(config, onThrow) { bindUdp(at, receiveBufferSize, config, onThrow, block) }
 }
 
+/** UDP's own word on a VPN: no channel goes around one unless the app says so. */
+private val UDP_AROUND_VPN: AroundVpn = AroundVpn.Never
+
 /**
  * Opens a connected UDP channel to [to], bound at [from] (the kernel picks the local end for [BindTo.Ephemeral]), as [bindUdp] opens an addressed one:
  * `send(payload)` targets the fixed peer. Answers [UdpNotConnected] when the connect was refused.
@@ -249,6 +258,11 @@ suspend fun ConnectionScope.connectUdp(
     onThrow: OnThrow = this.onThrow,
 ): Outcome<OnePeerDatagramChannel> {
     refusal()?.let { return Outcome.failed(it) }
+    // Before the name is looked up. No UDP channel of the system can be put on a chosen network yet, so every route but the system's own is refused.
+    when (val answer = config.networks.routeAmong(Dialed.Target(to), config.aroundVpnOr(UDP_AROUND_VPN)) { NetworksHere.CannotChoose }) {
+        is RouteAnswer.Refused -> return Outcome.failed(Unreachable(answer.failure, answer.failure.dialed))
+        is RouteAnswer.By -> Unit
+    }
     val channel =
         try {
             connectFirst(to, from, receiveBufferSize, config)
@@ -332,6 +346,7 @@ suspend fun ConnectionScope.bindUdpMulticast(
     onThrow: OnThrow = this.onThrow,
 ): Outcome<MulticastDatagramChannel> {
     refusal()?.let { return Outcome.failed(it) }
+    config.mayBind(BindTo.anyAddress(port)).fold({ }, { return Outcome.failed(it) })
     val channel =
         try {
             UdpSocket.bindMulticast(LocalPort.At(port), family, receiveBufferSize, config.bufferFactory)

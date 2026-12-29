@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.core.path.PathNewsCell
 import com.ditchoom.quic.quiche.core.path.PathSilence
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.path.SilenceRule
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -33,7 +34,7 @@ class PathSilenceAllocationTests {
         val paths = Array(EXPIRIES + 1) { listOf(pathStats(it.toLong())) }
         api.pathStats = paths[0]
         val cell = PathNewsCell()
-        val silence = PathSilence(silenceFactsOf(api), SilenceRule(Silence.On, Span(CAP), cell))
+        val silence = PathSilence(silenceFactsOf(api), SilenceRule(Silence.On, Span(CAP), cell, AS_MEANT))
         val sink = WakeSink()
         silence.baseline()
         var now = 0L

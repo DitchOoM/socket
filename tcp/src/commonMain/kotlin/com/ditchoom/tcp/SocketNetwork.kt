@@ -4,7 +4,9 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworksHere
 import kotlinx.coroutines.CoroutineDispatcher
 
 /**
@@ -15,8 +17,14 @@ import kotlinx.coroutines.CoroutineDispatcher
 @OptIn(com.ditchoom.io.InternalIoApi::class)
 @InternalSocketApi
 interface SocketNetwork {
-    /** The socket a connect with [config] opens, not yet connected. */
-    fun allocateClient(config: TcpConfig): TcpClientConnection
+    /** The socket a connect with [config] opens, not yet connected, which goes out by [route]. */
+    fun allocateClient(
+        config: TcpConfig,
+        route: DialRoute,
+    ): TcpClientConnection
+
+    /** The networks [allocateClient] can put a socket on, asked anew for each dial that may not use all of them. */
+    fun networksHere(): NetworksHere = NetworksHere.CannotChoose
 
     /** The server a bind with [config] binds, not yet bound. */
     fun allocateServer(config: TcpConfig): PlatformTcpListener

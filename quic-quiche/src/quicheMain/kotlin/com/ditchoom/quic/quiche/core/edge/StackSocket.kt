@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
@@ -94,7 +96,9 @@ internal fun StackSocket.granted(): Granted =
 /** Closes a socket whose io never reached a loop: a setup that failed before its connection started. A lent one stays open. */
 internal fun StackSocket.close() {
     when (this) {
-        is StackSocket.Linked -> socket.opened.link.close()
+        is StackSocket.Linked -> {
+            val _ = socket.opened.link.close()
+        }
         is StackSocket.Lent -> Unit
     }
 }

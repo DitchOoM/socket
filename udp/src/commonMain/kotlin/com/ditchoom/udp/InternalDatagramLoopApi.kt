@@ -1,8 +1,8 @@
 package com.ditchoom.udp
 
 /**
- * Marks what the QUIC transport in this library takes from this module: on the JVM and Android the pinned `connect`,
- * [DatagramSocketPin], `hostOsSockAddrLayout` and `jvmSendErrorOf`; on every platform the platform's engines and their addresses
+ * Marks what the QUIC transport in this library takes from this module: on the JVM and Android
+ * `hostOsSockAddrLayout` and `jvmSendErrorOf`; on every platform the platform's engines and their addresses
  * ([EncodedSockAddr], [SockAddrLayout]), and implementing [DatagramEngine], [DatagramLoops] and what they answer. It is public only because the
  * QUIC module is a separate module; its shape will change without notice, so nothing outside this library may use it.
  *

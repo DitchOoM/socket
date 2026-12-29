@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.udp
@@ -31,7 +32,6 @@ import com.ditchoom.io.loop.PollingDriver
 import com.ditchoom.io.loop.PortWork
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.ReusableInboxItem
-import com.ditchoom.io.loop.SkippedSleep
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCounter
 import com.ditchoom.io.loop.WriteInterest
@@ -213,8 +213,6 @@ internal class LinkLoop(
         return after
     }
 
-    override fun skipped(): SkippedSleep = SkippedSleep.Look
-
     /** The wait itself failed: no machine can be served here any more. */
     override fun failed(failure: Throwable) {
         how = LoopEnd.LoopFailed(End.Threw(failure))
@@ -285,7 +283,7 @@ internal class LinkLoop(
 
         /** The poller cannot watch the link any more: it is closed, and the machine hears it in its next turn. The others go on. */
         private fun lostToThePoller() {
-            link.close()
+            val _ = link.close()
             port.submit(called)
         }
 
@@ -507,7 +505,7 @@ internal class LinkLoop(
                 while (seats.isNotEmpty()) {
                     val link = seats[seats.size - 1].link
                     unseat(this, link)
-                    link.close()
+                    val _ = link.close()
                 }
             }
             deadline.disarm()

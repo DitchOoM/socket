@@ -208,7 +208,6 @@ public abstract interface class com/ditchoom/io/loop/LoopPass {
 	public abstract fun failed (Ljava/lang/Throwable;)V
 	public abstract fun pass-4KVjs_o (J)J
 	public abstract fun passed-3QOqu6Y (JJ)Lcom/ditchoom/io/loop/AfterPass;
-	public abstract fun skipped ()Lcom/ditchoom/io/loop/SkippedSleep;
 	public fun sleeping ()V
 	public fun slept-PvEiZgQ (Lcom/ditchoom/io/loop/Slept;JJ)V
 	public fun started-67Y0Q18 (J)V
@@ -532,14 +531,6 @@ public abstract interface annotation class com/ditchoom/io/loop/SingleOwner : ja
 	public abstract fun owner ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/io/loop/SkippedSleep : java/lang/Enum {
-	public static final field Look Lcom/ditchoom/io/loop/SkippedSleep;
-	public static final field Pass Lcom/ditchoom/io/loop/SkippedSleep;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/loop/SkippedSleep;
-	public static fun values ()[Lcom/ditchoom/io/loop/SkippedSleep;
-}
-
 public final class com/ditchoom/io/loop/SleepPlan : java/lang/Enum {
 	public static final field Await Lcom/ditchoom/io/loop/SleepPlan;
 	public static final field Skip Lcom/ditchoom/io/loop/SleepPlan;
@@ -558,13 +549,6 @@ public final class com/ditchoom/io/loop/Slept$Looked : com/ditchoom/io/loop/Slep
 
 public final class com/ditchoom/io/loop/Slept$Looked$Companion {
 	public final fun of (Lcom/ditchoom/io/loop/WakeCause;)Lcom/ditchoom/io/loop/Slept$Looked;
-}
-
-public final class com/ditchoom/io/loop/Slept$Skipped : com/ditchoom/io/loop/Slept {
-	public static final field INSTANCE Lcom/ditchoom/io/loop/Slept$Skipped;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/loop/Slept$Waited : com/ditchoom/io/loop/Slept {

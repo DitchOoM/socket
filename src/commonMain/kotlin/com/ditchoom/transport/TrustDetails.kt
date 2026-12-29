@@ -46,12 +46,15 @@ sealed interface PeerCertificateRejection {
         override val description get() = "The system trust store does not trust the certificate for $serverName: ${failure.description}"
     }
 
-    /** The connection's `ServerCertVerifier` rejected the chain. */
+    /**
+     * A verifier of the connection (the app's `ServerCertVerifier`, or the TLS stack with no portable reason) rejected the chain. Whose chain it
+     * was, the failure that holds this says.
+     */
     @Value
     class RejectedByVerifier(
         val reason: String,
     ) : PeerCertificateRejection {
-        override val description get() = "The server certificate verifier rejected the chain: $reason"
+        override val description get() = "The certificate verifier rejected the chain: $reason"
     }
 
     /**

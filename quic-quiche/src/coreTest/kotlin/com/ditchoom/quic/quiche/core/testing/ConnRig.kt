@@ -335,7 +335,7 @@ internal fun stubClientPaths(
 
 /** A rig's path silence is not judged; its awaiting-peer probe backs off to quiche's default 30 s idle timeout. */
 internal val QUIET_RULE: SilenceRule
-    get() = SilenceRule(Silence.Off, Span(30_000_000_000L), PathNewsCell())
+    get() = SilenceRule(Silence.Off, Span(30_000_000_000L), PathNewsCell(), AS_MEANT)
 
 /** A rig's sockets never move: what its connection asks of them is dropped. */
 private val NO_MOVES: (SocketAsk) -> Unit = { }

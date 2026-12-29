@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.Host
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpFamily
@@ -98,9 +99,10 @@ class MulticastNodeConformanceTests {
         mcTest {
             val ch = bindMc(0)
             val group = resolved(Host("239.61.61.61"), Port(9))
+            val first = MulticastInterface.ByIndex(InterfaceIndex(1), AroundVpn.Allowed)
             // Node names interfaces by address, never by index → the precise UnsupportedInterface subtype.
             assertIs<MulticastRefused.Interface.NotSelectable>(
-                ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByIndex(InterfaceIndex(1)))).refusal(),
+                ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(first)).refusal(),
             )
         }
 

@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport.network
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -10,7 +11,7 @@ import com.ditchoom.network.StandbyLink
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,7 +47,7 @@ class AnotherProtocolStandbyTests {
             world.radios.attach()
             delay(1.seconds)
             assertEquals<NetworkId>(MOBILE, call.carrying)
-            assertEquals(listOf<NetworkBinding>(NetworkBinding.Handle(2)), call.opened)
+            assertEquals(listOf<NetworkPin>(NetworkPin.Handle(2)), call.opened)
             // Mobile carries: the claim's limit is over long since.
             delay(5.minutes)
             assertEquals(0, world.radios.released)
@@ -123,7 +124,7 @@ class AnotherProtocolStandbyTests {
         private var stops = 0L
         private var giveUps = 0L
         private var answers: PathAnswers = PathAnswers.InTime
-        val opened = ArrayList<NetworkBinding>()
+        val opened = ArrayList<NetworkPin>()
         var carrying: NetworkId = WIFI
             private set
 
@@ -139,6 +140,7 @@ class AnotherProtocolStandbyTests {
             StandbyClaims(
                 world.radios,
                 HoldWatcherOn(world.scope.backgroundScope, world.clock) { look() },
+                AroundVpn.Never,
                 world.clock,
             ) {
                 // Nothing of it lasts beyond this call, so it is finished as it is numbered.
@@ -168,7 +170,7 @@ class AnotherProtocolStandbyTests {
                 is StandbyNow.Unattached -> Unit
                 is StandbyNow.Attached ->
                     if (beside is Beside.Nothing) {
-                        opened += now.binding
+                        opened += now.pin
                         beside = Beside.Mobile(CheckedPath(now.network, Duration.ZERO))
                     }
             }

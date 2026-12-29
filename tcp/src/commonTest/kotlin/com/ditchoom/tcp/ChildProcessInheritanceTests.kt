@@ -97,7 +97,7 @@ class ChildProcessInheritanceTests {
     fun aStoppedListenersPortIsFreeAgainWhileAProgramWeStartedLives() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
-            val first = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
+            val first = TcpListener.bindLoopbackWhereNoSystemHandsOut()
             val port = first.port.number
             // Started after the bind and before the stop: it holds the listening socket if that socket is inheritable.
             val child =
@@ -118,7 +118,7 @@ class ChildProcessInheritanceTests {
     fun aStoppedListenersPortIsFreeAgainWithNoProgramStarted() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
-            val first = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
+            val first = TcpListener.bindLoopbackWhereNoSystemHandsOut()
             val port = first.port.number
             first.stopAccepting()
             assertNothingListensOn(port)

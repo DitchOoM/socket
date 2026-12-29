@@ -27,7 +27,9 @@ import com.ditchoom.io.datagram.SendMark
 import com.ditchoom.io.datagram.SendOptions
 import com.ditchoom.io.datagram.Via
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.testshared.onAPortNoSystemHandsOut
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -60,7 +62,7 @@ internal abstract class LinkFactsContract {
         // Room for a datagram of the largest size: macOS takes none over 9216 bytes with the buffer it gives by default.
         val room = SocketBufferSizes.Sized(send = 1.MiB, receive = 1.MiB)
         return LinkSpec
-            .of(bind)
+            .of(bind, NetworkBinding.DefaultRoute)
             .withBatching(UdpBatching.OneDatagramPerCall)
             .withBuffers(room)
             .withHopLimit(hops)
@@ -114,8 +116,8 @@ internal abstract class LinkFactsContract {
     private fun onEachWildcard(body: (LinkRig, LinkRig, PeerKey) -> Unit) {
         for ((stack, from) in wildcards) {
             // A family this host has not, or a stack this engine opens none of, is refused by name: other tests hold it to that.
-            if (engine.open(LinkSpec.of(LinkBind.At(from))).alsoClosed() is Opened.Refused) continue
-            if (engine.open(LinkSpec.of(LinkBind.Wildcard.of(stack))).alsoClosed() is Opened.Refused) continue
+            if (engine.open(LinkSpec.of(LinkBind.At(from), NetworkBinding.DefaultRoute)).alsoClosed() is Opened.Refused) continue
+            if (engine.open(LinkSpec.of(LinkBind.Wildcard.of(stack), NetworkBinding.DefaultRoute)).alsoClosed() is Opened.Refused) continue
             val hearer = rig(LinkBind.Wildcard.of(stack))
             val at = if (from.family == PeerFamily.V4) loopback4(hearer.local.port) else loopback6(hearer.local.port)
             body(hearer, rig(LinkBind.At(from)), at)
@@ -279,7 +281,7 @@ internal abstract class LinkFactsContract {
     fun aWildcardOfIpv6AloneLeavesTheIpv4HalfOfItsPortToAnotherOrIsRefusedByName() = onIpv6(engine) { ipv6Alone() }
 
     private fun ipv6Alone() {
-        val asked = engine.open(LinkSpec.of(LinkBind.Wildcard.of(WildcardStack.V6))).alsoClosed()
+        val asked = engine.open(LinkSpec.of(LinkBind.Wildcard.of(WildcardStack.V6), NetworkBinding.DefaultRoute)).alsoClosed()
         if (asked is Opened.Refused) {
             assertSame(DatagramRefusal.Address.DualStackOnly, asked.refusal)
             return
@@ -320,7 +322,10 @@ internal abstract class LinkFactsContract {
     @Test
     fun aDualStackWildcardOnAPortWhoseIpv4HalfIsHeldIsRefusedAsInUse() {
         val held = rig(LinkBind.Wildcard.of(WildcardStack.V4))
-        val asked = engine.open(LinkSpec.of(LinkBind.Wildcard.of(WildcardStack.Dual).withPort(held.local.port)))
+        val asked =
+            engine.open(
+                LinkSpec.of(LinkBind.Wildcard.of(WildcardStack.Dual).withPort(held.local.port), NetworkBinding.DefaultRoute),
+            )
         assertSame(DatagramRefusal.Address.InUse, assertIs<Opened.Refused>(asked.alsoClosed()).refusal)
     }
 

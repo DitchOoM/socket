@@ -94,65 +94,66 @@ internal object TapeOp {
     const val connLocalError = 88
     const val connStats = 89
     const val connLossEvidence = 90
-    const val connPathStats = 91
-    const val connPeerTransportParams = 92
-    const val connSetQlogPath = 93
-    const val connQlogBytes = 94
-    const val connQlogWriteThrough = 95
-    const val qlogSync = 96
-    const val qlogBuiltOut = 97
-    const val configLogKeys = 98
-    const val connSetKeylogPath = 99
-    const val connProbePath = 100
-    const val connProbePathWith = 101
-    const val connNewScid = 102
-    const val connMigrate = 103
-    const val connMigrateSource = 104
-    const val connAvailableDcids = 105
-    const val connRetireDcid = 106
-    const val connPathState = 107
-    const val connRetirePathDcid = 108
-    const val connScidsLeft = 109
-    const val connRetiredScids = 110
-    const val connDrainRetiredScids = 111
-    const val connActiveScids = 112
-    const val connOwnIds = 113
-    const val connReadSourceIds = 114
-    const val connPathEventNext = 115
-    const val configLoadCertChainFromPemFile = 116
-    const val configLoadPrivKeyFromPemFile = 117
-    const val configUsePemIdentity = 118
-    const val configUsePkcs12Identity = 119
-    const val configLoadVerifyLocationsFromFile = 120
-    const val configLoadVerifyLocationsFromDirectory = 121
-    const val headerInfo = 122
-    const val accept = 123
-    const val negotiateVersion = 124
-    const val retry = 125
-    const val refuse = 126
-    const val connReadable = 127
-    const val connWritable = 128
-    const val connStreamWritableNext = 129
-    const val streamIterNext = 130
-    const val streamIterNextId = 131
-    const val streamIterFree = 132
-    const val recvInfoNew = 133
-    const val recvInfoFree = 134
-    const val sendInfoNew = 135
-    const val sendInfoFree = 136
-    const val sendInfoToAddr = 137
-    const val sendInfoToAddrLen = 138
-    const val sendInfoFromAddr = 139
-    const val sendInfoFromAddrLen = 140
-    const val sendInfoAtNanos = 141
-    const val sockAddrFamily = 142
-    const val sockAddrPort = 143
-    const val sockAddrV4 = 144
-    const val sockAddrV6Hi = 145
-    const val sockAddrV6Lo = 146
-    const val connActivePathRttNanos = 147
-    const val connActivePathProbes = 148
-    const val COUNT = 149
+    const val connAckedBytes = 91
+    const val connPathStats = 92
+    const val connPeerTransportParams = 93
+    const val connSetQlogPath = 94
+    const val connQlogBytes = 95
+    const val connQlogWriteThrough = 96
+    const val qlogSync = 97
+    const val qlogBuiltOut = 98
+    const val configLogKeys = 99
+    const val connSetKeylogPath = 100
+    const val connProbePath = 101
+    const val connProbePathWith = 102
+    const val connNewScid = 103
+    const val connMigrate = 104
+    const val connMigrateSource = 105
+    const val connAvailableDcids = 106
+    const val connRetireDcid = 107
+    const val connPathState = 108
+    const val connRetirePathDcid = 109
+    const val connScidsLeft = 110
+    const val connRetiredScids = 111
+    const val connDrainRetiredScids = 112
+    const val connActiveScids = 113
+    const val connOwnIds = 114
+    const val connReadSourceIds = 115
+    const val connPathEventNext = 116
+    const val configLoadCertChainFromPemFile = 117
+    const val configLoadPrivKeyFromPemFile = 118
+    const val configUsePemIdentity = 119
+    const val configUsePkcs12Identity = 120
+    const val configLoadVerifyLocationsFromFile = 121
+    const val configLoadVerifyLocationsFromDirectory = 122
+    const val headerInfo = 123
+    const val accept = 124
+    const val negotiateVersion = 125
+    const val retry = 126
+    const val refuse = 127
+    const val connReadable = 128
+    const val connWritable = 129
+    const val connStreamWritableNext = 130
+    const val streamIterNext = 131
+    const val streamIterNextId = 132
+    const val streamIterFree = 133
+    const val recvInfoNew = 134
+    const val recvInfoFree = 135
+    const val sendInfoNew = 136
+    const val sendInfoFree = 137
+    const val sendInfoToAddr = 138
+    const val sendInfoToAddrLen = 139
+    const val sendInfoFromAddr = 140
+    const val sendInfoFromAddrLen = 141
+    const val sendInfoAtNanos = 142
+    const val sockAddrFamily = 143
+    const val sockAddrPort = 144
+    const val sockAddrV4 = 145
+    const val sockAddrV6Hi = 146
+    const val sockAddrV6Lo = 147
+    const val connActivePathRttNanos = 148
+    const val connActivePathProbes = 149
+    const val COUNT = 150
 
     val NAMES: Array<String> =
         arrayOf(
@@ -247,6 +248,7 @@ internal object TapeOp {
             "connLocalError",
             "connStats",
             "connLossEvidence",
+            "connAckedBytes",
             "connPathStats",
             "connPeerTransportParams",
             "connSetQlogPath",
@@ -398,6 +400,7 @@ internal object TapeOp {
             "conn:1,buf:0,bufLen:1",
             "conn:1",
             "conn:1,reasonOut:0,reasonCapacity:1",
+            "conn:1",
             "conn:1",
             "conn:1",
             "conn:1",
@@ -554,6 +557,7 @@ internal object TapeOp {
             "QuichePeerClose",
             "QuicError?",
             "QuicConnStats?",
+            "Long",
             "Long",
             "QuicPathStats?",
             "PeerTransportParams",

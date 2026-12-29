@@ -22,6 +22,7 @@ import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.link.ClientSockets
 import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.quiche.toPeerKey
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import java.net.InetSocketAddress
@@ -248,7 +249,13 @@ class NativePollerTests {
     private fun link(peer: SocketPeer): Opened.Link =
         assertIs<Opened.Link>(
             nativeLinks(nativeStack(NativePollerTests::class)).engine.open(
-                specOf(InetSocketAddress("127.0.0.1", 0).toPeerKey(), peer, SocketBuffers.Default, ClientSockets.ConnectedToPeer),
+                specOf(
+                    InetSocketAddress("127.0.0.1", 0).toPeerKey(),
+                    peer,
+                    SocketBuffers.Default,
+                    ClientSockets.ConnectedToPeer,
+                    NetworkBinding.DefaultRoute,
+                ),
             ),
         )
 

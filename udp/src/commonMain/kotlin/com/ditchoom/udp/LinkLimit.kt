@@ -59,7 +59,7 @@ internal class InterfaceLimits(
 
     /** A table read after [old] was: the one another caller asked for already, or a new one. */
     fun after(old: Table): Table {
-        latest.compareAndSet(old, Table(read))
+        latest.compareAndSet(old, Table(read)).let { }
         return latest.load()
     }
 

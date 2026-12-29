@@ -71,6 +71,18 @@ kotlin {
     }
 }
 
+// The scripts put a selector, a clock and a thread of their own under the production loop, by its internal constructors: the kit's JVM
+// main compilation is a friend of :io-loop's. The jar is what its class path names, so the friend path is the jar.
+evaluationDependsOn(":io-loop")
+kotlin.targets
+    .getByName("jvm")
+    .compilations
+    .getByName("main")
+    .compileTaskProvider
+    .configure {
+        (this as org.jetbrains.kotlin.gradle.tasks.KotlinCompile).friendPaths.from(project(":io-loop").tasks.named("jvmJar"))
+    }
+
 ktlint {
     verbose.set(true)
     outputToConsole.set(true)

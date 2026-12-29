@@ -69,6 +69,9 @@ fun interface TcpFrameHandler<T> {
  * A frame the codec cannot decode, or one over [maxFrameBytes], ends the connection. Never suspends itself; safe from any
  * thread, a main thread included.
  *
+ * It goes on where the connection's reads stopped: what they had taken from the socket and left is handled first. Not from inside a read's
+ * block, which is still a read ([TcpReceiving.NotReceiving.AlreadyReading]).
+ *
  * [maxReplyBytes] is the most the connection's reply buffer grows to (it starts small and follows what the replies need).
  * [replies] names the codecs the handler replies with: one whose type-level maximum is larger than [maxReplyBytes] is refused
  * here as [TcpReceiving.NotReceiving.ReplyTooLarge]. Replies of any size still go: bigger ones leave from memory of their own.
@@ -121,9 +124,15 @@ fun <T, C> TcpConnection.receiveFrames(
                 }
             },
         )
-    return when (this) {
-        is LoopReceivable -> installOnLoop(feed)
-        else -> feed.runOnWorkers(this)
+    // What earlier reads hold is the receiver's first: a loop is given it, and a worker reads it through the reads themselves.
+    return reads.handOver(
+        inRead = { TcpReceiving.NotReceiving.AlreadyReading },
+        over = { end -> TcpReceiving.NotReceiving.Ended(end) },
+    ) { given ->
+        when (this) {
+            is LoopReceivable -> installOnLoop(feed, given)
+            else -> feed.runOnWorkers(this)
+        }
     }
 }
 

@@ -233,41 +233,31 @@ class ConnectionScope private constructor(
                     if (current.compareAndSet(now, next)) {
                         // Sealed on the caller's step: from here no dialled connection is taken onto this owner.
                         table.seal()
-                        if (how is Shutdown.Graceful && spread == null) arm(next.run, how.within)
+                        when (how) {
+                            Shutdown.Immediate -> next.run.cutoff.complete(UnfinishedWhy.Immediate)
+                            // A drain's last one starts within its spread, and has its own limit from there.
+                            is Shutdown.Graceful -> arm(next.run, how.within + (spread ?: Duration.ZERO))
+                        }
                         // Nothing ends [closers], so this always runs.
                         @Suppress("LAUNCH_WITHOUT_END")
                         closers.launch(CoroutineName("scope-closer")) { runEnd(next) }
                         return
                     }
                 }
-                is ScopeState.Ending -> {
-                    escalate(now, how)
-                    return
-                }
+                is ScopeState.Ending -> return escalate(how)
                 is ScopeState.Ended -> return
             }
         }
     }
 
-    private fun escalate(
-        now: ScopeState.Ending,
-        how: Shutdown,
-    ) {
-        when (how) {
-            Shutdown.Immediate ->
-                if (now.how !is Shutdown.Immediate) {
-                    current.compareAndSet(now, ScopeState.Ending(how, now.by, now.run))
-                    now.run.cutoff.complete(UnfinishedWhy.Overtaken)
-                }
-            is Shutdown.Graceful -> {
-                val running = now.how
-                if (running is Shutdown.Graceful && how.within < running.within) {
-                    arm(now.run, how.within)
-                    current.compareAndSet(now, ScopeState.Ending(how, now.by, now.run))
-                }
+    /** The end that runs goes on as [how] says when that is the nearer one, whoever else moves it at the same time. */
+    private fun escalate(how: Shutdown) =
+        current.overtaken(how) { run ->
+            when (how) {
+                Shutdown.Immediate -> run.cutoff.complete(UnfinishedWhy.Overtaken).let { }
+                is Shutdown.Graceful -> arm(run, how.within)
             }
         }
-    }
 
     /** At [within] from now, whatever is still ending is cut: the first limit to pass wins. */
     private fun arm(
@@ -295,16 +285,8 @@ class ConnectionScope private constructor(
             config.watch.tell(Scopes, Level.Warning) { ScopeStillEnding(at, STILL_WAITING_AFTER) }
         }
         val ends = endAll(run, ending.by, taken)
-        // What the opens gave back and still runs: within what is left of this end's own limit, none of its own.
-        config.releases.end(
-            when (how) {
-                Shutdown.Immediate -> how
-                is Shutdown.Graceful ->
-                    Shutdown.Graceful(
-                        (how.within - (clock.now().raw - began.raw).nanoseconds).coerceAtLeast(Duration.ZERO),
-                    )
-            },
-        )
+        // What the opens gave back and still runs: until this end cuts what is left, whoever moved that nearer meanwhile.
+        config.releases.endBy(run.cutoff)
         val unfinished = ArrayList<Unfinished>()
         var unseen = 0
         for (end in ends) {
@@ -338,7 +320,15 @@ class ConnectionScope private constructor(
             val first = run.began
             for ((i, held) in order.withIndex()) {
                 if (spread != null && i > 0) {
-                    clock.sleepUntil(Nanos(first.raw + spread.inWholeNanoseconds * i / order.size))
+                    val start = Nanos(first.raw + spread.inWholeNanoseconds * i / order.size)
+                    // The point in time is waited for, not a duration made from a look at the clock: whatever passes between that look and the
+                    // timer's own is not waited for on top. An end that overtook this one waits for nobody's turn, and no timer is left.
+                    val turn = async(start = CoroutineStart.UNDISPATCHED) { clock.sleepUntil(start) }
+                    select {
+                        turn.onAwait { }
+                        run.cutoff.onAwait { }
+                    }
+                    turn.cancelAndJoin()
                 }
                 // Started before the next is: the order of the starts is the order above, on any dispatcher.
                 pending.add(async(start = CoroutineStart.UNDISPATCHED) { endOne(held, run, by, mode) })
@@ -577,3 +567,25 @@ sealed interface ScopeState {
         override fun toString(): String = "Ended($report, $by)"
     }
 }
+
+/** The end under way goes on as [how] says, and [moved] hears its run, when that is nearer than what it goes by: two that come at once leave the nearer. */
+internal inline fun AtomicReference<ScopeState>.overtaken(
+    how: Shutdown,
+    moved: (ConnectionScope.Run) -> Unit,
+) {
+    while (true) {
+        val now = load()
+        if (now !is ScopeState.Ending || !how.nearerThan(now.how)) return
+        if (compareAndSet(now, ScopeState.Ending(how, now.by, now.run))) return moved(now.run)
+    }
+}
+
+internal fun Shutdown.nearerThan(running: Shutdown): Boolean =
+    when (running) {
+        Shutdown.Immediate -> false
+        is Shutdown.Graceful ->
+            when (this) {
+                Shutdown.Immediate -> true
+                is Shutdown.Graceful -> within < running.within
+            }
+    }

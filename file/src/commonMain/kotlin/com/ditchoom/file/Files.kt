@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.file
 
 import com.ditchoom.buffer.BufferFactory

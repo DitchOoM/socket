@@ -4,6 +4,7 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.silenceFactsOf
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -12,7 +13,7 @@ import kotlin.test.assertSame
 class SocketGoneSilenceTests {
     private val api = StubQuicheApi()
     private val news = PathNewsCell()
-    private val watch = PathSilence(silenceFactsOf(api), SilenceRule(Silence.On, Span(30 * SECOND), news))
+    private val watch = PathSilence(silenceFactsOf(api), SilenceRule(Silence.On, Span(30 * SECOND), news, AS_MEANT))
 
     @Test
     fun aDatagramReadBeforeTheSocketDiedDoesNotMakeItsPathAnswer() {

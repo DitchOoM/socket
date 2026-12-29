@@ -137,8 +137,8 @@ open class SocketReads(
     fun repliesSent(count: Long) {
         val counted = tally
         if (counted is LinkTally.On) {
-            counted.bytesOut.addAndFetch(count)
-            counted.writes.addAndFetch(1L)
+            counted.bytesOut.addAndFetch(count).let { }
+            counted.writes.addAndFetch(1L).let { }
         }
     }
 
@@ -184,8 +184,8 @@ open class SocketReads(
     override fun counted(bytes: ReadBuffer) {
         val counted = tally
         if (counted is LinkTally.On) {
-            counted.bytesIn.addAndFetch(bytes.remaining().toLong())
-            counted.reads.addAndFetch(1L)
+            counted.bytesIn.addAndFetch(bytes.remaining().toLong()).let { }
+            counted.reads.addAndFetch(1L).let { }
         }
     }
 

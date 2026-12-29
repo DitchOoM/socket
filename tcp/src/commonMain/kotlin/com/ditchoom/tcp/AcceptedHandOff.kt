@@ -162,7 +162,7 @@ internal fun <Raw> handshakenFlow(
                                         return@startOwed
                                     }
                                 ready.send(socket)
-                            }) { pending.addAndFetch(-1) }
+                            }) { pending.addAndFetch(-1).let { } }
                         }
                     }
                 }

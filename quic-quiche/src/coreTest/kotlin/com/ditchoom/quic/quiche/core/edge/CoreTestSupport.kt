@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -117,6 +118,7 @@ internal suspend fun connectCore(
     handlers: HandlerChoice = HandlerChoice.Auto,
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     network: suspend () -> NetworkMonitor = { NetworkMonitor.shared() },
+    networks: AllowedNetworks = AllowedNetworks.All,
     wrapIo: (EndpointLinks) -> EndpointLinks = { it },
 ): CoreClient =
     coreConnect(
@@ -139,6 +141,7 @@ internal suspend fun connectCore(
         handlers = handlers,
         maxFrameBytes = maxFrameBytes,
         network = network,
+        networks = networks,
     )
 
 /** The flight recording of a test's client connection: a server connection's size. */

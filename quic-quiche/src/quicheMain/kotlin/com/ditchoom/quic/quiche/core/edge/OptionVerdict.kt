@@ -58,10 +58,8 @@ internal sealed interface OptionVerdict {
 internal fun verdictOn(
     options: QuicOptions,
     standby: StandbySource = standbySourceOfThisDevice,
-    radios: RadioSource = radioSourceOfThisRuntime,
 ): OptionVerdict =
     firstRefused(
-        migrationVerdict(options.migration, radios),
         standbyVerdict(options.standbyLink, options.migration, standby),
         earlyDataVerdict(options.resumption, options.applicationProtocols),
         trustVerdict(options),
@@ -74,7 +72,7 @@ internal fun serverVerdictOn(
     tls: QuicTlsConfig,
 ): OptionVerdict {
     val placed = if (options.trust == ClientTrust.System) OptionVerdict.Honoured else refused(QuicRefusal.Option.Trust.SetOnAServer)
-    return firstRefused(placed, clientAuthVerdict(tls.clientAuth), verdictOn(options, radios = RadioSource.None))
+    return firstRefused(placed, clientAuthVerdict(tls.clientAuth), verdictOn(options))
 }
 
 /** A server asks for a certificate it can check against named anchors, or for none; what it could not enforce is refused. */
@@ -135,8 +133,7 @@ private fun anchorsVerdict(options: QuicOptions): OptionVerdict =
 internal fun clientVerdictOn(
     options: QuicOptions,
     standby: StandbySource = standbySourceOfThisDevice,
-    radios: RadioSource = radioSourceOfThisRuntime,
-): OptionVerdict = firstRefused(protocolVerdict(options.applicationProtocols), verdictOn(options, standby, radios))
+): OptionVerdict = firstRefused(protocolVerdict(options.applicationProtocols), verdictOn(options, standby))
 
 /** A handshake offers at least one application protocol. */
 private fun protocolVerdict(applicationProtocols: List<ApplicationProtocol>): OptionVerdict =
@@ -158,9 +155,9 @@ private fun standbyVerdict(
 ): OptionVerdict =
     when (link) {
         is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> OptionVerdict.Honoured
-        is StandbyLink.KeepCellularReady ->
+        is StandbyLink.KeepReady ->
             when (migration) {
-                is MigrationPolicy.Forbidden, is MigrationPolicy.Manual, is MigrationPolicy.Pinned ->
+                is MigrationPolicy.Forbidden, is MigrationPolicy.Manual ->
                     refused(
                         QuicRefusal.Platform.StandbyLinkNotHeld,
                     )

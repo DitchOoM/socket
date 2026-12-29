@@ -86,29 +86,29 @@ internal class CountingTally : WriteTally {
     private val shorts = AtomicLong(0)
 
     override fun writeCall(buffers: Int) {
-        calls.addAndFetch(1)
-        this.buffers.addAndFetch(buffers.toLong())
+        calls.addAndFetch(1).let { }
+        this.buffers.addAndFetch(buffers.toLong()).let { }
     }
 
     override fun osCall(
         buffers: Int,
         bytes: Long,
     ) {
-        ops.addAndFetch(1)
-        opBuffers.addAndFetch(buffers.toLong())
-        opBytes.addAndFetch(bytes)
+        ops.addAndFetch(1).let { }
+        opBuffers.addAndFetch(buffers.toLong()).let { }
+        opBytes.addAndFetch(bytes).let { }
     }
 
     override fun copied(bytes: Long) {
-        copies.addAndFetch(bytes)
+        copies.addAndFetch(bytes).let { }
     }
 
     override fun split() {
-        splits.addAndFetch(1)
+        splits.addAndFetch(1).let { }
     }
 
     override fun shortWrite() {
-        shorts.addAndFetch(1)
+        shorts.addAndFetch(1).let { }
     }
 
     fun snapshot() =

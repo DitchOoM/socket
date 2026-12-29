@@ -1,4 +1,5 @@
 @file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class, ExperimentalContracts::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.io.message
 
@@ -123,6 +124,7 @@ class MessagePiece<K>
             private set
 
         /** Sets the piece the next [MessagePieces.next] answers. */
+        @IgnorableReturnValue
         fun set(
             kind: K,
             bytes: ReadBuffer,
@@ -575,6 +577,7 @@ class ReceivedMessage<out K>
         }
 
         /** The channel's end stays; a wait that passed leaves it readable. */
+        @IgnorableReturnValue
         private fun noteFailure(failure: Failure): Failure {
             if (failure is End) over = failure
             return failure

@@ -1,0 +1,178 @@
+@file:OptIn(InternalAddressApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class, EngineApi::class)
+
+package com.ditchoom.testkit.net
+
+import com.ditchoom.address.AllowedNetworks
+import com.ditchoom.address.AroundVpn
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.CarriedBy
+import com.ditchoom.address.Dial
+import com.ditchoom.address.InterfaceKind
+import com.ditchoom.address.InterfaceName
+import com.ditchoom.address.InterfaceNamed
+import com.ditchoom.address.InternalAddressApi
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.NetworkTraits
+import com.ditchoom.address.Port
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.sansio.EngineApi
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.Reach
+import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpOptions
+import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.dialAhead
+import com.ditchoom.transport.DefaultIs
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkHere
+import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.Unreachable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+/** A dial that may use only some networks, on a device that is on Wi-Fi and mobile at once. */
+class FakeNetworkChoiceTests {
+    private fun here(
+        kind: InterfaceKind,
+        name: String,
+        index: Int,
+        asDefault: DefaultIs = DefaultIs.NoVpn,
+    ) = NetworkHere(
+        NetworkTraits(CarriedBy.Kinds(kind), InterfaceNamed.As(InterfaceName(name)), setOf(IpAddress("192.0.2.$index"))),
+        NetworkPin.Interface(index),
+        asDefault,
+    )
+
+    private val wifi = here(InterfaceKind.Wifi, "wlan0", 1)
+    private val mobile = here(InterfaceKind.Cellular, "rmnet0", 2)
+
+    /** A VPN counts as the Wi-Fi it runs over. */
+    private val vpn = here(InterfaceKind.Wifi, "tun0", 3, DefaultIs.Vpn)
+
+    private fun TestScope.onBoth(): FakeNetwork {
+        val net = FakeNetwork(this)
+        net.networks(wifi, mobile)
+        net.host("server") { launch { net.bindTcp(BindTo.anyAddress(Port(80))) { serve { awaitCancellation() } } } }
+        return net
+    }
+
+    private fun may(allowed: AllowedNetworks) = TransportConfig.Default.withNetworks(allowed)
+
+    private suspend fun FakeNetwork.connected(allowed: AllowedNetworks): TcpConnection =
+        connect(Dial("server", 80), may(allowed)).fold({ it }, { error("not connected: $it") })
+
+    private suspend fun FakeNetwork.whyNot(allowed: AllowedNetworks): NetworkRefusal =
+        whyNot(connect(Dial("server", 80), may(allowed)).fold({ error("connected") }, { it }))
+
+    private fun whyNot(failure: Any): NetworkRefusal =
+        assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<Unreachable>(failure).why).why
+
+    @Test
+    fun aDialGoesOutOverTheAllowedNetworkAndNotTheDefaultOne() =
+        runTest {
+            val net = onBoth()
+            net.connected(AllowedNetworks.only(InterfaceKind.Cellular)).close()
+            net.connected(AllowedNetworks.allBut(InterfaceName("wlan0"))).close()
+            assertEquals(0, net.dialsOver(wifi))
+            assertEquals(2, net.dialsOver(mobile))
+        }
+
+    /** A VPN is the default network, comes and goes: TCP stays in it unless the app says so, for all its connections or for one. */
+    @Test
+    fun aDialGoesAroundAVpnOnlyWithTheAppsWord() =
+        runTest {
+            val net = onBoth()
+            val onMobile = may(AllowedNetworks.only(InterfaceKind.Cellular))
+
+            suspend fun dial(config: TransportConfig) = net.connect(Dial("server", 80), config)
+
+            suspend fun reaches(config: TransportConfig) = dial(config).fold({ it.close() }, { error("not connected: $it") })
+
+            suspend fun refused(config: TransportConfig) = whyNot(dial(config).fold({ error("connected") }, { it }))
+            reaches(onMobile)
+            net.networks(vpn, wifi, mobile)
+            assertEquals(NetworkRefusal.BesideVpn, refused(onMobile))
+            assertEquals(1, net.dials("server"), "something was sent")
+            reaches(onMobile.withAroundVpn(AroundVpn.Allowed))
+            assertEquals(NetworkRefusal.BesideVpn, refused(onMobile.withAroundVpn(AroundVpn.Never)))
+            assertEquals(NetworkRefusal.BesideVpn, refused(onMobile), "another connection's word is its own")
+            // The VPN over an allowed network is that network, and is the first one asked.
+            reaches(may(AllowedNetworks.only(InterfaceKind.Wifi)).withAroundVpn(AroundVpn.Allowed))
+            assertEquals(listOf(1, 0, 2), listOf(net.dialsOver(vpn), net.dialsOver(wifi), net.dialsOver(mobile)))
+            net.networks(wifi, mobile)
+            reaches(onMobile)
+        }
+
+    /** A connection the system routes says nothing, and is in the VPN with the rest. */
+    @Test
+    fun aDialOfEveryNetworkIsTheSystemsWithAVpnToo() =
+        runTest {
+            val net = onBoth()
+            net.networks(vpn, wifi, mobile)
+            net.connected(AllowedNetworks.All).close()
+            assertEquals(0, net.dialsOver(vpn) + net.dialsOver(wifi) + net.dialsOver(mobile), "put on a network, though the system picks")
+        }
+
+    @Test
+    fun aDialWithNoAllowedNetworkSendsNothingAndIsOffline() =
+        runTest {
+            val net = onBoth()
+            assertEquals(NetworkRefusal.NoneIsHere, net.whyNot(AllowedNetworks.only(InterfaceKind.Wired)))
+            assertEquals(0, net.dials("server"))
+            assertIs<FailureKind.Offline>(
+                net.connect(Dial("server", 80), may(AllowedNetworks.only(InterfaceKind.Wired))).fold({ error("connected") }, { it.kind }),
+            )
+        }
+
+    @Test
+    fun twoConnectionsOverTwoNetworksAndTheOneWhoseNetworkGoesIsNotDialledOverTheOther() =
+        runTest {
+            val net = onBoth()
+            val onWifi = AllowedNetworks.only(InterfaceKind.Wifi)
+            val first = net.connected(onWifi)
+            val second = net.connected(AllowedNetworks.only(InterfaceKind.Cellular))
+            assertEquals(2, net.liveLinks)
+
+            net.leaves(wifi)
+
+            assertEquals(1, net.liveLinks)
+            assertEquals(NetworkRefusal.NoneIsHere, net.whyNot(onWifi))
+            assertEquals(1, net.dialsOver(mobile))
+            first.close()
+            second.close()
+        }
+
+    @Test
+    fun theSystemsSocketsRefuseAChoiceTheyDoNotHonourYet() =
+        runTest {
+            val config = may(AllowedNetworks.only(InterfaceKind.Wifi))
+            val answer = TcpConnection.connect(Dial("192.0.2.9", 9), config).fold({ error("connected") }, { it })
+            assertEquals(NetworkRefusal.CannotChoose, whyNot(answer))
+        }
+
+    @Test
+    fun aSessionsOwnDialAsksTheChoiceToo() =
+        runTest {
+            val net = onBoth()
+            val seen =
+                TcpConnection
+                    .dialAhead(
+                        Dial("server", 80),
+                        may(AllowedNetworks.only(InterfaceKind.Wired)),
+                        ClientTls.Plaintext,
+                        TcpOptions.Default,
+                        Reach.Through(net),
+                    ).fold({ error("connected") }, { it })
+            assertEquals(NetworkRefusal.NoneIsHere, whyNot(seen))
+            assertEquals(0, net.dials("server"))
+        }
+}

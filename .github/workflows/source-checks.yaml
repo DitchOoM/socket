@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           bash .github/scripts/real-bytes-guard.sh .
           bash .github/scripts/merge-marks-guard.sh .
-          for c in AllocationGateIsolationCheck EntryPointIsolationCheck OptionsGrowthCheck DeletedFourXNamesCheck Http3CodecIsolationCheck OwnershipNamesCheck InternalThrowablesCheck LossKindNamesCheck Jdk17LauncherExcludesCheck ClosedInterfacesCheck NoDataCopyCheck OnePublicNameCheck PathTypesCheck EngineApiCheck ByteOutContractCheck SharedStateCheck OwnWorkCheck QueueTurnCheck; do
+          for c in AllocationGateIsolationCheck EntryPointIsolationCheck OptionsGrowthCheck DeletedFourXNamesCheck Http3CodecIsolationCheck OwnershipNamesCheck InternalThrowablesCheck LossKindNamesCheck Jdk17LauncherExcludesCheck ClosedInterfacesCheck NoDataCopyCheck OnePublicNameCheck PathTypesCheck MustUseReturnCheck DocNamesCheck EngineApiCheck ByteOutContractCheck SharedStateCheck OwnWorkCheck QueueTurnCheck ClockLookCheck; do
             java "scripts/$c.java" --selftest
             java "scripts/$c.java" .
           done

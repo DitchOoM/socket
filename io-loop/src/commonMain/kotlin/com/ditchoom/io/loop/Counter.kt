@@ -14,19 +14,19 @@ class Counter {
     private val total = AtomicLong(0L)
 
     fun add(count: Int) {
-        total.fetchAndAdd(count.toLong())
+        total.fetchAndAdd(count.toLong()).let { }
     }
 
     fun add(count: Long) {
-        total.fetchAndAdd(count)
+        total.fetchAndAdd(count).let { }
     }
 
     fun increment() {
-        total.fetchAndAdd(1L)
+        total.fetchAndAdd(1L).let { }
     }
 
     fun decrement() {
-        total.decrementAndFetch()
+        total.decrementAndFetch().let { }
     }
 
     fun value(): Long = total.load()

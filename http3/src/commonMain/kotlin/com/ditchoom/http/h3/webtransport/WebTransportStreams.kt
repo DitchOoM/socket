@@ -149,7 +149,7 @@ internal class SessionSendStream(
         // A call that is cancelled leaves it so: the stream's owner finishes what was asked for.
         val asked = direction.compareAndSet(Sending.Open, Sending.Finishing)
         val finished = sends.finishing { finish() }
-        if (asked) finished.fold({ }, { direction.compareAndSet(Sending.Finishing, Sending.Open) })
+        if (asked) finished.fold({ }, { direction.compareAndSet(Sending.Finishing, Sending.Open).let { } })
         return finished
     }
 
@@ -158,14 +158,21 @@ internal class SessionSendStream(
         writing(WaitEnd.of(writePolicy.toDuration(), live.session.table.link.clock)) {
             headed({ quic.writeEnd() }) { quic.writeValue(it, HeaderOnly, SendEnd.Finish, writePolicy) }
         }.fold(
-            {
-                live.left(LiveStream.SEND)
-                over(End.WeFinished)
-                Outcome.Ok
-            },
+            { finished() },
             // Finished before is finished.
             { if (it === End.WeFinished) Outcome.Ok else Outcome.failed(it) },
         )
+
+    /** QUIC took the finish: the direction is finished, unless the session's end or its block's cut had it first and reset it. */
+    private fun finished(): Outcome<Unit> {
+        if (live.left(LiveStream.SEND)) {
+            over(End.WeFinished)
+            return Outcome.Ok
+        }
+        live.session.ifEnded { return Outcome.failed(over(it.end)) }
+        val end = over(End.WeReset(WebTransportAppErrorCode.None.end))
+        return if (end === End.WeFinished) Outcome.Ok else Outcome.failed(end)
+    }
 
     override fun reset(code: WebTransportAppErrorCode) {
         val ours = End.WeReset(code.end)
@@ -273,7 +280,7 @@ internal class SessionSendStream(
                         if (answer === StreamWrite.Written) header.store(HeaderDue.Clear)
                         return answer
                     } finally {
-                        header.compareAndSet(HeaderDue.Placing, now)
+                        header.compareAndSet(HeaderDue.Placing, now).let { }
                     }
                 }
             }

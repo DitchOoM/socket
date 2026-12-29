@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.BufferFactory
@@ -66,7 +68,7 @@ internal class JsWriter(
     }
 
     override fun abort(code: UInt) {
-        writer.abort(webTransportResetReason(code.toDouble())).catch { }
+        val _ = writer.abort(webTransportResetReason(code.toDouble())).catch { }
     }
 }
 
@@ -82,7 +84,7 @@ internal class JsReader(
     }
 
     override fun cancel(code: UInt) {
-        reader.cancel(webTransportResetReason(code.toDouble())).catch { }
+        val _ = reader.cancel(webTransportResetReason(code.toDouble())).catch { }
     }
 }
 

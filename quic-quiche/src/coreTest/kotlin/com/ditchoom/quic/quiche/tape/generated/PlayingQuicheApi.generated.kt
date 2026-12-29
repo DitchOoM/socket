@@ -802,6 +802,14 @@ internal class PlayingQuicheApi(
         return r
     }
 
+    override fun connAckedBytes(conn: QuicheConn): Long {
+        val call = player.next(TapeOp.connAckedBytes)
+        call.arg(conn.handle)
+        val r = call.answers.long()
+        call.done()
+        return r
+    }
+
     override fun connPathStats(conn: QuicheConn, pathIdx: Long): QuicPathStats? {
         val call = player.next(TapeOp.connPathStats)
         call.arg(conn.handle)

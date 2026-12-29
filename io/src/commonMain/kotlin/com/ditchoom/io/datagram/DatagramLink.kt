@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalSansIoApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.io.datagram
 

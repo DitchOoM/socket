@@ -435,6 +435,7 @@ public class CoreDefaultsCheck {
         names.add("Z:inherited-descriptor");
         names.add("Z:nw-context-per-call");
         names.add("Z:nw-data-unchecked");
+        names.add("Z:beside-network");
         names.add("Z:sigpipe-socket");
         names.add("Z:ring-cancel");
         names.add("Z:undrained-thread");
@@ -1317,6 +1318,49 @@ public class CoreDefaultsCheck {
         return out;
     }
 
+    // ── Z:beside-network ──
+
+    /** The platform calls that put a socket, or a whole process, on one network: what could go around a VPN. */
+    static final Pattern PUTS_ON_A_NETWORK = Pattern.compile(
+        "\\b(SO_BINDTODEVICE|SO_BINDTOIFINDEX|IP_BOUND_IF|IPV6_BOUND_IF|IP_UNICAST_IF|IPV6_UNICAST_IF|IP_MULTICAST_IF|IPV6_MULTICAST_IF)\\b"
+            + "|\\bandroid_setsocknetwork\\b|\\bandroid_setprocnetwork\\b|\\bnw_parameters_(set_required|prohibit)_interface\\w*\\b|\\bnw_udp_create_requiring\\b"
+            + "|\\.\\s*bindSocket\\s*\\(|\\b(bindProcessToNetwork|setProcessDefaultNetwork)\\b|\\bsetMulticastInterface\\s*\\("
+            + "|\\b\\w*[nN]etwork\\w*\\s*(\\?\\.|\\.)\\s*(openConnection|socketFactory|getSocketFactory|getAllByName)\\b");
+
+    /**
+     * The files that may make such a call. A datagram engine is given a `NetworkBinding`, which only `BesideDefault.May` makes; the public connect to a kind
+     * of interface and multicast take an `AroundVpn.Allowed` from their caller. A file listed here without a call is a finding, so the list cannot rot.
+     */
+    static final Set<String> PUTS_ON_A_NETWORK_HOMES = Set.of(
+        "udp-natives/src/qnet/qnet_udp.c",
+        "udp/src/nativeInterop/cinterop/NwUdp.def",
+        "udp/src/nativeInterop/cinterop/nw_udp_helpers.h",
+        "udp/src/nativeInterop/cinterop/UdpSockets.def",
+        "udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwDatagramEngine.kt",
+        "udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwRequiredInterface.apple.kt",
+        "udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkMulticast.kt",
+        "udp/src/commonJvmMain/kotlin/com/ditchoom/udp/MulticastNioDatagramChannel.kt",
+        "udp/src/jsMain/kotlin/com/ditchoom/udp/Dgram.kt",
+        "udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt");
+
+    static List<Finding> ruleBesideNetwork(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        boolean home = PUTS_ON_A_NETWORK_HOMES.contains(path);
+        String[] code = strip(source).split("\n", -1);
+        String[] raw = source.split("\n", -1);
+        boolean seen = false;
+        for (int i = 0; i < code.length; i++) {
+            // A name in a string is looked up at run time (dlsym), which is a call too.
+            boolean comment = raw[i].strip().startsWith("//") || raw[i].strip().startsWith("*") || raw[i].strip().startsWith("/*");
+            boolean lookedUp = !comment && raw[i].contains("\"android_set");
+            if (!lookedUp && !PUTS_ON_A_NETWORK.matcher(code[i]).find()) continue;
+            seen = true;
+            if (!home) out.add(new Finding(path, i + 1, "Z:beside-network", "a socket put on one network outside the datagram engines, which may go around a VPN: ask AllowedRoutes.on(pin) and open with its NetworkBinding: " + raw[i].strip()));
+        }
+        if (home && !seen) out.add(new Finding(path, 1, "Z:beside-network", "puts no socket on a network any more: take it out of PUTS_ON_A_NETWORK_HOMES"));
+        return out;
+    }
+
     static Finding findingAt(String path, String code, String[] raw, int at, String rule) {
         int line = (int) code.substring(0, at).chars().filter(c -> c == '\n').count();
         return new Finding(path, line + 1, rule, raw[line].strip());
@@ -1481,6 +1525,7 @@ public class CoreDefaultsCheck {
                 hits.addAll(ruleBufferHidesMemory(path, text));
                 hits.addAll(ruleInterruptedCaller(path, text));
                 hits.addAll(ruleInheritedDescriptor(path, text));
+                hits.addAll(ruleBesideNetwork(path, text));
                 hits.addAll(ruleSigpipeSocket(path, text));
                 hits.addAll(ruleRingCancel(path, text));
                 hits.addAll(ruleUndrainedThread(path, text));
@@ -1496,6 +1541,7 @@ public class CoreDefaultsCheck {
         for (Path file : ownNativeSources(root)) {
             hits.addAll(ruleInheritedDescriptorInC(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
             hits.addAll(ruleNetworkFrameworkInC(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+            hits.addAll(ruleBesideNetwork(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
         }
         for (Path file : sigpipeNativeSources(root)) {
             hits.addAll(ruleSigpipeSocket(root.relativize(file).toString().replace('\\', '/'), Files.readString(file)));
@@ -1794,6 +1840,24 @@ public class CoreDefaultsCheck {
         for (String[] one : frameworkInC) {
             if (ruleNetworkFrameworkInC("tcp/src/nativeInterop/cinterop/a.def", one[0]).size() != Integer.parseInt(one[1])) {
                 System.err.println("SELFTEST: Z:nw-context-per-call and Z:nw-data-unchecked must answer " + one[1] + " for " + one[0]);
+                failures++;
+            }
+        }
+        String[][] besideNetwork = {
+            {"quic/src/androidMain/kotlin/A.kt", "network.bindSocket(fd)\n", "1"},
+            {"quic/src/androidMain/kotlin/A.kt", "val c = network.openConnection(url)\nval f = wifiNetwork?.socketFactory\n", "2"},
+            {"quic/src/androidMain/kotlin/A.kt", "manager.bindProcessToNetwork(network)\n", "1"},
+            {"tcp/src/linuxMain/kotlin/A.kt", "setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, name, len)\n", "1"},
+            {"tcp/src/nativeInterop/cinterop/a.def", "nw_parameters_set_required_interface(p, i);\nsetsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &i, sizeof i);\n", "2"},
+            {"tcp-natives/src/a.c", "void *f = dlsym(lib, \"android_setsocknetwork\");\n", "1"},
+            {"quic/src/commonMain/kotlin/A.kt", "// Network.bindSocket and SO_BINDTODEVICE\n/** nw_parameters_set_required_interface_type */\n", "0"},
+            {"http-okhttp/src/commonJvmMain/kotlin/A.kt", "val s = client.socketFactory\nval b = bindSocket(at)\nval c = url.openConnection()\n", "0"},
+            {"udp/src/nativeInterop/cinterop/NwUdp.def", "nw_parameters_set_required_interface_type(p, t);\n", "0"},
+            {"udp/src/nativeInterop/cinterop/NwUdp.def", "int nothing;\n", "1"},
+        };
+        for (String[] one : besideNetwork) {
+            if (ruleBesideNetwork(one[0], one[1]).size() != Integer.parseInt(one[2])) {
+                System.err.println("SELFTEST: Z:beside-network must answer " + one[2] + " for " + one[0] + ": " + one[1]);
                 failures++;
             }
         }
@@ -2506,7 +2570,7 @@ public class CoreDefaultsCheck {
             + "|configSetMaxConnectionWindow|configSetMaxStreamWindow", List.of("stream/FlowWindows"));
         QUICHE_OWNERS.put("connStreamSend|connStreamRecvStep|connStreamShutdown|connStreamPriority|connStreamCapacity|connStreamSendCount", List.of("stream/StreamIo"));
         QUICHE_OWNERS.put("connProbePath|connMigrate|connMigrateSource|connNewScid|connRetireDcid|connRequeuePath|connPathEventNext|connPathStats"
-            + "|connActivePathProbes|recvInfoNew|sendInfoNew", List.of("path/Paths"));
+            + "|connActivePathProbes|connAckedBytes|recvInfoNew|sendInfoNew", List.of("path/Paths"));
         QUICHE_OWNERS.put("connSetSession|connSession|connIsResumed|connIsInEarlyData|connEarlyDataReason", List.of("conn/Resumption"));
         QUICHE_OWNERS.put("connSetToken|connTakeNewToken", List.of("conn/Resumption", "conn/TokenKeeping"));
         QUICHE_OWNERS.put("connSendNewToken|connSetPeerAddressValidated", List.of("demux/Stateless"));
@@ -6184,6 +6248,47 @@ public class CoreDefaultsCheck {
     /** A name that says the port was given up: the number is then free for any other process's outgoing connection to take. */
     static final Pattern GIVEN_UP_PORT = Pattern.compile("\\b(?:val|var)\\s+(?:closedPort|freePort|unusedPort|deadPort|probePort|vacatedPort)\\b");
 
+    /** A helper that returns a port number it gave up: `fun freePort()`, `suspend fun closedLoopbackPort()`, `fun unusedPort()`. */
+    static final Pattern GIVEN_UP_PORT_HELPER = Pattern.compile(
+        "\\bfun\\s+(?:[\\w.]+\\.)?\\w*(?:closed|free|unused|dead|probe|vacated|available|spare)(?:Loopback|Udp|Tcp|Local|Ephemeral|Dgram|Quic)*Ports?\\s*\\(", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * scripts/port-allowlist.txt: `file|count|reason`, one line per test source that may keep a finding of rule port. A file holds at most
+     * `count` of them, and fewer fails too, so the list only shrinks. Every line needs a written reason.
+     */
+    static Map<String, Integer> portAllowList(Path root) throws IOException {
+        Map<String, Integer> allowed = new LinkedHashMap<>();
+        Path list = root.resolve("scripts/port-allowlist.txt");
+        if (!Files.exists(list)) return allowed;
+        for (String line : Files.readAllLines(list)) {
+            if (line.isBlank() || line.startsWith("#")) continue;
+            String[] parts = line.split("\\|", 3);
+            if (parts.length < 3 || parts[2].isBlank()) {
+                System.err.println("CoreDefaultsCheck: scripts/port-allowlist.txt line without a reason: " + line);
+                System.exit(1);
+            }
+            allowed.put(parts[0].strip(), Integer.parseInt(parts[1].strip()));
+        }
+        return allowed;
+    }
+
+    /** The findings of [all] that no allow-list line covers, and a finding for each line that allows more than the file has. */
+    static List<Finding> portUnlisted(List<Finding> all, Map<String, Integer> allowed) {
+        Map<String, Integer> seen = new LinkedHashMap<>();
+        List<Finding> out = new ArrayList<>();
+        for (Finding f : all) {
+            int n = seen.merge(f.file(), 1, Integer::sum);
+            if (n > allowed.getOrDefault(f.file(), 0)) out.add(f);
+        }
+        for (Map.Entry<String, Integer> e : allowed.entrySet()) {
+            if (seen.getOrDefault(e.getKey(), 0) < e.getValue()) {
+                out.add(new Finding(e.getKey(), 1, "port", "scripts/port-allowlist.txt allows " + e.getValue() + " here and the file has "
+                    + seen.getOrDefault(e.getKey(), 0) + ": lower the count or remove the line (the list only shrinks)"));
+            }
+        }
+        return out;
+    }
+
     /**
      * port: no test source gives up a bound socket's port and then dials or binds its number. Any other process's outgoing connection
      * can take a port the moment it is free, so the test races the machine. Hold the first socket open for the whole test (a second
@@ -6198,7 +6303,8 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             if (code[i].stripLeading().startsWith("import ")) continue;
             String window = code[i] + (i + 1 < code.length ? " " + code[i + 1] : "");
-            if (PORT_THEN_CLOSE.matcher(window).find() || GIVEN_UP_PORT.matcher(code[i]).find()) {
+            if (PORT_THEN_CLOSE.matcher(window).find() || GIVEN_UP_PORT.matcher(code[i]).find()
+                || GIVEN_UP_PORT_HELPER.matcher(code[i]).find()) {
                 out.add(new Finding(path, i + 1, "port", raw[i].strip() + "  (a closed socket's port is free for anyone: hold the socket, or use a port nothing can hold)"));
             }
         }
@@ -6228,8 +6334,10 @@ public class CoreDefaultsCheck {
             System.err.println("CoreDefaultsCheck: rule port found no test source under " + root + "; refusing to pass an empty scan");
             System.exit(1);
         }
-        System.out.println("  rule port: " + scanned + " test sources, " + out.size() + " findings (no baseline: it is zero)");
-        return out;
+        List<Finding> unlisted = portUnlisted(out, portAllowList(root));
+        System.out.println("  rule port: " + scanned + " test sources, " + out.size() + " findings, " + (out.size() - unlisted.size())
+            + " allow-listed with a reason (scripts/port-allowlist.txt, the list only shrinks), " + unlisted.size() + " new or stale");
+        return unlisted;
     }
 
     static int selfTestPort() {
@@ -6238,7 +6346,10 @@ public class CoreDefaultsCheck {
         List<String> planted = List.of(
             "val p = server.let { it.port.also { _ -> it.close() } }",
             "val closedPort = UdpSocket.bind(\"127.0.0.1\", 0).let { probe -> probe.localAddress.port.also { probe.close() } }",
-            "val freePort = 5");
+            "val freePort = 5",
+            "    private suspend fun freePort(): Int {",
+            "private fun closedLoopbackPort(): Int =",
+            "private fun DatagramChannel.unusedPort(): Int = 0");
         for (String line : planted) {
             if (rulePort(test, line + "\n").isEmpty()) {
                 System.err.println("SELFTEST: a planted port case was not caught: " + line);
@@ -6248,7 +6359,10 @@ public class CoreDefaultsCheck {
         List<String> clean = List.of(
             "val p = server.port",
             "assertEquals(first.port, bound.port)",
-            "server.close() // port is not read");
+            "server.close() // port is not read",
+            "private fun portNobodyHolds(): Int =",
+            "fun refusingPort(): Refusing =",
+            "inline fun <R : Any> onAPortNoSystemHandsOut(bind: (port: Int) -> R?): R {");
         for (String line : clean) {
             if (!rulePort(test, line + "\n").isEmpty()) {
                 System.err.println("SELFTEST: a clean port case was flagged: " + line);
@@ -6257,6 +6371,14 @@ public class CoreDefaultsCheck {
         }
         if (!rulePort("tcp/src/commonMain/kotlin/A.kt", planted.get(0) + "\n").isEmpty()) {
             System.err.println("SELFTEST: rule port flagged a production source");
+            failures++;
+        }
+        Finding one = new Finding("tcp/src/commonTest/kotlin/A.kt", 3, "port", "x");
+        if (!portUnlisted(List.of(one), Map.of()).equals(List.of(one))
+            || !portUnlisted(List.of(one), Map.of("tcp/src/commonTest/kotlin/A.kt", 1)).isEmpty()
+            || portUnlisted(List.of(one), Map.of("tcp/src/commonTest/kotlin/A.kt", 2)).size() != 1
+            || portUnlisted(List.of(), Map.of("tcp/src/commonTest/kotlin/B.kt", 1)).size() != 1) {
+            System.err.println("SELFTEST: the port allow-list does not let one listed finding pass and stale or extra ones fail");
             failures++;
         }
         if (failures == 0) System.out.println("  rule port: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());

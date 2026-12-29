@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalAtomicApi::class)
 
 package com.ditchoom.http.h3
@@ -161,15 +162,17 @@ internal class QuicLink(
             // Both kinds the peer opens, each in its own accept loop; a stream that arrived in 0-RTT is read at once (an early
             // request's HEADERS say whether it may run before the handshake is confirmed, RFC 8470 section 3), and its handle
             // stays with the stream for the handler that must wait for the handshake.
-            launch { connection.acceptUniEach { arrival -> handler(H3Stream.arrivedUni(arrival, pool, config, watch)) } }
-            connection.acceptEach { arrival ->
-                val stream = H3Stream.arrived(arrival, pool, config, watch, abandoned)
-                try {
-                    handler(stream)
-                } finally {
-                    stream.readingOver()
+            launch { val _ = connection.acceptUniEach { arrival -> handler(H3Stream.arrivedUni(arrival, pool, config, watch)) } }
+            // The end of each accept loop is the connection's, which awaitConnectionEnd answers below.
+            val _ =
+                connection.acceptEach { arrival ->
+                    val stream = H3Stream.arrived(arrival, pool, config, watch, abandoned)
+                    try {
+                        handler(stream)
+                    } finally {
+                        stream.readingOver()
+                    }
                 }
-            }
             connection.awaitConnectionEnd()
         }
 
@@ -499,7 +502,7 @@ internal class H3Stream private constructor(
             watch.tell { StreamResetByPeer(Where.Stream(it, streamId.id), code) }
             receiveAbandoned.abandoned(sections)
         } else {
-            receiveSide.compareAndSet(RESET_WITH_BYTES, leaves)
+            receiveSide.compareAndSet(RESET_WITH_BYTES, leaves).let { }
         }
     }
 
@@ -601,7 +604,7 @@ internal class H3Stream private constructor(
                         sender().seam.writeValue(value, encoder, end, policy)
                     } catch (t: Throwable) {
                         // Cancelled as it waited: whether a FIN will leave is not known, so whoever gives the stream up resets it.
-                        sendSide.compareAndSet(LEFT, OPEN)
+                        sendSide.compareAndSet(LEFT, OPEN).let { }
                         throw t
                     }
                 when (outcome) {

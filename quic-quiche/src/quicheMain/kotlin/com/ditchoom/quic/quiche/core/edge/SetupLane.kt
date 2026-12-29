@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
@@ -91,7 +92,7 @@ internal suspend fun traceCaptureWithin(
             val hand = LaneHand<TraceMemory.Made<TraceCapture>> { it.letGo() }
             val made = CompletableDeferred<TraceMemory.Made<TraceCapture>>()
             val work = suspend { hand.handOver { traceRecorderFor(options, deadline.clocks) } }
-            val call = Turn({ runCatching { work() }.fold(made::complete, made::completeExceptionally) }, made::cancel)
+            val call = Turn({ val _ = runCatching { work() }.fold(made::complete, made::completeExceptionally) }, made::cancel)
             factoryCalls.start(call)
             var kept: Kept<TraceMemory.Made<TraceCapture>> = Kept.Late
             try {

@@ -83,13 +83,13 @@ internal class LaneTotals(
 
     /** One more waits in a lane that has [inLane] now. */
     fun put(inLane: Long) {
-        waits.addAndFetch(1)
-        if (inLane == 1L) lanes.addAndFetch(1)
+        waits.addAndFetch(1).let { }
+        if (inLane == 1L) lanes.addAndFetch(1).let { }
     }
 
     fun left(inLane: Long) {
-        waits.addAndFetch(-1)
-        if (inLane == 0L) lanes.addAndFetch(-1)
+        waits.addAndFetch(-1).let { }
+        if (inLane == 0L) lanes.addAndFetch(-1).let { }
     }
 }
 
@@ -148,7 +148,7 @@ internal class TraceLane(
         entry.number = came.load() + 1
         all.put(waits.addAndFetch(1))
         entries.trySend(entry)
-        came.addAndFetch(1)
+        came.addAndFetch(1).let { }
         startCalling()
     }
 
@@ -158,7 +158,7 @@ internal class TraceLane(
         atNanos: Long,
     ) {
         lostAt.store(atNanos)
-        came.addAndFetch(count)
+        came.addAndFetch(count).let { }
         startCalling()
     }
 
@@ -185,7 +185,7 @@ internal class TraceLane(
 
     /** Its turn did not come. It asks for the next with the next event, not at once: what refused it would refuse it again. */
     private fun neverCalled() {
-        calling.compareAndSet(Calling.Waits, Calling.Not)
+        calling.compareAndSet(Calling.Waits, Calling.Not).let { }
     }
 
     private fun ended() {

@@ -14,6 +14,7 @@ import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -35,8 +36,11 @@ class CloseDuringDialTests {
         val dialling = CompletableDeferred<Unit>()
         val closed = CompletableDeferred<Unit>()
 
-        override fun allocateClient(config: TcpConfig): TcpClientConnection {
-            val socket = inner.allocateClient(config)
+        override fun allocateClient(
+            config: TcpConfig,
+            route: DialRoute,
+        ): TcpClientConnection {
+            val socket = inner.allocateClient(config, route)
             return object : TcpClientConnection by socket {
                 override suspend fun open(to: Dial) {
                     dialling.complete(Unit)

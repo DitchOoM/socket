@@ -10,9 +10,8 @@ import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.testing.peerKeyOf
-import com.ditchoom.quic.quiche.core.testing.testBinding
-import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.transport.network.RouteLeads
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -143,14 +142,15 @@ class HomeWatchTests {
         val away = RouteSource.Resolved("198.51.100.7")
         val watch = HomeWatch(OnMove.Migrate)
         assertEquals(HomeStep.Migrate, watch.up(after, away, home))
+        assertEquals(Found.At(RouteLeads.Elsewhere), watch.found(HomeStep.Migrate, after, away, home))
         assertEquals(HomeStep.Stay, watch.up(before, back, home))
-        assertEquals(true, watch.unjudged(landed))
-        assertEquals(HomeStep.Migrate, watch.landed(before, back, landed, LinkAddresses.NotReported))
+        assertEquals(Found.At(RouteLeads.Here), watch.found(HomeStep.Stay, before, back, home))
+        assertEquals(HomeStep.Migrate, watch.landed(RouteLeads.Here, before, back, landed, LinkAddresses.NotReported))
+        assertEquals(Found.At(RouteLeads.Elsewhere), watch.foundLanded(RouteLeads.Here, HomeStep.Migrate, before, back, landed))
 
         val wanted = HomeWatch(OnMove.Migrate)
         assertEquals(HomeStep.Migrate, wanted.up(after, away, home))
-        assertEquals(HomeStep.Stay, wanted.landed(after, away, landed, LinkAddresses.NotReported))
-        assertEquals(false, wanted.unjudged(landed), "judged once")
+        assertEquals(HomeStep.Stay, wanted.landed(RouteLeads.Elsewhere, after, away, landed, LinkAddresses.NotReported))
     }
 
     /** A silent path's fresh port lands with no network's name. The loop records it, and the connection hears no news, which would restart its ladder. */
@@ -158,10 +158,10 @@ class HomeWatchTests {
     fun aSocketThatLandsNamelessOnTheRouteIsNamedWithNoNewsUnlessTheConnectionWasToldTheNetworkWent() {
         val route = RouteSource.Resolved("192.0.2.10")
         val landed = carried("192.0.2.10", NetworkId.Unidentified, ticket = 2)
-        assertEquals(HomeStep.Name, HomeWatch(OnMove.Migrate).landed(before, route, landed, LinkAddresses.NotReported))
+        assertEquals(HomeStep.Name, HomeWatch(OnMove.Migrate).landed(RouteLeads.Here, before, route, landed, LinkAddresses.NotReported))
         val gone = HomeWatch(OnMove.Migrate)
         assertEquals(HomeStep.Gone, gone.up(before, noRoute, carried("192.0.2.10", before)))
-        assertEquals(HomeStep.Claim, gone.landed(before, route, landed, LinkAddresses.NotReported))
+        assertEquals(HomeStep.Claim, gone.landed(RouteLeads.Here, before, route, landed, LinkAddresses.NotReported))
     }
 
     /**
@@ -201,19 +201,13 @@ class HomeWatchTests {
      */
     @Test
     fun aSocketThatLandsForTheWayBackOffTheStandbyLinkIsNotJudgedAsAReadingIs() {
-        val cell = NetworkId.Link(NetworkKind.Cellular, 2L)
-        val onStandby = Carried(SocketTicket(2), peerKeyOf("198.51.100.7", 0), cell, SocketPin.Network(cell, testBinding()))
         val landed = carried("192.0.2.10", before, ticket = 3)
         val renewed = RouteSource.Resolved("203.0.113.9")
         val watch = HomeWatch(OnMove.Migrate)
-        watch.returning(onStandby)
-        assertEquals(SocketTicket(2), watch.asked.ticket)
-        assertEquals(AskedWhere.Elsewhere, watch.asked.where)
-        assertEquals(true, watch.unjudged(landed))
-        assertEquals(HomeStep.Stay, watch.landed(before, renewed, landed, LinkAddresses.NotReported))
+        assertEquals(HomeStep.Stay, watch.landed(RouteLeads.Elsewhere, before, renewed, landed, LinkAddresses.NotReported))
         assertEquals(
             HomeStep.Migrate,
-            HomeWatch(OnMove.Migrate).landed(before, renewed, landed, LinkAddresses.NotReported),
+            HomeWatch(OnMove.Migrate).landed(RouteLeads.Here, before, renewed, landed, LinkAddresses.NotReported),
             "a socket nothing was asked for is judged",
         )
     }

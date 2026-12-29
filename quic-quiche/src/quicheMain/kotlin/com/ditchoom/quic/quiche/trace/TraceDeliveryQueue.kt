@@ -160,7 +160,7 @@ internal class TraceDeliveryQueue(
     }
 
     /** Counted as taken once it is counted as lost, so that nobody finds everything taken and a loss not counted. */
-    private fun evictOldest(): Boolean = ring.evictOldest(lost).also { evicted -> if (evicted) taken.addAndFetch(1) }
+    private fun evictOldest(): Boolean = ring.evictOldest(lost).also { evicted -> if (evicted) taken.addAndFetch(1).let { } }
 
     /** What is queued is sorted now, not when more has gathered: a connection ended, and its trace may be read. */
     fun hurry() {
@@ -218,7 +218,7 @@ internal class TraceDeliveryQueue(
         toldHalf.store(false)
         var since = 0
         while (ring.takeOldest(toItsLane)) {
-            taken.addAndFetch(1)
+            taken.addAndFetch(1).let { }
             if (++since == TELL_EVERY) {
                 since = 0
                 sortedSoFar()
@@ -300,7 +300,11 @@ internal class TraceDeliveryQueue(
             held -= before.held.size
             if (now is Seat.At) {
                 before.held.forEach(now.lane::put)
-                if (from.connection == Connection.Live) now.lane.connections.addAndFetch(1)
+                if (from.connection == Connection.Live) {
+                    now.lane.connections
+                        .addAndFetch(1)
+                        .let { }
+                }
                 leftBehind.remove(now.lane)
                 now.lane.closed = maxOf(now.lane.closed, from.closed)
             }
@@ -329,7 +333,9 @@ internal class TraceDeliveryQueue(
             from.closed = ++closes
             if (seat is Seat.At) {
                 seat.lane.closed = from.closed
-                seat.lane.connections.addAndFetch(-1)
+                seat.lane.connections
+                    .addAndFetch(-1)
+                    .let { }
                 removeUnused(seat.lane)
             }
             // What it recorded before may still be in the ring.

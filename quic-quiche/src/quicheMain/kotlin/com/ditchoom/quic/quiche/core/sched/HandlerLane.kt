@@ -91,7 +91,7 @@ internal class HandlerLane(
     /** Loop thread only: the pass of the feed's outbox in which a step last joined [fromLoop]. */
     private var touchedIn = 0L
     private val toHolder: (ForeignStep) -> Unit = {
-        othersQueued.decrementAndFetch()
+        othersQueued.decrementAndFetch().let { }
         fromHolder.push(it.block, it.context)
     }
 
@@ -109,7 +109,7 @@ internal class HandlerLane(
         } else if (heldHere()) {
             fromHolder.push(block, context)
         } else {
-            othersQueued.incrementAndFetch()
+            othersQueued.incrementAndFetch().let { }
             fromOthers.push(ForeignStep(block, context))
             if (claim.compareAndSet(LaneClaim.Idle, LaneClaim.Ready)) pool.placeFromAnywhere(this)
         }

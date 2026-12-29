@@ -526,7 +526,6 @@ QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.MacosX64)	WrongCall	Not
 QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.WindowsX64)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NoQuic)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NoSystemRoots)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-QuicRejected(refusal=QuicRefusal.Platform.RadioNotPinnable(radio=NetworkKind.Cellular))	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.StandbyLinkNotHeld)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicStreamRefused(why=StreamOpen.NotOpened.ConnectionEnded(end=reset))	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 QuicStreamRefused(why=StreamOpen.NotOpened.DeadlinePassed)	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
@@ -629,6 +628,12 @@ TransportFailure.Connect.HandshakeClosedByPeerApplication	NoConnection	Soon	-	-	
 TransportFailure.Connect.HostUnreachable	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Connect.LinkLost	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Connect.NetworkUnreachable	Offline	WhenNetworkChanges	-	-	TryOthers	-	-	-	-	-	-
+TransportFailure.Connect.NoAllowedNetwork(why=BesideVpn)	Offline	WhenNetworkChanges	-	-	Fatal	-	-	-	-	-	-
+TransportFailure.Connect.NoAllowedNetwork(why=CannotChoose)	WrongCall	NotAsIs	-	-	Fatal	-	-	-	-	-	-
+TransportFailure.Connect.NoAllowedNetwork(why=KindUntold)	WrongCall	NotAsIs	-	-	Fatal	-	-	-	-	-	-
+TransportFailure.Connect.NoAllowedNetwork(why=NameUntold)	WrongCall	NotAsIs	-	-	Fatal	-	-	-	-	-	-
+TransportFailure.Connect.NoAllowedNetwork(why=NoneIsHere)	Offline	WhenNetworkChanges	-	-	TryOthers	-	-	-	-	-	-
+TransportFailure.Connect.NoAllowedNetwork(why=NotPermitted)	WrongCall	NotAsIs	-	-	Fatal	-	-	-	-	-	-
 TransportFailure.Connect.NoLocalPort	Busy(Unstated)	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Connect.NotAllowed(why=DialRefusal.CheckThrew)	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Connect.NotAllowed(why=DialRefusal.CloudInternal)	Declined	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
@@ -643,6 +648,9 @@ TransportFailure.Connect.Unclassified	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-
 TransportFailure.Listen.AddressInUse(port=LocalPort.At)	Busy(Unstated)	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Listen.AddressInUse(port=LocalPort.Ephemeral)	Busy(Unstated)	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Listen.AddressNotLocal	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
+TransportFailure.Listen.ChoosesNoNetwork(networks=AllowedNetworks.All)	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
+TransportFailure.Listen.ChoosesNoNetwork(networks=AllowedNetworks.AllBut)	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
+TransportFailure.Listen.ChoosesNoNetwork(networks=AllowedNetworks.Only)	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Listen.PermissionDenied(port=LocalPort.At)	Declined	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Listen.PermissionDenied(port=LocalPort.Ephemeral)	Declined	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Resource.DescriptorsExhausted	Busy(Unstated)	Soon	-	-	TryOthers	-	-	-	-	-	-
@@ -832,6 +840,12 @@ Unreachable(why=TransportFailure.Connect.HandshakeClosedByPeerApplication)	NoCon
 Unreachable(why=TransportFailure.Connect.HostUnreachable)	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Connect.LinkLost)	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Connect.NetworkUnreachable)	Offline	WhenNetworkChanges	WhenSafe	Always	-	fast	83	61	WhenNetworkChanges/WhenSafe/fast	same	Warning/Info/Warning
+Unreachable(why=TransportFailure.Connect.NoAllowedNetwork(why=BesideVpn))	Offline	WhenNetworkChanges	WhenSafe	Always	-	fast	83	61	WhenNetworkChanges/WhenSafe/fast	same	Warning/Info/Warning
+Unreachable(why=TransportFailure.Connect.NoAllowedNetwork(why=CannotChoose))	WrongCall	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
+Unreachable(why=TransportFailure.Connect.NoAllowedNetwork(why=KindUntold))	WrongCall	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
+Unreachable(why=TransportFailure.Connect.NoAllowedNetwork(why=NameUntold))	WrongCall	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
+Unreachable(why=TransportFailure.Connect.NoAllowedNetwork(why=NoneIsHere))	Offline	WhenNetworkChanges	WhenSafe	Always	-	fast	83	61	WhenNetworkChanges/WhenSafe/fast	same	Warning/Info/Warning
+Unreachable(why=TransportFailure.Connect.NoAllowedNetwork(why=NotPermitted))	WrongCall	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Connect.NoLocalPort)	Busy(Unstated)	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Connect.NotAllowed(why=DialRefusal.CheckThrew))	Unexpected	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Connect.NotAllowed(why=DialRefusal.CloudInternal))	Declined	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
@@ -860,6 +874,9 @@ Unreachable(why=TransportFailure.Connect.Unclassified)	Unexpected	NotAsIs	Never	
 Unreachable(why=TransportFailure.Listen.AddressInUse(port=LocalPort.At))	Busy(Unstated)	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Listen.AddressInUse(port=LocalPort.Ephemeral))	Busy(Unstated)	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Listen.AddressNotLocal)	WrongCall	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
+Unreachable(why=TransportFailure.Listen.ChoosesNoNetwork(networks=AllowedNetworks.All))	WrongCall	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
+Unreachable(why=TransportFailure.Listen.ChoosesNoNetwork(networks=AllowedNetworks.AllBut))	WrongCall	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
+Unreachable(why=TransportFailure.Listen.ChoosesNoNetwork(networks=AllowedNetworks.Only))	WrongCall	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Listen.PermissionDenied(port=LocalPort.At))	Declined	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Listen.PermissionDenied(port=LocalPort.Ephemeral))	Declined	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Resource.DescriptorsExhausted(exhaustion=DescriptorExhaustion(limit=DescriptorLimit.Soft)))	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning

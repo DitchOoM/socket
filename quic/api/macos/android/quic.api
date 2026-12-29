@@ -834,14 +834,6 @@ public final class com/ditchoom/quic/MigrationPolicy$Manual : com/ditchoom/quic/
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/MigrationPolicy$Pinned : com/ditchoom/quic/MigrationPolicy {
-	public fun <init> (Lcom/ditchoom/network/NetworkKind$Radio;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getRadio ()Lcom/ditchoom/network/NetworkKind$Radio;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/quic/NetworkAtClose {
 }
 
@@ -1115,67 +1107,6 @@ public final class com/ditchoom/quic/PeerCloseKind : java/lang/Enum {
 public abstract interface class com/ditchoom/quic/PeerRoom {
 	public abstract fun givesRoom ()Z
 	public abstract fun heldBack-UwyO8pc ()J
-}
-
-public final class com/ditchoom/quic/PinnedRadioKt {
-	public static final fun getNetwork (Lcom/ditchoom/quic/PinnedRadioUnavailable;)Lcom/ditchoom/transport/DeviceNetwork;
-}
-
-public abstract interface class com/ditchoom/quic/PinnedRadioRefusal {
-}
-
-public final class com/ditchoom/quic/PinnedRadioRefusal$EngineCannotPin : com/ditchoom/quic/PinnedRadioRefusal {
-	public static final field INSTANCE Lcom/ditchoom/quic/PinnedRadioRefusal$EngineCannotPin;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/PinnedRadioRefusal$SharedPort : com/ditchoom/quic/PinnedRadioRefusal {
-	public static final field INSTANCE Lcom/ditchoom/quic/PinnedRadioRefusal$SharedPort;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/quic/PinnedRadioUnavailable {
-}
-
-public final class com/ditchoom/quic/PinnedRadioUnavailable$NoPath : com/ditchoom/quic/PinnedRadioUnavailable {
-	public fun <init> (Ljava/lang/Throwable;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCause ()Ljava/lang/Throwable;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/PinnedRadioUnavailable$NoPlatformContext : com/ditchoom/quic/PinnedRadioUnavailable {
-	public static final field INSTANCE Lcom/ditchoom/quic/PinnedRadioUnavailable$NoPlatformContext;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/PinnedRadioUnavailable$NotAttached : com/ditchoom/quic/PinnedRadioUnavailable {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBound-UwyO8pc ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/PinnedRadioUnavailable$NotPermitted : com/ditchoom/quic/PinnedRadioUnavailable {
-	public fun <init> (Ljava/lang/Throwable;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCause ()Ljava/lang/Throwable;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/PinnedRadioUnavailableException : java/lang/RuntimeException {
-	public fun <init> (Lcom/ditchoom/network/NetworkKind$Radio;Lcom/ditchoom/quic/PinnedRadioUnavailable;)V
-	public final fun getRadio ()Lcom/ditchoom/network/NetworkKind$Radio;
-	public final fun getReason ()Lcom/ditchoom/quic/PinnedRadioUnavailable;
 }
 
 public final class com/ditchoom/quic/PmtuDiscovery : java/lang/Enum {
@@ -1598,6 +1529,14 @@ public final class com/ditchoom/quic/QuicConnect$NameNotResolved : com/ditchoom/
 	public fun <init> (Lcom/ditchoom/transport/TransportFailure$UnknownHost;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getWhy ()Lcom/ditchoom/transport/TransportFailure$UnknownHost;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicConnect$NoAllowedNetwork : com/ditchoom/quic/QuicConnect$NotConnected {
+	public fun <init> (Lcom/ditchoom/transport/TransportFailure$Connect$NoAllowedNetwork;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/transport/TransportFailure$Connect$NoAllowedNetwork;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2933,24 +2872,11 @@ public final class com/ditchoom/quic/QuicRefusal$Platform$NoSystemRoots : com/di
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/QuicRefusal$Platform$RadioNotPinnable : com/ditchoom/quic/QuicRefusal$Platform {
-	public fun <init> (Lcom/ditchoom/network/NetworkKind$Radio;Lcom/ditchoom/quic/PinnedRadioRefusal;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getRadio ()Lcom/ditchoom/network/NetworkKind$Radio;
-	public final fun getReason ()Lcom/ditchoom/quic/PinnedRadioRefusal;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/quic/QuicRefusal$Platform$StandbyLinkNotHeld : com/ditchoom/quic/QuicRefusal$Platform {
 	public static final field INSTANCE Lcom/ditchoom/quic/QuicRefusal$Platform$StandbyLinkNotHeld;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/QuicRefusalKt {
-	public static final fun notPinnable (Lcom/ditchoom/network/NetworkKind$Radio;Lcom/ditchoom/quic/PinnedRadioRefusal;)Lcom/ditchoom/quic/QuicRefusedException;
 }
 
 public final class com/ditchoom/quic/QuicRefusedException : java/lang/UnsupportedOperationException {

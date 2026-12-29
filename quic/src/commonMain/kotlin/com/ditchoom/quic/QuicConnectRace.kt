@@ -11,6 +11,7 @@ import com.ditchoom.transport.AttemptResult
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketEvents
 import com.ditchoom.transport.TransportConfig
@@ -97,23 +98,13 @@ import kotlinx.coroutines.isActive
  * opens a socket, so retrying it would open none either, just report the same programming error once
  * per candidate.
  *
- * A pinned radio the platform never produced ([PinnedRadioUnavailableException] for anything but
- * [PinnedRadioUnavailable.NoPath]) is the same radio at every endpoint, so it is fatal too; a path the
- * radio does not carry to one address may exist to another, so [PinnedRadioUnavailable.NoPath] is not.
+ * A choice of networks that cannot be made here ([NetworkRefusal]) is the same at every endpoint too ([AttemptVerdict.of]).
  */
 internal fun quicConnectVerdict(error: Throwable): AttemptVerdict =
     when {
         error is QuicCloseException && error.quicError.isAboutThePeersIdentity() -> AttemptVerdict.Fatal
         error is QuicRefusedException -> AttemptVerdict.Fatal
-        error is PinnedRadioUnavailableException -> error.reason.verdict()
         else -> AttemptVerdict.of(error)
-    }
-
-private fun PinnedRadioUnavailable.verdict(): AttemptVerdict =
-    when (this) {
-        is PinnedRadioUnavailable.NoPath -> AttemptVerdict.TryOthers
-        is PinnedRadioUnavailable.NotAttached, is PinnedRadioUnavailable.NotPermitted, PinnedRadioUnavailable.NoPlatformContext ->
-            AttemptVerdict.Fatal
     }
 
 /**

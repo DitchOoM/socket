@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.InterfaceKind
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
@@ -11,9 +12,9 @@ import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.ReceiveBatching
 import com.ditchoom.io.datagram.SendBatching
-import com.ditchoom.transport.InterfaceKind
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
 import kotlin.test.Test
@@ -120,14 +121,14 @@ internal class QnetPinBindingTests {
     fun theDefaultRouteAndAHandleArePinnableAndOnlyAHandleNamesANetwork() {
         assertTrue(pinnableByQnet(NetworkBinding.DefaultRoute))
         assertEquals(0L, networkHandleOf(NetworkBinding.DefaultRoute))
-        assertTrue(pinnableByQnet(NetworkBinding.Handle(HANDLE)))
-        assertEquals(HANDLE, networkHandleOf(NetworkBinding.Handle(HANDLE)))
+        assertTrue(pinnableByQnet(onNetwork(NetworkPin.Handle(HANDLE))))
+        assertEquals(HANDLE, networkHandleOf(onNetwork(NetworkPin.Handle(HANDLE))))
     }
 
     @Test
     fun anInterfaceAndAKindAreNotPinnable() {
-        assertEquals(false, pinnableByQnet(NetworkBinding.Interface(1)))
-        assertEquals(false, pinnableByQnet(NetworkBinding.Kind(InterfaceKind.Wifi)))
+        assertEquals(false, pinnableByQnet(onNetwork(NetworkPin.Interface(1))))
+        assertEquals(false, pinnableByQnet(onNetwork(NetworkPin.Kind(InterfaceKind.Wifi))))
     }
 
     private companion object {

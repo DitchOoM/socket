@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:MustUseReturnValues
 @file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
 
@@ -40,6 +41,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.mayBind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -191,7 +193,7 @@ private suspend fun connectOnce(
             val dial = QuicDial(watch, to, config)
             dial.answered(
                 dial.dialing {
-                    heldUntilReturned<QuicConnection, QuicConnect<QuicConnection>>({ it.close() }) { hold ->
+                    heldUntilReturned<QuicConnection, QuicConnect<QuicConnection>>({ val _ = it.close() }) { hold ->
                         withContext(dial.recorder) {
                             engine
                                 .connect(to, options.offering(alpn), dial.seated, config.connectTimeout)
@@ -257,7 +259,7 @@ private class QuicDial(
 
     /** The handshake completed on [connection]: its phase and [QuicConnected]; its path changes and end from now on. */
     fun connected(connection: QuicConnection) {
-        phase.compareAndSet(Phase.Dialing, Phase.Live)
+        phase.compareAndSet(Phase.Dialing, Phase.Live).let { }
         recorder.handshook()
         watch.offer(QuicConnected(connection.handshake, recorder.timing(), recorder.at))
         if (connection is ObservableQuicLink) connection.observe(watch, recorder.at, config.slowStep)
@@ -297,6 +299,7 @@ suspend fun ConnectionScope.bindQuic(
     config: TransportConfig = this.config,
 ): Outcome<QuicListener> {
     refusal()?.let { return Outcome.failed(it) }
+    config.mayBind(at).fold({ }, { return Outcome.failed(it) })
     return heldUntilReturned<QuicListener, Outcome<QuicListener>>({ it.closeAll() }) { hold ->
         val bound =
             withContext(config.serveContext()) {
@@ -459,6 +462,7 @@ fun <T> QuicConnect<T>.answer(
         is QuicConnect.Refused -> Outcome.failed(QuicRejected(refusal))
         is QuicConnect.NameNotResolved -> Outcome.failed(Unreachable(why, dialed))
         is QuicConnect.NotAllowed -> Outcome.failed(Unreachable(refusal, refusal.dialed))
+        is QuicConnect.NoAllowedNetwork -> Outcome.failed(Unreachable(failure, failure.dialed))
         is QuicConnect.Failed -> Outcome.failed(end.dialFailure(alpn.protocols, dialed, network))
     }
 

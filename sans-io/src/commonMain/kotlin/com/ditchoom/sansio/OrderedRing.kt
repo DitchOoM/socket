@@ -181,7 +181,7 @@ public class OrderedRing internal constructor(
                 LongArray(size),
                 LongArray(size),
             )
-        held.compareAndSet(Made.Not, Made.Yes(made))
+        held.compareAndSet(Made.Not, Made.Yes(made)).let { }
         return (held.load() as Made.Yes).slots
     }
 

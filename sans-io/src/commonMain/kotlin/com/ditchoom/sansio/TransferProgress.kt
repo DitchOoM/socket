@@ -190,11 +190,8 @@ public class TransferMeter internal constructor(
     @Volatile
     private var state: TransferState = TransferState.Moving
 
-    @Volatile
-    private var called: TransferCallback = TransferCallback.NotSet
-
-    // The loop and a subscriber both take it.
-    private val change = AtomicReference<TransferChange>(NoChange)
+    // The loop and a subscriber both take it. What became of the callback stands in the same word as the callback.
+    private val change = AtomicReference<Change>(Change.Gone.NotSet)
 
     // The board's list of meters that moved this pass: [Idle] when not on it, else the next on it.
     internal var next: Queued = Idle
@@ -235,7 +232,7 @@ public class TransferMeter internal constructor(
     }
 
     private fun moved() {
-        if (change.load() !== NoChange) queue()
+        if (change.load() is Change.Set) queue()
     }
 
     private fun queue() {
@@ -254,44 +251,50 @@ public class TransferMeter internal constructor(
 
     internal fun stateNow(): TransferState = state
 
-    internal fun callbackNow(): TransferCallback = called
+    internal fun callbackNow(): TransferCallback =
+        when (val now = change.load()) {
+            is Change.Set, Change.LastCall -> TransferCallback.Active
+            is Change.Gone -> now.how
+        }
 
-    internal fun subscribe(c: TransferChange): Subscribed = confirm(c, install(c))
+    internal fun subscribe(c: TransferChange): Subscribed = confirm(install(c))
 
     // Step one of a subscription: the callback is visible to the loop.
-    internal fun install(c: TransferChange): TransferChange {
-        called = TransferCallback.Active
-        change.store(c)
-        return c
-    }
+    internal fun install(c: TransferChange): Change.Set = Change.Set(c).also { change.store(it) }
 
     // Step two: the transfer may have ended between the two steps. The loop claims a callback for the end with one exchange, so either it
     // has it (and calls it: Live), or this takes it back first (and it is never called: TooLate).
-    internal fun confirm(
-        c: TransferChange,
-        installed: TransferChange,
-    ): Subscribed {
+    internal fun confirm(installed: Change.Set): Subscribed {
         val s = state
         if (s !is TransferState.Over) return Subscribed.Live
-        if (!change.compareAndSet(installed, NoChange)) return Subscribed.Live
-        called = TransferCallback.NotSet
+        if (!change.compareAndSet(installed, Change.Gone.NotSet)) return Subscribed.Live
         return Subscribed.TooLate(s.end)
     }
 
     // The pass ended: tell the callback once for this pass. Loop only.
     internal fun deliver() {
         val over = state is TransferState.Over
-        // The end claims the callback, so a subscriber racing the end learns exactly whether it will be called.
-        val c = if (over) change.exchange(NoChange) else change.load()
-        if (c === NoChange) return
+        while (true) {
+            val now = change.load()
+            if (now !is Change.Set) return
+            if (!over) return tell(now, now)
+            // The end claims the callback, so a subscriber racing the end learns exactly whether it will be called.
+            if (change.compareAndSet(now, Change.LastCall)) return tell(now, Change.LastCall)
+        }
+    }
+
+    // Calls [set]. What came of it is said only while [stands] does: a callback set meanwhile has a word of its own.
+    private fun tell(
+        set: Change.Set,
+        stands: Change,
+    ) {
         try {
-            c.changed(progress)
+            set.change.changed(progress)
         } catch (e: Throwable) {
-            change.store(NoChange)
-            called = TransferCallback.Threw(e)
+            change.compareAndSet(stands, Change.Gone(TransferCallback.Threw(e))).let { }
             return
         }
-        if (over) called = TransferCallback.Done
+        if (stands === Change.LastCall) change.compareAndSet(stands, Change.Gone.Done).let { }
     }
 
     override fun toString(): String = "TransferMeter($progress)"
@@ -309,8 +312,25 @@ public class TransferMeter internal constructor(
 @InternalSansIoApi
 public sealed interface Queued
 
-private object NoChange : TransferChange {
-    override fun changed(progress: TransferProgress) = Unit
+/** The callback of a [TransferMeter], and what became of it. */
+internal sealed interface Change {
+    /** It is called for each pass that moves the transfer, and for the end. */
+    class Set(
+        val change: TransferChange,
+    ) : Change
+
+    /** The loop is calling it for the end. */
+    object LastCall : Change
+
+    /** There is none to call: none was set, it threw, or its last call was made. */
+    class Gone(
+        val how: TransferCallback,
+    ) : Change {
+        companion object {
+            val NotSet = Gone(TransferCallback.NotSet)
+            val Done = Gone(TransferCallback.Done)
+        }
+    }
 }
 
 internal object Idle : Queued

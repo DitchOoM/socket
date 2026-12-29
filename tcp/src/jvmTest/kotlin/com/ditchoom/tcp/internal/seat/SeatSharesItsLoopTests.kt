@@ -11,6 +11,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.HeldOver
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.ChannelSeat
 import com.ditchoom.io.loop.LoopStopped
@@ -136,7 +137,7 @@ class SeatSharesItsLoopTests {
                     received = { },
                     failed = { },
                 ).also { it.attach(TestFeedPort(onLoop = { loop.onLoop })) }
-            assertEquals(PushInstall.Installed, receives.push(feed) { })
+            assertEquals(PushInstall.Installed, receives.push(feed, HeldOver.Nothing) { })
             loop.barrier()
             order.clear()
             loop.barrier { inOneTurn(reads, itsBytes, receives, theOthers) }

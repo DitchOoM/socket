@@ -64,6 +64,9 @@ kotlin {
     jvmToolchain(25)
     explicitApi()
 
+    // A failure that a caller drops is warned about, where the module marks what answers one (@MustUseReturnValues, MustUseReturnCheck).
+    compilerOptions.freeCompilerArgs.add("-Xreturn-value-checker=check")
+
     androidTarget {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
         publishLibraryVariants("release")

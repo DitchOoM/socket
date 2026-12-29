@@ -1,4 +1,5 @@
 @file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.quic.quiche
 

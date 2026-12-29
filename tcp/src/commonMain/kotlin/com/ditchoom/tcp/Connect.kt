@@ -115,7 +115,7 @@ private suspend fun dial(
     config: TcpConfig,
     reach: Reach,
 ): Outcome<TcpConnection> {
-    val socket = config.allocateClient(reach)
+    val socket = config.allocateClient(reach, to).getOrElse { return Outcome.failed(it) }
     return socket.opened(to) { notConnected(it, Dialed.Target(to)) }
 }
 

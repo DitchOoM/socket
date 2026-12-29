@@ -277,13 +277,6 @@ kotlin {
         optIn.add("com.ditchoom.sansio.EngineApi")
     }
 
-    // In what we publish an answer nobody reads is an error: a write that failed there would be lost without a word.
-    targets.configureEach {
-        compilations.matching { !it.name.contains("test", ignoreCase = true) }.configureEach {
-            compileTaskProvider.configure { compilerOptions.freeCompilerArgs.add("-Xwarning-level=RETURN_VALUE_NOT_USED:error") }
-        }
-    }
-
     androidTarget {
         publishLibraryVariants("release")
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
@@ -532,6 +525,8 @@ kotlin {
         jvmTest.get().resources.srcDir("src/commonJvmTest/resources")
         jvmTest.dependencies {
             implementation(libs.kotlinx.coroutines.debug)
+            // The loop over a scripted system (ScriptedSystem): what an operation costs it and whom it lets wait, in exact numbers.
+            implementation(project(":io-loop-testkit"))
             implementation(libs.lincheck)
             // Android's SSLEngine (Conscrypt, BoringSSL) on the JVM: the TLS read path is checked against both engines.
             implementation(libs.conscrypt.openjdk.uber)

@@ -157,7 +157,7 @@ object LiveFlights {
 
     internal fun ended(listing: LiveListing) {
         val seen = state.load()
-        if (seen is Watching.On && seen.listing === listing) state.compareAndSet(seen, Watching.Off)
+        if (seen is Watching.On && seen.listing === listing) state.compareAndSet(seen, Watching.Off).let { }
     }
 
     /** Any thread, when a connection starts: lists [flight] while watching. */

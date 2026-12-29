@@ -87,7 +87,7 @@ internal class ReadTurn(
         val mine = gate
         gate = NoLookToWaitFor
         val now = state.load()
-        if (now is LookMarked && now.gate === mine) state.compareAndSet(now, State.Looking)
+        if (now is LookMarked && now.gate === mine) state.compareAndSet(now, State.Looking).let { }
     }
 
     /** The read that waited on [gate] starts again. */

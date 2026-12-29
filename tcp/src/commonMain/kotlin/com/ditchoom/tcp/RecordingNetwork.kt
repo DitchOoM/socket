@@ -1,4 +1,5 @@
 @file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.tcp
 
@@ -22,7 +23,9 @@ import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworksHere
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CancellationException
@@ -34,7 +37,11 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** The operating system's sockets, as a [SocketNetwork]: what a [RecordingNetwork] records when it is made over nothing else. */
 internal object OsNetwork : SocketNetwork {
-    override fun allocateClient(config: TcpConfig): TcpClientConnection = TcpConnection.allocate(config)
+    /** [networksHere] tells of none to choose from, so [route] is always the system's own. */
+    override fun allocateClient(
+        config: TcpConfig,
+        route: DialRoute,
+    ): TcpClientConnection = TcpConnection.allocate(config)
 
     override fun allocateServer(config: TcpConfig): PlatformTcpListener = PlatformTcpListener.allocate(config)
 }
@@ -74,10 +81,15 @@ public class RecordingNetwork private constructor(
     public fun withMemory(memory: BufferFactory): RecordingNetwork =
         RecordingNetwork(network, Replaying.of(on.recorder, on.clock, memory) as Replaying.On, book)
 
-    override fun allocateClient(config: TcpConfig): TcpClientConnection {
+    override fun networksHere(): NetworksHere = network.networksHere()
+
+    override fun allocateClient(
+        config: TcpConfig,
+        route: DialRoute,
+    ): TcpClientConnection {
         val session = Where.Session("tcp-${book.numbers.fetchAndAdd(1)}")
         val recording = ClientRecording(session, on.lane(session, TcpWire.LAYER), book)
-        val client = network.allocateClient(config)
+        val client = network.allocateClient(config, route)
         if (client is RecordableClient) {
             client.recordInto(recording)
             return client

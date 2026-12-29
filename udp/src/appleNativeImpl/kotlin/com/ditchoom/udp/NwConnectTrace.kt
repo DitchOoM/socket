@@ -122,7 +122,7 @@ internal class NwConnectTrace(
         private val firstConnect = AtomicLong(0L)
 
         private fun firstConnectAt(candidate: Long): Long {
-            firstConnect.compareAndSet(0L, candidate)
+            firstConnect.compareAndSet(0L, candidate).let { }
             return firstConnect.value
         }
 

@@ -27,6 +27,6 @@ internal class EndedBytes(
     }
 
     fun gives(bytes: Long) {
-        held.fetchAndAdd(-bytes)
+        held.fetchAndAdd(-bytes).let { }
     }
 }

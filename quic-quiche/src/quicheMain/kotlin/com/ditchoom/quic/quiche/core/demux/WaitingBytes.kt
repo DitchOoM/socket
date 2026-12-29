@@ -20,7 +20,7 @@ internal class WaitingBytes(
 
     /** The connection is offered from now on. */
     fun begins() {
-        arrived.compareAndSet(NOT_YET, BEGUN)
+        arrived.compareAndSet(NOT_YET, BEGUN).let { }
     }
 
     /** Loop thread: a datagram of [bytes] bytes is the connection's. */

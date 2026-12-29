@@ -378,8 +378,7 @@ class QuicOptions
          *
          * One decision replacing the `disableActiveMigration` + `autoMigrateOnNetworkChange` pair, whose
          * fourth combination (advertise `disable_active_migration` *and* react to network changes) was a
-         * contradiction the constructor resolved silently. See [MigrationPolicy]; [MigrationPolicy.Pinned]
-         * also opens the path on one radio instead of the OS default network.
+         * contradiction the constructor resolved silently. See [MigrationPolicy].
          */
         val migration: MigrationPolicy,
         /**
@@ -521,7 +520,7 @@ class QuicOptions
         /**
          * **Client-side, under [MigrationPolicy.Automatic]**: whether a second link is kept attached, or asked for
          * once the path's answers are late, for the connection to move onto. Defaults to [StandbyLink.OnDemand]; [QuicConnection.changeStandbyLink] changes it while
-         * the connection runs. A connect asking for [StandbyLink.KeepCellularReady] is refused with
+         * the connection runs. A connect asking for [StandbyLink.KeepReady] is refused with
          * [QuicRefusal.Platform.StandbyLinkNotHeld] where no standby link can be held (every platform but Android with a socket that
          * can be pinned) and under every [MigrationPolicy] but [MigrationPolicy.Automatic]. Ignored for the server role.
          */

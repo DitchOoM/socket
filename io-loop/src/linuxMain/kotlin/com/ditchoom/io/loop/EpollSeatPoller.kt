@@ -359,11 +359,11 @@ internal actual class SeatPoller : Poller {
     }
 
     private fun enter() {
-        waking.incrementAndFetch()
+        waking.incrementAndFetch().let { }
     }
 
     private fun leave() {
-        waking.decrementAndFetch()
+        waking.decrementAndFetch().let { }
     }
 
     /** Any thread. Makes the current or next [await] return. */

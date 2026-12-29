@@ -120,7 +120,7 @@ interface LinkInTheMaking {
 
 /**
  * What one socket is to be: where it binds, what it talks to, which network it rides, and how it batches. [of] has a choice for everything
- * but where the socket binds, and each `with` changes one.
+ * but where the socket binds and which network it rides, and each `with` changes one.
  */
 @EngineApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
@@ -171,12 +171,18 @@ class LinkSpec private constructor(
 
     @EngineApi
     companion object {
-        /** Bound at [bind], for any peer, on the default route, batching as the kernel offers, watched by nobody. */
-        fun of(bind: LinkBind): LinkSpec =
+        /**
+         * Bound at [bind], for any peer, on the network of [binding], batching as the kernel offers, watched by nobody. A dial takes [binding] from its
+         * config's choice of networks (`DialRoute.binding`); [NetworkBinding.DefaultRoute] is right for what only binds, and where every network is allowed.
+         */
+        fun of(
+            bind: LinkBind,
+            binding: NetworkBinding,
+        ): LinkSpec =
             LinkSpec(
                 bind,
                 Peering.AnyPeer,
-                NetworkBinding.DefaultRoute,
+                binding,
                 SocketBufferSizes.PlatformDefault,
                 UdpBatching.Newest,
                 Fragmentation.Allowed,

@@ -3,16 +3,20 @@ package com.ditchoom.io.loop
 import com.ditchoom.io.InternalIoApi
 
 /**
- * The tokens a wait found ready, in a preallocated array the loop reads by position, each with the poller's ready bits:
+ * The tokens a wait found ready, in an array the loop reads by position, each with the poller's ready bits:
  * a [java.nio.channels.SelectionKey]'s ready ops on the JDK stack, none from a poller that reports only readability.
+ *
+ * It keeps every one it is given, and grows once for a wait that reports more than any before. A selector names sockets that stay ready in the
+ * same order at every wait, so those a full list dropped would be the same ones each time. How many one wait reports is the poller's to bound.
  */
 @LoopOnly
 @InternalIoApi
 class ReadyTokens(
-    capacity: Int,
+    /** How many it holds before it grows. */
+    room: Int,
 ) {
-    private val tokens = IntArray(capacity)
-    private val ops = IntArray(capacity)
+    private var tokens = IntArray(room)
+    private var ops = IntArray(room)
     private var filled = 0
 
     val count: Int get() = filled
@@ -26,7 +30,6 @@ class ReadyTokens(
         filled = 0
     }
 
-    /** A token beyond the capacity is dropped: its socket is still ready and shows up in the next wait. */
     fun add(token: Int) = add(token, 0)
 
     /** As [add], with the poller's [ready] bits for it. */
@@ -34,8 +37,14 @@ class ReadyTokens(
         token: Int,
         ready: Int,
     ) {
-        if (filled == tokens.size) return
+        if (filled == tokens.size) grow()
         tokens[filled] = token
         ops[filled++] = ready
+    }
+
+    private fun grow() {
+        val size = maxOf(tokens.size * 2, 1)
+        tokens = tokens.copyOf(size)
+        ops = ops.copyOf(size)
     }
 }

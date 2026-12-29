@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.core.sched
@@ -38,7 +39,7 @@ internal class PoolReports(
 
     fun report(observation: HandlerObservation) {
         val to = sink.load()
-        contain(Runnable { to(observation) })
+        val _ = contain(Runnable { to(observation) }) // a sink that throws loses this observation, as the class says
     }
 
     /**

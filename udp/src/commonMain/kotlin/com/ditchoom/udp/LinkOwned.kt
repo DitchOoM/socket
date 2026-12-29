@@ -150,7 +150,7 @@ internal class OwnedUdp(
 
     /** The app's call that [enter] let in is over. */
     fun exit() {
-        lane.compareAndSet(BUSY, IDLE)
+        lane.compareAndSet(BUSY, IDLE).let { }
     }
 
     override suspend fun endGracefully(

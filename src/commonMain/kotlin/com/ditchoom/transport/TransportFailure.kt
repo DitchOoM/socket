@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.LocalPort
@@ -30,8 +31,8 @@ import kotlin.time.Duration
  * ├── Closed    the connection is gone: ConnectionReset, BrokenPipe, EndOfStream, EndUnconfirmed, LinkLost, ClosedFault.*
  * ├── Connect   no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting, AccessDenied,
  *               HandshakeClosedByPeer, HandshakeClosedByPeerApplication, OutOfMemory, DescriptorsExhausted, OsTimedOut,
- *             NoLocalPort, LinkLost, NotAllowed, Unclassified
- * ├── Listen    AddressInUse, AddressNotLocal, PermissionDenied
+ *             NoLocalPort, LinkLost, NotAllowed, NoAllowedNetwork, Unclassified
+ * ├── Listen    AddressInUse, AddressNotLocal, PermissionDenied, ChoosesNoNetwork
  * ├── UnknownHost  NoAddress, ResolveFailed
  * ├── Timeout   Connect, CheckingAddress, Handshake, Read, Write, StreamOpen
  * ├── Resource  OutOfMemory, DescriptorsExhausted (outside a dial)
@@ -304,6 +305,21 @@ sealed interface TransportFailure : Failure {
         }
 
         /**
+         * The connection may use only some networks ([TransportConfig.withNetworks]) and got none of them, for [why]. Nothing was sent, by any
+         * network.
+         */
+        @Value
+        class NoAllowedNetwork(
+            override val dialed: Dialed,
+            val why: NetworkRefusal,
+        ) : Connect {
+            /** The platform was never asked to dial. */
+            override val platform: PlatformDetail get() = PlatformDetail.None
+            override val description: String get() = "No allowed network (${why.description}): $dialed"
+            override val kind: FailureKind get() = why.kind
+        }
+
+        /**
          * A connect failure this library does not (yet) classify; [platform] keeps the platform's own words, diagnostic only. If a
          * new condition needs portable handling, promote it to its own leaf and map it in every platform mapper. Nobody
          * knows what it is, so it is not retried as it is.
@@ -356,6 +372,20 @@ sealed interface TransportFailure : Failure {
         ) : Listen {
             override val description: String get() = "Permission denied to bind port $port${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.declined
+        }
+
+        /**
+         * The bind's config names the [networks] a connection may use ([TransportConfig.withNetworks]), and a bind is reached where it is bound:
+         * bind the address of the interface you want, with a config that allows every network. Nothing was bound.
+         */
+        @Value
+        class ChoosesNoNetwork(
+            val networks: AllowedNetworks,
+        ) : Listen {
+            /** The platform was never asked to bind. */
+            override val platform: PlatformDetail get() = PlatformDetail.None
+            override val description: String get() = "A bind chooses its network by its address, not by $networks"
+            override val kind: FailureKind get() = FailureKind.wrongCall
         }
     }
 

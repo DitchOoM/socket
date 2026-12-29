@@ -12,7 +12,8 @@ import com.ditchoom.network.StandbyWait
 import com.ditchoom.network.canRouteOffLink
 import com.ditchoom.network.networkId
 import com.ditchoom.sansio.EngineApi
-import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.BesideDefault
+import com.ditchoom.transport.NetworkPin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -32,11 +33,11 @@ private object AndroidStandby : StandbySource.Holdable {
     override fun useAhead(radio: NetworkKind.Radio): RadioTerms = RadioTerms.Said(CellularStandby.processDefault(radio).useAhead())
 
     override fun <R : NetworkKind.Radio> claim(
-        beside: DefaultRoute.Bare,
+        beside: BesideDefault.May,
         radio: R,
     ): StandbyHold<R> = SharedHold(CellularStandby.processDefault(radio).hold(StandbyWait.AtMost(CLAIM_LIMIT)))
 
-    override fun keep(beside: DefaultRoute.Bare): StandbyHold<NetworkKind.Cellular> = SharedHold(CellularStandby.processDefault().hold())
+    override fun keep(beside: BesideDefault.May): StandbyHold<NetworkKind.Cellular> = SharedHold(CellularStandby.processDefault().hold())
 }
 
 /** Refused while the process's cellular request stands refused: a missing permission, or no application `Context`. */
@@ -61,7 +62,7 @@ private class SharedHold<R : NetworkKind.Radio>(
                 if (state.link.canRouteOffLink && state.link.networkId != NetworkId.Unidentified) {
                     StandbyNow.Attached(
                         state.link.networkId,
-                        NetworkBinding.Handle(state.network.networkHandle),
+                        NetworkPin.Handle(state.network.networkHandle),
                         RadioTerms.Said(state.use),
                     )
                 } else {

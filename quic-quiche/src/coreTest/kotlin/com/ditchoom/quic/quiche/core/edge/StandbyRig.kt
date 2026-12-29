@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AllowedNetworks
+import com.ditchoom.address.AroundVpn
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -22,18 +26,27 @@ import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.testing.peerKeyOf
-import com.ditchoom.quic.quiche.core.testing.testBinding
+import com.ditchoom.quic.quiche.core.testing.testPin
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
-import com.ditchoom.transport.network.DefaultRoute
+import com.ditchoom.transport.BesideDefault
+import com.ditchoom.transport.network.AllowedRoutes
+import com.ditchoom.transport.network.BindAnswer
+import com.ditchoom.transport.network.CarryingEnd
 import com.ditchoom.transport.network.RadioTerms
+import com.ditchoom.transport.network.RouteChoice
+import com.ditchoom.transport.network.Seat
+import com.ditchoom.transport.network.Spread
 import com.ditchoom.transport.network.StandbyGrant
 import com.ditchoom.transport.network.StandbyHold
 import com.ditchoom.transport.network.StandbyNow
 import com.ditchoom.transport.network.StandbyPace
 import com.ditchoom.transport.network.StandbySource
+import com.ditchoom.transport.network.Turn
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
@@ -42,6 +55,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -82,11 +96,11 @@ internal class ScriptedStandby(
             override fun useAhead(radio: NetworkKind.Radio): RadioTerms = ahead
 
             override fun <R : NetworkKind.Radio> claim(
-                beside: DefaultRoute.Bare,
+                beside: BesideDefault.May,
                 radio: R,
             ): StandbyHold<R> = take(radio, ClaimWait.Limited)
 
-            override fun keep(beside: DefaultRoute.Bare): StandbyHold<NetworkKind.Cellular> =
+            override fun keep(beside: BesideDefault.May): StandbyHold<NetworkKind.Cellular> =
                 take(NetworkKind.Cellular, ClaimWait.WhileKept)
 
             private fun <R : NetworkKind.Radio> take(
@@ -128,7 +142,7 @@ internal class ScriptedStandby(
         network: NetworkId,
         terms: RadioTerms,
     ) {
-        state.value = StandbyNow.Attached(network, testBinding(), terms)
+        state.value = StandbyNow.Attached(network, testPin(), terms)
     }
 }
 
@@ -159,8 +173,11 @@ internal class ScriptedMonitor(
 internal class StandbyRun(
     val pair: VirtualPair,
     val standby: ScriptedStandby,
+    /** The device: on Wi-Fi first. */
+    val monitor: ScriptedMonitor = ScriptedMonitor(STANDBY_WIFI),
+    /** The device as this client may use it. */
+    private val seen: NetworkMonitor = monitor,
 ) {
-    val monitor = ScriptedMonitor(STANDBY_WIFI)
     var route: RouteSource = RouteSource.Resolved(LOCALHOST_ADDRESS)
     private var feed: Job = Job()
     private var echo: Job = Job()
@@ -171,6 +188,10 @@ internal class StandbyRun(
     /** The longest the app waited between two answers since it was last set to zero, in nanoseconds. */
     var longestWait = 0L
     private var answeredAt = 0L
+
+    /** How many reads brought the client an answer. */
+    var answers = 0
+        private set
 
     /** The client stops echoing: the connection is idle from now on. */
     fun stopEcho() = echo.cancel()
@@ -187,11 +208,11 @@ internal class StandbyRun(
         pair.unpinnedHost = peerKeyOf(LOCALHOST_ADDRESS, 0)
         feed =
             pair.client.scope.feedNetwork(
-                monitor,
+                seen,
                 ClientFeed(pair.client.connection, pair.client.parts),
                 { route },
                 OnMove.Migrate,
-                monitor.heardSoFar(),
+                seen.heardSoFar(),
                 scope.coroutineContext.minusKey(Job),
                 pair.feedTimer,
             ) { host -> peerKeyOf(host, 0) }
@@ -251,6 +272,7 @@ internal class StandbyRun(
                     read.freeIfNeeded()
                     longestWait = maxOf(longestWait, pair.now() - answeredAt)
                     answeredAt = pair.now()
+                    answers++
                 }
                 else -> return
             }
@@ -329,11 +351,17 @@ internal fun standbyRun(
     clientApi: (QuicheApi) -> QuicheApi = { it },
     source: StandbySource.Claimable = standby.source,
     serverWaits: Duration = 2.seconds,
+    spread: Spread = AS_MEANT,
+    networks: AllowedNetworks = AllowedNetworks.All,
+    around: AroundVpn = QUIC_AROUND_VPN,
     body: suspend CoroutineScope.(StandbyRun) -> Unit,
 ) {
     if (attached) standby.attach()
-    VirtualPair.with(options, standby = source, clientApi = clientApi) { pair ->
-        val run = StandbyRun(pair, standby)
+    val monitor = ScriptedMonitor(STANDBY_WIFI)
+    val routes = AllowedRoutes(networks, around, Dialed.Target(Dial("192.0.2.1", 443)), monitor)
+    VirtualPair.with(options, standby = routes.standby(source), clientApi = clientApi, spread = spread, around = around) { pair ->
+        pair.pinnedSends = routes.sendsOn(assertIs<BindAnswer.By>(routes.on(testPin())).binding)
+        val run = StandbyRun(pair, standby, monitor, routes.monitor)
         run.start(this)
         val echo = run.echoing(this, serverWaits)
         try {
@@ -344,6 +372,17 @@ internal fun standbyRun(
         }
     }
 }
+
+/** The choice of routes of a connection that carries on Wi-Fi, for a test of the hold alone. */
+internal fun testChoice(): RouteChoice =
+    RouteChoice(
+        QUIC_PAUSES,
+        Turn.OnMyOwn,
+        AS_MEANT,
+        QUIC_AROUND_VPN,
+        CarryingEnd(SocketTicket.FIRST.value.toLong(), STANDBY_WIFI, Seat.Platform),
+        NetworkState.Routable(STANDBY_WIFI, InternetAccess.Observed.Confirmed),
+    )
 
 internal val STANDBY_WIFI = NetworkId.Link(NetworkKind.Wifi, 1L)
 internal val STANDBY_CELLULAR = NetworkId.Link(NetworkKind.Cellular, 2L)
@@ -356,6 +395,6 @@ internal val STANDBY_OPTIONS =
         .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
-        .withStandbyLink(com.ditchoom.network.StandbyLink.KeepCellularReady)
+        .withStandbyLink(com.ditchoom.network.StandbyLink.KeepReady)
 
 internal val ANY_V4 = PeerKey.v4(0, 0L)

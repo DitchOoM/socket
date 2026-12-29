@@ -196,7 +196,7 @@ internal fun applyQuicOptions(
     // tells the peer.
     calls.setDisableActiveMigration(
         when (options.migration) {
-            MigrationPolicy.Forbidden, is MigrationPolicy.Pinned -> true
+            MigrationPolicy.Forbidden -> true
             MigrationPolicy.Manual, MigrationPolicy.Automatic -> false
         },
     )

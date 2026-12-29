@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.datagram
@@ -645,7 +646,7 @@ class DatagramHost private constructor(
         if (byLocal[entry.local] === entry) byLocal.remove(entry.local)
         entry.outbox.clear()
         seats.unseat(entry.link)
-        entry.link.close()
+        val _ = entry.link.close()
         if (observing) {
             entry.told.turned(now.raw)
             entry.told.refusalsOver(watch, passes)

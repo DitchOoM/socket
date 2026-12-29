@@ -38,7 +38,9 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.KeepAlivePolicy
-import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.address.AllowedNetworks
+import com.ditchoom.address.InterfaceKind
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnection
@@ -605,7 +607,7 @@ object IosHandoffProbe {
                             }, QlogDeclaration.NotBudgeted),
                     ))
 // Keepalive keeps an idle connection honest.
-.withIdleTimeout((IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout).withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy).withMigration(lane.radio.migration)
+.withIdleTimeout((IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout).withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy)
         val reconnect = ReconnectBackoff(signals, ::now)
         while (NSDate().timeIntervalSince1970 < deadline) {
             val attempt = probe.watch.nextAttempt()
@@ -627,7 +629,7 @@ object IosHandoffProbe {
                             Dial(target.host, target.port),
                             Alpn("test"),
                             options,
-                            TransportConfig.Default.withConnectTimeout(IDLE_TIMEOUT),
+                            TransportConfig.Default.withConnectTimeout(IDLE_TIMEOUT).withNetworks(lane.radio.networks),
                         ) {
                             val connection = this
                             emit(
@@ -1355,11 +1357,15 @@ private fun rotatePreviousRun(
 }
 
 /** A lane's radio as the connection's policy: the default lane migrates with the OS, a pinned lane never leaves its radio. */
-private val LaneRadio.migration: MigrationPolicy
+private val LaneRadio.networks: AllowedNetworks
     get() =
         when (this) {
-            LaneRadio.Default -> MigrationPolicy.Automatic
-            is LaneRadio.Pinned -> MigrationPolicy.Pinned(radio)
+            LaneRadio.Default -> AllowedNetworks.All
+            is LaneRadio.Pinned ->
+                when (radio) {
+                    NetworkKind.Wifi -> AllowedNetworks.only(InterfaceKind.Wifi)
+                    NetworkKind.Cellular -> AllowedNetworks.only(InterfaceKind.Cellular)
+                }
         }
 
 /** The screen's name for a [NetworkLabel] kind. */

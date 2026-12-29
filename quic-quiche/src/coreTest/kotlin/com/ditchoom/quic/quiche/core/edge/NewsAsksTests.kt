@@ -67,7 +67,7 @@ class NewsAsksTests {
         val speakers =
             listOf(NetworkChange.News, NetworkChange.Usable, NetworkChange.Moved, NetworkChange.PinnedLost)
                 .map { change -> Speaker("$change", FIRST_WAIT) { it.says(change) } } +
-                Speaker("words through the feed", NEWS_PROBE_APART_NANOS / 2) { it.monitor.saysTheSame() }
+                Speaker("words through the feed", NEWS_PROBE_APART.inWholeNanoseconds / 2) { it.monitor.saysTheSame() }
         for (speaker in speakers) {
             standbyRun(options, attached = false) { run ->
                 run.pair.runFor(5.seconds)

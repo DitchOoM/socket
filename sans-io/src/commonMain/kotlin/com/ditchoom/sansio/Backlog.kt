@@ -24,12 +24,12 @@ public class Backlog {
 
     /** The host's: one more of [pieces]. */
     public fun keeps() {
-        kept.incrementAndFetch()
+        kept.incrementAndFetch().let { }
     }
 
     /** The host's: one less of [pieces], before its credit is paid. Any thread. */
     public fun read() {
-        kept.decrementAndFetch()
+        kept.decrementAndFetch().let { }
     }
 
     /** How many bytes the host took ([Inlet.gather]) that are in no piece yet. */

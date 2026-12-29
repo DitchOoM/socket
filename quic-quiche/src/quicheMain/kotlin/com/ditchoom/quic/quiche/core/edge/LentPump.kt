@@ -96,13 +96,13 @@ internal class LentPump(
 
     init {
         receiving.invokeOnCompletion { thrown ->
-            end.compareAndSet(LentEnd.Open, if (thrown == null) LentEnd.Closed else LentEnd.Threw(Thrown(thrown)))
+            end.compareAndSet(LentEnd.Open, if (thrown == null) LentEnd.Closed else LentEnd.Threw(Thrown(thrown))).let { }
             wake()
             arrivals.leave()
             userOut()
         }
         sending.invokeOnCompletion { thrown ->
-            if (thrown != null) end.compareAndSet(LentEnd.Open, LentEnd.Threw(Thrown(thrown)))
+            if (thrown != null) end.compareAndSet(LentEnd.Open, LentEnd.Threw(Thrown(thrown))).let { }
             wake()
             outbox.leave()
             userOut()
@@ -206,7 +206,7 @@ internal class LentPump(
                 outbox.pop()
                 if (blocked.compareAndSet(Blocked.Waiting, Blocked.Flowing)) wake()
                 if (!channel.isOpen()) {
-                    end.compareAndSet(LentEnd.Open, LentEnd.Closed)
+                    end.compareAndSet(LentEnd.Open, LentEnd.Closed).let { }
                     return
                 }
             }

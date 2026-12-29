@@ -27,7 +27,9 @@ fun dialEnd(
             // A certificate that is not trusted is its own leaf: it ends the one dial, and a session looks again, slowly.
             is TransportFailure.Tls.ServerCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
             is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Pin(failure.failure))
-            is TransportFailure.Tls.ClientCertificateRejected, is TlsFault.CertificateInvalid ->
+            // The refusal of OUR (the dialing client's) certificate: its typed rejection, as it was said (its words are about the client's chain).
+            is TransportFailure.Tls.ClientCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
+            is TlsFault.CertificateInvalid ->
                 Untrusted(TrustFailure.Chain(PeerCertificateRejection.RejectedByVerifier(e.message.orEmpty())))
             is TransportFailure.Connect -> Unreachable(failure, failure.dialed)
             else -> Unreachable(failure, dialed)
@@ -46,7 +48,9 @@ fun acceptEnd(e: Throwable): Failure =
         when (val failure = e.failure) {
             is TransportFailure.Tls.ServerCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
             is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Pin(failure.failure))
-            is TransportFailure.Tls.ClientCertificateRejected, is TlsFault.CertificateInvalid ->
+            // The refusal of a CLIENT's, by this server, certificate: its typed rejection, as it was said (its words are about the client's chain).
+            is TransportFailure.Tls.ClientCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
+            is TlsFault.CertificateInvalid ->
                 Untrusted(TrustFailure.Chain(PeerCertificateRejection.RejectedByVerifier(e.message.orEmpty())))
             else -> NotAccepted(failure)
         }

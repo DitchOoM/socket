@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ObsoleteWorkersApi::class, ExperimentalForeignApi::class)
 
 package com.ditchoom.io.loop
@@ -39,7 +40,7 @@ actual class LoopThread actual constructor(
         thread = Thread.Of(worker)
         worker.executeAfter(0L) {
             body.run()
-            worker.requestTermination(processScheduledJobs = false)
+            val _ = worker.requestTermination(processScheduledJobs = false)
         }
     }
 

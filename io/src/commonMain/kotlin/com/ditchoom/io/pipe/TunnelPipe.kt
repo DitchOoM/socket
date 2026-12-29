@@ -4,6 +4,7 @@
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
 )
+@file:MustUseReturnValues
 
 package com.ditchoom.io.pipe
 
@@ -128,7 +129,7 @@ class TunnelPipe(
 
     /** Our direction cannot be written any more: [end] says why; a writer waiting is woken with it. */
     fun endWrites(end: End) {
-        writeEnd.compareAndSet(WriteEnd.Open, WriteEnd.Ended(end))
+        writeEnd.compareAndSet(WriteEnd.Open, WriteEnd.Ended(end)).let { }
         letGoOfLent()
         halfOver()
     }

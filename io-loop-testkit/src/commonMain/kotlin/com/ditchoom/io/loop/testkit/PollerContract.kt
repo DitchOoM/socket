@@ -205,23 +205,25 @@ abstract class PollerContract {
             assertTrue(poller.reports(TOKEN), "the token's new source was reported")
         }
 
+    /**
+     * More sources stay ready than the loop's list has room for and than one wait of kqueue or epoll reports, and none is ever read: each is
+     * named all the same. A poller that named the same ones at every wait would starve the others.
+     */
     @Test
     @JupiterTest
-    fun tokensBeyondTheReadyArraysRoomShowUpInTheNextWait() =
+    fun everySourceThatStaysReadyIsReportedHoweverManyAre() =
         rig {
-            val tokens = (0 until 3).map { TOKEN + it }
-            val byToken = tokens.associateWith { watched(it).also(PollSource::fill) }
+            val tokens = (0 until MANY).map { TOKEN + it }
+            tokens.forEach { watched(it).fill() }
             val seen = HashSet<Int>()
-            val small = ReadyTokens(2)
+            val ready = ReadyTokens(1)
             val until = KitClock.now() + BOUND_MILLIS * NANOS_PER_MILLI
+            var waits = 0
             while (seen.size < tokens.size && KitClock.now() < until) {
-                val got = poller.tokensWithin(WAIT_MILLIS, small)
-                assertTrue(got.size <= 2, "a wait wrote ${got.size} tokens into room for 2")
-                // What was reported is taken, as a loop takes it: what found no room is still ready for the next wait.
-                got.forEach { byToken.getValue(it).drain() }
-                seen += got
+                seen += poller.tokensWithin(WAIT_MILLIS, ready)
+                waits++
             }
-            assertEquals(tokens.toSet(), seen)
+            assertEquals(tokens.toSet(), seen, "after $waits waits")
         }
 
     @Test
@@ -395,6 +397,9 @@ abstract class PollerContract {
     private companion object {
         const val TOKEN = 5
         const val CAPACITY = 16
+
+        /** More than the 256 one wait of our own pollers, or of the JDK's on macOS and Windows, reports. */
+        const val MANY = 300
         const val WAIT_MILLIS = 50L
         const val SHORT_MILLIS = 10L
         const val TIMED_MILLIS = 20L

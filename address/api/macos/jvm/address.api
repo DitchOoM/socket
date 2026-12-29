@@ -1,3 +1,54 @@
+public abstract interface class com/ditchoom/address/AllowedNetworks {
+	public static final field Companion Lcom/ditchoom/address/AllowedNetworks$Companion;
+}
+
+public final class com/ditchoom/address/AllowedNetworks$All : com/ditchoom/address/AllowedNetworks {
+	public static final field INSTANCE Lcom/ditchoom/address/AllowedNetworks$All;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/AllowedNetworks$AllBut : com/ditchoom/address/AllowedNetworks {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMatches ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/AllowedNetworks$Companion {
+	public final fun allBut (Lcom/ditchoom/address/NetworkMatch;[Lcom/ditchoom/address/NetworkMatch;)Lcom/ditchoom/address/AllowedNetworks;
+	public final fun only (Lcom/ditchoom/address/NetworkMatch;[Lcom/ditchoom/address/NetworkMatch;)Lcom/ditchoom/address/AllowedNetworks;
+}
+
+public final class com/ditchoom/address/AllowedNetworks$Only : com/ditchoom/address/AllowedNetworks {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMatches ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/AllowedNetworksKt {
+	public static final fun verdictOn (Lcom/ditchoom/address/AllowedNetworks;Lcom/ditchoom/address/NetworkTraits;)Lcom/ditchoom/address/NetworkVerdict;
+}
+
+public abstract interface class com/ditchoom/address/AroundVpn {
+}
+
+public final class com/ditchoom/address/AroundVpn$Allowed : com/ditchoom/address/AroundVpn {
+	public static final field INSTANCE Lcom/ditchoom/address/AroundVpn$Allowed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/AroundVpn$Never : com/ditchoom/address/AroundVpn {
+	public static final field INSTANCE Lcom/ditchoom/address/AroundVpn$Never;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/address/AuthorityRead {
 	public static final field Companion Lcom/ditchoom/address/AuthorityRead$Companion;
 	public static final field PORT_BITS I
@@ -115,6 +166,33 @@ public final class com/ditchoom/address/BindTo$Companion {
 	public static synthetic fun loopback$default (Lcom/ditchoom/address/BindTo$Companion;Lcom/ditchoom/address/LocalPort;Lcom/ditchoom/address/IpFamily;ILjava/lang/Object;)Lcom/ditchoom/address/BindTo;
 	public final fun loopback-5IX1Pp8 (ILcom/ditchoom/address/IpFamily;)Lcom/ditchoom/address/BindTo;
 	public static synthetic fun loopback-5IX1Pp8$default (Lcom/ditchoom/address/BindTo$Companion;ILcom/ditchoom/address/IpFamily;ILjava/lang/Object;)Lcom/ditchoom/address/BindTo;
+}
+
+public abstract interface class com/ditchoom/address/CarriedBy {
+}
+
+public final class com/ditchoom/address/CarriedBy$AnotherKind : com/ditchoom/address/CarriedBy {
+	public static final field INSTANCE Lcom/ditchoom/address/CarriedBy$AnotherKind;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/CarriedBy$Kinds : com/ditchoom/address/CarriedBy {
+	public fun <init> (Lcom/ditchoom/address/InterfaceKind;Ljava/util/Set;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/InterfaceKind;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFirst ()Lcom/ditchoom/address/InterfaceKind;
+	public final fun getOthers ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/CarriedBy$Untold : com/ditchoom/address/CarriedBy {
+	public static final field INSTANCE Lcom/ditchoom/address/CarriedBy$Untold;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/address/Dial {
@@ -369,6 +447,14 @@ public final class com/ditchoom/address/HostProblem$ZoneInText : com/ditchoom/ad
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/address/InterfaceHolding : com/ditchoom/address/NetworkMatch {
+	public fun <init> (Lcom/ditchoom/address/IpAddress;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Lcom/ditchoom/address/IpAddress;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/address/InterfaceIndex {
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/address/InterfaceIndex;
 	public static fun constructor-impl (J)J
@@ -383,7 +469,31 @@ public final class com/ditchoom/address/InterfaceIndex {
 	public final synthetic fun unbox-impl ()J
 }
 
-public final class com/ditchoom/address/InterfaceName {
+public abstract interface class com/ditchoom/address/InterfaceKind : com/ditchoom/address/NetworkMatch {
+}
+
+public final class com/ditchoom/address/InterfaceKind$Cellular : com/ditchoom/address/InterfaceKind {
+	public static final field INSTANCE Lcom/ditchoom/address/InterfaceKind$Cellular;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/InterfaceKind$Wifi : com/ditchoom/address/InterfaceKind {
+	public static final field INSTANCE Lcom/ditchoom/address/InterfaceKind$Wifi;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/InterfaceKind$Wired : com/ditchoom/address/InterfaceKind {
+	public static final field INSTANCE Lcom/ditchoom/address/InterfaceKind$Wired;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/InterfaceName : com/ditchoom/address/NetworkMatch {
 	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/address/InterfaceName;
 	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -395,6 +505,24 @@ public final class com/ditchoom/address/InterfaceName {
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/address/InterfaceNamed {
+}
+
+public final class com/ditchoom/address/InterfaceNamed$As : com/ditchoom/address/InterfaceNamed {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName-RnRIh2U ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/InterfaceNamed$Untold : com/ditchoom/address/InterfaceNamed {
+	public static final field INSTANCE Lcom/ditchoom/address/InterfaceNamed$Untold;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface annotation class com/ditchoom/address/InternalAddressApi : java/lang/annotation/Annotation {
@@ -566,6 +694,29 @@ public final class com/ditchoom/address/LocalPort$Ephemeral : com/ditchoom/addre
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/address/NetworkMatch {
+}
+
+public final class com/ditchoom/address/NetworkTraits {
+	public fun <init> (Lcom/ditchoom/address/CarriedBy;Lcom/ditchoom/address/InterfaceNamed;Ljava/util/Set;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddresses ()Ljava/util/Set;
+	public final fun getCarriedBy ()Lcom/ditchoom/address/CarriedBy;
+	public final fun getNamed ()Lcom/ditchoom/address/InterfaceNamed;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/NetworkVerdict : java/lang/Enum {
+	public static final field Allowed Lcom/ditchoom/address/NetworkVerdict;
+	public static final field Forbidden Lcom/ditchoom/address/NetworkVerdict;
+	public static final field KindUntold Lcom/ditchoom/address/NetworkVerdict;
+	public static final field NameUntold Lcom/ditchoom/address/NetworkVerdict;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/address/NetworkVerdict;
+	public static fun values ()[Lcom/ditchoom/address/NetworkVerdict;
 }
 
 public final class com/ditchoom/address/Port {

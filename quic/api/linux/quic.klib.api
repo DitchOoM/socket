@@ -786,6 +786,17 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.quic/QuicConnect { // com.di
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnect.NameNotResolved.toString|toString(){}[0]
     }
 
+    final class NoAllowedNetwork : com.ditchoom.quic/QuicConnect.NotConnected { // com.ditchoom.quic/QuicConnect.NoAllowedNetwork|null[0]
+        constructor <init>(com.ditchoom.transport/TransportFailure.Connect.NoAllowedNetwork) // com.ditchoom.quic/QuicConnect.NoAllowedNetwork.<init>|<init>(com.ditchoom.transport.TransportFailure.Connect.NoAllowedNetwork){}[0]
+
+        final val failure // com.ditchoom.quic/QuicConnect.NoAllowedNetwork.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.transport/TransportFailure.Connect.NoAllowedNetwork // com.ditchoom.quic/QuicConnect.NoAllowedNetwork.failure.<get-failure>|<get-failure>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicConnect.NoAllowedNetwork.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicConnect.NoAllowedNetwork.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnect.NoAllowedNetwork.toString|toString(){}[0]
+    }
+
     final class NotAllowed : com.ditchoom.quic/QuicConnect.NotConnected { // com.ditchoom.quic/QuicConnect.NotAllowed|null[0]
         constructor <init>(com.ditchoom.transport/TransportFailure.Connect.NotAllowed) // com.ditchoom.quic/QuicConnect.NotAllowed.<init>|<init>(com.ditchoom.transport.TransportFailure.Connect.NotAllowed){}[0]
 
@@ -2113,17 +2124,6 @@ sealed interface com.ditchoom.quic/KeepAlivePolicy { // com.ditchoom.quic/KeepAl
 }
 
 sealed interface com.ditchoom.quic/MigrationPolicy { // com.ditchoom.quic/MigrationPolicy|null[0]
-    final class Pinned : com.ditchoom.quic/MigrationPolicy { // com.ditchoom.quic/MigrationPolicy.Pinned|null[0]
-        constructor <init>(com.ditchoom.network/NetworkKind.Radio) // com.ditchoom.quic/MigrationPolicy.Pinned.<init>|<init>(com.ditchoom.network.NetworkKind.Radio){}[0]
-
-        final val radio // com.ditchoom.quic/MigrationPolicy.Pinned.radio|{}radio[0]
-            final fun <get-radio>(): com.ditchoom.network/NetworkKind.Radio // com.ditchoom.quic/MigrationPolicy.Pinned.radio.<get-radio>|<get-radio>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/MigrationPolicy.Pinned.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/MigrationPolicy.Pinned.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/MigrationPolicy.Pinned.toString|toString(){}[0]
-    }
-
     final object Automatic : com.ditchoom.quic/MigrationPolicy { // com.ditchoom.quic/MigrationPolicy.Automatic|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/MigrationPolicy.Automatic.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/MigrationPolicy.Automatic.hashCode|hashCode(){}[0]
@@ -2201,61 +2201,6 @@ sealed interface com.ditchoom.quic/PacketNumbers { // com.ditchoom.quic/PacketNu
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PacketNumbers.NotVisible.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/PacketNumbers.NotVisible.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/PacketNumbers.NotVisible.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.quic/PinnedRadioRefusal { // com.ditchoom.quic/PinnedRadioRefusal|null[0]
-    final object EngineCannotPin : com.ditchoom.quic/PinnedRadioRefusal { // com.ditchoom.quic/PinnedRadioRefusal.EngineCannotPin|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PinnedRadioRefusal.EngineCannotPin.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/PinnedRadioRefusal.EngineCannotPin.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/PinnedRadioRefusal.EngineCannotPin.toString|toString(){}[0]
-    }
-
-    final object SharedPort : com.ditchoom.quic/PinnedRadioRefusal { // com.ditchoom.quic/PinnedRadioRefusal.SharedPort|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PinnedRadioRefusal.SharedPort.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/PinnedRadioRefusal.SharedPort.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/PinnedRadioRefusal.SharedPort.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.quic/PinnedRadioUnavailable { // com.ditchoom.quic/PinnedRadioUnavailable|null[0]
-    final class NoPath : com.ditchoom.quic/PinnedRadioUnavailable { // com.ditchoom.quic/PinnedRadioUnavailable.NoPath|null[0]
-        constructor <init>(kotlin/Throwable) // com.ditchoom.quic/PinnedRadioUnavailable.NoPath.<init>|<init>(kotlin.Throwable){}[0]
-
-        final val cause // com.ditchoom.quic/PinnedRadioUnavailable.NoPath.cause|{}cause[0]
-            final fun <get-cause>(): kotlin/Throwable // com.ditchoom.quic/PinnedRadioUnavailable.NoPath.cause.<get-cause>|<get-cause>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PinnedRadioUnavailable.NoPath.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/PinnedRadioUnavailable.NoPath.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/PinnedRadioUnavailable.NoPath.toString|toString(){}[0]
-    }
-
-    final class NotAttached : com.ditchoom.quic/PinnedRadioUnavailable { // com.ditchoom.quic/PinnedRadioUnavailable.NotAttached|null[0]
-        constructor <init>(kotlin.time/Duration) // com.ditchoom.quic/PinnedRadioUnavailable.NotAttached.<init>|<init>(kotlin.time.Duration){}[0]
-
-        final val bound // com.ditchoom.quic/PinnedRadioUnavailable.NotAttached.bound|{}bound[0]
-            final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.quic/PinnedRadioUnavailable.NotAttached.bound.<get-bound>|<get-bound>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PinnedRadioUnavailable.NotAttached.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/PinnedRadioUnavailable.NotAttached.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/PinnedRadioUnavailable.NotAttached.toString|toString(){}[0]
-    }
-
-    final class NotPermitted : com.ditchoom.quic/PinnedRadioUnavailable { // com.ditchoom.quic/PinnedRadioUnavailable.NotPermitted|null[0]
-        constructor <init>(kotlin/Throwable) // com.ditchoom.quic/PinnedRadioUnavailable.NotPermitted.<init>|<init>(kotlin.Throwable){}[0]
-
-        final val cause // com.ditchoom.quic/PinnedRadioUnavailable.NotPermitted.cause|{}cause[0]
-            final fun <get-cause>(): kotlin/Throwable // com.ditchoom.quic/PinnedRadioUnavailable.NotPermitted.cause.<get-cause>|<get-cause>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PinnedRadioUnavailable.NotPermitted.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/PinnedRadioUnavailable.NotPermitted.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/PinnedRadioUnavailable.NotPermitted.toString|toString(){}[0]
-    }
-
-    final object NoPlatformContext : com.ditchoom.quic/PinnedRadioUnavailable { // com.ditchoom.quic/PinnedRadioUnavailable.NoPlatformContext|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PinnedRadioUnavailable.NoPlatformContext.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/PinnedRadioUnavailable.NoPlatformContext.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/PinnedRadioUnavailable.NoPlatformContext.toString|toString(){}[0]
     }
 }
 
@@ -3420,19 +3365,6 @@ sealed interface com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusa
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Platform.NoSystemRoots.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Platform.NoSystemRoots.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Platform.NoSystemRoots.toString|toString(){}[0]
-        }
-
-        final class RadioNotPinnable : com.ditchoom.quic/QuicRefusal.Platform { // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable|null[0]
-            constructor <init>(com.ditchoom.network/NetworkKind.Radio, com.ditchoom.quic/PinnedRadioRefusal) // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable.<init>|<init>(com.ditchoom.network.NetworkKind.Radio;com.ditchoom.quic.PinnedRadioRefusal){}[0]
-
-            final val radio // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable.radio|{}radio[0]
-                final fun <get-radio>(): com.ditchoom.network/NetworkKind.Radio // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable.radio.<get-radio>|<get-radio>(){}[0]
-            final val reason // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable.reason|{}reason[0]
-                final fun <get-reason>(): com.ditchoom.quic/PinnedRadioRefusal // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable.reason.<get-reason>|<get-reason>(){}[0]
-
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable.toString|toString(){}[0]
         }
 
         sealed class NativesMissing : com.ditchoom.quic/QuicRefusal.Platform { // com.ditchoom.quic/QuicRefusal.Platform.NativesMissing|null[0]
@@ -4865,15 +4797,6 @@ final class com.ditchoom.quic/PathStepTaken : com.ditchoom.quic/QuicObserved, co
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/PathStepTaken.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.quic/PinnedRadioUnavailableException : kotlin/RuntimeException { // com.ditchoom.quic/PinnedRadioUnavailableException|null[0]
-    constructor <init>(com.ditchoom.network/NetworkKind.Radio, com.ditchoom.quic/PinnedRadioUnavailable) // com.ditchoom.quic/PinnedRadioUnavailableException.<init>|<init>(com.ditchoom.network.NetworkKind.Radio;com.ditchoom.quic.PinnedRadioUnavailable){}[0]
-
-    final val radio // com.ditchoom.quic/PinnedRadioUnavailableException.radio|{}radio[0]
-        final fun <get-radio>(): com.ditchoom.network/NetworkKind.Radio // com.ditchoom.quic/PinnedRadioUnavailableException.radio.<get-radio>|<get-radio>(){}[0]
-    final val reason // com.ditchoom.quic/PinnedRadioUnavailableException.reason|{}reason[0]
-        final fun <get-reason>(): com.ditchoom.quic/PinnedRadioUnavailable // com.ditchoom.quic/PinnedRadioUnavailableException.reason.<get-reason>|<get-reason>(){}[0]
-}
-
 final class com.ditchoom.quic/ProbeTimeout : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/ProbeTimeout|null[0]
     constructor <init>(com.ditchoom.sansio/Where.Link, kotlin/Long, kotlin/Long) // com.ditchoom.quic/ProbeTimeout.<init>|<init>(com.ditchoom.sansio.Where.Link;kotlin.Long;kotlin.Long){}[0]
 
@@ -6233,8 +6156,6 @@ final val com.ditchoom.quic/DEFAULT_CONNECT_TIMEOUT // com.ditchoom.quic/DEFAULT
     final fun <get-DEFAULT_CONNECT_TIMEOUT>(): kotlin.time/Duration // com.ditchoom.quic/DEFAULT_CONNECT_TIMEOUT.<get-DEFAULT_CONNECT_TIMEOUT>|<get-DEFAULT_CONNECT_TIMEOUT>(){}[0]
 final val com.ditchoom.quic/hadNoWay // com.ditchoom.quic/hadNoWay|@com.ditchoom.quic.QuicConnectionEnd{}hadNoWay[0]
     final fun (com.ditchoom.quic/QuicConnectionEnd).<get-hadNoWay>(): kotlin/Boolean // com.ditchoom.quic/hadNoWay.<get-hadNoWay>|<get-hadNoWay>@com.ditchoom.quic.QuicConnectionEnd(){}[0]
-final val com.ditchoom.quic/network // com.ditchoom.quic/network|@com.ditchoom.quic.PinnedRadioUnavailable{}network[0]
-    final fun (com.ditchoom.quic/PinnedRadioUnavailable).<get-network>(): com.ditchoom.transport/DeviceNetwork // com.ditchoom.quic/network.<get-network>|<get-network>@com.ditchoom.quic.PinnedRadioUnavailable(){}[0]
 final val com.ditchoom.quic/quicError // com.ditchoom.quic/quicError|@com.ditchoom.quic.QuicConnectionEnd{}quicError[0]
     final fun (com.ditchoom.quic/QuicConnectionEnd).<get-quicError>(): com.ditchoom.quic/QuicError // com.ditchoom.quic/quicError.<get-quicError>|<get-quicError>@com.ditchoom.quic.QuicConnectionEnd(){}[0]
 final val com.ditchoom.quic/serverCertificateConstraintSupport // com.ditchoom.quic/serverCertificateConstraintSupport|{}serverCertificateConstraintSupport[0]
@@ -6255,7 +6176,6 @@ final fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicConnect<#A>).com.ditchoom.qui
 final fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicServe<#A>).com.ditchoom.quic/answer(com.ditchoom.address/BindTo): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.quic/answer|answer@com.ditchoom.quic.QuicServe<0:0>(com.ditchoom.address.BindTo){0§<kotlin.Any?>}[0]
 final fun com.ditchoom.quic/checkServerCertificatePinConstraints(com.ditchoom.quic/X509PinFields, kotlin.time/Instant): com.ditchoom.transport/CertificateHashPinningFailure? // com.ditchoom.quic/checkServerCertificatePinConstraints|checkServerCertificatePinConstraints(com.ditchoom.quic.X509PinFields;kotlin.time.Instant){}[0]
 final fun com.ditchoom.quic/encodeAlpnList(kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol>, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.quic/encodeAlpnList|encodeAlpnList(kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>;com.ditchoom.buffer.BufferFactory){}[0]
-final fun com.ditchoom.quic/notPinnable(com.ditchoom.network/NetworkKind.Radio, com.ditchoom.quic/PinnedRadioRefusal): com.ditchoom.quic/QuicRefusedException // com.ditchoom.quic/notPinnable|notPinnable(com.ditchoom.network.NetworkKind.Radio;com.ditchoom.quic.PinnedRadioRefusal){}[0]
 final fun com.ditchoom.quic/pem(kotlin/String, com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.quic/pem|pem(kotlin.String;com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.BufferFactory){}[0]
 final inline fun <#A: kotlin/Any?, #B: #A> (com.ditchoom.io/StreamOpen<#B>).com.ditchoom.quic/getOrElse(kotlin/Function1<com.ditchoom.io/StreamOpen.NotOpened, #A>): #A // com.ditchoom.quic/getOrElse|getOrElse@com.ditchoom.io.StreamOpen<0:1>(kotlin.Function1<com.ditchoom.io.StreamOpen.NotOpened,0:0>){0§<kotlin.Any?>;1§<0:0>}[0]
 final inline fun <#A: kotlin/Any?, #B: #A> (com.ditchoom.quic/QuicConnect<#B>).com.ditchoom.quic/getOrElse(kotlin/Function1<com.ditchoom.quic/QuicConnect.NotConnected, #A>): #A // com.ditchoom.quic/getOrElse|getOrElse@com.ditchoom.quic.QuicConnect<0:1>(kotlin.Function1<com.ditchoom.quic.QuicConnect.NotConnected,0:0>){0§<kotlin.Any?>;1§<0:0>}[0]

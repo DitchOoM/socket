@@ -1,0 +1,2 @@
+# Lines that hand a wait a duration read from a clock on purpose (ClockLookCheck). Form: path:text of the line -- the reason.
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/FeedTimer.kt:override suspend fun until(at: Nanos) = delay((at - now()).coerceAtLeast(0L).nanoseconds) -- a LoopClock only tells the time and has no wait of its own; this wait is the coroutine's delay by definition, and the look and its arming are one step apart on the same thread

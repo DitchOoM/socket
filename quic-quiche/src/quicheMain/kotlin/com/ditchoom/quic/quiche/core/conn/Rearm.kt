@@ -6,6 +6,7 @@ import com.ditchoom.quic.QuicTimerLate
 import com.ditchoom.quic.quiche.core.observe.warning
 import com.ditchoom.quic.quiche.core.path.PathEvent
 import com.ditchoom.quic.quiche.core.path.PathRead
+import com.ditchoom.quic.quiche.core.path.SilenceThreshold
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import kotlinx.coroutines.Runnable
 import kotlin.time.Duration.Companion.nanoseconds
@@ -75,6 +76,8 @@ internal fun ConnParts.expired(
 ) {
     val late = timer.lateBy(now)
     if (late > TIMER_LATE_NANOS) flight.facts.warning { QuicTimerLate(late.nanoseconds, TIMER_LATE, it) }
+    // Before quiche's timer runs: its expiry is the first question after the pause.
+    if (late >= UNATTENDED_NANOS) on(now, PathEvent.Unattended)
     when (timer.quicheDue()) {
         TimerDue.Due -> {
             slots.ack.mustWrite()
@@ -99,3 +102,6 @@ internal fun ConnParts.expired(
 /** A deadline that runs this long after its time was held back by its loop's thread: a pass, a send or a step that did not return, or a thread not run. */
 private val TIMER_LATE = 1.seconds
 private val TIMER_LATE_NANOS = TIMER_LATE.inWholeNanoseconds
+
+/** A deadline that runs this long after its time leaves a client's path unjudged for the time before ([PathEvent.Unattended]): as long as an answer may take. */
+private val UNATTENDED_NANOS = SilenceThreshold.LATE_FLOOR.nanos

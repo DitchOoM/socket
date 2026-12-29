@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.datagram.DatagramRefusal
@@ -24,6 +25,7 @@ import com.ditchoom.quic.quiche.clearThreadVirtualTime
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.LoopLife
+import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.peerKeyOf
@@ -58,6 +60,9 @@ import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.network.SendRule
+import com.ditchoom.transport.network.Sends
+import com.ditchoom.transport.network.Spread
 import com.ditchoom.transport.network.StandbySource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -452,8 +457,18 @@ internal class VirtualPair private constructor(
     /** Whether the client's sockets on the default route carry nothing, as a dark Wi-Fi link: pinned ones still carry. */
     var defaultDark = false
 
+    /** Whether what the client sends on the default route is lost while what comes there arrives: a network that works one way. */
+    var defaultMute = false
+
     /** Client addresses, their ports 0, whose sockets carry nothing: the interface of a network that is up and dead. */
     val darkHosts = HashSet<PeerKey>()
+
+    /** Networks, each by the client's address on it with port 0, that carry nothing either way, or lose only what the client sends. */
+    val darkNetworks = HashSet<PeerKey>()
+    val muteNetworks = HashSet<PeerKey>()
+
+    /** The network each client port the server sees is on. */
+    private val networkOfPort = HashMap<Int, PeerKey>()
 
     /** The size of each datagram the client sent from a socket on the default route that carried nothing. */
     val lostOnDefault = ArrayList<Int>()
@@ -485,6 +500,12 @@ internal class VirtualPair private constructor(
 
     /** The pin of each second socket the client's loop asked for, in order. */
     val pins = ArrayList<SocketPin>()
+
+    /** Whether the client's sockets on a network of its choice may send now: as the real links ask at each send. */
+    var pinnedSends: SendRule = SendRule.Always
+
+    /** How many datagrams a pinned socket was kept from sending. */
+    var heldBack = 0
 
     /** The client ports opened pinned to a network: they carry while the default route is dark. */
     private val pinnedPorts = HashSet<Int>()
@@ -813,7 +834,20 @@ internal class VirtualPair private constructor(
                         }
                     }
                 val pinned = port in pinnedPorts
+                if (pinned && end == End.Client && pinnedSends.now() == Sends.Held) {
+                    heldBack++
+                    continue
+                }
                 val host = source.withPort(0)
+                // Its own address, whatever a NAT shows the server.
+                if (end ==
+                    End.Client
+                ) {
+                    networkOfPort[port] =
+                        (if (batch.socketOf(n) == carrying) clientKey else second?.key ?: clientKey).withPort(0)
+                }
+                if (networkOfPort[port] in darkNetworks || (end == End.Client && networkOfPort[port] in muteNetworks)) continue
+                if (defaultMute && end == End.Client && !pinned) continue
                 if (port in deadClientPorts || (defaultDark && !pinned) || (pinnedDark && pinned) || host in darkHosts) {
                     if (end == End.Client && !pinned) lostOnDefault += bytes.size
                     continue
@@ -1071,6 +1105,10 @@ internal class VirtualPair private constructor(
             openedOn: OpenedOn = OpenedOn.Unknown,
             /** [ClockBase.Libquiche] obeys the send times quiche's pacer asks for, as a real connection does; the pair's default sends at once. */
             base: ClockBase = ClockBase.Own,
+            /** How long the client's pauses are. */
+            spread: Spread = AS_MEANT,
+            /** Whether the client may go around a VPN. */
+            around: AroundVpn = QUIC_AROUND_VPN,
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
         ) = recordedBlocking {
             val taped = platformQuicheApi()
@@ -1116,6 +1154,8 @@ internal class VirtualPair private constructor(
                                     is PathCeiling.Unknown -> ReceiveCeiling.OfOptions
                                 },
                             onLink = pair::freshAddress,
+                            spread = spread,
+                            around = around,
                         )
                     pair.clientKey = pair.client.local
                     pair.client.parts.start()

@@ -15,6 +15,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.HeldOver
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.LoopStopped
 import com.ditchoom.io.loop.LoopTask
@@ -231,7 +232,7 @@ class SeatFeedPortTests {
                 received = { },
                 failed = { },
             ).also { it.attach(port) }
-        val installed = seat.push(feed) { if (feedSees == Seen.TheEnd) feed.onEnd(End.WeClosed(EndCode.None)) }
+        val installed = seat.push(feed, HeldOver.Nothing) { if (feedSees == Seen.TheEnd) feed.onEnd(End.WeClosed(EndCode.None)) }
         assertEquals<PushInstall>(PushInstall.Installed, installed)
         val frame = BufferFactory.managed().allocate(TickCodec.HEADER.bytes)
         codec.encode(frame, Tick().also { it.id = 1 }, EncodeContext.Empty)

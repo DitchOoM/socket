@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
@@ -157,7 +158,7 @@ sealed interface NameResolution {
 suspend fun NameResolution.candidatesFor(host: Host): List<IpAddress> =
     when (host) {
         is Host.Literal -> listOf(host.address)
-        is Host.Name -> candidatesFor(host)
+        is Host.Name -> candidatesFor(host, AllowedNetworks.All)
     }
 
 /** How long a connect waits for a name. */
@@ -195,7 +196,7 @@ private suspend fun TransportConfig.candidatesWithin(
             val wait = NameWait()
             val lookup: suspend () -> List<IpAddress> = {
                 bound.bounded({ throw TransportException(TransportFailure.UnknownHost.ResolveFailed(host, wait.unanswered())) }) {
-                    withContext(wait) { nameResolution.candidatesFor(host) }
+                    withContext(wait) { nameResolution.candidatesFor(host, networks) }
                 }
             }
             when (nameResolution) {
@@ -206,8 +207,12 @@ private suspend fun TransportConfig.candidatesWithin(
         }
     }
 
-private suspend fun NameResolution.candidatesFor(name: Host.Name): List<IpAddress> {
+private suspend fun NameResolution.candidatesFor(
+    name: Host.Name,
+    networks: AllowedNetworks,
+): List<IpAddress> {
     val recorder = currentCoroutineContext()[ConnectRecorder] ?: return resolve(name)
+    if (networks != AllowedNetworks.All && name != Host.Localhost) recorder.lookedUpOffChoice(name.ascii, networks)
     val since = recorder.resolving(name.ascii)
     return resolve(name).also { recorder.resolved(name.ascii, it, since) }
 }

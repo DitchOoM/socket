@@ -28,7 +28,7 @@ class Signal {
 
     private fun dropCancelled() {
         val now = state.load()
-        if (now is CancellableContinuation<*> && now.isCancelled) state.compareAndSet(now, Idle)
+        if (now is CancellableContinuation<*> && now.isCancelled) state.compareAndSet(now, Idle).let { }
     }
 
     fun raise() {

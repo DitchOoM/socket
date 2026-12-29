@@ -5,6 +5,7 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.HeldOver
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
@@ -139,8 +140,9 @@ internal class TcpSeat(
 
     private val draining: Boolean get() = goodbye != SeatGoodbye.NotAsked
 
+    /** Whoever waits for the end that [finish] began: told once, by whatever ends the seat, also when its drain never ran. */
     @Volatile
-    private var drained: Runnable? = null
+    private var drained: SeatEnd = SeatEnd.NotAsked
 
     // What an open connection asks for again and again: kept, so that asking allocates nothing.
     private val armRead = SeatTask(Job.ArmRead)
@@ -177,13 +179,14 @@ internal class TcpSeat(
     ): PlatformBuffer = reader.read(timeout, eof)
 
     /**
-     * Any thread, once: [feed] has this seat's reads from now on, run on the loop's thread (see [SeatReader.push]); [ends] is told
-     * how the stream ended. [PushInstall.Busy] while a reader waits.
+     * Any thread, once: [feed] has this seat's reads from now on, run on the loop's thread (see [SeatReader.push]), after what the
+     * connection's reads [held]; [ends] is told how the stream ended. [PushInstall.Busy] while a reader waits.
      */
     fun push(
         feed: com.ditchoom.tcp.FrameFeed<*>,
+        held: HeldOver,
         ends: PushEnds,
-    ): PushInstall = reader.push(feed, ends).also { if (it === PushInstall.Installed) submit(Job.StartPush) }
+    ): PushInstall = reader.push(feed, held, ends).also { if (it === PushInstall.Installed) submit(Job.StartPush) }
 
     /** Any thread: the loop reads again for a receiver that stopped reading (it had a backlog, or a handler suspended). */
     fun resumePush() = submit(Job.ArmRead)
@@ -240,7 +243,7 @@ internal class TcpSeat(
             return false
         }
         hand(HandoffKind.FinishClaimWon)
-        drained = ended
+        drained = SeatEnd.Asked(ended)
         reader.fail(closedCause())
         writer.finish(closedCause()) { loop.submit(LastMessageGone()) }
         submit(Job.Drain)
@@ -369,7 +372,7 @@ internal class TcpSeat(
         gathers.abandon(closedCause())
         detach()
         if (was == SeatGoodbye.Said) channel.closeNow() else channel.abortNow()
-        drained?.run()
+        drained.tell()
     }
 
     private fun startDrain() {
@@ -433,7 +436,7 @@ internal class TcpSeat(
         detach()
         goodbye = SeatGoodbye.NotAsked
         if (cut) channel.abortNow() else channel.closeNow()
-        if (was != SeatGoodbye.NotAsked) drained?.run()
+        drained.tell()
     }
 
     /** Loop thread, after a read that keeps its interest: the interest waits out the channel's pause, when there is one. */
@@ -527,12 +530,11 @@ internal class TcpSeat(
                 Job.Drain -> startDrain()
                 Job.EndDrain -> endDrained()
                 Job.Abort -> {
-                    val wasDraining = draining
                     goodbye = SeatGoodbye.NotAsked
                     gathers.abandon(closedCause())
                     detach()
                     channel.abortNow()
-                    if (wasDraining) drained?.run()
+                    drained.tell()
                 }
             }
         } catch (e: Exception) {

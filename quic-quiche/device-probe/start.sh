@@ -26,7 +26,7 @@ MIN="${1:?minutes}"; EI="${2:-250}"; BUDGET="${3:-}"
 # They stay in the app's private files dir and only pull.sh (run-as) takes them off the phone.
 BUDGET_ARG=""; [ -n "$BUDGET" ] && BUDGET_ARG="-e probeTraceBudgetMb $BUDGET"
 # STANDBY_LINK=OnDemand ./start.sh ... runs without the held cellular standby link, for an A/B against
-# the default (KeepCellularReady). The START line names the one in effect.
+# the default (KeepReady). The START line names the one in effect.
 STANDBY_ARG=""; [ -n "${STANDBY_LINK:-}" ] && STANDBY_ARG="-e probeStandbyLink $STANDBY_LINK"
 # PINNED=cellular (or wifi, or both comma-separated): a lane per target pinned to that radio, beside the default lanes.
 PINNED_ARG=""; [ -n "${PINNED:-}" ] && PINNED_ARG="-e probePinned $PINNED"

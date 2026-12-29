@@ -129,7 +129,7 @@ class DescriptorBudget
         private fun raisedOnce(): DescriptorRaise {
             raised.load()?.let { return it }
             val now = raiseDescriptorLimit()
-            raised.compareAndSet(null, now)
+            raised.compareAndSet(null, now).let { }
             return raised.load() ?: now
         }
 

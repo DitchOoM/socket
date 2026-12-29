@@ -29,6 +29,7 @@ import com.ditchoom.io.datagram.Via
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -95,7 +96,10 @@ internal abstract class GroupLinkContract {
         bind: LinkBind,
         hops: HopLimit = HopLimit.Unknown,
     ): LinkRig =
-        LinkRig(openOn(engine, LinkSpec.of(bind).withBatching(UdpBatching.OneDatagramPerCall).withHopLimit(hops)), slots = 1).also {
+        LinkRig(
+            openOn(engine, LinkSpec.of(bind, NetworkBinding.DefaultRoute).withBatching(UdpBatching.OneDatagramPerCall).withHopLimit(hops)),
+            slots = 1,
+        ).also {
             rigs +=
                 it
         }
@@ -200,7 +204,7 @@ internal abstract class GroupLinkContract {
         val first = group()
         val port = first.local.port
         val second = group(port = port)
-        val alone = engine.open(LinkSpec.of(LinkBind.Group.of(GroupStack.V4).withPort(port)))
+        val alone = engine.open(LinkSpec.of(LinkBind.Group.of(GroupStack.V4).withPort(port), NetworkBinding.DefaultRoute))
         assertSame(DatagramRefusal.Address.InUse, assertIs<Opened.Refused>(alone).refusal)
         first.join(v4(1), loopback)
         second.join(v4(1), loopback)
@@ -252,8 +256,8 @@ internal abstract class GroupLinkContract {
             try {
                 val heard = Channel<Int>(Channel.UNLIMITED)
                 val loop = loops.host(TellsWhatItHeard(heard))
-                val toGroup = openOn(engine, LinkSpec.of(LinkBind.Group.of(GroupStack.V4)))
-                val own = openOn(engine, LinkSpec.of(LinkBind.At(loopback4())))
+                val toGroup = openOn(engine, LinkSpec.of(LinkBind.Group.of(GroupStack.V4), NetworkBinding.DefaultRoute))
+                val own = openOn(engine, LinkSpec.of(LinkBind.At(loopback4()), NetworkBinding.DefaultRoute))
                 assertSame(GroupChange.Done, toGroup.groups.join(v4(1), loopback))
                 val added = CompletableDeferred<List<LinkAdded>>()
                 loop.post { host, _ -> added.complete(listOf(toGroup, own).map { host.add(it.local, it.link) }) }
@@ -337,7 +341,7 @@ internal abstract class GroupLinkContract {
 
     @Test
     fun aGroupLinkOfOnePeerIsAContradictionAndIsRefused() {
-        val spec = LinkSpec.of(LinkBind.Group.of(GroupStack.V4)).withPeering(Peering.OnePeer(loopback4(9)))
+        val spec = LinkSpec.of(LinkBind.Group.of(GroupStack.V4), NetworkBinding.DefaultRoute).withPeering(Peering.OnePeer(loopback4(9)))
         assertIs<Opened.Refused>(engine.open(spec))
     }
 

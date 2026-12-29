@@ -108,7 +108,7 @@ class PieceInbox(
 
     /** The peer's direction ended with [end]: the first end stays. */
     fun ended(end: End) {
-        peer.compareAndSet(Peer.Open, Peer.Over(end))
+        peer.compareAndSet(Peer.Open, Peer.Over(end)).let { }
         arrived.raise()
         looks.wake()
         val asked = over.load()

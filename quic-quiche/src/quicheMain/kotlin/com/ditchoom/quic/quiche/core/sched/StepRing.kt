@@ -4,8 +4,8 @@ package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.io.loop.Queue
 import kotlinx.coroutines.Runnable
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicLong
-import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -15,26 +15,58 @@ internal object NoStep : Runnable {
     override fun run() = Unit
 }
 
-/** A ring's slots: each index holds a step and the context it was dispatched with. */
-private class StepCells(
+/** What follows a run of slots. */
+private sealed interface StepLink {
+    /** Nothing yet: the producer writes here. */
+    data object Last : StepLink
+
+    /** [slots], for the steps from number [base] on. Made as the ring grows, so one that never does pays nothing for it. */
+    class Next(
+        val base: Long,
+        val slots: StepSlots,
+    ) : StepLink
+}
+
+/** A run of slots: each index holds a step and the context it was dispatched with. */
+@Queue
+private class StepSlots(
     val blocks: Array<Runnable>,
     val contexts: Array<CoroutineContext>,
 ) {
-    val mask = blocks.size - 1
+    val mask: Int get() = blocks.size - 1
+
+    /** Written once, by the producer that found this run full, before the first step of the next is there to take. */
+    @Volatile
+    var next: StepLink = StepLink.Last
+        private set
 
     constructor(capacity: Int) : this(Array(capacity) { NoStep }, Array(capacity) { EmptyCoroutineContext })
+
+    /** The producer only, once: this run is full, and [link] follows it. */
+    fun followedBy(link: StepLink.Next) {
+        next = link
+    }
 }
 
 /**
  * A growable ring of coroutine steps with one producer and one consumer, which may be different threads. A step is
  * a slot write and an index store, so the producer allocates only when the ring grows; the consumer clears each slot it
- * took, so a run step is not kept.
+ * took, so a run step is not kept. A full ring grows by a larger one behind it: no step is copied, so each is in one slot
+ * only, and the consumer moves on once it took the last of the old one.
  */
 @Queue
 internal class StepRing {
-    private val cells = AtomicReference(StepCells(INITIAL))
     private val head = AtomicLong(0L)
     private val tail = AtomicLong(0L)
+
+    /** The producer's: where the next step goes. */
+    private var into = StepSlots(INITIAL)
+
+    /** The producer's: the number of the first step that went into [into]. */
+    private var intoBase = 0L
+
+    /** The consumer's: where the oldest step is, or was. */
+    private var from = into
 
     /** The producer only. */
     fun push(
@@ -42,13 +74,13 @@ internal class StepRing {
         context: CoroutineContext,
     ) {
         val t = tail.load()
-        var c = cells.load()
-        val h = head.load()
-        if (t - h == c.blocks.size.toLong()) {
-            c = grown(c, h, t)
-            cells.store(c)
-            // The consumer may have taken steps from the old slots while they were copied: their copies are cleared.
-            clearTaken(c, h, head.load())
+        var c = into
+        if (t - maxOf(head.load(), intoBase) == c.blocks.size.toLong()) {
+            val larger = StepSlots(c.blocks.size * 2)
+            c.followedBy(StepLink.Next(base = t, larger))
+            intoBase = t
+            into = larger
+            c = larger
         }
         val at = (t and c.mask.toLong()).toInt()
         c.blocks[at] = block
@@ -60,7 +92,7 @@ internal class StepRing {
     fun takeInto(run: (Runnable, CoroutineContext) -> Unit): Boolean {
         val h = head.load()
         if (h == tail.load()) return false
-        val c = cells.load()
+        val c = slotsOf(h)
         val at = (h and c.mask.toLong()).toInt()
         val block = c.blocks[at]
         val context = c.contexts[at]
@@ -71,41 +103,15 @@ internal class StepRing {
         return true
     }
 
+    /** The consumer's: the slots that hold step [h], which is there. */
+    private fun slotsOf(h: Long): StepSlots =
+        when (val next = from.next) {
+            is StepLink.Next -> if (h == next.base) next.slots.also { from = it } else from
+            is StepLink.Last -> from
+        }
+
     /** Any thread: the steps pushed and not yet taken, at the moment of reading. */
     fun size(): Int = (tail.load() - head.load()).toInt()
-
-    /** Twice the slots, holding every step from [h], the consumer's head as the producer last saw it, to [t]. */
-    private fun grown(
-        c: StepCells,
-        h: Long,
-        t: Long,
-    ): StepCells {
-        val next = StepCells(c.blocks.size * 2)
-        var i = h
-        while (i < t) {
-            val from = (i and c.mask.toLong()).toInt()
-            val to = (i and next.mask.toLong()).toInt()
-            next.blocks[to] = c.blocks[from]
-            next.contexts[to] = c.contexts[from]
-            i++
-        }
-        return next
-    }
-
-    /** Clears [c]'s slots of the indices from [from] to [taken], which the consumer is past and never reads again. */
-    private fun clearTaken(
-        c: StepCells,
-        from: Long,
-        taken: Long,
-    ) {
-        var i = from
-        while (i < taken) {
-            val at = (i and c.mask.toLong()).toInt()
-            c.blocks[at] = NoStep
-            c.contexts[at] = EmptyCoroutineContext
-            i++
-        }
-    }
 
     private companion object {
         const val INITIAL = 8

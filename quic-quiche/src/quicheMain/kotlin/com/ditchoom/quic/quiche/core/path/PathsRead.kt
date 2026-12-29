@@ -95,6 +95,8 @@ internal class QuicheFacts(
 
     override fun activeRttNanos(): Long = q.api.connActivePathRttNanos(q.handle)
 
+    override fun ackedBytes(): Long = q.api.connAckedBytes(q.handle)
+
     override fun peerTerms(): PeerTerms = peerTermsOf(q.api.connPeerTransportParams(q.handle))
 }
 

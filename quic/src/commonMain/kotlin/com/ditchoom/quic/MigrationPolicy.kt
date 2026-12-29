@@ -1,9 +1,5 @@
 package com.ditchoom.quic
 
-import com.ditchoom.network.NetworkKind
-import com.ditchoom.network.StandbyLink
-import com.ditchoom.outcome.Value
-
 /**
  * Whether — and by whom — this connection's local path may move (RFC 9000 §9 active migration).
  *
@@ -11,6 +7,9 @@ import com.ditchoom.outcome.Value
  * `autoMigrateOnNetworkChange`) whose four combinations included one that contradicted itself: setting
  * `disableActiveMigration` **silently forced** auto-migration off, so a caller who asked for both got
  * one of them and no diagnostic. Three cases, one decision, nothing to reconcile.
+ *
+ * **Where** it may move is the config's choice ([com.ditchoom.transport.TransportConfig.withNetworks]): a connection moves only onto a network it may use,
+ * under each of these.
  */
 sealed interface MigrationPolicy {
     /**
@@ -55,27 +54,4 @@ sealed interface MigrationPolicy {
      * top could only refuse a genuine handoff arriving inside the window, leaving the connection on a dead path.
      */
     data object Automatic : MigrationPolicy
-
-    /**
-     * **Client-only.** The connection's path is opened on [radio] instead of the OS default network, and
-     * never leaves it: [Forbidden] on one radio, so a process can hold one connection per radio side by
-     * side. Advertises `disable_active_migration` like [Forbidden], and holds no [StandbyLink].
-     *
-     * A radio that is not there fails the connect with a [PinnedRadioUnavailableException]; one that
-     * goes away later ends the connection as any dead path does, by idle timeout or a failed send.
-     * Where the platform cannot pin [radio], or the connection rides a port it does not own, the connect is refused
-     * with a [QuicRefusedException] before any socket opens.
-     *
-     * | Platform | How the path is pinned |
-     * |---|---|
-     * | Android | a `ConnectivityManager.requestNetwork` for [radio] + `INTERNET`, held while the connection is open; every socket is bound to that network with `Network.bindSocket` |
-     * | Apple | the `NWConnection` requires an interface of [radio]'s type |
-     * | JVM, Linux, JS | refused: [PinnedRadioRefusal.EngineCannotPin] |
-     *
-     * A server binds its own sockets, so it treats this as [Forbidden].
-     */
-    @Value
-    class Pinned(
-        val radio: NetworkKind.Radio,
-    ) : MigrationPolicy
 }

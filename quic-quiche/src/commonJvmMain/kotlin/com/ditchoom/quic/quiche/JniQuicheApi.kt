@@ -530,7 +530,7 @@ internal object JniQuicheApi : QuicheApi {
         )
     }
 
-    /** [connLossEvidence]'s out-array, one per thread: refilled by every call and read back before anything else runs. */
+    /** [connLossEvidence]'s and [connAckedBytes]'s out-array, one per thread: refilled by every call and read back before anything else runs. */
     private val connStatsScratch: ThreadLocal<LongArray> =
         object : ThreadLocal<LongArray>() {
             override fun initialValue(): LongArray = LongArray(CONN_STATS_SLOTS)
@@ -540,6 +540,12 @@ internal object JniQuicheApi : QuicheApi {
         val out = connStatsScratch.get()
         nConnStats(conn.handle, out)
         return out[CONN_STATS_LOST_SLOT] + out[CONN_STATS_RETRANS_SLOT]
+    }
+
+    override fun connAckedBytes(conn: QuicheConn): Long {
+        val out = connStatsScratch.get()
+        nConnStats(conn.handle, out)
+        return out[CONN_STATS_ACKED_BYTES_SLOT]
     }
 
     /**
@@ -1000,6 +1006,7 @@ internal object JniQuicheApi : QuicheApi {
     private const val CONN_STATS_SLOTS = 13 // quiche_jni.c nConnStats slot count
     private const val CONN_STATS_LOST_SLOT = 2
     private const val CONN_STATS_RETRANS_SLOT = 4
+    private const val CONN_STATS_ACKED_BYTES_SLOT = 7
     private const val PATH_STATS_SLOTS = 18 // quiche_jni.c nConnPathStats slot count
     private const val PATH_STATS_ACTIVE_SLOT = 1
     private const val PATH_STATS_RTT_SLOT = 7

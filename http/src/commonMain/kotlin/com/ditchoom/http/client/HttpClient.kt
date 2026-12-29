@@ -1,4 +1,5 @@
 @file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, ExperimentalIoApi::class, InternalHttpApi::class, InternalIoApi::class)
+@file:MustUseReturnValues
 
 package com.ditchoom.http.client
 

@@ -374,6 +374,26 @@ open class ChunkedReads(
         return lossSeen()
     }
 
+    /**
+     * A receiver takes the place of the reads: [take] puts it in and is given what they hold ([ReadsGiven]), while no read runs. Instead,
+     * [inRead] when a read has the link, its block included, and [over] when the reads came to an end that no receiver can go on after: our own
+     * close, or bytes of which nobody knows where the next message begins. An end of the link is for [take]: what is held comes before it.
+     */
+    @InternalIoApi
+    fun <R> handOver(
+        inRead: () -> R,
+        over: (End) -> R,
+        take: (ReadsGiven) -> R,
+    ): R {
+        if (!turn.startLook()) return if (ourSide == OurSide.Closed) over(LinkFailures.weClosed) else inRead()
+        try {
+            val now = ending
+            return if (now is Ending.OfBytes) over(now.end) else take(ReadsGiven(held))
+        } finally {
+            turn.finish()
+        }
+    }
+
     /** Which side closed the link, as the reads saw it. */
     protected val ourSide: OurSide get() = turn.ourSide
 

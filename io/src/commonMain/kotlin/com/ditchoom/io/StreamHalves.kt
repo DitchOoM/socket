@@ -1,3 +1,5 @@
+@file:MustUseReturnValues
+
 package com.ditchoom.io
 
 import com.ditchoom.outcome.Outcome

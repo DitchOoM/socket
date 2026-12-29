@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ObsoleteWorkersApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.core.sched
@@ -44,7 +45,9 @@ internal actual class PoolThread(
 
     /** One user fewer: once by the thread, after its body returned, and once by each wake. The last ends the worker. */
     fun leave() {
-        if (users.decrementAndFetch() == 0) worker.requestTermination(processScheduledJobs = false)
+        if (users.decrementAndFetch() == 0) {
+            val _ = worker.requestTermination(processScheduledJobs = false)
+        }
     }
 }
 

@@ -1156,6 +1156,15 @@ internal class StubQuicheApi(
         which: Int,
     ): Long = streamSendCounts[stream]?.getOrNull(which) ?: NO_STREAM_COUNT
 
+    /** Whether the scripted peer acknowledges what it is sent: more of it at each look, as one that answers does. */
+    var peerAcknowledges = true
+    private var acked = 0L
+
+    override fun connAckedBytes(conn: QuicheConn): Long {
+        if (peerAcknowledges) acked++
+        return acked
+    }
+
     /** The scripted path stats' counters, summed (0 when none are scripted, like an unbound stats FFI). */
     override fun connLossEvidence(conn: QuicheConn): Long = pathStats.sumOf { it.lost + it.retrans }
 

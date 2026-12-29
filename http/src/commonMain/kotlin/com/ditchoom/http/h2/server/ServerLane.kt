@@ -404,7 +404,7 @@ internal class ServerLane(
                         pipe.noRoom(step)
                         throw e
                     }
-                    sent.addAndFetch(size.inWholeBytes)
+                    sent.addAndFetch(size.inWholeBytes).let { }
                 }
             }
         }

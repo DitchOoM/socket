@@ -3,6 +3,7 @@ package com.ditchoom.io.loop
 import java.nio.ByteBuffer
 import java.nio.channels.Pipe
 import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -49,7 +50,7 @@ class CancelledKeyTests {
     fun aKeyCancelledBetweenSelectAndItsReadyOpsIsSkippedByTheKeySetScan() {
         val p = pipe()
         val readOps = ClosesFirst(p.source())
-        val poller = SelectorPoller(SelectedKeys.BySet, readOps)
+        val poller = SelectorPoller(SelectedKeys.BySet, readOps, Selector.open())
         poller.seat(SocketRef(p.source()), SelectionKey.OP_READ, 7)
         p.sink().write(ByteBuffer.wrap(byteArrayOf(1)))
         val ready = ReadyTokens(4)
@@ -64,7 +65,11 @@ class CancelledKeyTests {
         val doomed = pipe()
         val other = pipe()
         val readOps = ClosesFirst(doomed.source())
-        val loop = ChannelLoop("cancelled-key-loop", SelectorPoller(selectedKeysOfThisRuntime(), readOps)).also { it.start() }
+        val loop =
+            ChannelLoop(
+                "cancelled-key-loop",
+                SelectorPoller(selectedKeysOfThisRuntime(), readOps, Selector.open()),
+            ).also { it.start() }
         val heard = ArrayBlockingQueue<String>(16)
         val attached = ArrayBlockingQueue<Unit>(1)
         loop.submit(

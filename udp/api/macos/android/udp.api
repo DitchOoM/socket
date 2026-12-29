@@ -350,10 +350,6 @@ public final class com/ditchoom/udp/DatagramSendOptions$Companion {
 	public final fun getDefault ()Lcom/ditchoom/udp/DatagramSendOptions;
 }
 
-public abstract interface class com/ditchoom/udp/DatagramSocketPin {
-	public abstract fun pin (Ljava/net/DatagramSocket;)V
-}
-
 public final class com/ditchoom/udp/DeniedAccess : java/lang/Enum {
 	public static final field CellularData Lcom/ditchoom/udp/DeniedAccess;
 	public static final field LocalNetwork Lcom/ditchoom/udp/DeniedAccess;
@@ -718,7 +714,7 @@ public final class com/ditchoom/udp/LinkSpec {
 }
 
 public final class com/ditchoom/udp/LinkSpec$Companion {
-	public final fun of (Lcom/ditchoom/udp/LinkBind;)Lcom/ditchoom/udp/LinkSpec;
+	public final fun of (Lcom/ditchoom/udp/LinkBind;Lcom/ditchoom/transport/NetworkBinding;)Lcom/ditchoom/udp/LinkSpec;
 }
 
 public final class com/ditchoom/udp/LinksWaitBy : java/lang/Enum {
@@ -803,16 +799,18 @@ public abstract interface class com/ditchoom/udp/MulticastInterface {
 }
 
 public final class com/ditchoom/udp/MulticastInterface$ByIndex : com/ditchoom/udp/MulticastInterface {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLcom/ditchoom/address/AroundVpn$Allowed;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAround ()Lcom/ditchoom/address/AroundVpn$Allowed;
 	public final fun getIndex-SyN4c30 ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/MulticastInterface$ByName : com/ditchoom/udp/MulticastInterface {
-	public fun <init> (Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/address/AroundVpn$Allowed;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAround ()Lcom/ditchoom/address/AroundVpn$Allowed;
 	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1607,7 +1605,6 @@ public final class com/ditchoom/udp/UdpSocket {
 	public static synthetic fun bindMulticast-0iRKGT8$default (Lcom/ditchoom/udp/UdpSocket;Lcom/ditchoom/address/LocalPort;Lcom/ditchoom/address/IpFamily;JLcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun connect-0iRKGT8 (Lcom/ditchoom/address/Dial$HostPort;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun connect-0iRKGT8$default (Lcom/ditchoom/udp/UdpSocket;Lcom/ditchoom/address/Dial$HostPort;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun connect-Busm098 (Lcom/ditchoom/address/Dial$HostPort;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/udp/DatagramSocketPin;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun resolve-A3li2BQ (Lcom/ditchoom/address/Host;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

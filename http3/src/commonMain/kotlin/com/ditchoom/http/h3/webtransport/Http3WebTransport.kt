@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(InternalSocketApi::class, EngineApi::class, InternalIoApi::class, InternalQuicApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h3.webtransport
@@ -105,7 +106,7 @@ public class Http3WebTransport(
         onThrow: OnThrow,
     ): Outcome<DialedWebTransport> =
         // A dial whose caller leaves while the server has not answered takes its connection with it.
-        heldUntilReturned(release = { it.close(Shutdown.Immediate) }) { hold: Holding<Http3Connection> ->
+        heldUntilReturned(release = { val _ = it.close(Shutdown.Immediate) }) { hold: Holding<Http3Connection> ->
             owner
                 .connectHttp3(
                     engine,
@@ -120,7 +121,7 @@ public class Http3WebTransport(
                         connection.sessionTo(url, options, this.options).fold(
                             { session -> Outcome.ok(session.on(connection)) },
                             // A connection that made no session is closed, so it does not wait on its owner for nothing.
-                            { Outcome.failed(it).also { connection.close(Shutdown.Graceful()) } },
+                            { Outcome.failed(it).also { val _ = connection.close(Shutdown.Graceful()) } },
                         )
                     },
                     { Outcome.failed(it) },
@@ -133,10 +134,10 @@ public class Http3WebTransport(
             begins = Begins.Always,
             work = {
                 core.awaitLeft()
-                connection.close(Shutdown.Graceful())
+                val _ = connection.close(Shutdown.Graceful())
             },
         ) { } // Nobody waits for it.
-        return DialedWebTransport(this, core::cut) { connection.close(it) }
+        return DialedWebTransport(this, core::cut) { val _ = connection.close(it) }
     }
 
     override fun toString(): String = "Http3WebTransport($engine)"
@@ -189,7 +190,7 @@ private class OwnedHttp3Session(
         within: Duration,
     ): OwnedEnd {
         session.core.askDrain().let { }
-        session.awaitEnd()
+        val _ = session.awaitEnd()
         return OwnedEnd.Clean
     }
 

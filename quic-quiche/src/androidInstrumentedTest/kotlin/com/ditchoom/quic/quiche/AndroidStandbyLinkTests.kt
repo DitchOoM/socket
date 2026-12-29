@@ -10,16 +10,22 @@ import android.os.Build
 import android.os.SystemClock
 import android.telephony.TelephonyManager
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.address.AllowedNetworks
+import com.ditchoom.address.AroundVpn
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
 import com.ditchoom.quic.quiche.core.edge.OptionVerdict
+import com.ditchoom.quic.quiche.core.edge.SocketRoutes
 import com.ditchoom.quic.quiche.core.edge.io
 import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.core.edge.verdictOn
@@ -45,6 +51,8 @@ import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.network.StandbySource
 import com.ditchoom.transport.network.standbySourceOfThisDevice
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -93,7 +101,7 @@ class AndroidStandbyLinkTests {
                 QuicOptions.Default
                     .withApplicationProtocols(
                         listOf(ApplicationProtocol("test")),
-                    ).withStandbyLink(StandbyLink.KeepCellularReady)
+                    ).withStandbyLink(StandbyLink.KeepReady)
             assertIs<StandbySource.Holdable>(standbySourceOfThisDevice)
             assertIs<OptionVerdict.Honoured>(verdictOn(options))
         }
@@ -116,7 +124,7 @@ class AndroidStandbyLinkTests {
             val pin =
                 SocketPin.Network(
                     NetworkId.Link(NetworkKind.Cellular, network.networkHandle),
-                    NetworkBinding.Handle(network.networkHandle),
+                    NetworkPin.Handle(network.networkHandle),
                 )
 
             // Sends: a receiver on the device's own cellular address hears the pinned socket.
@@ -160,7 +168,7 @@ class AndroidStandbyLinkTests {
             val pin =
                 SocketPin.Network(
                     NetworkId.Link(NetworkKind.Cellular, network.networkHandle),
-                    NetworkBinding.Handle(network.networkHandle),
+                    NetworkPin.Handle(network.networkHandle),
                 )
             val toV6 = client(PeerKey.v6(DISCARD_PORT, TEST_NET_V6_HI, 1L), ANY_V6)
             val refused = assertIs<Beside.Refused>(toV6.open(SocketTicket.FIRST.next(), ANY_V4, pin))
@@ -176,7 +184,7 @@ class AndroidStandbyLinkTests {
             val pin =
                 SocketPin.Network(
                     NetworkId.Link(NetworkKind.Cellular, UNKNOWN_HANDLE),
-                    NetworkBinding.Handle(UNKNOWN_HANDLE),
+                    NetworkPin.Handle(UNKNOWN_HANDLE),
                 )
             val refused = assertIs<Beside.Refused>(toReceiver.open(SocketTicket.FIRST.next(), ANY_V4, pin))
             assertIs<DatagramRefusal.Pin>(assertIs<LinkSocketRefused>(refused.thrown.throwable).refusal)
@@ -285,10 +293,29 @@ class AndroidStandbyLinkTests {
         val path = SocketPeer.Connected(peer)
         val spec = specOf(bind, path, SocketBuffers.Default, links.clients, NetworkBinding.DefaultRoute, UdpBatching.OneDatagramPerCall)
         val opened = assertIs<Opened.Link>(links.engine.open(spec))
-        return LinkedSocket(opened, links, path, SocketBuffers.Default, UdpBatching.OneDatagramPerCall, links.clients)
-            .io(LinkLedger()) {}
+        return LinkedSocket(
+            opened,
+            links,
+            path,
+            SocketBuffers.Default,
+            UdpBatching.OneDatagramPerCall,
+            links.clients,
+            NetworkBinding.DefaultRoute,
+            routes,
+        ).io(LinkLedger()) {}
             .also { io -> closing += AutoCloseable { io.close() } }
     }
+
+    /** The device may be on a VPN of its owner's: the test is about the pin, and not about that. */
+    private val routes =
+        SocketRoutes.Of(
+            AllowedRoutes(
+                AllowedNetworks.All,
+                AroundVpn.Allowed,
+                Dialed.Target(Dial(TEST_NET_V4, DISCARD_PORT)),
+                NetworkMonitor.AlwaysAvailable,
+            ),
+        )
 
     private fun native(size: Int): NativeBytes =
         assertIs<Addressed.Native>(NativeBytes.of(BufferPool.io.allocate(size.bytes))).bytes.also { owned.add(it) }

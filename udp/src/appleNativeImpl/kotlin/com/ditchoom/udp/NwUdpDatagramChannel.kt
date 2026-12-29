@@ -126,7 +126,7 @@ internal class NwUdpDatagramChannel(
         if (code == NW_STATE_WAITING && domain == NW_ERROR_DOMAIN_POSIX) {
             when (val errno = descriptorErrnoOf(errorCode)) {
                 is DescriptorErrno.Exhausted -> {
-                    closedAs.compareAndSet(closedByUs, DatagramReceipt.Closed(withoutDescriptor(errno.exhaustion)))
+                    closedAs.compareAndSet(closedByUs, DatagramReceipt.Closed(withoutDescriptor(errno.exhaustion))).let { }
                     terminal.complete(Unit)
                     return
                 }
@@ -177,7 +177,7 @@ internal class NwUdpDatagramChannel(
         domain: Int,
         code: Int,
     ) {
-        if (closedFlag.value == 0) closedAs.compareAndSet(closedByUs, DatagramReceipt.Closed(failedWith(domain, code)))
+        if (closedFlag.value == 0) closedAs.compareAndSet(closedByUs, DatagramReceipt.Closed(failedWith(domain, code))).let { }
         terminal.complete(Unit)
     }
 
@@ -336,14 +336,14 @@ internal class NwUdpDatagramChannel(
         if (len.bytes > maxPayload) return DatagramSend.Dropped.TooBig
         if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) return DatagramSend.Dropped.PathGone
         if (inFlight.addAndGet(1) > MAX_IN_FLIGHT) {
-            inFlight.addAndGet(-1)
+            inFlight.addAndGet(-1).let { }
             return DatagramSend.Dropped.Full
         }
         // nw_udp_send copies the bytes into a dispatch_data buffer synchronously, so the caller's buffer (or the native copy staged
         // for one without native memory) is safe the moment that call returns, completion or not: it is borrowed, never kept.
         payload.withNativeWindow { ptr ->
             nw_udp_send(conn.connection, ptr, len) { errorDomain, errorCode ->
-                inFlight.addAndGet(-1)
+                inFlight.addAndGet(-1).let { }
                 if (errorCode != 0 && errorDomain == NW_ERROR_DOMAIN_POSIX) {
                     // The datagram was taken and the network refused it afterwards. A path that is gone is the one verdict a caller
                     // acts on, and it is told on the next send; any other refusal is a loss like any other.
