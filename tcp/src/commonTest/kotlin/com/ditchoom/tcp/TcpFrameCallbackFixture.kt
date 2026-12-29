@@ -173,4 +173,13 @@ internal class Wire(
     }
 }
 
+/**
+ * Queues [value], or ends the connection with the reason: a queue may refuse ([TcpReply.trySend] is `Busy` while the socket still has the
+ * replies before), and a refusal nobody looks at is a peer that waits for its answer until the test's own limit.
+ */
+internal fun TcpReply.queue(
+    value: Tick,
+    codec: TickCodec,
+) = trySend(value, codec).orReturn { error("reply ${value.id} was not queued: $it") }
+
 internal fun leakedConfig(): TransportConfig = TransportConfig.Default.leaked()

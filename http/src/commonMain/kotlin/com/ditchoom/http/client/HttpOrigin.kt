@@ -191,6 +191,7 @@ internal class Exchanges(
 
     /** The call [ex] was taken for is over. */
     fun giveBack(ex: Exchange) {
+        if (ex.lendings.areSpent) drop(ex)
         if (spare.load().none { it === ex }) return ex.dispose()
         ex.free()
         // The client ended meanwhile and may have looked before this.

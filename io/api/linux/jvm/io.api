@@ -42,6 +42,14 @@ public abstract class com/ditchoom/io/Arrival$Early : com/ditchoom/io/Arrival {
 	public abstract fun confirmed-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/AtRest {
+	public static final field Companion Lcom/ditchoom/io/AtRest$Companion;
+}
+
+public final class com/ditchoom/io/AtRest$Companion {
+	public final fun getNow ()Lcom/ditchoom/io/AtRest;
+}
+
 public final class com/ditchoom/io/Begins : java/lang/Enum {
 	public static final field Always Lcom/ditchoom/io/Begins;
 	public static final field WhileActive Lcom/ditchoom/io/Begins;
@@ -183,7 +191,9 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	public final fun lossSeen ()Lcom/ditchoom/io/LinkLoss;
 	protected final fun passTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readDone ()V
-	public final fun renew ()V
+	public final fun renew (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/io/Renewal;
+	public final fun renewed ()V
+	public final fun rests ()Z
 	public final fun setMostUnused-LRkh7Os (J)V
 	public final fun takeNow (I)Ljava/lang/Object;
 	public final fun takeWaiting (Lcom/ditchoom/io/Deadline;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1000,6 +1010,14 @@ public abstract interface class com/ditchoom/io/ReceiveStream : com/ditchoom/io/
 
 public final class com/ditchoom/io/ReceiveStream$DefaultImpls {
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/io/ReceiveStream;)J
+}
+
+public final class com/ditchoom/io/Renewal : java/lang/Enum {
+	public static final field InUse Lcom/ditchoom/io/Renewal;
+	public static final field Renewed Lcom/ditchoom/io/Renewal;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/Renewal;
+	public static fun values ()[Lcom/ditchoom/io/Renewal;
 }
 
 public final class com/ditchoom/io/ReofferSpin : com/ditchoom/io/Spin {
@@ -3874,7 +3892,7 @@ public final class com/ditchoom/io/pipe/PieceInbox {
 	public final fun leave ()V
 	public final fun peer ()Lcom/ditchoom/io/pipe/PieceInbox$Peer;
 	public final fun pop ()J
-	public final fun renew ()V
+	public final fun renew (Lcom/ditchoom/io/AtRest;)V
 	public final fun setTurns (Lcom/ditchoom/io/pipe/ReadTurns;)V
 }
 
@@ -3919,7 +3937,7 @@ public final class com/ditchoom/io/pipe/PieceSource : com/ditchoom/io/chunk/Chun
 	public fun now ()Ljava/lang/Object;
 	public fun owesTurn ()Z
 	public fun placing (Lcom/ditchoom/io/decode/LoopFrameAsk;)V
-	public final fun renew ()V
+	public final fun renew (Lcom/ditchoom/io/AtRest;)V
 }
 
 public abstract interface class com/ditchoom/io/pipe/ReadTurns {

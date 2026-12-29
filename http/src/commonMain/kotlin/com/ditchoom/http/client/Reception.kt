@@ -22,6 +22,7 @@ import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HeadOctets
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
+import com.ditchoom.http.NamedFields
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.Redirects
 import com.ditchoom.http.RequestHead
@@ -123,10 +124,17 @@ internal class Reception(
     private var owned: List<FieldList> = emptyList()
     private var ownedContent = RequestContent.Whole()
 
-    private val again = HeadKept.Octets(HeadOctets(buffers))
+    private var again = HeadKept.Octets(HeadOctets(buffers))
 
     /** What [head] kept of the last answer's fields, as the connection brought them ([toFields]); valid until the next [begin]. */
     fun keptHead(): HeadKept = kept
+
+    /** Somebody may still copy what [keptHead] answered: its octets are given back by the last who does, and the next answer's go elsewhere. */
+    fun leaveHead() {
+        kept = HeadKept.None
+        again.leave()
+        again = HeadKept.Octets(HeadOctets(buffers))
+    }
 
     private var tracking: CallMeter = CallMeter.Off
 
@@ -474,7 +482,7 @@ internal class Reception(
     private fun giveBack() {
         releaseContent()
         assembled.freeIfNeeded()
-        again.octets.release()
+        again.leave()
         for (fields in owned) fields.release()
         owned = emptyList()
         ownedContent.release()
@@ -561,7 +569,7 @@ internal class Reception(
             kept = HeadKept.Of(copied(response.fields))
         } else if (wanted === HeadWanted.IfCut) {
             // Kept as octets in this reception's own memory: only a content cut short, or a block, makes fields of them.
-            again.octets.keep(response.fields)
+            again.keep(response.fields)
             kept = again
         }
         keepAlive = keepAliveTimeout(response.fields)
@@ -951,10 +959,42 @@ internal sealed interface HeadKept {
         val fields: FieldList,
     ) : HeadKept
 
-    /** In memory the next attempt uses again. */
+    /**
+     * In memory the next attempt uses again. A block's coroutine may still copy them when its call is over: they are given back once the call
+     * [leave]s them and nobody copies, by whichever is the last.
+     */
     class Octets(
-        val octets: HeadOctets,
-    ) : HeadKept
+        private val octets: HeadOctets,
+    ) : HeadKept {
+        /** How many copy now, times [COPY], and [LEFT]. */
+        private val word = AtomicInt(0)
+
+        /** Before anybody was given these: only the lane has them. */
+        fun keep(from: NamedFields) = octets.keep(from)
+
+        fun copied(): FieldList {
+            while (true) {
+                val w = word.load()
+                if (w and LEFT != 0) throw ResponseAfterBlock()
+                if (word.compareAndSet(w, w + COPY)) break
+            }
+            try {
+                return octets.fields(com.ditchoom.io.keptMemory())
+            } finally {
+                if (word.addAndFetch(-COPY) == LEFT) octets.release()
+            }
+        }
+
+        /** The call has no more use for them. Once. */
+        fun leave() {
+            if (word.addAndFetch(LEFT) == LEFT) octets.release()
+        }
+
+        private companion object {
+            const val LEFT = 1
+            const val COPY = 2
+        }
+    }
 }
 
 /** The fields that were kept, for the caller of a content that came [packing]. */
@@ -962,7 +1002,7 @@ internal sealed interface HeadKept {
 internal fun HeadKept.toFields(packing: Packing): FieldList =
     when (this) {
         is HeadKept.Of -> fields.describing(packing)
-        is HeadKept.Octets -> octets.fields(com.ditchoom.io.keptMemory()).describing(packing)
+        is HeadKept.Octets -> copied().describing(packing)
         HeadKept.None -> FieldList(com.ditchoom.io.keptMemory())
     }
 

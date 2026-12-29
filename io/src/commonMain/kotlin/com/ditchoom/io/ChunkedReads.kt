@@ -573,13 +573,27 @@ open class ChunkedReads(
         }
 
     /**
-     * Open again, for another direction over the same source: what a stream that is used again calls once it was [close]d, no read has the
-     * turn, and nothing it lent is out. Its [memory] must be a pool or be backed by one, which a close leaves as it is.
+     * Open again, for another direction over the same source: what a stream that is used again calls once it was [close]d and nothing it lent
+     * is out. A read that still has the turn, its last look at the source included, is not over: then nothing changes, the answer is
+     * [Renewal.InUse], and these reads and their source are that read's for good. Otherwise no read begins until [source] has renewed what is
+     * under them, for which it gets the [AtRest] that asks for. Their [memory] must be a pool or be backed by one, which a close leaves as it is.
      */
-    fun renew() {
+    inline fun renew(source: (AtRest) -> Unit): Renewal {
+        if (!rests()) return Renewal.InUse
+        source(AtRest.Now)
+        renewed()
+        return Renewal.Renewed
+    }
+
+    @PublishedApi
+    internal fun rests(): Boolean = turn.rests()
+
+    @PublishedApi
+    internal fun renewed() {
         ending = Ending.None
         inWait = false
         unused.used()
+        allAgain()
         turn.renew()
     }
 
@@ -592,5 +606,19 @@ open class ChunkedReads(
     private companion object {
         /** How most links end, noted without an object for each. */
         val Finished = Ending.OfLink(End.PeerFinished)
+    }
+}
+
+/** Whether what was read is ready for another reader, or a read of the last one still has it: then its owner makes a new one. */
+@InternalIoApi
+enum class Renewal { Renewed, InUse }
+
+/** No read has the turn, nor gets it: what [ChunkedReads.renew] gives whoever renews the source below, which nobody else can. */
+@InternalIoApi
+class AtRest private constructor() {
+    @PublishedApi
+    internal companion object {
+        @PublishedApi
+        internal val Now = AtRest()
     }
 }

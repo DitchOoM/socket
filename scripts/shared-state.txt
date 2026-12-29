@@ -36,6 +36,8 @@ http/HttpOrigin.kt:HttpCore owed
 http/Inflaters.kt:Inflaters modelled InflatersLincheckTest.kt
 http/Learning.kt:Learning modelled LearningLincheckTest.kt
 http/Lease.kt:CallLife modelled CallLifeLincheckTest.kt
+http/Lendings.kt:Lendings modelled ReadPastItsBlockLincheckTest.kt via Exchange.kt
+http/LentContent.kt:ExchangeContent modelled ReadPastItsBlockLincheckTest.kt via Exchange.kt
 http/LentContent.kt:LentContent modelled ContentProgressLincheckTest.kt
 http/OwnedHttp.kt:OwnedHttp owed
 http/Permits.kt:Permits modelled PermitsLincheckTest.kt
@@ -46,6 +48,7 @@ http/Pool.kt:Conn owed
 http/Pool.kt:Pool modelled GiveBackLincheckTest.kt
 http/PoolState.kt:PoolState modelled SharedConnectionLincheckTest.kt
 http/Pumps.jvm.kt:Pumps owed
+http/Reception.kt:Octets modelled HeadCopyLincheckTest.kt
 http/Reception.kt:Reception modelled LateEventLincheckTest.kt
 http/RequestBody.kt:Outflow owed
 http/RequestBody.kt:Writer owed

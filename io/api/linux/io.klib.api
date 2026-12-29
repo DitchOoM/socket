@@ -419,6 +419,17 @@ final enum class com.ditchoom.io/OurSide : kotlin/Enum<com.ditchoom.io/OurSide> 
     final fun values(): kotlin/Array<com.ditchoom.io/OurSide> // com.ditchoom.io/OurSide.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.io/Renewal : kotlin/Enum<com.ditchoom.io/Renewal> { // com.ditchoom.io/Renewal|null[0]
+    enum entry InUse // com.ditchoom.io/Renewal.InUse|null[0]
+    enum entry Renewed // com.ditchoom.io/Renewal.Renewed|null[0]
+
+    final val entries // com.ditchoom.io/Renewal.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io/Renewal> // com.ditchoom.io/Renewal.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io/Renewal // com.ditchoom.io/Renewal.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io/Renewal> // com.ditchoom.io/Renewal.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.io/SendAfterBlock : kotlin/Enum<com.ditchoom.io/SendAfterBlock> { // com.ditchoom.io/SendAfterBlock|null[0]
     enum entry Cut // com.ditchoom.io/SendAfterBlock.Cut|null[0]
     enum entry Finish // com.ditchoom.io/SendAfterBlock.Finish|null[0]
@@ -3170,7 +3181,7 @@ final class com.ditchoom.io.pipe/PieceInbox { // com.ditchoom.io.pipe/PieceInbox
     final fun leave() // com.ditchoom.io.pipe/PieceInbox.leave|leave(){}[0]
     final fun peer(): com.ditchoom.io.pipe/PieceInbox.Peer // com.ditchoom.io.pipe/PieceInbox.peer|peer(){}[0]
     final fun pop(): kotlin/Long // com.ditchoom.io.pipe/PieceInbox.pop|pop(){}[0]
-    final fun renew() // com.ditchoom.io.pipe/PieceInbox.renew|renew(){}[0]
+    final fun renew(com.ditchoom.io/AtRest) // com.ditchoom.io.pipe/PieceInbox.renew|renew(com.ditchoom.io.AtRest){}[0]
     final suspend fun awaitOver(kotlin.time/Duration): kotlin/Boolean // com.ditchoom.io.pipe/PieceInbox.awaitOver|awaitOver(kotlin.time.Duration){}[0]
 
     sealed interface Peer { // com.ditchoom.io.pipe/PieceInbox.Peer|null[0]
@@ -3210,7 +3221,7 @@ final class com.ditchoom.io.pipe/PieceSource : com.ditchoom.io.chunk/ChunkReads 
     final fun handOver(com.ditchoom.buffer/ReadBuffer): com.ditchoom.buffer.pool/ByteSegments? // com.ditchoom.io.pipe/PieceSource.handOver|handOver(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun left() // com.ditchoom.io.pipe/PieceSource.left|left(){}[0]
     final fun now(): kotlin/Any // com.ditchoom.io.pipe/PieceSource.now|now(){}[0]
-    final fun renew() // com.ditchoom.io.pipe/PieceSource.renew|renew(){}[0]
+    final fun renew(com.ditchoom.io/AtRest) // com.ditchoom.io.pipe/PieceSource.renew|renew(com.ditchoom.io.AtRest){}[0]
     final suspend fun next(kotlin.time/Duration): kotlin/Any // com.ditchoom.io.pipe/PieceSource.next|next(kotlin.time.Duration){}[0]
 }
 
@@ -3283,6 +3294,13 @@ final class com.ditchoom.io/AppCodeError : kotlin/RuntimeException { // com.ditc
 
     final val thrown // com.ditchoom.io/AppCodeError.thrown|{}thrown[0]
         final fun <get-thrown>(): kotlin/Throwable // com.ditchoom.io/AppCodeError.thrown.<get-thrown>|<get-thrown>(){}[0]
+}
+
+final class com.ditchoom.io/AtRest { // com.ditchoom.io/AtRest|null[0]
+    final object Companion { // com.ditchoom.io/AtRest.Companion|null[0]
+        final val Now // com.ditchoom.io/AtRest.Companion.Now|{}Now[0]
+            final fun <get-Now>(): com.ditchoom.io/AtRest // com.ditchoom.io/AtRest.Companion.Now.<get-Now>|<get-Now>(){}[0]
+    }
 }
 
 final class com.ditchoom.io/BudgetElapsedCancellation : kotlin.coroutines.cancellation/CancellationException { // com.ditchoom.io/BudgetElapsedCancellation|null[0]
@@ -3695,9 +3713,11 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
     final fun lookForLoss(): com.ditchoom.io/LinkLoss // com.ditchoom.io/ChunkedReads.lookForLoss|lookForLoss(){}[0]
     final fun lossSeen(): com.ditchoom.io/LinkLoss // com.ditchoom.io/ChunkedReads.lossSeen|lossSeen(){}[0]
     final fun readDone() // com.ditchoom.io/ChunkedReads.readDone|readDone(){}[0]
-    final fun renew() // com.ditchoom.io/ChunkedReads.renew|renew(){}[0]
+    final fun renewed() // com.ditchoom.io/ChunkedReads.renewed|renewed(){}[0]
+    final fun rests(): kotlin/Boolean // com.ditchoom.io/ChunkedReads.rests|rests(){}[0]
     final fun takeNow(kotlin/Int): kotlin/Any // com.ditchoom.io/ChunkedReads.takeNow|takeNow(kotlin.Int){}[0]
     final fun waitThrew(kotlin/Throwable): kotlin/Any // com.ditchoom.io/ChunkedReads.waitThrew|waitThrew(kotlin.Throwable){}[0]
+    final inline fun renew(kotlin/Function1<com.ditchoom.io/AtRest, kotlin/Unit>): com.ditchoom.io/Renewal // com.ditchoom.io/ChunkedReads.renew|renew(kotlin.Function1<com.ditchoom.io.AtRest,kotlin.Unit>){}[0]
     final suspend fun <#A1: com.ditchoom.buffer.codec/Decoder<*> & com.ditchoom.buffer.codec/FrameDetector> frameWaiting(#A1, com.ditchoom.buffer/ByteCount, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ChunkedReads.frameWaiting|frameWaiting(0:0;com.ditchoom.buffer.ByteCount;com.ditchoom.io.Deadline){0§<com.ditchoom.buffer.codec.Decoder<*>&com.ditchoom.buffer.codec.FrameDetector>}[0]
     final suspend fun passTurn() // com.ditchoom.io/ChunkedReads.passTurn|passTurn(){}[0]
     final suspend fun takeWaiting(com.ditchoom.io/Deadline, kotlin/Int): kotlin/Any // com.ditchoom.io/ChunkedReads.takeWaiting|takeWaiting(com.ditchoom.io.Deadline;kotlin.Int){}[0]

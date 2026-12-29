@@ -43,7 +43,7 @@ class NothingWaitsForDefaultTcpTests {
     fun aFrameThatIsDecodedOnAWorkerIsAnswered() =
         wired { wire ->
             val view = TickCodec()
-            wire.served.receiveFrames<Tick, PlainTickCodec>(PlainTickCodec(view)) { t: Tick, reply -> reply.trySend(t, view) }
+            wire.served.receiveFrames<Tick, PlainTickCodec>(PlainTickCodec(view)) { t: Tick, reply -> reply.queue(t, view) }
             wire.client.write(tick(1, 24), view).orReturn { error("send $it") }
             assertEquals(1, oneId(wire.client, view))
         }

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.compression.CompressionException
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Undecodable
+import com.ditchoom.io.AtRest
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
@@ -222,7 +223,7 @@ internal class ContentSource(
     }
 
     /** For another content: everything lent was given back, and the inbox is renewed. */
-    fun renew() {
+    fun renew(rest: AtRest) {
         packing = Packing.None
         ending = PieceInbox.Peer.Open
         told = PieceInbox.Peer.Open
@@ -230,7 +231,7 @@ internal class ContentSource(
         unpaid = 0
         made = 0
         forNothing = 0
-        pieces.renew()
+        pieces.renew(rest)
     }
 
     private companion object {

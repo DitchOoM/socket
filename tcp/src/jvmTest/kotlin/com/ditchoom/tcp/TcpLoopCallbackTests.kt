@@ -75,7 +75,7 @@ class TcpLoopCallbackTests {
                     TcpReceiving.Receiving,
                     wire.served.receiveFrames(codec, maxReplyBytes = (128 * 1024).bytes) { t: Tick, reply ->
                         threads += "${t.id}:${Thread.currentThread().name}"
-                        reply.trySend(t, codec)
+                        reply.queue(t, codec)
                     },
                 )
                 val sizes = listOf(1 to 48, 2 to 64 * 1024, 3 to 48, 4 to 112)
@@ -108,7 +108,7 @@ class TcpLoopCallbackTests {
                 val where = CopyOnWriteArrayList<String>()
                 wire.served.receiveFrames<Tick, PlainTickCodec>(plain) { t: Tick, reply ->
                     where += Thread.currentThread().name
-                    reply.trySend(t, view)
+                    reply.queue(t, view)
                 }
                 wire.client.write(tick(1, 24), view).orReturn { error("send $it") }
                 assertEquals(listOf(1), withTimeout(10.seconds) { readIds(wire, view, 1) })
@@ -127,7 +127,7 @@ class TcpLoopCallbackTests {
             wire.open()
             try {
                 val codec = TickCodec(WireSize.exact(32.bytes), DecodeCost.Parse)
-                wire.served.receiveFrames(codec) { t: Tick, reply -> reply.trySend(t, codec) }
+                wire.served.receiveFrames(codec) { t: Tick, reply -> reply.queue(t, codec) }
                 val before = osCalls()
                 // Three frames in one client write reach the server in one read, so one pass answers all three.
                 val batch = BufferFactory.Default.allocate(96.bytes)
@@ -170,7 +170,7 @@ class TcpLoopCallbackTests {
                 wire.served.receiveFrames(codec) { t: Tick, reply ->
                     // The second callback "takes" 5 ms on the link's clock; the first and third take none.
                     if (calls.incrementAndGet() == 2) clock.advance(5.milliseconds)
-                    reply.trySend(t, codec)
+                    reply.queue(t, codec)
                 }
                 for (id in 1..3) {
                     wire.client.write(tick(id, 8), codec).orReturn { error("send $it") }
@@ -305,7 +305,7 @@ class TcpLoopCallbackTests {
                             log += "3:yield:${name()}"
                         }
                     }
-                    reply.trySend(t, codec)
+                    reply.queue(t, codec)
                 }
                 wire.client.write(tick(1, 8), codec).orReturn { error("send $it") }
                 withTimeout(20.seconds) { firstStarted.await() }

@@ -117,6 +117,11 @@ abstract class ScopedReads
             all = All.PartDropped
         }
 
+        /** What is read from now on is another direction's, of which nothing was dropped. */
+        internal fun allAgain() {
+            all = All.Reachable
+        }
+
         /** Whether a read of everything can still have it ([partDropped]). */
         internal fun hasAll(): Boolean = all == All.Reachable
     }

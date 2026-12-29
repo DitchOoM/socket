@@ -29,6 +29,10 @@ class ReplyMemoryOfAnyKindTests {
         ): PlatformBuffer = BufferFactory.Default.allocate(size, byteOrder).let { if (size == REPLIES.bytes) Opaque(it) else it }
     }
 
+    /**
+     * The handler uses `send`, not `trySend`: a worker writes such a reply, and the client can have it, and its next frame can be here,
+     * before that worker has said that the queue is free again. A `trySend` is refused then; [FrameFeedOrdersTests] forces that order.
+     */
     @Test
     fun aReplyInMemoryTheSocketCannotTakeIsSent() =
         runTestNoTimeSkipping {
@@ -36,7 +40,7 @@ class ReplyMemoryOfAnyKindTests {
             wire.open(leakedConfig())
             try {
                 val codec = TickCodec()
-                assertEquals(TcpReceiving.Receiving, wire.served.receiveFrames(codec) { t: Tick, reply -> reply.trySend(t, codec).let { } })
+                assertEquals(TcpReceiving.Receiving, wire.served.receiveFrames(codec) { t: Tick, reply -> reply.send(t, codec) })
                 val got = ArrayList<Int>()
                 for (id in 1..2) {
                     val tick =

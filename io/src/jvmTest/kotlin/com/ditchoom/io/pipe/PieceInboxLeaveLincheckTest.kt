@@ -6,7 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.RunRelease
+import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.byteSegmentsOfRun
+import com.ditchoom.outcome.End
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
@@ -46,7 +48,70 @@ internal class LeaveDuringDeliveryModel {
     }
 }
 
+/** All that happens to an inbox at once: a piece is closed by its reader or by the one who finds it, once, and none is left in the queue. */
+internal class InboxAtItsEndModel {
+    private val inbox = PieceInbox()
+    private val closed = AtomicInteger(0)
+    private val delivered = AtomicInteger(0)
+    private val left = AtomicInteger(0)
+
+    init {
+        repeat(2) { deliver() }
+    }
+
+    @Operation
+    fun deliver() {
+        val bytes = BufferFactory.managed().allocate(1.bytes)
+        bytes.writeByte(1)
+        bytes.resetForRead()
+        inbox.deliver(byteSegmentsOfRun(bytes, RunRelease { closed.incrementAndGet() }))
+        delivered.incrementAndGet()
+    }
+
+    @Operation
+    fun end() = inbox.ended(End.PeerFinished)
+
+    @Operation
+    fun take() {
+        val piece = inbox.pop()
+        if (piece != PieceQueue.NONE) byteSegmentsOf(piece).close()
+    }
+
+    @Operation
+    fun leave() {
+        inbox.leave()
+        left.incrementAndGet()
+    }
+
+    @Validate
+    fun validate() {
+        if (left.get() == 0) return
+        check(closed.get() == delivered.get()) { "${delivered.get()} delivered, ${closed.get()} closed" }
+    }
+}
+
 class PieceInboxLeaveLincheckTest {
+    @Test
+    fun aTakeALeaveAndTheLastOfTheLaneCloseEachPieceOnce() {
+        ModelCheckingOptions()
+            .iterations(0)
+            .invocationsPerIteration(5000)
+            .addGuarantee(forClasses { it.startsWith("com.ditchoom.buffer.") }.allMethods().ignore())
+            .addCustomScenario {
+                parallel {
+                    thread {
+                        actor(InboxAtItsEndModel::take)
+                        actor(InboxAtItsEndModel::take)
+                    }
+                    thread { actor(InboxAtItsEndModel::leave) }
+                    thread {
+                        actor(InboxAtItsEndModel::deliver)
+                        actor(InboxAtItsEndModel::end)
+                    }
+                }
+            }.check(InboxAtItsEndModel::class.java)
+    }
+
     @Test
     fun aPieceDeliveredAsTheReaderLeavesIsClosedOnce() {
         ModelCheckingOptions()

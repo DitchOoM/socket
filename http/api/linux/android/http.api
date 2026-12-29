@@ -496,23 +496,36 @@ public final class com/ditchoom/http/client/HttpVerbsKt {
 	public static synthetic fun send-ZFuNcaY$default (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/http/client/LentResponse : com/ditchoom/http/client/HttpResponse, com/ditchoom/http/client/OpenedCall, com/ditchoom/io/ReceiveStream {
-	public fun <init> (Lcom/ditchoom/http/client/Exchange;I)V
+public final class com/ditchoom/http/client/LentResponse : com/ditchoom/io/ScopedReads, com/ditchoom/http/client/HttpResponse, com/ditchoom/http/client/OpenedCall, com/ditchoom/io/ReceiveStream {
+	public fun <init> (Lcom/ditchoom/http/client/Exchange;)V
+	public fun blockThrew ()V
+	public final fun ensureLends ()V
 	public final fun finishWriting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun finished (Ljava/lang/Object;)Lcom/ditchoom/http/api/HttpResult;
+	public fun frameDone ()V
+	public fun frameNow-IKPSbEI (Lcom/ditchoom/buffer/codec/Decoder;J)Ljava/lang/Object;
+	public fun frameWaiting-bf4m0lg (Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getBody ()Lcom/ditchoom/io/ReceiveStream;
 	public fun getChain ()Lcom/ditchoom/http/RedirectChain;
+	public fun getDecoded ()Ljava/lang/Object;
 	public fun getDownload ()Lcom/ditchoom/sansio/TransferProgress;
 	public fun getHead ()Lcom/ditchoom/http/ReceivedHead;
+	public fun getKeepsIn ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun getLent-Qf91F-g ()J
 	public fun getMaxFrameBytes-6dmygjs ()J
 	public fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
 	public fun getScopedReads ()Lcom/ditchoom/io/ScopedReads;
 	public final fun hasRun ()Z
 	public final fun hasWriter ()Z
+	public fun landed (Ljava/lang/Object;I)Ljava/lang/Object;
 	public final fun left ()V
 	public final fun ran ()V
+	public fun readDone ()V
+	public fun takeNow (I)Ljava/lang/Object;
+	public fun takeWaiting (Lcom/ditchoom/io/Deadline;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun threw (Ljava/lang/Throwable;)V
 	public fun trailers ()Lcom/ditchoom/http/Trailers;
+	public fun waitThrew (Ljava/lang/Throwable;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/http/client/Lifetime {

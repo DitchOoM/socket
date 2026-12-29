@@ -52,7 +52,7 @@ class TcpFrameHandlerTests {
                     TcpReceiving.Receiving,
                     wire.served.receiveFrames(codec) { tick: Tick, reply ->
                         seen += tick.id
-                        reply.trySend(tick, codec)
+                        reply.queue(tick, codec)
                     },
                 )
                 for (id in 1..20) {
@@ -84,7 +84,7 @@ class TcpFrameHandlerTests {
                 var calls = 0
                 wire.served.receiveFrames(codec) { tick: Tick, reply ->
                     calls++
-                    reply.trySend(tick, codec)
+                    reply.queue(tick, codec)
                 }
                 val whole = BufferFactory.Default.allocate(32.bytes)
                 codec.encode(

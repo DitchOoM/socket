@@ -92,7 +92,7 @@ class ReadTurnMarkLincheckTest {
                 stopsInside = false,
                 closes = {
                     close()
-                    renew()
+                    if (rests()) renew()
                 },
                 // Where the renewal came first, the read was the next reader's: that one leaves too.
                 after = {

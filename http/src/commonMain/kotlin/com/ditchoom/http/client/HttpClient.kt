@@ -4,6 +4,9 @@ package com.ditchoom.http.client
 
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.http.BadUrl
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
@@ -20,6 +23,7 @@ import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.Lent
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.pipe.PieceInbox
@@ -146,7 +150,7 @@ internal fun ConnectionScope.httpClientOver(
 // ── one call ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The writer of a call's request content, when it has one that runs beside it. */
-internal sealed interface Writing {
+internal sealed interface Writing : BlockStage {
     object Not : Writing
 
     class By(
@@ -203,67 +207,154 @@ internal sealed interface OpenedCall {
     ) : OpenedCall
 }
 
+/** How far the block of a [LentResponse] is: a call whose block returned goes on with what is left of its [Writing]. */
+internal sealed interface BlockStage {
+    object Runs : BlockStage
+}
+
 /** Whether the block looked at the head: the [LentHead] made for it when it did. */
 internal sealed interface Shown {
     object NotYet : Shown
 }
 
 /**
- * The 2xx of a call as its block reads it, its content too. It says which call of [exchange] it is, and nothing more: what a block kept of
- * it is refused once the exchange has another.
+ * The 2xx of a call as its block reads it, its content too: one for each lending, and all that a block can keep of the call. What it kept is
+ * refused once the block returned.
+ *
+ * It is the content's reads as well. A read takes the content's turn [inside] the lending, so one that a coroutine began before the block
+ * returned and goes on with after it either has its turn, or keeps the content from the next call, or is refused here: it never
+ * comes to a turn of the next call ([Lendings]).
  */
 @PublishedApi
 internal class LentResponse(
-    private val exchange: Exchange,
-    private val number: Int,
-) : OpenedCall,
+    exchange: Exchange,
+) : ScopedReads(),
+    OpenedCall,
     HttpResponse,
     ReceiveStream {
-    private var shown: Shown = Shown.NotYet
-    private var block: Block = Block.Runs
-    private var writing: Writing = Writing.Not
+    // One is made for each call: what the exchange or its content can say has no field here. The exchange may have another content by the time
+    // a late read asks, so the content is named here, and the exchange through it.
+    private val content = exchange.content
+    private val number = exchange.lendings.now
+    private var block: BlockStage = BlockStage.Runs
 
-    private sealed interface Block {
-        object Runs : Block
+    private val exchange: Exchange get() = content.exchange
 
-        object Returned : Block
-    }
+    /** Who writes the request's content still, once the block is over. */
+    private val writing: Writing
+        get() =
+            when (val now = block) {
+                is Writing -> now
+                BlockStage.Runs -> Writing.Not
+            }
 
     /** The block returned its value. A field here, not a local where the block is inlined: that would be an object of its own. */
     fun ran() {
-        block = Block.Returned
+        block = exchange.writing
     }
 
-    fun hasRun(): Boolean = block === Block.Returned
+    fun hasRun(): Boolean = block !== BlockStage.Runs
 
-    private fun lending(): Exchange {
-        exchange.ensureLends(number)
-        return exchange
+    /** Throws once the block the response was lent to is over. */
+    fun ensureLends() {
+        if (!exchange.lendings.isOpen(number)) throw ResponseAfterBlock()
+    }
+
+    /** Runs [look] while the lending lasts: what it finds of the content is this call's until it is done. It never suspends. */
+    private inline fun <R> inside(look: () -> R): R {
+        if (!exchange.lendings.enter(number)) throw ResponseAfterBlock()
+        try {
+            return look()
+        } finally {
+            exchange.lendings.exit(number)
+        }
+    }
+
+    /** What [look] finds of the exchange, which may be another call's by the time it is found: refused then, whatever it came to. */
+    internal inline fun <R> ofCall(look: () -> R): R {
+        val found =
+            try {
+                inside(look)
+            } catch (e: Throwable) {
+                ensureLends()
+                throw e
+            }
+        ensureLends()
+        return found
     }
 
     override val head: ReceivedHead
         get() {
-            val exchange = lending()
-            val now = shown
+            // Looked at before the lending is: a content is another call's only once this one's lending is over.
+            val now = content.shown
+            ensureLends()
             if (now is LentHead) return now
-            return exchange.lentHead().also { shown = it }
+            return ofCall { exchange.lentHead(this).also { content.shown = it } }
         }
     override val body: ReceiveStream
         get() {
-            lending().let { }
+            ensureLends()
             return this
         }
-    override val chain: RedirectChain get() = lending().chain()
-    override val download: TransferProgress get() = lending().download()
+    override val chain: RedirectChain get() = ofCall { exchange.chain() }
 
-    override fun trailers(): Trailers = lending().content.trailers()
+    /** How far the content lent has come. */
+    override val download: TransferProgress get() =
+        inside {
+            val told = exchange.tracking
+            if (told === CallMeter.Off) content.progress() else told.download
+        }
+
+    override fun trailers(): Trailers = inside { content.trailers() }
 
     override val readPolicy: Deadline get() = Deadline.UntilClosed
-    override val scopedReads: ScopedReads get() = lending().content.scopedReads
+    override val scopedReads: ScopedReads
+        get() {
+            ensureLends()
+            return this
+        }
+
+    // ── the reads: the content's, whose turn is taken inside the lending ───────────────────────────────────────────
+
+    private val reads: ScopedReads get() = content.scopedReads
+    override val keepsIn: BufferFactory get() = reads.keepsIn
+    override val lent: Lent get() = reads.lent
+    override val decoded get() = reads.decoded
+
+    override fun takeNow(atLeast: Int): Any = inside { reads.takeNow(atLeast) }
+
+    override suspend fun takeWaiting(
+        policy: Deadline,
+        atLeast: Int,
+    ): Any = reads.takeWaiting(policy, atLeast)
+
+    override fun landed(
+        answer: Any,
+        atLeast: Int,
+    ): Any = reads.landed(answer, atLeast)
+
+    override fun waitThrew(thrown: Throwable): Any = reads.waitThrew(thrown)
+
+    override fun blockThrew() = reads.blockThrew()
+
+    override fun readDone() = reads.readDone()
+
+    override fun <D> frameNow(
+        decoder: D,
+        maxFrameBytes: ByteCount,
+    ): Any where D : Decoder<*>, D : FrameDetector = inside { reads.frameNow(decoder, maxFrameBytes) }
+
+    override suspend fun <D> frameWaiting(
+        decoder: D,
+        maxFrameBytes: ByteCount,
+        policy: Deadline,
+    ): Any where D : Decoder<*>, D : FrameDetector = reads.frameWaiting(decoder, maxFrameBytes, policy)
+
+    override fun frameDone() = reads.frameDone()
 
     /** The block returned [value]: the call's success, unless a read of its content saw it cut. The call is given back; [finishWriting] follows. */
     fun <T> finished(value: T): HttpResult<T> {
-        writing = exchange.writing
+        // Asked first: once it is over, the exchange may be another call's.
         val told = exchange.tracking
         val result = resultOf(value)
         exchange.lentOver()
@@ -273,7 +364,7 @@ internal class LentResponse(
     }
 
     private fun <T> resultOf(value: T): HttpResult<T> {
-        val seen = exchange.content.seen
+        val seen = content.seen
         return if (seen is PieceInbox.Peer.Over &&
             seen.end != End.PeerFinished
         ) {
@@ -291,7 +382,7 @@ internal class LentResponse(
 
     /** The block threw, was cancelled, or returned from the function around the call. As [finished]. */
     fun left() {
-        writing = exchange.writing
+        block = exchange.writing
         val told = exchange.tracking
         // Unless it threw, which was told: a block that returns from the function around the call ends it as one that returns its value does.
         if (told !== CallMeter.Off) writing.answered(told, resultOf(Unit))

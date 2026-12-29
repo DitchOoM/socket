@@ -148,13 +148,18 @@ internal class ReadTurn(
     }
 
     /**
-     * The link is another's now: turns again. Only from [State.Closed], which nothing but this leaves: a read that still has the turn goes on
-     * seeing that its reader left. The reader is written before the turn is free, so no late [finish] finds a free turn whose reader is gone.
+     * Whether nobody has the turn, and nobody gets it from now until [renew]: the first half of giving the link to another reader. False
+     * changes nothing: a read that still has the turn goes on seeing that its reader left.
+     */
+    fun rests(): Boolean = state.compareAndSet(State.Closed, State.Ending) || state.compareAndSet(State.Free, State.Ending)
+
+    /**
+     * Turns again, for another reader: the second half, by whoever [rests] answered true. The reader is written before the turn is free, so
+     * no late [finish] finds a free turn whose reader is gone.
      */
     fun renew() {
-        if (state.load() != State.Closed) return
         held.reader = HeldChunk.Reader.Here
-        state.compareAndSet(State.Closed, State.Free).let { }
+        state.store(State.Free)
     }
 
     /** This side closed the link: no more turns, and what is held goes back once no read has it. */

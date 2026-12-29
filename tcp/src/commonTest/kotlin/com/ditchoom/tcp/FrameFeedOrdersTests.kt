@@ -24,6 +24,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -325,6 +326,37 @@ class FrameFeedOrdersTests {
         assertEquals(emptyList(), memory.wrong)
         assertIs<Busy>(inner.single().fold({ it }, { it }))
         assertEquals(listOf("answer 1"), log)
+    }
+
+    /**
+     * The peer has the first answer and sends its next frame before the socket's side said that it is done with the queue: a `trySend` is
+     * refused and leaves what the socket reads alone, a `send` waits, and its answer leaves once the queue is free.
+     */
+    @Test
+    fun aFrameThatOvertakesTheWordThatItsForerunnersAnswerIsOut() {
+        val told = ArrayList<RepliesOut>()
+        val tried = ArrayList<Outcome<Unit>>()
+        val port =
+            TestFeedPort(onLoop = { onLoop }, send = { bytes, out ->
+                ids(bytes).forEach { log += "answer $it" }
+                told += out
+                false
+            })
+        val feed =
+            feed(port = port) { t, reply ->
+                tried += reply.trySend(t, TickCodec())
+                if (t.id == 2) reply.send(t, TickCodec())
+            }
+        feed.pass(frames(SMALL))
+        feed.pass(numbered(2, SMALL))
+        scheduler.advanceUntilIdle()
+        assertEquals(listOf<Any>(Unit, BusyKind.Queue), tried.map { came -> came.fold({ it }, { (it as Busy).what }) })
+        assertEquals(listOf("answer 1"), log)
+        told.single().sent()
+        scheduler.advanceUntilIdle()
+        answersOnTheLink()
+        assertEquals(listOf("answer 1", "answer 2"), log)
+        assertEquals(emptyList(), memory.wrong)
     }
 
     /** An encoder that throws half way: nothing of that reply leaves, and the next one does. */

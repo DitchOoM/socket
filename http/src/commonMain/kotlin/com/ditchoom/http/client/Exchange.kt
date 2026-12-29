@@ -27,6 +27,7 @@ import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.valueBytes
 import com.ditchoom.io.Begins
+import com.ditchoom.io.Renewal
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.Busy
@@ -40,7 +41,6 @@ import com.ditchoom.outcome.anotherLinkMayDo
 import com.ditchoom.outcome.passes
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.TransferProgress
 import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.sansio.after
 import com.ditchoom.sansio.asEnd
@@ -109,10 +109,12 @@ internal class Exchange(
     /** Where a 2xx's content goes. */
     private var delivery: Delivery = Delivery.Decoded
 
-    /** The content lent to a block, used again by the next call; and which lending it is, so that what a block kept of an earlier one is refused. */
+    /** The content lent to a block, used again by the next call. What a block kept of an earlier lending is refused by its [LentResponse]. */
     internal var content = newContent()
         private set
-    private var lending = 0
+
+    /** Which lending it is, so that nothing a block kept of an earlier one reaches this one. */
+    internal val lendings = Lendings()
 
     /** Who writes the request's content beside the call that is lent. */
     internal var writing: Writing = Writing.Not
@@ -382,7 +384,7 @@ internal class Exchange(
     internal fun lentOrOver(writing: Writing): OpenedCall {
         if (last === HopEnd.Begun && result is CallResult.Ok<*>) {
             this.writing = writing
-            return LentResponse(this, lending)
+            return LentResponse(this)
         }
         giveUpLent()
         return OpenedCall.Over(notLent())
@@ -639,6 +641,8 @@ internal class Exchange(
         if (to !is Delivery.ToBlock) return
         to.content.leave()
         if (last === HopEnd.Begun) leave()
+        // The lane of an attempt that was left may be in its answer's head, and says the rest to the content it began to say it to.
+        if (life.hasLeft) content = newContent()
         lendAnew()
     }
 
@@ -955,22 +959,16 @@ internal class Exchange(
 
     // ── a 2xx lent to the caller's block ─────────────────────────────────────────────────────────────────────────
 
-    /** The content is this run's: the exchange's own again, or a new one while the lane of another run may still write that. */
+    /** The content is this run's: the exchange's own again, or a new one while the lane of another run may still write that, or a read still have it. */
     private fun lendAnew() {
-        if (!content.renew()) content = newContent()
+        when (content.renew()) {
+            Renewal.Renewed -> Unit
+            Renewal.InUse -> content = newContent()
+        }
         delivery = content.delivery
-        lending++
     }
 
-    private fun newContent() = LentContent(core.pipes.factory, core.dials.clock, core.inflaters)
-
-    /** Throws once the block the response was lent to as [number] is over. */
-    internal fun ensureLends(number: Int) {
-        if (lending != number) throw ResponseAfterBlock()
-    }
-
-    /** How far the content lent has come. */
-    internal fun download(): TransferProgress = if (tracking === CallMeter.Off) content.progress() else tracking.download
+    private fun newContent() = ExchangeContent(this, core.pipes.factory, core.dials.clock, core.inflaters)
 
     private fun giveUpLent() {
         val to = delivery
@@ -988,16 +986,26 @@ internal class Exchange(
 
     internal val lentStatus: Status get() = Status(reception.status)
 
-    /** The head of the 2xx being lent. */
-    internal fun lentHead(): LentHead = LentHead(lentStatus, reception.version, reception.keptHead(), reception.packing, this, lending)
+    /** The head of the 2xx being lent, for the block of [response]. */
+    internal fun lentHead(response: LentResponse): LentHead =
+        LentHead(lentStatus, reception.version, reception.keptHead(), reception.packing, response)
 
     /** The redirects that led to the answer. */
     internal fun chain(): RedirectChain = journey.chain
 
-    /** The block is over with the content: a content that came whole leaves the connection reusable, any other ends its stream. */
+    /**
+     * The block is over with the content: a content that came whole leaves the connection reusable, any other ends its stream. A read on its
+     * way to its turn keeps the content for good, as one that has its turn does ([lendAnew]); a copy of the head under way, the head's octets.
+     */
     internal fun lentOver() {
-        lending++
         val content = content
+        when (lendings.over()) {
+            Renewal.Renewed -> content.shown = Shown.NotYet
+            Renewal.InUse -> {
+                this.content = newContent()
+                reception.leaveHead()
+            }
+        }
         content.leave()
         if (content.isOver) return recycle()
         if (lease.on is Conn && draft.content !is RequestContent.Written && content.isNearlyOver()) {

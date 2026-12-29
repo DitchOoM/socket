@@ -19,6 +19,7 @@ import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReceiveStream
+import com.ditchoom.io.Renewal
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.keptMemory
 import com.ditchoom.io.pipe.LookWait
@@ -44,7 +45,7 @@ import kotlin.concurrent.atomics.AtomicReference
  *
  * An exchange has one and [renew]s it for each call.
  */
-internal class LentContent(
+internal open class LentContent(
     memory: BufferFactory,
     clock: Clock,
     inflaters: Inflaters = Inflaters(memory),
@@ -53,8 +54,8 @@ internal class LentContent(
     private val source = ContentSource(inbox, inflaters)
 
     private val reads = ChunkedReads(source, memory = memory, clock = clock)
-    override val readPolicy: Deadline get() = Deadline.UntilClosed
-    override val scopedReads: ScopedReads get() = reads
+    final override val readPolicy: Deadline get() = Deadline.UntilClosed
+    final override val scopedReads: ScopedReads get() = reads
 
     /** Where a call's 2xx goes when it goes here. */
     val delivery = Delivery.ToBlock(this)
@@ -181,24 +182,31 @@ internal class LentContent(
 
     /** The block is over: what it left unread goes back to the connection now, and what still arrives as it comes. */
     fun leave() {
+        // Whose turn it is in the next call is not a late read's to say; one that waits with a bound of its own ends now.
+        inbox.turns = ReadTurns.Untold
         inbox.leave()
+        inbox.arrived.raise()
         // The piece a read stopped in is the reads' own.
         reads.leave()
         reads.close()
     }
 
-    /** Ready for another call; false while the lane may still say something of the last one. */
-    fun renew(): Boolean {
-        if (state !== State.Clean && !isOver) return false
-        inbox.renew()
-        source.renew()
-        reads.renew()
-        trailing = Trailers.None
-        state = State.Clean
-        arrived.store(0)
-        declared.store(UNDECLARED)
-        counting.store(CallMeter.Off)
-        return true
+    /**
+     * Ready for another call, unless the lane may still say something of the last one or a read of it has its turn: a block may return while a
+     * coroutine it does not wait for reads. What comes next is not that read's, so this content is then used no more. A read that has no turn
+     * yet is its [LentResponse]'s to refuse.
+     */
+    fun renew(): Renewal {
+        if (state !== State.Clean && !isOver) return Renewal.InUse
+        return reads.renew { rest ->
+            inbox.renew(rest)
+            source.renew(rest)
+            trailing = Trailers.None
+            state = State.Clean
+            arrived.store(0)
+            declared.store(UNDECLARED)
+            counting.store(CallMeter.Off)
+        }
     }
 
     private companion object {
@@ -209,26 +217,40 @@ internal class LentContent(
     }
 }
 
+/** An [exchange]'s [LentContent]: what each [LentResponse] knows its exchange by, for as long as either lasts. */
+internal class ExchangeContent(
+    val exchange: Exchange,
+    memory: BufferFactory,
+    clock: Clock,
+    inflaters: Inflaters,
+) : LentContent(memory, clock, inflaters) {
+    /**
+     * The head made for the block that has the content, once it looked. Made inside its lending, so a late one is in no content that is used
+     * again: here, not in the response, which is made for each call.
+     */
+    @Volatile
+    var shown: Shown = Shown.NotYet
+}
+
 /** The head of a response as its block sees it: the fields are copied out of the connection's memory when they are first asked for. */
 internal class LentHead(
     private val itsStatus: Status,
     private val itsVersion: HttpVersion,
     private val kept: HeadKept,
     private val packing: Packing,
-    private val exchange: Exchange,
-    private val number: Int,
+    private val response: LentResponse,
 ) : Shown,
     ReceivedHead {
     private var copied: Copied = Copied.NotYet
 
     override val status: Status
         get() {
-            exchange.ensureLends(number)
+            response.ensureLends()
             return itsStatus
         }
     override val version: HttpVersion
         get() {
-            exchange.ensureLends(number)
+            response.ensureLends()
             return itsVersion
         }
 
@@ -253,10 +275,10 @@ internal class LentHead(
     }
 
     private fun held(): Copied.Of {
-        exchange.ensureLends(number)
+        response.ensureLends()
         val now = copied
         if (now is Copied.Of) return now
-        return Copied.Of(kept.toFields(packing)).also { copied = it }
+        return Copied.Of(response.ofCall { kept.toFields(packing) }).also { copied = it }
     }
 
     override val fields: NamedFields get() = held()

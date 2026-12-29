@@ -17,6 +17,7 @@ import com.ditchoom.buffer.pool.segmentsRunBytes
 import com.ditchoom.buffer.pool.segmentsRunSlice
 import com.ditchoom.buffer.pool.segmentsRunTotal
 import com.ditchoom.buffer.pool.segmentsRunWindow
+import com.ditchoom.io.AtRest
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.KeptSlice
@@ -123,6 +124,8 @@ class PieceInbox(
         if (!queue.isEmptyNow()) turns.took()
         val handle = queue.pop()
         gate.store(Gate.Idle)
+        // The gate is given back and then the reader looked at; [leave] says that it left and then tries the gate: one of the two drains.
+        if (gone()) drain()
         return handle
     }
 
@@ -161,9 +164,10 @@ class PieceInbox(
 
     /**
      * Open again for another direction's pieces. Only once the lane said this one's end, which is the last it says, and the reader left with
-     * nothing in the queue.
+     * nothing in the queue. A take looks at its reader after it gave the gate back, so none may be under way: [rest] says so.
      */
-    fun renew() {
+    @Suppress("UNUSED_PARAMETER")
+    fun renew(rest: AtRest) {
         over.store(Told.Nobody)
         peer.store(Peer.Open)
         reader.store(Reader.Here)
@@ -178,7 +182,7 @@ class PieceInbox(
                 byteSegmentsOf(handle).close()
             }
             gate.store(Gate.Idle)
-            // A piece pushed while the gate was held is the pusher's to find: it sees the reader gone and drains too.
+            // A piece pushed, or a leave, while the gate was held found it taken and went: whoever gives the gate back looks again, here and in [pop].
             if (queue.isEmptyNow()) return
         }
     }
@@ -303,7 +307,8 @@ class PieceSource(
     }
 
     /** For another direction's pieces: everything lent was given back and the inbox is [PieceInbox.renew]ed. */
-    fun renew() = endRead.store(PieceInbox.Peer.Open)
+    @Suppress("UNUSED_PARAMETER")
+    fun renew(rest: AtRest) = endRead.store(PieceInbox.Peer.Open)
 
     private fun lentAt(bytes: ReadBuffer): Int {
         var i = 0
