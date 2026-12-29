@@ -161,12 +161,14 @@ public abstract interface class com/ditchoom/http/ClientConnection {
 	public fun givesRoom ()Z
 	public abstract fun letGo (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public fun peersTime-mtk3rfY (J)J
+	public fun whenOutlived (Lkotlin/jvm/functions/Function0;)V
 }
 
 public final class com/ditchoom/http/ClientConnection$DefaultImpls {
 	public static fun awaitSign (Lcom/ditchoom/http/ClientConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun givesRoom (Lcom/ditchoom/http/ClientConnection;)Z
 	public static fun peersTime-mtk3rfY (Lcom/ditchoom/http/ClientConnection;J)J
+	public static fun whenOutlived (Lcom/ditchoom/http/ClientConnection;Lkotlin/jvm/functions/Function0;)V
 }
 
 public abstract interface class com/ditchoom/http/ClientConnector {

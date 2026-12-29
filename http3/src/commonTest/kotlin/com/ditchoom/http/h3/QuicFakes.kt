@@ -23,6 +23,7 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.BesideTheVpn
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.FrameSlot
@@ -546,7 +547,13 @@ internal class FakeQuicConnection(
     datagrams: FakeDatagrams = NoDatagrams,
     /** What the connection's own coroutines run on: a real thread unless a virtual-clock test gives it its scheduler's. */
     override val dispatcher: CoroutineDispatcher = Dispatchers.Default,
-) : QuicConnection {
+) : QuicConnection,
+    BesideTheVpn {
+    /** A VPN came up beside the network the connection is on. */
+    var overtaken = false
+
+    override fun isBesideVpn(): Boolean = overtaken
+
     override val datagrams: DatagramNegotiation =
         when (datagrams) {
             NoDatagrams -> DatagramNegotiation.NotNegotiated

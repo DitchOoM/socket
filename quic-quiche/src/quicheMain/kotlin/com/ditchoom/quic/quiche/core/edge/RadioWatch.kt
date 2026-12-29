@@ -6,11 +6,11 @@ import com.ditchoom.network.NetworkObservation
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.time.LoopClock
+import com.ditchoom.transport.ConnectionNetwork
+import com.ditchoom.transport.NetworkStands
 import com.ditchoom.transport.network.AllowedRoutes
-import com.ditchoom.transport.network.Sends
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.coroutines.CoroutineContext
 
@@ -32,8 +32,8 @@ internal fun sightOf(
 private enum class LossTold { No, Yes }
 
 /**
- * Watches a pinned connection's radio on [context] while this scope runs. A radio that the connection may not use now, as a VPN came up that
- * it may not go around, counts as lost ([routes]): nothing is sent on it then. Each state goes into [sight] (attached, or
+ * Watches a pinned connection's radio on [context] while this scope runs. A VPN that comes up, as [routes] tell it, takes the radio from
+ * nobody: the connection goes on there, and [stands] hears of it. Each state goes into [sight] (attached, or
  * offline once lost), and each change of it is told through [tell] once: [NetworkChange.PinnedLost] when the platform
  * reports the network gone, [NetworkChange.Usable] when it reports it attached again. Both are hints: the pinned socket
  * stays on its network whatever is told, nothing moves it, and the connection ends only by its own ends.
@@ -43,11 +43,15 @@ internal fun CoroutineScope.watchRadio(
     routes: AllowedRoutes,
     sight: NetworkSight,
     context: CoroutineContext = setupLane,
+    stands: (ConnectionNetwork, NetworkStands) -> Unit,
     tell: (NetworkChange) -> Unit,
 ) {
+    launch(context + CoroutineName("quic-core/pinned-radio-vpn")) {
+        routes.standing(pin.pin.pin).collect { stands(routes.named(pin.pin.id), it) }
+    }
     launch(context + CoroutineName("quic-core/pinned-radio")) {
         var told = LossTold.No
-        combine(pin.states, routes.sendsOver(pin.pin.pin), ::asUsable).collect { now ->
+        pin.states.collect { now ->
             when (now) {
                 RadioNow.Attached -> {
                     sight.saw(attachedOf(pin))
@@ -67,12 +71,6 @@ internal fun CoroutineScope.watchRadio(
         }
     }
 }
-
-/** [radio] as the connection has it: one it may not send on is lost to it. */
-private fun asUsable(
-    radio: RadioNow,
-    sends: Sends,
-): RadioNow = if (sends == Sends.Go) radio else RadioNow.Lost
 
 /** The pinned radio's network, routable as attached. */
 private fun attachedOf(pin: FirstPin.Radio): NetworkState = NetworkState.Routable(pin.pin.id, InternetAccess.Unobserved)

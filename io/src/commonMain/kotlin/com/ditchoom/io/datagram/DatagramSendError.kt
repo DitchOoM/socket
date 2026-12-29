@@ -1,4 +1,4 @@
-package com.ditchoom.udp
+package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.Value
@@ -6,24 +6,9 @@ import com.ditchoom.outcome.Value
 /**
  * Why a datagram send failed, as a concrete type rather than a parsed message.
  *
- * Modelled as the *reason* rather than as an exception hierarchy so the same values can be carried by
- * a future non-throwing `trySend` outcome without redefining anything: consumers that want to branch
- * (ICE marking a candidate pair unusable) and consumers that want to unwind (quiche tearing the
- * connection down) read the same sealed set.
- *
- * The split that matters is transient vs terminal. [WouldBlock] is the only transient member — the
- * socket could not accept the datagram *yet* — and backends absorb it internally rather than
- * surfacing it, retrying within a send budget so that momentary local buffer pressure never reaches
- * a caller as a failure. It reaches one only when a backend gave up waiting, which is a genuine
- * failure to transmit.
- *
- * That absorption originally had a second motive: `QuicheDriver.flushOutgoing` treated *any* send
- * exception as fatal and would end a live QUIC connection over a full send buffer. **That is no
- * longer true** — `flushOutgoing` now branches on a typed `SendOutcome` and a failed send stops the
- * flush without terminating the connection, because RFC 9000 §10 does not list a failed local send
- * among the ways a connection ends. The absorption stays regardless, on its own merits: a discarded
- * zero-length write would count as transmitted and inflate quiche's bytes-in-flight, surfacing later
- * as spurious loss detection.
+ * The split that matters is the moment against the socket. [TooLarge], [WouldBlock], [Unreachable] and [PortUnreachable] say something about
+ * this datagram, this moment or this path, and a send answers them as a [DatagramSend.Dropped]. The rest are a [Fault]: something is wrong with
+ * the socket or with what was asked of it, and a send answers it as [DatagramSend.Failed], with the reason.
  *
  * Numeric codes are kept in their own namespaces on purpose. An `errno` and a Network.framework
  * `(domain, code)` are not the same kind of number, so flattening them into one field would make the
@@ -61,7 +46,7 @@ import com.ditchoom.outcome.Value
  *   in the wrong address family, an unscoped IPv6 link-local on Linux, an IPv4 source Darwin's kernel
  *   would not check) and the rest after one failed. Unconstructible on JVM/Android NIO, Node and
  *   Network.framework *by design* — a backend advertising `DatagramCapability.SourceAddressSelect`
- *   absent never reads a [SourceAddress.From] at all, so it has nothing to refuse.
+ *   absent never reads a `SourceAddress.From` at all, so it has nothing to refuse.
  * - [WouldBlock] — `EAGAIN`, `EWOULDBLOCK`, `ENOBUFS`, `ENOMEM`; on JVM/Android the send budget running out,
  *   `"No buffer space available"` and `"Cannot allocate memory"`.
  * - [OsError] — every other errno on the three POSIX backends. **Never on JVM/Android or Node**: NIO
@@ -71,6 +56,12 @@ import com.ditchoom.outcome.Value
  *   **Never on the three POSIX backends**, which always have an errno and report [OsError].
  */
 sealed interface DatagramSendError {
+    /**
+     * A failure that is not a drop: nothing was sent, and the reason is about the socket or the request, not about the moment. Sending the same again
+     * fails the same way until what [describe] names has changed.
+     */
+    sealed interface Fault : DatagramSendError
+
     /** The payload exceeded what this socket can transmit in one datagram (`EMSGSIZE`). */
     @Value
     class TooLarge(
@@ -120,7 +111,7 @@ sealed interface DatagramSendError {
     @Value
     class NotPermitted(
         val errno: Int,
-    ) : DatagramSendError
+    ) : Fault
 
     /**
      * The send named a source address through `DatagramSendOptions.source` that this socket could
@@ -135,18 +126,18 @@ sealed interface DatagramSendError {
      * fallback to the kernel's choice reintroduces the defect the caller asked to prevent.
      *
      * Nothing was sent. A caller that would rather transmit from any source than not at all retries
-     * without [SourceAddress.From]; that choice is the caller's, which is the point of reporting it.
+     * without `SourceAddress.From`; that choice is the caller's, which is the point of reporting it.
      *
      * A **wildcard** source is not this. `0.0.0.0` / `::` name no address, so they are read as the
-     * absence of a request and the platform chooses, exactly as [SourceAddress.Os] does — a decision,
+     * absence of a request and the platform chooses, exactly as `SourceAddress.Os` does — a decision,
      * not a silent no-op reported as an honoured request.
      */
     @Value
     class SourceAddressUnavailable(
-        /** The numeric host of the refused [SourceAddress.From] — a diagnostic. Branch on [reason]. */
+        /** The numeric host of the refused `SourceAddress.From` — a diagnostic. Branch on [reason]. */
         val requestedHost: String,
         val reason: SourceAddressRejection,
-    ) : DatagramSendError
+    ) : Fault
 
     /** The socket could not accept the datagram before the backend stopped waiting. Transient. */
     data object WouldBlock : DatagramSendError
@@ -159,14 +150,14 @@ sealed interface DatagramSendError {
     @Value
     class OsError(
         val errno: Int,
-    ) : DatagramSendError
+    ) : Fault
 
     /** A failure reported in a platform's own namespace: Network.framework's `(domain, code)`. */
     @Value
     class PlatformError(
         val domain: Int,
         val code: Int,
-    ) : DatagramSendError
+    ) : Fault
 
     /**
      * The underlying transport threw something this library does not classify, and the exception owns
@@ -176,7 +167,7 @@ sealed interface DatagramSendError {
     @Value
     class Transport(
         val cause: Throwable,
-    ) : DatagramSendError
+    ) : Fault
 
     /** Human-readable rendering. The structured value stays this sealed type; this is only display. */
     fun describe(): String =
@@ -212,7 +203,7 @@ sealed interface SourceAddressRejection {
      * `IPV6_PKTINFO` control message on an `AF_INET` socket is silently skipped and the datagram
      * leaves from whichever address routing preferred. Passing it down would therefore be
      * indistinguishable, from the caller's side, from having honoured the request — the precise
-     * defect [SourceAddress.From] exists to prevent.
+     * defect `SourceAddress.From` exists to prevent.
      */
     data object WrongFamily : SourceAddressRejection
 
@@ -308,16 +299,3 @@ sealed interface SourceAddressRejection {
 const val ERRNO_NOT_SURFACED = 0
 
 private fun errnoSuffix(errno: Int): String = if (errno == ERRNO_NOT_SURFACED) "" else " (errno=$errno)"
-
-/**
- * Thrown when a send could not transmit. Carries the typed [error]; catch-and-inspect rather than
- * catch-and-parse.
- *
- * This is the reporting half of the module's send contract: **a send either delivers or reports, and
- * never returns normally having sent nothing.** A backend that discarded its send result would let a
- * datagram vanish between a clean return and the wire — invisible to a caller and, for quiche, a lie
- * to its congestion controller.
- */
-class DatagramSendException(
-    val error: DatagramSendError,
-) : RuntimeException(error.describe(), (error as? DatagramSendError.Transport)?.cause)

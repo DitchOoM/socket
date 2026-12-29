@@ -89,7 +89,6 @@ internal class QnetSource(
             SocketBuffers.Default,
             UdpBatching.Newest,
             links.clients,
-            NetworkBinding.DefaultRoute,
             SocketRoutes.OfTheSystem,
         ).io(LinkLedger()) {
         } to

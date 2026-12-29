@@ -22,6 +22,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.network.DefaultRoute
+import com.ditchoom.transport.network.IntoVpn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.runCurrent
@@ -155,6 +156,7 @@ class StandbyReleaseTests {
     ) : FeedTarget {
         override val spread = AS_MEANT
         override val around = QUIC_AROUND_VPN
+        override val into = IntoVpn.WhenBetter
         val cell = PathNewsCell()
         override val news: PathNewsCell
             get() {

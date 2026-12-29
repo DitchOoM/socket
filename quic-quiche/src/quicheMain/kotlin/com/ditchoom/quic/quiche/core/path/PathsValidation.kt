@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.core.udp.LeftSocket
 import com.ditchoom.transport.network.Spread
 
@@ -250,7 +251,7 @@ internal class MoveValidation(
     }
 
     /**
-     * The timers of a validation starting at [now] of the path [toward] wants, asked at [pace] before: a [Need.Prompt] one ends when an answer would be late,
+     * The timers of a validation starting at [now] of the path [toward] wants, asked at [pace] before: a [Need.Prompt] or [Need.Better] one ends when an answer would be late,
      * unless no socket carries, when a slow path is better than none.
      */
     fun cadenceToward(
@@ -267,7 +268,7 @@ internal class MoveValidation(
     private fun hurry(toward: MoveWanted): Hurry =
         when (toward.need) {
             Need.Required, Need.Optional, Need.Ahead -> Hurry.No
-            Need.Prompt ->
+            Need.Prompt, Need.Better ->
                 when (state.socket) {
                     is CarryingSocket.Open -> Hurry.Yes
                     is CarryingSocket.Gone -> Hurry.No
@@ -282,12 +283,35 @@ internal class MoveValidation(
             PathVerdict.Validated ->
                 when (state.several.opened(probing)) {
                     Stays.Open -> PathStep.Kept.also { state.stands(Move.Settled(probing.from)) }
-                    Stays.No -> migrate(now, probing.from, probing.to, probing.failed, probing.toward)
+                    Stays.No ->
+                        when (worth(now, probing)) {
+                            Worth.TheMove -> migrate(now, probing.from, probing.to, probing.failed, probing.toward)
+                            Worth.Nothing -> {
+                                state.stands(Move.Settled(acts.abandon(probing)))
+                                PathStep.Abandoned
+                            }
+                        }
                 }
             PathVerdict.Failed -> giveUp(now, probing)
             PathVerdict.Undecided -> tend(now, probing)
             PathVerdict.Unreadable -> PathStep.Steady
         }
+
+    /** Whether the path that answered is one to go on: a [Need.Better] one only if it is better, by its answer to this validation's questions, or nothing else carries. */
+    private fun worth(
+        now: Nanos,
+        probing: Move.Probing,
+    ): Worth =
+        when (probing.toward.need) {
+            Need.Required, Need.Optional, Need.Prompt, Need.Ahead -> Worth.TheMove
+            Need.Better ->
+                when (state.socket) {
+                    is CarryingSocket.Gone -> Worth.TheMove
+                    is CarryingSocket.Open -> if (silence.isWorseThan(Span(now - probing.cadence.begunAt))) Worth.TheMove else Worth.Nothing
+                }
+        }
+
+    private enum class Worth { TheMove, Nothing }
 
     /** A validation quiche has not decided: abandoned at its cadence's end, else challenged afresh when due (RFC 9000 §8.2.1). */
     private fun tend(
@@ -330,7 +354,7 @@ internal class MoveValidation(
     /**
      * The validation of [probing]'s path ended unanswered: the endpoint keeps the path's id and is probed again later, or,
      * once it is shown to be dead ([Retry.shown]) and the carrying path answers through it, the move is given up ([PathActs.abandon]);
-     * a [Need.Prompt] one at once while a socket carries, as its answer came too late.
+     * a [Need.Prompt] or [Need.Better] one at once while a socket carries, as its answer came too late.
      */
     private fun giveUp(
         now: Nanos,

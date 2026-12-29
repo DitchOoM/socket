@@ -3462,14 +3462,10 @@ public class CoreDefaultsCheck {
         return true;
     }
 
-    /**
-     * twin: a test source declares no top-level class with the full name of a production one, a private one included. The two are
-     * compiled apart, so no compiler sees it; on the JVM both make one class file, and the code that meets the other's fails
-     * at run time only (`NoSuchFieldError`).
-     */
     // ── LC ──
     //
-    // LC: a Lincheck model holds heap buffers (`BufferFactory.managed()`). Lincheck writes back every object its snapshot reaches, and from a
+    // LC: a Lincheck model holds heap buffers (`BufferFactory.managed()`), or `deterministic()` ones, which have no Cleaner, where the code
+    //     under test asks for an address. Lincheck writes back every object its snapshot reaches, and from a
     //     direct buffer it reaches the Cleaner, from there every Cleaner of the process: the JVM died in the collector (0x18 in
     //     process_phantom_refs), or the model failed with a ConcurrentModificationException or for want of heap. A text rule: it sees the
     //     factories a model names, not one that a class under test takes by itself.
@@ -3493,6 +3489,11 @@ public class CoreDefaultsCheck {
         return out;
     }
 
+    /**
+     * twin: a test source declares no top-level class with the full name of a production one, a private one included. The two are
+     * compiled apart, so no compiler sees it; on the JVM both make one class file, and the code that meets the other's fails
+     * at run time only (`NoSuchFieldError`).
+     */
     static List<Finding> ruleTwin(List<Source> sources) {
         Map<String, List<String>> production = new HashMap<>();
         for (Source source : sources) {

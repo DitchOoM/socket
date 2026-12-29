@@ -375,6 +375,7 @@ LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.Broken.Unsupported)	WrongCall	
 LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.Closed)	Stopped	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.Layer(why=passes))	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.NetworkGone)	Offline	WhenNetworkChanges	WhenSafe	Never	-	fast	83	61	WhenNetworkChanges/WhenSafe/fast	same	Warning/Info/Warning
+LinkNotOpened(refusal=DatagramRefusal.LinkRefusal.NotWatched(why=passes))	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 LinkNotOpened(refusal=DatagramRefusal.NativeAccessClosed)	WrongCall	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 LinkNotOpened(refusal=DatagramRefusal.NotNow.NoBuffers)	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 LinkNotOpened(refusal=DatagramRefusal.NotNow.ReadFailed(why=DatagramRefusal.LinkRefusal.Broken.Io))	Unexpected	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/WhenSafe/fast	same	Warning/Info/Warning
@@ -425,6 +426,7 @@ LinkRefused(refusal=DatagramRefusal.LinkRefusal.Broken.Unsupported)	WrongCall	No
 LinkRefused(refusal=DatagramRefusal.LinkRefusal.Closed)	Stopped	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 LinkRefused(refusal=DatagramRefusal.LinkRefusal.Layer(why=passes))	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 LinkRefused(refusal=DatagramRefusal.LinkRefusal.NetworkGone)	Offline	WhenNetworkChanges	WhenSafe	Never	-	fast	83	61	WhenNetworkChanges/WhenSafe/fast	same	Warning/Info/Warning
+LinkRefused(refusal=DatagramRefusal.LinkRefusal.NotWatched(why=passes))	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 LinkRefused(refusal=DatagramRefusal.NativeAccessClosed)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 LinkRefused(refusal=DatagramRefusal.NotNow.NoBuffers)	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 LinkRefused(refusal=DatagramRefusal.NotNow.ReadFailed(why=DatagramRefusal.LinkRefusal.Broken.Io))	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem

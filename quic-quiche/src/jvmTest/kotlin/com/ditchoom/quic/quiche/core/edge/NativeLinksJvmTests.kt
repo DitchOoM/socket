@@ -80,7 +80,6 @@ class NativeLinksJvmTests {
                     buffers,
                     UdpBatching.Newest,
                     links.clients,
-                    NetworkBinding.DefaultRoute,
                     SocketRoutes.OfTheSystem,
                 ).io(LinkLedger()) {}
             val firstPort = opened.local.port

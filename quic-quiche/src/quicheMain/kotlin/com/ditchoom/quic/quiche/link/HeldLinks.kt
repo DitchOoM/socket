@@ -29,21 +29,15 @@ import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.core.udp.answersAnEarlierOne
-import com.ditchoom.transport.network.SendRule
-import com.ditchoom.transport.network.Sends
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
-/** A link, the address its socket is bound to, and whether it goes on sending: one that may not go around a VPN stops while there is one. */
+/** A link and the address its socket is bound to. */
 internal class BoundLink(
     val link: DatagramLink,
     val local: PeerKey,
-    private val sends: SendRule,
-) {
-    /** Whether what would leave by it now is dropped. */
-    fun isHeld(): Boolean = sends.now() == Sends.Held
-}
+)
 
 /** What opening a link beside the carrying one made. */
 internal sealed interface BesideLink {
@@ -247,11 +241,6 @@ internal class HeldLinks(
                 n++
                 continue
             }
-            if (now.carrying.bound.isHeld()) {
-                // Dropped, as a dead path would: the connection waits, moves or ends as on one.
-                n++
-                continue
-            }
             val link = now.carrying.bound.link
             val records = batch.run(n, sendAtOnce, segmentsPerGroup(link.capability.send), unconnectedTo)
             val run = records.count
@@ -297,10 +286,7 @@ internal class HeldLinks(
         for (i in beside.indices) {
             val one = beside[i]
             // A left link is read, never written; a ticket nothing holds goes nowhere.
-            if (one.ticket == ticket &&
-                one is Alongside.Open &&
-                !one.held.bound.isHeld()
-            ) {
+            if (one.ticket == ticket && one is Alongside.Open) {
                 val link = one.held.bound.link
                 // A probe beside the held link: a refusal is read from the batch, not from the send's answer.
                 val _ = link.send(batch.run(n, most = 1, perGroup = 1, peer = unconnectedTo))

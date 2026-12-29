@@ -224,6 +224,23 @@ class Http3LaneEndsTest {
             assertEquals(Http3ErrorCode.REQUEST_REJECTED, codeOf(assertIs<NotProcessed>(last.why).code))
         }
 
+    /** The request that runs beside the VPN gets its answer there; the connection is lent to no new call, which so dials under the rule. */
+    @Test
+    fun aConnectionBesideAVpnTakesNoNewCallAndFinishesTheOneItCarries() =
+        recordedTest {
+            withPeer { p ->
+                val events = Recorded { p.lane.standing }
+                p.lane.begin(head(), MessageContent.None, events)
+                events.started.await()
+                assertEquals(ConnectionStanding.Open, p.lane.standing)
+                p.quic.overtaken = true
+                assertEquals(ConnectionStanding.Draining, p.lane.standing)
+                p.wire.push(H3Wire.headers(":status" to "200"))
+                p.wire.finish()
+                assertEquals(true, assertIs<LastEvent.Ended>(events.last.await()).headHeard)
+            }
+        }
+
     @Test
     fun aGoAwayAboveTheStreamsIdLeavesTheRequestRunning() =
         recordedTest {

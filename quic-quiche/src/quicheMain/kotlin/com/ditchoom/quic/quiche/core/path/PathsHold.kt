@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.sameNetwork
+import com.ditchoom.transport.network.IntoVpn
 
 /**
  * Where a client's socket is wanted: [bind]'s address, on a network assumed to have a round trip of [prior], which the
@@ -92,17 +93,22 @@ internal enum class Need {
     Required,
 
     /**
-     * The path it is on works: the move is taken only with a spare id in hand, never waited for, and a move that cannot be
-     * made leaves the connection where it is.
+     * The path it is on works: the move is asked once a spare id is in hand, and one that cannot be made leaves the connection where it is.
      */
     Optional,
 
     /**
-     * [Optional], and only if the new path answers its first challenge before an answer would be late on the one the
+     * [Optional], asked now or not at all, and only if the new path answers its first challenge before an answer would be late on the one the
      * connection is on ([SilenceThreshold.late]): a way back off the standby link onto a link that answers badly would be
      * left again at the next late answer.
      */
     Prompt,
+
+    /**
+     * [Prompt], and only if the new path is better ([IntoVpn.isBetter]), unless the one the connection is on stopped answering meanwhile: the way into a VPN
+     * that came up beside a path which works.
+     */
+    Better,
 
     /** [Optional], and only opened: the path is there before it is needed, and the connection stays where it is ([Ready]). */
     Ahead,
@@ -133,7 +139,7 @@ internal sealed interface HeldMove {
 
     /**
      * As [Waiting], while no socket carries: no id can come until an attempt already made answers, so nothing is final here and only the
-     * idle timeout bounds the wait. Or an optional want ([WantCause.Reopen]) that waits for an id, or behind a landing: the path it is on works.
+     * idle timeout bounds the wait. Or an optional want that waits for an id, or behind a landing: the path it is on works.
      * Asked at the serve that finds an id.
      */
     class Kept(
@@ -172,16 +178,13 @@ private enum class Unasked { Kept, LetPass }
 
 /**
  * A required want is kept, and so is one for a socket on another network under the address the client has: the route does not say that again.
- * The way off a standby link is asked again on its own schedule.
+ * The way into a VPN takes the place of a want held for a network beside it, where nothing opens any more. The way off a standby link is asked
+ * again on its own schedule.
  */
 private fun MoveWanted.unasked(): Unasked =
     when (need) {
-        Need.Required -> Unasked.Kept
-        Need.Optional, Need.Prompt, Need.Ahead ->
-            when (asked) {
-                WantCause.Reopen -> Unasked.Kept
-                WantCause.Route -> Unasked.LetPass
-            }
+        Need.Required, Need.Optional, Need.Better -> Unasked.Kept
+        Need.Prompt, Need.Ahead -> Unasked.LetPass
     }
 
 /** Whether a socket bound to this key already serves [wanted]: on its address, whatever the port or network. */
@@ -228,7 +231,7 @@ internal class MoveHold(
      * The socket is wanted where [wanted] says, the handshake's [gate] as it stands. A want the socket the connection is
      * [settled] on already serves drops one held until the handshake is confirmed: the route came back. When the peer
      * forbade migration it moves now, which the move then answers. Before the handshake is confirmed a required want is
-     * held until it is, as is one for a socket on another network under the same address; any other optional one is
+     * held until it is, as is an optional one that is kept ([unasked]); any other is
      * skipped. Once confirmed it moves now when the path from there can be probed; with no spare id it waits where it
      * is: the peer sends the id there, and could not reach a socket that left. A silent peer can send none, and the
      * move is final.
@@ -253,7 +256,7 @@ internal class MoveHold(
         }
         if (facts.spareIds() > 0L) return moveNow(now, wanted)
         when (wanted.need) {
-            Need.Optional, Need.Prompt, Need.Ahead ->
+            Need.Optional, Need.Prompt, Need.Better, Need.Ahead ->
                 return when (wanted.unasked()) {
                     Unasked.Kept -> Want.Waiting.also { held = HeldMove.Kept(wanted) }
                     Unasked.LetPass -> Want.Skipped
@@ -337,7 +340,7 @@ internal class MoveHold(
             Opening.Asked -> Want.Moving
             Opening.AfterLanding ->
                 when (wanted.need) {
-                    Need.Optional, Need.Prompt, Need.Ahead ->
+                    Need.Optional, Need.Prompt, Need.Better, Need.Ahead ->
                         when (wanted.unasked()) {
                             Unasked.Kept -> Want.Waiting.also { held = HeldMove.Kept(wanted) }
                             Unasked.LetPass -> Want.Skipped

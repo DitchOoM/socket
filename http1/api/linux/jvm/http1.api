@@ -294,6 +294,7 @@ public final class com/ditchoom/http/h1/H1Retired : com/ditchoom/sansio/Fact, co
 }
 
 public final class com/ditchoom/http/h1/H1RetiredWhy : java/lang/Enum {
+	public static final field BesideVpn Lcom/ditchoom/http/h1/H1RetiredWhy;
 	public static final field BorrowerLeft Lcom/ditchoom/http/h1/H1RetiredWhy;
 	public static final field IdleTooLong Lcom/ditchoom/http/h1/H1RetiredWhy;
 	public static final field LinkEnded Lcom/ditchoom/http/h1/H1RetiredWhy;

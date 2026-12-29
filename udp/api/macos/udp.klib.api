@@ -317,105 +317,6 @@ sealed interface com.ditchoom.udp/ClaimSources { // com.ditchoom.udp/ClaimSource
     }
 }
 
-sealed interface com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/DatagramSendError|null[0]
-    open fun describe(): kotlin/String // com.ditchoom.udp/DatagramSendError.describe|describe(){}[0]
-
-    final class NotPermitted : com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/DatagramSendError.NotPermitted|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.udp/DatagramSendError.NotPermitted.<init>|<init>(kotlin.Int){}[0]
-
-        final val errno // com.ditchoom.udp/DatagramSendError.NotPermitted.errno|{}errno[0]
-            final fun <get-errno>(): kotlin/Int // com.ditchoom.udp/DatagramSendError.NotPermitted.errno.<get-errno>|<get-errno>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/DatagramSendError.NotPermitted.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/DatagramSendError.NotPermitted.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/DatagramSendError.NotPermitted.toString|toString(){}[0]
-    }
-
-    final class OsError : com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/DatagramSendError.OsError|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.udp/DatagramSendError.OsError.<init>|<init>(kotlin.Int){}[0]
-
-        final val errno // com.ditchoom.udp/DatagramSendError.OsError.errno|{}errno[0]
-            final fun <get-errno>(): kotlin/Int // com.ditchoom.udp/DatagramSendError.OsError.errno.<get-errno>|<get-errno>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/DatagramSendError.OsError.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/DatagramSendError.OsError.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/DatagramSendError.OsError.toString|toString(){}[0]
-    }
-
-    final class PlatformError : com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/DatagramSendError.PlatformError|null[0]
-        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.udp/DatagramSendError.PlatformError.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
-
-        final val code // com.ditchoom.udp/DatagramSendError.PlatformError.code|{}code[0]
-            final fun <get-code>(): kotlin/Int // com.ditchoom.udp/DatagramSendError.PlatformError.code.<get-code>|<get-code>(){}[0]
-        final val domain // com.ditchoom.udp/DatagramSendError.PlatformError.domain|{}domain[0]
-            final fun <get-domain>(): kotlin/Int // com.ditchoom.udp/DatagramSendError.PlatformError.domain.<get-domain>|<get-domain>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/DatagramSendError.PlatformError.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/DatagramSendError.PlatformError.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/DatagramSendError.PlatformError.toString|toString(){}[0]
-    }
-
-    final class SourceAddressUnavailable : com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/DatagramSendError.SourceAddressUnavailable|null[0]
-        constructor <init>(kotlin/String, com.ditchoom.udp/SourceAddressRejection) // com.ditchoom.udp/DatagramSendError.SourceAddressUnavailable.<init>|<init>(kotlin.String;com.ditchoom.udp.SourceAddressRejection){}[0]
-
-        final val reason // com.ditchoom.udp/DatagramSendError.SourceAddressUnavailable.reason|{}reason[0]
-            final fun <get-reason>(): com.ditchoom.udp/SourceAddressRejection // com.ditchoom.udp/DatagramSendError.SourceAddressUnavailable.reason.<get-reason>|<get-reason>(){}[0]
-        final val requestedHost // com.ditchoom.udp/DatagramSendError.SourceAddressUnavailable.requestedHost|{}requestedHost[0]
-            final fun <get-requestedHost>(): kotlin/String // com.ditchoom.udp/DatagramSendError.SourceAddressUnavailable.requestedHost.<get-requestedHost>|<get-requestedHost>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/DatagramSendError.SourceAddressUnavailable.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/DatagramSendError.SourceAddressUnavailable.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/DatagramSendError.SourceAddressUnavailable.toString|toString(){}[0]
-    }
-
-    final class TooLarge : com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/DatagramSendError.TooLarge|null[0]
-        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.udp/DatagramSendError.TooLarge.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
-
-        final val attempted // com.ditchoom.udp/DatagramSendError.TooLarge.attempted|{}attempted[0]
-            final fun <get-attempted>(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/DatagramSendError.TooLarge.attempted.<get-attempted>|<get-attempted>(){}[0]
-        final val limit // com.ditchoom.udp/DatagramSendError.TooLarge.limit|{}limit[0]
-            final fun <get-limit>(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/DatagramSendError.TooLarge.limit.<get-limit>|<get-limit>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/DatagramSendError.TooLarge.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/DatagramSendError.TooLarge.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/DatagramSendError.TooLarge.toString|toString(){}[0]
-    }
-
-    final class Transport : com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/DatagramSendError.Transport|null[0]
-        constructor <init>(kotlin/Throwable) // com.ditchoom.udp/DatagramSendError.Transport.<init>|<init>(kotlin.Throwable){}[0]
-
-        final val cause // com.ditchoom.udp/DatagramSendError.Transport.cause|{}cause[0]
-            final fun <get-cause>(): kotlin/Throwable // com.ditchoom.udp/DatagramSendError.Transport.cause.<get-cause>|<get-cause>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/DatagramSendError.Transport.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/DatagramSendError.Transport.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/DatagramSendError.Transport.toString|toString(){}[0]
-    }
-
-    final class Unreachable : com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/DatagramSendError.Unreachable|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.udp/DatagramSendError.Unreachable.<init>|<init>(kotlin.Int){}[0]
-
-        final val errno // com.ditchoom.udp/DatagramSendError.Unreachable.errno|{}errno[0]
-            final fun <get-errno>(): kotlin/Int // com.ditchoom.udp/DatagramSendError.Unreachable.errno.<get-errno>|<get-errno>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/DatagramSendError.Unreachable.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/DatagramSendError.Unreachable.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/DatagramSendError.Unreachable.toString|toString(){}[0]
-    }
-
-    final object PortUnreachable : com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/DatagramSendError.PortUnreachable|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/DatagramSendError.PortUnreachable.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/DatagramSendError.PortUnreachable.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/DatagramSendError.PortUnreachable.toString|toString(){}[0]
-    }
-
-    final object WouldBlock : com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/DatagramSendError.WouldBlock|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/DatagramSendError.WouldBlock.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/DatagramSendError.WouldBlock.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/DatagramSendError.WouldBlock.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.udp/Dscp { // com.ditchoom.udp/Dscp|null[0]
     final class Code : com.ditchoom.udp/Dscp { // com.ditchoom.udp/Dscp.Code|null[0]
         final val value // com.ditchoom.udp/Dscp.Code.value|{}value[0]
@@ -982,63 +883,6 @@ sealed interface com.ditchoom.udp/SourceAddress { // com.ditchoom.udp/SourceAddr
     }
 }
 
-sealed interface com.ditchoom.udp/SourceAddressRejection { // com.ditchoom.udp/SourceAddressRejection|null[0]
-    open fun describe(): kotlin/String // com.ditchoom.udp/SourceAddressRejection.describe|describe(){}[0]
-
-    final class NotAssigned : com.ditchoom.udp/SourceAddressRejection { // com.ditchoom.udp/SourceAddressRejection.NotAssigned|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.udp/SourceAddressRejection.NotAssigned.<init>|<init>(kotlin.Int){}[0]
-
-        final val errno // com.ditchoom.udp/SourceAddressRejection.NotAssigned.errno|{}errno[0]
-            final fun <get-errno>(): kotlin/Int // com.ditchoom.udp/SourceAddressRejection.NotAssigned.errno.<get-errno>|<get-errno>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/SourceAddressRejection.NotAssigned.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/SourceAddressRejection.NotAssigned.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/SourceAddressRejection.NotAssigned.toString|toString(){}[0]
-    }
-
-    final class Undetermined : com.ditchoom.udp/SourceAddressRejection { // com.ditchoom.udp/SourceAddressRejection.Undetermined|null[0]
-        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.udp/SourceAddressRejection.Undetermined.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
-
-        final val probeErrno // com.ditchoom.udp/SourceAddressRejection.Undetermined.probeErrno|{}probeErrno[0]
-            final fun <get-probeErrno>(): kotlin/Int // com.ditchoom.udp/SourceAddressRejection.Undetermined.probeErrno.<get-probeErrno>|<get-probeErrno>(){}[0]
-        final val sendErrno // com.ditchoom.udp/SourceAddressRejection.Undetermined.sendErrno|{}sendErrno[0]
-            final fun <get-sendErrno>(): kotlin/Int // com.ditchoom.udp/SourceAddressRejection.Undetermined.sendErrno.<get-sendErrno>|<get-sendErrno>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/SourceAddressRejection.Undetermined.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/SourceAddressRejection.Undetermined.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/SourceAddressRejection.Undetermined.toString|toString(){}[0]
-    }
-
-    final class Unverified : com.ditchoom.udp/SourceAddressRejection { // com.ditchoom.udp/SourceAddressRejection.Unverified|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.udp/SourceAddressRejection.Unverified.<init>|<init>(kotlin.Int){}[0]
-
-        final val probeErrno // com.ditchoom.udp/SourceAddressRejection.Unverified.probeErrno|{}probeErrno[0]
-            final fun <get-probeErrno>(): kotlin/Int // com.ditchoom.udp/SourceAddressRejection.Unverified.probeErrno.<get-probeErrno>|<get-probeErrno>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/SourceAddressRejection.Unverified.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/SourceAddressRejection.Unverified.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/SourceAddressRejection.Unverified.toString|toString(){}[0]
-    }
-
-    final object NotBound : com.ditchoom.udp/SourceAddressRejection { // com.ditchoom.udp/SourceAddressRejection.NotBound|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/SourceAddressRejection.NotBound.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/SourceAddressRejection.NotBound.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/SourceAddressRejection.NotBound.toString|toString(){}[0]
-    }
-
-    final object UnscopedLinkLocal : com.ditchoom.udp/SourceAddressRejection { // com.ditchoom.udp/SourceAddressRejection.UnscopedLinkLocal|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/SourceAddressRejection.UnscopedLinkLocal.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/SourceAddressRejection.UnscopedLinkLocal.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/SourceAddressRejection.UnscopedLinkLocal.toString|toString(){}[0]
-    }
-
-    final object WrongFamily : com.ditchoom.udp/SourceAddressRejection { // com.ditchoom.udp/SourceAddressRejection.WrongFamily|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/SourceAddressRejection.WrongFamily.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/SourceAddressRejection.WrongFamily.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/SourceAddressRejection.WrongFamily.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.udp/UdpBindError { // com.ditchoom.udp/UdpBindError|null[0]
     open fun describe(): kotlin/String // com.ditchoom.udp/UdpBindError.describe|describe(){}[0]
 
@@ -1305,13 +1149,6 @@ final class com.ditchoom.udp/DatagramCapabilities { // com.ditchoom.udp/Datagram
 
         final fun invoke(kotlin/Function1<com.ditchoom.udp/DatagramCapabilities.Builder, kotlin/Unit>): com.ditchoom.udp/DatagramCapabilities // com.ditchoom.udp/DatagramCapabilities.Companion.invoke|invoke(kotlin.Function1<com.ditchoom.udp.DatagramCapabilities.Builder,kotlin.Unit>){}[0]
     }
-}
-
-final class com.ditchoom.udp/DatagramSendException : kotlin/RuntimeException { // com.ditchoom.udp/DatagramSendException|null[0]
-    constructor <init>(com.ditchoom.udp/DatagramSendError) // com.ditchoom.udp/DatagramSendException.<init>|<init>(com.ditchoom.udp.DatagramSendError){}[0]
-
-    final val error // com.ditchoom.udp/DatagramSendException.error|{}error[0]
-        final fun <get-error>(): com.ditchoom.udp/DatagramSendError // com.ditchoom.udp/DatagramSendException.error.<get-error>|<get-error>(){}[0]
 }
 
 final class com.ditchoom.udp/DatagramSendOptions { // com.ditchoom.udp/DatagramSendOptions|null[0]
@@ -1779,9 +1616,6 @@ final object com.ditchoom.udp/UdpSocket { // com.ditchoom.udp/UdpSocket|null[0]
     final suspend fun connect(com.ditchoom.address/Dial.HostPort, com.ditchoom.address/BindTo = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.transport/NetworkBinding = ...): com.ditchoom.udp/OnePeerDatagramChannel // com.ditchoom.udp/UdpSocket.connect|connect(com.ditchoom.address.Dial.HostPort;com.ditchoom.address.BindTo;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory;com.ditchoom.transport.NetworkBinding){}[0]
     final suspend fun resolve(com.ditchoom.address/Host, com.ditchoom.address/Port): com.ditchoom.outcome/Outcome<com.ditchoom.address/SocketAddress> // com.ditchoom.udp/UdpSocket.resolve|resolve(com.ditchoom.address.Host;com.ditchoom.address.Port){}[0]
 }
-
-final const val com.ditchoom.udp/ERRNO_NOT_SURFACED // com.ditchoom.udp/ERRNO_NOT_SURFACED|{}ERRNO_NOT_SURFACED[0]
-    final fun <get-ERRNO_NOT_SURFACED>(): kotlin/Int // com.ditchoom.udp/ERRNO_NOT_SURFACED.<get-ERRNO_NOT_SURFACED>|<get-ERRNO_NOT_SURFACED>(){}[0]
 
 final val com.ditchoom.udp/MAX_UDP_DATAGRAM_SIZE // com.ditchoom.udp/MAX_UDP_DATAGRAM_SIZE|{}MAX_UDP_DATAGRAM_SIZE[0]
     final fun <get-MAX_UDP_DATAGRAM_SIZE>(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/MAX_UDP_DATAGRAM_SIZE.<get-MAX_UDP_DATAGRAM_SIZE>|<get-MAX_UDP_DATAGRAM_SIZE>(){}[0]

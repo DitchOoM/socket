@@ -118,7 +118,7 @@ class PromotionFactTests {
         val f = PromotionFixture()
         val ticket = f.migrate()
         f.work(moveWantedWork(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED)))
-        f.work(moveWantedWork(MoveWanted(THIRD, RttPrior.CONFIGURED, need = Need.Optional)))
+        f.work(moveWantedWork(MoveWanted(THIRD, RttPrior.CONFIGURED, need = Need.Prompt)))
         f.work(promotedWork(ticket))
         val opened = f.asks.filterIsInstance<SocketAsk.OpenBeside>().map { it.wanted.bind }
         assertEquals(listOf(OTHER, ELSEWHERE), opened, "an optional want while landing displaced the required one held behind it")

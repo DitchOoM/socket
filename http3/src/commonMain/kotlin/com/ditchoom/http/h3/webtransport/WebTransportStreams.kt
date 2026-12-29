@@ -248,7 +248,7 @@ internal class SessionSendStream(
         return when (written) {
             Gone.Finished -> over(End.WeFinished)
             is Gone.PeerStopped -> over(End.PeerReset(WebTransportWire.decodeStreamCode(written.code.value).end))
-            is Gone.ConnectionEnded -> over(written.end.underSession())
+            is Gone.ConnectionEnded -> over(live.session.awaitEnd())
             is Gone.DeadlinePassed -> DeadlinePassed(written.bytesTaken)
             NotNow.SenderBusy -> Busy(BusyKind.Sender)
             is NeverThis.TooLarge -> TooLarge(written.neededBytes.inWholeBytes, written.maxBytes.inWholeBytes)
@@ -360,7 +360,11 @@ internal class SessionReceiveStream(
             } finally {
                 live.readEnded()
             }
-        return if (got is ScopedRead.End.PeerReset && got.code.value == WebTransportWire.WT_SESSION_GONE) sessionEndOr(got, until) else got
+        return when (got) {
+            is ScopedRead.End.PeerReset -> if (got.code.value == WebTransportWire.WT_SESSION_GONE) sessionEndOr(got, until) else got
+            is ScopedRead.End.ConnectionEnded -> live.session.ended.await()
+            else -> got
+        }
     }
 
     /** The peer reset the stream with its session: the session's end, once it is here, or the reset itself when it is not in time. */

@@ -53,6 +53,7 @@ internal fun DatagramRefusal.onARead(): ReadSays =
         DatagramRefusal.LinkRefusal.Broken.OutOfMemory -> ReadSays.NotNow(DatagramRefusal.NotNow.NoBuffers)
         DatagramRefusal.LinkRefusal.Closed,
         is DatagramRefusal.LinkRefusal.Layer,
+        is DatagramRefusal.LinkRefusal.NotWatched,
         is DatagramRefusal.LinkRefusal.Broken.Taken,
         DatagramRefusal.LinkRefusal.Broken.Unsupported,
         -> ReadSays.Ends(this as DatagramRefusal.LinkRefusal)
@@ -67,6 +68,7 @@ internal fun ReadSays.Ends.end(code: PlatformCode): End =
     when (val refusal = refusal) {
         is DatagramRefusal.LinkRefusal.Broken.Taken -> LinkFailures.takenByOs
         is DatagramRefusal.LinkRefusal.Layer -> End.Lost(LossKind.Other, LossCause.Failed(refusal.why))
+        is DatagramRefusal.LinkRefusal.NotWatched -> End.Lost(LossKind.Other, LossCause.Failed(refusal.why))
         DatagramRefusal.LinkRefusal.NetworkGone -> LinkFailures.networkGone
         // The descriptor was no socket of ours, or the platform has no such call: neither is the network's doing.
         DatagramRefusal.LinkRefusal.Closed, is DatagramRefusal.LinkRefusal.Broken ->
@@ -96,6 +98,7 @@ internal fun DatagramRefusal.forRecordOfOnePeer(): DatagramRefusal =
         DatagramRefusal.LinkRefusal.Broken.OutOfMemory -> DatagramRefusal.NotNow.NoBuffers
         DatagramRefusal.LinkRefusal.Closed,
         is DatagramRefusal.LinkRefusal.Layer,
+        is DatagramRefusal.LinkRefusal.NotWatched,
         is DatagramRefusal.LinkRefusal.Broken.Taken,
         DatagramRefusal.LinkRefusal.Broken.Unsupported,
         -> this
@@ -126,6 +129,7 @@ internal fun DatagramRefusal.forRecordOfAnyPeer(): DatagramRefusal =
         is DatagramRefusal.PeerRefusal, is DatagramRefusal.NotNow -> this
         DatagramRefusal.LinkRefusal.Closed,
         is DatagramRefusal.LinkRefusal.Layer,
+        is DatagramRefusal.LinkRefusal.NotWatched,
         is DatagramRefusal.LinkRefusal.Broken.Taken,
         DatagramRefusal.LinkRefusal.Broken.Unsupported,
         -> this
@@ -162,6 +166,7 @@ internal fun DatagramRefusal.forOpen(): DatagramRefusal.OpenRefusal =
         is DatagramRefusal.PeerRefusal.SendFailed -> why
         DatagramRefusal.LinkRefusal.Closed,
         is DatagramRefusal.LinkRefusal.Layer,
+        is DatagramRefusal.LinkRefusal.NotWatched,
         is DatagramRefusal.PeerRefusal.Unreachable.NobodyListens,
         is DatagramRefusal.PeerRefusal.Unreachable.Rejected,
         is DatagramRefusal.PeerRefusal.TooLarge,

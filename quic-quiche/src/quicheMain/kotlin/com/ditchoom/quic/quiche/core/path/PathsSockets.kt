@@ -282,7 +282,7 @@ internal class SocketAnswers(
                     when (open.toward.need) {
                         Need.Required, Need.Optional, Need.Ahead -> open
                         // Its cadence ends when an answer would be late, which no longer matters.
-                        Need.Prompt -> {
+                        Need.Prompt, Need.Better -> {
                             val cadence = validation.cadenceToward(now, open.toward, open.cadence.pace)
                             Move.Probing(open.from, open.to, open.failed, cadence, open.toward)
                         }

@@ -97,8 +97,8 @@ private class NetworkHints(
  * - **Who can choose:** TCP, UDP, QUIC and all that runs over them: on Android and Apple by kind (Wi-Fi, mobile) or address; on Linux and on a JVM on Linux or
  *   macOS by the interface's name or address too. Windows, Node and browsers cannot: a dial answers [NetworkRefusal.CannotChoose] and sends nothing. This host itself
  *   (loopback) is always reached.
- * - **A TCP connection cannot move.** When its network goes, or a VPN comes up that it may not go around, it ends with
- *   [TransportFailure.Closed.NetworkLost], which names the network. QUIC moves where it may, else waits.
+ * - **A TCP connection cannot move.** When its network goes, it ends with [TransportFailure.Closed.NetworkLost], which names the network. QUIC moves where it
+ *   may, else waits. A VPN that comes up ends neither: a new dial goes into it, and what runs finishes or, for QUIC, moves there ([withIntoVpn]).
  * - **A name is looked up on the network itself** for TCP and UDP on Android. Elsewhere the system looks it up, maybe over another network; an observer is told
  *   ([LookedUpOffChoice]).
  * - **A listener** is reached where it is bound: its bind address chooses, and it refuses a config with a choice

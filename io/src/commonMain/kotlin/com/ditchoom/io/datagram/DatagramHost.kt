@@ -240,6 +240,18 @@ class DatagramHost private constructor(
         }
     }
 
+    /** Whoever drives the host cannot serve [link] any more, for [why]: it is closed, and the machine is told. Nothing when it is not hosted here. */
+    fun lost(
+        link: DatagramLink,
+        why: DatagramRefusal.LinkRefusal,
+        now: Nanos,
+    ) {
+        for (i in hosted.indices) {
+            val entry = hosted[i]
+            if (entry.link === link) return inside { lose(entry, why, Closing.Refused(why), now) }
+        }
+    }
+
     /** Runs [call], and gives back what links that were lost in it held, once no call of the host's is on the stack. */
     private inline fun <T> inside(call: () -> T): T {
         callsInside++

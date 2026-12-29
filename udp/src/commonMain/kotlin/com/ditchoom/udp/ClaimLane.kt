@@ -330,9 +330,8 @@ internal class Outbox(
             if (h == tail.load()) return
             val index = (h % slotCount).toInt()
             try {
+                // It was answered Sent when it was queued: a refusal is now the same as the network losing it.
                 val _ = channel.send(targets[index], slots[index], optionsOf[index])
-            } catch (_: DatagramSendException) {
-                // It was answered Sent when it was queued; a refusal that is not a drop is the same as the network losing it.
             } finally {
                 head.store(h + 1)
             }

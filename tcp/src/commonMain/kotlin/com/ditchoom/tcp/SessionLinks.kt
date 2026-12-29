@@ -17,15 +17,18 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.tell
+import com.ditchoom.transport.BesideVpn
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.Buffers
 import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.ConnectTiming
 import com.ditchoom.transport.Connected
+import com.ditchoom.transport.ConnectionNetwork
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.LinkTotals
+import com.ditchoom.transport.VpnSeen
 import com.ditchoom.transport.tls.Tls
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -118,6 +121,12 @@ class SocketLinkTurn private constructor(
         bytesOut.addAndFetch(bytes).let { }
         watch.tell(Tcp, Level.Debug) { Sent(at, bytes.bytes) }
     }
+
+    /** A VPN, or what may be one, came up beside [network], which this dial's link is on. */
+    fun besideVpn(
+        network: ConnectionNetwork,
+        vpn: VpnSeen,
+    ) = watch.tell(Tcp, Level.Warning) { BesideVpn(network, vpn, at) }
 
     override fun halfClosed() {
         watch.tell(Tcp, Level.Debug) { HalfClosed(at) }

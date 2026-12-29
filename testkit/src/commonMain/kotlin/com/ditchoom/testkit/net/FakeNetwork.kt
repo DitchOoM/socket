@@ -60,6 +60,7 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
+import com.ditchoom.transport.standsBeside
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -383,10 +384,11 @@ class FakeNetwork private constructor(
                 around: AroundVpn,
             ) = this@FakeNetwork.stands(route, around)
 
-            override suspend fun ended(
+            override suspend fun changed(
                 route: DialRoute.Over,
                 around: AroundVpn,
-            ) = this@FakeNetwork.ended(route, around)
+                than: NetworkStands,
+            ) = this@FakeNetwork.changed(route, around, than)
 
             override fun allocateServer(config: TcpConfig): PlatformTcpListener = NetServer(config.transport, this@FakeNetwork)
 
@@ -411,21 +413,20 @@ class FakeNetwork private constructor(
         around: AroundVpn,
     ): NetworkStands = standing(attached.value, route, around)
 
-    override suspend fun ended(
+    override suspend fun changed(
         route: DialRoute.Over,
         around: AroundVpn,
-    ): NetworkEnd = (attached.map { standing(it, route, around) }.first { it is NetworkStands.Ended } as NetworkStands.Ended).why
+        than: NetworkStands,
+    ): NetworkStands = attached.map { standing(it, route, around) }.first { it != than }
 
     private fun standing(
         networks: List<NetworkHere>,
         route: DialRoute.Over,
         around: AroundVpn,
     ): NetworkStands {
-        val default = networks.firstOrNull()
-        return when {
-            route.network !in networks -> NetworkStands.Ended(NetworkEnd.Gone)
-            else -> NetworkStands.Yet
-        }
+        if (route.network !in networks) return NetworkStands.Ended(NetworkEnd.Gone)
+        val default = networks.first()
+        return if (default == route.network) NetworkStands.Yet else around.standsBeside(default.asDefault, default.pin.hashCode().toLong())
     }
 
     override fun networksHere(): NetworksHere =

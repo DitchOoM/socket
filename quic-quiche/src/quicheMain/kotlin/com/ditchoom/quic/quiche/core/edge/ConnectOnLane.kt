@@ -60,6 +60,7 @@ import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.network.AllowedRoutes
+import com.ditchoom.transport.network.IntoVpn
 import com.ditchoom.transport.network.standbySourceOfThisDevice
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
@@ -84,6 +85,8 @@ internal suspend fun OnSetupLane.connectOnLane(
     networks: AllowedNetworks,
     /** Whether it may go around a VPN. */
     around: AroundVpn,
+    /** When it moves into a VPN that came up beside it. */
+    into: IntoVpn,
     datagramSize: DatagramSize,
     factory: BufferFactory,
     api: QuicheApi,
@@ -233,6 +236,8 @@ internal suspend fun OnSetupLane.connectOnLane(
                         standby = allowed.standby(standbySourceOfThisDevice),
                         pin = pin.socketPin(),
                         around = around,
+                        into = into,
+                        routes = SocketRoutes.Of(allowed),
                         sight = sight,
                         handlers = handlers,
                         maxFrameBytes = maxFrameBytes,
@@ -279,7 +284,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         )
                     }
                 }
-                is FirstPin.Radio -> scope.watchRadio(pin, allowed, sight, tell = connection::network)
+                is FirstPin.Radio -> scope.watchRadio(pin, allowed, sight, stands = built::stands, tell = connection::network)
             }
         }
     } finally {

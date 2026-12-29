@@ -40,15 +40,13 @@ internal class IoUringUdpChannel(
         buffer: PlatformBuffer,
         len: Int,
         target: SendTarget,
-    ): SendOutcome {
+    ): Int {
         // Connected socket — always sends to the connected peer, so a [SendTarget.ServerReply] does not apply.
         val ptr = buffer.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
-        return sendOutcomeOf {
-            IoUringManager
-                .submitAndWait(expiryAfter(1.seconds, TimeSource.Monotonic)) { sqe, _ ->
-                    io_uring_prep_send(sqe, fd, ptr, len.convert(), 0)
-                }.sliceResult()
-        }
+        return IoUringManager
+            .submitAndWait(expiryAfter(1.seconds, TimeSource.Monotonic)) { sqe, _ ->
+                io_uring_prep_send(sqe, fd, ptr, len.convert(), 0)
+            }.sliceResult()
     }
 
     fun close() {

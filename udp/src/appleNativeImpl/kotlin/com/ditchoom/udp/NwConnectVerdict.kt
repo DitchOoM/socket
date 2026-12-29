@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import kotlinx.coroutines.CancellableContinuation
 import platform.posix.EMFILE
 import platform.posix.ENFILE

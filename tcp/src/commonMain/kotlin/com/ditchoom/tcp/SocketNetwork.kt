@@ -8,7 +8,6 @@ import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.NetworkEnd
 import com.ditchoom.transport.NetworkHold
 import com.ditchoom.transport.NetworkLookup
 import com.ditchoom.transport.NetworkStands
@@ -43,11 +42,12 @@ interface SocketNetwork {
         around: AroundVpn,
     ): NetworkStands = NetworkStands.Yet
 
-    /** Waits until [stands] says that the network of [route] is over for its connection. */
-    suspend fun ended(
+    /** Waits until [stands] says otherwise than [than], and answers that. */
+    suspend fun changed(
         route: DialRoute.Over,
         around: AroundVpn,
-    ): NetworkEnd = awaitCancellation()
+        than: NetworkStands,
+    ): NetworkStands = awaitCancellation()
 
     /** The network a dial to [dialed] takes among [networksHere], by the choice of [config]. */
     suspend fun take(
@@ -85,7 +85,7 @@ private class HeldHere(
 
     override fun now(): NetworkStands = network.stands(route, around)
 
-    override suspend fun ended(): NetworkEnd = network.ended(route, around)
+    override suspend fun changed(than: NetworkStands): NetworkStands = network.changed(route, around, than)
 
     override fun release() = Unit
 }

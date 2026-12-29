@@ -1237,6 +1237,17 @@ sealed interface com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.d
             final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.Layer.toString|toString(){}[0]
         }
 
+        final class NotWatched : com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal { // com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.NotWatched|null[0]
+            constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.NotWatched.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+            final val why // com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.NotWatched.why|{}why[0]
+                final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.NotWatched.why.<get-why>|<get-why>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.NotWatched.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.NotWatched.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.NotWatched.toString|toString(){}[0]
+        }
+
         final object Closed : com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal { // com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.Closed|null[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.Closed.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal.Closed.hashCode|hashCode(){}[0]
@@ -1443,10 +1454,122 @@ sealed interface com.ditchoom.io.datagram/DatagramSend { // com.ditchoom.io.data
         }
     }
 
+    final class Failed : com.ditchoom.io.datagram/DatagramSend { // com.ditchoom.io.datagram/DatagramSend.Failed|null[0]
+        constructor <init>(com.ditchoom.io.datagram/DatagramSendError.Fault) // com.ditchoom.io.datagram/DatagramSend.Failed.<init>|<init>(com.ditchoom.io.datagram.DatagramSendError.Fault){}[0]
+
+        final val error // com.ditchoom.io.datagram/DatagramSend.Failed.error|{}error[0]
+            final fun <get-error>(): com.ditchoom.io.datagram/DatagramSendError.Fault // com.ditchoom.io.datagram/DatagramSend.Failed.error.<get-error>|<get-error>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSend.Failed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSend.Failed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSend.Failed.toString|toString(){}[0]
+    }
+
     final object Sent : com.ditchoom.io.datagram/DatagramSend { // com.ditchoom.io.datagram/DatagramSend.Sent|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSend.Sent.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSend.Sent.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSend.Sent.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.datagram/DatagramSendError { // com.ditchoom.io.datagram/DatagramSendError|null[0]
+    open fun describe(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.describe|describe(){}[0]
+
+    sealed interface Fault : com.ditchoom.io.datagram/DatagramSendError // com.ditchoom.io.datagram/DatagramSendError.Fault|null[0]
+
+    final class NotPermitted : com.ditchoom.io.datagram/DatagramSendError.Fault { // com.ditchoom.io.datagram/DatagramSendError.NotPermitted|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.io.datagram/DatagramSendError.NotPermitted.<init>|<init>(kotlin.Int){}[0]
+
+        final val errno // com.ditchoom.io.datagram/DatagramSendError.NotPermitted.errno|{}errno[0]
+            final fun <get-errno>(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.NotPermitted.errno.<get-errno>|<get-errno>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSendError.NotPermitted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.NotPermitted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.NotPermitted.toString|toString(){}[0]
+    }
+
+    final class OsError : com.ditchoom.io.datagram/DatagramSendError.Fault { // com.ditchoom.io.datagram/DatagramSendError.OsError|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.io.datagram/DatagramSendError.OsError.<init>|<init>(kotlin.Int){}[0]
+
+        final val errno // com.ditchoom.io.datagram/DatagramSendError.OsError.errno|{}errno[0]
+            final fun <get-errno>(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.OsError.errno.<get-errno>|<get-errno>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSendError.OsError.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.OsError.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.OsError.toString|toString(){}[0]
+    }
+
+    final class PlatformError : com.ditchoom.io.datagram/DatagramSendError.Fault { // com.ditchoom.io.datagram/DatagramSendError.PlatformError|null[0]
+        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.io.datagram/DatagramSendError.PlatformError.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+        final val code // com.ditchoom.io.datagram/DatagramSendError.PlatformError.code|{}code[0]
+            final fun <get-code>(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.PlatformError.code.<get-code>|<get-code>(){}[0]
+        final val domain // com.ditchoom.io.datagram/DatagramSendError.PlatformError.domain|{}domain[0]
+            final fun <get-domain>(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.PlatformError.domain.<get-domain>|<get-domain>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSendError.PlatformError.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.PlatformError.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.PlatformError.toString|toString(){}[0]
+    }
+
+    final class SourceAddressUnavailable : com.ditchoom.io.datagram/DatagramSendError.Fault { // com.ditchoom.io.datagram/DatagramSendError.SourceAddressUnavailable|null[0]
+        constructor <init>(kotlin/String, com.ditchoom.io.datagram/SourceAddressRejection) // com.ditchoom.io.datagram/DatagramSendError.SourceAddressUnavailable.<init>|<init>(kotlin.String;com.ditchoom.io.datagram.SourceAddressRejection){}[0]
+
+        final val reason // com.ditchoom.io.datagram/DatagramSendError.SourceAddressUnavailable.reason|{}reason[0]
+            final fun <get-reason>(): com.ditchoom.io.datagram/SourceAddressRejection // com.ditchoom.io.datagram/DatagramSendError.SourceAddressUnavailable.reason.<get-reason>|<get-reason>(){}[0]
+        final val requestedHost // com.ditchoom.io.datagram/DatagramSendError.SourceAddressUnavailable.requestedHost|{}requestedHost[0]
+            final fun <get-requestedHost>(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.SourceAddressUnavailable.requestedHost.<get-requestedHost>|<get-requestedHost>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSendError.SourceAddressUnavailable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.SourceAddressUnavailable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.SourceAddressUnavailable.toString|toString(){}[0]
+    }
+
+    final class TooLarge : com.ditchoom.io.datagram/DatagramSendError { // com.ditchoom.io.datagram/DatagramSendError.TooLarge|null[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.io.datagram/DatagramSendError.TooLarge.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
+
+        final val attempted // com.ditchoom.io.datagram/DatagramSendError.TooLarge.attempted|{}attempted[0]
+            final fun <get-attempted>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.datagram/DatagramSendError.TooLarge.attempted.<get-attempted>|<get-attempted>(){}[0]
+        final val limit // com.ditchoom.io.datagram/DatagramSendError.TooLarge.limit|{}limit[0]
+            final fun <get-limit>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.datagram/DatagramSendError.TooLarge.limit.<get-limit>|<get-limit>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSendError.TooLarge.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.TooLarge.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.TooLarge.toString|toString(){}[0]
+    }
+
+    final class Transport : com.ditchoom.io.datagram/DatagramSendError.Fault { // com.ditchoom.io.datagram/DatagramSendError.Transport|null[0]
+        constructor <init>(kotlin/Throwable) // com.ditchoom.io.datagram/DatagramSendError.Transport.<init>|<init>(kotlin.Throwable){}[0]
+
+        final val cause // com.ditchoom.io.datagram/DatagramSendError.Transport.cause|{}cause[0]
+            final fun <get-cause>(): kotlin/Throwable // com.ditchoom.io.datagram/DatagramSendError.Transport.cause.<get-cause>|<get-cause>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSendError.Transport.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.Transport.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.Transport.toString|toString(){}[0]
+    }
+
+    final class Unreachable : com.ditchoom.io.datagram/DatagramSendError { // com.ditchoom.io.datagram/DatagramSendError.Unreachable|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.io.datagram/DatagramSendError.Unreachable.<init>|<init>(kotlin.Int){}[0]
+
+        final val errno // com.ditchoom.io.datagram/DatagramSendError.Unreachable.errno|{}errno[0]
+            final fun <get-errno>(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.Unreachable.errno.<get-errno>|<get-errno>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSendError.Unreachable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.Unreachable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.Unreachable.toString|toString(){}[0]
+    }
+
+    final object PortUnreachable : com.ditchoom.io.datagram/DatagramSendError { // com.ditchoom.io.datagram/DatagramSendError.PortUnreachable|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSendError.PortUnreachable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.PortUnreachable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.PortUnreachable.toString|toString(){}[0]
+    }
+
+    final object WouldBlock : com.ditchoom.io.datagram/DatagramSendError { // com.ditchoom.io.datagram/DatagramSendError.WouldBlock|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSendError.WouldBlock.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.WouldBlock.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.WouldBlock.toString|toString(){}[0]
     }
 }
 
@@ -1798,6 +1921,63 @@ sealed interface com.ditchoom.io.datagram/SendResult { // com.ditchoom.io.datagr
 
         final val count // com.ditchoom.io.datagram/SendResult.Took.count|{}count[0]
             final fun <get-count>(): kotlin/Int // com.ditchoom.io.datagram/SendResult.Took.count.<get-count>|<get-count>(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.datagram/SourceAddressRejection { // com.ditchoom.io.datagram/SourceAddressRejection|null[0]
+    open fun describe(): kotlin/String // com.ditchoom.io.datagram/SourceAddressRejection.describe|describe(){}[0]
+
+    final class NotAssigned : com.ditchoom.io.datagram/SourceAddressRejection { // com.ditchoom.io.datagram/SourceAddressRejection.NotAssigned|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.io.datagram/SourceAddressRejection.NotAssigned.<init>|<init>(kotlin.Int){}[0]
+
+        final val errno // com.ditchoom.io.datagram/SourceAddressRejection.NotAssigned.errno|{}errno[0]
+            final fun <get-errno>(): kotlin/Int // com.ditchoom.io.datagram/SourceAddressRejection.NotAssigned.errno.<get-errno>|<get-errno>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/SourceAddressRejection.NotAssigned.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/SourceAddressRejection.NotAssigned.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/SourceAddressRejection.NotAssigned.toString|toString(){}[0]
+    }
+
+    final class Undetermined : com.ditchoom.io.datagram/SourceAddressRejection { // com.ditchoom.io.datagram/SourceAddressRejection.Undetermined|null[0]
+        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.io.datagram/SourceAddressRejection.Undetermined.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+        final val probeErrno // com.ditchoom.io.datagram/SourceAddressRejection.Undetermined.probeErrno|{}probeErrno[0]
+            final fun <get-probeErrno>(): kotlin/Int // com.ditchoom.io.datagram/SourceAddressRejection.Undetermined.probeErrno.<get-probeErrno>|<get-probeErrno>(){}[0]
+        final val sendErrno // com.ditchoom.io.datagram/SourceAddressRejection.Undetermined.sendErrno|{}sendErrno[0]
+            final fun <get-sendErrno>(): kotlin/Int // com.ditchoom.io.datagram/SourceAddressRejection.Undetermined.sendErrno.<get-sendErrno>|<get-sendErrno>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/SourceAddressRejection.Undetermined.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/SourceAddressRejection.Undetermined.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/SourceAddressRejection.Undetermined.toString|toString(){}[0]
+    }
+
+    final class Unverified : com.ditchoom.io.datagram/SourceAddressRejection { // com.ditchoom.io.datagram/SourceAddressRejection.Unverified|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.io.datagram/SourceAddressRejection.Unverified.<init>|<init>(kotlin.Int){}[0]
+
+        final val probeErrno // com.ditchoom.io.datagram/SourceAddressRejection.Unverified.probeErrno|{}probeErrno[0]
+            final fun <get-probeErrno>(): kotlin/Int // com.ditchoom.io.datagram/SourceAddressRejection.Unverified.probeErrno.<get-probeErrno>|<get-probeErrno>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/SourceAddressRejection.Unverified.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/SourceAddressRejection.Unverified.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/SourceAddressRejection.Unverified.toString|toString(){}[0]
+    }
+
+    final object NotBound : com.ditchoom.io.datagram/SourceAddressRejection { // com.ditchoom.io.datagram/SourceAddressRejection.NotBound|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/SourceAddressRejection.NotBound.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/SourceAddressRejection.NotBound.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/SourceAddressRejection.NotBound.toString|toString(){}[0]
+    }
+
+    final object UnscopedLinkLocal : com.ditchoom.io.datagram/SourceAddressRejection { // com.ditchoom.io.datagram/SourceAddressRejection.UnscopedLinkLocal|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/SourceAddressRejection.UnscopedLinkLocal.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/SourceAddressRejection.UnscopedLinkLocal.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/SourceAddressRejection.UnscopedLinkLocal.toString|toString(){}[0]
+    }
+
+    final object WrongFamily : com.ditchoom.io.datagram/SourceAddressRejection { // com.ditchoom.io.datagram/SourceAddressRejection.WrongFamily|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/SourceAddressRejection.WrongFamily.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/SourceAddressRejection.WrongFamily.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/SourceAddressRejection.WrongFamily.toString|toString(){}[0]
     }
 }
 
@@ -2556,6 +2736,7 @@ final class com.ditchoom.io.datagram/DatagramHost { // com.ditchoom.io.datagram/
     final fun add(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramLink, com.ditchoom.sansio/Where.Link = ...): com.ditchoom.io.datagram/LinkAdded // com.ditchoom.io.datagram/DatagramHost.add|add(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramLink;com.ditchoom.sansio.Where.Link){}[0]
     final fun close(com.ditchoom.sansio/Nanos) // com.ditchoom.io.datagram/DatagramHost.close|close(com.ditchoom.sansio.Nanos){}[0]
     final fun forget(com.ditchoom.io.datagram/PeerKey) // com.ditchoom.io.datagram/DatagramHost.forget|forget(com.ditchoom.io.datagram.PeerKey){}[0]
+    final fun lost(com.ditchoom.io.datagram/DatagramLink, com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal, com.ditchoom.sansio/Nanos) // com.ditchoom.io.datagram/DatagramHost.lost|lost(com.ditchoom.io.datagram.DatagramLink;com.ditchoom.io.datagram.DatagramRefusal.LinkRefusal;com.ditchoom.sansio.Nanos){}[0]
     final fun remove(com.ditchoom.io.datagram/PeerKey, com.ditchoom.sansio/Nanos) // com.ditchoom.io.datagram/DatagramHost.remove|remove(com.ditchoom.io.datagram.PeerKey;com.ditchoom.sansio.Nanos){}[0]
     final fun turn(com.ditchoom.sansio/Nanos): com.ditchoom.io.datagram/DatagramWake // com.ditchoom.io.datagram/DatagramHost.turn|turn(com.ditchoom.sansio.Nanos){}[0]
 
@@ -2796,6 +2977,19 @@ final class com.ditchoom.io.datagram/HostTurned : com.ditchoom.io.datagram/Datag
         final fun <get-turn>(): kotlin/Long // com.ditchoom.io.datagram/HostTurned.turn.<get-turn>|<get-turn>(){}[0]
 
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/HostTurned.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.io.datagram/LinkBesideVpn : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkBesideVpn|null[0]
+    constructor <init>(com.ditchoom.sansio/Described, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/LinkBesideVpn.<init>|<init>(com.ditchoom.sansio.Described;com.ditchoom.sansio.Where.Link){}[0]
+
+    final val at // com.ditchoom.io.datagram/LinkBesideVpn.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.io.datagram/LinkBesideVpn.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.io.datagram/LinkBesideVpn.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.io.datagram/LinkBesideVpn.level.<get-level>|<get-level>(){}[0]
+    final val which // com.ditchoom.io.datagram/LinkBesideVpn.which|{}which[0]
+        final fun <get-which>(): com.ditchoom.sansio/Described // com.ditchoom.io.datagram/LinkBesideVpn.which.<get-which>|<get-which>(){}[0]
+
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/LinkBesideVpn.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.io.datagram/LinkBindRefused : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkBindRefused|null[0]
@@ -3912,6 +4106,8 @@ final object com.ditchoom.io/PartAlreadyRead : com.ditchoom.outcome/Failure { //
     final fun toString(): kotlin/String // com.ditchoom.io/PartAlreadyRead.toString|toString(){}[0]
 }
 
+final const val com.ditchoom.io.datagram/ERRNO_NOT_SURFACED // com.ditchoom.io.datagram/ERRNO_NOT_SURFACED|{}ERRNO_NOT_SURFACED[0]
+    final fun <get-ERRNO_NOT_SURFACED>(): kotlin/Int // com.ditchoom.io.datagram/ERRNO_NOT_SURFACED.<get-ERRNO_NOT_SURFACED>|<get-ERRNO_NOT_SURFACED>(){}[0]
 final const val com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW // com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW|{}HOP_LIMIT_UNKNOWN_RAW[0]
     final fun <get-HOP_LIMIT_UNKNOWN_RAW>(): kotlin/Int // com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW.<get-HOP_LIMIT_UNKNOWN_RAW>|<get-HOP_LIMIT_UNKNOWN_RAW>(){}[0]
 

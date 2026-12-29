@@ -39,6 +39,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.AttemptHint
 import com.ditchoom.transport.ConnectRecorder
+import com.ditchoom.transport.network.IntoVpn
 import kotlinx.coroutines.currentCoroutineContext
 
 /**
@@ -81,6 +82,7 @@ internal suspend fun coreConnect(
     radios: RadioSource = radioSourceOfThisRuntime,
     networks: AllowedNetworks = AllowedNetworks.All,
     around: AroundVpn = QUIC_AROUND_VPN,
+    into: IntoVpn = IntoVpn.WhenBetter,
     handlers: HandlerChoice = HandlerChoice.Auto,
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     reach: (PeerKey) -> PeerReach = ::reachOf,
@@ -129,6 +131,7 @@ internal suspend fun coreConnect(
                             sized,
                             networks,
                             around,
+                            into,
                             datagramSize,
                             factory,
                             api,

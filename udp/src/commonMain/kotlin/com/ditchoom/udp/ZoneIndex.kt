@@ -5,6 +5,7 @@ import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.InterfaceName
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Zone
+import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 
 /** What the system answers for an interface's name. */
 internal sealed interface InterfaceFound {

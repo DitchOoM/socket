@@ -76,7 +76,9 @@ internal class QuicheFacts(
     private val q: QuicheConnRef,
     private val events: PathEvents,
 ) : PathFacts {
-    private var held: PathsHeld = PathsHeld.One
+    /** Whether the connection holds several paths, held here for its [ClientPaths] too. */
+    var held: PathsHeld = PathsHeld.One
+        private set
 
     fun holds(several: PathsHeld.Several) {
         held = several
@@ -161,7 +163,7 @@ private fun QuicheConnRef.cadenceFrom(
     }
     val newPto = if (sampledPto > 0L) sampledPto else NEW_PATH_PTO_NANOS
     val newRtt = if (sampledRtt > 0L) sampledRtt else K_INITIAL_RTT_NANOS
-    return Cadence(pace.asked(now, questions().withOneMore()), now + ABANDON_PTOS * maxOf(activePto, newPto), newRtt)
+    return Cadence(pace.asked(now, questions().withOneMore()), now + ABANDON_PTOS * maxOf(activePto, newPto), newRtt, now)
 }
 
 /** The base PTO of the path the connection is active on, or kInitialRtt's when quiche reports none. */

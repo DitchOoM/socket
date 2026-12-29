@@ -230,105 +230,6 @@ public final class com/ditchoom/udp/DatagramLoops$DefaultImpls {
 	public static synthetic fun host$default (Lcom/ditchoom/udp/DatagramLoops;Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/io/datagram/HostOptions;Lcom/ditchoom/udp/LoopEnded;ILjava/lang/Object;)Lcom/ditchoom/udp/DatagramLoop;
 }
 
-public abstract interface class com/ditchoom/udp/DatagramSendError {
-	public fun describe ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/DatagramSendError$DefaultImpls {
-	public static fun describe (Lcom/ditchoom/udp/DatagramSendError;)Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/DatagramSendError$NotPermitted : com/ditchoom/udp/DatagramSendError {
-	public fun <init> (I)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getErrno ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/DatagramSendError$OsError : com/ditchoom/udp/DatagramSendError {
-	public fun <init> (I)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getErrno ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/DatagramSendError$PlatformError : com/ditchoom/udp/DatagramSendError {
-	public fun <init> (II)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCode ()I
-	public final fun getDomain ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/DatagramSendError$PortUnreachable : com/ditchoom/udp/DatagramSendError {
-	public static final field INSTANCE Lcom/ditchoom/udp/DatagramSendError$PortUnreachable;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/DatagramSendError$SourceAddressUnavailable : com/ditchoom/udp/DatagramSendError {
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/udp/SourceAddressRejection;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getReason ()Lcom/ditchoom/udp/SourceAddressRejection;
-	public final fun getRequestedHost ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/DatagramSendError$TooLarge : com/ditchoom/udp/DatagramSendError {
-	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAttempted-6dmygjs ()J
-	public final fun getLimit-6dmygjs ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/DatagramSendError$Transport : com/ditchoom/udp/DatagramSendError {
-	public fun <init> (Ljava/lang/Throwable;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCause ()Ljava/lang/Throwable;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/DatagramSendError$Unreachable : com/ditchoom/udp/DatagramSendError {
-	public fun <init> (I)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getErrno ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/DatagramSendError$WouldBlock : com/ditchoom/udp/DatagramSendError {
-	public static final field INSTANCE Lcom/ditchoom/udp/DatagramSendError$WouldBlock;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/DatagramSendErrorKt {
-	public static final field ERRNO_NOT_SURFACED I
-}
-
-public final class com/ditchoom/udp/DatagramSendException : java/lang/RuntimeException {
-	public fun <init> (Lcom/ditchoom/udp/DatagramSendError;)V
-	public final fun getError ()Lcom/ditchoom/udp/DatagramSendError;
-}
-
 public final class com/ditchoom/udp/DatagramSendOptions {
 	public static final field Companion Lcom/ditchoom/udp/DatagramSendOptions$Companion;
 	public fun equals (Ljava/lang/Object;)Z
@@ -617,7 +518,7 @@ public final class com/ditchoom/udp/JdkDatagramEngine : com/ditchoom/udp/Datagra
 }
 
 public final class com/ditchoom/udp/JvmSendErrorsKt {
-	public static final fun jvmSendErrorOf-IUbYNMs (Ljava/io/IOException;JJ)Lcom/ditchoom/udp/DatagramSendError;
+	public static final fun jvmSendErrorOf-IUbYNMs (Ljava/io/IOException;JJ)Lcom/ditchoom/io/datagram/DatagramSendError;
 }
 
 public abstract interface class com/ditchoom/udp/LinkBind {
@@ -1312,66 +1213,6 @@ public final class com/ditchoom/udp/SourceAddress$From : com/ditchoom/udp/Source
 
 public final class com/ditchoom/udp/SourceAddress$Os : com/ditchoom/udp/SourceAddress {
 	public static final field INSTANCE Lcom/ditchoom/udp/SourceAddress$Os;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/udp/SourceAddressRejection {
-	public fun describe ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/SourceAddressRejection$DefaultImpls {
-	public static fun describe (Lcom/ditchoom/udp/SourceAddressRejection;)Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/SourceAddressRejection$NotAssigned : com/ditchoom/udp/SourceAddressRejection {
-	public fun <init> (I)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getErrno ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/SourceAddressRejection$NotBound : com/ditchoom/udp/SourceAddressRejection {
-	public static final field INSTANCE Lcom/ditchoom/udp/SourceAddressRejection$NotBound;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/SourceAddressRejection$Undetermined : com/ditchoom/udp/SourceAddressRejection {
-	public fun <init> (II)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getProbeErrno ()I
-	public final fun getSendErrno ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/SourceAddressRejection$UnscopedLinkLocal : com/ditchoom/udp/SourceAddressRejection {
-	public static final field INSTANCE Lcom/ditchoom/udp/SourceAddressRejection$UnscopedLinkLocal;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/SourceAddressRejection$Unverified : com/ditchoom/udp/SourceAddressRejection {
-	public fun <init> (I)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getProbeErrno ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/SourceAddressRejection$WrongFamily : com/ditchoom/udp/SourceAddressRejection {
-	public static final field INSTANCE Lcom/ditchoom/udp/SourceAddressRejection$WrongFamily;
-	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

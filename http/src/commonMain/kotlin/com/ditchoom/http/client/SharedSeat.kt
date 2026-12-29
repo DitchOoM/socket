@@ -244,6 +244,7 @@ internal class SharedSeat(
                 ) { over(connection) }
                 // The place is not this dial's any more (the connection it was begun beside answered): nothing was ever asked of this one.
                 if (!now.compareAndSet(dialing, Now.On(connection))) connection.retireUnused()
+                connection.connection.whenOutlived(connection::retire)
                 connection.startReaper()
                 if (makings.state.isClosed) connection.retire()
                 dialing.came.complete(if (makings.state.isClosed) Came.Closed else Came.Up)

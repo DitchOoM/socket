@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.DatagramSendError
+import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.outcome.Value
 
 /**

@@ -30,6 +30,7 @@ import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.NetworkStands
 import com.ditchoom.transport.NetworkTaken
+import com.ditchoom.transport.VpnSeen
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
@@ -208,10 +209,10 @@ class ChosenNetworkTests {
         runTest(UnconfinedTestDispatcher()) {
             val radio = Mobile().apply { attached.value = this@ChosenNetworkTests.attached }
             val hold = taken(Device(wifi), AllowedNetworks.only(InterfaceKind.Cellular), BindingPlatform.Android, radio).held()
-            val over = async { hold.ended() }
+            val over = async { hold.changed(NetworkStands.Yet) }
             assertSame(NetworkStands.Yet, hold.now())
             radio.attached.value = StandbyNow.Unattached
-            assertEquals(NetworkEnd.Gone, over.await())
+            assertEquals<NetworkStands>(NetworkStands.Ended(NetworkEnd.Gone), over.await())
         }
 
     @Test
@@ -219,12 +220,12 @@ class ChosenNetworkTests {
         runTest(UnconfinedTestDispatcher()) {
             val device = Device(NetworkId.Link(NetworkKind.Ethernet, 2L))
             val hold = taken(device, AllowedNetworks.only(InterfaceName("eth1")), BindingPlatform.Posix).held()
-            val over = async { hold.ended() }
+            val over = async { hold.changed(NetworkStands.Yet) }
             device.linkAddresses.value = LinkAddresses.Reported(emptyMap())
             assertTrue(over.isActive, "news of another card ends nothing")
             cards = cards.filter { it.name != "eth1" }
             device.state.value = up(cable)
-            assertEquals(NetworkEnd.Gone, over.await())
+            assertEquals<NetworkStands>(NetworkStands.Ended(NetworkEnd.Gone), over.await())
         }
 
     /** A device that says nothing for a moment is no loss, and a VPN that comes up is none either: the hold stands. */
@@ -233,16 +234,20 @@ class ChosenNetworkTests {
         runTest(UnconfinedTestDispatcher()) {
             val device = Device(wifi)
             val hold = taken(device, AllowedNetworks.only(InterfaceKind.Wifi), BindingPlatform.Android).held()
-            val over = async { hold.ended() }
+            val over = async { hold.changed(NetworkStands.Yet) }
             device.state.value = NetworkState.Unknown
             device.state.value = NetworkState.Offline
             device.state.value = up(MOBILE)
             assertTrue(over.isActive)
             device.state.value = up(vpn)
-            assertTrue(over.isActive, "a VPN that comes up ends no connection that runs")
+            val beside = over.await()
+            assertEquals<NetworkStands>(
+                NetworkStands.BesideVpn(VpnSeen.IsOne, vpn.handle),
+                beside,
+                "a VPN that comes up ends no connection that runs",
+            )
             device.state.value = up(MOBILE)
-            assertTrue(over.isActive, "and the VPN going again changes nothing")
-            over.cancel()
+            assertEquals(NetworkStands.Yet, hold.changed(beside), "and the VPN going again puts it back")
         }
 
     @Test
@@ -250,7 +255,7 @@ class ChosenNetworkTests {
         runTest(UnconfinedTestDispatcher()) {
             val device = Device(wifi)
             val hold = taken(device, AllowedNetworks.only(InterfaceKind.Wifi), BindingPlatform.Android, around = AroundVpn.Allowed).held()
-            val over = async { hold.ended() }
+            val over = async { hold.changed(NetworkStands.Yet) }
             device.state.value = up(vpn)
             assertTrue(over.isActive)
             over.cancel()

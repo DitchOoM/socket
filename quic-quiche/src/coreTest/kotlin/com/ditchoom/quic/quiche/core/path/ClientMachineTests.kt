@@ -339,7 +339,7 @@ class ClientMachineTests {
         override fun cadence(
             now: Nanos,
             pace: Pace,
-        ) = Cadence(pace.asked(now, questions()), now + 3 * PTO, PTO)
+        ) = Cadence(pace.asked(now, questions()), now + 3 * PTO, PTO, now)
 
         override fun questions() = Questions(0L, 0L)
 

@@ -3,6 +3,7 @@
 package com.ditchoom.transport
 
 import com.ditchoom.address.AllowedNetworks
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.ByteCount
@@ -121,6 +122,40 @@ class LookedUpOffChoice internal constructor(
         out.put("networks", Shown(networks.toString()))
     }
 }
+
+/**
+ * A VPN came up beside the network this connection runs on, which it may not go around ([AroundVpn.Never]): the connection goes on where it
+ * is. Told once for each VPN, as every layer tells it: TCP's is [BesideVpn], QUIC's `QuicBesideVpn`, each in its own layer.
+ */
+interface RunsBesideVpn : Observed {
+    /** The network the connection is on. */
+    val network: ConnectionNetwork
+
+    /** Whether it is known to be a VPN. */
+    val vpn: VpnSeen
+}
+
+/**
+ * [RunsBesideVpn] of a TCP connection: it cannot move, and finishes on [network]. An HTTP client gives it no new call and closes it once those it
+ * carries are over. An app that wants all it sends in the VPN ends the connection and dials again.
+ */
+@Value
+class BesideVpn
+    @InternalSocketApi
+    constructor(
+        override val network: ConnectionNetwork,
+        override val vpn: VpnSeen,
+        override val at: Where,
+    ) : Fact(),
+        SocketObserved,
+        RunsBesideVpn {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) {
+            out.put("network", Shown(network.toString()))
+            out.put("vpn", Shown(vpn.name))
+        }
+    }
 
 /** The connect completed after [timing], carrying [tls]. */
 @Value

@@ -32,7 +32,7 @@ internal class ClientPaths(
     private val q: QuicheConnRef,
     /** The path the connection was opened on: its send info and statistics. */
     val opened: SinglePath,
-    private val factory: BufferFactory,
+    factory: BufferFactory,
     ids: IdIssuer,
     random: SystemEntropy,
     free: (QuicheRecvInfo, Made) -> Unit,
@@ -45,11 +45,10 @@ internal class ClientPaths(
     private val own = OwnIds(q, ids, random, factory)
     private val ends = PathEnds(peer.first(), free)
     private val facts = QuicheFacts(q, events)
-    private var held: PathsHeld = PathsHeld.One
     val machine = ClientMachine(ends.first.end, facts, this, PathSilence(facts, silence), network, silence.spread)
 
     override fun run(command: PathCommand.OfHands): PathAnswer =
-        when (val now = held) {
+        when (val now = facts.held) {
             is PathsHeld.One -> runOnOne(command)
             is PathsHeld.Several -> runOnSeveral(command, now.paths)
         }
@@ -82,12 +81,10 @@ internal class ClientPaths(
     }
 
     private fun holdSeveral(): PathAnswer =
-        when (val made = PathTable.of(q, factory)) {
+        when (val made = peer.table()) {
             is TableMade.NotNative -> PathAnswer.Refused(QUICHE_ERR_INVALID_STATE)
             is TableMade.Made -> {
-                val several = PathsHeld.Several(PathsById(q, peer, own, made.table, ends.first.end))
-                held = several
-                facts.holds(several)
+                facts.holds(PathsHeld.Several(PathsById(q, peer, own, made.table, ends.first.end)))
                 PathAnswer.Done
             }
         }
@@ -147,7 +144,7 @@ internal class ClientPaths(
         ends.each(each)
         own.free()
         events.free()
-        when (val now = held) {
+        when (val now = facts.held) {
             is PathsHeld.One -> Unit
             is PathsHeld.Several -> now.paths.free()
         }

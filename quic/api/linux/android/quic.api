@@ -140,6 +140,10 @@ public final class com/ditchoom/quic/AlpnUtilsKt {
 	public static final fun encodeAlpnList (Ljava/util/List;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
 }
 
+public abstract interface class com/ditchoom/quic/BesideTheVpn {
+	public abstract fun isBesideVpn ()Z
+}
+
 public final class com/ditchoom/quic/BusyChange : java/lang/Enum {
 	public static final field Began Lcom/ditchoom/quic/BusyChange;
 	public static final field Ended Lcom/ditchoom/quic/BusyChange;
@@ -1305,6 +1309,17 @@ public final class com/ditchoom/quic/QuicArrival {
 	public final fun getNumber ()J
 	public final fun getOwner ()Lcom/ditchoom/transport/ConnectionScope;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicBesideVpn : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved, com/ditchoom/transport/RunsBesideVpn {
+	public fun <init> (Lcom/ditchoom/transport/ConnectionNetwork;Lcom/ditchoom/transport/VpnSeen;Lcom/ditchoom/sansio/Where;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public fun getNetwork ()Lcom/ditchoom/transport/ConnectionNetwork;
+	public fun getVpn ()Lcom/ditchoom/transport/VpnSeen;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public final class com/ditchoom/quic/QuicBufferFactoryKt {

@@ -25,6 +25,7 @@ import com.ditchoom.io.Resettable
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.chunk.PoolBackedMemory
 import com.ditchoom.io.within
+import com.ditchoom.quic.BesideTheVpn
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
@@ -126,6 +127,13 @@ internal class QuicLink(
         when (val said = connection) {
             is PeerRoom -> said.givesRoom()
             else -> true
+        }
+
+    /** [BesideTheVpn.isBesideVpn] of the connection; never for one that does not say. */
+    fun isBesideVpn(): Boolean =
+        when (val said = connection) {
+            is BesideTheVpn -> said.isBesideVpn()
+            else -> false
         }
 
     /** The connection's HTTP datagrams, by the request stream they belong to. */

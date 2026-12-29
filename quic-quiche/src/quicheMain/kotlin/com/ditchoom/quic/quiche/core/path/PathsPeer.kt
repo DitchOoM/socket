@@ -43,6 +43,9 @@ internal class TowardPeer(
         }
     }
 
+    /** The memory quiche writes its paths' standing into. */
+    fun table(): TableMade = PathTable.of(q, factory)
+
     /** Opens a path of its own id from [at] (RFC 10069 section 3.1): asked as [probe] asks, and answered with the id. */
     fun open(at: LocalAddr): PathOpening {
         val local = sockAddrOf(at)

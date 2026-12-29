@@ -279,7 +279,7 @@ internal abstract class NioDatagramChannelCore(
      * The caller's buffer is borrowed: the JDK's write advances the cursor of the java.nio buffer it is given, so the cursor is put
      * back where it was after the write and a send does not consume. It writes the buffer itself rather than a slice of it: a slice
      * is an object per send, and `ReadBuffer.slice()` on a pooled payload would pin a chunk out of the pool as well. A reason that is
-     * not a drop throws the typed [DatagramSendException].
+     * not a drop is a [DatagramSend.Failed].
      */
     protected fun transmitToPeer(
         payload: ReadBuffer,
@@ -301,7 +301,7 @@ internal abstract class NioDatagramChannelCore(
         if (closed) return DatagramSend.Dropped.Closed
         // A read took the host's report of the absent peer (Windows): this send is the one that tells it, once.
         if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) {
-            return jvmSendErrorOf(PortUnreachableException(), attempted = 0.bytes, limit = maxPayload).dropOrThrow()
+            return jvmSendErrorOf(PortUnreachableException(), attempted = 0.bytes, limit = maxPayload).answer()
         }
         val length = payload.remaining()
         // Parity guard. NIO reports an oversized datagram as an IOException carrying no errno, only its strerror phrase, which
@@ -324,7 +324,7 @@ internal abstract class NioDatagramChannelCore(
             } catch (_: ClosedChannelException) {
                 return DatagramSend.Dropped.Closed
             } catch (e: IOException) {
-                return jvmSendErrorOf(e, attempted = length.bytes, limit = maxPayload).dropOrThrow()
+                return jvmSendErrorOf(e, attempted = length.bytes, limit = maxPayload).answer()
             } finally {
                 bytes.position(start)
                 copy.freeIfNeeded()

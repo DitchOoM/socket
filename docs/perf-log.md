@@ -39,6 +39,19 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-29 A QUIC connection's counts are one array, and multipath costs nothing while it is off: 1.1 KB less for each idle connection (dba5a5db69 -> 50aab0cc70)
+
+Perf (live bytes an idle connection keeps, JVM, `:quic-quiche:retainedMemoryTest`, slope from 1,000 to 10,000 connections), before multipath -> with it -> now: server idle
+23,180 -> 23,204 -> 22,124; server without a stream 22,683 -> 22,707 -> 21,627; server, ended before it was accepted 16,637 -> 16,661 -> 15,581; client idle 29,318 -> 29,351 ->
+28,270; client without a stream 25,401 -> 25,432 -> 24,351 (all clear). With multipath agreed: server 23,069, client 28,919 now.
+
+- **What multipath had added with the option off**: 24 B on a server (two holders of parked counts 16 -> 24, `ServerPaths` 104 -> 112) and 32 B on a client (the same two holders,
+  `ClientPaths` 48 -> 56, `PathState` 32 -> 40). One holder, and no fact held twice: a server has 8 B less than before multipath, a client as much as before.
+- **What the counts were**: thirty objects with an atomic in each, 40 B and a reference a count; now thirty words in one array, 1,048 B less.
+- Allocation an operation: the gates of `:quic-quiche` hold unchanged. Speed was not measured.
+
+Rig: a 36-core arm64 Mac beside other builds, JDK 25, loopback. Not measured: x64 Linux, Kotlin/Native.
+
 ## 2026-12-28 Whose a connection's reads are is one word: 208 B less for each idle connection (c05dfae39d -> 4e88e6dd0a)
 
 Perf (live bytes an idle connection keeps, JVM, `:tcp:retainedMemoryTest`, slope from 1,000 to 4,000 connections, arm64 Mac | x64 Linux): TCP client 3,901 -> 3,693 | 3,893 -> 3,685,

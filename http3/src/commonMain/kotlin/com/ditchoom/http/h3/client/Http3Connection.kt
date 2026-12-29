@@ -330,6 +330,9 @@ public class Http3Connection private constructor(
     /** Whether the server has room, or waits for nobody but itself. */
     internal fun givesRoom(): Boolean = link.givesRoom() || insertsOwed.isOwed()
 
+    /** Whether its network lies beside a VPN it did not move into yet: new calls belong in there. */
+    internal fun isBesideVpn(): Boolean = link.isBesideVpn()
+
     private val decoder =
         QpackDecoderDriver(
             QpackDecoder(QPACK_MAX_TABLE_CAPACITY, DEFAULT_MAX_FIELD_SECTION_SIZE, QPACK_BLOCKED_STREAMS),

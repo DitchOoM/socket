@@ -1,11 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.transport.network.IntoVpn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
  * Whatever the order of a device's network readings and the steps of a connect, the connection ends on the network named last, with at most one
  * second socket and one move for each change of the device's network or address, and none without one. Every order of readings is walked.
+ * A VPN is followed as any network is, for the app said so ([IntoVpn.OnceItAnswers]): what else moves a connection into one, [StandbyVpnTests] has.
  */
 class NetworkOrdersVirtualTests {
     @Test

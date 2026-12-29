@@ -2,10 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.address.AllowedNetworks
-import com.ditchoom.address.AroundVpn
-import com.ditchoom.address.Dial
-import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
@@ -25,10 +21,6 @@ import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.arrivedOn
 import com.ditchoom.io.datagram.from
 import com.ditchoom.io.datagram.truncated
-import com.ditchoom.network.InternetAccess
-import com.ditchoom.network.NetworkId
-import com.ditchoom.network.NetworkKind
-import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
@@ -40,14 +32,9 @@ import com.ditchoom.quic.quiche.link.BoundLink
 import com.ditchoom.quic.quiche.link.HeldLinks
 import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.LinkNotHeld
-import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.testshared.AllocationWindows
-import com.ditchoom.transport.NetworkPin
-import com.ditchoom.transport.network.AllowedRoutes
-import com.ditchoom.transport.network.BindAnswer
-import com.ditchoom.transport.network.SendRule
 import com.ditchoom.udp.Opened
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -73,7 +60,7 @@ class HeldLinksRecordsTests {
         unconnectedTo: PeerKey = PeerKey.Unknown,
     ): HeldLinks =
         HeldLinks(
-            BoundLink(link, PeerKey.v4(50000, 0x7F000001L), SendRule.Always),
+            BoundLink(link, PeerKey.v4(50000, 0x7F000001L)),
             LinkLedger(),
             { SocketProbe.Open },
             unconnectedTo = unconnectedTo,
@@ -236,10 +223,10 @@ class HeldLinksRecordsTests {
         val new = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS)))
         val moved =
             HeldLinks(
-                BoundLink(old, PeerKey.v4(50000, 0x7F000001L), SendRule.Always),
+                BoundLink(old, PeerKey.v4(50000, 0x7F000001L)),
                 LinkLedger(),
                 { SocketProbe.Open },
-                { _, _ -> BesideLink.Made(BoundLink(new, PeerKey.v4(50001, 0x7F000001L), SendRule.Always), peerPath) },
+                { _, _ -> BesideLink.Made(BoundLink(new, PeerKey.v4(50001, 0x7F000001L)), peerPath) },
             )
         val second = SocketTicket(1)
         assertIs<com.ditchoom.quic.quiche.core.udp.Beside.Opened>(moved.open(second, peerPath, SocketPin.Default))
@@ -281,10 +268,10 @@ class HeldLinksRecordsTests {
         val new = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS)))
         val moved =
             HeldLinks(
-                BoundLink(old, PeerKey.v4(50000, 0x7F000001L), SendRule.Always),
+                BoundLink(old, PeerKey.v4(50000, 0x7F000001L)),
                 LinkLedger(),
                 { SocketProbe.Open },
-                { _, _ -> BesideLink.Made(BoundLink(new, PeerKey.v4(50001, 0x7F000001L), SendRule.Always), peerPath) },
+                { _, _ -> BesideLink.Made(BoundLink(new, PeerKey.v4(50001, 0x7F000001L)), peerPath) },
             )
         val second = SocketTicket(1)
         assertIs<com.ditchoom.quic.quiche.core.udp.Beside.Opened>(moved.open(second, peerPath, SocketPin.Default))
@@ -353,10 +340,10 @@ class HeldLinksRecordsTests {
         val local = PeerKey.v4(50000, 0x7F000001L)
         val moving =
             HeldLinks(
-                BoundLink(ScriptedLink(capability), local, SendRule.Always),
+                BoundLink(ScriptedLink(capability), local),
                 LinkLedger(),
                 { SocketProbe.Open },
-                { _, _ -> BesideLink.Made(BoundLink(new, local, SendRule.Always), peerPath) },
+                { _, _ -> BesideLink.Made(BoundLink(new, local), peerPath) },
             )
         val second = SocketTicket(1)
         moving.open(second, peerPath, SocketPin.Default)
@@ -372,45 +359,6 @@ class HeldLinksRecordsTests {
         assertEquals(5, new.sendCalls, "a refusal of its own is final")
     }
 
-    /**
-     * A socket on a network of its own choice sends nothing while a VPN is up, whether it carries or is probed, and what it was given counts as sent, as on a dead path:
-     * nothing waits for it and nothing ends. Once the VPN is off it sends again, and asking costs no memory.
-     */
-    @Test
-    fun whatMayNotGoAroundAVpnIsDroppedWhileThereIsOne() {
-        val device = SimNetworkMonitor.on(NetworkId.Link(NetworkKind.Wifi, 1L))
-        val routes = AllowedRoutes(AllowedNetworks.All, AroundVpn.Never, Dialed.Target(Dial("192.0.2.1", 443)), device)
-        // On a desktop no network has a pin of its own, so a named interface stands for the radio's network here.
-        val rule = routes.sendsOn(assertIs<BindAnswer.By>(routes.on(NetworkPin.Interface(2))).binding)
-        val capability = LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS))
-        val carries = ScriptedLink(capability)
-        val probed = ScriptedLink(capability)
-        val local = PeerKey.v4(50000, 0x7F000001L)
-        val links =
-            HeldLinks(
-                BoundLink(carries, local, rule),
-                LinkLedger(),
-                { SocketProbe.Open },
-                { _, _ -> BesideLink.Made(BoundLink(probed, local, rule), peerPath) },
-            )
-        val second = SocketTicket(1)
-        links.open(second, peerPath, SocketPin.Default)
-        val both = listOf(SocketTicket.FIRST, second, SocketTicket.FIRST)
-
-        fun calls() = carries.sendCalls to probed.sendCalls
-        assertIs<BatchSent.All>(links.send(ticketed(both)))
-        val before = calls()
-        assertTrue(before.first > 0 && before.second == 1)
-        device.set(NetworkState.Routable(NetworkId.Link(NetworkKind.Vpn(setOf(NetworkKind.Wifi)), 9L), InternetAccess.Unobserved))
-        assertIs<BatchSent.All>(links.send(ticketed(both)))
-        assertEquals(before, calls(), "it went around the VPN")
-        val dropped = ticketed(both)
-        assertEquals(0L, measured { links.send(dropped) }, "a send that is held allocated")
-        device.set(NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, 1L), InternetAccess.Unobserved))
-        assertIs<BatchSent.All>(links.send(ticketed(both)))
-        assertEquals(before.first * 2 to 2, calls())
-    }
-
     /** A second socket that says it is closed is told once it is read empty, so its slot is free for the next one. */
     @Test
     fun aSecondSocketThatEndedIsReadEmptyAndThenToldAsClosed() {
@@ -420,10 +368,10 @@ class HeldLinksRecordsTests {
         val local = PeerKey.v4(50000, 0x7F000001L)
         val moving =
             HeldLinks(
-                BoundLink(ScriptedLink(capability), local, SendRule.Always),
+                BoundLink(ScriptedLink(capability), local),
                 LinkLedger(),
                 { link -> if (link === new) probe else SocketProbe.Open },
-                { _, _ -> BesideLink.Made(BoundLink(new, local, SendRule.Always), peerPath) },
+                { _, _ -> BesideLink.Made(BoundLink(new, local), peerPath) },
             )
         moving.open(SocketTicket(1), peerPath, SocketPin.Default)
         assertIs<ReceiveResult.Empty>(moving.receive(SocketTicket(1), batch()))

@@ -387,7 +387,7 @@ internal class ClientMachine(
         if (state.move.serves(state.held, wanted) == Served.Already) return PathOutcome.GoesOn
         when (wanted.need) {
             Need.Required -> renewed(now, Rebind.To(wanted))
-            Need.Optional, Need.Prompt, Need.Ahead -> Unit
+            Need.Optional, Need.Prompt, Need.Better, Need.Ahead -> Unit
         }
         return when (want(now, wanted, home)) {
             Want.Moving, Want.Waiting, Want.Unconfirmed, Want.Skipped -> PathOutcome.GoesOn

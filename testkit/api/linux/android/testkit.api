@@ -1231,12 +1231,12 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/Socke
 	public final fun announce (Lcom/ditchoom/network/NetworkState;)V
 	public final fun changeNetwork ()V
 	public final fun changeNetwork (Lcom/ditchoom/network/NetworkKind;)V
+	public fun changed (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;Lcom/ditchoom/transport/NetworkStands;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun config (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TransportConfig;
 	public static synthetic fun config$default (Lcom/ditchoom/testkit/net/FakeNetwork;Lcom/ditchoom/transport/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun dials (Ljava/lang/String;)I
 	public final fun dialsOver (Lcom/ditchoom/transport/NetworkHere;)I
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
-	public fun ended (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getClosedTwice ()I
 	public final fun getDatagramsLost ()I
 	public final fun getDatagramsSent ()I

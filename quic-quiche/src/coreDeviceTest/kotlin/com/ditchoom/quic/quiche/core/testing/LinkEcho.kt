@@ -103,7 +103,6 @@ internal class LinkEcho(
             SocketBuffers.Default,
             UdpBatching.Newest,
             links.clients,
-            NetworkBinding.DefaultRoute,
             SocketRoutes.OfTheSystem,
         ).io(LinkLedger()) { }
     val loop =

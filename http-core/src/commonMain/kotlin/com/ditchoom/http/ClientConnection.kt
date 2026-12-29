@@ -155,6 +155,13 @@ public interface ClientConnection {
     public suspend fun awaitSign(): Unit = Unit
 
     /**
+     * [then] runs once this connection is to begin nothing new though it takes calls: its network lies beside a VPN that came up, and new calls belong
+     * in there. Now if that is so already; on any thread, and it must not wait. The calls it carries go on. A connection that can move into the VPN
+     * never says it: while it is not there yet its [standing] is [ConnectionStanding.Draining].
+     */
+    public fun whenOutlived(then: () -> Unit): Unit = Unit
+
+    /**
      * Asks for one call of [request] with [content] ([MessageContent.None] for none). Whatever comes of it, a refusal too, comes to [events].
      * Never blocks: a call the connection has no stream for yet waits in it. [request] always has one `Host` field, the origin's authority.
      */

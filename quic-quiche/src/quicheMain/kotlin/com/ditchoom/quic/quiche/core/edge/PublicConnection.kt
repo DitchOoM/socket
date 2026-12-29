@@ -13,6 +13,7 @@ import com.ditchoom.io.ownWork
 import com.ditchoom.io.within
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.BesideTheVpn
 import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ManagedMemoryStaged
@@ -133,6 +134,7 @@ internal class CoreQuicConnection(
 ) : QuicConnection,
     ObservableQuicLink,
     PeerRoom,
+    BesideTheVpn,
     Tallied by core.ledgers {
     private val streams = PublicStreams(core, codes)
 
@@ -144,6 +146,8 @@ internal class CoreQuicConnection(
 
     override fun givesRoom(): Boolean = core.conn.givesRoom()
 
+    override fun isBesideVpn(): Boolean = core.edge.watch.isBesideVpn()
+
     @OptIn(InternalSocketApi::class)
     override fun observe(
         watch: Watch.On,
@@ -151,7 +155,7 @@ internal class CoreQuicConnection(
         slowStep: SlowStep,
     ) {
         val memory = core.bufferFactory
-        core.edge.watch.observe(watch, at, memory)
+        core.edge.watch.observe(watch, at, memory, core.clocks.marks)
         if (memory is StagedMemory) watch.offer(ManagedMemoryStaged(memory.injected.toString(), at))
         core.handlers.observe(watch, at, slowStep)
     }

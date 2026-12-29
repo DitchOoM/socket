@@ -159,8 +159,7 @@ internal class ServerPaths(
     val retired: IdsRetired,
     private val free: (QuicheRecvInfo, Made) -> Unit,
 ) {
-    private val firstTo = Outgoing.To(first.target, arrival)
-    private var fixed = Sorting.Fixed(firstTo)
+    private var fixed = Sorting.Fixed(Outgoing.To(first.target, arrival))
 
     /** The sorting of each socket the lone peer address has arrived on: its first, and the last other one. */
     private var fixedBefore = fixed
@@ -168,7 +167,15 @@ internal class ServerPaths(
 
     /** The address of the handshake: it answers for itself until the client is on another. */
     private val opened =
-        PeerAddr(peerKey, q.api.decodePeerKey(first.peer.address), first.recvInfo, firstTo, first.peer, Made.ByEdge, PathStanding.Validated)
+        PeerAddr(
+            peerKey,
+            q.api.decodePeerKey(first.peer.address),
+            first.recvInfo,
+            fixed.to,
+            first.peer,
+            Made.ByEdge,
+            PathStanding.Validated,
+        )
     private var events: EventMemory = EventMemory.None
     private val retiredIds = RetiredReader(factory)
     private var ahead: ServerAhead = ServerAhead.OnePath

@@ -351,6 +351,7 @@ abstract interface com.ditchoom.http/ClientConnection { // com.ditchoom.http/Cli
     abstract suspend fun drain() // com.ditchoom.http/ClientConnection.drain|drain(){}[0]
     open fun givesRoom(): kotlin/Boolean // com.ditchoom.http/ClientConnection.givesRoom|givesRoom(){}[0]
     open fun peersTime(com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Nanos // com.ditchoom.http/ClientConnection.peersTime|peersTime(com.ditchoom.sansio.Nanos){}[0]
+    open fun whenOutlived(kotlin/Function0<kotlin/Unit>) // com.ditchoom.http/ClientConnection.whenOutlived|whenOutlived(kotlin.Function0<kotlin.Unit>){}[0]
     open suspend fun awaitSign() // com.ditchoom.http/ClientConnection.awaitSign|awaitSign(){}[0]
 }
 

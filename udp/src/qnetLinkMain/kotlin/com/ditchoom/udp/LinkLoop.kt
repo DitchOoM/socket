@@ -267,7 +267,7 @@ internal class LinkLoop(
             val wanted = if (full) WriteInterest.Wanted else WriteInterest.None
             if (wanted == write) return
             write = wanted
-            watchedOr(poller.interest(token, wanted)) { lostToThePoller() }
+            watchedOr(poller.interest(token, wanted)) { lostToThePoller(it) }
         }
 
         /** Reading the link failed: off the poller, which would report the failure at once each time, until [watch]. */
@@ -281,16 +281,9 @@ internal class LinkLoop(
             if (watched == Watched.No) socketCame()
         }
 
-        /**
-         * The poller cannot watch the link any more: it is closed, and the machine hears it in its next turn. The others go on.
-         *
-         * Two answers are dropped here. The close's own (a `LinkClosed.Failed`) tells nothing more than the closing link already does, and
-         * nobody needs it. The poller's refusal ([PollerAnswer.Refused.failure]: out of memory, out of watches, a descriptor closed under the
-         * loop) is a different matter: the machine hears only that the link closed, as for any close, not why the poller refused. That cause
-         * does not reach the machine's `onLinkLost` yet: `DatagramRefusal.LinkRefusal` has no leaf for it.
-         */
-        private fun lostToThePoller() {
-            val _ = link.close()
+        /** The poller cannot watch the link any more, and says why ([refused]): the host closes it in its machine's next turn, which hears the reason. The others go on. */
+        private fun lostToThePoller(refused: PollerAnswer.Refused) {
+            session.unwatched += Unwatched(link, refused)
             port.submit(called)
         }
 
@@ -302,7 +295,7 @@ internal class LinkLoop(
             write = WriteInterest.None
             watched = Watched.Yes
             when (val ref = waiting.refOf(link)) {
-                is SeatRef.Polled -> watchedOr(poller.add(ref.socket, token)) { lostToThePoller() }
+                is SeatRef.Polled -> watchedOr(poller.add(ref.socket, token)) { lostToThePoller(it) }
                 is SeatRef.CallsBack, SeatRef.NotHere -> Unit
             }
         }
@@ -310,11 +303,17 @@ internal class LinkLoop(
 
     private inline fun watchedOr(
         answer: PollerAnswer,
-        refused: () -> Unit,
+        refused: (PollerAnswer.Refused) -> Unit,
     ) = when (answer) {
         PollerAnswer.Taken -> Unit
-        is PollerAnswer.Refused -> refused()
+        is PollerAnswer.Refused -> refused(answer)
     }
+
+    /** A [link] the poller cannot watch any more, as it answered. */
+    private class Unwatched(
+        val link: DatagramLink,
+        val answer: PollerAnswer.Refused,
+    )
 
     private fun seat(
         session: Session,
@@ -410,6 +409,9 @@ internal class LinkLoop(
         private var stage = Stage.Opening
         private var turning = Turning.No
 
+        /** What the poller lost, to be told in the next turn: never inside a turn, which walks the seats. */
+        var unwatched: List<Unwatched> = emptyList()
+
         val opening: LinkTask =
             object : LinkTask() {
                 override fun run(now: Nanos) {
@@ -483,6 +485,7 @@ internal class LinkLoop(
             if (stage != Stage.Running) return
             val wake =
                 try {
+                    loseUnwatched(now)
                     host.turn(now)
                 } catch (thrown: Throwable) {
                     return end(LoopEnd.MachineThrew(End.Threw(thrown)), now)
@@ -493,6 +496,14 @@ internal class LinkLoop(
             if (wake == armed) return
             armed = wake
             wake.fold(idle = { deadline.disarm() }, at = { port.arm(deadline, LoopNanos(it.raw)) })
+        }
+
+        private fun loseUnwatched(now: Nanos) {
+            while (unwatched.isNotEmpty()) {
+                val lost = unwatched.first()
+                unwatched = unwatched.drop(1)
+                host.lost(lost.link, DatagramRefusal.LinkRefusal.NotWatched(End.Threw(lost.answer.failure)), now)
+            }
         }
 
         fun end(

@@ -102,6 +102,18 @@ public final class com/ditchoom/transport/BesideDefault$No : com/ditchoom/transp
 
 public final class com/ditchoom/transport/BesideDefaultKt {
 	public static final fun beside (Lcom/ditchoom/address/AroundVpn;Lcom/ditchoom/transport/DefaultIs;)Lcom/ditchoom/transport/BesideDefault;
+	public static final fun standsBeside (Lcom/ditchoom/address/AroundVpn;Lcom/ditchoom/transport/DefaultIs;J)Lcom/ditchoom/transport/NetworkStands;
+}
+
+public final class com/ditchoom/transport/BesideVpn : com/ditchoom/sansio/Fact, com/ditchoom/transport/RunsBesideVpn, com/ditchoom/transport/SocketObserved {
+	public fun <init> (Lcom/ditchoom/transport/ConnectionNetwork;Lcom/ditchoom/transport/VpnSeen;Lcom/ditchoom/sansio/Where;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public fun getNetwork ()Lcom/ditchoom/transport/ConnectionNetwork;
+	public fun getVpn ()Lcom/ditchoom/transport/VpnSeen;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public final class com/ditchoom/transport/BindToJvmKt {
@@ -1164,6 +1176,12 @@ public final class com/ditchoom/transport/IoTuning$Companion {
 	public final fun getDefault ()Lcom/ditchoom/transport/IoTuning;
 }
 
+public final class com/ditchoom/transport/LastSaid {
+	public fun <init> ()V
+	public final fun say (Ljava/lang/Object;)V
+	public final fun whenSaid (Lkotlin/jvm/functions/Function1;)V
+}
+
 public abstract interface class com/ditchoom/transport/LinkCounted {
 }
 
@@ -1269,6 +1287,16 @@ public final class com/ditchoom/transport/LoopLate : com/ditchoom/sansio/Fact, c
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public abstract interface class com/ditchoom/transport/MovesIntoVpn {
+}
+
+public final class com/ditchoom/transport/MovesIntoVpn$NotSaid : com/ditchoom/transport/MovesIntoVpn {
+	public static final field INSTANCE Lcom/ditchoom/transport/MovesIntoVpn$NotSaid;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/transport/NameBound {
 	public abstract fun bounded (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -1342,7 +1370,6 @@ public final class com/ditchoom/transport/NetworkChoice$Of : com/ditchoom/transp
 }
 
 public final class com/ditchoom/transport/NetworkEnd : java/lang/Enum {
-	public static final field BesideVpn Lcom/ditchoom/transport/NetworkEnd;
 	public static final field Gone Lcom/ditchoom/transport/NetworkEnd;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/NetworkEnd;
@@ -1360,7 +1387,7 @@ public final class com/ditchoom/transport/NetworkHere {
 }
 
 public abstract interface class com/ditchoom/transport/NetworkHold {
-	public abstract fun ended (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun changed (Lcom/ditchoom/transport/NetworkStands;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getLookup ()Lcom/ditchoom/transport/NetworkLookup;
 	public abstract fun getRoute ()Lcom/ditchoom/transport/DialRoute$Over;
 	public abstract fun now ()Lcom/ditchoom/transport/NetworkStands;
@@ -1426,6 +1453,15 @@ public abstract interface class com/ditchoom/transport/NetworkResolver : com/dit
 }
 
 public abstract interface class com/ditchoom/transport/NetworkStands {
+}
+
+public final class com/ditchoom/transport/NetworkStands$BesideVpn : com/ditchoom/transport/NetworkStands {
+	public fun <init> (Lcom/ditchoom/transport/VpnSeen;J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNumber ()J
+	public final fun getVpn ()Lcom/ditchoom/transport/VpnSeen;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/NetworkStands$Ended : com/ditchoom/transport/NetworkStands {
@@ -1531,7 +1567,7 @@ public final class com/ditchoom/transport/OnNetwork {
 	public final fun lost (Lcom/ditchoom/transport/NetworkEnd;)Lcom/ditchoom/outcome/End$Lost;
 	public final fun lostOr (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/outcome/End;
 	public final fun over (Lcom/ditchoom/outcome/End;)V
-	public final fun watchOn (Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;)V
+	public final fun watchOn (Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;)V
 }
 
 public abstract interface class com/ditchoom/transport/OnThrow : com/ditchoom/transport/StreamOnThrow {
@@ -2081,6 +2117,11 @@ public final class com/ditchoom/transport/RouteAnswer$Refused : com/ditchoom/tra
 	public final fun getFailure ()Lcom/ditchoom/transport/TransportFailure$Connect$NoAllowedNetwork;
 }
 
+public abstract interface class com/ditchoom/transport/RunsBesideVpn : com/ditchoom/sansio/Observed {
+	public abstract fun getNetwork ()Lcom/ditchoom/transport/ConnectionNetwork;
+	public abstract fun getVpn ()Lcom/ditchoom/transport/VpnSeen;
+}
+
 public final class com/ditchoom/transport/ScopeCounts {
 	public final fun attach (Lcom/ditchoom/transport/Tallied;)Lkotlinx/coroutines/DisposableHandle;
 	public final fun getLiveConns ()Lkotlinx/coroutines/flow/Flow;
@@ -2363,6 +2404,7 @@ public class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads, 
 	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	protected fun attached ()V
+	public final fun besideVpn (Lcom/ditchoom/transport/ConnectionNetwork;Lcom/ditchoom/transport/VpnSeen;)V
 	public final fun closeAsked (Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/CloseWaits;)V
 	protected fun closed (Lcom/ditchoom/outcome/End;)V
 	public final fun counted ()Lcom/ditchoom/transport/LinkCounted;
@@ -2385,6 +2427,7 @@ public class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads, 
 	public final fun repliesSent (J)V
 	public final fun threw (Ljava/lang/Throwable;)V
 	public final fun unsentSeen (J)V
+	public final fun whenBesideVpn (Lkotlin/jvm/functions/Function2;)V
 	public fun wrote (J)V
 }
 
@@ -2832,6 +2875,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun getInterceptors ()Ljava/util/List;
 	public final fun getIo ()Lcom/ditchoom/transport/IoTuning;
 	public final fun getMaxFrameBytes-6dmygjs ()J
+	public final fun getMovesIntoVpn ()Lcom/ditchoom/transport/MovesIntoVpn;
 	public final fun getNameResolution ()Lcom/ditchoom/transport/NameResolution;
 	public final fun getNetworkChoice ()Lcom/ditchoom/transport/NetworkChoice;
 	public final fun getNetworks ()Lcom/ditchoom/address/AllowedNetworks;
@@ -2860,6 +2904,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun withInterceptor (Lcom/ditchoom/sansio/call/Interceptor;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withIo (Lcom/ditchoom/transport/IoTuning;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withMaxFrameBytes-LRkh7Os (J)Lcom/ditchoom/transport/TransportConfig;
+	public final fun withMovesIntoVpn (Lcom/ditchoom/transport/MovesIntoVpn;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withNameResolution (Lcom/ditchoom/transport/NameResolution;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withNetworkChoice (Lcom/ditchoom/transport/NetworkChoice;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withReadPolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/transport/TransportConfig;
@@ -3508,6 +3553,14 @@ public final class com/ditchoom/transport/Untrusted : com/ditchoom/outcome/Failu
 	public final fun getWhy ()Lcom/ditchoom/transport/TrustFailure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/VpnSeen : java/lang/Enum {
+	public static final field IsOne Lcom/ditchoom/transport/VpnSeen;
+	public static final field MayBeOne Lcom/ditchoom/transport/VpnSeen;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/VpnSeen;
+	public static fun values ()[Lcom/ditchoom/transport/VpnSeen;
 }
 
 public final class com/ditchoom/transport/WaitKind {

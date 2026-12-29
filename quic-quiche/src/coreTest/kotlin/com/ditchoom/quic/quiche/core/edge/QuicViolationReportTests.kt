@@ -19,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.TestTimeSource
 
 /** QUIC reports a violation coarsely and relaxes none: a peer's break is one `EngineClosed(code)` fact, a Problem. */
 class QuicViolationReportTests {
@@ -28,7 +29,7 @@ class QuicViolationReportTests {
         val watch = EdgeWatch(Clocks.System.marks)
         val on = Watch.of(Observer { seen += it }, DrainStart { it.drain() })
         assertIs<Watch.On>(on)
-        watch.observe(on, Where.Link("quic#1"), BufferPool.io)
+        watch.observe(on, Where.Link("quic#1"), BufferPool.io, TestTimeSource())
         watch.violated(0xA)
         val fact = assertIs<QuicPeerViolated>(seen.single())
         assertEquals(0xAL, assertIs<QuicViolation.EngineClosed>(fact.violation).transportErrorCode)

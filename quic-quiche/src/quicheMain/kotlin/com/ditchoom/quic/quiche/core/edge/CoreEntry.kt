@@ -39,6 +39,7 @@ import com.ditchoom.transport.admit
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.network.FirstRoute
+import com.ditchoom.transport.network.intoVpn
 import com.ditchoom.transport.network.networkMonitor
 import com.ditchoom.transport.routeAmong
 import com.ditchoom.transport.toward
@@ -155,6 +156,7 @@ private suspend fun connectOne(
             radios = radios,
             networks = transport.networks,
             around = transport.aroundVpnOr(QUIC_AROUND_VPN),
+            into = transport.intoVpn(),
             host = Host.Literal(endpoint.ip),
             port = endpoint.port.number,
             identity = identity,

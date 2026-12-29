@@ -39,6 +39,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 /** The client's quiche writes its TLS secrets to [path], which the injector reads. */
 internal class KeyLogging(
@@ -89,7 +90,7 @@ class QuicViolationEndToEndTests {
             val served = pair.accept()
             val on = Watch.of(Observer { seen += it }, DrainStart { it.drain() })
             assertIs<Watch.On>(on)
-            served.edge.watch.observe(on, Where.Link("quic#server"), BufferPool.io)
+            served.edge.watch.observe(on, Where.Link("quic#server"), BufferPool.io, TestTimeSource())
             val first =
                 pair.sent
                     .first { it.from == End.Client }
@@ -157,7 +158,7 @@ class QuicViolationEndToEndTests {
             val served = pair.accept()
             val on = Watch.of(Observer { seen += it }, DrainStart { it.drain() })
             assertIs<Watch.On>(on)
-            served.edge.watch.observe(on, Where.Link("quic#server"), BufferPool.io)
+            served.edge.watch.observe(on, Where.Link("quic#server"), BufferPool.io, TestTimeSource())
             val first = pair.sent.first { it.from == End.Client }.bytes
             val injector = PacketInjector(listOf(first), QUIC_ISSUED_CONN_ID_LEN) { filesByName(dir)[keyLog].orEmpty() }
 

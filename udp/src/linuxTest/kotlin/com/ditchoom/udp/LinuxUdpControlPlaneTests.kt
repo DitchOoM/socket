@@ -16,9 +16,11 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.DatagramSendError
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.SourceAddressRejection
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -42,7 +44,6 @@ import platform.posix.getsockopt
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -290,14 +291,14 @@ class LinuxUdpControlPlaneTests {
             val sender = bind(host = "0.0.0.0")
 
             val thrown =
-                assertFailsWith<DatagramSendException> {
+                failed {
                     sender.send(
                         receiver.localAddress,
                         payload("wrong family"),
                         options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("::1"), Port(1)))),
                     )
                 }
-            val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown.error)
+            val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown)
             assertIs<SourceAddressRejection.WrongFamily>(error.reason)
             assertEquals("::1", error.requestedHost)
 
@@ -322,7 +323,7 @@ class LinuxUdpControlPlaneTests {
             val sender = bind(host = "0.0.0.0")
 
             val thrown =
-                assertFailsWith<DatagramSendException> {
+                failed {
                     sender.send(
                         receiver.localAddress,
                         payload("no such source"),
@@ -332,7 +333,7 @@ class LinuxUdpControlPlaneTests {
                             ),
                     )
                 }
-            val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown.error)
+            val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown)
             // Not DatagramSendError.Unreachable, which is what the raw ENETUNREACH would have said —
             // and what a migration trigger branches on. The peer is reachable; the source is not ours.
             assertIs<SourceAddressRejection.NotAssigned>(error.reason)
@@ -357,7 +358,7 @@ class LinuxUdpControlPlaneTests {
             val sender = bind(host = "0.0.0.0")
 
             val thrown =
-                assertFailsWith<DatagramSendException> {
+                failed {
                     sender.send(
                         SocketAddress(IpAddress("255.255.255.255"), Port(9)),
                         payload("broadcast"),
@@ -368,7 +369,7 @@ class LinuxUdpControlPlaneTests {
                             ),
                     )
                 }
-            assertIs<DatagramSendError.NotPermitted>(thrown.error)
+            assertIs<DatagramSendError.NotPermitted>(thrown)
         }
 
     /**
@@ -511,14 +512,14 @@ class LinuxUdpControlPlaneTests {
             val sender = bind(host = "::")
 
             val thrown =
-                assertFailsWith<DatagramSendException> {
+                failed {
                     sender.send(
                         receiver.localAddress,
                         payload("unscoped"),
                         options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("fe80::1"), Port(1)))),
                     )
                 }
-            val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown.error)
+            val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown)
             // The type system makes the "not NotAssigned" half of this a compile-time fact rather than
             // a runtime one — assertIs narrows `reason`, so an explicit assertFalse against NotAssigned
             // is statically dead. Stated here instead of asserted, because it is the point of the member.
@@ -548,14 +549,14 @@ class LinuxUdpControlPlaneTests {
                 LinuxSocketAddress(IpAddress.V6(0L, 1L, Zone.Index(InterfaceIndex(Int.MAX_VALUE.toLong()))), Port(9))
 
             val thrown =
-                assertFailsWith<DatagramSendException> {
+                failed {
                     sender.send(
                         receiver.localAddress,
                         payload("bogus scope"),
                         options = DatagramSendOptions.Default.withSource(SourceAddress.From(impossiblyScoped)),
                     )
                 }
-            assertEquals(ENODEV, assertIs<DatagramSendError.OsError>(thrown.error).errno)
+            assertEquals(ENODEV, assertIs<DatagramSendError.OsError>(thrown).errno)
         }
 
     /**
@@ -592,14 +593,14 @@ class LinuxUdpControlPlaneTests {
             val sender = bind(host = "::")
 
             val thrown =
-                assertFailsWith<DatagramSendException> {
+                failed {
                     sender.send(
                         receiver.localAddress,
                         payload("multicast source"),
                         options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("ff02::1"), Port(1)))),
                     )
                 }
-            val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown.error)
+            val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown)
             val reason = assertIs<SourceAddressRejection.Undetermined>(error.reason)
             assertEquals(EINVAL, reason.sendErrno)
             assertEquals(EINVAL, reason.probeErrno)
@@ -661,7 +662,7 @@ class LinuxUdpControlPlaneTests {
             val sender = bind(host = "::")
 
             val thrown =
-                assertFailsWith<DatagramSendException> {
+                failed {
                     sender.send(
                         receiver.localAddress,
                         payload("no such v6 source"),
@@ -671,7 +672,7 @@ class LinuxUdpControlPlaneTests {
                             ),
                     )
                 }
-            val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown.error)
+            val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown)
             assertIs<SourceAddressRejection.NotAssigned>(error.reason)
         }
 }

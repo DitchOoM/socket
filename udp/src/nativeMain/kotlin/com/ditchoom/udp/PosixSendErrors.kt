@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.datagram.DatagramSendError
 import platform.posix.EACCES
 import platform.posix.EAFNOSUPPORT
 import platform.posix.EAGAIN

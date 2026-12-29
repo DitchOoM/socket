@@ -359,6 +359,17 @@ internal fun homeOf(
             }
     }
 
+/** Whether [route] leaves from the address this socket is bound to. */
+internal fun Carried.leavesFrom(route: RouteSource.Resolved): Boolean = sameAddress(route.host, local.hostLiteral())
+
+/** Where [route] leads, seen from this socket. */
+internal fun Carried.leadsOf(route: RouteSource): RouteLeads =
+    when {
+        pin is SocketPin.Network -> RouteLeads.Elsewhere
+        route is RouteSource.PlatformAssigned || (route is RouteSource.Resolved && leavesFrom(route)) -> RouteLeads.Here
+        else -> RouteLeads.Elsewhere
+    }
+
 /** Whether two address literals name one address: numerically when both are numeric, so every spelling is one. */
 private fun sameAddress(
     a: String,

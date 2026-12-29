@@ -146,7 +146,10 @@ internal class SocketErrors(
             is DatagramRefusal.NotNow.NoBuffers -> noBufferSpace
             // A socket the system took back does not come back: it is the socket's end, as a closed one is. A client that moves on its own is
             // given another socket and lives on; any other connection ends with it (OnSocketLoss).
-            is DatagramRefusal.LinkRefusal.Closed, is DatagramRefusal.LinkRefusal.Broken.Taken -> closed
+            is DatagramRefusal.LinkRefusal.Closed,
+            is DatagramRefusal.LinkRefusal.NotWatched,
+            is DatagramRefusal.LinkRefusal.Broken.Taken,
+            -> closed
             is DatagramRefusal.LinkRefusal.Layer -> unnamed(thrownOf(refusal))
             is DatagramRefusal.NotNow.UntilLater,
             is DatagramRefusal.PeerRefusal.NoSuchEnd,

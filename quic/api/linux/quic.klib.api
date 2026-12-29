@@ -555,6 +555,10 @@ abstract interface com.ditchoom.quic.session/QuicSessionCache { // com.ditchoom.
     abstract fun take(com.ditchoom.quic.session/QuicSessionKey): com.ditchoom.quic.session/QuicSessionTicketState // com.ditchoom.quic.session/QuicSessionCache.take|take(com.ditchoom.quic.session.QuicSessionKey){}[0]
 }
 
+abstract interface com.ditchoom.quic/BesideTheVpn { // com.ditchoom.quic/BesideTheVpn|null[0]
+    abstract fun isBesideVpn(): kotlin/Boolean // com.ditchoom.quic/BesideTheVpn.isBesideVpn|isBesideVpn(){}[0]
+}
+
 abstract interface com.ditchoom.quic/EncodedDatagrams { // com.ditchoom.quic/EncodedDatagrams|null[0]
     abstract fun <#A1: kotlin/Any?> send(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.quic/EncodedDatagrams.send|send(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
 }
@@ -4881,6 +4885,23 @@ final class com.ditchoom.quic/QuicArrival { // com.ditchoom.quic/QuicArrival|nul
         final fun <get-owner>(): com.ditchoom.transport/ConnectionScope // com.ditchoom.quic/QuicArrival.owner.<get-owner>|<get-owner>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicArrival.toString|toString(){}[0]
+}
+
+final class com.ditchoom.quic/QuicBesideVpn : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact, com.ditchoom.transport/RunsBesideVpn { // com.ditchoom.quic/QuicBesideVpn|null[0]
+    constructor <init>(com.ditchoom.transport/ConnectionNetwork, com.ditchoom.transport/VpnSeen, com.ditchoom.sansio/Where) // com.ditchoom.quic/QuicBesideVpn.<init>|<init>(com.ditchoom.transport.ConnectionNetwork;com.ditchoom.transport.VpnSeen;com.ditchoom.sansio.Where){}[0]
+
+    final val at // com.ditchoom.quic/QuicBesideVpn.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.quic/QuicBesideVpn.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.quic/QuicBesideVpn.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/QuicBesideVpn.level.<get-level>|<get-level>(){}[0]
+    final val network // com.ditchoom.quic/QuicBesideVpn.network|{}network[0]
+        final fun <get-network>(): com.ditchoom.transport/ConnectionNetwork // com.ditchoom.quic/QuicBesideVpn.network.<get-network>|<get-network>(){}[0]
+    final val vpn // com.ditchoom.quic/QuicBesideVpn.vpn|{}vpn[0]
+        final fun <get-vpn>(): com.ditchoom.transport/VpnSeen // com.ditchoom.quic/QuicBesideVpn.vpn.<get-vpn>|<get-vpn>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicBesideVpn.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicBesideVpn.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/QuicBesideVpn.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.quic/QuicCloseException : com.ditchoom.outcome/FailureException, kotlin/Exception { // com.ditchoom.quic/QuicCloseException|null[0]

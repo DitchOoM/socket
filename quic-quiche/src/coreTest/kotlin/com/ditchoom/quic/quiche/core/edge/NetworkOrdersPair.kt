@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.transport.network.IntoVpn
 import com.ditchoom.transport.network.StandbySource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -61,6 +62,7 @@ internal class NetworkOrdersPair(
                     PairConnect.Plain, PairConnect.PeerForbidsMoves, PairConnect.StandbyHeld -> PairStart.Started
                 },
             openedOn = opened.on,
+            into = IntoVpn.OnceItAnswers,
         ) { pair ->
             try {
                 if (kind == PairConnect.EarlyData) resume(pair, opened.on) else serveEchoes(pair)
@@ -82,7 +84,7 @@ internal class NetworkOrdersPair(
         val issued = pair.client.connection.sessionTicket.value as QuicSessionTicketState.Issued
         val resumption = QuicResumption.ResumeWithEarlyData(issued.ticket) { openUni() }
         val options: QuicOptions = scenarioOptions.withEarlyData(ServerEarlyData.Accepted).withResumption(resumption)
-        val client = pair.reconnect(options, openedOn = on)
+        val client = pair.reconnect(options, openedOn = on, into = IntoVpn.OnceItAnswers)
         serveEchoes(pair)
         launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
     }

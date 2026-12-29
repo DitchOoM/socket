@@ -100,11 +100,26 @@ class EarlyMoveTests {
         assertEquals(emptyList(), f.opened(), "a socket was asked past the close point")
     }
 
+    /**
+     * The way into a VPN before confirmation takes the place of a want held for a network beside it: once the handshake is confirmed, the one
+     * socket asked for is the VPN's.
+     */
+    @Test
+    fun theWayIntoAVpnTakesThePlaceOfAWantHeldForANetworkBesideIt() {
+        for (need in listOf(Need.Optional, Need.Better)) {
+            val f = Fixture()
+            f.want(MoveWanted(OTHER_NETWORKS, RttPrior.CONFIGURED))
+            f.want(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED, need = need))
+            f.confirm()
+            assertEquals(listOf(ELSEWHERE), f.opened(), "$need")
+        }
+    }
+
     /** An optional want (a way back off a standby link) before confirmation is skipped, never held. */
     @Test
     fun anOptionalWantBeforeConfirmationIsSkippedNotHeld() {
         val f = Fixture()
-        f.want(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED, need = Need.Optional))
+        f.want(MoveWanted(ELSEWHERE, RttPrior.CONFIGURED, need = Need.Prompt))
         f.confirm()
         assertEquals(emptyList(), f.opened(), "an optional want waited for confirmation")
     }
@@ -191,6 +206,7 @@ class EarlyMoveTests {
         val WIFI = NetworkId.Link(NetworkKind.Wifi, 1L)
         val CELL = NetworkId.Link(NetworkKind.Cellular, 2L)
         val ELSEWHERE = PeerKey.v4(0, 0x7F000002L)
+        val OTHER_NETWORKS = PeerKey.v4(0, 0x7F000003L)
         val LATER = PeerKey.v4(0, 0x7F000003L)
     }
 }

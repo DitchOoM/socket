@@ -31,6 +31,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 /**
  * Regression guard for `0113-limit-of-tracked-packets.patch` through the core: a peer that keeps sending and never acknowledges gets an
@@ -53,7 +54,7 @@ class QuichePatchTrackedPacketsTests {
         VirtualPair.with(options, clientApi = { KeyLogging(it, "$dir/$keyLog") }) { pair ->
             val served = pair.accept()
             val on = assertIs<Watch.On>(Watch.of(Observer { seen += it }, DrainStart { it.drain() }))
-            served.edge.watch.observe(on, Where.Link("quic#server"), BufferPool.io)
+            served.edge.watch.observe(on, Where.Link("quic#server"), BufferPool.io, TestTimeSource())
             pair.runFor(1.seconds)
             val injector =
                 PacketInjector(

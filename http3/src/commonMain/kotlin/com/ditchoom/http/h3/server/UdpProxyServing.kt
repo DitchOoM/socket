@@ -74,7 +74,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.connectUdp
@@ -343,15 +342,10 @@ internal class UdpProxyServing(
         override fun take(payload: ReadBuffer): PayloadTaken {
             activity.seen()
             if (rates.ask(payload.remaining()) == RateAnswer.TooFast) return PayloadTaken.Dropped
-            val sent =
-                try {
-                    channel.send(payload, NEVER_FRAGMENTED)
-                } catch (_: DatagramSendException) {
-                    // The system refused the socket itself, not this datagram for want of room.
-                    DatagramSend.Dropped.PathGone
-                }
-            return when (sent) {
+            return when (val sent = channel.send(payload, NEVER_FRAGMENTED)) {
                 DatagramSend.Sent -> PayloadTaken.Taken
+                // The system refused the socket itself, not this datagram for want of room.
+                is DatagramSend.Failed -> PayloadTaken.TargetGone
                 is DatagramSend.Dropped ->
                     when (sent.reason) {
                         DatagramDrop.PathGone, DatagramDrop.Closed -> PayloadTaken.TargetGone

@@ -234,7 +234,7 @@ internal class Http3Lane(
         get() {
             val now = finished.load()
             return if (now is ConnectionStanding.Open &&
-                (connection.goingAway || !connection.acceptsRequests)
+                (connection.goingAway || !connection.acceptsRequests || connection.isBesideVpn())
             ) {
                 ConnectionStanding.Draining
             } else {

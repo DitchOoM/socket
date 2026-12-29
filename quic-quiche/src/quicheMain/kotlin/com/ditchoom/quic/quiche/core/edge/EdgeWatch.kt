@@ -32,24 +32,43 @@ import kotlin.time.TimeSource
  */
 @Published
 internal class EdgeWatch(
-    private val marks: TimeSource,
+    marks: TimeSource,
+    /** What is known of a VPN beside the connection. */
+    private val beside: BesideWatch = BesideWatch.None,
 ) {
     private val state = AtomicReference<Watched>(Watched.Off)
     private val born: TimeMark = marks.markNow()
 
+    /** Any thread: whether the connection lies beside a VPN it may not go around, and is not in there yet. */
+    fun isBesideVpn(): Boolean =
+        when (beside) {
+            is BesideWatch.None -> false
+            is VpnBeside -> beside.isThere()
+        }
+
+    /** Tells the observer of a VPN beside the connection that was not told yet: whoever comes second asks for it, the watch of the network or the observer. */
+    fun tellOfVpn() {
+        val now = state.load()
+        when (beside) {
+            is BesideWatch.None -> Unit
+            is VpnBeside -> if (now is Watched.On) beside.tell(now.watch, now.at)
+        }
+    }
+
     /**
      * Any thread, once the connection is handed out: told to [watch]'s observer as about [at] from now on. A connection
      * that ended before it was handed out has its end told here, so a listener's accepted connection, told by its
-     * observer to have begun, is always told to have ended.
+     * observer to have begun, is always told to have ended. [marks] is the clock its lifetime is measured on.
      */
     fun observe(
         watch: Watch.On,
         at: Where.Link,
         memory: BufferFactory,
+        marks: TimeSource,
     ) {
         while (true) {
             when (val now = state.load()) {
-                Watched.Off -> if (state.compareAndSet(now, Watched.On(watch, at, marks.markNow(), Totals.None, memory))) return
+                Watched.Off -> if (state.compareAndSet(now, Watched.On(watch, at, marks.markNow(), Totals.None, memory))) return tellOfVpn()
                 is Watched.EndedUnwatched ->
                     if (state.compareAndSet(now, Watched.Told(watch, at))) {
                         // Its byte totals were not read: nobody watched when it ended, so they are told as none.

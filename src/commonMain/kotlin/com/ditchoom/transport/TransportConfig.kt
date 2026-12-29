@@ -123,6 +123,9 @@ class TransportConfig private constructor(
     val networkChoice: NetworkChoice,
     /** Whether the app chose [withAroundVpn], and what. */
     private val aroundVpn: AroundVpnChoice,
+    /** When a connection moves into a VPN that came up beside it (`withIntoVpn`), read where the device's networks are known. */
+    @property:InternalSocketApi
+    val movesIntoVpn: MovesIntoVpn,
     /** What this config's opens give back (see [Releases]): one for the config, or the owner's own when a [ConnectionScope] holds it. */
     @property:InternalSocketApi
     val releases: Releases,
@@ -167,6 +170,7 @@ class TransportConfig private constructor(
         dialing: Dialing = this.dialing,
         networkChoice: NetworkChoice = this.networkChoice,
         aroundVpn: AroundVpnChoice = this.aroundVpn,
+        movesIntoVpn: MovesIntoVpn = this.movesIntoVpn,
         // Bound to a dispatcher and an observer: kept while both are, made again when either changed.
         releases: Releases =
             if (endWork === this.endWork &&
@@ -201,6 +205,7 @@ class TransportConfig private constructor(
             dialing,
             networkChoice,
             aroundVpn,
+            movesIntoVpn,
             releases,
         )
 
@@ -288,6 +293,10 @@ class TransportConfig private constructor(
      * A network that is really gone still ends a connection ([TransportFailure.Closed.NetworkLost] with [NetworkEnd.Gone]).
      */
     fun withAroundVpn(around: AroundVpn): TransportConfig = with(aroundVpn = AroundVpnChoice.Set(around))
+
+    /** This configuration with [moves]. An app writes `withIntoVpn`, which is in `:transport-network`. */
+    @InternalSocketApi
+    fun withMovesIntoVpn(moves: MovesIntoVpn): TransportConfig = with(movesIntoVpn = moves)
 
     /** What [withAroundVpn] chose, else [fallback]: the default of the protocol that asks, which has to name one. */
     @InternalSocketApi
@@ -573,9 +582,17 @@ class TransportConfig private constructor(
                 dialing = Dialing.Unchecked,
                 networkChoice = NetworkChoice.Any,
                 aroundVpn = AroundVpnChoice.NotSet,
+                movesIntoVpn = MovesIntoVpn.NotSaid,
                 releases = Releases(blockingWork, Watch.Off),
             )
     }
+}
+
+/** When a connection moves into a VPN that came up beside it: a slot of the config for `:transport-network`'s `IntoVpn`, which alone implements it. */
+@InternalSocketApi
+interface MovesIntoVpn {
+    /** The app said nothing. */
+    data object NotSaid : MovesIntoVpn
 }
 
 /**

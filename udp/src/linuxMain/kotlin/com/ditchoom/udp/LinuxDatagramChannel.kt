@@ -25,11 +25,13 @@ import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.DatagramSendError
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.SourceAddressRejection
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
 import com.ditchoom.outcome.End
@@ -551,6 +553,7 @@ internal abstract class LinuxDatagramChannelCore(
         // First, so that a source refused *here* leaves the socket exactly as it found it: applyControlPlane's setsockopts are
         // socket-wide and outlive this call, and a send that never happens should not have changed the next one's TOS.
         val pin = sourcePinFor(options.source)
+        if (pin is SourcePin.Refused) return pin.error.answer()
         applyControlPlane(options)
         return payload.withNativeWindow { basePtr ->
             memScoped {
@@ -585,7 +588,7 @@ internal abstract class LinuxDatagramChannelCore(
                     // A closed channel sends nothing and reports 0, which is not a delivered datagram.
                     handoff.closed -> DatagramSend.Dropped.Closed
                     sent == -EAGAIN -> DatagramSend.Dropped.Full
-                    sent < 0 -> sendFailure(-sent, attempted = len.bytes, pin = pin).dropOrThrow()
+                    sent < 0 -> sendFailure(-sent, attempted = len.bytes, pin = pin).answer()
                     else -> DatagramSend.Sent
                 }
             }
@@ -604,10 +607,8 @@ internal abstract class LinuxDatagramChannelCore(
     /**
      * What one send must do about [DatagramSendOptions.source] on *this* socket.
      *
-     * A sealed pair rather than the option's own nullable address, because the two cases are different
-     * syscall shapes — no control message at all, versus a `PKTINFO` cmsg the kernel reads a source out
-     * of — and because the third outcome, a source this socket could never leave from, is a typed
-     * failure reported to the caller rather than a value the send path could forget to branch on.
+     * Sealed rather than the option's own nullable address: two cases are different syscall shapes — no control message at all, versus a
+     * `PKTINFO` cmsg the kernel reads a source out of — and the third, a source this socket could never leave from, sends nothing.
      */
     private sealed interface SourcePin {
         /** No source named. The kernel routes and picks; the default. */
@@ -616,6 +617,11 @@ internal abstract class LinuxDatagramChannelCore(
         /** Leave from [address], already normalized into this socket's own address family. */
         class Pinned(
             val address: LinuxSocketAddress,
+        ) : SourcePin
+
+        /** The socket could never leave from the address named: nothing is sent. */
+        class Refused(
+            val error: DatagramSendError.SourceAddressUnavailable,
         ) : SourcePin
     }
 
@@ -647,9 +653,7 @@ internal abstract class LinuxDatagramChannelCore(
      *    address the host demonstrably holds. A *scoped* link-local is pinned like any other source;
      *    the scope arrives on [LinuxSocketAddress.scopeId], which the receive path now preserves.
      *
-     * Throwing rather than returning a refusal keeps the send path's `when` to the two shapes that
-     * actually reach a syscall, and puts the refusal in the same channel as every other send failure —
-     * a typed [DatagramSendError], never a message to parse.
+     * A refusal is answered like every other send failure: a typed [DatagramSendError], never a message to parse.
      */
     private fun sourcePinFor(named: SourceAddress): SourcePin {
         val fromLocal =
@@ -659,8 +663,8 @@ internal abstract class LinuxDatagramChannelCore(
             }
         val source = fromLocal.asLinuxAddress()
         if (source.namesNoAddress()) return SourcePin.OsRouting
-        if ((source.family == IpFamily.V6) != ipv6) throw refusal(source, SourceAddressRejection.WrongFamily)
-        if (source.isUnscopedLinkLocal()) throw refusal(source, SourceAddressRejection.UnscopedLinkLocal)
+        if ((source.family == IpFamily.V6) != ipv6) return refusal(source, SourceAddressRejection.WrongFamily)
+        if (source.isUnscopedLinkLocal()) return refusal(source, SourceAddressRejection.UnscopedLinkLocal)
         return SourcePin.Pinned(source)
     }
 
@@ -668,7 +672,7 @@ internal abstract class LinuxDatagramChannelCore(
     private fun refusal(
         source: LinuxSocketAddress,
         reason: SourceAddressRejection,
-    ) = DatagramSendException(DatagramSendError.SourceAddressUnavailable(source.ip.toString(), reason))
+    ) = SourcePin.Refused(DatagramSendError.SourceAddressUnavailable(source.ip.toString(), reason))
 
     /**
      * Is this the unspecified address — the one the kernel reads as "choose for me"?

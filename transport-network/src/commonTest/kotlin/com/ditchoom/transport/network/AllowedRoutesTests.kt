@@ -20,7 +20,9 @@ import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.NetworkStands
 import com.ditchoom.transport.RouteAnswer
+import com.ditchoom.transport.VpnSeen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -220,40 +222,62 @@ class AllowedRoutesTests {
         assertEquals(NetworkRefusal.BesideVpn, assertIs<BindAnswer.Refused>(never.on(pin)).failure.why, "it may be a VPN")
     }
 
-    /** A VPN comes up while a socket on a radio lives, and goes again. */
+    /** A VPN comes up while a socket on a radio lives, another takes its place, and that goes: the socket is beside each, and never lost. */
     @Test
-    fun aSocketBesideAVpnStopsSendingWhileThereIsOne() =
+    fun aSocketBesideAVpnIsToldSoWhileThereIsOne() =
         runTest(UnconfinedTestDispatcher()) {
             val device = Device(wifi)
             val pin = NetworkPin.Handle(mobile.handle)
-            val never = on(device, AllowedNetworks.All)
-            val allowed = on(device, AllowedNetworks.All, around = AroundVpn.Allowed)
-            val binding = assertIs<BindAnswer.By>(never.on(pin)).binding
-            val rule = never.sendsOn(binding)
-            val told = ArrayList<Sends>()
-            val watch = launch { never.sendsOver(pin).toList(told) }
-            val seen = ArrayList<Sends>()
-            for (state in listOf(up(wifi), up(vpnOver(NetworkKind.Wifi)), up(vpnOver()), up(cable), NetworkState.Offline)) {
+            val told = ArrayList<NetworkStands>()
+            val atWill = ArrayList<NetworkStands>()
+            val watches =
+                listOf(
+                    launch { on(device, AllowedNetworks.All).standing(pin).toList(told) },
+                    launch { on(device, AllowedNetworks.All, around = AroundVpn.Allowed).standing(pin).toList(atWill) },
+                )
+            val next = NetworkId.Link(NetworkKind.Vpn(), VPN_HANDLE + 1)
+            for (state in listOf(
+                NetworkState.Unknown,
+                up(vpnOver(NetworkKind.Wifi)),
+                up(next),
+                up(cable),
+                NetworkState.Offline,
+                up(NetworkId.Unidentified),
+            )) {
                 device.state.value = state
-                seen += rule.now()
-                assertEquals(Sends.Go, allowed.sendsOn(binding).now())
-                assertEquals(Sends.Go, never.sendsOn(NetworkBinding.DefaultRoute).now(), "the system routes it")
             }
-            watch.cancel()
-            assertEquals(listOf(Sends.Go, Sends.Held, Sends.Held, Sends.Go, Sends.Go), seen)
-            assertEquals(listOf(Sends.Go, Sends.Held, Sends.Go), told)
+            watches.forEach { it.cancel() }
+            assertEquals(
+                listOf(
+                    NetworkStands.Yet,
+                    NetworkStands.BesideVpn(VpnSeen.IsOne, VPN_HANDLE),
+                    NetworkStands.BesideVpn(VpnSeen.IsOne, VPN_HANDLE + 1),
+                    NetworkStands.Yet,
+                    NetworkStands.BesideVpn(VpnSeen.MayBeOne, 0L),
+                ),
+                told,
+            )
+            assertEquals(listOf<NetworkStands>(NetworkStands.Yet), atWill)
         }
 
-    /** A socket on the default network by a choice of the app stops once a VPN lies over that network, and the VPN's own goes on. */
+    /** What a connection the platform routes is beside: a VPN that takes the route from it, and no network of no name after another of none. */
     @Test
-    fun aSocketOnTheDefaultNetworkStopsWhenAVpnTakesItsPlace() {
+    fun aRoutedConnectionIsBesideAVpnThatTakesItsRoute() {
         val device = Device(wifi)
-        val routes = on(device, onlyWifi)
-        val below = routes.sendsOn(assertIs<RouteAnswer.By>(routes.system()).route.binding)
-        assertEquals(Sends.Go, below.now())
+        val routes = on(device, AllowedNetworks.All)
+        assertEquals(NetworkStands.Yet, routes.standsOver(wifi, RouteLeads.Here))
         device.state.value = up(vpnOver(NetworkKind.Wifi))
-        assertEquals(Sends.Held, below.now())
-        assertEquals(Sends.Go, routes.sendsOn(assertIs<RouteAnswer.By>(routes.system()).route.binding).now())
+        assertEquals(NetworkStands.BesideVpn(VpnSeen.IsOne, VPN_HANDLE), routes.standsOver(wifi, RouteLeads.Elsewhere))
+        assertEquals(NetworkStands.Yet, routes.standsOver(wifi, RouteLeads.Here), "the VPN carries other addresses only")
+        assertEquals(NetworkStands.Yet, routes.standsOver(vpnOver(NetworkKind.Wifi), RouteLeads.Elsewhere), "it is in there")
+        assertEquals(
+            NetworkStands.BesideVpn(VpnSeen.IsOne, VPN_HANDLE),
+            on(device, onlyMobile).standsOver(mobile, RouteLeads.Here),
+            "a dial there would be refused",
+        )
+        device.state.value = up(NetworkId.Unidentified)
+        assertEquals(NetworkStands.BesideVpn(VpnSeen.MayBeOne, 0L), routes.standsOver(wifi, RouteLeads.Elsewhere))
+        assertEquals(NetworkStands.Yet, routes.standsOver(NetworkId.KindOnly(NetworkKind.Other("en0")), RouteLeads.Elsewhere))
     }
 
     /** What ICE and an offered path ask: which of this device's addresses to bind, and so to tell a peer. */

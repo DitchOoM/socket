@@ -216,6 +216,7 @@ quic-quiche/Carried.kt:CarriedCell modelled CarriedCellLincheckTest.kt
 quic-quiche/CloseCallers.kt:CloseCallers modelled CloseCallersLincheckTest.kt
 quic-quiche/CloseCallers.kt:Given modelled CloseCallersLincheckTest.kt via CloseCallers.kt
 quic-quiche/Conn.kt:Conn owed
+quic-quiche/ConnCounts.kt:ConnCounts reason independent counters: each is one atomic addition, and nothing is decided by two of them together
 quic-quiche/ConnLife.kt:ConnLife modelled SendBookLincheckTest.kt
 quic-quiche/ConnSteer.kt:ConnSteer reason one word, stepped by compare-and-set from the word that was read
 quic-quiche/CopySlots.kt:CopySlots modelled CopySlotsLincheckTest.kt
@@ -335,6 +336,7 @@ quic-quiche/TraceMemory.kt:Part modelled TraceHoldersLincheckTest.kt
 quic-quiche/TraceRing.kt:TraceRing modelled TraceRingLincheckTest.kt
 quic-quiche/UdpSocketChannelFactory.kt:RouteProbePort reason one counter, whose every value goes to one probe
 quic-quiche/Untraced.kt:Untraced reason one counter: an addition for each, and one exchange that takes them all
+quic-quiche/VpnBeside.kt:VpnBeside modelled VpnBesideLincheckTest.kt
 quic-quiche/WaiterCell.kt:WaiterCell modelled HandLincheckTest.kt
 quic-quiche/WaitingBytes.kt:WaitingBytes modelled WaitingBytesLincheckTest.kt
 quic/PeerCertificate.kt:PeerCertificate reason the borrows and the close are one reference moved by compare-and-set; the step that reaches closed with no borrow wipes the key
@@ -384,6 +386,7 @@ socket/ConnectionScope.kt:ConnectionScope modelled ScopeOvertakenLincheckTest.kt
 socket/DescriptorLimitRaise.kt:DescriptorBudget owed
 socket/Interception.kt:OpenAttempt owed
 socket/Interception.kt:OpenCall owed
+socket/LastSaid.kt:LastSaid modelled LastSaidLincheckTest.kt
 socket/ObserverRuntime.kt:ConnectRecorder owed
 socket/ObserverRuntime.kt:LinkEnd owed
 socket/ObserverRuntime.kt:LinkNames owed

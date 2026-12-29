@@ -4,6 +4,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import platform.posix.EADDRINUSE
 import platform.posix.ENETUNREACH
 import platform.posix.ETIMEDOUT

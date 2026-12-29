@@ -8,12 +8,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.DatagramSendError
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramSendError
-import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
 
@@ -21,7 +20,7 @@ import com.ditchoom.udp.InternalDatagramLoopApi
 internal sealed interface SendFault {
     data object Passes : SendFault
 
-    /** The send throws as udp does for this [error]: the channel stays open. */
+    /** The send answers as udp does for this [error]: the channel stays open. */
     class Refuses(
         val error: DatagramSendError,
     ) : SendFault
@@ -56,13 +55,13 @@ internal class FaultyChannel(
             is SendFault.Hangs -> DatagramSend.Dropped.Full
         }
 
-    /** What udp answers for this error: the four it names are drops, the rest throw. */
+    /** What udp answers for this error: the four of the moment are drops, the rest a failure. */
     private fun refused(error: DatagramSendError): DatagramSend =
         when (error) {
             is DatagramSendError.TooLarge -> DatagramSend.Dropped.TooBig
             is DatagramSendError.WouldBlock -> DatagramSend.Dropped.Full
             is DatagramSendError.Unreachable, DatagramSendError.PortUnreachable -> DatagramSend.Dropped.PathGone
-            else -> throw DatagramSendException(error)
+            is DatagramSendError.Fault -> DatagramSend.Failed(error)
         }
 
     override fun close() = inner.close()

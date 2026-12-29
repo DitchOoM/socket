@@ -17,6 +17,8 @@ import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.DatagramSendError
+import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi

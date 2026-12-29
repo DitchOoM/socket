@@ -15,6 +15,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.outcome.getOrElse
@@ -49,8 +50,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.DatagramSendError
-import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CancellationException
@@ -587,12 +586,10 @@ class ListenerGivesBuffersBackTests {
 
     /** Sends a probe; false when this host has no path there (Windows refuses loopback to an interface address). */
     private suspend fun AnyPeerDatagramChannel.reaches(to: SocketAddress): Boolean =
-        try {
-            send(to, probe())
-            true
-        } catch (refused: DatagramSendException) {
-            if (refused.error !is DatagramSendError.Unreachable) throw refused
-            false
+        when (val answer = send(to, probe())) {
+            DatagramSend.Sent -> true
+            DatagramSend.Dropped.PathGone -> false
+            else -> fail("a probe to $to was answered $answer")
         }
 
     private fun probe() =

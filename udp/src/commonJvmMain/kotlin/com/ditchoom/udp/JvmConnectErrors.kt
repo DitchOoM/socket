@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import java.io.IOException
 import java.net.BindException
 import java.net.NoRouteToHostException

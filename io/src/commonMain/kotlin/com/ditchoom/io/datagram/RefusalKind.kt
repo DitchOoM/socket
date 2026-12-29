@@ -17,6 +17,7 @@ val DatagramRefusal.kind: FailureKind
             DatagramRefusal.LinkRefusal.Closed -> FailureKind.stopped
             DatagramRefusal.LinkRefusal.NetworkGone, DatagramRefusal.Pin.NetworkGone -> FailureKind.offline
             is DatagramRefusal.LinkRefusal.Layer -> why.kind
+            is DatagramRefusal.LinkRefusal.NotWatched -> why.kind
             is DatagramRefusal.LinkRefusal.Broken.Taken -> FailureKind.noConnection
             is DatagramRefusal.LinkRefusal.Broken.NotOffered -> FailureKind.wrongCall
             DatagramRefusal.LinkRefusal.Broken.OutOfMemory -> FailureKind.busy

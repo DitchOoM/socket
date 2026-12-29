@@ -38,7 +38,6 @@ import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.RouteAnswer
 import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.network.BindAnswer
-import com.ditchoom.transport.network.SendRule
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkBind
 import com.ditchoom.udp.LinkInTheMaking
@@ -62,9 +61,7 @@ internal class LinkedSocket(
     val batching: UdpBatching,
     /** The sockets are unconnected, naming [peer] on each send and dropping what arrives from any other address. */
     val clients: ClientSockets,
-    /** What the first socket was opened with. */
-    val binding: NetworkBinding,
-    /** Which networks its sockets may be on: asked as each is opened, and at each send of one that was put on a network. */
+    /** Which networks its sockets may be on: asked as each is opened. */
     val routes: SocketRoutes,
 )
 
@@ -99,12 +96,6 @@ private fun SocketRoutes.on(pin: SocketPin): BindAnswer =
                 is SocketRoutes.OfTheSystem -> BindAnswer.By(NetworkBinding.DefaultRoute)
                 is SocketRoutes.Of -> allowed.on(pin.pin)
             }
-    }
-
-private fun SocketRoutes.sendsOn(binding: NetworkBinding): SendRule =
-    when (this) {
-        is SocketRoutes.OfTheSystem -> SendRule.Always
-        is SocketRoutes.Of -> allowed.sendsOn(binding)
     }
 
 /**
@@ -201,7 +192,7 @@ private fun linkedSocketOf(
                     is GrantedSocketBuffers.NotReported -> buffers.receiveBytes to buffers.sendBytes
                 }
             StackSocket.Linked(
-                LinkedSocket(opened, links, peer, buffers, batching, links.clients, binding, routes),
+                LinkedSocket(opened, links, peer, buffers, batching, links.clients, routes),
                 SocketBound(
                     opened.closedIfThrown { sourceOf(links, opened, bind, peer, buffers, batching, binding) },
                     GrantedBuffers(buffers, receive, send),
@@ -391,7 +382,7 @@ private fun LinkedSocket.besideOf(
             when (val made = opening.opened) {
                 is Opened.Link -> {
                     val source = made.closedIfThrown { sourceOf(links, made, bind, peer, buffers, batching, binding) }
-                    BesideLink.Made(BoundLink(made.link, made.local, routes.sendsOn(binding)), source)
+                    BesideLink.Made(BoundLink(made.link, made.local), source)
                 }
                 is Opened.Refused ->
                     if (made.refusal is DatagramRefusal.Pin.Unpinnable) {
@@ -422,7 +413,7 @@ internal fun LinkedSocket.io(
     wake: () -> Unit,
 ): HeldLinks =
     HeldLinks(
-        BoundLink(opened.link, opened.local, routes.sendsOn(binding)),
+        BoundLink(opened.link, opened.local),
         ledger,
         links.probe,
         { bind, pin ->

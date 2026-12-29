@@ -122,6 +122,7 @@ internal fun wrapJvmException(
                         TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.SystemPolicy, PlatformDetail.of(ex.message)),
                         ex,
                     )
+                host is JvmHost.Mac && context.isToThisHostItself() && msg.contains("invalid argument") -> refusedItself(context, ex)
                 // L23b (fib_semantics.c:113-115,129-135 @ linux v6.18): EINVAL from a blackhole route; the argument checks cannot fire for our sockaddr.
                 context is WhileDialing.To && msg.contains("invalid argument") ->
                     TransportException(
@@ -281,7 +282,7 @@ private fun ioPhrase(
 ): String =
     when (host) {
         JvmHost.Windows -> windowsFixedPhrase(ex.message.orEmpty(), context)
-        JvmHost.Other -> ex.message.orEmpty().lowercase()
+        JvmHost.Mac, JvmHost.Other -> ex.message.orEmpty().lowercase()
     }
 
 /**
@@ -487,13 +488,28 @@ private fun linkLost(
 internal sealed interface JvmHost {
     data object Windows : JvmHost
 
+    /** macOS, which refuses a connect of a socket to itself with EINVAL ([isToThisHostItself]). */
+    data object Mac : JvmHost
+
     data object Other : JvmHost
 
     companion object {
         /** Read once at the edge. */
-        val running: JvmHost = if (System.getProperty("os.name").orEmpty().startsWith("Windows")) Windows else Other
+        val running: JvmHost =
+            System.getProperty("os.name").orEmpty().let { os ->
+                when {
+                    os.startsWith("Windows") -> Windows
+                    os.startsWith("Mac") -> Mac
+                    else -> Other
+                }
+            }
     }
 }
+
+private fun refusedItself(
+    context: WhileDialing.To,
+    ex: Throwable,
+) = TransportException(TransportFailure.Connect.Refused(context.dialed, PlatformDetail.of(ex.message)), ex)
 
 private fun unknownHostOf(
     context: WhileDialing,

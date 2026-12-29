@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.PeerTransportParams
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.migrationPermission
+import com.ditchoom.transport.network.IntoVpn
 import com.ditchoom.transport.network.RouteSilence
 import com.ditchoom.transport.network.Spread
 import kotlin.time.Duration.Companion.nanoseconds
@@ -330,6 +331,13 @@ internal class PathSilence(
 
     /** How long an answer may take on the active path before it is late. */
     fun lateAfter(): Span = threshold.late(roundTrip(), peer.ackDelay)
+
+    /** Whether a path that answers after [there] is to carry in place of the active one: that stopped answering, or is clearly slower. One never timed is not. */
+    fun isWorseThan(there: Span): Boolean {
+        if (overdue() == Overdue.Told) return true
+        val here = facts.activeRttNanos()
+        return here != NO_RTT_NANOS && IntoVpn.isBetter(there.nanos.nanoseconds, here.nanoseconds)
+    }
 
     /** The active path's round trip; none reads as one so long that only the patience decides. */
     private fun roundTrip(): Span {

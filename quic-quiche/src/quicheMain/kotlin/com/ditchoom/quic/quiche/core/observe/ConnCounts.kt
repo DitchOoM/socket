@@ -1,13 +1,18 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.quic.quiche.core.observe
 
-import com.ditchoom.io.loop.Counter
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.Dropped
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicDatagramDrops
 import com.ditchoom.quic.QuicStatsRead
+import kotlin.concurrent.atomics.AtomicLongArray
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** What a connection did with the threads and datagrams that reached it: any thread counts, tests read. */
+@Published
 internal class ConnCounts(
     /** What the connection tells its observer: nothing, unless it was built under a watch. */
     val facts: ConnFacts = ConnFacts.Off,
@@ -15,235 +20,247 @@ internal class ConnCounts(
     /** What its timer did: counted only by whoever is inside, so plain fields; a test reads them between operations. */
     val timer = TimerCounts()
 
-    private val entered = Counter()
-    private val refilledDry = Counter()
-    private val busy = Counter()
-    private val handed = Counter()
-    private val servesQueued = Counter()
-    private val endsLeft = Counter()
-    private val workLeft = Counter()
-    private val copied = Counter()
-    private val dropped = Counter()
-    private val late = Counter()
-    private val resent = Counter()
-    private val overflowed = Counter()
-    private val refused = Counter()
-    private val mismatched = Counter()
-    private val evicted = Counter()
-    private val expiredOut = Counter()
-    private val unsendable = Counter()
-    private val expiredIn = Counter()
-    private val droppedAtClose = Counter()
-    private val unheld = Counter()
-    private val onLoop = Counter()
-    private val byReader = Counter()
-    private val overran = Counter()
-    private val demoted = Counter()
-    private val restored = Counter()
-    private val reprobed = Counter()
-    private val callbackBytes = Counter()
-    private val callbackSampled = Counter()
-    private val callbackCalls = Counter()
-    private val callbackOver = Counter()
+    /** One array for all of them: a connection has thirty, and a count of its own would be two objects each. */
+    private val counts = AtomicLongArray(Count.entries.size)
+
+    private fun add(
+        which: Count,
+        by: Long = 1L,
+    ) = counts.fetchAndAddAt(which.ordinal, by).let { }
+
+    private fun read(which: Count): Long = counts.loadAt(which.ordinal)
+
+    private enum class Count {
+        Entered,
+        RefilledDry,
+        Busy,
+        Handed,
+        ServesQueued,
+        EndsLeft,
+        WorkLeft,
+        Copied,
+        Dropped,
+        Late,
+        Resent,
+        Overflowed,
+        Refused,
+        Mismatched,
+        Evicted,
+        ExpiredOut,
+        Unsendable,
+        ExpiredIn,
+        DroppedAtClose,
+        Unheld,
+        OnLoop,
+        ByReader,
+        Overran,
+        Demoted,
+        Restored,
+        Reprobed,
+        CallbackBytes,
+        CallbackSampled,
+        CallbackCalls,
+        CallbackOver,
+    }
 
     /** Feeds after a dry write that moved queued RFC 9221 datagrams into quiche: each leads to one more call asking quiche for packets. */
-    val datagramRefillsAfterDry: Long get() = refilledDry.value()
+    val datagramRefillsAfterDry: Long get() = read(Count.RefilledDry)
 
     /** Times a caller entered a free connection and served it on its own thread. */
-    val enteredInPlace: Long get() = entered.value()
+    val enteredInPlace: Long get() = read(Count.Entered)
 
     /** Times a caller left work for the thread already inside. */
-    val leftForHolder: Long get() = busy.value()
+    val leftForHolder: Long get() = read(Count.Busy)
 
     /** Times the loop was asked to serve this connection (a serve not already queued): by work handed to it, a datagram, a timer, or an end that left a linger. */
-    val servesQueuedOnLoop: Long get() = servesQueued.value()
+    val servesQueuedOnLoop: Long get() = read(Count.ServesQueued)
 
     /** Times work reached a free connection and the loop was asked to serve it. */
-    val handedToLoop: Long get() = handed.value()
+    val handedToLoop: Long get() = read(Count.Handed)
 
     /** Times a caller that left a connection it had ended (or that lingers) asked the loop to serve it, so its endpoint can leave. */
-    val endsLeftToLoop: Long get() = endsLeft.value()
+    val endsLeftToLoop: Long get() = read(Count.EndsLeft)
 
     /** Times a caller that left at its bound with work still queued asked the loop to serve it: its own ask, which a timer's or a datagram's wake of the loop neither makes nor hides. */
-    val workLeftToLoop: Long get() = workLeft.value()
+    val workLeftToLoop: Long get() = read(Count.WorkLeft)
 
     /** Datagrams that arrived while a caller was inside and were copied into the connection's work. */
-    val datagramsCopied: Long get() = copied.value()
+    val datagramsCopied: Long get() = read(Count.Copied)
 
     /** Datagrams that arrived after the connection stopped taking work, or found no memory to be copied into. */
-    val datagramsDropped: Long get() = dropped.value()
+    val datagramsDropped: Long get() = read(Count.Dropped)
 
     /** Datagrams that arrived after the connection ended: none is handed to quiche. */
-    val lateDatagrams: Long get() = late.value()
+    val lateDatagrams: Long get() = read(Count.Late)
 
     /** Times a lingering connection answered a late datagram with its CONNECTION_CLOSE again. */
-    val closesResent: Long get() = resent.value()
+    val closesResent: Long get() = read(Count.Resent)
 
     /**
      * Received RFC 9221 datagrams quiche's receive queue dropped, oldest first, because it was full: counted when the
      * connection finds the queue full, at every statistics read, and at its end.
      */
-    val datagramsOverflowed: Long get() = overflowed.value()
+    val datagramsOverflowed: Long get() = read(Count.Overflowed)
 
     /** RFC 9221 datagrams the connection's send queue refused because it was full: the caller was told, nothing was queued. */
-    val datagramsRefusedQueueFull: Long get() = refused.value()
+    val datagramsRefusedQueueFull: Long get() = read(Count.Refused)
 
     /** Queued RFC 9221 datagrams dropped, oldest first, to make room for a newer send. */
-    val datagramsEvicted: Long get() = evicted.value()
+    val datagramsEvicted: Long get() = read(Count.Evicted)
 
     /** Queued RFC 9221 datagrams dropped unsent because they waited longer than the outgoing maximum age. */
-    val datagramsExpiredOutgoing: Long get() = expiredOut.value()
+    val datagramsExpiredOutgoing: Long get() = read(Count.ExpiredOut)
 
     /**
      * Queued RFC 9221 datagrams quiche would not take when they reached it: the path had shrunk below their size, or
      * quiche refused them with an error that ends the connection.
      */
-    val datagramsDroppedUnsendable: Long get() = unsendable.value()
+    val datagramsDroppedUnsendable: Long get() = read(Count.Unsendable)
 
     /** Received RFC 9221 datagrams dropped undelivered because they waited longer than the incoming maximum age. */
-    val datagramsExpiredIncoming: Long get() = expiredIn.value()
+    val datagramsExpiredIncoming: Long get() = read(Count.ExpiredIn)
 
     /** RFC 9221 datagrams dropped unsent because the connection reached its close point first: queued, at the door, or in quiche's queue. */
-    val datagramsDroppedAtClose: Long get() = droppedAtClose.value()
+    val datagramsDroppedAtClose: Long get() = read(Count.DroppedAtClose)
 
     /**
      * Received RFC 9221 datagrams no receive had taken that were not held for the receives after the end: the
      * connection's handshake never completed, or its memory for them could not be made.
      */
-    val datagramsUnheldAtEnd: Long get() = unheld.value()
+    val datagramsUnheldAtEnd: Long get() = read(Count.Unheld)
 
     /** Received frames a receive's codec decoded inside the connection while the read was parked: on the loop in the pass that received them, or by the caller that entered the free connection to park the read. */
-    val framesDecodedInside: Long get() = onLoop.value()
+    val framesDecodedInside: Long get() = read(Count.OnLoop)
 
     /** Received frames the reading coroutine decoded itself: placed on a worker by their size, or the loop had none to serve. */
-    val framesDecodedByReader: Long get() = byReader.value()
+    val framesDecodedByReader: Long get() = read(Count.ByReader)
 
     /** Loop decodes that took longer than their codec's cost class said they would: a codec that describes itself wrongly. */
-    val decodeOverruns: Long get() = overran.value()
+    val decodeOverruns: Long get() = read(Count.Overran)
 
     /** Decoders taken back from the loop after three overruns in a row: the reader's from then on, on this connection. */
-    val decodersDemoted: Long get() = demoted.value()
+    val decodersDemoted: Long get() = read(Count.Demoted)
 
     /** Demoted decoders a good probe gave back to the loop (a demotion expires; see DecodeDemotions). */
-    val decodersRestored: Long get() = restored.value()
+    val decodersRestored: Long get() = read(Count.Restored)
 
     /** Frames of a demoted decoder placed on the loop again to see whether it had recovered. */
-    val decodeReprobes: Long get() = reprobed.value()
+    val decodeReprobes: Long get() = read(Count.Reprobed)
 
     /** Bytes the loop's callbacks allocated in the calls that were measured (JVM only; see [callbacksMeasured]). */
-    val callbackAllocatedBytes: Long get() = callbackBytes.value()
+    val callbackAllocatedBytes: Long get() = read(Count.CallbackBytes)
 
     /** Callback calls whose allocation was measured: one in every `LoopCallbackWatch.sampleEvery`. */
-    val callbacksMeasured: Long get() = callbackSampled.value()
+    val callbacksMeasured: Long get() = read(Count.CallbackSampled)
 
     /** Measured callback calls that allocated more than the budget. */
-    val callbackAllocationOverruns: Long get() = callbackOver.value()
+    val callbackAllocationOverruns: Long get() = read(Count.CallbackOver)
 
     /** Datagrams whose due time quiche stamped on a clock the loop does not read: each was sent at once, unpaced. */
-    val pacingClockMismatches: Long get() = mismatched.value()
+    val pacingClockMismatches: Long get() = read(Count.Mismatched)
 
-    fun frameDecodedInside() = onLoop.increment()
+    fun frameDecodedInside() = add(Count.OnLoop)
 
-    fun frameDecodedByReader() = byReader.increment()
+    fun frameDecodedByReader() = add(Count.ByReader)
 
     fun callbackMeasured(bytes: Long) {
-        callbackSampled.increment()
-        callbackBytes.add(bytes)
+        add(Count.CallbackSampled)
+        add(Count.CallbackBytes, bytes)
     }
 
-    fun callbackAllocationOverran() = callbackOver.increment()
+    fun callbackAllocationOverran() = add(Count.CallbackOver)
 
     /** A call was made on the loop: its running number, so one in every few is measured. Held here, not per stream, so no stream carries the count. */
     fun callbackCalled(): Long {
-        callbackCalls.increment()
-        return callbackCalls.value()
+        add(Count.CallbackCalls)
+        return read(Count.CallbackCalls)
     }
 
-    fun decodeOverran() = overran.increment()
+    fun decodeOverran() = add(Count.Overran)
 
-    fun decoderDemoted() = demoted.increment()
+    fun decoderDemoted() = add(Count.Demoted)
 
-    fun decoderRestored() = restored.increment()
+    fun decoderRestored() = add(Count.Restored)
 
-    fun decodeReprobed() = reprobed.increment()
+    fun decodeReprobed() = add(Count.Reprobed)
 
-    fun enteredInPlace() = entered.increment()
+    fun enteredInPlace() = add(Count.Entered)
 
-    fun datagramsRefilledAfterDry() = refilledDry.increment()
+    fun datagramsRefilledAfterDry() = add(Count.RefilledDry)
 
-    fun leftForHolder() = busy.increment()
+    fun leftForHolder() = add(Count.Busy)
 
-    fun handedToLoop() = handed.increment()
+    fun handedToLoop() = add(Count.Handed)
 
-    fun serveQueued() = servesQueued.increment()
+    fun serveQueued() = add(Count.ServesQueued)
 
-    fun endLeftToLoop() = endsLeft.increment()
+    fun endLeftToLoop() = add(Count.EndsLeft)
 
-    fun workLeftToLoop() = workLeft.increment()
+    fun workLeftToLoop() = add(Count.WorkLeft)
 
-    fun datagramCopied() = copied.increment()
+    fun datagramCopied() = add(Count.Copied)
 
     /** A datagram was dropped without a connection answer; [why] says where, and the flight's own record names its path. */
     fun datagramDropped(why: DropReason = DropReason.CopyRefusedAtEnd) {
-        dropped.increment()
+        add(Count.Dropped)
         if (why != DropReason.NoSocketForPath) {
             facts.leveled(why.level) { Dropped(it, why, null, null) }
         }
     }
 
     fun lateDatagram() {
-        late.increment()
+        add(Count.Late)
         facts.debug { Dropped(it, DropReason.AfterConnectionEnded, null, null) }
     }
 
-    fun closeResent() = resent.increment()
+    fun closeResent() = add(Count.Resent)
 
     fun datagramsOverflowed(count: Long) {
-        overflowed.add(count)
+        add(Count.Overflowed, count)
         facts.leveled(DropReason.MessagesOverflowed.level) { Dropped(it, DropReason.MessagesOverflowed, null, null) }
     }
 
     fun datagramRefusedQueueFull() {
-        refused.increment()
+        add(Count.Refused)
         facts.leveled(DropReason.MessageQueueFull.level) { Dropped(it, DropReason.MessageQueueFull, null, null) }
     }
 
-    fun pacingClockMismatch() = mismatched.increment()
+    fun pacingClockMismatch() = add(Count.Mismatched)
 
     fun datagramEvicted() {
-        evicted.increment()
+        add(Count.Evicted)
         facts.leveled(DropReason.MessageEvicted.level) { Dropped(it, DropReason.MessageEvicted, null, null) }
     }
 
     fun datagramExpiredOutgoing() {
-        expiredOut.increment()
+        add(Count.ExpiredOut)
         facts.leveled(DropReason.MessageExpiredOutgoing.level) { Dropped(it, DropReason.MessageExpiredOutgoing, null, null) }
     }
 
     fun datagramDroppedUnsendable() = datagramsDroppedUnsendable(1L)
 
     fun datagramsDroppedUnsendable(count: Long) {
-        unsendable.add(count)
+        add(Count.Unsendable, count)
         facts.leveled(DropReason.MessageUnsendable.level) { Dropped(it, DropReason.MessageUnsendable, null, null) }
     }
 
     fun datagramExpiredIncoming() {
-        expiredIn.increment()
+        add(Count.ExpiredIn)
         facts.leveled(DropReason.MessageExpiredIncoming.level) { Dropped(it, DropReason.MessageExpiredIncoming, null, null) }
     }
 
     fun datagramDroppedAtClose() {
-        droppedAtClose.increment()
+        add(Count.DroppedAtClose)
         facts.leveled(DropReason.MessagesDroppedAtClose.level) { Dropped(it, DropReason.MessagesDroppedAtClose, null, null) }
     }
 
     fun datagramsDroppedAtClose(count: Int) {
-        droppedAtClose.add(count)
+        add(Count.DroppedAtClose, count.toLong())
         if (count > 0) facts.leveled(DropReason.MessagesDroppedAtClose.level) { Dropped(it, DropReason.MessagesDroppedAtClose, null, null) }
     }
 
     fun datagramsUnheldAtEnd(count: Int) {
-        unheld.add(count)
+        add(Count.Unheld, count.toLong())
         if (count > 0) facts.leveled(DropReason.MessagesUnreadAtEnd.level) { Dropped(it, DropReason.MessagesUnreadAtEnd, null, null) }
     }
 

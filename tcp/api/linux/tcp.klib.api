@@ -131,7 +131,7 @@ abstract interface com.ditchoom.tcp/SocketNetwork { // com.ditchoom.tcp/SocketNe
     open fun networksHere(): com.ditchoom.transport/NetworksHere // com.ditchoom.tcp/SocketNetwork.networksHere|networksHere(){}[0]
     open fun stands(com.ditchoom.transport/DialRoute.Over, com.ditchoom.address/AroundVpn): com.ditchoom.transport/NetworkStands // com.ditchoom.tcp/SocketNetwork.stands|stands(com.ditchoom.transport.DialRoute.Over;com.ditchoom.address.AroundVpn){}[0]
     open fun time(): com.ditchoom.tcp/NetworkTime // com.ditchoom.tcp/SocketNetwork.time|time(){}[0]
-    open suspend fun ended(com.ditchoom.transport/DialRoute.Over, com.ditchoom.address/AroundVpn): com.ditchoom.transport/NetworkEnd // com.ditchoom.tcp/SocketNetwork.ended|ended(com.ditchoom.transport.DialRoute.Over;com.ditchoom.address.AroundVpn){}[0]
+    open suspend fun changed(com.ditchoom.transport/DialRoute.Over, com.ditchoom.address/AroundVpn, com.ditchoom.transport/NetworkStands): com.ditchoom.transport/NetworkStands // com.ditchoom.tcp/SocketNetwork.changed|changed(com.ditchoom.transport.DialRoute.Over;com.ditchoom.address.AroundVpn;com.ditchoom.transport.NetworkStands){}[0]
     open suspend fun take(com.ditchoom.transport/TransportConfig, com.ditchoom.address/Dialed, com.ditchoom.address/AroundVpn): com.ditchoom.transport/NetworkTaken // com.ditchoom.tcp/SocketNetwork.take|take(com.ditchoom.transport.TransportConfig;com.ditchoom.address.Dialed;com.ditchoom.address.AroundVpn){}[0]
 }
 
@@ -831,7 +831,7 @@ final class com.ditchoom.tcp/RecordingNetwork : com.ditchoom.tcp/SocketNetwork {
     final fun stands(com.ditchoom.transport/DialRoute.Over, com.ditchoom.address/AroundVpn): com.ditchoom.transport/NetworkStands // com.ditchoom.tcp/RecordingNetwork.stands|stands(com.ditchoom.transport.DialRoute.Over;com.ditchoom.address.AroundVpn){}[0]
     final fun time(): com.ditchoom.tcp/NetworkTime // com.ditchoom.tcp/RecordingNetwork.time|time(){}[0]
     final fun withMemory(com.ditchoom.buffer/BufferFactory): com.ditchoom.tcp/RecordingNetwork // com.ditchoom.tcp/RecordingNetwork.withMemory|withMemory(com.ditchoom.buffer.BufferFactory){}[0]
-    final suspend fun ended(com.ditchoom.transport/DialRoute.Over, com.ditchoom.address/AroundVpn): com.ditchoom.transport/NetworkEnd // com.ditchoom.tcp/RecordingNetwork.ended|ended(com.ditchoom.transport.DialRoute.Over;com.ditchoom.address.AroundVpn){}[0]
+    final suspend fun changed(com.ditchoom.transport/DialRoute.Over, com.ditchoom.address/AroundVpn, com.ditchoom.transport/NetworkStands): com.ditchoom.transport/NetworkStands // com.ditchoom.tcp/RecordingNetwork.changed|changed(com.ditchoom.transport.DialRoute.Over;com.ditchoom.address.AroundVpn;com.ditchoom.transport.NetworkStands){}[0]
 
     final object Companion { // com.ditchoom.tcp/RecordingNetwork.Companion|null[0]
         final fun of(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>): com.ditchoom.tcp/RecordingNetwork // com.ditchoom.tcp/RecordingNetwork.Companion.of|of(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>){}[0]
@@ -853,6 +853,7 @@ final class com.ditchoom.tcp/Sent : com.ditchoom.sansio/Fact, com.ditchoom.tcp/T
 }
 
 final class com.ditchoom.tcp/SocketLinkTurn : com.ditchoom.sansio/LinkTurn, com.ditchoom.tcp/LinkCounts { // com.ditchoom.tcp/SocketLinkTurn|null[0]
+    final fun besideVpn(com.ditchoom.transport/ConnectionNetwork, com.ditchoom.transport/VpnSeen) // com.ditchoom.tcp/SocketLinkTurn.besideVpn|besideVpn(com.ditchoom.transport.ConnectionNetwork;com.ditchoom.transport.VpnSeen){}[0]
     final fun halfClosed() // com.ditchoom.tcp/SocketLinkTurn.halfClosed|halfClosed(){}[0]
     final fun negotiated(com.ditchoom.transport.tls/Tls) // com.ditchoom.tcp/SocketLinkTurn.negotiated|negotiated(com.ditchoom.transport.tls.Tls){}[0]
     final fun over(com.ditchoom.outcome/Failure) // com.ditchoom.tcp/SocketLinkTurn.over|over(com.ditchoom.outcome.Failure){}[0]

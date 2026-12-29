@@ -30,6 +30,7 @@ import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.network.IntoVpn
 import com.ditchoom.transport.network.Spread
 import com.ditchoom.transport.network.StandbySource
 import kotlinx.coroutines.CoroutineScope
@@ -86,6 +87,10 @@ internal class ClientWiring(
     val standby: StandbySource = StandbySource.None,
     /** Whether its sockets may go around a VPN. */
     val around: AroundVpn,
+    /** When it moves into a VPN that came up beside it. */
+    val into: IntoVpn = IntoVpn.WhenBetter,
+    /** Which networks it may be on: what tells that a VPN came up beside the one it is on. */
+    val routes: SocketRoutes = SocketRoutes.OfTheSystem,
     /** How the connect's socket is pinned: to a radio's network under a pinned policy, else to none. */
     val pin: SocketPin = SocketPin.Default,
     /** What the connection sees of its network, frozen as it ends. */

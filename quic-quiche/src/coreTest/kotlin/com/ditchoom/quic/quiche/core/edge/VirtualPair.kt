@@ -61,8 +61,7 @@ import com.ditchoom.quic.quiche.withPort
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.network.SendRule
-import com.ditchoom.transport.network.Sends
+import com.ditchoom.transport.network.IntoVpn
 import com.ditchoom.transport.network.Spread
 import com.ditchoom.transport.network.StandbySource
 import kotlinx.coroutines.CompletableDeferred
@@ -483,6 +482,9 @@ internal class VirtualPair private constructor(
     /** What the default route's path takes longer than the link each way, as a slow Wi-Fi beside a fast standby link. */
     var defaultSlower: Duration = Duration.ZERO
 
+    /** The same of what the client sends from one address, whatever its port. */
+    val slowerHosts = HashMap<PeerKey, Duration>()
+
     /** Whether the client's sockets pinned to a network carry nothing either, as a standby link that answers nothing. */
     var pinnedDark = false
 
@@ -507,12 +509,6 @@ internal class VirtualPair private constructor(
 
     /** The pin of each second socket the client's loop asked for, in order. */
     val pins = ArrayList<SocketPin>()
-
-    /** Whether the client's sockets on a network of its choice may send now: as the real links ask at each send. */
-    var pinnedSends: SendRule = SendRule.Always
-
-    /** How many datagrams a pinned socket was kept from sending. */
-    var heldBack = 0
 
     /** The client ports opened pinned to a network: they carry while the default route is dark. */
     private val pinnedPorts = HashSet<Int>()
@@ -845,10 +841,6 @@ internal class VirtualPair private constructor(
                         }
                     }
                 val pinned = port in pinnedPorts
-                if (pinned && end == End.Client && pinnedSends.now() == Sends.Held) {
-                    heldBack++
-                    continue
-                }
                 val host = source.withPort(0)
                 // Its own address, whatever a NAT shows the server.
                 if (end ==
@@ -868,7 +860,7 @@ internal class VirtualPair private constructor(
                     continue
                 }
                 if (!pinned && defaultLoss > 0.0 && lossDraws.nextDouble() < defaultLoss) continue
-                link.carry(end, bytes, port, source, extra = if (pinned) Duration.ZERO else defaultSlower)
+                link.carry(end, bytes, port, source, extra = if (pinned) Duration.ZERO else slowerHosts[host] ?: defaultSlower)
             }
             return BatchSent.All
         }
@@ -1130,6 +1122,10 @@ internal class VirtualPair private constructor(
             spread: Spread = AS_MEANT,
             /** Whether the client may go around a VPN. */
             around: AroundVpn = QUIC_AROUND_VPN,
+            /** When it moves into a VPN that came up beside it. */
+            into: IntoVpn = IntoVpn.WhenBetter,
+            /** Which networks the client may be on, and what is beside them. */
+            routes: SocketRoutes = SocketRoutes.OfTheSystem,
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
         ) = recordedBlocking {
             val taped = platformQuicheApi()
@@ -1177,6 +1173,8 @@ internal class VirtualPair private constructor(
                             onLink = pair::freshAddress,
                             spread = spread,
                             around = around,
+                            into = into,
+                            routes = routes,
                         )
                     pair.clientKey = pair.client.local
                     pair.client.parts.start()
@@ -1235,6 +1233,7 @@ internal class VirtualPair private constructor(
     suspend fun reconnect(
         options: QuicOptions,
         openedOn: OpenedOn = OpenedOn.Unknown,
+        into: IntoVpn = IntoVpn.WhenBetter,
         wrapApi: (QuicheApi) -> QuicheApi = { it },
     ): ReplayClient {
         val old = client
@@ -1260,6 +1259,7 @@ internal class VirtualPair private constructor(
                 LinkClass.Ethernet,
                 onLink = ::freshAddress,
                 openedOn = openedOn,
+                into = into,
             )
         clientKey = client.local
         carrying = SocketTicket.FIRST

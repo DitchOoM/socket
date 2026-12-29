@@ -533,19 +533,19 @@ internal class PosixUdpDatagramChannel(
                     SourcePin.OsRouting -> {
                         val sent = sendto(fd, ptr, len.convert(), MSG_DONTWAIT, addr.ptr.reinterpret(), addrLen).toLong()
                         if (sent < 0) {
-                            sendErrnoToError(attempted = len.bytes, limit = maxPayload).dropOrThrow()
+                            sendErrnoToError(attempted = len.bytes, limit = maxPayload).answer()
                         } else {
                             DatagramSend.Sent
                         }
                     }
+                    is SourcePin.Refused -> pin.error.answer()
                     is SourcePin.Pinned -> {
-                        sourcePinning.verify(pin)
                         val source = sourceScratch()
                         val family = pin.writeSource(source)
                         val sent = udp_send_from(fd, ptr, len, addr.ptr.reinterpret(), addrLen, family, source)
                         if (sent < 0) {
                             val code = errno // before anything else can overwrite it
-                            sourcePinning.sendFailure(code, pin, attempted = len.bytes, limit = maxPayload).dropOrThrow()
+                            sourcePinning.sendFailure(code, pin, attempted = len.bytes, limit = maxPayload).answer()
                         } else {
                             DatagramSend.Sent
                         }

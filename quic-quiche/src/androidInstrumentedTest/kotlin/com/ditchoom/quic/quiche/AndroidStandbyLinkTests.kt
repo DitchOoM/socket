@@ -300,7 +300,6 @@ class AndroidStandbyLinkTests {
             SocketBuffers.Default,
             UdpBatching.OneDatagramPerCall,
             links.clients,
-            NetworkBinding.DefaultRoute,
             routes,
         ).io(LinkLedger()) {}
             .also { io -> closing += AutoCloseable { io.close() } }

@@ -746,7 +746,15 @@ internal open class NWSocketWrapper(
                         TransportException(TransportFailure.Connect.HostUnreachable(it, detail))
                     }
                 // A15, A16 (bind(2), connect(2), send(2) man pages): EACCES is a broadcast without SO_BROADCAST, the rest are arguments or states of our own call.
-                EACCES, EPERM, EAFNOSUPPORT, EINVAL, EBADF, EMSGSIZE -> TransportException(context.rejected(code, detail))
+                EINVAL ->
+                    TransportException(
+                        if (context.isToThisHostItself()) {
+                            TransportFailure.Connect.Refused(context.dialed, detail)
+                        } else {
+                            context.rejected(code, detail)
+                        },
+                    )
+                EACCES, EPERM, EAFNOSUPPORT, EBADF, EMSGSIZE -> TransportException(context.rejected(code, detail))
                 // ETIME (101, a STREAM ioctl timeout), EPROTO, ESHUTDOWN, EAGAIN, EINTR and every other errno: kept raw.
                 else -> TransportException(context.unmapped(code, detail))
             }

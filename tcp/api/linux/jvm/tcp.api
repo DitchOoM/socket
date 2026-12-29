@@ -604,9 +604,9 @@ public final class com/ditchoom/tcp/RecordingNetwork : com/ditchoom/tcp/SocketNe
 	public static final field Companion Lcom/ditchoom/tcp/RecordingNetwork$Companion;
 	public fun allocateClient (Lcom/ditchoom/tcp/TcpConfig;Lcom/ditchoom/transport/DialRoute;)Lcom/ditchoom/tcp/TcpClientConnection;
 	public fun allocateServer (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/PlatformTcpListener;
+	public fun changed (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;Lcom/ditchoom/transport/NetworkStands;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun connections ()Lcom/ditchoom/sansio/Connections;
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
-	public fun ended (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun networksHere ()Lcom/ditchoom/transport/NetworksHere;
 	public fun stands (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;)Lcom/ditchoom/transport/NetworkStands;
 	public fun take (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -665,6 +665,7 @@ public final class com/ditchoom/tcp/ServerTls$Plaintext : com/ditchoom/tcp/Serve
 
 public final class com/ditchoom/tcp/SocketLinkTurn : com/ditchoom/sansio/LinkTurn, com/ditchoom/tcp/LinkCounts {
 	public static final field Companion Lcom/ditchoom/tcp/SocketLinkTurn$Companion;
+	public final fun besideVpn (Lcom/ditchoom/transport/ConnectionNetwork;Lcom/ditchoom/transport/VpnSeen;)V
 	public fun halfClosed ()V
 	public final fun negotiated (Lcom/ditchoom/transport/tls/Tls;)V
 	public fun over (Lcom/ditchoom/outcome/Failure;)V
@@ -682,8 +683,8 @@ public final class com/ditchoom/tcp/SocketLinkTurn$Companion {
 public abstract interface class com/ditchoom/tcp/SocketNetwork {
 	public abstract fun allocateClient (Lcom/ditchoom/tcp/TcpConfig;Lcom/ditchoom/transport/DialRoute;)Lcom/ditchoom/tcp/TcpClientConnection;
 	public abstract fun allocateServer (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/PlatformTcpListener;
+	public fun changed (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;Lcom/ditchoom/transport/NetworkStands;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
-	public fun ended (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun networksHere ()Lcom/ditchoom/transport/NetworksHere;
 	public fun stands (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;)Lcom/ditchoom/transport/NetworkStands;
 	public fun take (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -691,8 +692,8 @@ public abstract interface class com/ditchoom/tcp/SocketNetwork {
 }
 
 public final class com/ditchoom/tcp/SocketNetwork$DefaultImpls {
+	public static fun changed (Lcom/ditchoom/tcp/SocketNetwork;Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;Lcom/ditchoom/transport/NetworkStands;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun disclosure (Lcom/ditchoom/tcp/SocketNetwork;Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
-	public static fun ended (Lcom/ditchoom/tcp/SocketNetwork;Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun networksHere (Lcom/ditchoom/tcp/SocketNetwork;)Lcom/ditchoom/transport/NetworksHere;
 	public static fun stands (Lcom/ditchoom/tcp/SocketNetwork;Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;)Lcom/ditchoom/transport/NetworkStands;
 	public static fun take (Lcom/ditchoom/tcp/SocketNetwork;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

@@ -53,6 +53,7 @@ import com.ditchoom.quic.quiche.core.edge.QUIC_AROUND_VPN
 import com.ditchoom.quic.quiche.core.edge.ServerPort
 import com.ditchoom.quic.quiche.core.edge.ServerSetup
 import com.ditchoom.quic.quiche.core.edge.SocketBound
+import com.ditchoom.quic.quiche.core.edge.SocketRoutes
 import com.ditchoom.quic.quiche.core.edge.StackSocket
 import com.ditchoom.quic.quiche.core.edge.TEST_FLIGHT
 import com.ditchoom.quic.quiche.core.edge.addressOf
@@ -113,6 +114,7 @@ import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.SystemEntropy
+import com.ditchoom.transport.network.IntoVpn
 import com.ditchoom.transport.network.Spread
 import com.ditchoom.transport.network.StandbySource
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -254,6 +256,8 @@ internal suspend fun replayClient(
     /** How long the client's pauses are: as meant, so that a recording's times can be counted, or as a connection's name says. */
     spread: Spread = AS_MEANT,
     around: AroundVpn = QUIC_AROUND_VPN,
+    into: IntoVpn = IntoVpn.WhenBetter,
+    routes: SocketRoutes = SocketRoutes.OfTheSystem,
 ): ReplayClient {
     val memory = EdgeMemory(factory)
     val datagram =
@@ -380,6 +384,8 @@ internal suspend fun replayClient(
             silence = Silence.On,
             spread = spread,
             around = around,
+            into = into,
+            routes = routes,
             openedOn = openedOn,
             standby = standby,
             sight = sight(clock),

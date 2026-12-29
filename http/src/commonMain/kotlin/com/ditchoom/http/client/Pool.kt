@@ -38,6 +38,7 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.after
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.launch
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -148,6 +149,19 @@ internal class Conn(
     /** Made with its recorder, when it has one, so a call made before the link is up is kept too. */
     val session: Session = Session(RoomWatched(protocol, room), replaying)
     val lease = AtomicLong(FIRST_LEASE)
+
+    /** Whether it is lent again once it is idle. */
+    @Volatile
+    private var lending: Lending = Lending.GoesOn
+
+    val isOutlived: Boolean get() = lending is Lending.Over
+
+    /** Its network lies beside a VPN: what it carries is its last. Any thread. */
+    fun outlived() {
+        lending = Lending.Over
+        pool.retireOutlived(this)
+    }
+
     val line = Line(this, pool).also { session.watchMoves(it) }
 
     /** When it last went idle, and when it must be retired if still idle: written before the lease is given back. */
@@ -191,6 +205,13 @@ internal class Conn(
 
         fun isLent(word: Long): Boolean = word > 0 && word and 1L == 1L
     }
+}
+
+/** Whether a connection is lent again. */
+private sealed interface Lending {
+    object GoesOn : Lending
+
+    object Over : Lending
 }
 
 /** A small set of call numbers, lock-free: one array moved by compare-and-set. Only calls that wait for a permit touch it. */
@@ -506,6 +527,12 @@ internal class Pool(
         val now = ages.now().raw
         var keepFor = idleNanos
         if (keepAlive != NO_KEEP_ALIVE) keepFor = minOf(keepFor, keepAlive - KEEP_ALIVE_MARGIN)
+        if (reusable && conn.isOutlived && conn.lease.compareAndSet(lease, Conn.RETIRED)) {
+            retired(conn, H1RetiredWhy.BesideVpn)
+            permits.release()
+            conn.abort()
+            return
+        }
         if (reusable && !isClosed && keepFor > 0 && now - conn.born < lifetimeNanos) {
             conn.idleSince = now
             conn.retireAt = Nanos(now).after(keepFor.nanoseconds).raw
@@ -515,6 +542,8 @@ internal class Pool(
                 startReaper()
                 // The pool stopped lending since it was asked above, and looked at this connection while it was still lent.
                 if (isClosed) closeIdle(goodbyeWithin.load().nanoseconds, goodbyeBy.load())
+                // And the same of a VPN that came up since.
+                if (conn.isOutlived) retireOutlived(conn)
             }
             return
         }
@@ -526,6 +555,18 @@ internal class Pool(
             return
         }
         retire(conn, lease, if (reusable) H1RetiredWhy.NoRoomToKeep else H1RetiredWhy.NotReusable)
+    }
+
+    /** [conn], which is not to be lent again, ends now when it is idle; a lent one when its exchange ends ([putBack]). */
+    fun retireOutlived(conn: Conn) {
+        while (true) {
+            val word = conn.lease.load()
+            if (!Conn.isIdle(word)) return
+            if (!conn.lease.compareAndSet(word, Conn.RETIRED)) continue
+            retired(conn, H1RetiredWhy.BesideVpn)
+            conn.abort()
+            return
+        }
     }
 
     /** The borrower under [lease] ends [conn]: the link is aborted. False when the connection was no longer its own. */

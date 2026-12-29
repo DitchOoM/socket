@@ -117,6 +117,15 @@ sealed interface DatagramRefusal {
             val why: Failure,
         ) : LinkRefusal
 
+        /**
+         * The loop's poller does not watch the socket any more, for [why]: the system was out of memory or of watches, or the descriptor was closed under
+         * the loop. Nobody would hear of what arrives, so the link is closed; a new one may be opened. Made by a loop, never by a link.
+         */
+        @Value
+        class NotWatched(
+            val why: Failure,
+        ) : LinkRefusal
+
         /** The socket failed, or cannot do what it was asked. Also what a failed open can say. Closed at this level (three kinds); their leaves may grow. */
         sealed interface Broken :
             LinkRefusal,
@@ -375,6 +384,7 @@ internal fun DatagramRefusal.shown(): String =
         is DatagramRefusal.PeerRefusal.SendFailed -> "SendFailed(${why.shown()})"
         DatagramRefusal.LinkRefusal.Closed -> "Closed"
         is DatagramRefusal.LinkRefusal.Layer -> "Layer($why)"
+        is DatagramRefusal.LinkRefusal.NotWatched -> "NotWatched($why)"
         DatagramRefusal.Address.InUse -> "Address.InUse"
         DatagramRefusal.Address.Unavailable -> "Address.Unavailable"
         DatagramRefusal.Address.FamilyUnsupported -> "Address.FamilyUnsupported"

@@ -23,6 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 /**
  * One end told for every connection the observer was told began, over every way a connection ends and both orders of the
@@ -83,8 +84,8 @@ class QuicEndingsLedgerVirtualTests {
                     val mine = Ledger()
 
                     fun attach() {
-                        served.edge.watch.observe(server.watch, Where.Link("quic#server"), BufferPool.io)
-                        client.edge.watch.observe(mine.watch, Where.Link("quic#client"), BufferPool.io)
+                        served.edge.watch.observe(server.watch, Where.Link("quic#server"), BufferPool.io, TestTimeSource())
+                        client.edge.watch.observe(mine.watch, Where.Link("quic#client"), BufferPool.io, TestTimeSource())
                     }
                     if (order == Order.ObservedThenEnded) attach()
                     val happening = launch { ending.happens(this, pair, served) }

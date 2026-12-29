@@ -27,8 +27,10 @@ import com.ditchoom.quic.quiche.core.udp.sameNetwork
 import com.ditchoom.quic.quiche.hostLiteral
 import com.ditchoom.quic.quiche.peerKeyAt
 import com.ditchoom.transport.network.CarryingEnd
+import com.ditchoom.transport.network.IntoVpn
 import com.ditchoom.transport.network.RouteChoice
 import com.ditchoom.transport.network.RouteEvent
+import com.ditchoom.transport.network.RouteLeads
 import com.ditchoom.transport.network.RouteOrder
 import com.ditchoom.transport.network.Seat
 import com.ditchoom.transport.network.Spread
@@ -114,6 +116,9 @@ internal interface FeedTarget {
     /** Whether the connection may go around a VPN. */
     val around: AroundVpn
 
+    /** When it moves into a VPN that came up beside it. */
+    val into: IntoVpn
+
     /** How long the pauses between the tries of the way back are. */
     val spread: Spread
 
@@ -122,6 +127,12 @@ internal interface FeedTarget {
 
     /** The standby link was let go: a move onto it not yet carrying is given up. */
     fun unpinned() = Unit
+
+    /** The connection is on the network [on], and the platform's route to its peer leads [leads]: a VPN that came up beside it is told. */
+    fun standsOn(
+        on: NetworkId,
+        leads: RouteLeads,
+    ) = Unit
 
     /** Whether the connection has ended. */
     fun end(): EdgeEnd = EdgeEnd.Open
@@ -152,6 +163,8 @@ internal class ClientFeed(
     override val spread: Spread get() = parts.spread
 
     override val around: AroundVpn get() = parts.around
+
+    override val into: IntoVpn get() = parts.into
 
     override fun network(change: NetworkChange) = connection.network(change)
 
@@ -204,6 +217,11 @@ internal class ClientFeed(
 
     override fun unpinned() = parts.unpinned()
 
+    override fun standsOn(
+        on: NetworkId,
+        leads: RouteLeads,
+    ) = parts.standsOn(on, leads)
+
     override fun end(): EdgeEnd = connection.end()
 }
 
@@ -228,7 +246,7 @@ internal class ClientFeed(
  * that thread ([bindKey]).
  *
  * Known limits. Where the platform reports no addresses (Linux, the JVM), a split tunnel (a VPN that leaves the peer out) is a change of the
- * name with the route where it was, and the feed cannot tell it from a move: the socket is reopened on the tunnel's name, and back when the
+ * name with the route where it was, and with [AroundVpn.Allowed] the feed cannot tell it from a move: the socket is reopened on the tunnel's name, and back when the
  * tunnel goes, two moves for no change. Where two networks give out one address while the socket is being opened, which of them it is on is
  * known only from the name, and the silence of its path is the only thing that can say it is the other.
  */
@@ -252,12 +270,14 @@ internal fun CoroutineScope.feedNetwork(
     return launch(context + CoroutineName("quic-core/network")) {
         val watch = HomeWatch(onMove)
         val first = CarryingEnd(SocketTicket.FIRST.value.toLong(), opened.reading.state.networkId, Seat.Platform)
-        val choice = RouteChoice(QUIC_PAUSES, Turn.OnMyOwn, target.spread, target.around, first, opened.reading.state)
+        val choice = RouteChoice(QUIC_PAUSES, Turn.OnMyOwn, target.spread, target.around, first, opened.reading.state, target.into)
         val poke: () -> Unit = { target.news.wake.poke() }
         val standby = StandbyWatch(target, timer, this, choice, poke)
         val route = FeedRoute(monitor, routeSource)
         var judged = opened.reading
         var heard = heardFirst
+        // The route to the peer as it was last asked for a reading: what says whether a VPN is beside the socket or carries other addresses only.
+        var routed: RouteSource = RouteSource.PlatformAssigned
         val readings =
             combine(monitor.state, monitor.linkAddresses, ::MonitorReading).dropWhile {
                 val carried = target.carried.read()
@@ -302,6 +322,7 @@ internal fun CoroutineScope.feedNetwork(
                             is NetworkState.Offline -> if (watch.offline() == HomeStep.Gone) target.network(NetworkChange.Gone)
                             is NetworkState.Up -> {
                                 val now = Judged(judged, route.asked(input.question), target.carried.read())
+                                routed = now.source
                                 // On the standby link, addresses that change under an unchanged state are the return
                                 // schedule's to weigh: they flap on their own, and each would ask the way back again.
                                 if (now.carried.pin is SocketPin.Default || state != was) {
@@ -318,7 +339,8 @@ internal fun CoroutineScope.feedNetwork(
                                             )
                                         if (order is RouteOrder.Stay) target.stays(now)
                                     }
-                                    target.act(step, now, bindKey)
+                                    step = step.besideVpn(choice.homeward, now.source)
+                                    target.act(step, now, choice.homeward, bindKey)
                                     // The reopen answers the silence of the socket it replaces: a fresh port asked
                                     // beside it would race it, and move the connection off the port it keeps.
                                     if (step == HomeStep.Rehome) choice.on(timer.time(), RouteEvent.Replaced(target.news.told().silences))
@@ -340,22 +362,23 @@ internal fun CoroutineScope.feedNetwork(
                             // The socket that landed is news, and the route is not: what the platform said last was asked about.
                             val now = Judged(judged, route.standing(input.question), target.carried.read())
                             val home = choice.homeIs
-                            val step = watch.landed(home, state.id, now.source, now.carried, judged.links)
-                            val found = watch.foundLanded(home, step, state.id, now.source, now.carried)
+                            val landed = watch.landed(home, state.id, now.source, now.carried, judged.links)
+                            val found = watch.foundLanded(home, landed, state.id, now.source, now.carried)
                             if (found is Found.At) {
                                 choice.on(
                                     timer.time(),
                                     RouteEvent.Arrived(now.carried.end, found.where),
                                 )
                             }
-                            target.act(step, now, bindKey)
+                            val step = landed.besideVpn(choice.homeward, now.source)
+                            target.act(step, now, choice.homeward, bindKey)
                             if (step == HomeStep.Rehome) choice.on(timer.time(), RouteEvent.Replaced(target.news.told().silences))
                         }
                     }
                     is FeedInput.Due ->
                         while (true) {
-                            when (choice.on(timer.time(), RouteEvent.Time)) {
-                                is RouteOrder.CarryHome -> target.returnAsked(judged, { route.asked(input.question) }, bindKey)
+                            when (val order = choice.on(timer.time(), RouteEvent.Time)) {
+                                is RouteOrder.CarryHome -> target.returnAsked(judged, order.why, { route.asked(input.question) }, bindKey)
                                 is RouteOrder.Ask -> target.probed(monitor.state.value)
                                 is RouteOrder.Nothing, is RouteOrder.Stay, is RouteOrder.Drop, is RouteOrder.Tell,
                                 is RouteOrder.CarryBeside, is RouteOrder.Renew,
@@ -382,14 +405,16 @@ internal fun CoroutineScope.feedNetwork(
                         val now = Judged(judged, route.asked(input.question), carried)
                         val step = watch.silent(now.source)
                         if (step == HomeStep.Rebind) choice.on(timer.time(), RouteEvent.Renewed(order.stop))
-                        target.act(step, now, bindKey)
+                        target.act(step, now, choice.homeward, bindKey)
                     }
                     is RouteOrder.Nothing, is RouteOrder.Stay, is RouteOrder.Drop, is RouteOrder.Ask, is RouteOrder.CarryHome -> Unit
                     is RouteOrder.Tell -> Unit // QUIC goes by itself and never says that anything is untold
                 }
                 standby.ahead(attached, carried)
                 val after = target.lookFor(choice, judged, timer)
-                standby.settle(after, default, networkOf(after.carried, judged.state.networkId))
+                val onNow = networkOf(after.carried, judged.state.networkId)
+                standby.settle(after, default, onNow)
+                target.standsOn(onNow, after.carried.leadsOf(routed))
                 due.follow(choice.wake())
             }
         } finally {
