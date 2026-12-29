@@ -7,7 +7,9 @@ import com.ditchoom.testkit.search.SearchBreadth
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** A move given up as its path answers costs the client none of the ids its peer lets it move with. */
@@ -37,7 +39,7 @@ class AbandonedMoveIdsVirtualTests {
                 run.standby.attach()
                 run.pair.runFor(5.seconds)
                 run.standby.detach()
-                run.pair.runFor(PAST_THE_LONGEST_PAUSE)
+                run.pair.runFor(pastThePauseAfter(stop = it))
                 assertEquals(spare, run.pair.clientSpareIds(), "ids left after stop $it")
             }
             assertTrue(run.pinned >= moreThanTheIds, "only ${run.pinned} moves were asked for")
@@ -53,7 +55,7 @@ class AbandonedMoveIdsVirtualTests {
         /** Mobile comes when Wi-Fi carries again and its first answer is still on its way. */
         val AS_WIFI_ANSWERS = 15.milliseconds
 
-        /** No claim is held back for the needless ones before it. */
-        val PAST_THE_LONGEST_PAUSE = 1_800.seconds
+        /** No claim is held back for the needless ones before it: the pause after each is twice the last, 30 minutes at most (`StandbyPace`). */
+        fun pastThePauseAfter(stop: Int): Duration = minOf(1.minutes * (1 shl stop), 30.minutes)
     }
 }

@@ -123,9 +123,11 @@ open class JvmTlsWriteTests {
                         whole++
                         socket.writeOrThrow(pattern(SMALL_WRITE).toReadBuffer())
                     }
-                    val writer = launch(oneThread) { while (whole < messages) writeOne() }
-                    launch(oneThread) { writer.cancel() }.join()
-                    writer.join()
+                    // Both queued by that thread itself, so the cancel is next in line at the writer's first yield, however slow this machine is.
+                    launch(oneThread) {
+                        val writer = launch { while (whole < messages) writeOne() }
+                        launch { writer.cancel() }
+                    }.join()
                     assertTrue(whole in 1 until messages, "the writer kept its thread for all of its $whole messages")
                     assertTrue(socket.isOpen, "cut after $whole whole messages")
                     while (whole < messages) writeOne()
