@@ -21,7 +21,7 @@ import kotlin.time.Duration
 
 /**
  * Connects to [to], racing every address its name resolves to (RFC 8305) or the endpoints it gives, and answers the connection
- * once its handshake completed, or why there is none: [QuicConnect.Refused] before any socket opened, [QuicConnect.Failed] with
+ * once its handshake completed, or why there is none: [QuicConnect.Refused] before the attempt sent a handshake, [QuicConnect.Failed] with
  * the end of the last attempt. No outcome is an exception; only a cancellation raises. Suspends, never blocks a
  * thread, and is safe from a main thread.
  *

@@ -75,6 +75,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     port: Int,
     identity: Host,
     options: QuicOptions,
+    credentials: ClientIdentityLoan,
     datagramSize: DatagramSize,
     factory: BufferFactory,
     api: QuicheApi,
@@ -162,7 +163,7 @@ internal suspend fun OnSetupLane.connectOnLane(
             SystemEntropy.shared.connectionId(opening).use { scid ->
                 scid.toHexString() to
                     nullTerminated(serverName, opening).use { name ->
-                        withClientConfig(api, options, handshake, ceiling, opening) { shared ->
+                        withClientConfig(api, options, handshake, ceiling, opening, credentials) { shared ->
                             api.connect(
                                 addressOf(name),
                                 serverName.length,
@@ -179,7 +180,7 @@ internal suspend fun OnSetupLane.connectOnLane(
             }
         val quiche = QuicheConnRef(api, handle)
         setup = ClientSetup.Connected(encoded, quiche)
-        val plan = sessionPlan(options, identity, Port(port), tokens)
+        val plan = sessionPlan(options, identity, Port(port), tokens, credentials)
         val planned = offerPlanned(quiche, plan, factory)
         val offer = planned.offer
         val scope = CoroutineScope(SupervisorJob())

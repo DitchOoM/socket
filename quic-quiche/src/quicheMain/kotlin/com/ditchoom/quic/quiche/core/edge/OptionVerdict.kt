@@ -12,10 +12,12 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientIdentity
 import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.RootsHere
 import com.ditchoom.quic.quiche.core.conn.MIN_SEND_DEPTH
@@ -23,6 +25,7 @@ import com.ditchoom.quic.quiche.resolveVerifyPeer
 import com.ditchoom.quic.quiche.rootsHere
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
+import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trust.AppleTrustSource
 import com.ditchoom.quic.tuning.CongestionControl
@@ -73,21 +76,32 @@ internal fun serverVerdictOn(
     options: QuicOptions,
     tls: QuicTlsConfig,
 ): OptionVerdict {
+    if (options.clientIdentity is QuicClientIdentity.Presents) return refused(QuicRefusal.Option.ClientAuth.ClientIdentityOnServer)
     val placed = if (options.trust == ClientTrust.System) OptionVerdict.Honoured else refused(QuicRefusal.Option.Trust.SetOnAServer)
-    return firstRefused(placed, clientAuthVerdict(tls.clientAuth), verdictOn(options, radios = RadioSource.None))
+    return firstRefused(placed, clientAuthVerdict(tls, options), verdictOn(options, radios = RadioSource.None))
 }
 
-/** A server asks for a certificate it can check against named anchors, or for none; what it could not enforce is refused. */
-internal fun clientAuthVerdict(auth: ClientAuth): OptionVerdict =
-    when (auth) {
-        ClientAuth.None -> OptionVerdict.Honoured
-        is ClientAuth.Required -> refused(QuicRefusal.Option.ClientAuth.RequiredNotEnforced)
-        is ClientAuth.Optional ->
-            when (val trust = auth.trust) {
-                is ClientTrust.System -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
-                is ClientTrust.Anchors -> anchorsVerdict(QuicOptions.Default.withTrust(trust))
+/** Required authentication always checks a new certificate against this listener's own anchors. */
+internal fun clientAuthVerdict(
+    tls: QuicTlsConfig,
+    options: QuicOptions,
+): OptionVerdict {
+    val trust =
+        when (val auth = tls.clientAuth) {
+            ClientAuth.None -> return OptionVerdict.Honoured
+            is ClientAuth.Optional -> auth.trust
+            is ClientAuth.Required -> {
+                if (options.earlyData == ServerEarlyData.Accepted || tls.sessionTicketKeys is QuicSessionTicketKeys.Shared) {
+                    return refused(QuicRefusal.Option.ClientAuth.FreshHandshakeRequired)
+                }
+                auth.trust
             }
+        }
+    return when (trust) {
+        is ClientTrust.System -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
+        is ClientTrust.Anchors -> anchorsVerdict(QuicOptions.Default.withTrust(trust))
     }
+}
 
 /** The chain and the name are checked together, against roots there are; a source of roots this platform has not is refused. */
 private fun trustVerdict(options: QuicOptions): OptionVerdict {
@@ -136,7 +150,22 @@ internal fun clientVerdictOn(
     options: QuicOptions,
     standby: StandbySource = standbySourceOfThisDevice,
     radios: RadioSource = radioSourceOfThisRuntime,
-): OptionVerdict = firstRefused(protocolVerdict(options.applicationProtocols), verdictOn(options, standby, radios))
+): OptionVerdict =
+    firstRefused(
+        protocolVerdict(options.applicationProtocols),
+        verdictOn(options, standby, radios),
+        identityVerdict(options),
+    )
+
+/** A check made after the handshake would disclose the client's certificate before it could reject the server. */
+private fun identityVerdict(options: QuicOptions): OptionVerdict {
+    if (options.clientIdentity is QuicClientIdentity.None) return OptionVerdict.Honoured
+    if (options.resumption !is QuicResumption.None) return refused(QuicRefusal.Option.ClientAuth.FreshHandshakeRequired)
+    if (!resolveVerifyPeer(options) || options.checksServerAfterHandshake()) {
+        return refused(QuicRefusal.Option.ClientAuth.ServerVerificationRequired)
+    }
+    return OptionVerdict.Honoured
+}
 
 /** A handshake offers at least one application protocol. */
 private fun protocolVerdict(applicationProtocols: List<ApplicationProtocol>): OptionVerdict =

@@ -351,10 +351,27 @@ handed to your block, so no application data is sent. A resumed connection's tru
 
 ### Client certificates on a server
 
-A server asks for certificates in the words a TCP server does: with
-`QuicTlsConfig.of(identity).withClientAuth(ClientAuth.Optional(ClientTrust.Anchors(pem)))` it asks each client for a certificate. One that does not lead to a named authority is
-refused in the handshake. **A client that sends no certificate is served**, so a server that may serve only known clients has to check this itself,
-before it serves anything:
+By default a server asks for no certificate and a client has none to send. To require mutual TLS, give the server the
+authorities it trusts for clients and give each client its own identity and the authorities it trusts for the server.
+
+```kotlin given="server: TlsIdentity, client: TlsIdentity, clientRoots: ReadBuffer, serverRoots: ReadBuffer"
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.TlsIdentity
+
+val tls = QuicTlsConfig.of(server).withClientAuth(ClientAuth.Required(ClientTrust.Anchors(clientRoots)))
+val options = QuicOptions.Default.withTrust(ClientTrust.Anchors(serverRoots)).withClientIdentity(client)
+```
+
+Pass `tls` to `bindQuic` and `options` to `connectQuic`. The server refuses a missing or untrusted certificate during the
+handshake, before it hands the connection to your code. A client can finish its part of TLS before it learns of that
+refusal. Wait for the server's reply to know that it accepted an operation.
+
+With `ClientAuth.Optional` the server still refuses an untrusted certificate but **serves clients that send none**.
+The handshake tells you which certificate the server saw, if any.
 
 ```kotlin given="connection: QuicConnection"
 import com.ditchoom.quic.QuicPeerLeaf
@@ -365,9 +382,18 @@ when (val leaf = connection.handshake.peerLeaf) {
 }
 ```
 
-`Presented` says that a named authority vouches for the client; its `sha256` says which certificate it was. A server that names no authority asks for
-none, whatever a client has to offer, and `peerLeaf` is always `NotPresented`. `ClientAuth.Required`, which
-TCP enforces, refuses the serve here (`QuicRefusal.Option.ClientAuth.RequiredNotEnforced`), so no server believes it is protected when it is not.
+`Presented.sha256` identifies the leaf certificate. If a device rotates that certificate, check its association with the
+device's long-lived key before granting access. With `ClientAuth.None`, `peerLeaf` is always `NotPresented` on a server.
+
+Keep the client's PEM buffers or PKCS#12 store and password intact until all connects using them have returned, including
+failure or cancellation. You may then clear them. Each connect gets its own TLS configuration. A client identity requires
+server verification within TLS, before the certificate leaves the client. Use explicit anchors where the platform judges
+system trust after the handshake. A post-handshake pin or verifier with a client identity is refused.
+
+A client with an identity ignores automatic ticket storage and refuses an explicit ticket. A server requiring certificates
+neither issues nor accepts tickets and refuses shared ticket keys and early data. These connections always use a fresh
+handshake. Optional servers keep their existing resumption behavior. An engine unable to enforce required mode refuses
+the bind with `QuicRefusal.Option.ClientAuth.RequiredNotEnforced`.
 
 ## When the connection moves to another network
 
@@ -454,8 +480,9 @@ The groups are closed for good, and [a new detail may come in any version](../co
 - `Crashed` is a defect: something threw inside the library, or in code of yours that runs inside a connection, such as a buffer factory.
   The trace and the flight recording say on which thread.
 
-A connect or serve refused before any socket opened answers a `QuicRefusal`: an `Option` out of range, what this `Platform` lacks, or a
-resource already `InUse`.
+A connect or serve can answer a `QuicRefusal` for an option out of range, a platform limitation, an unusable identity or a
+resource already in use. An attempt can open a local UDP socket before it loads the identity. If the identity fails to load,
+the attempt closes that socket without sending a handshake.
 
 Exceptions are for a call-site bug or a failure the library did not name:
 

@@ -1273,6 +1273,9 @@ internal interface QuicheApi {
             index++
         }
     }
+
+    /** Require a verified certificate on every handshake. Older bindings cannot enforce this and must refuse the bind. */
+    fun configRequireClientCert(config: QuicheConfig): Boolean = false
 }
 
 /** What [QuicheApi.connActivePathProbes] answers when no path is active. */

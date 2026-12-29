@@ -38,6 +38,7 @@ class TrustVerdictTests {
         assertIs<OptionVerdict.Honoured>(of { withTrust(anchors) })
         assertIs<OptionVerdict.Honoured>(serving(ClientAuth.None))
         assertIs<OptionVerdict.Honoured>(serving(ClientAuth.Optional(anchors)))
+        assertIs<OptionVerdict.Honoured>(serving(ClientAuth.Required(anchors)))
     }
 
     @Test
@@ -59,6 +60,7 @@ class TrustVerdictTests {
             refusalOf(of { withCertificateCheck(CertificateCheck.Skipped).withTrust(nothing) }),
         )
         assertEquals<QuicRefusal>(QuicRefusal.Option.Trust.NoCertificate, refusalOf(serving(ClientAuth.Optional(nothing))))
+        assertEquals<QuicRefusal>(QuicRefusal.Option.Trust.NoCertificate, refusalOf(serving(ClientAuth.Required(nothing))))
     }
 
     /** Before, a server read its clients' authorities out of its options: a server that still sets them there must not serve everybody. */
@@ -70,10 +72,9 @@ class TrustVerdictTests {
         )
 
     @Test
-    fun aServerThatWouldServeAnybodyIsNotOneThatRequiresACertificate() {
-        assertEquals<QuicRefusal>(QuicRefusal.Option.ClientAuth.RequiredNotEnforced, refusalOf(serving(ClientAuth.Required(anchors))))
+    fun neitherClientCertificateModeUsesTheSystemStore() {
         assertEquals<QuicRefusal>(
-            QuicRefusal.Option.ClientAuth.RequiredNotEnforced,
+            QuicRefusal.Option.ClientAuth.SystemTrustNotUsed,
             refusalOf(serving(ClientAuth.Required(ClientTrust.System))),
         )
         assertEquals<QuicRefusal>(

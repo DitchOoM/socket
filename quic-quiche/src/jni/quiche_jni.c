@@ -260,6 +260,11 @@ JNIEXPORT void JNICALL JNI_FN(nConfigVerifyPeer)(
     quiche_config_verify_peer((quiche_config *)(uintptr_t)config, (bool)v);
 }
 
+JNIEXPORT jboolean JNICALL JNI_FN(nConfigRequireClientCert)(
+    JNIEnv *env, jclass cls, jlong config) {
+    return (jboolean)quiche_config_require_client_cert((quiche_config *)(uintptr_t)config);
+}
+
 JNIEXPORT void JNICALL JNI_FN(nConfigEnablePacing)(
     JNIEnv *env, jclass cls, jlong config, jboolean v) {
     quiche_config_enable_pacing((quiche_config *)(uintptr_t)config, (bool)v);

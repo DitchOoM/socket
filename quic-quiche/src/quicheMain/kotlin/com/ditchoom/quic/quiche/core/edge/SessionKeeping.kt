@@ -29,6 +29,9 @@ internal sealed interface TicketHome {
     /** Nowhere: the caller reads it from the connection, or the connection is a server's. */
     data object NotKept : TicketHome
 
+    /** A client using its own identity must never pass its authenticated session to an anonymous connection. */
+    data object Disabled : TicketHome
+
     /** The library's memory, kept on the connection's own thread: lock-free, and no caller code. */
     class Memory(
         val memory: QuicSessionMemory,
@@ -155,8 +158,12 @@ internal fun sessionPlan(
     identity: Host,
     port: Port,
     tokens: ClientTokens = ClientTokens.NotKept,
+    credentials: ClientIdentityLoan = ClientIdentityLoan.Anonymous,
 ): SessionPlan {
     val tokenHome = TokenHome.of(tokens, identity, port, options)
+    if (credentials is ClientIdentityLoan.Presenting) {
+        return SessionPlan(QuicResumption.None, Taken.NoneTaken, TicketHome.Disabled, tokenHome)
+    }
     return when (val store = options.sessionStore) {
         is QuicSessionStore.NotKept -> SessionPlan(options.resumption, Taken.NoneTaken, TicketHome.NotKept, tokenHome)
         is QuicSessionStore.InMemory -> {
@@ -194,7 +201,7 @@ private fun planned(
 /** Keeps [ticket] for the next connection to its server; called on the connection's thread. */
 internal fun TicketHome.keep(ticket: QuicSessionTicket) {
     when (this) {
-        is TicketHome.NotKept -> Unit
+        is TicketHome.NotKept, is TicketHome.Disabled -> Unit
         is TicketHome.Memory -> memory.keep(key, ticket)
         is TicketHome.Supplied -> CoroutineScope(Dispatchers.Default).launch { cache.keep(key, ticket) }
     }
@@ -203,7 +210,7 @@ internal fun TicketHome.keep(ticket: QuicSessionTicket) {
 /** Hands back [ticket], taken for a connection that never sent it; on the connect's or the connection's thread. */
 private fun TicketHome.restore(ticket: QuicSessionTicket) {
     when (this) {
-        is TicketHome.NotKept -> Unit
+        is TicketHome.NotKept, is TicketHome.Disabled -> Unit
         is TicketHome.Memory -> memory.restore(key, ticket)
         is TicketHome.Supplied -> CoroutineScope(Dispatchers.Default).launch { cache.restore(key, ticket) }
     }

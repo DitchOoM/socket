@@ -14,6 +14,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
+import com.ditchoom.quic.QuicClientIdentity
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPreSendHold.TraceFactory
@@ -91,7 +92,9 @@ internal suspend fun coreConnect(
     val peerIp = peerAddressOf(host)
     // What the certificate is matched on, and what the session is kept under: the address without brackets or zone.
     val certificateHost = identity.certificateHost
-    val sized = ride.optionsFor(options.sizedBy(datagramSize))
+    // Neither the long-lived connection nor a late setup task may keep the caller's key in its options.
+    val transportOptions = if (options.clientIdentity is QuicClientIdentity.None) options else options.withoutClientIdentity()
+    val sized = ride.optionsFor(transportOptions.sizedBy(datagramSize))
     val capture =
         when (val made = traceCaptureWithin(sized, deadline)) {
             is Kept.Got ->
@@ -106,46 +109,52 @@ internal suspend fun coreConnect(
         // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
         val radioWait = RadioWait(deadline.clocks.marks)
         val ask = RouteAsk(network(), routeSource)
+        val credentials = ClientIdentityLoan.of(options.clientIdentity, factory)
         val ready =
-            when (
-                val answer =
-                    OnSetupLane.within(deadline.until, UnstartedClient::release) {
-                        connectOnLane(
-                            capture,
-                            radioWait,
-                            ask,
-                            peerIp,
-                            port,
-                            identity,
-                            sized,
-                            datagramSize,
-                            factory,
-                            api,
-                            deadline,
-                            readPolicy,
-                            writePolicy,
-                            wrapIo,
-                            loops,
-                            buffers,
-                            flight,
-                            batching,
-                            ride,
-                            tokens,
-                            mismatch,
-                            access,
-                            radios,
-                            handlers,
-                            maxFrameBytes,
-                            observe,
-                            linkName,
-                            ledgers,
-                            hurry,
-                            reach,
-                        )
-                    }
-            ) {
-                is LaneAnswer.Done -> answer.value
-                is LaneAnswer.Late -> raise(radioWait.lateEnd(deadline, answer.held), QuicCloseCircumstance.HandshakeFailed)
+            try {
+                when (
+                    val answer =
+                        OnSetupLane.within(deadline.until, UnstartedClient::release) {
+                            connectOnLane(
+                                capture,
+                                radioWait,
+                                ask,
+                                peerIp,
+                                port,
+                                identity,
+                                sized,
+                                credentials,
+                                datagramSize,
+                                factory,
+                                api,
+                                deadline,
+                                readPolicy,
+                                writePolicy,
+                                wrapIo,
+                                loops,
+                                buffers,
+                                flight,
+                                batching,
+                                ride,
+                                tokens,
+                                mismatch,
+                                access,
+                                radios,
+                                handlers,
+                                maxFrameBytes,
+                                observe,
+                                linkName,
+                                ledgers,
+                                hurry,
+                                reach,
+                            )
+                        }
+                ) {
+                    is LaneAnswer.Done -> answer.value
+                    is LaneAnswer.Late -> raise(radioWait.lateEnd(deadline, answer.held), QuicCloseCircumstance.HandshakeFailed)
+                }
+            } finally {
+                if (credentials is ClientIdentityLoan.Presenting) credentials.finish()
             }
         val started = ready.client
         var setup: ClientSetup = ClientSetup.Started(started)

@@ -504,7 +504,10 @@ QuicFrameFailure.Unsized	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never
 QuicRejected(refusal=QuicRefusal.CaptureMemory(why=QuicRefusal.CaptureMemory.Why.FactoryThrew))	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Identity(fault=Unreadable))	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.InUse.Channel)	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+QuicRejected(refusal=QuicRefusal.Option.ClientAuth.ClientIdentityOnServer)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+QuicRejected(refusal=QuicRefusal.Option.ClientAuth.FreshHandshakeRequired)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Option.ClientAuth.RequiredNotEnforced)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+QuicRejected(refusal=QuicRefusal.Option.ClientAuth.ServerVerificationRequired)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Option.DatagramMaxAge.NotPositive)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Option.DatagramSendQueue.TooShort)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem

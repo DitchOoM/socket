@@ -112,3 +112,4 @@ sim/0089-told-skips.patch  sim
 0128-lost-challenges-are-paced.patch
 0129-late-answer-counts.patch
 0130-identity-from-memory.patch
+0131-require-client-cert.patch

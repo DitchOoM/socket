@@ -28,7 +28,7 @@ import com.ditchoom.transport.sentByPeer
 import com.ditchoom.transport.sentHere
 import com.ditchoom.transport.tls.ApplicationProtocol
 
-/** Nothing was opened: [refusal] says which option value cannot be honoured on this platform. */
+/** No handshake was sent. [refusal] says which option or identity could not be used. */
 @OptIn(ProtocolAuthor::class)
 class QuicRejected internal constructor(
     val refusal: QuicRefusal,

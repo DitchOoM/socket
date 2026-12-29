@@ -85,8 +85,8 @@ internal sealed interface KeptTicket {
  */
 private enum class CheckHold { None, UntilChecked }
 
-/** Whether a client's first session ticket (or NEW_TOKEN token) was taken, or was too large for its scratch. */
-private enum class TicketSeen { NotYet, Taken }
+/** Whether a ticket or NEW_TOKEN token still needs reading. Disabled stores start in [Taken]. */
+internal enum class TicketSeen { NotYet, Taken }
 
 /**
  * Memory a client connection copies its server's session ticket or NEW_TOKEN token into, lent by its loop for that one
@@ -112,6 +112,7 @@ internal class ClientSession(
     private var kept: KeptTicket,
     private val tokens: TokenHome,
     private val chain: ChainSource,
+    private var seen: TicketSeen,
 ) {
     private var hold = CheckHold.None
 
@@ -124,7 +125,6 @@ internal class ClientSession(
                 }
             is Offer.NoTicket, is Offer.Unusable -> FlightGate.Open
         }
-    private var seen = TicketSeen.NotYet
     private var tokenSeen =
         when (tokens) {
             is TokenHome.NotKept -> TicketSeen.Taken

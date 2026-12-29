@@ -198,6 +198,7 @@ quic-quiche/AccessGuard.kt:ProbedPeers owed
 quic-quiche/AddressTokenMemory.kt:AddressTokenMemory owed
 quic-quiche/AppleSystemChainTrust.kt:TwoPartyHold owed
 quic-quiche/Carried.kt:CarriedCell owed
+quic-quiche/ClientIdentityLoan.kt:Presenting reason One compare-and-set gives the caller or the lane the only right to wipe a private key copy. ClientIdentityLoanTests forces both orders.
 quic-quiche/CloseCallers.kt:CloseCallers owed
 quic-quiche/CloseCallers.kt:Given owed
 quic-quiche/Conn.kt:Conn owed

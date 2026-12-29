@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.use
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
@@ -29,16 +30,24 @@ internal fun configureServer(
     ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
 ) {
     useIdentity(api, quicheConfig, tls.identity, factory).orRefuse()
-    clientAuthVerdict(tls.clientAuth).orRefuse()
+    clientAuthVerdict(tls, options).orRefuse()
     val asked = options.askingClients(tls.clientAuth)
     encodeAlpnList(
         options.applicationProtocols,
         factory,
     ).use { api.configSetApplicationProtos(quicheConfig, addressOf(it), it.remaining()) }
     applyQuicOptions(asked.forQuiche(QuicRole.Server), ApiQuicConfigCalls(api, quicheConfig), QuicRole.Server, ceiling)
-    if (asksForClientCertificate(asked)) loadTrustAnchors(api, quicheConfig, asked, factory)
+    if (tls.clientAuth != ClientAuth.None) {
+        if (!asksForClientCertificate(asked)) refuse(QuicRefusal.Option.Trust.NoCertificate)
+        loadTrustAnchors(api, quicheConfig, asked, factory)
+    }
     handshake.applyTo(api, quicheConfig)
-    api.applySessionTicketKeys(quicheConfig, tls.sessionTicketKeys, factory)
+    if (tls.clientAuth is ClientAuth.Required) {
+        // Set this last. The ordinary verify_peer switch requests a certificate but accepts anonymous clients.
+        if (!api.configRequireClientCert(quicheConfig)) refuse(QuicRefusal.Option.ClientAuth.RequiredNotEnforced)
+    } else {
+        api.applySessionTicketKeys(quicheConfig, tls.sessionTicketKeys, factory)
+    }
 }
 
 /** These options of a server with the anchors of [auth] as the ones its clients' certificates are checked against. */

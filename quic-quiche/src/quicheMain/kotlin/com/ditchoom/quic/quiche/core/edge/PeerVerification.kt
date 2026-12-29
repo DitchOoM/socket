@@ -26,14 +26,14 @@ internal fun applyClientOptions(
     }
 }
 
-/** Copied at completion only when [ServerCheck] will read it: a pin, a verifier, or the platform's store after the handshake. */
+/** A client with a certificate must finish verifying the server before it presents its own identity. */
+internal fun QuicOptions.checksServerAfterHandshake(): Boolean =
+    serverCertificateHashes.isNotEmpty() ||
+        serverCertVerifiers.isNotEmpty() ||
+        platformChainTrust(this) is PlatformChainTrust.AfterHandshake
+
+/** Copied at completion only when [ServerCheck] will read it. */
 internal fun chainSourceOf(
     options: QuicOptions,
     factory: BufferFactory,
-): ChainSource {
-    val read =
-        options.serverCertificateHashes.isNotEmpty() ||
-            options.serverCertVerifiers.isNotEmpty() ||
-            platformChainTrust(options) is PlatformChainTrust.AfterHandshake
-    return if (read) ChainSource.Copied(factory) else ChainSource.NotAsked
-}
+): ChainSource = if (options.checksServerAfterHandshake()) ChainSource.Copied(factory) else ChainSource.NotAsked

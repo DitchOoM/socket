@@ -291,15 +291,25 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
         ) : ApiLoad
     }
 
-    /** Runs [use] with the client config of [options] and [handshake] on [api], built on the first use of its plan. */
+    /** Anonymous connects share a config. A credentialed connect gets its own, released once quiche takes its TLS reference. */
     fun <T> withClientConfig(
         api: QuicheApi,
         options: QuicOptions,
         handshake: HandshakeRule,
         ceiling: ReceiveCeiling,
         factory: BufferFactory,
+        credentials: ClientIdentityLoan,
         use: (SharedConfig) -> T,
     ): T {
+        if (credentials is ClientIdentityLoan.Presenting) {
+            val config = buildClientConfig(api, options, handshake, factory, ceiling)
+            try {
+                credentials.install(api, config, factory)
+                return use(SharedConfig(config))
+            } finally {
+                api.configFree(config)
+            }
+        }
         val key = ConfigKey(api, clientConfigPlan(options, handshake, ceiling))
         val config = configs.getOrPut(key) { SharedConfig(buildClientConfig(api, options, handshake, factory, ceiling)) }
         // The plan just used goes last, so the first is the least recently used.
@@ -314,7 +324,7 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
         return use(config)
     }
 
-    /** A config connects share, lent to one lane block at a time. */
+    /** A config lent to one setup lane block. A private config is never put in the map. */
     class SharedConfig(
         val config: QuicheConfig,
     )

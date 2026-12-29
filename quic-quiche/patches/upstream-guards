@@ -131,3 +131,4 @@ sim/0089-told-skips.patch	quiche/src/lib.rs	PRESENT	        if pkt_num_manager.s
 0128-lost-challenges-are-paced.patch	-	KEEP		ServerPathChallengeRetryTests and PathQuestionPaceTests; cargo test -p quiche --lib: lost_challenges_are_asked_again_ever_more_rarely
 0129-late-answer-counts.patch	-	KEEP		PathQuestionPaceTests; cargo test -p quiche --lib: a_late_answer_proves_a_path_its_client_gave_up, a_late_answer_does_not_prove_a_path_its_server_gave_up, the_answers_a_path_waits_for_have_a_limit
 0130-identity-from-memory.patch	-	KEEP		CoreServerIdentityTests; cargo test -p quiche --lib: identity_from_memory, unusable_identity_from_memory
+0131-require-client-cert.patch	quiche/src/ffi.rs	ABSENT	fn quiche_config_require_client_cert	QuicMutualTlsTests and VendoredQuicheHeaderSyncTest

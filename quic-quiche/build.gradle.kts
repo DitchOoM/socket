@@ -4158,6 +4158,8 @@ val localhostCertDirs =
 data class LocalhostIdentity(
     val stem: String,
     val san: String,
+    val subject: String = "localhost",
+    val usage: String = "serverAuth",
 )
 
 /** `localhost` is the identity the CA-pinning tests use; the other two pin what a server certificate is matched on. */
@@ -4168,11 +4170,15 @@ val localhostIdentities =
         LocalhostIdentity("ip-san", "san=ip:127.0.0.1,ip:0:0:0:0:0:0:0:1"),
         // A name and no address: a client that connects to an IP address must refuse it.
         LocalhostIdentity("dns-only", "san=dns:localhost"),
+        // Distinct issuers for the mutual TLS test that switches client identities on a single listener.
+        LocalhostIdentity("client-a", "san=dns:client-a", "client-a", "clientAuth"),
+        LocalhostIdentity("client-b", "san=dns:client-b", "client-b", "clientAuth"),
     )
 val generateLocalhostCert =
     tasks.register("generateLocalhostCert") {
         group = "verification"
         description = "Generate the short-lived self-signed localhost cert+key the QUIC CA-pinning tests pin."
+        outputs.files(localhostCertDirs.map { it.resolve("client-b.p12") })
         outputs.files(
             localhostCertDirs.flatMap { dir ->
                 localhostIdentities.flatMap { identity -> listOf("crt", "key").map { dir.resolve("${identity.stem}.$it") } }
@@ -4222,11 +4228,11 @@ val generateLocalhostCert =
                         "-validity",
                         "397",
                         "-dname",
-                        "CN=localhost",
+                        "CN=${identity.subject}",
                         "-ext",
                         identity.san,
                         "-ext",
-                        "eku=serverAuth",
+                        "eku=${identity.usage}",
                         "-ext",
                         basicConstraintsCaExt,
                         "-keystore",
@@ -4258,6 +4264,7 @@ val generateLocalhostCert =
                     dir.mkdirs()
                     dir.resolve("${identity.stem}.crt").writeText(certPem)
                     dir.resolve("${identity.stem}.key").writeText(keyPem)
+                    if (identity.stem == "client-b") tmpP12.copyTo(dir.resolve("client-b.p12"), overwrite = true)
                 }
             }
         }

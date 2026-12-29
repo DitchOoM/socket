@@ -1361,4 +1361,14 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
+    override fun configRequireClientCert(config: QuicheConfig): Boolean {
+        val key = config.handle
+        val owned = guard.enter(key, "configRequireClientCert")
+        try {
+            return inner.configRequireClientCert(config)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
 }

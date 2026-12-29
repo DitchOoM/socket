@@ -2274,4 +2274,18 @@ internal class RecordingQuicheApi(
         }
     }
 
+    override fun configRequireClientCert(config: QuicheConfig): Boolean {
+        tape.open(TapeOp.configRequireClientCert)
+        tape.arg(config.handle)
+        var threw = true
+        try {
+            val r = inner.configRequireClientCert(config)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
 }

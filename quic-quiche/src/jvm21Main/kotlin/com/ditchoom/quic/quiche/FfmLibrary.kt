@@ -7,6 +7,7 @@ import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.Linker
 import java.lang.foreign.SymbolLookup
 import java.lang.invoke.MethodHandle
+import java.util.Optional
 
 /**
  * The process-wide libquiche and the [Linker] that binds it.
@@ -28,6 +29,15 @@ internal object FfmLibrary {
         name: String,
         desc: FunctionDescriptor,
     ): MethodHandle = linker.downcallHandle(quiche.find(name).orElseThrow { UnsatisfiedLinkError("quiche: $name") }, desc)
+
+    /** An older native JAR can lack a newer capability without losing the other bindings. */
+    fun optionalDowncall(
+        name: String,
+        desc: FunctionDescriptor,
+    ): Optional<MethodHandle> {
+        val symbol = quiche.find(name)
+        return if (symbol.isPresent) Optional.of(linker.downcallHandle(symbol.get(), desc)) else Optional.empty()
+    }
 
     /**
      * The address of a C function that calls [target] as [desc] says, made once for the life of the process.

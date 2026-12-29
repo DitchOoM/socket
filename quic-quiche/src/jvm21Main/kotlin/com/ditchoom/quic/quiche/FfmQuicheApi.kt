@@ -167,6 +167,12 @@ internal class FfmQuicheApi private constructor(
         ConfigCalls.hVerifyPeer.invokeExact(config.handle, v)
     }
 
+    override fun configRequireClientCert(config: QuicheConfig): Boolean {
+        val requireCert = ConfigCalls.hRequireClientCert
+        if (requireCert.isEmpty) return false
+        return requireCert.get().invokeExact(config.handle) as Boolean
+    }
+
     override fun configEnablePacing(
         config: QuicheConfig,
         v: Boolean,

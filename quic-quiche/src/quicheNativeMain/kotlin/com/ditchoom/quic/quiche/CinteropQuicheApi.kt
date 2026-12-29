@@ -23,6 +23,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_load_verify_locati
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_load_verify_locations_from_file
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_log_keys
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_new
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_require_client_cert
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_active_connection_id_limit
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_application_protos
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_cc_algorithm
@@ -266,6 +267,8 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
         config: QuicheConfig,
         v: Boolean,
     ) = quiche_config_verify_peer(config.handle.toCPointer()!!, v)
+
+    override fun configRequireClientCert(config: QuicheConfig): Boolean = quiche_config_require_client_cert(config.handle.toCPointer()!!)
 
     override fun configEnablePacing(
         config: QuicheConfig,

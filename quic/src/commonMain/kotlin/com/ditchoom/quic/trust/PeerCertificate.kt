@@ -155,7 +155,7 @@ class PeerCertificate internal constructor(
     fun renewAt(lead: Duration): Instant = notAfter - lead
 
     /**
-     * Runs [block], which binds a server, with the certificate and its key as a [TlsIdentity]: views of this certificate's own memory, so
+     * Runs [block], which binds a server or connects a client, with the certificate and its key as a [TlsIdentity]: views of this certificate's own memory, so
      * use the identity in [block] only. Nothing is written to a file. Throws [PeerCertificateException] with
      * [PeerCertificateFailure.Closed] after [close].
      *
@@ -172,7 +172,7 @@ class PeerCertificate internal constructor(
         }
     }
 
-    /** Wipe and free the private key. Idempotent; takes effect once no bind is using the key. */
+    /** Wipe and free the private key. Idempotent. Takes effect once no bind or connect is using the key. */
     override fun close() {
         while (true) {
             when (val state = key.load()) {

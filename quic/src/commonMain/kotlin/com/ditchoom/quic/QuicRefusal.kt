@@ -10,7 +10,7 @@ import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.time.Duration
 
 /**
- * Why a connect or a serve was refused before any socket opened: what it asked for cannot be done here, so it fails
+ * Why a connect or a serve was refused before its first handshake: what it asked for cannot be done here, so it fails
  * with the reason instead of running without it. Named subject first: an [Option] out of range, what this [Platform]
  * lacks, a recording's [CaptureMemory] that could not be made, or a resource already [InUse].
  */
@@ -77,7 +77,7 @@ sealed interface QuicRefusal {
             data object SetOnAServer : Trust
         }
 
-        /** A [QuicTlsConfig.clientAuth] a QUIC server cannot do. */
+        /** A client certificate setting the QUIC engine cannot honour. */
         sealed interface ClientAuth : Option {
             /**
              * [com.ditchoom.transport.tls.ClientAuth.Required]: the engine cannot refuse a client that sends no certificate. Ask with
@@ -87,6 +87,15 @@ sealed interface QuicRefusal {
 
             /** [com.ditchoom.transport.tls.ClientTrust.System]: a client's certificate is checked against named anchors only. */
             data object SystemTrustNotUsed : ClientAuth
+
+            /** A listening server was given [QuicOptions.withClientIdentity]. Its identity belongs in [QuicTlsConfig]. */
+            data object ClientIdentityOnServer : ClientAuth
+
+            /** A client identity requires server verification during TLS, before any client certificate is sent. */
+            data object ServerVerificationRequired : ClientAuth
+
+            /** A client presenting an identity or a server requiring one needs a fresh handshake without early data. */
+            data object FreshHandshakeRequired : ClientAuth
         }
 
         /** [QuicOptions.keepAlive] and [QuicOptions.idleTimeout] that cannot work together. */
@@ -196,8 +205,8 @@ sealed interface QuicRefusal {
     }
 
     /**
-     * The certificate chain and private key of a serve ([QuicTlsConfig.identity]) cannot be used, for [fault]: the reasons a TCP server's
-     * have. Found when the listener is bound and never later.
+     * The certificate chain and private key supplied to a bind or a connect cannot be used, for [fault].
+     * Reported while loading the identity, before sending a handshake.
      */
     @Value
     class Identity(
@@ -236,7 +245,7 @@ sealed interface QuicRefusal {
     }
 }
 
-/** A connect or a serve refused for [refusal], raised before any socket opens. Its cause is what the refusal says was thrown. */
+/** A connect or a serve refused for [refusal] before its first handshake. Its cause is what the refusal says was thrown. */
 @InternalQuicApi
 class QuicRefusedException(
     val refusal: QuicRefusal,

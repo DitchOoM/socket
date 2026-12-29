@@ -22,6 +22,7 @@ import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -438,6 +439,8 @@ class QuicOptions
          * options name anchors is refused ([QuicRefusal.Option.Trust.SetOnAServer]).
          */
         val trust: ClientTrust,
+        /** Borrowed by a connect only. See [withClientIdentity]. */
+        @InternalQuicApi val clientIdentity: QuicClientIdentity,
         /** The certificates of [trust], a PEM block each: what the engine loads. */
         @InternalQuicApi val trustedCaCertificatesPem: List<String>,
         /**
@@ -586,6 +589,7 @@ class QuicOptions
             activeConnectionIdLimit: Long = this.activeConnectionIdLimit,
             certificateCheck: CertificateCheck = this.certificateCheck,
             trust: ClientTrust = this.trust,
+            clientIdentity: QuicClientIdentity = this.clientIdentity,
             trustedCaCertificatesPem: List<String> = this.trustedCaCertificatesPem,
             serverCertificateHashes: List<CertificateHash> = this.serverCertificateHashes,
             certificateHashVerification: CertificateHashVerification = this.certificateHashVerification,
@@ -620,6 +624,7 @@ class QuicOptions
                 activeConnectionIdLimit = activeConnectionIdLimit,
                 certificateCheck = certificateCheck,
                 trust = trust,
+                clientIdentity = clientIdentity,
                 trustedCaCertificatesPem = trustedCaCertificatesPem,
                 serverCertificateHashes = serverCertificateHashes,
                 certificateHashVerification = certificateHashVerification,
@@ -680,6 +685,21 @@ class QuicOptions
 
         /** This value checking the server's certificate as [certificateCheck] says. */
         fun withCertificateCheck(certificateCheck: CertificateCheck): QuicOptions = copy(certificateCheck = certificateCheck)
+
+        /**
+         * Present [identity] if the server requests a certificate. Only for clients.
+         * The server must be verified during TLS, before the client sends its certificate. Use [withTrust] with
+         * explicit anchors on platforms that check system trust after TLS. Post-handshake pins and verifiers
+         * cannot protect the client's identity and are refused in combination with it.
+         *
+         * Each such connect performs a fresh handshake, bypasses [sessionStore] and refuses explicit [resumption].
+         * Keep the identity's buffers and password intact through all connects using these options. They can be
+         * wiped when the last connect returns, fails or is cancelled. Do not reuse the options after wiping.
+         */
+        fun withClientIdentity(identity: TlsIdentity): QuicOptions = copy(clientIdentity = QuicClientIdentity.Presents(identity))
+
+        /** This value without a client certificate. */
+        fun withoutClientIdentity(): QuicOptions = copy(clientIdentity = QuicClientIdentity.None)
 
         /** This value trusting the roots of [trust], whose PEM is copied here. */
         fun withTrust(trust: ClientTrust): QuicOptions =
@@ -762,6 +782,7 @@ class QuicOptions
                 activeConnectionIdLimit == other.activeConnectionIdLimit &&
                 certificateCheck == other.certificateCheck &&
                 trust == other.trust &&
+                clientIdentity == other.clientIdentity &&
                 serverCertificateHashes == other.serverCertificateHashes &&
                 certificateHashVerification == other.certificateHashVerification &&
                 pmtuDiscovery == other.pmtuDiscovery &&
@@ -796,6 +817,8 @@ class QuicOptions
             h = 31 * h + activeConnectionIdLimit.hashCode()
             h = 31 * h + certificateCheck.hashCode()
             h = 31 * h + trust.hashCode()
+            // Never read a private key, even indirectly via the identity's hashCode.
+            if (clientIdentity is QuicClientIdentity.Presents) h = 31 * h + 1
             h = 31 * h + serverCertificateHashes.hashCode()
             h = 31 * h + certificateHashVerification.hashCode()
             h = 31 * h + pmtuDiscovery.hashCode()
@@ -832,6 +855,7 @@ class QuicOptions
                 "activeConnectionIdLimit=$activeConnectionIdLimit, " +
                 "certificateCheck=$certificateCheck, " +
                 "trust=$trust, " +
+                "clientIdentity=$clientIdentity, " +
                 "serverCertificateHashes=$serverCertificateHashes, " +
                 "certificateHashVerification=$certificateHashVerification, " +
                 "pmtuDiscovery=$pmtuDiscovery, " +
@@ -868,6 +892,7 @@ class QuicOptions
                     activeConnectionIdLimit = 8,
                     certificateCheck = CertificateCheck.Required(),
                     trust = ClientTrust.System,
+                    clientIdentity = QuicClientIdentity.None,
                     trustedCaCertificatesPem = emptyList(),
                     serverCertificateHashes = emptyList(),
                     certificateHashVerification = CertificateHashVerification.HashOnly,

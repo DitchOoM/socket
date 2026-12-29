@@ -152,7 +152,8 @@ internal object TapeOp {
     const val sockAddrV6Lo = 146
     const val connActivePathRttNanos = 147
     const val connActivePathProbes = 148
-    const val COUNT = 149
+    const val configRequireClientCert = 149
+    const val COUNT = 150
 
     val NAMES: Array<String> =
         arrayOf(
@@ -305,6 +306,7 @@ internal object TapeOp {
             "sockAddrV6Lo",
             "connActivePathRttNanos",
             "connActivePathProbes",
+            "configRequireClientCert",
         )
 
     /** Each member's argument slots, as `name:compared` (compared 1, 0 for an address), comma separated. */
@@ -459,6 +461,7 @@ internal object TapeOp {
             "addr:0",
             "conn:1",
             "conn:1",
+            "config:1",
         )
 
     /** Each member's answer type. */
@@ -613,5 +616,6 @@ internal object TapeOp {
             "Long",
             "Long",
             "Long",
+            "Boolean",
         )
 }
