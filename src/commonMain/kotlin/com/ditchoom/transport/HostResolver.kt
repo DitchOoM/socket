@@ -212,7 +212,8 @@ private suspend fun NameResolution.candidatesFor(
     networks: AllowedNetworks,
 ): List<IpAddress> {
     val recorder = currentCoroutineContext()[ConnectRecorder] ?: return resolve(name)
-    if (networks != AllowedNetworks.All && name != Host.Localhost) recorder.lookedUpOffChoice(name.ascii, networks)
+    val onChoice = this is NameResolution.Via && resolver is NetworkResolver
+    if (networks != AllowedNetworks.All && !onChoice && name != Host.Localhost) recorder.lookedUpOffChoice(name.ascii, networks)
     val since = recorder.resolving(name.ascii)
     return resolve(name).also { recorder.resolved(name.ascii, it, since) }
 }

@@ -40,6 +40,7 @@ import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.network.withNetworkMonitor
+import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -280,14 +281,14 @@ class CorePinnedRadioTests {
         assertEquals(false, disableActiveMigrationUnder(FirstPin.Default.optionsFor(coreTestOptions).migration))
     }
 
-    /** The desktop JVM puts no socket on a chosen network: it says so before a name is looked up or a socket opens. */
+    /** A desktop JVM does not tell what kind its networks are: a choice by kind is refused before a name is looked up or a socket opens. */
     @Test
-    fun theDesktopJvmChoosesNoNetworkAndRefusesTheConnectTyped() =
+    fun theDesktopJvmTellsNoKindOfNetworkAndRefusesTheConnectTyped() =
         recordedBlocking {
             assertSame(RadioSource.None, radioSourceOfThisRuntime)
             for (radio in listOf(NetworkKind.Wifi, NetworkKind.Cellular)) {
                 val connect = connectQuicOnCoreForTest(Dial("name.invalid", UNUSED_PORT), only(radio))
-                assertEquals(NetworkRefusal.CannotChoose, assertIs<QuicConnect.NoAllowedNetwork>(connect).failure.why)
+                assertEquals(NetworkRefusal.KindUntold, assertIs<QuicConnect.NoAllowedNetwork>(connect).failure.why)
             }
         }
 

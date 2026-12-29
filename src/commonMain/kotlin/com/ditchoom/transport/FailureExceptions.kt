@@ -35,6 +35,7 @@ internal fun TransportException.asFailure(ourSide: OurSide): Failure =
     when (val failure = this.failure) {
         is TransportFailure.Timeout -> LinkFailures.deadline
         is TransportFailure.Closed.LinkLost -> End.Lost(failure.why)
+        is TransportFailure.Closed.NetworkLost -> failure.asEnd()
         TransportFailure.Closed.EndOfStream -> End.PeerFinished
         is TransportFailure.Closed.ConnectionReset, is TransportFailure.Closed.BrokenPipe -> LinkFailures.peerReset
         ClosedFault.WriteFinished -> End.WeFinished

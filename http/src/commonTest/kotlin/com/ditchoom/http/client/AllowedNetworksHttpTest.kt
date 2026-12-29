@@ -27,8 +27,10 @@ import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.network.withNetworks
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -87,6 +89,39 @@ class AllowedNetworksHttpTest {
                 net.networks(wifi, mobile)
                 assertIs<HttpResult.Success<*>>(http.get("http://plain.test/x", Bodies.Text))
                 assertEquals(2 to 0, net.dialsOver(wifi) to net.dialsOver(mobile))
+            }
+        }
+
+    /** Two clients of one app, each with its own choice: neither ever takes the other's idle connection to the same server. */
+    @Test
+    fun aClientNeverTakesAConnectionOfAnotherChoice() =
+        runTest {
+            val net = device()
+            connectionScope(net.config().withNetworks(AllowedNetworks.only(InterfaceKind.Wifi))) {
+                val first = httpClientOn(HttpSettings.Default, Reach.Through(net))
+                assertIs<HttpResult.Success<*>>(first.get("http://plain.test/x", Bodies.Text))
+                connectionScope(net.config().withNetworks(AllowedNetworks.only(InterfaceKind.Cellular))) {
+                    val second = httpClientOn(HttpSettings.Default, Reach.Through(net))
+                    repeat(2) { assertIs<HttpResult.Success<*>>(second.get("http://plain.test/x", Bodies.Text)) }
+                    assertEquals(1 to 1, net.dialsOver(wifi) to net.dialsOver(mobile))
+                }
+                assertIs<HttpResult.Success<*>>(first.get("http://plain.test/x", Bodies.Text))
+                assertEquals(1 to 1, net.dialsOver(wifi) to net.dialsOver(mobile))
+            }
+        }
+
+    /** The idle connection beside the VPN is over with it: the next request does not go out on it. */
+    @Test
+    fun aVpnThatComesUpTakesTheIdleConnectionOutOfThePool() =
+        runTest {
+            val net = device()
+            connectionScope(net.config().withNetworks(AllowedNetworks.only(InterfaceKind.Cellular))) {
+                val http = httpClientOn(HttpSettings.Default, Reach.Through(net))
+                assertIs<HttpResult.Success<*>>(http.get("http://plain.test/x", Bodies.Text))
+                net.networks(NetworkHere(wifi.traits, NetworkPin.Interface(9), DefaultIs.Vpn), wifi, mobile)
+                runCurrent()
+                assertEquals(NetworkRefusal.BesideVpn, whyNot(http.get("http://plain.test/x", Bodies.Text)))
+                assertEquals(1, net.dialsOver(mobile))
             }
         }
 

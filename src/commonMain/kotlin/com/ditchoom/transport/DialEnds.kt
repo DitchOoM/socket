@@ -84,6 +84,7 @@ private fun closedEnd(failure: TransportFailure.Closed): End =
     when (failure) {
         is TransportFailure.Closed.ConnectionReset, is TransportFailure.Closed.BrokenPipe -> LinkFailures.peerReset
         is TransportFailure.Closed.LinkLost -> End.Lost(failure.why)
+        is TransportFailure.Closed.NetworkLost -> failure.asEnd()
         TransportFailure.Closed.EndUnconfirmed -> End.Lost(LossKind.EndUnconfirmed)
         // Closed under its reader: to the reader the link is gone, and nothing is wrong with it.
         else -> if (failure.kind is FailureKind.Stopped) End.Lost(LossKind.Other) else End.Lost(LossKind.Other, LossCause.Failed(failure))
@@ -113,3 +114,7 @@ internal fun tlsEnd(failure: TransportFailure.Tls): End =
         is TransportFailure.Tls.IdentityUnusable,
         -> End.Lost(LossKind.Other, LossCause.Failed(failure))
     }
+
+/** What a read or a write of a connection answers that lost the network it was put on. */
+@InternalSocketApi
+fun TransportFailure.Closed.NetworkLost.asEnd(): End.Lost = End.Lost(LossKind.NetworkGone, LossCause.Failed(this))

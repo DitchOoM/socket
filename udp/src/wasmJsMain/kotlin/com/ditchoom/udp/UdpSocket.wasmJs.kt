@@ -15,6 +15,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 
 internal actual val defaultDatagramBufferFactory: BufferFactory = BufferFactory.Default
 
@@ -26,6 +27,7 @@ actual object UdpSocket {
         at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): AnyPeerDatagramChannel = unsupported()
 
     @InternalSocketApi
@@ -34,6 +36,7 @@ actual object UdpSocket {
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): OnePeerDatagramChannel = unsupported()
 
     @InternalSocketApi

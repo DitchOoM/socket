@@ -647,6 +647,7 @@ final class com.ditchoom.transport.network/AllowedRoutes { // com.ditchoom.trans
         final fun <get-monitor>(): com.ditchoom.network/NetworkMonitor // com.ditchoom.transport.network/AllowedRoutes.monitor.<get-monitor>|<get-monitor>(){}[0]
 
     final fun at(com.ditchoom.address/IpAddress): com.ditchoom.transport.network/AddressUse // com.ditchoom.transport.network/AllowedRoutes.at|at(com.ditchoom.address.IpAddress){}[0]
+    final fun beside(com.ditchoom.network/NetworkState, com.ditchoom.transport/NetworkRefusal): com.ditchoom.transport/RouteAnswer // com.ditchoom.transport.network/AllowedRoutes.beside|beside(com.ditchoom.network.NetworkState;com.ditchoom.transport.NetworkRefusal){}[0]
     final fun first(kotlin.collections/Set<com.ditchoom.network/NetworkKind.Radio>): com.ditchoom.transport.network/FirstRoute // com.ditchoom.transport.network/AllowedRoutes.first|first(kotlin.collections.Set<com.ditchoom.network.NetworkKind.Radio>){}[0]
     final fun on(com.ditchoom.transport/NetworkPin): com.ditchoom.transport.network/BindAnswer // com.ditchoom.transport.network/AllowedRoutes.on|on(com.ditchoom.transport.NetworkPin){}[0]
     final fun refused(com.ditchoom.transport/NetworkRefusal): com.ditchoom.transport/TransportFailure.Connect.NoAllowedNetwork // com.ditchoom.transport.network/AllowedRoutes.refused|refused(com.ditchoom.transport.NetworkRefusal){}[0]
@@ -655,6 +656,7 @@ final class com.ditchoom.transport.network/AllowedRoutes { // com.ditchoom.trans
     final fun standby(com.ditchoom.transport.network/StandbySource): com.ditchoom.transport.network/StandbySource // com.ditchoom.transport.network/AllowedRoutes.standby|standby(com.ditchoom.transport.network.StandbySource){}[0]
     final fun system(): com.ditchoom.transport/RouteAnswer // com.ditchoom.transport.network/AllowedRoutes.system|system(){}[0]
     final suspend fun heard() // com.ditchoom.transport.network/AllowedRoutes.heard|heard(){}[0]
+    final suspend fun readCards() // com.ditchoom.transport.network/AllowedRoutes.readCards|readCards(){}[0]
 }
 
 final class com.ditchoom.transport.network/CarryingEnd { // com.ditchoom.transport.network/CarryingEnd|null[0]
@@ -827,6 +829,7 @@ final fun (com.ditchoom.trace.net/TracedResolution).com.ditchoom.transport.netwo
 final fun (com.ditchoom.transport.network/NetworkRecordings).com.ditchoom.transport.network/connection(): com.ditchoom.sansio/RecordedConnection // com.ditchoom.transport.network/connection|connection@com.ditchoom.transport.network.NetworkRecordings(){}[0]
 final fun (com.ditchoom.transport.network/StandbySource).com.ditchoom.transport.network/grants(com.ditchoom.network/StandbyLink): com.ditchoom.transport.network/StandbyGrant // com.ditchoom.transport.network/grants|grants@com.ditchoom.transport.network.StandbySource(com.ditchoom.network.StandbyLink){}[0]
 final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport.network/withNetworkMonitor(kotlin.coroutines/SuspendFunction0<com.ditchoom.network/NetworkMonitor> = ...): com.ditchoom.transport/TransportConfig // com.ditchoom.transport.network/withNetworkMonitor|withNetworkMonitor@com.ditchoom.transport.TransportConfig(kotlin.coroutines.SuspendFunction0<com.ditchoom.network.NetworkMonitor>){}[0]
+final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport.network/withNetworks(com.ditchoom.address/AllowedNetworks): com.ditchoom.transport/TransportConfig // com.ditchoom.transport.network/withNetworks|withNetworks@com.ditchoom.transport.TransportConfig(com.ditchoom.address.AllowedNetworks){}[0]
 final fun com.ditchoom.transport.network/defaultRouteOf(com.ditchoom.network/NetworkState): com.ditchoom.transport.network/DefaultRoute // com.ditchoom.transport.network/defaultRouteOf|defaultRouteOf(com.ditchoom.network.NetworkState){}[0]
 final fun com.ditchoom.transport.network/netCapabilityEvent(kotlin.time/Duration, com.ditchoom.network/MonitorCapability): com.ditchoom.trace/TraceEvent.NetCapability // com.ditchoom.transport.network/netCapabilityEvent|netCapabilityEvent(kotlin.time.Duration;com.ditchoom.network.MonitorCapability){}[0]
 final fun com.ditchoom.transport.network/netEvent(kotlin.time/Duration, com.ditchoom.network/NetworkState): com.ditchoom.trace/TraceEvent.Net // com.ditchoom.transport.network/netEvent|netEvent(kotlin.time.Duration;com.ditchoom.network.NetworkState){}[0]

@@ -136,6 +136,7 @@ class ApplePeerResetTests {
                     alpn = null,
                     identity = null,
                     min_minor = 2,
+                    required_interface_type = 0,
                     judged = { },
                 )
             val waiting = Channel<NWSocketWrapper>(Channel.UNLIMITED)

@@ -6,6 +6,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
@@ -20,10 +21,14 @@ import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.notPut
 import com.ditchoom.udp.nw.nw_udp_cancel
 import com.ditchoom.udp.nw.nw_udp_copy_local_sockaddr
 import com.ditchoom.udp.nw.nw_udp_copy_remote_sockaddr
 import com.ditchoom.udp.nw.nw_udp_create
+import com.ditchoom.udp.nw.nw_udp_create_requiring
 import com.ditchoom.udp.nw.nw_udp_set_state_handler
 import com.ditchoom.udp.nw.nw_udp_start
 import kotlinx.cinterop.IntVar
@@ -77,7 +82,10 @@ actual object UdpSocket {
         at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): AnyPeerDatagramChannel {
+        // A server's socket is no `nw_connection_t`, and a kind of network names no interface to it.
+        if (binding is NetworkBinding.To) throw notPut(at.asDialed(), NetworkRefusal.CannotChoose)
         val number = at.port.number()
         // A wildcard (dual-stack) bind is DUAL-STACK IPv6: bind `::` with IPV6_V6ONLY=0 so the socket
         // receives BOTH ::1 and IPv4 (as ::ffff:a.b.c.d v4-mapped). Apple's NWConnection UDP *client*
@@ -199,10 +207,23 @@ actual object UdpSocket {
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): OnePeerDatagramChannel =
         // NWConnection assigns the local endpoint itself; [from] is advisory here (matching
         // the quiche NW client path, which does not bind a specific local address).
-        connectNw(to, receiveBufferSize, bufferFactory) { nw_udp_create(nwHostText(to.host), to.port.number.toString()) }
+        when (val required = requiredOf(binding)) {
+            Required.Default ->
+                connectNw(
+                    to,
+                    receiveBufferSize,
+                    bufferFactory,
+                ) { nw_udp_create(nwHostText(to.host), to.port.number.toString()) }
+            is Required.Type ->
+                connectNw(to, receiveBufferSize, bufferFactory) {
+                    nw_udp_create_requiring(nwHostText(to.host), to.port.number.toString(), required.nwInterfaceType)
+                }
+            Required.Unpinnable -> throw notPut(Dialed.Target(to), NetworkRefusal.CannotChoose)
+        }
 
     /**
      * Await NW readiness on the connection [create] makes and wrap it — every Apple connect, confined to

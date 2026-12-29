@@ -9,6 +9,7 @@ import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.internal.seat.SeatTcpClientConnection
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -199,7 +200,7 @@ private fun readVsCloseOptions(
 private const val INVOCATIONS = 300
 
 /** The loop-seated client, the only JVM transport. */
-private fun nioSelector() = SeatTcpClientConnection(TcpConfig.client(TransportConfig.Default.leaked()))
+private fun nioSelector() = SeatTcpClientConnection(TcpConfig.client(TransportConfig.Default.leaked()), NetworkBinding.DefaultRoute)
 
 class NioSelectorSilentPeerReadVsCloseLincheckTest : ReadVsCloseModel(::nioSelector, null, false) {
     @Test

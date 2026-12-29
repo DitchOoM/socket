@@ -72,6 +72,7 @@ import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
@@ -611,6 +612,7 @@ internal abstract class EpollTcpConnection(
 /** The client side, dialled through a seat for each attempt. */
 internal class EpollTcpClientConnection(
     config: TcpConfig,
+    private val binding: NetworkBinding,
     private val contexts: LinuxTlsContexts = LinuxTlsContexts.Process,
 ) : EpollTcpConnection(config, TcpSeat.loops),
     TcpClientConnection {
@@ -661,7 +663,7 @@ internal class EpollTcpClientConnection(
     ): Seat {
         val dialing = WhileDialing.To(dialed)
         return withAddressRecord(candidate, dialed) { address ->
-            val fd = dialSocket(address.ai_family, config.options, dialing)
+            val fd = dialSocket(address.ai_family, config.options, binding, dialing)
             val attempt = orClosed(fd) { seatFor(fd, dialing) }
             try {
                 linkClock.within(config.connectTimeout, { throw connectTimedOut(config.connectTimeout, dialed) }) {

@@ -1,8 +1,13 @@
 package com.ditchoom.tcp
 
-internal actual fun TcpConnection.Companion.allocate(config: TcpConfig): TcpClientConnection =
+import com.ditchoom.transport.NetworkBinding
+
+internal actual fun TcpConnection.Companion.allocate(
+    config: TcpConfig,
+    binding: NetworkBinding,
+): TcpClientConnection =
     if (js("global.window") == null) {
-        NodeTcpConnection(config)
+        NodeTcpConnection(config, binding)
     } else {
         throw UnsupportedOperationException("Sockets are not supported in the browser")
     }

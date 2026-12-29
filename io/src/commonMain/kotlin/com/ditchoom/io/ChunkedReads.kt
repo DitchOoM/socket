@@ -155,7 +155,7 @@ open class ChunkedReads(
     final override fun takeNow(atLeast: Int): Any =
         when (turn.start()) {
             ReadTurn.Start.Took -> within { look(atLeast) }
-            ReadTurn.Start.Closed -> LinkFailures.weClosed
+            ReadTurn.Start.Closed -> ourEnd()
             // A look has the turn: the wait that follows is for its end, and then the read starts again.
             ReadTurn.Start.Marked -> NotNow
         }
@@ -191,7 +191,7 @@ open class ChunkedReads(
         turn.marked()
         return when (turn.start()) {
             ReadTurn.Start.Took -> within { look() }
-            ReadTurn.Start.Closed -> LinkFailures.weClosed
+            ReadTurn.Start.Closed -> ourEnd()
             ReadTurn.Start.Marked -> NotNow
         }
     }
@@ -254,7 +254,7 @@ open class ChunkedReads(
     ): Any where D : Decoder<*>, D : FrameDetector =
         when (turn.start()) {
             ReadTurn.Start.Took -> within { lookForFrame(decoder, maxFrameBytes) }
-            ReadTurn.Start.Closed -> LinkFailures.weClosed
+            ReadTurn.Start.Closed -> ourEnd()
             ReadTurn.Start.Marked -> NotNow
         }
 
@@ -327,7 +327,12 @@ open class ChunkedReads(
     }
 
     /** [end] as the link's end: ours once our side asked to close, the peer's or the link's before. */
-    private fun asEnd(end: End): End = if (end !is End.ByUs && turn.ourSide == OurSide.Closed) LinkFailures.weClosed else end
+    private fun asEnd(end: End): End = if (end !is End.ByUs && turn.ourSide == OurSide.Closed) ourEnd() else end
+
+    /** What a link that our side closed answers: that we closed it, or why a transport had to. */
+    protected open fun ourEnd(): End = LinkFailures.weClosed
+
+    final override fun afterOurClose(): Failure = ourEnd()
 
     /** What a send that threw [thrown] came to: a link its reads already saw lost is closed for that, not by us. */
     final override fun failure(thrown: Throwable): Failure {
@@ -385,7 +390,7 @@ open class ChunkedReads(
         over: (End) -> R,
         take: (ReadsGiven) -> R,
     ): R {
-        if (!turn.startLook()) return if (ourSide == OurSide.Closed) over(LinkFailures.weClosed) else inRead()
+        if (!turn.startLook()) return if (ourSide == OurSide.Closed) over(ourEnd()) else inRead()
         try {
             val now = ending
             return if (now is Ending.OfBytes) over(now.end) else take(ReadsGiven(held))

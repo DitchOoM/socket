@@ -2045,10 +2045,12 @@ final class com.ditchoom.testkit.net/FakeNetwork : com.ditchoom.tcp/SocketNetwor
     final fun path(kotlin.time/Duration = ..., com.ditchoom.testkit.fault/FaultSchedule = ...) // com.ditchoom.testkit.net/FakeNetwork.path|path(kotlin.time.Duration;com.ditchoom.testkit.fault.FaultSchedule){}[0]
     final fun refuse(kotlin/String, kotlin/Int) // com.ditchoom.testkit.net/FakeNetwork.refuse|refuse(kotlin.String;kotlin.Int){}[0]
     final fun restore(kotlin/String) // com.ditchoom.testkit.net/FakeNetwork.restore|restore(kotlin.String){}[0]
+    final fun stands(com.ditchoom.transport/DialRoute.Over, com.ditchoom.address/AroundVpn): com.ditchoom.transport/NetworkStands // com.ditchoom.testkit.net/FakeNetwork.stands|stands(com.ditchoom.transport.DialRoute.Over;com.ditchoom.address.AroundVpn){}[0]
     final fun time(): com.ditchoom.tcp/NetworkTime // com.ditchoom.testkit.net/FakeNetwork.time|time(){}[0]
     final fun udp(kotlin/String, kotlin/Int = ...): com.ditchoom.testkit.net/FakeDatagramPort // com.ditchoom.testkit.net/FakeNetwork.udp|udp(kotlin.String;kotlin.Int){}[0]
     final fun unknown(kotlin/String) // com.ditchoom.testkit.net/FakeNetwork.unknown|unknown(kotlin.String){}[0]
     final fun untrusted(kotlin/String) // com.ditchoom.testkit.net/FakeNetwork.untrusted|untrusted(kotlin.String){}[0]
+    final suspend fun ended(com.ditchoom.transport/DialRoute.Over, com.ditchoom.address/AroundVpn): com.ditchoom.transport/NetworkEnd // com.ditchoom.testkit.net/FakeNetwork.ended|ended(com.ditchoom.transport.DialRoute.Over;com.ditchoom.address.AroundVpn){}[0]
 }
 
 final class com.ditchoom.testkit.net/RouteBounds { // com.ditchoom.testkit.net/RouteBounds|null[0]

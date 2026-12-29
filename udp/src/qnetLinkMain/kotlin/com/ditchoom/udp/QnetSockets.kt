@@ -254,7 +254,7 @@ private fun familiesOf(bind: LinkBind): LinkFamilies =
 
 private fun ByteCount.capped(): Int = inWholeBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
-/** The network handle qnet pins a socket to for [binding]: the Android handle, or 0 for the default route (and for a binding qnet cannot pin). */
+/** The number qnet pins a socket by for [binding]: an Android network's handle or an interface's index, or 0 for the default route (and for a binding qnet cannot pin). */
 internal fun networkHandleOf(binding: NetworkBinding): Long =
     when (binding) {
         is NetworkBinding.DefaultRoute -> 0L
@@ -264,7 +264,8 @@ internal fun networkHandleOf(binding: NetworkBinding): Long =
 private fun handleOf(pin: NetworkPin): Long =
     when (pin) {
         is NetworkPin.Handle -> pin.value
-        is NetworkPin.Interface, is NetworkPin.Kind -> 0L
+        is NetworkPin.Interface -> pin.index.toLong()
+        is NetworkPin.Kind -> 0L
     }
 
 /**

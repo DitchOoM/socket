@@ -6,6 +6,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
@@ -19,6 +20,9 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.notPut
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -42,11 +46,14 @@ actual object UdpSocket {
         at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): AnyPeerDatagramChannel {
         // receiveBufferSize and bufferFactory are ignored on Node: `dgram` delivers each datagram as its
         // own Node Buffer (copied out in NodeDatagramChannelCore), so there is no staging buffer to size
         // or allocate from an injected factory.
         ensureNode()
+        // `dgram` has no option for a network.
+        if (binding is NetworkBinding.To) throw notPut(at.asDialed(), NetworkRefusal.CannotChoose)
         val port = at.port.number()
         if (at.dgramKind() != DgramKind.Dual) return bound(at, at.dgramKind(), port, at.hostText())
         return try {
@@ -98,8 +105,10 @@ actual object UdpSocket {
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): OnePeerDatagramChannel {
         ensureNode()
+        if (binding is NetworkBinding.To) throw notPut(Dialed.Target(to), NetworkRefusal.CannotChoose)
         // Resolve the peer out of band (numeric literal → no DNS), then pin it as the channel's fixed
         // peer. The socket family follows the resolved remote, so a v6 peer opens a udp6 socket.
         val peer = NodeSocketAddressResolver.resolve(to.host, to.port)

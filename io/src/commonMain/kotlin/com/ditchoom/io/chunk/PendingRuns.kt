@@ -188,7 +188,7 @@ internal class PendingRuns(
         context: CoroutineContext,
     ): Any {
         stuck.load()?.let { return it }
-        if (closed.load()) return LinkFailures.weClosed
+        if (closed.load()) return failures.afterOurClose()
         if (heldBytes() >= budget.highBytes) return NotNow
         val dispatcher = if (armed.load()) null else dispatcherOf(context) ?: return NotNow
         if (codec.wireSize(value, EncodeContext.Empty).shouldEncodeOffThread()) return NotNow
@@ -258,7 +258,7 @@ internal class PendingRuns(
         deadline: Deadline,
         context: CoroutineContext,
     ): Any {
-        if (closed.load()) return LinkFailures.weClosed
+        if (closed.load()) return failures.afterOurClose()
         awaitRoom(deadline)?.let { return it }
         val dispatcher = dispatcherOf(context)
         val offThread = codec.wireSize(value, EncodeContext.Empty).shouldEncodeOffThread()

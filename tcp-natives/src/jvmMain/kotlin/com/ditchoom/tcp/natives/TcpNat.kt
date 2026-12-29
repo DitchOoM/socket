@@ -19,6 +19,12 @@ interface TcpNat {
         bytes: Int,
     ): Int
 
+    /** The unconnected socket on the interface numbered [index] and on no other: 0, or a negated error. */
+    fun putOnInterface(
+        fd: Int,
+        index: Int,
+    ): Int
+
     /** The `TCP_NOTSENT_LOWAT` now, or a negated error. */
     fun unsentLowat(fd: Int): Long
 

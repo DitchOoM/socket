@@ -18,6 +18,7 @@ import com.ditchoom.tcp.linux.ERR_clear_error
 import com.ditchoom.tcp.linux.ERR_put_error
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.HeardAlert
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
@@ -74,7 +75,11 @@ class LinuxTlsOpenAlertTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val trust = ClientTrust.Anchors(BufferFactory.Default.wrap(LinuxTestIdentities.CLIENT_CERT_PEM.encodeToByteArray()))
             withTlsServer(LinuxTlsOpenAlertTests::class, testServerTls().withClientAuth(ClientAuth.Required(trust))) { port ->
-                val client = EpollTcpClientConnection(TcpConfig.client(TransportConfig.Default.leaked(), tls = TlsConfig.Insecure))
+                val client =
+                    EpollTcpClientConnection(
+                        TcpConfig.client(TransportConfig.Default.leaked(), tls = TlsConfig.Insecure),
+                        NetworkBinding.DefaultRoute,
+                    )
                 client.open(Dial("127.0.0.1", port))
                 try {
                     val ended = client.read(Deadline.Within(5.seconds)) { skip() }.fold({ error("read data") }, { it })

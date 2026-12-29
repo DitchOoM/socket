@@ -7,21 +7,26 @@ import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.CarriedBy
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.InterfaceKind
+import com.ditchoom.address.InterfaceName
 import com.ditchoom.address.InterfaceNamed
 import com.ditchoom.address.InternalAddressApi
+import com.ditchoom.address.InvalidInterfaceName
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpKind
 import com.ditchoom.address.NetworkTraits
 import com.ditchoom.address.NetworkVerdict
 import com.ditchoom.address.kind
 import com.ditchoom.address.verdictOn
+import com.ditchoom.network.InterfaceState
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkInterfaceInfo
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkObservation
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.NetworkUse
+import com.ditchoom.network.listNetworkInterfaces
 import com.ditchoom.network.networkId
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.BesideDefault
@@ -39,6 +44,7 @@ import com.ditchoom.transport.beside
 import com.ditchoom.transport.firstOf
 import com.ditchoom.transport.refusalOf
 import com.ditchoom.transport.toward
+import com.ditchoom.transport.wayOver
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +55,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.takeWhile
+import kotlin.concurrent.Volatile
 
 /**
  * The networks of this device that one connection may use: what its config's choice leaves of what the device's monitor says. A connection that can move takes its
@@ -72,7 +79,12 @@ class AllowedRoutes internal constructor(
     private val dialed: Dialed,
     private val device: NetworkMonitor,
     private val platform: BindingPlatform,
+    private val interfaces: suspend () -> List<NetworkInterfaceInfo> = ::listNetworkInterfaces,
 ) {
+    /** The interfaces of a host that puts a socket on one of them, as [readCards] found them. */
+    @Volatile
+    private var read: List<NetworkInterfaceInfo> = emptyList()
+
     constructor(
         allowed: AllowedNetworks,
         around: AroundVpn,
@@ -81,12 +93,47 @@ class AllowedRoutes internal constructor(
     ) : this(allowed, around, dialed, device, bindingPlatform)
 
     /** The device as the connection sees it. */
-    val monitor: NetworkMonitor = if (allowed == AllowedNetworks.All) device else AllowedMonitor(allowed, device)
+    val monitor: NetworkMonitor = if (allowed == AllowedNetworks.All) device else AllowedMonitor(allowed, device) { traits(it) }
 
     /** Waits until the device has said what it is on: right after the process started it has not, and [system] would answer [NetworkRefusal.KindUntold]. */
     suspend fun heard() {
         device.state.takeWhile { it is NetworkState.Unknown }.collect { }
+        readCards()
     }
+
+    /** Reads the interfaces of a host that has several, off the caller's thread; [system] finds one among them that the choice names. */
+    suspend fun readCards() {
+        if (allowed != AllowedNetworks.All && platform == BindingPlatform.Posix) read = interfaces()
+    }
+
+    /** Whether the network [id] is still there, by the last [readCards] or the monitor's last word; what neither tells of is. */
+    internal fun has(id: NetworkId): Boolean =
+        when (platform) {
+            BindingPlatform.Posix -> read.isEmpty() || read.any { it.id().isOnThe(id) }
+            else ->
+                when (val links = device.linkAddresses.value) {
+                    is LinkAddresses.NotReported -> true
+                    is LinkAddresses.Reported -> id in links.byLink
+                }
+        }
+
+    /** The identity of the network [pin] names, of those the device is on; none when it left that one meanwhile. */
+    internal fun idOf(
+        pin: NetworkPin,
+        state: NetworkState,
+    ): NetworkId {
+        for (id in listOf(state.networkId) + others(state.networkId)) {
+            val bindable = id.pinOn(platform)
+            if (bindable is Bindable.To && bindable.pin == pin) return id
+        }
+        return NetworkId.Unidentified
+    }
+
+    /** The device as it is, whatever is allowed. */
+    internal val whole: NetworkMonitor get() = device
+
+    /** What the default network of [state] is to a socket on another one, by [around]. */
+    internal fun besideDefault(state: NetworkState): BesideDefault = around.beside(defaultIs(state))
 
     /** The platform's default route as a socket may take it now, or why it may not. */
     fun system(): RouteAnswer {
@@ -94,9 +141,13 @@ class AllowedRoutes internal constructor(
         val state = device.state.value
         if (state is NetworkState.Unknown) return RouteAnswer.Refused(refused(NetworkRefusal.KindUntold))
         if (state !is NetworkState.Up) return RouteAnswer.Refused(refused(NetworkRefusal.NoneIsHere))
-        val traits = traitsOf(state.id, device.linkAddresses.value)
+        val traits = traits(state.id)
         val verdict = allowed.verdictOn(traits)
-        if (verdict != NetworkVerdict.Allowed) return RouteAnswer.Refused(refused(refusalOf(listOf(verdict))))
+        if (verdict != NetworkVerdict.Allowed) {
+            val why = refusalOf(listOf(verdict))
+            // A phone's other radio is asked for ([first]); a host with several cards has them all at once.
+            return if (platform == BindingPlatform.Posix) beside(state, why) else RouteAnswer.Refused(refused(why))
+        }
         return when (val bindable = state.id.pinOn(platform)) {
             is Bindable.To ->
                 allowed.firstOf(
@@ -106,6 +157,51 @@ class AllowedRoutes internal constructor(
                 )
             is Bindable.Not -> RouteAnswer.Refused(refused(NetworkRefusal.CannotChoose))
         }
+    }
+
+    /** The way over an allowed network that the device is on beside its default one, or why there is none: [why], what is told of the default one, else. */
+    fun beside(
+        state: NetworkState,
+        why: NetworkRefusal,
+    ): RouteAnswer {
+        var refusal = why
+        for (id in others(state.networkId)) {
+            val traits = traits(id)
+            when (val verdict = allowed.verdictOn(traits)) {
+                NetworkVerdict.Allowed -> {
+                    val bindable = id.pinOn(platform)
+                    if (bindable is Bindable.To) {
+                        when (val beside = around.beside(defaultIs(state, bindable.pin))) {
+                            is BesideDefault.May -> return RouteAnswer.By(
+                                wayOver(NetworkHere(traits, bindable.pin, defaultIs(state)), beside),
+                            )
+                            is BesideDefault.No -> refusal = beside.why
+                        }
+                    }
+                }
+                else -> if (refusal == NetworkRefusal.NoneIsHere) refusal = refusalOf(listOf(verdict))
+            }
+        }
+        return RouteAnswer.Refused(refused(refusal))
+    }
+
+    /** The networks the device is on beside [default], as far as they are told. */
+    private fun others(default: NetworkId): List<NetworkId> =
+        when (platform) {
+            BindingPlatform.Posix -> read.filter { it.state == InterfaceState.Up.Linked }.map { it.id() }.filter { !it.isOnThe(default) }
+            else ->
+                when (val links = device.linkAddresses.value) {
+                    is LinkAddresses.NotReported -> emptyList()
+                    is LinkAddresses.Reported -> links.byLink.keys.filter { it != default }
+                }
+        }
+
+    /** What is known of the network [id]: what the monitor says, and on a host with several cards what the interface itself says. */
+    internal fun traits(id: NetworkId): NetworkTraits {
+        val told = traitsOf(id, device.linkAddresses.value)
+        val card = read.firstOrNull { it.id().isOnThe(id) } ?: return told
+        val by = if (told.carriedBy is CarriedBy.Untold) card.kind.carriedBy() else told.carriedBy
+        return NetworkTraits(by, card.named(), told.addresses + card.addresses)
     }
 
     /** What puts a socket on the network [pin] names, asked as the socket is opened; or why it may not be put there now. */
@@ -129,7 +225,7 @@ class AllowedRoutes internal constructor(
     /** Whether a socket on the network [pin] names may send, now and at each change. */
     fun sendsOver(pin: NetworkPin): Flow<Sends> = device.state.map { sendsAt(it, pin) }.distinctUntilChanged()
 
-    private fun sendsAt(
+    internal fun sendsAt(
         state: NetworkState,
         pin: NetworkPin,
     ): Sends =
@@ -214,7 +310,18 @@ class AllowedRoutes internal constructor(
                     NetworkKind.Cellular in may
             return if (leavesMobile && NetworkKind.Wifi !in may) FirstRoute.Of(NetworkKind.Cellular) else FirstRoute.System
         }
-        if (radios.isEmpty()) return FirstRoute.None(refused(NetworkRefusal.CannotChoose))
+        if (radios.isEmpty()) {
+            // A host with several cards was asked for each of them ([system]): its word is the reason.
+            val why =
+                if (platform ==
+                    BindingPlatform.Posix
+                ) {
+                    (system as RouteAnswer.Refused).failure
+                } else {
+                    refused(NetworkRefusal.CannotChoose)
+                }
+            return FirstRoute.None(why)
+        }
         val links = device.linkAddresses.value
         val radio = may.firstOrNull { it == NetworkKind.Cellular || links is LinkAddresses.NotReported || links.of(it).isNotEmpty() }
         val none = FirstRoute.None((system as RouteAnswer.Refused).failure)
@@ -302,6 +409,19 @@ private fun NetworkId.kindOrNone(): NetworkKind =
 
 private val NONE = NetworkKind.Other("unidentified")
 
+private fun NetworkInterfaceInfo.id(): NetworkId.Link = NetworkId.Link(kind, index.value)
+
+/** The same interface, whatever kind each side took it for. */
+private fun NetworkId.isOnThe(other: NetworkId): Boolean = this is NetworkId.Link && other is NetworkId.Link && handle == other.handle
+
+/** An interface whose name no choice can be written with (Windows has spaces in some) has none told. */
+private fun NetworkInterfaceInfo.named(): InterfaceNamed =
+    try {
+        InterfaceNamed.As(InterfaceName(name))
+    } catch (_: InvalidInterfaceName) {
+        InterfaceNamed.Untold
+    }
+
 /** Whether network [id], with the addresses [links] give it, may be used. */
 internal fun AllowedNetworks.verdictOn(
     id: NetworkId,
@@ -354,6 +474,7 @@ internal fun NetworkKind.carriedBy(): CarriedBy =
 private class AllowedMonitor(
     private val allowed: AllowedNetworks,
     private val device: NetworkMonitor,
+    private val traits: (NetworkId) -> NetworkTraits,
 ) : NetworkMonitor by device {
     override val state: StateFlow<NetworkState> = SeenIn(device) { device.state.value.seen() }
 
@@ -371,7 +492,7 @@ private class AllowedMonitor(
 
     private fun NetworkState.seen(): NetworkState =
         when {
-            this !is NetworkState.Up || allowed.verdictOn(id, device.linkAddresses.value) == NetworkVerdict.Allowed -> this
+            this !is NetworkState.Up || allowed.verdictOn(traits(id)) == NetworkVerdict.Allowed -> this
             // A VPN that is not allowed is still a VPN: what goes beside it is [AroundVpn]'s to say.
             defaultRouteOf(this) is DefaultRoute.Bare -> NetworkState.Offline
             else -> NetworkState.Unknown
@@ -380,7 +501,10 @@ private class AllowedMonitor(
     private fun LinkAddresses.seen(): LinkAddresses =
         when (this) {
             is LinkAddresses.NotReported -> this
-            is LinkAddresses.Reported -> LinkAddresses.Reported(byLink.filterKeys { allowed.verdictOn(it, this) == NetworkVerdict.Allowed })
+            is LinkAddresses.Reported ->
+                LinkAddresses.Reported(
+                    byLink.filterKeys { allowed.verdictOn(traits(it)) == NetworkVerdict.Allowed },
+                )
         }
 
     /** The device's; a connection closes no monitor. */

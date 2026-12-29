@@ -217,6 +217,8 @@ private fun allLeaves(): List<TransportFailure> {
             TransportFailure.Listen.AddressInUse(LocalPort.At(Port(80))),
             TransportFailure.Listen.AddressNotLocal(),
             TransportFailure.Listen.PermissionDenied(LocalPort.At(Port(80))),
+            TransportFailure.Listen.NoAllowedNetwork(AllowedNetworks.only(InterfaceKind.Wifi), NetworkRefusal.NoneIsHere),
+            TransportFailure.Closed.NetworkLost(ConnectionNetwork.Known(InterfaceKind.Wifi), NetworkEnd.Gone),
             TransportFailure.Listen.ChoosesNoNetwork(AllowedNetworks.only(InterfaceKind.Wifi)),
             TransportFailure.UnknownHost.NoAddress(NAME),
             TransportFailure.UnknownHost.ResolveFailed(NAME, ResolveFailure.NoNetwork),
@@ -300,6 +302,8 @@ private fun leafName(leaf: TransportFailure): String =
         is TransportFailure.Listen.AddressInUse -> "AddressInUse"
         is TransportFailure.Listen.AddressNotLocal -> "AddressNotLocal"
         is TransportFailure.Listen.PermissionDenied -> "PermissionDenied"
+        is TransportFailure.Listen.NoAllowedNetwork -> "NotBoundOnANetwork"
+        is TransportFailure.Closed.NetworkLost -> "NetworkLost"
         is TransportFailure.Listen.ChoosesNoNetwork -> "ChoosesNoNetwork"
         is TransportFailure.UnknownHost.NoAddress -> "NoAddress"
         is TransportFailure.UnknownHost.ResolveFailed -> "ResolveFailed"

@@ -492,6 +492,7 @@ src/commonMain/kotlin/com/ditchoom/transport/ConnectRace.kt|N|2|(b) closing a lo
 src/commonMain/kotlin/com/ditchoom/transport/ConnectRace.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/DescriptorLimitRaise.kt|N|1|(b) one report call on the blocking pool after the bind, no wait on anything outside the process
 src/commonMain/kotlin/com/ditchoom/transport/DescriptorLimitRaise.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleOnANetworkTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/FrameFeed.kt|N|1|(b) the replies queued before a big one are other calls' replies: a caller that gives up on its own waits until the socket has them, or the connection's end fails the write
 io/src/commonMain/kotlin/com/ditchoom/io/HeldUntilReturned.kt|N|1|(b) releasing a held value after the block returned or threw: the value own close
 io/src/commonMain/kotlin/com/ditchoom/io/TakeOnce.kt|N|1|(b) releasing what nobody took: the value's own close, which carries its own bound
@@ -699,7 +700,7 @@ tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeResetAtConnectTests.kt|RT|2|real inte
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerCloseTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerTlsTests.kt|RT|16|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeTlsReconnectTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerCertificateFaultTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerCertificateFaultTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsNodeOnlyTest/kotlin/com/ditchoom/tcp/NodeServerNameTests.kt|RT|1|real sockets: Node's own TLS decides when it asks for the name (not on a resumed session); no clock to hold
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeRenegotiationTests.kt|RT|1|real sockets: Node's own TLS client renegotiates with our server; Node's library decides, there is no clock to hold
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeWriteBackpressureTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured

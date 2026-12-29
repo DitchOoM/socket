@@ -10,6 +10,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.testshared.AllocationWindows
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -39,7 +40,7 @@ class SeatDeadlineAllocationTest {
         deadline: Duration,
     ): Long {
         ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { server ->
-            val client = SeatTcpClientConnection(TcpConfig.client(TransportConfig.Default))
+            val client = SeatTcpClientConnection(TcpConfig.client(TransportConfig.Default), NetworkBinding.DefaultRoute)
             val me = Thread.currentThread().id
             val out = ByteArray(1)
             val sink = ByteArray(1)

@@ -57,7 +57,7 @@ sealed interface QuicConnect<out T> {
         override fun toString(): String = "NotAllowed(${refusal.why} at ${refusal.dialed})"
     }
 
-    /** The connect may use only some networks ([TransportConfig.withNetworks]) and got none of them, as [failure] says: nothing was sent. */
+    /** The connect may use only some networks (`withNetworks`) and got none of them, as [failure] says: nothing was sent. */
     @Value
     class NoAllowedNetwork(
         val failure: TransportFailure.Connect.NoAllowedNetwork,

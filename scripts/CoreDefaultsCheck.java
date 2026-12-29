@@ -1342,7 +1342,13 @@ public class CoreDefaultsCheck {
         "udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkMulticast.kt",
         "udp/src/commonJvmMain/kotlin/com/ditchoom/udp/MulticastNioDatagramChannel.kt",
         "udp/src/jsMain/kotlin/com/ditchoom/udp/Dgram.kt",
-        "udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt");
+        "udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt",
+        "udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/UdpSocket.apple.kt",
+        "udp/src/androidMain/kotlin/com/ditchoom/udp/PutOnNetwork.android.kt",
+        "tcp/src/androidMain/kotlin/com/ditchoom/tcp/internal/seat/PutOnNetwork.android.kt",
+        "tcp/src/nativeInterop/cinterop/LinuxSockets.def",
+        "tcp/src/nativeInterop/cinterop/NWHelpers.def",
+        "tcp-natives/src/tcpnat/tcpnat.c");
 
     static List<Finding> ruleBesideNetwork(String path, String source) {
         List<Finding> out = new ArrayList<>();

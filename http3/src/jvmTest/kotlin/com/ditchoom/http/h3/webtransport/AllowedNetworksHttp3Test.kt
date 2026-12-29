@@ -13,12 +13,13 @@ import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.webtransport.connectWebTransport
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-/** HTTP/3 and WebTransport hand their config's choice of networks to QUIC, and its answer back: a desktop JVM puts no socket on a chosen network. */
+/** HTTP/3 and WebTransport hand their config's choice of networks to QUIC, and its answer back: a desktop JVM does not tell what kind its networks are. */
 class AllowedNetworksHttp3Test {
     private val config = TransportConfig.Default.withNetworks(AllowedNetworks.only(InterfaceKind.Wifi))
 
@@ -28,18 +29,18 @@ class AllowedNetworksHttp3Test {
     }
 
     @Test
-    fun anHttp3DialSaysThatItCannotChoose() =
+    fun anHttp3DialSaysWhyNot() =
         recordedBlocking {
             assertEquals(
-                NetworkRefusal.CannotChoose,
+                NetworkRefusal.KindUntold,
                 whyNot(connectHttp3(Quiche, Url.Https("https://name.invalid/").origin, config = config) { }),
             )
         }
 
     @Test
-    fun aWebTransportDialSaysThatItCannotChoose() =
+    fun aWebTransportDialSaysWhyNot() =
         recordedBlocking {
             val url = Url.Https("https://name.invalid/")
-            assertEquals(NetworkRefusal.CannotChoose, whyNot(connectWebTransport(Http3WebTransport(Quiche), url, config = config) { }))
+            assertEquals(NetworkRefusal.KindUntold, whyNot(connectWebTransport(Http3WebTransport(Quiche), url, config = config) { }))
         }
 }

@@ -14,7 +14,10 @@ import com.ditchoom.address.InternalAddressApi
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.NetworkTraits
 import com.ditchoom.address.Port
+import com.ditchoom.io.readEach
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.LossCause
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.ClientTls
@@ -23,17 +26,22 @@ import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.dialAhead
+import com.ditchoom.transport.ConnectionNetwork
 import com.ditchoom.transport.DefaultIs
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkEnd
 import com.ditchoom.transport.NetworkHere
 import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.network.withNetworks
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -151,12 +159,59 @@ class FakeNetworkChoiceTests {
             second.close()
         }
 
+    private suspend fun TcpConnection.lostTo(): TransportFailure.Closed.NetworkLost {
+        val cause = assertIs<LossCause.Failed>(assertIs<End.Lost>(readEach { }).cause)
+        return assertIs<TransportFailure.Closed.NetworkLost>(cause.failure)
+    }
+
+    private fun known(name: String) = ConnectionNetwork.Known(InterfaceName(name))
+
+    /** Its reads and writes say which network went, and why the connection could not stay. */
     @Test
-    fun theSystemsSocketsRefuseAChoiceTheyDoNotHonourYet() =
+    fun aConnectionWhoseNetworkGoesSaysWhichOneItWas() =
         runTest {
-            val config = may(AllowedNetworks.only(InterfaceKind.Wifi))
-            val answer = TcpConnection.connect(Dial("192.0.2.9", 9), config).fold({ error("connected") }, { it })
-            assertEquals(NetworkRefusal.CannotChoose, whyNot(answer))
+            val net = onBoth()
+            val connection = net.connected(AllowedNetworks.only(InterfaceKind.Cellular))
+            val told = async { connection.lostTo() }
+            runCurrent()
+            net.leaves(mobile)
+            assertEquals(known("rmnet0") to NetworkEnd.Gone, told.await().let { it.network to it.why })
+            assertEquals(known("rmnet0"), connection.lostTo().network, "a later read says the same")
+        }
+
+    @Test
+    fun aVpnThatComesUpEndsAConnectionThatMayNotGoAroundIt() =
+        runTest {
+            val net = onBoth()
+            val onMobile = may(AllowedNetworks.only(InterfaceKind.Cellular))
+            val stays =
+                net
+                    .connect(
+                        Dial("server", 80),
+                        onMobile.withAroundVpn(AroundVpn.Allowed),
+                    ).fold({ it }, { error("not connected: $it") })
+            val ends = net.connected(AllowedNetworks.only(InterfaceKind.Cellular))
+            val told = async { ends.lostTo() }
+            runCurrent()
+
+            net.networks(vpn, wifi, mobile)
+
+            assertEquals(known("rmnet0") to NetworkEnd.BesideVpn, told.await().let { it.network to it.why })
+            assertEquals(1, net.liveLinks, "the one that may go around it goes on")
+            assertEquals(2, net.dialsOver(mobile), "nothing was dialled again")
+            stays.close()
+        }
+
+    /** A connection that nobody put on a network is the system's: it ends for none of this. */
+    @Test
+    fun aConnectionOfEveryNetworkStaysWhenAVpnComesUp() =
+        runTest {
+            val net = onBoth()
+            val connection = net.connected(AllowedNetworks.All)
+            net.networks(vpn, wifi, mobile)
+            runCurrent()
+            assertEquals(1, net.liveLinks)
+            connection.close()
         }
 
     @Test

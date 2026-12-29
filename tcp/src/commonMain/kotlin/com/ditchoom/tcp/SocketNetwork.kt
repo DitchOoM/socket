@@ -1,13 +1,24 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.AroundVpn
+import com.ditchoom.address.Dialed
 import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkEnd
+import com.ditchoom.transport.NetworkHold
+import com.ditchoom.transport.NetworkLookup
+import com.ditchoom.transport.NetworkStands
+import com.ditchoom.transport.NetworkTaken
 import com.ditchoom.transport.NetworksHere
+import com.ditchoom.transport.RouteAnswer
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.routeAmong
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
 
 /**
  * Where a connect and a bind get their sockets, in place of the operating system: a [Reach.Through] sets one.
@@ -26,6 +37,33 @@ interface SocketNetwork {
     /** The networks [allocateClient] can put a socket on, asked anew for each dial that may not use all of them. */
     fun networksHere(): NetworksHere = NetworksHere.CannotChoose
 
+    /** What this network says now of a socket that went out by [route] and may go around a VPN as [around] says: [networksHere] tells. */
+    fun stands(
+        route: DialRoute.Over,
+        around: AroundVpn,
+    ): NetworkStands = NetworkStands.Yet
+
+    /** Waits until [stands] says that the network of [route] is over for its connection. */
+    suspend fun ended(
+        route: DialRoute.Over,
+        around: AroundVpn,
+    ): NetworkEnd = awaitCancellation()
+
+    /** The network a dial to [dialed] takes among [networksHere], by the choice of [config]. */
+    suspend fun take(
+        config: TransportConfig,
+        dialed: Dialed,
+        around: AroundVpn,
+    ): NetworkTaken =
+        when (val answer = config.networks.routeAmong(dialed, around) { networksHere() }) {
+            is RouteAnswer.Refused -> NetworkTaken.Refused(answer.failure.why)
+            is RouteAnswer.By ->
+                when (val route = answer.route) {
+                    DialRoute.OfTheSystem -> NetworkTaken.OfTheSystem
+                    is DialRoute.Over -> NetworkTaken.On(HeldHere(this, route, around))
+                }
+        }
+
     /** The server a bind with [config] binds, not yet bound. */
     fun allocateServer(config: TcpConfig): PlatformTcpListener
 
@@ -35,6 +73,21 @@ interface SocketNetwork {
 
     /** The time everything made through this network runs on: the process's, or a simulation's ([NetworkTime.Simulated]). */
     fun time(): NetworkTime = NetworkTime.Process
+}
+
+/** A network of [network]'s that a connection is on; nothing was asked for, so nothing is given back. */
+private class HeldHere(
+    private val network: SocketNetwork,
+    override val route: DialRoute.Over,
+    private val around: AroundVpn,
+) : NetworkHold {
+    override val lookup: NetworkLookup get() = NetworkLookup.OffChoice
+
+    override fun now(): NetworkStands = network.stands(route, around)
+
+    override suspend fun ended(): NetworkEnd = network.ended(route, around)
+
+    override fun release() = Unit
 }
 
 /** Whose time and threads a [SocketNetwork]'s sockets, owners and clients run on. */

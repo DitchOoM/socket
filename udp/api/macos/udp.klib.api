@@ -1774,9 +1774,9 @@ final object com.ditchoom.udp/SockAddrWire { // com.ditchoom.udp/SockAddrWire|nu
 }
 
 final object com.ditchoom.udp/UdpSocket { // com.ditchoom.udp/UdpSocket|null[0]
-    final suspend fun bind(com.ditchoom.address/BindTo = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/AnyPeerDatagramChannel // com.ditchoom.udp/UdpSocket.bind|bind(com.ditchoom.address.BindTo;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory){}[0]
+    final suspend fun bind(com.ditchoom.address/BindTo = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.transport/NetworkBinding = ...): com.ditchoom.udp/AnyPeerDatagramChannel // com.ditchoom.udp/UdpSocket.bind|bind(com.ditchoom.address.BindTo;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory;com.ditchoom.transport.NetworkBinding){}[0]
     final suspend fun bindMulticast(com.ditchoom.address/LocalPort, com.ditchoom.address/IpFamily = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/MulticastDatagramChannel // com.ditchoom.udp/UdpSocket.bindMulticast|bindMulticast(com.ditchoom.address.LocalPort;com.ditchoom.address.IpFamily;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory){}[0]
-    final suspend fun connect(com.ditchoom.address/Dial.HostPort, com.ditchoom.address/BindTo = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/OnePeerDatagramChannel // com.ditchoom.udp/UdpSocket.connect|connect(com.ditchoom.address.Dial.HostPort;com.ditchoom.address.BindTo;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory){}[0]
+    final suspend fun connect(com.ditchoom.address/Dial.HostPort, com.ditchoom.address/BindTo = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.transport/NetworkBinding = ...): com.ditchoom.udp/OnePeerDatagramChannel // com.ditchoom.udp/UdpSocket.connect|connect(com.ditchoom.address.Dial.HostPort;com.ditchoom.address.BindTo;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory;com.ditchoom.transport.NetworkBinding){}[0]
     final suspend fun resolve(com.ditchoom.address/Host, com.ditchoom.address/Port): com.ditchoom.outcome/Outcome<com.ditchoom.address/SocketAddress> // com.ditchoom.udp/UdpSocket.resolve|resolve(com.ditchoom.address.Host;com.ditchoom.address.Port){}[0]
 }
 
@@ -1803,6 +1803,7 @@ final suspend fun <#A: kotlin/Any?> com.ditchoom.udp/connectUdp(com.ditchoom.add
 final enum class com.ditchoom.udp/NwRequiredInterface : kotlin/Enum<com.ditchoom.udp/NwRequiredInterface> { // com.ditchoom.udp/NwRequiredInterface|null[0]
     enum entry Cellular // com.ditchoom.udp/NwRequiredInterface.Cellular|null[0]
     enum entry Wifi // com.ditchoom.udp/NwRequiredInterface.Wifi|null[0]
+    enum entry Wired // com.ditchoom.udp/NwRequiredInterface.Wired|null[0]
 
     final val entries // com.ditchoom.udp/NwRequiredInterface.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.udp/NwRequiredInterface> // com.ditchoom.udp/NwRequiredInterface.entries.<get-entries>|<get-entries>#static(){}[0]

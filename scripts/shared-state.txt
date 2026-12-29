@@ -376,6 +376,7 @@ socket/ObserverRuntime.kt:LinkNames owed
 socket/Releases.kt:Releases owed
 socket/SlotTable.kt:Chunk modelled SlotTableLincheckTest.kt via SlotTable.kt
 socket/SlotTable.kt:SlotTable modelled SlotTableLincheckTest.kt
+socket/SocketReads.kt:OnNetwork reason three cells that never read each other: the first word of a loss stands by one compare-and-set, the network is given back by one, and the end goes to whoever takes its receiver out by one exchange
 socket/SocketReads.kt:On owed
 socket/SocketReads.kt:SocketReads owed
 socket/StagedMemory.kt:StagedMemory reason one number of copied bytes, moved by additions alone; nothing is decided by it
@@ -451,6 +452,7 @@ trace/LiveFlights.kt:Listed reason one word, which goes from the flight to Freed
 trace/LiveFlights.kt:LiveFlights reason one reference, stored whole by a start and taken off by a compare-and-set of the listing that ends
 trace/LiveFlights.kt:LiveListing reason one list that grows by a compare-and-set loop; a reader takes it once
 trace/LoopCallbackWatch.kt:LoopCallbackWatch owed
+transport-network/AllowedRoutes.kt:AllowedRoutes reason one reference to a list that never changes, stored whole: a reader sees the cards before or after, and either is what the host said
 transport-network/NetworkRedial.kt:NetworkRedial owed
 transport-network/StandbyPace.kt:StandbyPace modelled StandbyPaceLincheckTest.kt
 tcp/WhoReads.kt:WhoReads modelled WhoReadsLincheckTest.kt

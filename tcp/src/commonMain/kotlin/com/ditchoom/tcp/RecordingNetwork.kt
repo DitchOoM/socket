@@ -3,6 +3,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -25,6 +26,8 @@ import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkEnd
+import com.ditchoom.transport.NetworkStands
 import com.ditchoom.transport.NetworksHere
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -41,7 +44,7 @@ internal object OsNetwork : SocketNetwork {
     override fun allocateClient(
         config: TcpConfig,
         route: DialRoute,
-    ): TcpClientConnection = TcpConnection.allocate(config)
+    ): TcpClientConnection = TcpConnection.allocate(config, route.binding)
 
     override fun allocateServer(config: TcpConfig): PlatformTcpListener = PlatformTcpListener.allocate(config)
 }
@@ -82,6 +85,16 @@ public class RecordingNetwork private constructor(
         RecordingNetwork(network, Replaying.of(on.recorder, on.clock, memory) as Replaying.On, book)
 
     override fun networksHere(): NetworksHere = network.networksHere()
+
+    override fun stands(
+        route: DialRoute.Over,
+        around: AroundVpn,
+    ): NetworkStands = network.stands(route, around)
+
+    override suspend fun ended(
+        route: DialRoute.Over,
+        around: AroundVpn,
+    ): NetworkEnd = network.ended(route, around)
 
     override fun allocateClient(
         config: TcpConfig,

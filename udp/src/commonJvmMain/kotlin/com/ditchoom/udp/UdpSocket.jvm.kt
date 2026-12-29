@@ -5,6 +5,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
@@ -20,6 +21,7 @@ import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.toInetSocketAddress
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -45,20 +47,22 @@ actual object UdpSocket {
         at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): AnyPeerDatagramChannel =
         offTheAndroidMainThread(onAbandoned = {
             it.close()
-        }) { bindInPlace(at, receiveBufferSize, bufferFactory) }
+        }) { bindInPlace(at, receiveBufferSize, bufferFactory, binding) }
 
     private fun bindInPlace(
         at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): AnyPeerDatagramChannel {
         val wanted = at.address
         if (wanted is BindAddress.At) at.boundAt(wanted.address)
         if (wanted !is BindAddress.AnyAddress || wanted.stack != Stack.Dual) {
-            return boundTo(at, at.toInetSocketAddress(), receiveBufferSize, bufferFactory)
+            return boundTo(at, at.toInetSocketAddress(), receiveBufferSize, bufferFactory, binding)
         }
         // Wildcard: take the port from the IPv4 table first — see [wildcardPortOwnedForIpv4]. Only the
         // ephemeral case redraws, and only on a collision: the port IPv4 offered can be held in the IPv6
@@ -66,12 +70,12 @@ actual object UdpSocket {
         val requested = at.port.number()
         repeat(if (requested == 0) MAX_WILDCARD_BIND_ATTEMPTS - 1 else 0) {
             try {
-                return boundTo(at, wildcardAt(wildcardPortOwnedForIpv4(at, requested)), receiveBufferSize, bufferFactory)
+                return boundTo(at, wildcardAt(wildcardPortOwnedForIpv4(at, requested)), receiveBufferSize, bufferFactory, binding)
             } catch (e: UdpBindException) {
                 if (e.error !is UdpBindError.AddressInUse) throw e
             }
         }
-        return boundTo(at, wildcardAt(wildcardPortOwnedForIpv4(at, requested)), receiveBufferSize, bufferFactory)
+        return boundTo(at, wildcardAt(wildcardPortOwnedForIpv4(at, requested)), receiveBufferSize, bufferFactory, binding)
     }
 
     private fun wildcardAt(port: Int) = InetSocketAddress(WILDCARD, port)
@@ -87,10 +91,12 @@ actual object UdpSocket {
         local: InetSocketAddress,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): AnyPeerDatagramChannel =
         typedBindFailure(at) {
             NioChannel.open().closedIfSetupFails {
                 configureBlocking(false)
+                putOn(binding, at.asDialed())
                 bind(local)
                 // An addressed channel's localAddress is non-null by construction ([DatagramChannel]'s contract):
                 // if getsockname cannot report the bound address, fail fast HERE, before any channel exists.
@@ -120,6 +126,7 @@ actual object UdpSocket {
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): OnePeerDatagramChannel {
         // Resolve the peer out of band (numeric literal → no DNS), then pin it as the channel's fixed
         // peer. A `connect()`ed UDP socket only receives from — and `write()`s to — this address.
@@ -129,7 +136,7 @@ actual object UdpSocket {
         // UdpConnectError and kept as the cause, so a caller can branch on the reason on every backend.
         return offTheAndroidMainThread(onAbandoned = {
             it.close()
-        }) { openConnected(peer, from, receiveBufferSize, bufferFactory) }
+        }) { openConnected(peer, from, receiveBufferSize, bufferFactory, binding) }
     }
 
     private fun openConnected(
@@ -137,10 +144,12 @@ actual object UdpSocket {
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): OnePeerDatagramChannel =
         try {
             NioChannel.open().closedIfSetupFails {
                 configureBlocking(false)
+                putOn(binding, Dialed.Target(Dial(Host.Literal(peer.ip), peer.port)))
                 familyRefusalsAsIo {
                     bind(from.toInetSocketAddress())
                     connect(peer.toInetSocketAddress())

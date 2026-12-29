@@ -4,10 +4,12 @@
     InternalSocketApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.sansio.EngineApi::class,
 )
 
 package com.ditchoom.testkit.net
 
+import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
@@ -39,13 +41,16 @@ import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.FailureReplays
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.transport.AttemptVerdict
+import com.ditchoom.transport.BesideDefault
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.Dialing
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.NetworkEnd
 import com.ditchoom.transport.NetworkHere
+import com.ditchoom.transport.NetworkStands
 import com.ditchoom.transport.NetworksHere
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Resolution
@@ -54,6 +59,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.admitWithin
+import com.ditchoom.transport.beside
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import kotlinx.coroutines.CoroutineDispatcher
@@ -65,6 +71,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.withTimeoutOrNull
@@ -210,7 +218,7 @@ class FakeNetwork private constructor(
     private val ports = AtomicReference<Map<Address, Listener>>(emptyMap())
     private val nextEphemeral = AtomicInt(FIRST_EPHEMERAL)
     private val held = MutableStateFlow(false)
-    private val attached = AtomicReference<List<NetworkHere>>(emptyList())
+    private val attached = MutableStateFlow<List<NetworkHere>>(emptyList())
     private val dialledOver = AtomicReference<List<NetworkHere>>(emptyList())
     private var generation = 1L
     internal val datagrams = DatagramFabric(this)
@@ -290,11 +298,13 @@ class FakeNetwork private constructor(
     fun networks(
         first: NetworkHere,
         vararg others: NetworkHere,
-    ) = attached.store(listOf(first, *others))
+    ) {
+        attached.value = listOf(first, *others)
+    }
 
     /** The device leaves [network], one of [networks]: the streams that go over it end `Lost(NetworkGone)`, the others stay. */
     fun leaves(network: NetworkHere) {
-        update(attached) { it - network }
+        attached.update { it - network }
         for (link in linksUp.load()) if (link.goesOver(network)) link.sever(LossKind.NetworkGone)
     }
 
@@ -370,6 +380,16 @@ class FakeNetwork private constructor(
 
             override fun networksHere(): NetworksHere = this@FakeNetwork.networksHere()
 
+            override fun stands(
+                route: DialRoute.Over,
+                around: AroundVpn,
+            ) = this@FakeNetwork.stands(route, around)
+
+            override suspend fun ended(
+                route: DialRoute.Over,
+                around: AroundVpn,
+            ) = this@FakeNetwork.ended(route, around)
+
             override fun allocateServer(config: TcpConfig): PlatformTcpListener = NetServer(config.transport, this@FakeNetwork)
 
             override fun disclosure(chosen: Disclosure): Disclosure = Disclosure.Everything
@@ -388,8 +408,32 @@ class FakeNetwork private constructor(
         route: DialRoute,
     ): TcpClientConnection = sockets.allocateClient(config, route)
 
+    override fun stands(
+        route: DialRoute.Over,
+        around: AroundVpn,
+    ): NetworkStands = standing(attached.value, route, around)
+
+    override suspend fun ended(
+        route: DialRoute.Over,
+        around: AroundVpn,
+    ): NetworkEnd = (attached.map { standing(it, route, around) }.first { it is NetworkStands.Ended } as NetworkStands.Ended).why
+
+    private fun standing(
+        networks: List<NetworkHere>,
+        route: DialRoute.Over,
+        around: AroundVpn,
+    ): NetworkStands {
+        val default = networks.firstOrNull()
+        return when {
+            route.network !in networks -> NetworkStands.Ended(NetworkEnd.Gone)
+            default != route.network && default != null && around.beside(default.asDefault) is BesideDefault.No ->
+                NetworkStands.Ended(NetworkEnd.BesideVpn)
+            else -> NetworkStands.Yet
+        }
+    }
+
     override fun networksHere(): NetworksHere =
-        if (monitor.state.value is NetworkState.Up) NetworksHere.Told(attached.load()) else NetworksHere.Told(emptyList())
+        if (monitor.state.value is NetworkState.Up) NetworksHere.Told(attached.value) else NetworksHere.Told(emptyList())
 
     override fun disclosure(chosen: Disclosure): Disclosure = Disclosure.Everything
 

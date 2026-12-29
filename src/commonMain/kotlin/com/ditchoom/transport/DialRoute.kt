@@ -83,6 +83,13 @@ sealed interface DialRoute {
     ) : DialRoute
 }
 
+/** The way over [network], where [beside] says that a socket may be put on it. */
+@InternalSocketApi
+fun wayOver(
+    network: NetworkHere,
+    beside: BesideDefault.May,
+): DialRoute.Over = DialRoute.Over(network, beside.on(network.pin))
+
 /** What a choice of networks answers a dial ([routeAmong]). */
 @InternalSocketApi
 sealed interface RouteAnswer {
@@ -130,7 +137,7 @@ fun AllowedNetworks.firstOf(
             here.networks.forEachIndexed { i, network ->
                 if (verdicts[i] == NetworkVerdict.Allowed) {
                     when (val beside = around.beside(if (i == 0) DefaultIs.ThisNetwork else here.networks[0].asDefault)) {
-                        is BesideDefault.May -> return RouteAnswer.By(DialRoute.Over(network, beside.on(network.pin)))
+                        is BesideDefault.May -> return RouteAnswer.By(wayOver(network, beside))
                         is BesideDefault.No -> why = beside.why
                     }
                 }
@@ -171,8 +178,8 @@ private fun Dialed.isThisHost(): Boolean =
 private fun IpAddress.isThisHost(): Boolean = kind == IpKind.Loopback
 
 /**
- * Refuses what binds and does not dial, a listener or a datagram channel for any peer, where this config names the networks it may use: it is
- * reached where it is bound, and answers whoever asks.
+ * Refuses a listener, a multicast channel and a datagram link where this config names the networks it may use: each is reached where it is bound, and
+ * answers whoever asks.
  */
 @InternalSocketApi
 fun TransportConfig.mayBind(at: BindTo): Outcome<Unit> =

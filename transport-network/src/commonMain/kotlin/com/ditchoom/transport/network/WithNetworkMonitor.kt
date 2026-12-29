@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport.network
 
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
 import com.ditchoom.sansio.Clock
@@ -10,8 +11,12 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Watch
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.LookedUpOffChoice
+import com.ditchoom.transport.NetworkChoice
+import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.RedialHints
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -76,3 +81,29 @@ private class NetworkHints(
 
     override fun toString(): String = "NetworkMonitor"
 }
+
+/**
+ * This configuration using only the networks [allowed] names. A dial goes out over one of them, or fails with
+ * [TransportFailure.Connect.NoAllowedNetwork]; it never takes the system's default route instead. It replaces the choice made before, and
+ * changes nothing for a connection that is open.
+ *
+ * ```
+ * val noMobile = TransportConfig.Default.withNetworks(AllowedNetworks.allBut(InterfaceKind.Cellular))
+ * ```
+ *
+ * - **No allowed network now:** the dial fails at once, as [NetworkRefusal.NoneIsHere] (`FailureKind.Offline`). A session with a reconnect
+ *   plan dials again, and each dial asks anew. Where mobile is all that is allowed, Android is asked for it, within the config's connect timeout.
+ * - **A VPN over an allowed network counts as that network;** a choice goes around a VPN only with [withAroundVpn].
+ * - **Who can choose:** TCP, UDP, QUIC and all that runs over them: on Android and Apple by kind (Wi-Fi, mobile) or address; on Linux and on a JVM on Linux or
+ *   macOS by the interface's name or address too. Windows, Node and browsers cannot: a dial answers [NetworkRefusal.CannotChoose] and sends nothing. This host itself
+ *   (loopback) is always reached.
+ * - **A TCP connection cannot move.** When its network goes, or a VPN comes up that it may not go around, it ends with
+ *   [TransportFailure.Closed.NetworkLost], which names the network. QUIC moves where it may, else waits.
+ * - **A name is looked up on the network itself** for TCP and UDP on Android. Elsewhere the system looks it up, maybe over another network; an observer is told
+ *   ([LookedUpOffChoice]).
+ * - **A listener** is reached where it is bound: its bind address chooses, and it refuses a config with a choice
+ *   ([TransportFailure.Listen.ChoosesNoNetwork]). So do `bindUdpMulticast` and `openDatagramLink`. `bindUdp` is put on the network, or refused with
+ *   [TransportFailure.Listen.NoAllowedNetwork]; on it, it reaches no peer on this host.
+ */
+fun TransportConfig.withNetworks(allowed: AllowedNetworks): TransportConfig =
+    withNetworkChoice(if (allowed == AllowedNetworks.All) NetworkChoice.Any else NetworkChoice.Of(allowed, ThisDevicesNetworks))

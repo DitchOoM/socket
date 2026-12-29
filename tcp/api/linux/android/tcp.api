@@ -606,7 +606,10 @@ public final class com/ditchoom/tcp/RecordingNetwork : com/ditchoom/tcp/SocketNe
 	public fun allocateServer (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/PlatformTcpListener;
 	public final fun connections ()Lcom/ditchoom/sansio/Connections;
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
+	public fun ended (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun networksHere ()Lcom/ditchoom/transport/NetworksHere;
+	public fun stands (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;)Lcom/ditchoom/transport/NetworkStands;
+	public fun take (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun time ()Lcom/ditchoom/tcp/NetworkTime;
 	public final fun withMemory (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/tcp/RecordingNetwork;
 }
@@ -680,13 +683,19 @@ public abstract interface class com/ditchoom/tcp/SocketNetwork {
 	public abstract fun allocateClient (Lcom/ditchoom/tcp/TcpConfig;Lcom/ditchoom/transport/DialRoute;)Lcom/ditchoom/tcp/TcpClientConnection;
 	public abstract fun allocateServer (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/PlatformTcpListener;
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
+	public fun ended (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun networksHere ()Lcom/ditchoom/transport/NetworksHere;
+	public fun stands (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;)Lcom/ditchoom/transport/NetworkStands;
+	public fun take (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun time ()Lcom/ditchoom/tcp/NetworkTime;
 }
 
 public final class com/ditchoom/tcp/SocketNetwork$DefaultImpls {
 	public static fun disclosure (Lcom/ditchoom/tcp/SocketNetwork;Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
+	public static fun ended (Lcom/ditchoom/tcp/SocketNetwork;Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun networksHere (Lcom/ditchoom/tcp/SocketNetwork;)Lcom/ditchoom/transport/NetworksHere;
+	public static fun stands (Lcom/ditchoom/tcp/SocketNetwork;Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;)Lcom/ditchoom/transport/NetworkStands;
+	public static fun take (Lcom/ditchoom/tcp/SocketNetwork;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun time (Lcom/ditchoom/tcp/SocketNetwork;)Lcom/ditchoom/tcp/NetworkTime;
 }
 

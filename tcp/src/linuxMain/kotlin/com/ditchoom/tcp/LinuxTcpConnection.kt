@@ -39,6 +39,7 @@ import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.ScopedSends
@@ -201,7 +202,7 @@ class LinuxTcpConnection internal constructor(
     ): Int {
         val context = WhileDialing.To(dialed)
         return withAddressRecord(candidate, dialed) { entry ->
-            val fd = dialSocket(entry.ai_family, config.options, context)
+            val fd = dialSocket(entry.ai_family, config.options, NetworkBinding.DefaultRoute, context)
             try {
                 connectWithIoUring(fd, entry.ai_addr!!, entry.ai_addrlen, timeout, context)
                 refuseItself(fd, dialed)

@@ -8,7 +8,7 @@ package com.ditchoom.quic
  * `disableActiveMigration` **silently forced** auto-migration off, so a caller who asked for both got
  * one of them and no diagnostic. Three cases, one decision, nothing to reconcile.
  *
- * **Where** it may move is the config's choice ([com.ditchoom.transport.TransportConfig.withNetworks]): a connection moves only onto a network it may use,
+ * **Where** it may move is the config's choice (`withNetworks`): a connection moves only onto a network it may use,
  * under each of these.
  */
 sealed interface MigrationPolicy {

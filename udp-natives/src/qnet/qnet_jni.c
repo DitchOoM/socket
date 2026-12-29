@@ -75,6 +75,23 @@ static jint QN_JNI(udpGroup)(JNIEnv *env, jclass cls, jint fd, jint change, jlon
     return qn_udp_group(fd, change, group, source, via);
 }
 
+/* The unbound java.nio.channels.DatagramChannel (sun.nio.ch.DatagramChannelImpl.fdVal) on one interface: 0, or a negated QN_E* code. */
+static jint QN_JNI(channelOnInterface)(JNIEnv *env, jclass cls, jobject channel, jint index) {
+#if defined(__ANDROID__)
+    return -QN_EUNPINNABLE;
+#else
+    if (channel == NULL) return -QN_EUNPINNABLE;
+    jclass c = (*env)->GetObjectClass(env, channel);
+    jfieldID f = (*env)->GetFieldID(env, c, "fdVal", "I");
+    (*env)->DeleteLocalRef(env, c);
+    if (f == NULL) {
+        (*env)->ExceptionClear(env);
+        return -QN_EUNPINNABLE;
+    }
+    return qn_put_on_interface((*env)->GetIntField(env, channel, f), index) == 0 ? 0 : -qn_code(errno);
+#endif
+}
+
 static jlong QN_JNI(udpSend)(JNIEnv *env, jclass cls, jint fd, jint family, jint mode, jlong base, jint stride,
                              jlong records, jint count, jint segments) {
     return qn_udp_send(fd, family, mode, base, stride, records, count, segments);
@@ -121,6 +138,7 @@ static const JNINativeMethod qnj_natives[] = {
     QN_ENTRY(udpSetDontFragment, "(II)I"),
     QN_ENTRY(udpSetOption, "(IIII)I"),
     QN_ENTRY(udpGroup, "(IIJJI)I"),
+    QN_ENTRY(channelOnInterface, "(Ljava/lang/Object;I)I"),
     QN_ENTRY(interfaceMtus, "(JI)I"),
     QN_ENTRY(udpSend, "(IIIJIJII)J"),
     QN_ENTRY(udpRecv, "(IIJII)J"),

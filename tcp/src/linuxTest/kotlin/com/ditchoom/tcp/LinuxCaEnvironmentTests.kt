@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.TlsVersion
@@ -36,11 +37,20 @@ class LinuxCaEnvironmentTests {
                 unsetenv("SSL_CERT_FILE")
                 val without = LinuxTlsContexts()
                 assertFailsWithFailure<TransportFailure.Tls> {
-                    EpollTcpClientConnection(anyNameIsLoopback(TlsConfig.Default), without).handshakeAs("localhost", server.port)
+                    EpollTcpClientConnection(
+                        anyNameIsLoopback(TlsConfig.Default),
+                        NetworkBinding.DefaultRoute,
+                        without,
+                    ).handshakeAs("localhost", server.port)
                 }
                 check(setenv("SSL_CERT_FILE", bundle, 1) == 0)
                 val with = LinuxTlsContexts()
-                val seen = EpollTcpClientConnection(anyNameIsLoopback(TlsConfig.Default), with).handshakeAs("localhost", server.port)
+                val seen =
+                    EpollTcpClientConnection(
+                        anyNameIsLoopback(TlsConfig.Default),
+                        NetworkBinding.DefaultRoute,
+                        with,
+                    ).handshakeAs("localhost", server.port)
                 assertEquals(HandshakeSeen.Full, seen)
             } finally {
                 if (before == null) unsetenv("SSL_CERT_FILE") else setenv("SSL_CERT_FILE", before, 1)

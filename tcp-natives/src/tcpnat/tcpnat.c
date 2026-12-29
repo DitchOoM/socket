@@ -10,11 +10,18 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 
+#if defined(__linux__) || defined(__APPLE__)
+#include <net/if.h>
+#endif
 #if defined(__APPLE__)
 #include <sys/sockio.h>
 #endif
 #if defined(__linux__)
 #include <linux/sockios.h>
+#endif
+
+#if defined(__linux__) && !defined(SO_BINDTOIFINDEX)
+#define SO_BINDTOIFINDEX 62 /* asm-generic/socket.h since 5.1; a libc that predates it lacks the name */
 #endif
 
 #ifndef TCP_NOTSENT_LOWAT
@@ -26,6 +33,8 @@ static int32_t tn_code(int err) {
         case EBADF: return -TN_EBADF;
         case EINVAL: return -TN_EINVAL;
         case ENOPROTOOPT: return -TN_ENOPROTOOPT;
+        case EPERM: return -TN_EPERM;
+        case ENODEV: case ENXIO: return -TN_ENODEV;
         default: return -TN_OTHER;
     }
 }
@@ -36,6 +45,27 @@ int32_t tn_set_unsent_lowat(int32_t fd, int32_t bytes) {
     int v = bytes;
     if (setsockopt(fd, IPPROTO_TCP, TCP_NOTSENT_LOWAT, &v, sizeof v) != 0) return tn_code(errno);
     return 0;
+}
+
+int32_t tn_put_on_interface(int32_t fd, int32_t index) {
+#if defined(__linux__) || defined(__APPLE__)
+    /* An index nothing has is taken by both kernels, and refused only by the connect. */
+    char name[IF_NAMESIZE];
+    if (index <= 0 || if_indextoname((unsigned int)index, name) == NULL) return -TN_ENODEV;
+#endif
+#if defined(__linux__)
+    if (setsockopt(fd, SOL_SOCKET, SO_BINDTOIFINDEX, &index, sizeof index) != 0) return tn_code(errno);
+    return 0;
+#elif defined(__APPLE__)
+    struct sockaddr_storage local;
+    socklen_t l = sizeof local;
+    if (getsockname(fd, (struct sockaddr *)&local, &l) != 0) return tn_code(errno);
+    int six = local.ss_family == AF_INET6;
+    if (setsockopt(fd, six ? IPPROTO_IPV6 : IPPROTO_IP, six ? IPV6_BOUND_IF : IP_BOUND_IF, &index, sizeof index) != 0) return tn_code(errno);
+    return 0;
+#else
+    return -TN_ENOPROTOOPT;
+#endif
 }
 
 int64_t tn_unsent_lowat(int32_t fd) {

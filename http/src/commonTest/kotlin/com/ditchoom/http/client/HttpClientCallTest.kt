@@ -881,6 +881,7 @@ class HttpClientCallTest {
                             write { writeText("half") }.let { }
                             try {
                                 fail(disk)
+                                // swallowed-cause-ok: a block that swallows it is what is tested
                             } catch (_: Throwable) {
                                 next()
                             }

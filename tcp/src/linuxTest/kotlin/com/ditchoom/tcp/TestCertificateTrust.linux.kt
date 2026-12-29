@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.tls.TlsVersion
 import platform.posix.getpid
 import platform.posix.mkdir
@@ -15,7 +16,7 @@ internal actual suspend fun startTrustedNameServer(version: TlsVersion): Session
 internal actual suspend fun trustingTheTestCertificate(block: suspend (TestClients) -> Unit) {
     val trust = TestTrust()
     try {
-        block(TestClients { EpollTcpClientConnection(it, trust.contexts) })
+        block(TestClients { EpollTcpClientConnection(it, NetworkBinding.DefaultRoute, trust.contexts) })
     } finally {
         trust.close()
     }
@@ -42,7 +43,7 @@ internal class TestTrust {
         port: Int,
         host: String = "localhost",
         tls: TlsConfig = TlsConfig.Default,
-    ): HandshakeSeen = EpollTcpClientConnection(anyNameIsLoopback(tls), contexts).handshakeAs(host, port)
+    ): HandshakeSeen = EpollTcpClientConnection(anyNameIsLoopback(tls), NetworkBinding.DefaultRoute, contexts).handshakeAs(host, port)
 
     fun close() {
         remove(file)

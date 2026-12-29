@@ -8,6 +8,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
 import com.ditchoom.udp.qnet.qn_close
 import com.ditchoom.udp.qnet.qn_interface_mtus
 import com.ditchoom.udp.qnet.qn_spec_layout
@@ -28,7 +29,8 @@ import kotlinx.cinterop.ExperimentalForeignApi
  * `recvmmsg`, `UDP_SEGMENT`, `UDP_GRO`, packet info; on Darwin `sendmsg_x` and `recvmsg_x`), as a [QnetDatagramLink] whose [com.ditchoom.io.datagram.DatagramLink.waits]
  * is the descriptor for the loop's poller.
  *
- * What it does not do, and says so when asked: [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]).
+ * A [NetworkPin.Interface] puts the socket on that interface before it binds. Any other [NetworkBinding] than that and the default route is
+ * [DatagramRefusal.Pin.Unpinnable].
  * What batching a link has is what [UdpBatching] allows and
  * the kernel offers, and [com.ditchoom.io.datagram.DatagramLink.capability] says which.
  *
@@ -47,11 +49,14 @@ class PosixDatagramEngine(
     override fun openWithoutWaiting(spec: LinkSpec): Opening = Opening.Settled(open(spec))
 
     override fun open(spec: LinkSpec): Opened =
-        if (spec.binding == NetworkBinding.DefaultRoute) {
-            openQnetLink(LinkedSocketCalls, factory, spec, limits).told(spec)
-        } else {
-            Opened.Refused(DatagramRefusal.Pin.Unpinnable).told(spec)
-        }
+        when (val binding = spec.binding) {
+            NetworkBinding.DefaultRoute -> openQnetLink(LinkedSocketCalls, factory, spec, limits)
+            is NetworkBinding.To ->
+                when (binding.pin) {
+                    is NetworkPin.Interface -> openQnetLink(LinkedSocketCalls, factory, spec, limits)
+                    is NetworkPin.Handle, is NetworkPin.Kind -> Opened.Refused(DatagramRefusal.Pin.Unpinnable)
+                }
+        }.told(spec)
 }
 
 /** [QnetSocketCalls] over the C compiled into this binary. */

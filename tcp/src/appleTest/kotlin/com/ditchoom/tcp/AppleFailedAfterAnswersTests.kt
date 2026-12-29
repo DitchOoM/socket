@@ -61,6 +61,7 @@ class AppleFailedAfterAnswersTests {
                     alpn = null,
                     identity = null,
                     min_minor = 2,
+                    required_interface_type = 0,
                     judged = { },
                 )
             try {

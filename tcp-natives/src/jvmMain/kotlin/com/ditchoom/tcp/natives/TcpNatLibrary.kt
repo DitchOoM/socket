@@ -26,7 +26,7 @@ object TcpNatLibrary {
     const val NAME = "ditchoom_tcpnat"
 
     /** The version of the exported surface the bindings are written for (`TN_ABI_VERSION` in `tcpnat.h`). */
-    const val ABI_VERSION = 1
+    const val ABI_VERSION = 2
 
     /** Every `tn_*` function the FFM binding calls. */
     val EXPORTS: List<String> =

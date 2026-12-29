@@ -3518,16 +3518,19 @@ jobs:
       fail-fast: false
       matrix:
         shard:
+          # :tcp in two halves like :io below: 31 minutes of one runner and more than the step's 45 of a slower one (run 52511237826).
           - name: "root"
-            tasks: ":lincheckTest :tcp:lincheckTest"
+            tasks: ":lincheckTest :tcp:lincheckTest -PlincheckPart=1/2"
+          - name: "tcp-2"
+            tasks: ":tcp:lincheckTest -PlincheckPart=2/2"
           # Two jobs: :io's and :sans-io's checks each run about as long as the other's, side by side on one 4-core runner. In run 51843608963
           # both attempts met the step's 45 minutes in the last check (37 minutes on a faster runner for the same commit).
           # :io in two halves: its checks take 26 minutes of one runner and 51 of another that is half as fast (runs 52115501162 and 52134667993:
-          # every check about twice as long, the last ones cut by the step's 45 minutes). The build deals out the classes (ioLincheckPart).
+          # every check about twice as long, the last ones cut by the step's 45 minutes). The build deals out the classes (lincheckPart).
           - name: "modules-io-1"
-            tasks: ":io:lincheckTest -PioLincheckPart=1/2"
+            tasks: ":io:lincheckTest -PlincheckPart=1/2"
           - name: "modules-io-2"
-            tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest -PioLincheckPart=2/2"
+            tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest -PlincheckPart=2/2"
           - name: "modules-sans-io"
             tasks: ":outcome:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest :network-monitor:lincheckTest :transport-network:lincheckTest :file:lincheckTest"
           - name: "modules-http"

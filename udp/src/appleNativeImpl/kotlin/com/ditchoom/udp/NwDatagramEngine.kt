@@ -30,7 +30,7 @@ import kotlinx.cinterop.get
  * (the connection fails as not satisfiable when none is up, as [DatagramRefusal.LinkRefusal.NetworkGone]); any other binding is not pinnable.
  *
  * It says what it does not do when asked: an any-peer socket ([DatagramRefusal.LinkRefusal.Broken.Invalid]: that is [PosixDatagramEngine]'s), a
- * [NetworkBinding] other than the default route and a Wi-Fi or cellular kind ([DatagramRefusal.Pin.Unpinnable]), a chosen local port
+ * [NetworkBinding] other than the default route and a kind of interface ([DatagramRefusal.Pin.Unpinnable]), a chosen local port
  * ([DatagramRefusal.LinkRefusal.Broken.Unsupported]).
  *
  * [open] waits for the connection to settle, so it must not run on a loop, nor on a thread Network.framework's callbacks need (it never
@@ -162,7 +162,7 @@ internal fun NwDatagramLink.standingAt(state: NwLinkState): NwStanding =
     }
 
 /** The interface a connection is required to use for a binding. */
-private sealed interface Required {
+internal sealed interface Required {
     /** No requirement: the default route. */
     data object Default : Required
 
@@ -174,7 +174,7 @@ private sealed interface Required {
     data object Unpinnable : Required
 }
 
-private fun requiredOf(binding: NetworkBinding): Required =
+internal fun requiredOf(binding: NetworkBinding): Required =
     when (binding) {
         is NetworkBinding.DefaultRoute -> Required.Default
         is NetworkBinding.To -> requiredOf(binding.pin)
@@ -186,7 +186,7 @@ private fun requiredOf(pin: NetworkPin): Required =
             when (pin.kind) {
                 InterfaceKind.Wifi -> Required.Type(NwRequiredInterface.Wifi.nwInterfaceType)
                 InterfaceKind.Cellular -> Required.Type(NwRequiredInterface.Cellular.nwInterfaceType)
-                InterfaceKind.Wired -> Required.Unpinnable
+                InterfaceKind.Wired -> Required.Type(NwRequiredInterface.Wired.nwInterfaceType)
             }
         is NetworkPin.Interface, is NetworkPin.Handle -> Required.Unpinnable
     }

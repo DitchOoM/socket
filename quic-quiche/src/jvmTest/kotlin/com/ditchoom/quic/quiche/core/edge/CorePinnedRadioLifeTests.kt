@@ -54,6 +54,7 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.network.withNetworkMonitor
+import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation

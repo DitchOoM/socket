@@ -10,6 +10,7 @@ import com.ditchoom.sansio.testkit.orders.Ends
 import com.ditchoom.sansio.testkit.orders.World
 import com.ditchoom.sansio.testkit.orders.everyOrder
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.isNodeJs
@@ -80,7 +81,7 @@ class NodeEndOrdersTests {
     private val world: World.() -> Unit = {
         val on = turns()
         val socket = Scripted()
-        val ours = NodeTcpConnection(TcpConfig.client(TransportConfig.Default))
+        val ours = NodeTcpConnection(TcpConfig.client(TransportConfig.Default), NetworkBinding.DefaultRoute)
         ours.netSocket = socket.raw.unsafeCast<Socket>()
         ours.isClosed = false
         ours.hearDialled(ours.netSocket!!)

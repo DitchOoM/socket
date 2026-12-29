@@ -20,6 +20,7 @@ enum class NwRequiredInterface(
 ) {
     Wifi(nwInterfaceType = 1),
     Cellular(nwInterfaceType = 2),
+    Wired(nwInterfaceType = 3),
 }
 
 /**
@@ -29,7 +30,7 @@ enum class NwRequiredInterface(
  * [localPort] are advisory, as for every Apple connect.
  *
  * Such a connection goes around a VPN if the device has one, and nothing here knows whether it has: so the caller says [AroundVpn.Allowed], or takes
- * the [UdpSocket.connect] without an interface. A QUIC connection is told ([com.ditchoom.transport.TransportConfig.withNetworks]).
+ * the [UdpSocket.connect] without an interface. A QUIC connection is told (`withNetworks`).
  */
 @ExperimentalDatagramApi
 expect suspend fun UdpSocket.connect(

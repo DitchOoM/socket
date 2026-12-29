@@ -31,10 +31,10 @@ import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
  * `sendmsg_x` and `recvmsg_x` on macOS (not for a connected socket's sends, which the library sends one `sendmsg` at a time:
  * the kernel's `sendmsg_x` sleeps for network memory on a connected socket).
  *
- * A [NetworkPin.Handle] pins the socket to that Android network before it binds (a pin the platform refuses is
- * [DatagramRefusal.Pin.Refused]).
+ * On Android a [NetworkPin.Handle], and on a desktop JVM a [NetworkPin.Interface], pins the socket to that network before it binds (a pin the
+ * platform refuses is [DatagramRefusal.Pin.Refused]).
  *
- * What it does not do, and says so when asked: any other [NetworkBinding] than the default route and a handle ([DatagramRefusal.Pin.Unpinnable]).
+ * What it does not do, and says so when asked: any other [NetworkBinding] ([DatagramRefusal.Pin.Unpinnable]).
  * What each datagram tells and what a send may ask is the link's [com.ditchoom.sansio.LinkInfo].
  *
  * Memory comes from [factory], which must give native memory (as [BufferFactory.deterministic] does): the link's scratch is made
@@ -137,14 +137,29 @@ sealed interface QnetEngineLoad {
     ) : QnetEngineLoad
 }
 
-/** Whether qnet can open a socket on [binding]: on the default route, or pinned to an Android network handle. */
-internal fun pinnableByQnet(binding: NetworkBinding): Boolean =
+/** What names a network to this runtime's sockets. */
+internal enum class NetworksAre {
+    /** Android: the handle of a `Network`. */
+    Handles,
+
+    /** A desktop JVM: an interface's index. */
+    Interfaces,
+}
+
+internal expect val networksAre: NetworksAre
+
+/** Whether qnet can open a socket on [binding]: on the default route, or on a network named as [by] says. */
+internal fun pinnableByQnet(
+    binding: NetworkBinding,
+    by: NetworksAre = networksAre,
+): Boolean =
     when (binding) {
         is NetworkBinding.DefaultRoute -> true
         is NetworkBinding.To ->
             when (binding.pin) {
-                is NetworkPin.Handle -> true
-                is NetworkPin.Interface, is NetworkPin.Kind -> false
+                is NetworkPin.Handle -> by == NetworksAre.Handles
+                is NetworkPin.Interface -> by == NetworksAre.Interfaces
+                is NetworkPin.Kind -> false
             }
     }
 

@@ -56,6 +56,9 @@ internal object FfmTcpNat : TcpNat {
     val hSetUnsentLowat: MethodHandle = downcall("tn_set_unsent_lowat", FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT))
 
     @JvmField
+    val hPutOnInterface: MethodHandle = downcall("tn_put_on_interface", FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT))
+
+    @JvmField
     val hUnsentLowat: MethodHandle = downcall("tn_unsent_lowat", FunctionDescriptor.of(JAVA_LONG, JAVA_INT))
 
     @JvmField
@@ -75,6 +78,11 @@ internal object FfmTcpNat : TcpNat {
         fd: Int,
         bytes: Int,
     ): Int = hSetUnsentLowat.invokeExact(fd, bytes) as Int
+
+    override fun putOnInterface(
+        fd: Int,
+        index: Int,
+    ): Int = hPutOnInterface.invokeExact(fd, index) as Int
 
     override fun unsentLowat(fd: Int): Long = hUnsentLowat.invokeExact(fd) as Long
 

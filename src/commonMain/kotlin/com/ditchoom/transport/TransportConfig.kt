@@ -118,15 +118,19 @@ class TransportConfig private constructor(
     /** Whether connects ask [dialCheck], as the engines read it. */
     @property:InternalSocketApi
     val dialing: Dialing,
-    /** Which networks this config's connections may use ([withNetworks]); all of them by default. */
+    /** Which networks this config's connections may use, and who tells them; every one by default, and nobody is asked. */
     @property:InternalSocketApi
-    val networks: AllowedNetworks,
+    val networkChoice: NetworkChoice,
     /** Whether the app chose [withAroundVpn], and what. */
     private val aroundVpn: AroundVpnChoice,
     /** What this config's opens give back (see [Releases]): one for the config, or the owner's own when a [ConnectionScope] holds it. */
     @property:InternalSocketApi
     val releases: Releases,
 ) {
+    /** Which networks this config's connections may use (`withNetworks`); all of them by default. */
+    @InternalSocketApi
+    val networks: AllowedNetworks get() = networkChoice.allowed
+
     /** What is asked about every address right before it is dialled ([withDialCheck]); [DialCheck.None] by default. */
     val dialCheck: DialCheck
         get() =
@@ -161,7 +165,7 @@ class TransportConfig private constructor(
         sendBudget: SendBudget = this.sendBudget,
         interceptors: List<Interceptor> = this.interceptors,
         dialing: Dialing = this.dialing,
-        networks: AllowedNetworks = this.networks,
+        networkChoice: NetworkChoice = this.networkChoice,
         aroundVpn: AroundVpnChoice = this.aroundVpn,
         // Bound to a dispatcher and an observer: kept while both are, made again when either changed.
         releases: Releases =
@@ -195,7 +199,7 @@ class TransportConfig private constructor(
             sendBudget,
             interceptors,
             dialing,
-            networks,
+            networkChoice,
             aroundVpn,
             releases,
         )
@@ -263,25 +267,9 @@ class TransportConfig private constructor(
      */
     fun withDialCheck(check: DialCheck): TransportConfig = with(dialing = dialingBy(check))
 
-    /**
-     * This configuration using only the networks [allowed] names. A dial goes out over one of them, or fails with
-     * [TransportFailure.Connect.NoAllowedNetwork]; it never takes the system's default route instead. It replaces the choice made before, and
-     * changes nothing for a connection that is open.
-     *
-     * ```
-     * val noMobile = TransportConfig.Default.withNetworks(AllowedNetworks.allBut(InterfaceKind.Cellular))
-     * ```
-     *
-     * - **No allowed network now:** the dial fails at once, as [NetworkRefusal.NoneIsHere] (`FailureKind.Offline`). A session with a reconnect
-     *   plan dials again, and each dial asks anew. QUIC on Android asks the system for mobile data when mobile is all that is allowed, and waits for it within [connectTimeout].
-     * - **A VPN over an allowed network counts as that network;** a choice goes around a VPN only with [withAroundVpn].
-     * - **Who can choose:** QUIC and HTTP/3 on Android and Apple, by kind (Wi-Fi, mobile) or address. Every other socket of the system, TCP and UDP too, answers
-     *   [NetworkRefusal.CannotChoose] and sends nothing. This host itself (loopback) is always reached.
-     * - **A name is looked up as the system does it,** which may be over another network; an observer is told ([LookedUpOffChoice]).
-     * - **A listener, and a datagram channel for any peer,** is reached where it is bound: its bind address chooses, and it refuses a config with a choice
-     *   ([TransportFailure.Listen.ChoosesNoNetwork]).
-     */
-    fun withNetworks(allowed: AllowedNetworks): TransportConfig = with(networks = allowed)
+    /** This configuration with [choice] of the networks its connections may use. An app writes `withNetworks`, which is in `:transport-network`, where the device's networks are known. */
+    @InternalSocketApi
+    fun withNetworkChoice(choice: NetworkChoice): TransportConfig = with(networkChoice = choice)
 
     /**
      * This configuration going around a VPN as [around] says, whatever the protocol's own default is. Every protocol of this library stays in the
@@ -296,6 +284,10 @@ class TransportConfig private constructor(
      *
      * With [AroundVpn.Never] a dial whose only allowed network is beside the VPN fails at once, as [NetworkRefusal.BesideVpn]. A connection on such a
      * network sends nothing more once a VPN comes up: it moves into the VPN if it may, else its idle timeout ends it unless the VPN goes before.
+     *
+     * **A TCP connection ends instead**, at once, with [TransportFailure.Closed.NetworkLost] and [NetworkEnd.BesideVpn]. It cannot move, and it cannot be
+     * silenced: the system goes on sending its acknowledgements and repeats beside the VPN for as long as the socket is there. So do HTTP/1.1, HTTP/2,
+     * WebSocket and MQTT over TCP; dial again, which goes into the VPN where the choice allows it.
      */
     fun withAroundVpn(around: AroundVpn): TransportConfig = with(aroundVpn = AroundVpnChoice.Set(around))
 
@@ -504,7 +496,7 @@ class TransportConfig private constructor(
             sendBudget == other.sendBudget &&
             interceptors == other.interceptors &&
             dialing == other.dialing &&
-            networks == other.networks &&
+            networkChoice == other.networkChoice &&
             aroundVpn == other.aroundVpn
 
     /** Whether [other] asks for the same layers of the same destinations, in the same order. */
@@ -543,7 +535,7 @@ class TransportConfig private constructor(
         h = 31 * h + sendBudget.hashCode()
         h = 31 * h + interceptors.size
         h = 31 * h + dialing.hashCode()
-        h = 31 * h + networks.hashCode()
+        h = 31 * h + networkChoice.hashCode()
         return 31 * h + aroundVpn.hashCode()
     }
 
@@ -581,7 +573,7 @@ class TransportConfig private constructor(
                 sendBudget = SendBudget.Default,
                 interceptors = emptyList(),
                 dialing = Dialing.Unchecked,
-                networks = AllowedNetworks.All,
+                networkChoice = NetworkChoice.Any,
                 aroundVpn = AroundVpnChoice.NotSet,
                 releases = Releases(blockingWork, Watch.Off),
             )

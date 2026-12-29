@@ -55,6 +55,12 @@ object JniQnet {
 
     @JvmStatic external fun udpCapabilities(fd: Int): Int
 
+    /** The unbound `DatagramChannel` [channel] on the interface numbered [index] and on no other: 0, or a negated code. */
+    @JvmStatic external fun channelOnInterface(
+        channel: Any,
+        index: Int,
+    ): Int
+
     @JvmStatic external fun udpSetGro(fd: Int): Int
 
     @JvmStatic external fun udpSetDontFragment(

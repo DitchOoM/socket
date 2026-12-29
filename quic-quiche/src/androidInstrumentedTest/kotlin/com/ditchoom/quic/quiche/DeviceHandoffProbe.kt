@@ -105,6 +105,7 @@ import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers

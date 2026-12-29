@@ -1236,6 +1236,7 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/Socke
 	public final fun dials (Ljava/lang/String;)I
 	public final fun dialsOver (Lcom/ditchoom/transport/NetworkHere;)I
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
+	public fun ended (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getClosedTwice ()I
 	public final fun getDatagramsLost ()I
 	public final fun getDatagramsSent ()I
@@ -1255,6 +1256,8 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/Socke
 	public static synthetic fun path-VtjQ1oo$default (Lcom/ditchoom/testkit/net/FakeNetwork;JLcom/ditchoom/testkit/fault/FaultSchedule;ILjava/lang/Object;)V
 	public final fun refuse (Ljava/lang/String;I)V
 	public final fun restore (Ljava/lang/String;)V
+	public fun stands (Lcom/ditchoom/transport/DialRoute$Over;Lcom/ditchoom/address/AroundVpn;)Lcom/ditchoom/transport/NetworkStands;
+	public fun take (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun time ()Lcom/ditchoom/tcp/NetworkTime;
 	public final fun udp (Ljava/lang/String;I)Lcom/ditchoom/testkit/net/FakeDatagramPort;
 	public static synthetic fun udp$default (Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/testkit/net/FakeDatagramPort;

@@ -492,6 +492,7 @@ abstract fun interface com.ditchoom.io/LetsGo { // com.ditchoom.io/LetsGo|null[0
 
 abstract fun interface com.ditchoom.io/ThrownFailures { // com.ditchoom.io/ThrownFailures|null[0]
     abstract fun failure(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.io/ThrownFailures.failure|failure(kotlin.Throwable){}[0]
+    open fun afterOurClose(): com.ditchoom.outcome/Failure // com.ditchoom.io/ThrownFailures.afterOurClose|afterOurClose(){}[0]
 }
 
 abstract interface <#A: in com.ditchoom.io/StreamCode> com.ditchoom.io.message/ResettableBidiStream : com.ditchoom.io/BidiStream, com.ditchoom.io/ResettableSendStream<#A> // com.ditchoom.io.message/ResettableBidiStream|null[0]
@@ -3723,6 +3724,7 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
 
     final fun <#A1: com.ditchoom.buffer.codec/Decoder<*> & com.ditchoom.buffer.codec/FrameDetector> frameNow(#A1, com.ditchoom.buffer/ByteCount): kotlin/Any // com.ditchoom.io/ChunkedReads.frameNow|frameNow(0:0;com.ditchoom.buffer.ByteCount){0§<com.ditchoom.buffer.codec.Decoder<*>&com.ditchoom.buffer.codec.FrameDetector>}[0]
     final fun <#A1: kotlin/Any?> handOver(kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.outcome/End, #A1>, kotlin/Function1<com.ditchoom.io/ReadsGiven, #A1>): #A1 // com.ditchoom.io/ChunkedReads.handOver|handOver(kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.outcome.End,0:0>;kotlin.Function1<com.ditchoom.io.ReadsGiven,0:0>){0§<kotlin.Any?>}[0]
+    final fun afterOurClose(): com.ditchoom.outcome/Failure // com.ditchoom.io/ChunkedReads.afterOurClose|afterOurClose(){}[0]
     final fun blockThrew() // com.ditchoom.io/ChunkedReads.blockThrew|blockThrew(){}[0]
     final fun close() // com.ditchoom.io/ChunkedReads.close|close(){}[0]
     final fun closing() // com.ditchoom.io/ChunkedReads.closing|closing(){}[0]
@@ -3745,6 +3747,7 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
     open fun closed(com.ditchoom.outcome/End) // com.ditchoom.io/ChunkedReads.closed|closed(com.ditchoom.outcome.End){}[0]
     open fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io/ChunkedReads.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
     open fun failureOf(kotlin/Throwable): com.ditchoom.outcome/Failure? // com.ditchoom.io/ChunkedReads.failureOf|failureOf(kotlin.Throwable){}[0]
+    open fun ourEnd(): com.ditchoom.outcome/End // com.ditchoom.io/ChunkedReads.ourEnd|ourEnd(){}[0]
 }
 
 open class com.ditchoom.io/ChunkedSends : com.ditchoom.io/ScopedSends { // com.ditchoom.io/ChunkedSends|null[0]

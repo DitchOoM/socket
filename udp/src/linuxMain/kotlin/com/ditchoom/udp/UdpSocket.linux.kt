@@ -6,6 +6,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
@@ -22,6 +23,12 @@ import com.ditchoom.io.loop.EpollFailure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.PutOn
+import com.ditchoom.transport.notPut
+import com.ditchoom.udp.linux.ditchoom_udp_put_on_interface
 import com.ditchoom.udp.linux.socket_bind
 import com.ditchoom.udp.linux.socket_connect
 import com.ditchoom.udp.linux.socket_getsockname
@@ -35,6 +42,8 @@ import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.value
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
+import platform.posix.ENODEV
+import platform.posix.EPERM
 import platform.posix.IPPROTO_IPV6
 import platform.posix.IPPROTO_UDP
 import platform.posix.IPV6_V6ONLY
@@ -78,9 +87,11 @@ actual object UdpSocket {
         at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): AnyPeerDatagramChannel {
         val local = at.toEndpoint()
         return closedIfSetupFails(openDatagramSocket(local)) { fd ->
+            putOn(fd, binding, at.asDialed())
             if (at.isIpv6Alone()) setV6Only(fd)
             // NO SO_REUSEADDR here — see [reuseAddrIsMulticastOnly]. Unicast binds must keep the kernel's
             // duplicate-bind check, or two sockets can share a port and the later binder steals the traffic.
@@ -138,19 +149,48 @@ actual object UdpSocket {
             throw refused(none.errno)
         }
 
+    /** [fd] on the network of [binding] before it binds or connects for [dialed], or a throw: it is never left on another. */
+    private fun putOn(
+        fd: Int,
+        binding: NetworkBinding,
+        dialed: Dialed,
+    ) {
+        val pin =
+            when (binding) {
+                NetworkBinding.DefaultRoute -> return
+                is NetworkBinding.To -> binding.pin
+            }
+        val put =
+            when (pin) {
+                is NetworkPin.Interface ->
+                    when (ditchoom_udp_put_on_interface(fd, pin.index)) {
+                        0 -> PutOn.TheNetwork
+                        -EPERM -> PutOn.Refused(NetworkRefusal.NotPermitted)
+                        -ENODEV -> PutOn.Refused(NetworkRefusal.NoneIsHere)
+                        else -> PutOn.Refused(NetworkRefusal.CannotChoose)
+                    }
+                is NetworkPin.Handle, is NetworkPin.Kind -> PutOn.Refused(NetworkRefusal.CannotChoose)
+            }
+        if (put is PutOn.Refused) throw notPut(dialed, put.why)
+    }
+
     @InternalSocketApi
     actual suspend fun connect(
         to: Dial.HostPort,
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
+        binding: NetworkBinding,
     ): OnePeerDatagramChannel {
         val peer = LinuxSocketAddressResolver.resolve(to.host, to.port) as LinuxSocketAddress
         // Every refusal on the way to a connected socket is reported typed, with the errno read at the
         // failing call, so a sealed reason is constructible on Linux.
         val fd = socket(if (peer.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM or SOCK_CLOEXEC, IPPROTO_UDP)
         if (fd < 0) throw UdpConnectException(connectErrnoToError())
-        return closedIfSetupFails(fd) { connected(it, peer, from, receiveBufferSize, bufferFactory) }
+        return closedIfSetupFails(fd) {
+            putOn(it, binding, Dialed.Target(to))
+            connected(it, peer, from, receiveBufferSize, bufferFactory)
+        }
     }
 
     private fun connected(

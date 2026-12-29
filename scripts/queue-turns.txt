@@ -38,6 +38,7 @@ udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwUdpDatagramChannel.kt 1 turn
 udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt 1 turn
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/NioDatagramChannel.kt 1 turn
 udp/src/commonMain/kotlin/com/ditchoom/udp/ClaimLane.kt 1 turn
+udp/src/commonMain/kotlin/com/ditchoom/udp/UdpOpen.kt 2 ours no queue: it hands on what the engine's own channel took, and that channel gives the turn
 udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt 1 turn
 udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxDatagramChannel.kt 1 turn
 webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/BrowserDatagrams.kt 1 ours every read waits for a promise, which the page answers later

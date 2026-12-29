@@ -151,6 +151,7 @@ internal suspend fun OnSetupLane.connectOnLane(
         // No network carries what stays on this host, and a lent channel is where its owner bound it: its connect was refused if it may use only some.
         val may = if (ride is ClientRide.Lent || reach(peerKey) == PeerReach.ThisHost) AllowedNetworks.All else networks
         val allowed = AllowedRoutes(may, around, Dialed.Endpoint(peer, Dial(identity, Port(port))), ask.monitor)
+        allowed.readCards()
         val pin = firstPinOf(allowed, radios, memory, radioWait)
         val options = pin.optionsFor(asked)
         // The device as this connection may use it: what a network it may not use does is no news to it.

@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -61,7 +62,7 @@ class AppleTlsReconnectTests {
             try {
                 val seen =
                     listOf("localhost", "other.test").map {
-                        NWTcpConnection(anyNameIsLoopback(TlsConfig.Insecure)).handshakeAs(it, server.port)
+                        NWTcpConnection(anyNameIsLoopback(TlsConfig.Insecure), NetworkBinding.DefaultRoute).handshakeAs(it, server.port)
                     }
                 assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Full), seen)
             } finally {
@@ -92,9 +93,11 @@ class AppleTlsReconnectTests {
         try {
             val config = anyNameIsLoopback(TlsConfig.Default)
             val trusting = TrustAnchors.Only(listOf(derOf(CompliantTestCertificate.made.certPem)))
-            val seen = List(3) { NWTcpConnection(config, trusting).handshakeAs("localhost", server.port) }
+            val seen = List(3) { NWTcpConnection(config, NetworkBinding.DefaultRoute, trusting).handshakeAs("localhost", server.port) }
             val unrelated = TrustAnchors.Only(listOf(derOf(UNRELATED_ROOT_PEM)))
-            assertFailsWith<TransportException> { NWTcpConnection(config, unrelated).handshakeAs("localhost", server.port) }.let {
+            assertFailsWith<TransportException> {
+                NWTcpConnection(config, NetworkBinding.DefaultRoute, unrelated).handshakeAs("localhost", server.port)
+            }.let {
                 assertIs<TransportFailure.Tls.ServerCertificateRejected>(it.failure, "$it")
             }
             assertEquals(List(3) { HandshakeSeen.Full }, seen)
@@ -116,7 +119,7 @@ class AppleTlsReconnectTests {
             try {
                 val seen =
                     listOf("localhost", "localhost", "other.test").map {
-                        NWTcpConnection(anyNameIsLoopback(TlsConfig.Insecure)).handshakeAs(it, server.port)
+                        NWTcpConnection(anyNameIsLoopback(TlsConfig.Insecure), NetworkBinding.DefaultRoute).handshakeAs(it, server.port)
                     }
                 assertEquals(List(3) { HandshakeSeen.Full }, seen)
             } finally {

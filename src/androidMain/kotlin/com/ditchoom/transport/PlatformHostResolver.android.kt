@@ -38,6 +38,16 @@ internal actual suspend fun networkNow(): AskedOn =
         else -> onRouteThread(::defaultNetworkNow)
     }
 
+/** A resolver that asks one network by [query], its `Network.getAllByName`. */
+@InternalSocketApi
+fun networkResolver(query: (String) -> Array<InetAddress>): NetworkResolver =
+    object : NetworkResolver {
+        private val lookups =
+            blockingLookupResolver({ onRouteThread(::defaultNetworkNow) }) { androidLookup(it, query, ::defaultNetworkNow) }
+
+        override suspend fun resolve(name: Host.Name): Resolution = lookups.resolve(name)
+    }
+
 /** One lookup of [name] with [query], and what its refusal says; [network] is asked only after one. */
 internal fun androidLookup(
     name: Host.Name,

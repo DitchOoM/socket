@@ -4,6 +4,7 @@ public abstract interface annotation class com/ditchoom/udp/natives/InternalQnet
 public final class com/ditchoom/udp/natives/JniQnet {
 	public static final field INSTANCE Lcom/ditchoom/udp/natives/JniQnet;
 	public static final fun abiVersion ()I
+	public static final fun channelOnInterface (Ljava/lang/Object;I)I
 	public static final fun close (I)I
 	public static final fun fdBudget ()I
 	public static final fun hostHas (J)I

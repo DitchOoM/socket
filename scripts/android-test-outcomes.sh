@@ -46,16 +46,16 @@ modules_with_instrumented_tests() {
 # cover the module BY CONSTRUCTION, not by a list of classes someone has to extend:
 #   quic-device  every class outside `com.ditchoom.quic.quiche.core` (the Android* device classes)
 #   quic-core    every class under `com.ditchoom.quic.quiche.core` outside `...core.edge`
-#   quic-edge-0 .. quic-edge-3  `...core.edge`, divided by the runner's own numShards/shardIndex (a hash of each test), so the
-#                four quarters are every edge test between them and no new class can fall outside all four
+#   quic-edge-0 .. quic-edge-5  `...core.edge`, divided by the runner's own numShards/shardIndex (a hash of each test), so the
+#                six parts are every edge test between them and no new class can fall outside all six
 # `rest` (every other module's tests) is run as three shards, divided by module name (`rest_shard_of_module`): a lane costs about three
 # minutes of emulator boot and build and a fixed time per module besides its tests, and one lane for every other module took 18.6 minutes
 # of a 19-minute step on API 29 (CI run 51832308839); the heavy HTTP modules are two of the three.
 # `quic_shard_of_class` is the same partition for one class name; .github/scripts/tests/android-test-outcomes.test.sh holds it
 # against every test class in the tree and against the workflow's matrix, so a shard missing from either side fails CI.
 ANDROID_QUIC_SHARD_MODULE="quic-quiche"
-ANDROID_QUIC_SHARDS="quic-device quic-core quic-edge-0 quic-edge-1 quic-edge-2 quic-edge-3"
-ANDROID_EDGE_SHARD_COUNT=4
+ANDROID_QUIC_SHARDS="quic-device quic-core quic-edge-0 quic-edge-1 quic-edge-2 quic-edge-3 quic-edge-4 quic-edge-5"
+ANDROID_EDGE_SHARD_COUNT=6
 ANDROID_REST_SHARDS="rest-http rest-wire rest-other"
 ANDROID_QUIC_CORE_PACKAGE="com.ditchoom.quic.quiche.core"
 ANDROID_QUIC_EDGE_PACKAGE="com.ditchoom.quic.quiche.core.edge"

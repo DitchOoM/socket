@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.transport.ChainFault
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -103,5 +104,5 @@ class NodeServerCertificateFaultTests {
         }
 
     private suspend fun NodeTrust.handshakeAgainst(port: Int): HandshakeSeen =
-        NodeTcpConnection(anyNameIsLoopback(TlsConfig.Default), this).handshakeAs("localhost", port)
+        NodeTcpConnection(anyNameIsLoopback(TlsConfig.Default), NetworkBinding.DefaultRoute, this).handshakeAs("localhost", port)
 }

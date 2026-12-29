@@ -7,6 +7,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.SeatedDescriptor
 import com.ditchoom.io.loop.edge.awaitDescriptorClosesEnded
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UIntVar
@@ -33,7 +34,7 @@ internal enum class LinuxEngine {
 
     fun client(config: TcpConfig): TcpClientConnection =
         when (this) {
-            Epoll -> EpollTcpClientConnection(config)
+            Epoll -> EpollTcpClientConnection(config, NetworkBinding.DefaultRoute)
             Ring -> LinuxTcpConnection(config)
         }
 
